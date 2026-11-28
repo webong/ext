@@ -13,7 +13,7 @@ fi
 go_tags=(-tags "")
 if [[ "${EXT_INTEROP_ENGINE:-go}" == c ]]; then
   go_tags=(-tags ext_cengine)
-  if [[ "${EXT_CENGINE_LINKAGE:-static}" == shared ]]; then go_tags=(-tags ext_cengine,ext_cengine_shared); fi
+  if [[ "${EXT_CENGINE_LINKAGE:-static}" == dynamic ]]; then go_tags=(-tags ext_cengine,ext_cengine_shared); fi
   export CGO_LDFLAGS="${CGO_LDFLAGS:-} -L$EXT_CENGINE_BUILD_DIR/release -Wl,-rpath,$EXT_CENGINE_BUILD_DIR/release"
   export CGO_CFLAGS="${CGO_CFLAGS:-} -I$PWD/lib/plugin/include" # cgoengine carries no headers: point it at the engine's
 fi
@@ -22,6 +22,13 @@ export EXT_BRIDGE_EXECUTABLE="$build_dir/ext"
 export EXT_BRIDGE_GUEST="$build_dir/hashicorp-guest"
 export EXT_BRIDGE_JSONLINE_GUEST="$EXT_CENGINE_BUILD_DIR/go-guest"
 go build "${go_tags[@]}" -o "$EXT_BRIDGE_EXECUTABLE" ./cmd/ext
+# ext runs its sessions on lib/plugin and the tests start it with an empty environment, so lay the
+# engine out beside it as the release bundle does (ext-lib/), instead of letting it download one.
+mkdir -p "$build_dir/ext-lib"
+for library in libext_plugin_host.so libext_plugin_host.dylib; do
+  if [[ -e "$EXT_CENGINE_BUILD_DIR/release/$library" ]]; then cp -L "$EXT_CENGINE_BUILD_DIR/release/$library" "$build_dir/ext-lib/"; fi
+done
+ls "$build_dir/ext-lib/"libext_plugin_host.* >/dev/null || { echo "no shared lib/plugin in $EXT_CENGINE_BUILD_DIR/release" >&2; exit 1; }
 go build -o "$EXT_BRIDGE_GUEST" ./pkg/ext-go/hashicorp/testdata/hashicorp-guest
 go test "${go_tags[@]}" -race -count=1 -timeout=120s ./pkg/ext-go/engine/plugin/transport/bridge ./pkg/ext-go/hashicorp/interoptest ./cmd/ext/internal/bridgecmd
 (cd pkg/ext-go/hashicorp && go test "${go_tags[@]}" -race -count=1 -timeout=120s ./...)

@@ -4,9 +4,9 @@ Core, Engine, and Runtime run on every push to `main` and every pull request. Ea
 
 | Workflow | Asks | Jobs |
 | --- | --- | --- |
-| Core (`core.yml`) | Do the Go libraries, products, and cross-language suites pass? | `base`, `conformance` |
-| Engine (`engine.yml`) | Does the engine work across toolchains and architectures? | `engines` |
-| Runtime (`runtime.yml`) | Do the SDKs and native platform integrations work? | `runtimes`, `platforms` |
+| Core (`core.yml`) | Does every language SDK work, Go among them? | `base`, `conformance` |
+| Engine (`engine.yml`) | Do the C libraries in `lib/` work across toolchains and architectures? | `engines` |
+| Runtime (`runtime.yml`) | Do the native platform packages and their integrations work? | `runtimes`, `platforms` |
 
 GitHub shows each matrix cell as a check with its own runner and logs. Branch rules can require the
 three stable result checks and use them across changes to the matrix.
@@ -14,22 +14,42 @@ three stable result checks and use them across changes to the matrix.
 ## How a run is planned
 
 The three workflows call `.github/workflows/ci.yml`, which runs `scripts/ci/plan.py` for the caller
-using `.github/ci/areas.json`. That table lists every **area** (`native`, `plugin-engine`,
-`c2goengine`, `host-cases`, `ledger`, `plugin-sdk`, `plugin-wamr`, `web-js`, `ext-php`, `ext-ruby`, `ext-lua`,
-`dotnet-windows`), the tools it tests, the paths that concern it, and its jobs, each with its
-**cells**. A cell is one run: its name, its runner, the toolchains it needs (`setup`), its values
-(`vars`) and its script under `scripts/ci/jobs/<area>/<job>.sh`. The plan picks the cells; its
+using `.github/ci/areas.json`. That table lists every **area**, the tools it tests, the paths that
+concern it, and its jobs, each with its **cells**. A cell is one run: its name, its runner, the
+toolchains it needs (`setup`), its values (`vars`) and its script. The plan picks the cells; its
 summary on the run page says how many per area.
+
+An area is named `<workflow>/<name>` after the workflow that runs it, and every job's group belongs
+to that workflow:
+
+| Area | Tests |
+| --- | --- |
+| `engine/plugin` | `lib/plugin`, the C plugin engine, on every toolchain, and its fuzzer |
+| `engine/ledger` | `lib/ledger`, the C ledger, on every toolchain and with SQLite |
+| `engine/c2go` | the ccgo translation of the C libraries to Go, on each platform |
+| `core/go` | the Go SDK modules (`pkg/ext-go`) and the Go examples, against the C libraries built once for the job |
+| `core/linked` | the SDKs that link the C engine, statically or dynamically: Rust, Zig, the Node addon, Swift and Java, with the cross-language and interop suites |
+| `core/jsonline` | the JSON-line SDKs (Python, TypeScript, Ruby, PHP, Lua, .NET) and the shared host cases in every language |
+| `core/web` | the web ports: `src/ctx/web` and the iOS and Android web libraries |
+| `runtime/native` | the Go module suites and package acceptance (`native`), the native integration tests, the Swift, Java and .NET platform libraries, Android and iOS packaging, the dist branches, the standalone modules and the real desktop session |
+| `runtime/wamr` | the WAMR hosts on the JDK, Apple platforms and the Android emulator |
+| `runtime/web-js` | `pkg/ext-web`, the browser extension library |
+| `runtime/dotnet-windows` | the Windows .NET libraries of `pkg/ext-windows` |
+
+A cell's check name and its script follow its area: an area with one job names its cells
+`<area> (...)` and runs `scripts/ci/jobs/<area>.sh`; an area with several names them
+`<area>/<job> (...)` and runs `scripts/ci/jobs/<area>/<job>.sh`. `plan.py --check` enforces both,
+and that each area's jobs belong to groups of its workflow.
 
 The table's `workflows` map assigns each group to a workflow. One matrix per workflow runs the
 selected cells from all its groups and any requested release dry runs.
 
 | Workflow | Group | Runs |
 | --- | --- | --- |
-| core | `base` | the Go host: library modules, the native shell libraries on each OS, products, the standalone and arch checks, the Go SDK |
-| core | `conformance` | the cross-language suites: host cases in every language, and the foreign SDKs through the C engine |
-| engine | `engines` | the C plugin engine on every toolchain, and its c2goengine translation |
-| runtime | `runtimes` | the Python, TypeScript, PHP, Ruby, Lua, .NET and web JS SDKs, and the Java, Swift and .NET libraries of the platform packages |
+| core | `base` | the Go SDK and the web ports |
+| core | `conformance` | the linked SDKs through the C engine, the JSON-line SDKs, and the host cases in every language |
+| engine | `engines` | the C plugin engine and ledger on every toolchain, and their c2go translation |
+| runtime | `runtimes` | the Go module suites, package acceptance and native integration tests, the dist branches and standalone modules, the Java, Swift and .NET platform libraries, and the web JS library |
 | runtime | `platforms` | Android and iOS packaging, the WAMR hosts, the real desktop session |
 
 Every cell does the same thing: check out, run `.github/actions/setup` with its `setup` values (one
@@ -40,6 +60,8 @@ PowerShell steps. A cell may also name an artifact to keep, the Android emulator
 in, or `autocrlf_off` (Git keeps Windows line endings off before checkout).
 
 On a Ruby-only PR, the planner runs the Ruby SDK matrix and the Ruby portion of the host cases.
+Every `core/*` job lists `lib/ledger/**` in its paths, so a change to the C ledger runs the SDKs that
+bind it as well as `engine/ledger`.
 The PHP, Lua, Python, .NET, and TypeScript SDKs have their own path rules. Shared engine changes
 and conformance fixtures can select several suites. Jobs with `pr_platform_paths` can select their
 native runners for those paths when a PR has no explicit platform label.
@@ -76,7 +98,7 @@ For a manual PHP run on macOS, use
 `gh workflow run runtime.yml --ref <branch> -f labels=tool:php,platform:macos`.
 
 A job may list its own `tools`, narrower than its area's: `tool:swift` then runs the Swift cells of
-the `native` area, not its Go ones.
+the `runtime/native` area, not its Go ones.
 
 ## Languages
 
@@ -91,16 +113,19 @@ No change here adds a workflow file.
 
 - **A cell** (a version, an OS): add it to its job's `cells` in `areas.json`.
 - **A job:** its script under `scripts/ci/jobs/<area>/`, and its entry (with `group` and `cells`)
-  in `areas.json`. Use job-level `pr_paths` when it has narrower dependencies than the area.
-  For a shared suite with independent test sections, define the area's `targets` and mark the job
-  `targeted`. The script reads `MATRIX_TARGETS` for focused PR runs and runs all sections by default.
+  in `areas.json`, in a group of the workflow the area is named for. Adding a second job to a
+  one-job area renames the first job's cells and moves its script to `scripts/ci/jobs/<area>/`.
+  Use job-level `pr_paths` (and `main_paths`) when it has narrower dependencies than the area.
+  For a shared suite with independent test sections, define the `targets` (the area's, or the
+  job's own where an area's jobs differ) and mark the job `targeted`. The script reads `MATRIX_TARGETS` for focused PR runs and runs all sections by default.
 - **A language:** a `scripts/lang/<language>.sh`, its toolchain's inputs and step in
   `.github/actions/setup/action.yml` if it needs a new one, its cells, a tool name in `areas.json`,
   and the `tool:` label.
 - **A group:** add its entry to `groups` and to its owner's list in `workflows`.
+- **An area:** name it `<workflow>/<name>` for the workflow whose groups run its jobs.
 
-The plan job validates both tables and checks for missing scripts, invalid group ownership, and
-unknown runner platforms.
+The plan job validates both tables and checks for missing or misnamed scripts, invalid group
+ownership, areas whose jobs run in another workflow, and unknown runner platforms.
 
 ## Releases
 

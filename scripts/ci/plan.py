@@ -22,7 +22,7 @@ Writes "cells=<json list of cells>" and "run=true|false" to $GITHUB_OUTPUT or st
 summary table to $GITHUB_STEP_SUMMARY when it is set. Standard library only.
 
 Usage: plan.py --event EVENT --workflow core|engine|runtime [--labels 'a,b'] [--changed FILE]
-       plan.py --check   (scripts exist, groups have one workflow, cells are runnable)
+       plan.py --check   (scripts exist and are named for their cells, each area runs in the workflow it is named for, cells are runnable)
 """
 import argparse
 import fnmatch
@@ -55,13 +55,18 @@ def matches(paths, changed):
     return False
 
 
+def job_targets(area, job):
+    """The suite targets of a targeted job: its own, else its area's."""
+    return job.get("targets", area.get("targets", {})) if job.get("targeted") else {}
+
+
 def scope_job(area, job, tools, changed, shared):
-    targets = area.get("targets", {}) if job.get("targeted") else {}
+    targets = job_targets(area, job)
     job_tools = set(job.get("tools", area["tools"]))
     if tools:
         wanted = tools & job_tools
         return bool(wanted), set() if wanted - targets.keys() else wanted
-    if (shared or matches(job.get("pr_paths", area["pr_paths"]), changed)
+    if (shared or matches(job.get("pr_paths", area.get("pr_paths")), changed)
             or matches(job.get("pr_platform_paths", []), changed)):
         return True, set()
     selected = {name for name, target in targets.items() if matches(target["paths"], changed)}
@@ -103,14 +108,14 @@ def plan(table, event, labels, changed, workflow):
     groups = {g: [] for g in owned}
     areas = {}
     for name, area in table["areas"].items():
-        if full and event == "push" and not shared and not matches(area["main_paths"], changed):
-            areas[name] = 0
-            continue
         count = 0
         for job in area["jobs"].values():
             if job["group"] not in groups or (job.get("on_request") and not on_request) or (
                 job.get("push_only") and event != "push"
             ):
+                continue
+            main_paths = job.get("main_paths", area.get("main_paths"))
+            if full and event == "push" and not shared and not matches(main_paths, changed):
                 continue
             wanted, selected = (True, set()) if full else scope_job(area, job, tools, changed, shared)
             if not wanted:
@@ -119,7 +124,7 @@ def plan(table, event, labels, changed, workflow):
             if not cells and use_default_platform and not tools and matches(job.get("pr_platform_paths", []), changed):
                 cells = job["cells"]
             for cell in cells:
-                cell = scope_cell(cell, area.get("targets", {}), selected)
+                cell = scope_cell(cell, job_targets(area, job), selected)
                 # Export the matrix values without requiring jq or Python on the runner.
                 exports = "; ".join(f"export MATRIX_{k}={shlex.quote(v)}" for k, v in sorted(cell["vars"].items()))
                 groups[job["group"]].append(dict(cell, exports=exports))
@@ -142,16 +147,33 @@ def check(table):
             problems.append(f"group {g} belongs to {owners.get(g, [])}, not exactly one workflow")
     names = set()
     for name, area in table["areas"].items():
-        for target in area.get("targets", {}):
-            if target not in area["tools"]:
-                problems.append(f"{name}: {target} is not an area tool")
+        workflow = name.partition("/")[0]
+        if workflow not in table["workflows"]:
+            problems.append(f"{name}: an area is named <workflow>/<name>, and {workflow} is not a workflow")
         for job_name, job in area["jobs"].items():
+            # A cell's check name, and its script under scripts/ci/jobs, is the area's name
+            # when the area has one job, and <area>/<job> otherwise.
+            check_name = name if len(area["jobs"]) == 1 else f"{name}/{job_name}"
+            job_tools = job.get("tools", area["tools"])
             if job.get("group") not in groups:
-                problems.append(f"{name}/{job_name}: group {job.get('group')!r} is not one of {sorted(groups)}")
-            if job.get("targeted") and not area.get("targets"):
-                problems.append(f"{name}/{job_name}: targeted job has no targets")
+                problems.append(f"{check_name}: group {job.get('group')!r} is not one of {sorted(groups)}")
+            elif owners.get(job["group"]) != [workflow]:
+                problems.append(f"{check_name}: group {job['group']} runs in {owners.get(job['group'])}, not {workflow}")
+            if set(job_tools) - set(area["tools"]):
+                problems.append(f"{check_name}: tools {sorted(set(job_tools) - set(area['tools']))} are not area tools")
+            if job.get("pr_paths", area.get("pr_paths")) is None:
+                problems.append(f"{check_name}: neither the job nor its area has pr_paths")
+            if job.get("targeted") and not job_targets(area, job):
+                problems.append(f"{check_name}: targeted job has no targets")
+            for target in job_targets(area, job):
+                if target not in job_tools:
+                    problems.append(f"{check_name}: target {target} is not one of the job's tools")
             for cell in job["cells"]:
                 platform_of(job, cell)
+                if cell["name"].partition(" (")[0] != check_name:
+                    problems.append(f"{cell['name']}: a cell of {check_name} is named {check_name} (...)")
+                if cell["script"] != f"scripts/ci/jobs/{check_name}.sh":
+                    problems.append(f"{cell['name']}: script {cell['script']} is not scripts/ci/jobs/{check_name}.sh")
                 if not os.path.isfile(cell["script"]):
                     problems.append(f"{cell['name']}: script {cell['script']} does not exist")
                 if cell["name"] in names:

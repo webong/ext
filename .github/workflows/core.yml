@@ -1,6 +1,6 @@
 name: Core
 
-# Go libraries and products, plus cross-language conformance. See docs/ci.md.
+# The language SDKs, Go among them (the core/* areas). See docs/ci.md.
 on:
   push:
     branches: [main]

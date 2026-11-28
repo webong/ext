@@ -1,6 +1,6 @@
 name: Runtime
 
-# Language SDKs, native libraries, and platform integrations. See docs/ci.md.
+# The native platform packages and their integrations (the runtime/* areas). See docs/ci.md.
 on:
   push:
     branches: [main]

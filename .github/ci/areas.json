@@ -1236,11 +1236,11 @@
               }
             },
             {
-              "name": "plugin-sdk/foreign-sdks (shared, ubuntu-latest)",
+              "name": "plugin-sdk/foreign-sdks (dynamic, ubuntu-latest)",
               "runner": "ubuntu-latest",
               "script": "scripts/ci/jobs/plugin-sdk/foreign-sdks.sh",
               "vars": {
-                "LINKAGE": "shared",
+                "LINKAGE": "dynamic",
                 "OS": "ubuntu-latest"
               },
               "setup": {
@@ -1253,7 +1253,7 @@
                 "node": "22"
               },
               "artifact": {
-                "name": "cengine-measurements-ubuntu-latest-shared",
+                "name": "cengine-measurements-ubuntu-latest-dynamic",
                 "path": "ci-artifacts/benchmarks.jsonl\nci-artifacts/benchmark-report.md",
                 "always": false,
                 "if_no_files_found": "warn",
@@ -1261,11 +1261,11 @@
               }
             },
             {
-              "name": "plugin-sdk/foreign-sdks (shared, macos-15)",
+              "name": "plugin-sdk/foreign-sdks (dynamic, macos-15)",
               "runner": "macos-15",
               "script": "scripts/ci/jobs/plugin-sdk/foreign-sdks.sh",
               "vars": {
-                "LINKAGE": "shared",
+                "LINKAGE": "dynamic",
                 "OS": "macos-15"
               },
               "setup": {
@@ -1278,7 +1278,7 @@
                 "node": "22"
               },
               "artifact": {
-                "name": "cengine-measurements-macos-15-shared",
+                "name": "cengine-measurements-macos-15-dynamic",
                 "path": "ci-artifacts/benchmarks.jsonl\nci-artifacts/benchmark-report.md",
                 "always": false,
                 "if_no_files_found": "warn",

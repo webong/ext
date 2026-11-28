@@ -16,7 +16,8 @@ Selection, by event:
 
 A job marked "lib" takes lib/plugin and lib/ledger from the run's build stage instead of building
 them: each of its Linux and macOS cells depends on one build for its runner (scripts/ci/build-lib.sh),
-which serves both linkages. Windows cells still build their own.
+which serves both linkages. A runner with only one such cell gets no build: that cell builds its own,
+which costs less than a build job. Windows cells still build their own.
 
 A job marked "on_request" (slow, or needing a real device session) runs only with ci:full; one
 marked "push_only" only on a push to main. A job with its own "tools" runs, when tool: labels pick,
@@ -100,6 +101,26 @@ def lib_key(runner):
     return f"ext-lib-{runner}"
 
 
+def export_vars(cell):
+    # Export the matrix values without requiring jq or Python on the runner.
+    return "; ".join(f"export MATRIX_{k}={shlex.quote(v)}" for k, v in sorted(cell["vars"].items()))
+
+
+def share_lib(groups):
+    """Keeps the shared lib build only on runners where two or more cells take it."""
+    users = {}
+    for cells in groups.values():
+        for cell in cells:
+            if cell.get("lib"):
+                users[cell["lib"]] = users.get(cell["lib"], 0) + 1
+    for cells in groups.values():
+        for i, cell in enumerate(cells):
+            if cell.get("lib") and users[cell["lib"]] < 2:
+                cell = {k: v for k, v in cell.items() if k != "lib"}
+                cell["vars"] = {k: v for k, v in cell["vars"].items() if k != "LIB"}
+                cells[i] = dict(cell, exports=export_vars(cell))
+
+
 def lib_builds(cells, workflow):
     """The build stage's cells: one per runner that a selected cell takes the shared build on."""
     runners = sorted({cell["runner"] for cell in cells if cell.get("lib")})
@@ -148,11 +169,10 @@ def plan(table, event, labels, changed, workflow):
                 cell = scope_cell(cell, job_targets(area, job), selected)
                 if job.get("lib") and platform_of(job, cell) in LIB_PLATFORMS:
                     cell = dict(cell, lib=lib_key(cell["runner"]), vars=dict(cell["vars"], LIB=lib_key(cell["runner"])))
-                # Export the matrix values without requiring jq or Python on the runner.
-                exports = "; ".join(f"export MATRIX_{k}={shlex.quote(v)}" for k, v in sorted(cell["vars"].items()))
-                groups[job["group"]].append(dict(cell, exports=exports))
+                groups[job["group"]].append(dict(cell, exports=export_vars(cell)))
                 count += 1
         areas[name] = count
+    share_lib(groups)
     return groups, areas, sorted(tools), sorted(platforms), full
 
 

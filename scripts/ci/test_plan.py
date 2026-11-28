@@ -1,3 +1,4 @@
+import collections
 import contextlib
 import copy
 import io
@@ -181,10 +182,12 @@ class CIPlanTests(unittest.TestCase):
                 built = {build["lib"]: build["runner"] for build in builds}
                 self.assertEqual(len(built), len(builds))
                 self.assertTrue(all(build["name"] == f"core/lib ({build['runner']})" for build in builds))
+                takers = collections.Counter(cell["runner"] for cell in cells
+                                             if job_of(cell) in LIB_JOBS and not cell["runner"].startswith("windows"))
                 for cell in cells:
-                    job = cell["name"].partition(" (")[0].partition(" [")[0]
+                    job = job_of(cell)
                     posix = not cell["runner"].startswith("windows")
-                    if job in LIB_JOBS and posix:
+                    if job in LIB_JOBS and posix and takers[cell["runner"]] >= 2:
                         # Each cell, of either linkage, depends on the one build of its own runner.
                         self.assertEqual(built.get(cell.get("lib")), cell["runner"], cell["name"])
                         self.assertEqual(cell["vars"]["LIB"], cell["lib"])
@@ -193,10 +196,15 @@ class CIPlanTests(unittest.TestCase):
                         self.assertNotIn("lib", cell, cell["name"])
                 # No build is planned that no cell uses.
                 self.assertEqual(set(built), {cell["lib"] for cell in cells if cell.get("lib")})
-        self.assertEqual(lib_builds(self.cells(["pkg/ext-ruby/lib/ext_io/host.rb"], workflow="core"), "core"),
-                         [{"name": "core/lib (ubuntu-22.04)", "runner": "ubuntu-22.04", "lib": "ext-lib-ubuntu-22.04"},
-                          {"name": "core/lib (ubuntu-24.04-arm)", "runner": "ubuntu-24.04-arm", "lib": "ext-lib-ubuntu-24.04-arm"},
-                          {"name": "core/lib (ubuntu-latest)", "runner": "ubuntu-latest", "lib": "ext-lib-ubuntu-latest"}])
+        # On a full run every Linux and macOS cell of these jobs shares its runner's build.
+        full = self.cells([], ["ci:full"], "pull_request", "core")
+        self.assertTrue(all(cell.get("lib") for cell in full
+                            if job_of(cell) in LIB_JOBS and not cell["runner"].startswith("windows")))
+        self.assertEqual({job_of(cell) for cell in full if cell.get("lib")}, LIB_JOBS)
+        # A runner with one such cell gets no build: the Ruby host cases build their own.
+        ruby = self.cells(["pkg/ext-ruby/lib/ext_io/host.rb"], workflow="core")
+        self.assertEqual(lib_builds(ruby, "core"), [])
+        self.assertFalse(any("lib" in cell or "LIB" in cell["vars"] for cell in ruby))
         for workflow in ("engine", "runtime"):
             self.assertEqual(lib_builds(self.cells([".github/ci/areas.json"], [], "push", workflow), workflow), [])
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# core/jsonline/ruby: drafted from .github/workflows/ext-ruby.yml (job ruby).
+# core/ruby/sdk: drafted from .github/workflows/ext-ruby.yml (job ruby).
 . "$(dirname "$0")/../../lib.sh"
 
 # (action actions/checkout@v5)

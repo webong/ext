@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# core/jsonline/php: drafted from .github/workflows/ext-php.yml (job php).
+# core/php/sdk: drafted from .github/workflows/ext-php.yml (job php).
 . "$(dirname "$0")/../../lib.sh"
 
 # (action actions/checkout@v5)

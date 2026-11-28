@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# core/python/hosts-windows: the shared host cases (lib/plugin/testdata/v1/host-cases.json) on the python host, with MinGW-w64 or MSVC.
+. "$(dirname "$0")/../../lib.sh"
+ci_host_cases python

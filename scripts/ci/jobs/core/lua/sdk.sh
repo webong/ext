@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# core/jsonline/lua: drafted from .github/workflows/ext-lua.yml (job lua).
+# core/lua/sdk: drafted from .github/workflows/ext-lua.yml (job lua).
 . "$(dirname "$0")/../../lib.sh"
 
 # (action actions/checkout@v5)

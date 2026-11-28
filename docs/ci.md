@@ -27,10 +27,15 @@ to that workflow:
 | `engine/plugin` | `lib/plugin`, the C plugin engine, on every toolchain, and its fuzzer |
 | `engine/ledger` | `lib/ledger`, the C ledger, on every toolchain and with SQLite |
 | `engine/c2go` | the ccgo translation of the C libraries to Go, on each platform |
-| `core/go` | the Go SDK modules (`pkg/ext-go`) and the Go examples, against the C libraries built once for the job |
-| `core/linked` | the SDKs that link the C engine, statically or dynamically: Rust, Zig, the Node addon, Swift and Java, with the cross-language and interop suites |
-| `core/jsonline` | the JSON-line SDKs (Python, TypeScript, Ruby, PHP, Lua, .NET) and the shared host cases in every language |
+| `core/go` | the Go SDK modules (`pkg/ext-go`) and the Go examples (`sdk`), the host cases on the Go host (`hosts`, `hosts-windows`), and the C ABI guests and host cases without cgo (`purego`) |
+| `core/rust` | the Rust SDK (`pkg/ext-rust`): its checks, its binding of the C engine, statically or dynamically linked, and the guest core in WASI |
+| `core/zig` | the Zig SDK (`pkg/ext-zig`): its checks and its binding of the C engine, statically or dynamically linked |
+| `core/node` | the Node.js addon over the C engine, statically or dynamically linked (`engine`), and the TypeScript JSON-line SDK (`sdk`) |
+| `core/swift` | the Swift SDK (`pkg/ext-darwin`): its package tests and the Objective-C check, on macOS |
+| `core/java` | the Java SDK (`pkg/ext-android`) over JNI on the JVM |
+| `core/python`, `core/ruby`, `core/php`, `core/lua`, `core/dotnet` | each JSON-line SDK (`sdk`, and the Lua rock as `rock`) and the shared host cases on that language's host (`hosts`, `hosts-windows`) |
 | `core/web` | the web ports: `src/ctx/web` and the iOS and Android web libraries |
+| `core/interop` | every language against each other, statically or dynamically linked: the cross-language suite (`tests/crosslang`) on the Go and C engines, the C engine's sanitizer suites and benchmarks, and the cross-runtime bridge (`scripts/plugin-interop.sh`) |
 | `runtime/native` | the Go module suites and package acceptance (`native`), the native integration tests, the Swift, Java and .NET platform libraries, Android and iOS packaging, the dist branches, the standalone modules and the real desktop session |
 | `runtime/wamr` | the WAMR hosts on the JDK, Apple platforms and the Android emulator |
 | `runtime/web-js` | `pkg/ext-web`, the browser extension library |
@@ -47,7 +52,7 @@ selected cells from all its groups and any requested release dry runs.
 | Workflow | Group | Runs |
 | --- | --- | --- |
 | core | `base` | the Go SDK and the web ports |
-| core | `conformance` | the linked SDKs through the C engine, the JSON-line SDKs, and the host cases in every language |
+| core | `conformance` | every other language SDK, the host cases on each language's host, and the cross-language interop |
 | engine | `engines` | the C plugin engine and ledger on every toolchain, and their c2go translation |
 | runtime | `runtimes` | the Go module suites, package acceptance and native integration tests, the dist branches and standalone modules, the Java, Swift and .NET platform libraries, and the web JS library |
 | runtime | `platforms` | Android and iOS packaging, the WAMR hosts, the real desktop session |
@@ -59,7 +64,10 @@ runner's handling of `$GITHUB_ENV` and `$GITHUB_PATH` between steps and helpers 
 PowerShell steps. A cell may also name an artifact to keep, the Android emulator to run a script
 in, or `autocrlf_off` (Git keeps Windows line endings off before checkout).
 
-On a Ruby-only PR, the planner runs the Ruby SDK matrix and the Ruby portion of the host cases.
+On a Ruby-only PR, the planner runs `core/ruby`: the Ruby SDK matrix and the host cases on the Ruby host.
+Each language's jobs build `lib/plugin` themselves; `scripts/plugin-cengine.sh` and
+`scripts/plugin-crosslang.sh` take the bindings, hosts and checks to run from the environment, and
+run everything when none are given.
 Every `core/*` job lists `lib/ledger/**` in its paths, so a change to the C ledger runs the SDKs that
 bind it as well as `engine/ledger`.
 The PHP, Lua, Python, .NET, and TypeScript SDKs have their own path rules. Shared engine changes

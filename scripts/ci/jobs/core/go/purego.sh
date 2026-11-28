@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# core/jsonline/go-purego: drafted from .github/workflows/host-cases.yml (job go-purego).
+# core/go/purego: drafted from .github/workflows/host-cases.yml (job go-purego).
 . "$(dirname "$0")/../../lib.sh"
 
 # (action actions/checkout@v5)

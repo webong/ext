@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# core/jsonline/lua-rock: drafted from .github/workflows/ext-lua.yml (job rock).
+# core/lua/rock: drafted from .github/workflows/ext-lua.yml (job rock).
 . "$(dirname "$0")/../../lib.sh"
 
 # (action actions/checkout@v5)

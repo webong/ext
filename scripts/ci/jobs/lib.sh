@@ -104,3 +104,48 @@ ci_powershell() { _ci_powershell powershell; }
 # ext's CI never fetches the adapter repositories (xallet/tab, zip, vat and tip): each owns its tests.
 # Steps that exercise ext against real adapters run only when the caller exports EXT_ADAPTERS, a
 # directory laid out by scripts/adapters.sh, as an adapter repository's workflow does.
+
+# Installs Zig 0.17.0, checked against its pinned digest, and exports ZIG_BIN.
+ci_install_zig() {
+  (
+  if [[ "$(uname -s)-$(uname -m)" == Darwin-arm64 ]]; then
+    archive=zig-aarch64-macos-0.17.0
+    digest=b607e9b9234790a008116ae5bdb71c6243b84b9fb42a53a9e70fde41c06c536a
+  elif [[ "$(uname -s)" == Darwin ]]; then
+    archive=zig-x86_64-macos-0.17.0
+    digest=4f9a1c5269aa17ebda5e6d3c2b89d6cbf36f7d2b22a0306e9ab98f25f95529c6
+  else
+    archive=zig-x86_64-linux-0.17.0
+    digest=1cbe9df9f27e6b78d14ccbca43b6703a404ef79ef1c463de901d7f088d4e2026
+  fi
+  curl -fsSL "https://ziglang.org/download/0.17.0/$archive.tar.xz" -o "$RUNNER_TEMP/zig.tar.xz"
+  actual=$(shasum -a 256 "$RUNNER_TEMP/zig.tar.xz" | cut -d ' ' -f 1)
+  test "$actual" = "$digest"
+  tar -xf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
+  echo "ZIG_BIN=$RUNNER_TEMP/$archive/zig" >> "$GITHUB_ENV"
+  )
+  ci_import_env
+}
+
+# Runs the shared host cases (scripts/host-cases.sh) for one host language: go, python, ruby, lua,
+# php or csharp. On Windows the cell's MATRIX_TOOLCHAIN (mingw or msvc) picks the compiler.
+ci_host_cases() {
+  local language="$1"
+  (
+  export EXT_HOST_CASES_TARGETS="$language"
+  export PYTHON="python"
+  if [ "$RUNNER_OS" != Windows ]; then
+    if [[ "${MATRIX_LUA:-}" == luajit* ]]; then export EXT_LUA=luajit; else export EXT_LUA=lua; fi
+    scripts/host-cases.sh
+  elif [ "${MATRIX_TOOLCHAIN:-}" = mingw ]; then
+    ci_msys2 <<'MSYS2'
+scripts/host-cases.sh
+MSYS2
+  else
+    export EXT_ENGINE_CC="cl"
+    export EXT_LUA_CC="cl"
+    scripts/host-cases.sh
+  fi
+  )
+  ci_import_env
+}

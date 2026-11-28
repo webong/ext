@@ -1,56 +1,25 @@
 #!/usr/bin/env bash
-# core/linked: drafted from .github/workflows/plugin-sdk.yml (job foreign-sdks).
+# core/interop: every language against each other through the C engine, statically or dynamically
+# linked: the cross-language suite (tests/crosslang) on the Go and C engines, the C engine's own
+# suites and benchmarks, and the cross-runtime bridge.
 . "$(dirname "$0")/../lib.sh"
+ci_install_zig
 
-# (action actions/checkout@v5)
-
-# (action actions/setup-java@v5)
-
-# (action actions/setup-go@v6)
-
-# (action dtolnay/rust-toolchain@stable)
-
-# Install Zig 0.17.0 with verified checksum
+# Every language's guests and hosts on the Go engine
 (
-if [[ "$(uname -s)-$(uname -m)" == Darwin-arm64 ]]; then
-  archive=zig-aarch64-macos-0.17.0
-  digest=b607e9b9234790a008116ae5bdb71c6243b84b9fb42a53a9e70fde41c06c536a
-elif [[ "$(uname -s)" == Darwin ]]; then
-  archive=zig-x86_64-macos-0.17.0
-  digest=4f9a1c5269aa17ebda5e6d3c2b89d6cbf36f7d2b22a0306e9ab98f25f95529c6
-else
-  archive=zig-x86_64-linux-0.17.0
-  digest=1cbe9df9f27e6b78d14ccbca43b6703a404ef79ef1c463de901d7f088d4e2026
-fi
-curl -fsSL "https://ziglang.org/download/0.17.0/$archive.tar.xz" -o "$RUNNER_TEMP/zig.tar.xz"
-actual=$(shasum -a 256 "$RUNNER_TEMP/zig.tar.xz" | cut -d ' ' -f 1)
-test "$actual" = "$digest"
-tar -xf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
-echo "ZIG_BIN=$RUNNER_TEMP/$archive/zig" >> "$GITHUB_ENV"
-)
-ci_import_env
-
-# (action actions/setup-node@v5)
-
-# Rust and Zig host/guest conformance
-(
+export EXT_CROSSLANG_CHECKS=""
 scripts/plugin-crosslang.sh
 )
 ci_import_env
 
-# Shared C engine conformance
+# The C engine's sanitizer suites, the Go binding, and every example host on one engine
 (
 export CC="clang"
 export EXT_CENGINE_BUILD_DIR="$RUNNER_TEMP/ext-cengine-proof"
 export EXT_CENGINE_LINKAGE="${MATRIX_LINKAGE:-}"
+# The Go binding's checks; every example host, which the interop runs below reuse.
+export EXT_CENGINE_BINDINGS="go" EXT_CENGINE_HOSTS="go rust zig node"
 scripts/plugin-cengine.sh
-)
-ci_import_env
-
-# Portable guest core in WASI
-(
-export EXT_WASI_CORE_BUILD_DIR="$RUNNER_TEMP/ext-wasi-core"
-scripts/plugin-wasi-core.sh
 )
 ci_import_env
 
@@ -59,6 +28,7 @@ ci_import_env
 export EXT_CENGINE_BUILD_DIR="$RUNNER_TEMP/ext-cengine-proof"
 export EXT_CENGINE_LINKAGE="${MATRIX_LINKAGE:-}"
 export EXT_CROSSLANG_ENGINE="c"
+export EXT_CROSSLANG_CHECKS=""
 scripts/plugin-crosslang.sh
 )
 ci_import_env

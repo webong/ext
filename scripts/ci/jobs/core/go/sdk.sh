@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Go plugin modules and embedding examples.
-. "$(dirname "$0")/../lib.sh"
+. "$(dirname "$0")/../../lib.sh"
 
 # Default Go hosts and package stores execute the canonical C libraries.
 cmake -S lib/plugin -B "$RUNNER_TEMP/sdk-plugin" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON

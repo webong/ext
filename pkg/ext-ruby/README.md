@@ -169,7 +169,7 @@ never on an engine thread.
   envelopes and ownership. It needs the extension on the load path, `EXT_HOST_LIBRARY`,
   `EXT_GO_GUEST` and `EXT_GO_SHARED`, and is skipped without them (it fails instead with
   `EXT_HOST_REQUIRED=1`); `scripts/host-cases.sh` builds them all and runs it, on Ruby 3.1, 3.4
-  and 4.0 in CI (the `core/jsonline/hosts` job of `.github/ci/areas.json`).
+  and 4.0 in CI (the `core/ruby/hosts` job of `.github/ci/areas.json`).
 
 `test/frames_guest.rb` is the frames conformance guest of
 [docs/plugin-guest-frames.md](https://github.com/webong/ext/blob/main/docs/plugin-guest-frames.md)

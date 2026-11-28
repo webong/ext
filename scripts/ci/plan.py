@@ -14,12 +14,16 @@ Selection, by event:
   release:<package> label
       add that package's dry-run builds to its owning workflow
 
+A job marked "lib" takes lib/plugin and lib/ledger from the run's build stage instead of building
+them: each of its Linux and macOS cells depends on one build for its runner (scripts/ci/build-lib.sh),
+which serves both linkages. Windows cells still build their own.
+
 A job marked "on_request" (slow, or needing a real device session) runs only with ci:full; one
 marked "push_only" only on a push to main. A job with its own "tools" runs, when tool: labels pick,
 only if a picked tool is among them (so tool:swift runs the Swift cells, not the area's Go ones).
 
-Writes "cells=<json list of cells>" and "run=true|false" to $GITHUB_OUTPUT or stdout, and a
-summary table to $GITHUB_STEP_SUMMARY when it is set. Standard library only.
+Writes "cells=<json list of cells>", "builds=<json list of build cells>" and "run=true|false" to
+$GITHUB_OUTPUT or stdout, and a summary table to $GITHUB_STEP_SUMMARY when it is set. Standard library only.
 
 Usage: plan.py --event EVENT --workflow core|engine|runtime [--labels 'a,b'] [--changed FILE]
        plan.py --check   (scripts exist and are named for their cells, each area runs in the workflow it is named for, cells are runnable)
@@ -88,6 +92,23 @@ def scope_cell(cell, targets, selected):
                 name=f"{job_name} [{', '.join(names)}] ({label})")
 
 
+LIB_PLATFORMS = ("linux", "macos")
+
+
+def lib_key(runner):
+    """The name of the build stage's artifact for a runner."""
+    return f"ext-lib-{runner}"
+
+
+def lib_builds(cells, workflow):
+    """The build stage's cells: one per runner that a selected cell takes the shared build on."""
+    runners = sorted({cell["runner"] for cell in cells if cell.get("lib")})
+    return [
+        {"name": f"{workflow}/lib ({runner})", "runner": runner, "lib": lib_key(runner)}
+        for runner in runners
+    ]
+
+
 def plan(table, event, labels, changed, workflow):
     tools_all = set(table["tools"])
     platforms_all = set(table["platforms"])
@@ -125,6 +146,8 @@ def plan(table, event, labels, changed, workflow):
                 cells = job["cells"]
             for cell in cells:
                 cell = scope_cell(cell, job_targets(area, job), selected)
+                if job.get("lib") and platform_of(job, cell) in LIB_PLATFORMS:
+                    cell = dict(cell, lib=lib_key(cell["runner"]), vars=dict(cell["vars"], LIB=lib_key(cell["runner"])))
                 # Export the matrix values without requiring jq or Python on the runner.
                 exports = "; ".join(f"export MATRIX_{k}={shlex.quote(v)}" for k, v in sorted(cell["vars"].items()))
                 groups[job["group"]].append(dict(cell, exports=exports))
@@ -163,6 +186,8 @@ def check(table):
                 problems.append(f"{check_name}: tools {sorted(set(job_tools) - set(area['tools']))} are not area tools")
             if job.get("pr_paths", area.get("pr_paths")) is None:
                 problems.append(f"{check_name}: neither the job nor its area has pr_paths")
+            if job.get("lib") and not any(platform_of(job, cell) in LIB_PLATFORMS for cell in job["cells"]):
+                problems.append(f"{check_name}: takes the shared lib build but has no Linux or macOS cell")
             if job.get("targeted") and not job_targets(area, job):
                 problems.append(f"{check_name}: targeted job has no targets")
             for target in job_targets(area, job):
@@ -211,8 +236,10 @@ def main():
     groups, areas, tools, platforms, full = plan(table, args.event, labels, changed, args.workflow)
     release_cells, packages = release_plan.dry_run_cells(releases, args.workflow, labels)
     cells = [cell for jobs in groups.values() for cell in jobs] + release_cells
+    builds = lib_builds(cells, args.workflow)
     lines = [
         f"cells={json.dumps(cells, separators=(',', ':'))}",
+        f"builds={json.dumps(builds, separators=(',', ':'))}",
         f"run={'true' if cells else 'false'}",
     ]
     out = os.environ.get("GITHUB_OUTPUT")
@@ -230,6 +257,7 @@ def main():
             f.write("| Area | Cells |\n| --- | --- |\n")
             for name, count in areas.items():
                 f.write(f"| {name} | {count} |\n")
+            f.write(f"\nShared lib builds: {', '.join(b['runner'] for b in builds) or 'none'}.\n")
             f.write(f"\nRelease dry runs: {', '.join(packages) or 'none'} ({len(release_cells)} cells).\n")
             f.write("\nUse `tool:<name>`, `platform:<name>`, `ci:full`, or `release:<package>` to change what runs.\n")
     return 0

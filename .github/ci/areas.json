@@ -1,5 +1,5 @@
 {
-  "about": "CI areas and cells. Each area is named <workflow>/<name> for the workflow that runs it: engine/* for the C libraries in lib/, core/* for every language SDK, runtime/* for the native platform packages; its jobs' groups belong to that workflow. A cell's name and script are scripts/ci/jobs/<area>.sh for a one-job area, scripts/ci/jobs/<area>/<job>.sh otherwise. Core, Engine, and Runtime share a matrix runner. PRs select jobs by changed paths or tool labels. Shared CI paths select all relevant jobs. Jobs can use their own paths and target parts of a suite. Main and ci:full use the full suites.",
+  "about": "CI areas and cells. Each area is named <workflow>/<name> for the workflow that runs it: engine/* for the C libraries in lib/, core/* for every language SDK, runtime/* for the native platform packages; its jobs' groups belong to that workflow. A cell's name and script are scripts/ci/jobs/<area>.sh for a one-job area, scripts/ci/jobs/<area>/<job>.sh otherwise. Core, Engine, and Runtime share a matrix runner. A job marked lib takes lib/plugin and lib/ledger from the run's build stage (scripts/ci/build-lib.sh), one build per runner, on Linux and macOS. PRs select jobs by changed paths or tool labels. Shared CI paths select all relevant jobs. Jobs can use their own paths and target parts of a suite. Main and ci:full use the full suites.",
   "platforms": [
     "linux",
     "macos",
@@ -36,7 +36,8 @@
     ".github/workflows/engine.yml",
     ".github/workflows/runtime.yml",
     "scripts/ci/jobs/lib.sh",
-    "scripts/ci/plan.py"
+    "scripts/ci/plan.py",
+    "scripts/ci/build-lib.sh"
   ],
   "areas": {
     "engine/plugin": {
@@ -455,6 +456,7 @@
       "jobs": {
         "sdk": {
           "group": "base",
+          "lib": true,
           "pr_paths": [
             "lib/plugin/**",
             "go.work*",
@@ -484,6 +486,7 @@
         },
         "hosts": {
           "group": "conformance",
+          "lib": true,
           "main_paths": [
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
@@ -782,6 +785,7 @@
       "jobs": {
         "rust": {
           "group": "conformance",
+          "lib": true,
           "pr_paths": [
             "lib/plugin/**",
             "go.work*",
@@ -874,6 +878,7 @@
       "jobs": {
         "zig": {
           "group": "conformance",
+          "lib": true,
           "pr_paths": [
             "lib/plugin/**",
             "go.work*",
@@ -953,6 +958,7 @@
       "jobs": {
         "engine": {
           "group": "conformance",
+          "lib": true,
           "pr_paths": [
             "lib/plugin/**",
             "go.work*",
@@ -1027,6 +1033,7 @@
         },
         "sdk": {
           "group": "conformance",
+          "lib": true,
           "tools": [
             "javascript"
           ],
@@ -1193,6 +1200,7 @@
         },
         "hosts": {
           "group": "conformance",
+          "lib": true,
           "main_paths": [
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
@@ -1508,6 +1516,7 @@
         },
         "hosts": {
           "group": "conformance",
+          "lib": true,
           "main_paths": [
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
@@ -1797,6 +1806,7 @@
         },
         "hosts": {
           "group": "conformance",
+          "lib": true,
           "main_paths": [
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
@@ -2210,6 +2220,7 @@
         },
         "hosts": {
           "group": "conformance",
+          "lib": true,
           "main_paths": [
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
@@ -2472,6 +2483,7 @@
         },
         "hosts": {
           "group": "conformance",
+          "lib": true,
           "main_paths": [
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
@@ -2725,6 +2737,7 @@
       "jobs": {
         "interop": {
           "group": "conformance",
+          "lib": true,
           "pr_paths": [
             "lib/plugin/**",
             "go.work*",

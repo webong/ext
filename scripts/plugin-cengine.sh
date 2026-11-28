@@ -8,6 +8,9 @@
 #   EXT_CENGINE_C          1 runs the engine's sanitizer suites, the install check and the
 #                          benchmarks; 0 skips them
 #   EXT_CENGINE_SKIP_BENCH 1 skips the benchmarks
+#   EXT_PLUGIN_BUILD_DIR   an existing Release build of lib/plugin with its shared library
+#                          (EXT_BUILD_SHARED=ON, all targets) to use as $EXT_CENGINE_BUILD_DIR/release
+#                          instead of building one, as CI's shared build stage provides
 set -euo pipefail
 cd "$(dirname "$0")/.."
 build_dir="${EXT_CENGINE_BUILD_DIR:-}"
@@ -48,8 +51,20 @@ case "$linkage" in
     ;;
   *) echo "EXT_CENGINE_LINKAGE must be static or dynamic" >&2; exit 1 ;;
 esac
-cmake -S lib/plugin -B "$build_dir/release" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
-cmake --build "$build_dir/release" -j 4
+if [[ -n "${EXT_PLUGIN_BUILD_DIR:-}" ]]; then
+  # The scripts that reuse this directory (plugin-interop.sh, plugin-crosslang.sh) find the engine
+  # at release/, so the given build is linked there.
+  prebuilt="$(cd "$EXT_PLUGIN_BUILD_DIR" && pwd -P)"
+  test -f "$prebuilt/CMakeCache.txt"
+  if [[ -e "$build_dir/release" && "$(cd "$build_dir/release" && pwd -P)" != "$prebuilt" ]]; then
+    echo "$build_dir/release exists and is not EXT_PLUGIN_BUILD_DIR ($prebuilt)" >&2
+    exit 1
+  fi
+  ln -sfn "$prebuilt" "$build_dir/release"
+else
+  cmake -S lib/plugin -B "$build_dir/release" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
+  cmake --build "$build_dir/release" -j 4
+fi
 export CGO_LDFLAGS="${CGO_LDFLAGS:-} -L$build_dir/release -Wl,-rpath,$build_dir/release"
 export CGO_CFLAGS="${CGO_CFLAGS:-} -I$PWD/lib/plugin/include" # cgoengine carries no headers: point it at the engine's
 export EXT_CENGINE_GUEST="$build_dir/go-guest" EXT_CENGINE_FAULT_GUEST="$build_dir/fault-guest"

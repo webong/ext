@@ -31,6 +31,17 @@ if command -v cygpath >/dev/null 2>&1; then
   GITHUB_WORKSPACE="$(cygpath -m "$GITHUB_WORKSPACE")"
 fi
 export RUNNER_TEMP RUNNER_OS GITHUB_ENV GITHUB_PATH GITHUB_WORKSPACE
+
+# A cell whose job takes the shared lib build (MATRIX_LIB, set by the planner) finds lib/plugin and
+# lib/ledger where ci.yml unpacked the build stage's archive (scripts/ci/build-lib.sh). The scripts
+# that build them use these instead, and build their own when they are unset.
+if [ -n "${MATRIX_LIB:-}" ]; then
+  export EXT_PLUGIN_BUILD_DIR="$RUNNER_TEMP/ext-lib/plugin" EXT_LEDGER_BUILD_DIR="$RUNNER_TEMP/ext-lib/ledger"
+  if [ ! -d "$EXT_PLUGIN_BUILD_DIR" ] || [ ! -d "$EXT_LEDGER_BUILD_DIR" ]; then
+    echo "this cell takes the shared lib build ($MATRIX_LIB), but $RUNNER_TEMP/ext-lib has none" >&2
+    exit 1
+  fi
+fi
 touch "$GITHUB_ENV" "$GITHUB_PATH"
 _ci_env_seen=$(wc -l <"$GITHUB_ENV")
 _ci_path_seen=$(wc -l <"$GITHUB_PATH")

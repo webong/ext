@@ -14,6 +14,8 @@
 #   EXT_HOST_CASES_TARGETS    space-separated hosts to run (go python ruby lua php csharp).
 #                             Empty runs every host.
 #   EXT_HOST_CASES_BUILD_DIR  where to build (default: a new temporary directory)
+#   EXT_PLUGIN_BUILD_DIR      an existing Release build of lib/plugin with its shared library
+#                             (EXT_BUILD_SHARED=ON) to use instead of building one in plugin/
 #   PYTHON                    the Python to run the Python host with (default: python3)
 #   EXT_RUBY                  the Ruby to run the Ruby host with (default: ruby)
 #   EXT_PHP                   the PHP to run the PHP host with (default: php); it needs the FFI extension
@@ -79,8 +81,13 @@ stage_runtime() {
 }
 
 # ${array[@]+...} so an empty array is not an unbound variable in the bash 3.2 macOS ships.
-quietly cmake -S lib/plugin -B "$build_dir/engine" ${generator[@]+"${generator[@]}"} ${compiler[@]+"${compiler[@]}"} -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
-quietly cmake --build "$build_dir/engine" --target ext_plugin_host_shared ext_reverse_test ext_registry_test -j 4
+if [[ -n "${EXT_PLUGIN_BUILD_DIR:-}" ]]; then
+  plugin="$(winpath "$(cd "$EXT_PLUGIN_BUILD_DIR" && pwd -P)")"
+else
+  plugin="$build_dir/plugin"
+  quietly cmake -S lib/plugin -B "$plugin" ${generator[@]+"${generator[@]}"} ${compiler[@]+"${compiler[@]}"} -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
+  quietly cmake --build "$plugin" --target ext_plugin_host_shared ext_reverse_test ext_registry_test -j 4
+fi
 go build -o "$build_dir/go-guest$exe" ./tests/crosslang/testdata/go-guest
 go build -buildmode=c-shared -o "$build_dir/go-shared.$shared" ./tests/crosslang/testdata/go-shared
 
@@ -88,14 +95,14 @@ if [[ -z "$library" ]]; then
   # CMake names the DLL libext_plugin_host.dll with MinGW and ext_plugin_host.dll with MSVC, and a multi-config
   # generator puts it under Release/.
   for candidate in libext_plugin_host.dll ext_plugin_host.dll Release/ext_plugin_host.dll; do
-    if [[ -f "$build_dir/engine/$candidate" ]]; then library="$candidate"; break; fi
+    if [[ -f "$plugin/$candidate" ]]; then library="$candidate"; break; fi
   done
   if [[ -z "$library" ]]; then
     echo "the engine's shared library was not built:" >&2
-    find "$build_dir/engine" -name '*.dll' >&2
+    find "$plugin" -name '*.dll' >&2
     exit 1
   fi
-  stage_runtime "$build_dir/engine/$library"
+  stage_runtime "$plugin/$library"
   stage_runtime "$build_dir/go-shared.$shared"
 fi
 
@@ -103,17 +110,17 @@ fi
 # guest registry cases (lib/plugin/tests/registry.c), for the hosts that offer reverse services.
 for guest in ext_reverse_test ext_registry_test; do
   for candidate in "$guest$exe" "Release/$guest$exe"; do
-    if [[ -f "$build_dir/engine/$candidate" ]]; then
+    if [[ -f "$plugin/$candidate" ]]; then
       case "$guest" in
-        ext_reverse_test) export EXT_REVERSE_TEST_GUEST="$build_dir/engine/$candidate" ;;
-        ext_registry_test) export EXT_REGISTRY_TEST_GUEST="$build_dir/engine/$candidate" ;;
+        ext_reverse_test) export EXT_REVERSE_TEST_GUEST="$plugin/$candidate" ;;
+        ext_registry_test) export EXT_REGISTRY_TEST_GUEST="$plugin/$candidate" ;;
       esac
       break
     fi
   done
 done
 export EXT_GO_GUEST="$build_dir/go-guest$exe" EXT_GO_SHARED="$build_dir/go-shared.$shared"
-export EXT_HOST_LIBRARY="$build_dir/engine/$library" EXT_HOST_REQUIRED=1 EXT_CROSSLANG_REQUIRED=1
+export EXT_HOST_LIBRARY="$plugin/$library" EXT_HOST_REQUIRED=1 EXT_CROSSLANG_REQUIRED=1
 
 if wants_host go; then
   echo "== the Go host (the oracle)"

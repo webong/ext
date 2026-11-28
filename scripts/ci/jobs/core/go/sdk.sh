@@ -2,18 +2,25 @@
 # Go plugin modules and embedding examples.
 . "$(dirname "$0")/../../lib.sh"
 
-# Default Go hosts and package stores execute the canonical C libraries.
-cmake -S lib/plugin -B "$RUNNER_TEMP/sdk-plugin" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
-cmake --build "$RUNNER_TEMP/sdk-plugin" --target ext_plugin_host_shared --config Release -j 4
-cmake -S lib/ledger -B "$RUNNER_TEMP/sdk-ledger" -DCMAKE_BUILD_TYPE=Release -DEXT_LEDGER_SHARED=ON
-cmake --build "$RUNNER_TEMP/sdk-ledger" --config Release -j 4
+# Default Go hosts and package stores execute the canonical C libraries: the shared lib build in
+# CI (EXT_PLUGIN_BUILD_DIR, EXT_LEDGER_BUILD_DIR), else built here.
+plugin="${EXT_PLUGIN_BUILD_DIR:-$RUNNER_TEMP/sdk/plugin}"
+ledger="${EXT_LEDGER_BUILD_DIR:-$RUNNER_TEMP/sdk/ledger}"
+if [ -z "${EXT_PLUGIN_BUILD_DIR:-}" ]; then
+  cmake -S lib/plugin -B "$plugin" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
+  cmake --build "$plugin" --target ext_plugin_host_shared --config Release -j 4
+fi
+if [ -z "${EXT_LEDGER_BUILD_DIR:-}" ]; then
+  cmake -S lib/ledger -B "$ledger" -DCMAKE_BUILD_TYPE=Release -DEXT_LEDGER_SHARED=ON
+  cmake --build "$ledger" --config Release -j 4
+fi
 case "$(go env GOOS)" in
   linux) library_suffix=so ;;
   darwin) library_suffix=dylib ;;
   *) echo 'SDK job requires a POSIX shared-library build' >&2; exit 1 ;;
 esac
-export EXT_PLUGIN_LIBRARY="$RUNNER_TEMP/sdk-plugin/libext_plugin_host.$library_suffix"
-export EXT_LEDGER_LIBRARY="$RUNNER_TEMP/sdk-ledger/libext_ledger.$library_suffix"
+export EXT_PLUGIN_LIBRARY="$plugin/libext_plugin_host.$library_suffix"
+export EXT_LEDGER_LIBRARY="$ledger/libext_ledger.$library_suffix"
 test -f "$EXT_PLUGIN_LIBRARY"
 test -f "$EXT_LEDGER_LIBRARY"
 

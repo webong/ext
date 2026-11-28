@@ -5,13 +5,16 @@ import json
 import unittest
 from pathlib import Path
 
-from plan import check, plan
+from plan import check, lib_builds, plan
 from release_plan import DEFAULT_WORKFLOW, dry_run_cells
 
 # Core has one area per language SDK, plus the web ports and the cross-language interop.
 LANGUAGES = ["go", "rust", "zig", "node", "swift", "java", "python", "ruby", "php", "lua", "dotnet"]
 # The host-case language name of each JSON-line area.
 HOSTS = {"go": "go", "python": "python", "ruby": "ruby", "php": "php", "lua": "lua", "dotnet": "csharp"}
+# The Core jobs that use lib/plugin or lib/ledger builds: they take them from the build stage.
+LIB_JOBS = {"core/go/sdk", "core/go/hosts", "core/rust", "core/zig", "core/node/engine", "core/node/sdk",
+            "core/interop"} | {f"core/{language}/hosts" for language in ("python", "ruby", "php", "lua", "dotnet")}
 
 
 def job_of(cell):
@@ -168,6 +171,40 @@ class CIPlanTests(unittest.TestCase):
                 self.assertEqual(self.jobs([path], every_platform, workflow="core"), core_jobs)
                 self.assertEqual(self.jobs([path], workflow="engine"), {"engine/ledger/posix", "engine/ledger/sqlite"})
                 self.assertEqual(self.cells([path], workflow="runtime"), [])
+
+    def test_core_jobs_take_the_lib_build_of_their_runner(self):
+        for event, labels, paths in [("push", [], [".github/ci/areas.json"]), ("pull_request", ["ci:full"], []),
+                                     ("pull_request", [], ["lib/plugin/src/host.c"])]:
+            with self.subTest(event=event, labels=labels, paths=paths):
+                cells = self.cells(paths, labels, event, "core")
+                builds = lib_builds(cells, "core")
+                built = {build["lib"]: build["runner"] for build in builds}
+                self.assertEqual(len(built), len(builds))
+                self.assertTrue(all(build["name"] == f"core/lib ({build['runner']})" for build in builds))
+                for cell in cells:
+                    job = cell["name"].partition(" (")[0].partition(" [")[0]
+                    posix = not cell["runner"].startswith("windows")
+                    if job in LIB_JOBS and posix:
+                        # Each cell, of either linkage, depends on the one build of its own runner.
+                        self.assertEqual(built.get(cell.get("lib")), cell["runner"], cell["name"])
+                        self.assertEqual(cell["vars"]["LIB"], cell["lib"])
+                        self.assertIn(f"export MATRIX_LIB={cell['lib']}", cell["exports"])
+                    else:
+                        self.assertNotIn("lib", cell, cell["name"])
+                # No build is planned that no cell uses.
+                self.assertEqual(set(built), {cell["lib"] for cell in cells if cell.get("lib")})
+        self.assertEqual(lib_builds(self.cells(["pkg/ext-ruby/lib/ext_io/host.rb"], workflow="core"), "core"),
+                         [{"name": "core/lib (ubuntu-22.04)", "runner": "ubuntu-22.04", "lib": "ext-lib-ubuntu-22.04"},
+                          {"name": "core/lib (ubuntu-24.04-arm)", "runner": "ubuntu-24.04-arm", "lib": "ext-lib-ubuntu-24.04-arm"},
+                          {"name": "core/lib (ubuntu-latest)", "runner": "ubuntu-latest", "lib": "ext-lib-ubuntu-latest"}])
+        for workflow in ("engine", "runtime"):
+            self.assertEqual(lib_builds(self.cells([".github/ci/areas.json"], [], "push", workflow), workflow), [])
+
+    def test_check_rejects_a_lib_job_without_posix_cells(self):
+        table = copy.deepcopy(self.areas)
+        table["areas"]["core/go"]["jobs"]["hosts-windows"]["lib"] = True
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(check(table), 1)
 
     def test_release_labels_route_to_one_owner(self):
         packages = self.releases["packages"]

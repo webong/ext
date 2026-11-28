@@ -57,6 +57,21 @@ selected cells from all its groups and any requested release dry runs.
 | runtime | `runtimes` | the Go module suites, package acceptance and native integration tests, the dist branches and standalone modules, the Java, Swift and .NET platform libraries, and the web JS library |
 | runtime | `platforms` | Android and iOS packaging, the WAMR hosts, the real desktop session |
 
+Before the matrix, a **build stage** (`build` in `ci.yml`) builds `lib/plugin` and `lib/ledger` once
+per runner for the jobs marked `"lib": true`. These are the Core jobs that run the C libraries. Each
+build is `scripts/ci/build-lib.sh`:
+
+- `plugin/` is lib/plugin's Release build with its shared library: the static and shared host
+  libraries, so one build serves both linkages, and the test programs the suites use as guests.
+- `ledger/` is lib/ledger's Release build with its shared library and tests.
+
+The stage uploads both as one tar archive (an artifact keeps no file modes). Each Linux and macOS
+cell of such a job downloads its runner's archive and unpacks it at `$RUNNER_TEMP/ext-lib`, the path
+it was built at. `scripts/ci/jobs/lib.sh` then exports `EXT_PLUGIN_BUILD_DIR` and
+`EXT_LEDGER_BUILD_DIR`. `plugin-cengine.sh`, `host-cases.sh` and the Go and Node SDK jobs use those
+instead of building, and build their own when they are unset, as they do locally. Windows cells
+still build their own. The plan's summary lists the builds.
+
 Every cell does the same thing: check out, run `.github/actions/setup` with its `setup` values (one
 composite action that knows every toolchain), export its `vars` as `MATRIX_<KEY>`, and run its
 script with bash. A script is the old job's steps in order; `scripts/ci/jobs/lib.sh` gives them the
@@ -65,7 +80,7 @@ PowerShell steps. A cell may also name an artifact to keep, the Android emulator
 in, or `autocrlf_off` (Git keeps Windows line endings off before checkout).
 
 On a Ruby-only PR, the planner runs `core/ruby`: the Ruby SDK matrix and the host cases on the Ruby host.
-Each language's jobs build `lib/plugin` themselves; `scripts/plugin-cengine.sh` and
+Each language's jobs take `lib/plugin` from the build stage; `scripts/plugin-cengine.sh` and
 `scripts/plugin-crosslang.sh` take the bindings, hosts and checks to run from the environment, and
 run everything when none are given.
 Every `core/*` job lists `lib/ledger/**` in its paths, so a change to the C ledger runs the SDKs that
@@ -120,6 +135,8 @@ or `typecheck`), which the job scripts call. The cross-runtime suites
 No change here adds a workflow file.
 
 - **A cell** (a version, an OS): add it to its job's `cells` in `areas.json`.
+- **A job that runs lib/plugin or lib/ledger:** mark it `"lib": true` and read `EXT_PLUGIN_BUILD_DIR`
+  and `EXT_LEDGER_BUILD_DIR` when they are set, rather than building the libraries again.
 - **A job:** its script under `scripts/ci/jobs/<area>/`, and its entry (with `group` and `cells`)
   in `areas.json`, in a group of the workflow the area is named for. Adding a second job to a
   one-job area renames the first job's cells and moves its script to `scripts/ci/jobs/<area>/`.

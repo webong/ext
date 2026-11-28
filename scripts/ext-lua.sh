@@ -29,7 +29,7 @@ case "${EXT_CROSSLANG_ENGINE:-go}" in
   c)
     : "${EXT_CENGINE_BUILD_DIR:?set EXT_CENGINE_BUILD_DIR to the native C runner directory}"
     go_tags=(-tags ext_cengine)
-    if [[ "${EXT_CENGINE_LINKAGE:-static}" == shared ]]; then go_tags=(-tags ext_cengine,ext_cengine_shared); fi
+    if [[ "${EXT_CENGINE_LINKAGE:-static}" == dynamic ]]; then go_tags=(-tags ext_cengine,ext_cengine_shared); fi
     export CGO_LDFLAGS="${CGO_LDFLAGS:-} -L$EXT_CENGINE_BUILD_DIR/release -Wl,-rpath,$EXT_CENGINE_BUILD_DIR/release"
     export CGO_CFLAGS="${CGO_CFLAGS:-} -I$PWD/lib/plugin/include" # cgoengine carries no headers: point it at the engine's
     ;;

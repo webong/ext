@@ -21,13 +21,13 @@ if [[ "$(uname -s)" == Linux ]]; then engine_link+=(-ldl); fi
 engine_cflags=(-DEXT_PLUGIN_HOST_STATIC)
 case "$linkage" in
   static) ;;
-  shared)
+  dynamic)
     go_tags=ext_cengine,ext_cengine_shared
     rust_features=(--features shared)
     engine_link=(-lext_plugin_host)
     engine_cflags=(-UEXT_PLUGIN_HOST_STATIC)
     ;;
-  *) echo "EXT_CENGINE_LINKAGE must be static or shared" >&2; exit 1 ;;
+  *) echo "EXT_CENGINE_LINKAGE must be static or dynamic" >&2; exit 1 ;;
 esac
 cmake -S lib/plugin -B "$build_dir/release" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
 cmake --build "$build_dir/release" -j 4
@@ -112,7 +112,7 @@ done
 cargo fmt --manifest-path pkg/ext-rust/engine/Cargo.toml -- --check
 EXT_ENGINE_LIB_DIR="$build_dir/release" RUSTFLAGS="-C link-arg=-Wl,-rpath,$build_dir/release" cargo test "${rust_features[@]}" --locked --manifest-path pkg/ext-rust/engine/Cargo.toml
 "$zig_bin" fmt --check pkg/ext-zig/engine
-"$zig_bin" build --build-file pkg/ext-zig/engine/build.zig -Dengine-include="$PWD/lib/plugin/include" -Dengine-lib="$build_dir/release" -Dshared="$([[ "$linkage" == shared ]] && echo true || echo false)" test
+"$zig_bin" build --build-file pkg/ext-zig/engine/build.zig -Dengine-include="$PWD/lib/plugin/include" -Dengine-lib="$build_dir/release" -Dshared="$([[ "$linkage" == dynamic ]] && echo true || echo false)" test
 cargo fmt --manifest-path pkg/ext-rust/examples/cengine/Cargo.toml -- --check
 RUSTFLAGS="-L native=$build_dir/release -C link-arg=-Wl,-rpath,$build_dir/release" cargo build "${rust_features[@]}" --locked --manifest-path pkg/ext-rust/examples/cengine/Cargo.toml
 "$zig_bin" fmt --check pkg/ext-zig/examples/cengine/main.zig

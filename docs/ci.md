@@ -1,28 +1,29 @@
 # CI
 
-Engine, Core and Runtime run on every push to `main` and every pull request. Each runs its selected cells in parallel and reports one stable result check for the workflow.
+Engine, Core, Base and Runtime run on every push to `main` and every pull request. Each runs its selected cells in parallel and reports one stable result check for the workflow.
 
 | Workflow | Asks | Areas |
 | --- | --- | --- |
 | Engine (`engine.yml`) | Do the C libraries in `lib/` work across toolchains and architectures? | `engine/*` |
 | Core (`core.yml`) | Does every language SDK work, Go among them? | `core/*` |
+| Base (`base.yml`) | Do the products built on them work: the `ext` command, ctx, ctn and cto? | `base/*` |
 | Runtime (`runtime.yml`) | Do the native platform packages and their integrations work? | `runtime/*` |
 
-Each workflow calls `.github/workflows/ci.yml`, which has the same four jobs for all three:
+Each workflow calls `.github/workflows/ci.yml`, which has the same four jobs for all four:
 
 | Job | Does |
 | --- | --- |
 | `plan` | validates the tables and runs `scripts/ci/plan.py`, which picks the cells to run |
 | `build` | builds `lib/plugin` and `lib/ledger` once per runner for the cells that share that build (see below); skipped when none does |
 | `test` | the matrix: one check per cell, such as `core/go/sdk (ubuntu-latest)` |
-| `result` | the workflow's one stable check (`Engine result`, `Core result`, `Runtime result`), which passes when the jobs before it did |
+| `result` | the workflow's one stable check (`Engine result`, `Core result`, `Base result`, `Runtime result`), which passes when the jobs before it did |
 
 GitHub shows each matrix cell as a check with its own runner and logs. Branch rules can require the
-three stable result checks and use them across changes to the matrix.
+four stable result checks and use them across changes to the matrix.
 
 ## How a run is planned
 
-The three workflows call `.github/workflows/ci.yml`, which runs `scripts/ci/plan.py` for the caller
+The four workflows call `.github/workflows/ci.yml`, which runs `scripts/ci/plan.py` for the caller
 using `.github/ci/areas.json`. That table lists every **area**, the tools it tests, the paths that
 concern it, and its jobs, each with its **cells**. A cell is one run: its name, its runner, the
 toolchains it needs (`setup`), its values (`vars`) and its script. The plan picks the cells; its
@@ -43,7 +44,11 @@ An area is named `<workflow>/<name>`, and the workflow it names runs its jobs:
 | `core/java` | the Java SDK (`pkg/ext-android`) over JNI on the JVM |
 | `core/python`, `core/ruby`, `core/php`, `core/lua`, `core/dotnet` | each JSON-line SDK (`sdk`, and the Lua rock as `rock`) and the shared host cases on that language's host (`hosts`, `hosts-windows`) |
 | `core/interop` | every language against each other, statically or dynamically linked: the cross-language suite (`tests/crosslang`) on the Go and C engines, the C engine's sanitizer suites and benchmarks, and the cross-runtime bridge (`scripts/plugin-interop.sh`) |
-| `runtime/native` | the Go module suites and package acceptance (`native`), the native integration tests, the Swift, Java and .NET platform libraries, Android and iOS packaging with each platform's web module (`android-package`, `ios-package`: its port checked against Go's answers, and the WebKit workspace on iOS), the dist branches, the standalone modules and the real desktop session |
+| `base/ext` | the `ext` command on each OS: package acceptance, the `cmd/ext` module, the CLI and the product package entrypoints, and the Windows source installer (`acceptance`); the installer and native integration tests (`integration`) |
+| `base/ctx` | the context manager (`src/ctx`, with its web, system and ledger contracts) and its examples, on each OS |
+| `base/ctn` | the content manager (`src/ctn`) and its intelligence contracts, with the race detector |
+| `base/cto` | containment (`src/cto`) and its sandbox contract (`src/cto/sandbox`) |
+| `runtime/native` | the ext-go module suites, the native guests and the Windows system library (`native`), the Swift, Java and .NET platform libraries, Android and iOS packaging with each platform's web module (`android-package`, `ios-package`: its port checked against Go's answers, and the WebKit workspace on iOS), the dist branches, the standalone modules and the real desktop session |
 | `runtime/wamr` | the WAMR hosts on the JDK, Apple platforms and the Android emulator |
 | `runtime/web-js` | `pkg/ext-web`, the browser extension library |
 | `runtime/dotnet-windows` | the Windows .NET libraries of `pkg/ext-windows` |
@@ -152,13 +157,13 @@ name no workflow, and unknown runner platforms.
 ## Releases
 
 Add `release:<package>` to a pull request to rehearse packaging in the package's owning workflow.
-For example, `release:ext-plugin` runs in Engine, `release:ext` runs in Core, and
+For example, `release:ext-plugin` runs in Engine, `release:ext` runs in Base, and
 `release:ext-zig` and `release:ext-ios` run in Runtime. Multiple labels can request multiple
 packages. Release cells run on their configured runners, including when a PR has `tool:` or
 `platform:` labels.
 
 The package table in `.github/ci/releases.json` stores each tag prefix, build matrix, and publish
-settings. Core owns packages without an explicit workflow. For packages that build in
+settings. Base owns packages without an explicit workflow. For packages that build in
 `prepare.sh`, the rehearsal runs that script and uploads
 its output with a dry-run version. For a manual Zig rehearsal, use
 `gh workflow run runtime.yml --ref <branch> -f labels=release:ext-zig`.
@@ -170,7 +175,7 @@ See [module versioning](module-versioning.md) for tag and version rules.
 | Run | Packages | Publishes |
 | --- | --- | --- |
 | tag push | the package whose prefix the tag starts with (the longest prefix wins) | yes |
-| pull request with `release:<package>` | the labelled packages in Engine, Core, or Runtime | no |
+| pull request with `release:<package>` | the labelled packages in Engine, Core, Base, or Runtime | no |
 | `gh workflow run release.yml -f package=<name> [-f version=X.Y.Z]` | that package | no |
 | `gh workflow run release.yml -f package=<name> -f tag=<tag>` | that package, which must own the tag | yes, as the tag's push would |
 

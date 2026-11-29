@@ -160,3 +160,31 @@ MSYS2
   )
   ci_import_env
 }
+
+# Exports EXT_PLUGIN_LIBRARY and EXT_LEDGER_LIBRARY, the shared libraries of lib/plugin and lib/ledger
+# that the Go hosts, stores and the ledger binding load: from the shared lib build when the cell has
+# one (EXT_PLUGIN_BUILD_DIR, EXT_LEDGER_BUILD_DIR), else built here with the flags
+# scripts/package-acceptance.sh uses.
+ci_ext_libraries() {
+  local plugin="${EXT_PLUGIN_BUILD_DIR:-}" ledger="${EXT_LEDGER_BUILD_DIR:-}" candidate
+  if [ -z "$plugin" ]; then
+    plugin="$RUNNER_TEMP/ext-libraries/plugin"
+    cmake -S lib/plugin -B "$plugin" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
+    cmake --build "$plugin" --target ext_plugin_host_shared --config Release -j 4
+  fi
+  if [ -z "$ledger" ]; then
+    ledger="$RUNNER_TEMP/ext-libraries/ledger"
+    cmake -S lib/ledger -B "$ledger" -DCMAKE_BUILD_TYPE=Release -DEXT_LEDGER_SHARED=ON
+    cmake --build "$ledger" --config Release -j 4
+  fi
+  EXT_PLUGIN_LIBRARY="" EXT_LEDGER_LIBRARY=""
+  for candidate in libext_plugin_host.dylib libext_plugin_host.so libext_plugin_host.dll ext_plugin_host.dll Release/ext_plugin_host.dll; do
+    if [ -f "$plugin/$candidate" ]; then EXT_PLUGIN_LIBRARY="$plugin/$candidate"; break; fi
+  done
+  for candidate in libext_ledger.dylib libext_ledger.so libext_ledger.dll ext_ledger.dll Release/ext_ledger.dll; do
+    if [ -f "$ledger/$candidate" ]; then EXT_LEDGER_LIBRARY="$ledger/$candidate"; break; fi
+  done
+  [ -n "$EXT_PLUGIN_LIBRARY" ] || { echo "no shared lib/plugin library in $plugin" >&2; return 1; }
+  [ -n "$EXT_LEDGER_LIBRARY" ] || { echo "no shared lib/ledger library in $ledger" >&2; return 1; }
+  export EXT_PLUGIN_LIBRARY EXT_LEDGER_LIBRARY
+}

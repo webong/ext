@@ -1,5 +1,5 @@
 {
-  "about": "CI areas and cells. Each area is named <workflow>/<name> for the workflow that runs it: engine/* for the C libraries in lib/, core/* for every language SDK, runtime/* for the native platform packages. A cell's name and script are scripts/ci/jobs/<area>.sh for a one-job area, scripts/ci/jobs/<area>/<job>.sh otherwise. Engine, Core and Runtime share a matrix runner. A job marked lib takes lib/plugin and lib/ledger from the run's build stage (scripts/ci/build-lib.sh), one build per runner, on Linux and macOS. PRs select jobs by changed paths or tool labels. Shared CI paths select all relevant jobs. Jobs can use their own paths and target parts of a suite. Main and ci:full use the full suites.",
+  "about": "CI areas and cells. Each area is named <workflow>/<name> for the workflow that runs it: engine/* for the C libraries in lib/, core/* for every language SDK, base/* for the products built on them (ext, ctx, ctn, cto), runtime/* for the native platform packages. A cell's name and script are scripts/ci/jobs/<area>.sh for a one-job area, scripts/ci/jobs/<area>/<job>.sh otherwise. Engine, Core, Base and Runtime share a matrix runner. A job marked lib takes lib/plugin and lib/ledger from the run's build stage (scripts/ci/build-lib.sh), one build per runner, on Linux and macOS. PRs select jobs by changed paths or tool labels. Shared CI paths select all relevant jobs. Jobs can use their own paths and target parts of a suite. Main and ci:full use the full suites.",
   "platforms": [
     "linux",
     "macos",
@@ -30,6 +30,7 @@
     ".github/actions/setup/**",
     ".github/ci/areas.json",
     ".github/workflows/ci.yml",
+    ".github/workflows/base.yml",
     ".github/workflows/core.yml",
     ".github/workflows/engine.yml",
     ".github/workflows/runtime.yml",
@@ -2772,6 +2773,307 @@
         }
       }
     },
+    "base/ext": {
+      "tools": [
+        "go",
+        "csharp"
+      ],
+      "main_paths": null,
+      "jobs": {
+        "acceptance": {
+          "pr_paths": [
+            "cmd/**",
+            "src/**",
+            "examples/plugins/go/**",
+            "install.ps1",
+            "tests/windows_native_test.ps1",
+            "scripts/package-acceptance.sh",
+            "scripts/test_stage_cli_engine.py",
+            "scripts/check-go-test-results.py",
+            "scripts/test_check_go_test_results.py",
+            "scripts/adapters.sh",
+            "scripts/ci/jobs/base/ext/acceptance.sh",
+            "lib/plugin/**",
+            "lib/ledger/**",
+            "pkg/ext-go/**",
+            "go.work*",
+            "tests/fixtures/**",
+            "scripts/ci/jobs/lib.sh"
+          ],
+          "cells": [
+            {
+              "name": "base/ext/acceptance (ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/base/ext/acceptance.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {
+                "go": "1.26.x",
+                "go_cache": "true",
+                "dotnet": "8.0.x"
+              }
+            },
+            {
+              "name": "base/ext/acceptance (macos-latest)",
+              "runner": "macos-latest",
+              "script": "scripts/ci/jobs/base/ext/acceptance.sh",
+              "vars": {
+                "OS": "macos-latest"
+              },
+              "setup": {
+                "go": "1.26.x",
+                "go_cache": "true"
+              }
+            },
+            {
+              "name": "base/ext/acceptance (windows-latest)",
+              "runner": "windows-latest",
+              "script": "scripts/ci/jobs/base/ext/acceptance.sh",
+              "vars": {
+                "OS": "windows-latest"
+              },
+              "setup": {
+                "go": "1.26.x",
+                "go_cache": "true",
+                "dotnet": "8.0.x"
+              }
+            }
+          ]
+        },
+        "integration": {
+          "tools": [
+            "go"
+          ],
+          "pr_paths": [
+            "cmd/**",
+            "src/**",
+            "install.sh",
+            "install.ps1",
+            "tests/native*_test.sh",
+            "scripts/build-release*.sh",
+            "scripts/adapters.sh",
+            "scripts/ci/jobs/base/ext/integration.sh",
+            "lib/plugin/**",
+            "lib/ledger/**",
+            "pkg/ext-go/**",
+            "go.work*",
+            "tests/fixtures/**",
+            "scripts/ci/jobs/lib.sh"
+          ],
+          "cells": [
+            {
+              "name": "base/ext/integration (ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/base/ext/integration.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {
+                "go": "1.26.x",
+                "go_cache": "true"
+              }
+            },
+            {
+              "name": "base/ext/integration (macos-latest)",
+              "runner": "macos-latest",
+              "script": "scripts/ci/jobs/base/ext/integration.sh",
+              "vars": {
+                "OS": "macos-latest"
+              },
+              "setup": {
+                "go": "1.26.x",
+                "go_cache": "true"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "base/ctx": {
+      "tools": [
+        "go"
+      ],
+      "main_paths": null,
+      "jobs": {
+        "ctx": {
+          "lib": true,
+          "pr_paths": [
+            "src/ctx/**",
+            "examples/web/go/**",
+            "lib/plugin/**",
+            "lib/ledger/**",
+            "pkg/ext-go/**",
+            "go.work*",
+            "tests/fixtures/**",
+            "scripts/ci/jobs/lib.sh",
+            "scripts/ci/jobs/base/ctx.sh"
+          ],
+          "cells": [
+            {
+              "name": "base/ctx (ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/base/ctx.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {
+                "go": "1.26.x",
+                "go_cache": "true",
+                "dotnet": "8.0.x"
+              }
+            },
+            {
+              "name": "base/ctx (macos-latest)",
+              "runner": "macos-latest",
+              "script": "scripts/ci/jobs/base/ctx.sh",
+              "vars": {
+                "OS": "macos-latest"
+              },
+              "setup": {
+                "go": "1.26.x",
+                "go_cache": "true"
+              }
+            },
+            {
+              "name": "base/ctx (windows-latest)",
+              "runner": "windows-latest",
+              "script": "scripts/ci/jobs/base/ctx.sh",
+              "vars": {
+                "OS": "windows-latest"
+              },
+              "setup": {
+                "go": "1.26.x",
+                "go_cache": "true",
+                "dotnet": "8.0.x"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "base/ctn": {
+      "tools": [
+        "go"
+      ],
+      "main_paths": null,
+      "jobs": {
+        "ctn": {
+          "lib": true,
+          "pr_paths": [
+            "src/ctn/**",
+            "lib/plugin/**",
+            "lib/ledger/**",
+            "pkg/ext-go/**",
+            "go.work*",
+            "tests/fixtures/**",
+            "scripts/ci/jobs/lib.sh",
+            "scripts/ci/jobs/base/ctn.sh"
+          ],
+          "cells": [
+            {
+              "name": "base/ctn (ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/base/ctn.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {
+                "go": "1.26.x",
+                "go_cache": "true",
+                "dotnet": "8.0.x"
+              }
+            },
+            {
+              "name": "base/ctn (macos-latest)",
+              "runner": "macos-latest",
+              "script": "scripts/ci/jobs/base/ctn.sh",
+              "vars": {
+                "OS": "macos-latest"
+              },
+              "setup": {
+                "go": "1.26.x",
+                "go_cache": "true"
+              }
+            },
+            {
+              "name": "base/ctn (windows-latest)",
+              "runner": "windows-latest",
+              "script": "scripts/ci/jobs/base/ctn.sh",
+              "vars": {
+                "OS": "windows-latest"
+              },
+              "setup": {
+                "go": "1.26.x",
+                "go_cache": "true",
+                "dotnet": "8.0.x"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "base/cto": {
+      "tools": [
+        "go"
+      ],
+      "main_paths": null,
+      "jobs": {
+        "cto": {
+          "lib": true,
+          "pr_paths": [
+            "src/cto/**",
+            "lib/plugin/**",
+            "lib/ledger/**",
+            "pkg/ext-go/**",
+            "go.work*",
+            "tests/fixtures/**",
+            "scripts/ci/jobs/lib.sh",
+            "scripts/ci/jobs/base/cto.sh"
+          ],
+          "cells": [
+            {
+              "name": "base/cto (ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/base/cto.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {
+                "go": "1.26.x",
+                "go_cache": "true",
+                "dotnet": "8.0.x"
+              }
+            },
+            {
+              "name": "base/cto (macos-latest)",
+              "runner": "macos-latest",
+              "script": "scripts/ci/jobs/base/cto.sh",
+              "vars": {
+                "OS": "macos-latest"
+              },
+              "setup": {
+                "go": "1.26.x",
+                "go_cache": "true"
+              }
+            },
+            {
+              "name": "base/cto (windows-latest)",
+              "runner": "windows-latest",
+              "script": "scripts/ci/jobs/base/cto.sh",
+              "vars": {
+                "OS": "windows-latest"
+              },
+              "setup": {
+                "go": "1.26.x",
+                "go_cache": "true",
+                "dotnet": "8.0.x"
+              }
+            }
+          ]
+        }
+      }
+    },
     "runtime/native": {
       "tools": [
         "go",
@@ -2781,9 +3083,7 @@
       ],
       "main_paths": null,
       "pr_paths": [
-        "cmd/**",
         "src/**",
-        "examples/web/go/**",
         "pkg/ext-go/**",
         "examples/plugins/go/**",
         "tests/fixtures/**",
@@ -2791,14 +3091,9 @@
         "pkg/ext-windows/int/model/**",
         "lib/plugin/**",
         "go.work*",
-        "install.sh",
-        "install.ps1",
-        "tests/native*_test.sh",
-        "tests/windows_native_test.ps1",
-        "scripts/build-release*.sh",
         "scripts/ci/jobs/runtime/native/native.sh",
-        "scripts/ci/jobs/runtime/native/native-integration.sh",
-        "scripts/adapters.sh"
+        "scripts/adapters.sh",
+        "scripts/ci/jobs/lib.sh"
       ],
       "jobs": {
         "android-package": {
@@ -3026,37 +3321,6 @@
                 "go": "1.26.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
-              }
-            }
-          ]
-        },
-        "native-integration": {
-          "tools": [
-            "go"
-          ],
-          "cells": [
-            {
-              "name": "runtime/native/native-integration (ubuntu-latest)",
-              "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/runtime/native/native-integration.sh",
-              "vars": {
-                "OS": "ubuntu-latest"
-              },
-              "setup": {
-                "go": "1.26.x",
-                "go_cache": "true"
-              }
-            },
-            {
-              "name": "runtime/native/native-integration (macos-latest)",
-              "runner": "macos-latest",
-              "script": "scripts/ci/jobs/runtime/native/native-integration.sh",
-              "vars": {
-                "OS": "macos-latest"
-              },
-              "setup": {
-                "go": "1.26.x",
-                "go_cache": "true"
               }
             }
           ]

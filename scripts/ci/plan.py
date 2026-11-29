@@ -26,7 +26,7 @@ only if a picked tool is among them (so tool:swift runs the Swift cells, not the
 Writes "cells=<json list of cells>", "builds=<json list of build cells>" and "run=true|false" to
 $GITHUB_OUTPUT or stdout, and a summary table to $GITHUB_STEP_SUMMARY when it is set. Standard library only.
 
-Usage: plan.py --event EVENT --workflow core|engine|runtime [--labels 'a,b'] [--changed FILE]
+Usage: plan.py --event EVENT --workflow engine|core|base|runtime [--labels 'a,b'] [--changed FILE]
        plan.py --check   (scripts exist and are named for their cells, each area names a workflow, cells are runnable)
 
 An area is named <workflow>/<name>, and the workflow it names runs its jobs.
@@ -233,7 +233,7 @@ def check(table):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--event")
-    parser.add_argument("--workflow", help="plan only the areas of engine, core, or runtime")
+    parser.add_argument("--workflow", help="plan only the areas of engine, core, base, or runtime")
     parser.add_argument("--labels", default="")
     parser.add_argument("--changed", help="file listing changed paths, separated by NUL or newline")
     parser.add_argument("--areas", default=".github/ci/areas.json")

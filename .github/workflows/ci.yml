@@ -1,6 +1,6 @@
 name: CI checks
 
-# Shared planner and matrix runner for Core, Engine, and Runtime: plan, build lib/plugin and
+# Shared planner and matrix runner for Engine, Core, Base and Runtime: plan, build lib/plugin and
 # lib/ledger once per runner for the cells that share that build, then run the cells.
 on:
   workflow_call:

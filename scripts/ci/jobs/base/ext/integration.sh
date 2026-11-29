@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# runtime/native/native-integration: drafted from .github/workflows/native.yml (job native-integration).
+# base/ext/integration: the ext installer and the native integration tests (tests/native_test.sh, tests/native_installer_test.sh).
 . "$(dirname "$0")/../../lib.sh"
 
 # (action actions/checkout@v5)

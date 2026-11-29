@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-# runtime/native/native: the Go host on each OS: library modules, intelligence contracts, native processes and the graph, ONNX guests through CTN when EXT_ADAPTERS is given, ctx and the Windows source installer.
+# runtime/native/native: the Go host on each OS: the ext-go library modules, native processes and the graph, the native
+# network, clipboard and ONNX guests (through CTN when EXT_ADAPTERS is given), and the Windows system library. The
+# products (ext, ctx, ctn, cto) are tested in the Base workflow (scripts/ci/jobs/base).
 . "$(dirname "$0")/../../lib.sh"
 
 # (action actions/checkout@v5)
@@ -16,26 +18,17 @@ go test -v ./src/ctx/system/... ./pkg/ext-go/cengine/ledger/... -timeout 5m
 ci_import_env
 fi
 
-# Required package acceptance: builds the canonical engine; no optional module skips.
-(
-EXT_ACCEPTANCE_BUILD_DIR="$RUNNER_TEMP/ext-native-engines" EXT_ACCEPTANCE_ENV_FILE="$GITHUB_ENV" bash scripts/package-acceptance.sh
-python3 -m unittest discover -s scripts -p 'test_stage_cli_engine.py'
-)
-ci_import_env
+# The shared libraries of lib/plugin and lib/ledger that the Go modules below load.
+ci_ext_libraries
 
 # Test library modules
 (
-for module in cmd/ext src/ctx examples/web/go src/ctn src/cto src/cto/sandbox pkg/ext-go/engine pkg/ext-go/cgoengine pkg/ext-go/hashicorp pkg/ext-go/wasm pkg/ext-go/yaegi pkg/ext-go/core pkg/ext-go/cengine; do
+for module in pkg/ext-go/engine pkg/ext-go/cgoengine pkg/ext-go/hashicorp pkg/ext-go/wasm pkg/ext-go/yaegi pkg/ext-go/core pkg/ext-go/cengine; do
   (cd "$module" && go test ./...) || exit 1
 done
 )
 ci_import_env
 
-# Test intelligence contracts with race detector
-(
-go test -race ./src/ctn/contract/inference/... ./src/ctn/contract/perception/... ./src/ctn/perception/... ./src/ctn/realtime/... -timeout 5m
-)
-ci_import_env
 
 # Native ledger collection and process projection are exercised by package-acceptance.sh.
 
@@ -90,34 +83,6 @@ if [ -n "${EXT_ADAPTERS:-}" ]; then
   python3 "$RUNNER_TEMP/onnx-source/build.py" linux-x64 --output "$RUNNER_TEMP/onnx-guest"
   EXT_ONNX_GUEST_BINARY="$RUNNER_TEMP/onnx-guest/Ext.ML.Linux.Guest" go test ./src/ctn/internal/app -run '^TestModelRunThroughONNXGuest$' -count=1
 fi
-)
-ci_import_env
-fi
-
-# Build the sole public CLI and its private product package entrypoints.
-(
-go build ./cmd/ext ./src/ctx/plugin ./src/ctn/plugin ./src/cto/plugin
-)
-ci_import_env
-
-# Test Windows source installer
-if [ "$RUNNER_OS" = Windows ]; then
-(
-ci_pwsh <<'PWSH'
-./tests/windows_native_test.ps1
-PWSH
-)
-ci_import_env
-fi
-
-# Test Windows source installer (Windows PowerShell 5.1)
-if [ "$RUNNER_OS" = Windows ]; then
-(
-ci_powershell <<'PS'
-if ($PSVersionTable.PSEdition -ne 'Desktop') { throw "expected Windows PowerShell, got $($PSVersionTable.PSEdition) $($PSVersionTable.PSVersion)" }
-"Windows PowerShell $($PSVersionTable.PSVersion)"
-./tests/windows_native_test.ps1
-PS
 )
 ci_import_env
 fi

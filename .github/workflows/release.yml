@@ -16,7 +16,7 @@ name: Release
 # nuget) and distribute (the dist/ branches) follow for the packages that name them. Every publish,
 # registry and distribute job runs only for a tag with its package's own prefix, pushed or named by a
 # manual publish; each registry job keeps its environment and its literal tag check.
-# PR dry runs live in Core, Engine, and Runtime. Keep this path for registry trusted publishing.
+# PR dry runs live in Engine, Core, Base and Runtime. Keep this path for registry trusted publishing.
 # See docs/ci.md.
 on:
   push:

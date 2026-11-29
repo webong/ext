@@ -1,5 +1,5 @@
 {
-  "about": "Package release configurations. Each package's workflow (Core by default) owns the dry run requested by its release:<package> label. The publisher routes pushed or manually selected tags by their longest matching prefix and uses the package's build, publish, registry, and distribution settings.",
+  "about": "Package release configurations. Each package's workflow (Base by default) owns the dry run requested by its release:<package> label. The publisher routes pushed or manually selected tags by their longest matching prefix and uses the package's build, publish, registry, and distribution settings.",
   "packages": {
     "ext-android": {
       "tag_prefixes": [

@@ -131,6 +131,36 @@ class CIPlanTests(unittest.TestCase):
                 self.assertEqual(cells, {(linkage, runner) for linkage in ("static", "dynamic")
                                          for runner in ("ubuntu-latest", "macos-15")})
 
+    def test_base_tests_each_product_on_its_own(self):
+        self.assertEqual({name for name in self.areas["areas"] if name.startswith("base/")},
+                         {"base/ext", "base/ctx", "base/ctn", "base/cto"})
+        cases = {
+            "src/ctx/internal/app/app.go": {"base/ctx", "base/ext/acceptance", "base/ext/integration"},
+            "src/ctx/web/manage/cookie/cookie.go": {"base/ctx", "base/ext/acceptance", "base/ext/integration"},
+            "src/ctn/contract/model/model.go": {"base/ctn", "base/ext/acceptance", "base/ext/integration"},
+            "src/cto/sandbox/policy.go": {"base/cto", "base/ext/acceptance", "base/ext/integration"},
+            "cmd/ext/main.go": {"base/ext/acceptance", "base/ext/integration"},
+            "examples/web/go/plugin-webview/main.go": {"base/ctx"},
+        }
+        for path, expected in cases.items():
+            with self.subTest(path=path):
+                self.assertEqual(self.jobs([path], workflow="base"), expected)
+        self.assertEqual(self.jobs(["src/ctx/internal/app/app.go"], workflow="core"), set())
+        # The products' module tests left runtime/native/native, which keeps the ext-go modules.
+        native = Path("scripts/ci/jobs/runtime/native/native.sh").read_text()
+        for module in ("cmd/ext", "src/ctx", "src/ctn", "src/cto"):
+            self.assertNotIn(f" {module} ", native.split("for module in", 1)[1].split(";", 1)[0] + " ")
+        # On Linux and macOS the product cells share their runner's lib build.
+        cells = self.cells(["lib/plugin/src/host.c"], ["platform:linux", "platform:macos"], workflow="base")
+        builds = {build["runner"] for build in lib_builds(cells, "base")}
+        self.assertEqual(builds, {"ubuntu-latest", "macos-latest"})
+        for cell in cells:
+            if job_of(cell) in {"base/ctx", "base/ctn", "base/cto"}:
+                self.assertEqual(cell.get("lib"), f"ext-lib-{cell['runner']}")
+        # The ext release's dry run belongs to Base.
+        self.assertEqual(dry_run_cells(self.releases, "base", ["release:ext"])[1], ["ext"])
+        self.assertEqual(dry_run_cells(self.releases, "core", ["release:ext"])[1], [])
+
     def test_mobile_web_modules_run_in_their_platform_build(self):
         jobs = self.jobs(["pkg/ext-darwin/web/Sources/ExtWeb/Cookie.swift"])
         self.assertIn("runtime/native/ios-package", jobs)
@@ -159,7 +189,7 @@ class CIPlanTests(unittest.TestCase):
 
     def test_areas_are_named_for_their_workflow(self):
         self.assertEqual(check(self.areas), 0)
-        self.assertEqual(workflows(self.areas), ["core", "engine", "runtime"])
+        self.assertEqual(workflows(self.areas), ["base", "core", "engine", "runtime"])
         for name, area in self.areas["areas"].items():
             for job_name, job in area["jobs"].items():
                 with self.subTest(area=name, job=job_name):

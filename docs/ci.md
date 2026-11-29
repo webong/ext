@@ -1,11 +1,11 @@
 # CI
 
-Core, Engine, and Runtime run on every push to `main` and every pull request. Each runs its selected cells in parallel and reports one stable result check for the workflow.
+Engine, Core and Runtime run on every push to `main` and every pull request. Each runs its selected cells in parallel and reports one stable result check for the workflow.
 
 | Workflow | Asks | Jobs |
 | --- | --- | --- |
-| Core (`core.yml`) | Does every language SDK work, Go among them? | `base`, `conformance` |
 | Engine (`engine.yml`) | Do the C libraries in `lib/` work across toolchains and architectures? | `engines` |
+| Core (`core.yml`) | Does every language SDK work, Go among them? | `base`, `conformance` |
 | Runtime (`runtime.yml`) | Do the native platform packages and their integrations work? | `runtimes`, `platforms` |
 
 GitHub shows each matrix cell as a check with its own runner and logs. Branch rules can require the
@@ -51,9 +51,9 @@ selected cells from all its groups and any requested release dry runs.
 
 | Workflow | Group | Runs |
 | --- | --- | --- |
+| engine | `engines` | the C plugin engine and ledger on every toolchain, and their c2go translation |
 | core | `base` | the Go SDK and the web ports |
 | core | `conformance` | every other language SDK, the host cases on each language's host, and the cross-language interop |
-| engine | `engines` | the C plugin engine and ledger on every toolchain, and their c2go translation |
 | runtime | `runtimes` | the Go module suites, package acceptance and native integration tests, the dist branches and standalone modules, the Java, Swift and .NET platform libraries, and the web JS library |
 | runtime | `platforms` | Android and iOS packaging, the WAMR hosts, the real desktop session |
 
@@ -155,7 +155,7 @@ ownership, areas whose jobs run in another workflow, and unknown runner platform
 ## Releases
 
 Add `release:<package>` to a pull request to rehearse packaging in the package's owning workflow.
-For example, `release:ext` runs in Core, `release:ext-plugin` runs in Engine, and
+For example, `release:ext-plugin` runs in Engine, `release:ext` runs in Core, and
 `release:ext-zig` and `release:ext-ios` run in Runtime. Multiple labels can request multiple
 packages. Release cells run on their configured runners, including when a PR has `tool:` or
 `platform:` labels.
@@ -173,7 +173,7 @@ See [module versioning](module-versioning.md) for tag and version rules.
 | Run | Packages | Publishes |
 | --- | --- | --- |
 | tag push | the package whose prefix the tag starts with (the longest prefix wins) | yes |
-| pull request with `release:<package>` | the labelled packages in Core, Engine, or Runtime | no |
+| pull request with `release:<package>` | the labelled packages in Engine, Core, or Runtime | no |
 | `gh workflow run release.yml -f package=<name> [-f version=X.Y.Z]` | that package | no |
 | `gh workflow run release.yml -f package=<name> -f tag=<tag>` | that package, which must own the tag | yes, as the tag's push would |
 

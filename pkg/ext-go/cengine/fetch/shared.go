@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"time"
 
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
 )
@@ -123,11 +124,17 @@ func place(target string, data []byte, mode os.FileMode) error {
 	if err := os.Chmod(tmp.Name(), mode); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp.Name(), target); err != nil {
+	// On Windows a rename onto a file another process or goroutine has open fails ("Access is
+	// denied"), and while a concurrent placement is replacing target it can be briefly unreadable
+	// too. Try again for a short while: either the rename lands or target holds the same data.
+	for attempt := 0; attempt < 50; attempt++ {
+		if err = os.Rename(tmp.Name(), target); err == nil {
+			return nil
+		}
 		if existing, rerr := os.ReadFile(target); rerr == nil && bytes.Equal(existing, data) {
 			return nil
 		}
-		return err
+		time.Sleep(20 * time.Millisecond)
 	}
-	return nil
+	return err
 }

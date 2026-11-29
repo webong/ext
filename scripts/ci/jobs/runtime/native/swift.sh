@@ -43,13 +43,12 @@ swift test
 ci_import_env
 fi
 
-# Swift tests (ExtHost, ExtShare and ExtAudio)
+# Swift tests (ExtShare, ExtAudio and the clipboard; core/swift runs the whole pkg/ext-darwin package, ExtHost included)
 if [ "$RUNNER_OS" = macOS ]; then
 (
 for package in act/share act/capture/audio; do
   swift test --package-path "pkg/ext-darwin/$package"
 done
-swift test --package-path pkg/ext-darwin --filter ExtHostTests
 swift test --package-path pkg/ext-darwin/act/clipboard
 )
 ci_import_env

@@ -14,7 +14,7 @@ LANGUAGES = ["go", "rust", "zig", "es", "swift", "java", "python", "ruby", "php"
 # The host-case language name of each JSON-line area.
 HOSTS = {"go": "go", "python": "python", "ruby": "ruby", "php": "php", "lua": "lua", "dotnet": "csharp"}
 # The Core jobs that use lib/plugin or lib/ledger builds: they take them from the build stage.
-LIB_JOBS = {"core/go/sdk", "core/go/hosts", "core/rust", "core/zig", "core/es/engine", "core/es/sdk",
+LIB_JOBS = {"core/go/sdk", "core/go/native", "core/go/hosts", "core/rust", "core/zig", "core/es/engine", "core/es/sdk",
             "core/interop"} | {f"core/{language}/hosts" for language in ("python", "ruby", "php", "lua", "dotnet")}
 
 
@@ -149,7 +149,8 @@ class CIPlanTests(unittest.TestCase):
         # The products' module tests left runtime/native/native, which keeps the ext-go modules.
         native = Path("scripts/ci/jobs/runtime/native/native.sh").read_text()
         for module in ("cmd/ext", "src/ctx", "src/ctn", "src/cto"):
-            self.assertNotIn(f" {module} ", native.split("for module in", 1)[1].split(";", 1)[0] + " ")
+            self.assertNotIn(f"cd {module}", native)
+            self.assertNotIn(f" {module} ", native.partition("for module in")[2].partition(";")[0] + " ")
         # On Linux and macOS the product cells share their runner's lib build.
         cells = self.cells(["lib/plugin/src/host.c"], ["platform:linux", "platform:macos"], workflow="base")
         builds = {build["runner"] for build in lib_builds(cells, "base")}
@@ -160,6 +161,32 @@ class CIPlanTests(unittest.TestCase):
         # The ext release's dry run belongs to Base.
         self.assertEqual(dry_run_cells(self.releases, "base", ["release:ext"])[1], ["ext"])
         self.assertEqual(dry_run_cells(self.releases, "core", ["release:ext"])[1], [])
+
+    def test_go_bindings_run_against_the_native_libraries_on_each_os(self):
+        job = self.areas["areas"]["core/go"]["jobs"]["native"]
+        self.assertEqual({cell["runner"] for cell in job["cells"]}, {"ubuntu-latest", "macos-latest", "windows-latest"})
+        for path in ("pkg/ext-go/cengine/ledger/ledger.go", "lib/ledger/src/store.c", "scripts/ext-go-native.sh"):
+            with self.subTest(path=path):
+                self.assertIn("core/go/native", self.jobs([path], workflow="core"))
+        script = Path("scripts/ext-go-native.sh").read_text()
+        acceptance = Path("scripts/package-acceptance.sh").read_text()
+        native = Path("scripts/ci/jobs/runtime/native/native.sh").read_text()
+        # Each required binding test runs in exactly one place: ext-go-native.sh, not package acceptance.
+        for test in ("TestNativeSession ", "TestSharedLibrarySessionServesReverseCallsAndProgress", "TestRegistryCases",
+                     "TestCommandScopeDescription", "TestNativeCommandScope", "TestDescribedPackageWriter",
+                     "TestNativeSupervisor", "TestNativeStoreConformance", "TestLinkedLedgerConformance"):
+            with self.subTest(test=test):
+                self.assertIn(test, script)
+                self.assertNotIn(test, acceptance)
+        self.assertIn("scripts/ext-go-native.sh", Path(job["cells"][0]["script"]).read_text())
+        # runtime/native/native keeps only the platform guests: no ext-go modules, no ledger volume.
+        self.assertNotIn("pkg/ext-go/engine", native)
+        self.assertNotIn("ledger_volume", native)
+        self.assertFalse(any(cell["runner"].startswith("macos")
+                             for cell in self.areas["areas"]["runtime/native"]["jobs"]["native"]["cells"]))
+        # ExtHost's tests run in core/swift with the whole pkg/ext-darwin package.
+        self.assertNotIn("ExtHostTests", Path("scripts/ci/jobs/runtime/native/swift.sh").read_text())
+        self.assertIn("swift test --package-path pkg/ext-darwin --scratch-path", Path("scripts/plugin-crosslang.sh").read_text())
 
     def test_mobile_web_modules_run_in_their_platform_build(self):
         jobs = self.jobs(["pkg/ext-darwin/web/Sources/ExtWeb/Cookie.swift"])

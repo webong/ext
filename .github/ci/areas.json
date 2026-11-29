@@ -469,6 +469,58 @@
             }
           ]
         },
+        "native": {
+          "lib": true,
+          "pr_paths": [
+            "lib/plugin/**",
+            "lib/ledger/**",
+            "pkg/ext-go/**",
+            "go.work*",
+            "tests/fixtures/**",
+            "scripts/ext-go-native.sh",
+            "scripts/check-go-test-results.py",
+            "scripts/ci/jobs/core/go/native.sh",
+            "scripts/ci/jobs/lib.sh"
+          ],
+          "cells": [
+            {
+              "name": "core/go/native (ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/core/go/native.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {
+                "go": "1.26.x",
+                "go_cache": "true"
+              }
+            },
+            {
+              "name": "core/go/native (macos-latest)",
+              "runner": "macos-latest",
+              "script": "scripts/ci/jobs/core/go/native.sh",
+              "vars": {
+                "OS": "macos-latest"
+              },
+              "setup": {
+                "go": "1.26.x",
+                "go_cache": "true"
+              }
+            },
+            {
+              "name": "core/go/native (windows-latest)",
+              "runner": "windows-latest",
+              "script": "scripts/ci/jobs/core/go/native.sh",
+              "vars": {
+                "OS": "windows-latest"
+              },
+              "setup": {
+                "go": "1.26.x",
+                "go_cache": "true"
+              }
+            }
+          ]
+        },
         "hosts": {
           "lib": true,
           "main_paths": [
@@ -3252,18 +3304,6 @@
                 "go": "1.26.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
-              }
-            },
-            {
-              "name": "runtime/native/native (macos-latest)",
-              "runner": "macos-latest",
-              "script": "scripts/ci/jobs/runtime/native/native.sh",
-              "vars": {
-                "OS": "macos-latest"
-              },
-              "setup": {
-                "go": "1.26.x",
-                "go_cache": "true"
               }
             },
             {

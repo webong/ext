@@ -18,11 +18,11 @@ if command -v cygpath >/dev/null 2>&1; then
   build_dir=$(cygpath -m "$build_dir")
   repo=$(cygpath -m "$repo")
 fi
-cmake -S lib/plugin -B "$build_dir/engine" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
-cmake --build "$build_dir/engine" --target ext_plugin_host_shared ext_store_resolve_test ext_fixtures_test ext_interface_test ext_registry_test ext_fs_write_test --config Release -j 4
+cmake -S lib/plugin -B "$build_dir/plugin" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
+cmake --build "$build_dir/plugin" --target ext_plugin_host_shared ext_store_resolve_test ext_fixtures_test ext_interface_test ext_registry_test ext_fs_write_test --config Release -j 4
 library_path=""
 for candidate in libext_plugin_host.dylib libext_plugin_host.so libext_plugin_host.dll ext_plugin_host.dll Release/ext_plugin_host.dll; do
-  if [[ -f "$build_dir/engine/$candidate" ]]; then library_path="$build_dir/engine/$candidate"; break; fi
+  if [[ -f "$build_dir/plugin/$candidate" ]]; then library_path="$build_dir/plugin/$candidate"; break; fi
 done
 [[ -n "$library_path" ]] || { echo "Required C engine library missing" >&2; exit 1; }
 export EXT_ACCEPTANCE_LIBRARY="$library_path"
@@ -43,15 +43,19 @@ go test ./pkg/ext-go/cengine/plugin -count=1 -json | python3 scripts/check-go-te
 go test ./pkg/ext-go/cgoengine/plugin -run '^TestSharedLibrarySessionServesReverseCallsAndProgress$' -count=1 -json | python3 scripts/check-go-test-results.py TestSharedLibrarySessionServesReverseCallsAndProgress
 go test ./pkg/ext-go/cengine/plugin/host -count=1 -json | python3 scripts/check-go-test-results.py TestRegistryCases
 
-EXT_PLUGIN_BUILD="$build_dir/engine" go test ./pkg/ext-go/cengine/library -run "^TestCommandScopeDescription$" -count=1 -json | python3 scripts/check-go-test-results.py TestCommandScopeDescription
+EXT_PLUGIN_BUILD="$(dirname "$library_path")" go test ./pkg/ext-go/cengine/library -run "^TestCommandScopeDescription$" -count=1 -json | python3 scripts/check-go-test-results.py TestCommandScopeDescription
 EXT_PLUGIN_LIBRARY="$library_path" go test ./pkg/ext-go/cgoengine/plugin/host/commandscope -count=1 -json | python3 scripts/check-go-test-results.py TestNativeCommandScope
 go test ./pkg/ext-go/cengine/ledger/supervisor -run '^TestNativeSupervisor$' -count=1 -json | python3 scripts/check-go-test-results.py TestNativeSupervisor
 # Test the same described ledger through a linked C driver. No fallback allowed.
 ledger_link="$ledger_path"
+ledger_run_path="$PATH"
 case "$(go env GOOS)" in
   darwin|linux) ledger_link="$ledger_link -Wl,-rpath,$build_dir/ledger" ;;
+  # Windows has no rpath: the linked test binary finds ext_ledger.dll through PATH.
+  windows) ledger_run_path="$(dirname "$ledger_path"):$PATH"
+    if command -v cygpath >/dev/null 2>&1; then ledger_run_path="$(cygpath -u "$(dirname "$ledger_path")"):$PATH"; fi ;;
 esac
-CGO_ENABLED=1 CGO_CFLAGS="-I$repo/lib/ledger/include" CGO_LDFLAGS="$ledger_link" go test -tags ext_ledger_cgo ./pkg/ext-go/cgoengine/ledger -run '^TestLinkedLedgerConformance$' -count=1 -json | python3 scripts/check-go-test-results.py TestLinkedLedgerConformance
+PATH="$ledger_run_path" CGO_ENABLED=1 CGO_CFLAGS="-I$repo/lib/ledger/include" CGO_LDFLAGS="$ledger_link" go test -tags ext_ledger_cgo ./pkg/ext-go/cgoengine/ledger -run '^TestLinkedLedgerConformance$' -count=1 -json | python3 scripts/check-go-test-results.py TestLinkedLedgerConformance
 EXT_PLUGIN_LIBRARY="$library_path" go test ./cmd/ext/internal/nativeplugin -run '^TestGraphPublicationOwnership$' -count=1 -json | python3 scripts/check-go-test-results.py TestGraphPublicationOwnership
 go test ./pkg/ext-go/cengine/ledger -run '^(TestNativeTransactionFingerprints|TestNativeAttributeValidation|TestNativeShellSearchPath|TestNativeRecorderAndInventory|TestNativeProcessAndCancellation|TestNativeClose|TestNativeStoreConformance)$' -count=1 -json | python3 scripts/check-go-test-results.py TestNativeTransactionFingerprints TestNativeAttributeValidation TestNativeShellSearchPath TestNativeRecorderAndInventory TestNativeProcessAndCancellation TestNativeClose TestNativeStoreConformance TestNativeStoreConformance/memory TestNativeStoreConformance/file
 go test ./src/ctx/internal/graphapi -count=1 -json | python3 scripts/check-go-test-results.py TestCurrentStoreDoesNotReadOldSQLite
@@ -60,7 +64,7 @@ EXT_PLUGIN_LIBRARY="$library_path" EXT_LEDGER_LIBRARY="$ledger_path" go test ./t
 EXT_PLUGIN_LIBRARY="$library_path" go test ./tests/crosslang -run '^TestReviewedPackageSnapshot$' -count=1 -json | python3 scripts/check-go-test-results.py TestReviewedPackageSnapshot
 resolve_test=""
 for candidate in ext_store_resolve_test ext_store_resolve_test.exe Release/ext_store_resolve_test.exe; do
-  if [[ -f "$build_dir/engine/$candidate" ]]; then resolve_test="$build_dir/engine/$candidate"; break; fi
+  if [[ -f "$build_dir/plugin/$candidate" ]]; then resolve_test="$build_dir/plugin/$candidate"; break; fi
 done
 [[ -n "$resolve_test" ]] || { echo "Required C entrypoint test missing" >&2; exit 1; }
 mkdir "$build_dir/resolve"

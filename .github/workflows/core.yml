@@ -1,6 +1,7 @@
 name: Core
 
-# Go libraries and products, plus cross-language conformance. See docs/ci.md.
+# The language SDKs, Go among them (the core/* areas). ci.yml builds lib/plugin and lib/ledger
+# once per runner before the matrix, for the jobs marked "lib". See docs/ci.md.
 on:
   push:
     branches: [main]

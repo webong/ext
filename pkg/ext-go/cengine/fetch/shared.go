@@ -10,6 +10,7 @@ import (
 	"path"
 	"path/filepath"
 	"runtime"
+	"time"
 
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
 )
@@ -84,10 +85,15 @@ func Shared(ctx context.Context, so SharedOptions) (string, error) {
 	if err := place(shared+".sha256", []byte(sumOf(content)+"\n"), 0o644); err != nil {
 		return "", err
 	}
-	if !kept(shared) {
-		return "", fmt.Errorf("fetch: %s changed while it was written", shared)
+	// A concurrent placement on Windows can leave either file briefly unreadable (see place), so
+	// the final check waits as place does before it calls the library changed.
+	for attempt := 0; attempt < 50; attempt++ {
+		if kept(shared) {
+			return shared, nil
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
-	return shared, nil
+	return "", fmt.Errorf("fetch: %s changed while it was written", shared)
 }
 
 // kept reports whether a library extracted earlier is still the one its digest names.
@@ -123,11 +129,17 @@ func place(target string, data []byte, mode os.FileMode) error {
 	if err := os.Chmod(tmp.Name(), mode); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp.Name(), target); err != nil {
+	// On Windows a rename onto a file another process or goroutine has open fails ("Access is
+	// denied"), and while a concurrent placement is replacing target it can be briefly unreadable
+	// too. Try again for a short while: either the rename lands or target holds the same data.
+	for attempt := 0; attempt < 50; attempt++ {
+		if err = os.Rename(tmp.Name(), target); err == nil {
+			return nil
+		}
 		if existing, rerr := os.ReadFile(target); rerr == nil && bytes.Equal(existing, data) {
 			return nil
 		}
-		return err
+		time.Sleep(20 * time.Millisecond)
 	}
-	return nil
+	return err
 }

@@ -1,5 +1,16 @@
 #!/usr/bin/env bash
 # Build and exercise the experimental C engine (static by default). No registry publication.
+#
+# Environment (each list is space-separated; the defaults run everything):
+#   EXT_CENGINE_LINKAGE    static or dynamic
+#   EXT_CENGINE_BINDINGS   the bindings whose own checks run: go (the cgo binding), rust, zig, node
+#   EXT_CENGINE_HOSTS      the example hosts to build and run against the engine: go rust zig node
+#   EXT_CENGINE_C          1 runs the engine's sanitizer suites, the install check and the
+#                          benchmarks; 0 skips them
+#   EXT_CENGINE_SKIP_BENCH 1 skips the benchmarks
+#   EXT_PLUGIN_BUILD_DIR   an existing Release build of lib/plugin with its shared library
+#                          (EXT_BUILD_SHARED=ON, all targets) to use as $EXT_CENGINE_BUILD_DIR/release
+#                          instead of building one, as CI's shared build stage provides
 set -euo pipefail
 cd "$(dirname "$0")/.."
 build_dir="${EXT_CENGINE_BUILD_DIR:-}"
@@ -9,10 +20,21 @@ build_dir="$(cd "$build_dir" && pwd -P)"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$build_dir/cargo}"
 export ZIG_GLOBAL_CACHE_DIR="${ZIG_GLOBAL_CACHE_DIR:-$build_dir/zig-global}"
 export ZIG_LOCAL_CACHE_DIR="${ZIG_LOCAL_CACHE_DIR:-$build_dir/zig-local}"
+bindings=" ${EXT_CENGINE_BINDINGS-go rust zig node} "
+hosts=" ${EXT_CENGINE_HOSTS-go rust zig node} "
+run_c="${EXT_CENGINE_C:-1}"
+for language in $bindings $hosts; do
+  case "$language" in go|rust|zig|node) ;; *) echo "unknown C engine language: $language" >&2; exit 2 ;; esac
+done
+wants_binding() { [[ "$bindings" == *" $1 "* ]]; }
+wants_host() { [[ "$hosts" == *" $1 "* ]]; }
+wants() { wants_binding "$1" || wants_host "$1"; }
 zig_bin="${ZIG_BIN:-zig}"
-test "$("$zig_bin" version)" = 0.17.0
-node_include="${NODE_INCLUDE_DIR:-$(node -p 'require("path").resolve(process.execPath,"../../include/node")')}"
-test -f "$node_include/node_api.h"
+if wants zig; then test "$("$zig_bin" version)" = 0.17.0; fi
+if wants node; then
+  node_include="${NODE_INCLUDE_DIR:-$(node -p 'require("path").resolve(process.execPath,"../../include/node")')}"
+  test -f "$node_include/node_api.h"
+fi
 linkage="${EXT_CENGINE_LINKAGE:-static}"
 go_tags=ext_cengine
 rust_features=(--no-default-features)
@@ -21,22 +43,34 @@ if [[ "$(uname -s)" == Linux ]]; then engine_link+=(-ldl); fi
 engine_cflags=(-DEXT_PLUGIN_HOST_STATIC)
 case "$linkage" in
   static) ;;
-  shared)
+  dynamic)
     go_tags=ext_cengine,ext_cengine_shared
     rust_features=(--features shared)
     engine_link=(-lext_plugin_host)
     engine_cflags=(-UEXT_PLUGIN_HOST_STATIC)
     ;;
-  *) echo "EXT_CENGINE_LINKAGE must be static or shared" >&2; exit 1 ;;
+  *) echo "EXT_CENGINE_LINKAGE must be static or dynamic" >&2; exit 1 ;;
 esac
-cmake -S lib/plugin -B "$build_dir/release" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
-cmake --build "$build_dir/release" -j 4
+if [[ -n "${EXT_PLUGIN_BUILD_DIR:-}" ]]; then
+  # The scripts that reuse this directory (plugin-interop.sh, plugin-crosslang.sh) find the engine
+  # at release/, so the given build is linked there.
+  prebuilt="$(cd "$EXT_PLUGIN_BUILD_DIR" && pwd -P)"
+  test -f "$prebuilt/CMakeCache.txt"
+  if [[ -e "$build_dir/release" && "$(cd "$build_dir/release" && pwd -P)" != "$prebuilt" ]]; then
+    echo "$build_dir/release exists and is not EXT_PLUGIN_BUILD_DIR ($prebuilt)" >&2
+    exit 1
+  fi
+  ln -sfn "$prebuilt" "$build_dir/release"
+else
+  cmake -S lib/plugin -B "$build_dir/release" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
+  cmake --build "$build_dir/release" -j 4
+fi
 export CGO_LDFLAGS="${CGO_LDFLAGS:-} -L$build_dir/release -Wl,-rpath,$build_dir/release"
 export CGO_CFLAGS="${CGO_CFLAGS:-} -I$PWD/lib/plugin/include" # cgoengine carries no headers: point it at the engine's
 export EXT_CENGINE_GUEST="$build_dir/go-guest" EXT_CENGINE_FAULT_GUEST="$build_dir/fault-guest"
 go build -o "$EXT_CENGINE_GUEST" ./tests/crosslang/testdata/go-guest
 go build -o "$EXT_CENGINE_FAULT_GUEST" ./pkg/ext-go/cgoengine/plugin/testdata/faultguest
-go test -tags "$go_tags" -race -count=1 -timeout=90s ./pkg/ext-go/cgoengine/plugin
+if wants_binding go; then go test -tags "$go_tags" -race -count=1 -timeout=90s ./pkg/ext-go/cgoengine/plugin; fi
 python3 - "$build_dir" <<'PY'
 import json, pathlib, sys, datetime
 p=pathlib.Path(sys.argv[1]);d=json.loads(pathlib.Path('lib/plugin/testdata/v1/descriptor.json').read_text())
@@ -54,90 +88,109 @@ export EXT_ENDPOINT_CASES="$PWD/lib/plugin/testdata/v1/endpoint-cases.json"
 # ... and the guest registry tests run the relay guest of the shared registry cases.
 export EXT_REGISTRY_TEST_GUEST="$build_dir/release/ext_registry_test"
 export EXT_REGISTRY_CASES="$PWD/lib/plugin/testdata/v1/registry-cases.json"
-cmake -S lib/plugin -B "$build_dir/sanitize" -DCMAKE_BUILD_TYPE=Debug -DEXT_SANITIZE=ON
-cmake --build "$build_dir/sanitize" -j 4
-"$build_dir/sanitize/ext_plugin_guest_core_test"
-"$build_dir/sanitize/ext_resources_test"
-"$build_dir/sanitize/ext_limits_test"
-"$build_dir/sanitize/ext_tree_limits_test"
-"$build_dir/sanitize/ext_frames_test"
-"$build_dir/sanitize/ext_reverse_test"
-"$build_dir/sanitize/ext_registry_test" lib/plugin/testdata/v1/registry-cases.json
-"$build_dir/sanitize/ext_backend_test"
-"$build_dir/sanitize/ext_shared_library_test"
-# The same Go-built C ABI guest the Go loader runs, through the engine's shared-library backend.
-case "$(uname -s)" in Darwin) shared_ext=dylib ;; *) shared_ext=so ;; esac
-go build -buildmode=c-shared -o "$build_dir/go-shared.$shared_ext" ./tests/crosslang/testdata/go-shared
-"$build_dir/sanitize/ext_shared_library_test" "$build_dir/go-shared.$shared_ext" lib/plugin/testdata/v1/descriptor.json
-"$build_dir/sanitize/ext_endpoint_test" lib/plugin/testdata/v1/endpoint-cases.json
-"$build_dir/sanitize/ext_fixtures_test" lib/plugin/testdata/v1
-"$build_dir/sanitize/ext_host_native_test" "$EXT_CENGINE_GUEST" "$build_dir/descriptor.json" "$build_dir/echo.json" "$build_dir/wait.json"
-"$build_dir/sanitize/ext_store_test" "$build_dir/sanitize/store-package"
-"$build_dir/sanitize/ext_fs_write_test" "$build_dir/sanitize/fs-write"
-"$build_dir/sanitize/ext_fs_read_test" "$build_dir/sanitize/fs-read"
-"$build_dir/sanitize/ext_store_lifecycle_test" "$build_dir/sanitize/store-lifecycle"
-"$build_dir/sanitize/ext_store_roots_test" "$build_dir/sanitize/store-roots"
-"$build_dir/sanitize/ext_store_resolve_test" "$build_dir/sanitize/store-resolve"
-"$build_dir/sanitize/ext_store_archive_test" lib/plugin/testdata/v1 "$build_dir/sanitize/store-archive"
-"$build_dir/sanitize/ext_trust_test" "$build_dir/sanitize/trust.json"
-"$build_dir/sanitize/ext_interface_test" "$build_dir/sanitize/interface"
-cmake -S lib/plugin -B "$build_dir/thread-sanitize" -DCMAKE_BUILD_TYPE=Debug -DEXT_THREAD_SANITIZE=ON
-cmake --build "$build_dir/thread-sanitize" -j 4
-"$build_dir/thread-sanitize/ext_plugin_guest_core_test"
-"$build_dir/thread-sanitize/ext_resources_test"
-"$build_dir/thread-sanitize/ext_limits_test"
-"$build_dir/thread-sanitize/ext_tree_limits_test"
-"$build_dir/thread-sanitize/ext_frames_test"
-"$build_dir/thread-sanitize/ext_reverse_test"
-"$build_dir/thread-sanitize/ext_registry_test" lib/plugin/testdata/v1/registry-cases.json
-"$build_dir/thread-sanitize/ext_backend_test"
-"$build_dir/thread-sanitize/ext_shared_library_test"
-"$build_dir/thread-sanitize/ext_endpoint_test" lib/plugin/testdata/v1/endpoint-cases.json
-"$build_dir/thread-sanitize/ext_fixtures_test" lib/plugin/testdata/v1
-"$build_dir/thread-sanitize/ext_host_native_test" "$EXT_CENGINE_GUEST" "$build_dir/descriptor.json" "$build_dir/echo.json" "$build_dir/wait.json"
-"$build_dir/thread-sanitize/ext_store_test" "$build_dir/thread-sanitize/store-package"
-"$build_dir/thread-sanitize/ext_fs_write_test" "$build_dir/thread-sanitize/fs-write"
-"$build_dir/thread-sanitize/ext_fs_read_test" "$build_dir/thread-sanitize/fs-read"
-"$build_dir/thread-sanitize/ext_store_lifecycle_test" "$build_dir/thread-sanitize/store-lifecycle"
-"$build_dir/thread-sanitize/ext_store_roots_test" "$build_dir/thread-sanitize/store-roots"
-"$build_dir/thread-sanitize/ext_store_resolve_test" "$build_dir/thread-sanitize/store-resolve"
-"$build_dir/thread-sanitize/ext_store_archive_test" lib/plugin/testdata/v1 "$build_dir/thread-sanitize/store-archive"
-"$build_dir/thread-sanitize/ext_trust_test" "$build_dir/thread-sanitize/trust.json"
-"$build_dir/thread-sanitize/ext_interface_test" "$build_dir/thread-sanitize/interface"
-for foreign in "${EXT_CENGINE_RUST_GUEST:-}" "${EXT_CENGINE_ZIG_GUEST:-}"; do
-  if [[ -n "$foreign" ]]; then
-    EXT_CENGINE_GUEST="$foreign" go test -tags "$go_tags" -race -count=1 -run '^TestConformance$' ./pkg/ext-go/cgoengine/plugin
-  fi
-done
-cargo fmt --manifest-path pkg/ext-rust/engine/Cargo.toml -- --check
-EXT_ENGINE_LIB_DIR="$build_dir/release" RUSTFLAGS="-C link-arg=-Wl,-rpath,$build_dir/release" cargo test "${rust_features[@]}" --locked --manifest-path pkg/ext-rust/engine/Cargo.toml
-"$zig_bin" fmt --check pkg/ext-zig/engine
-"$zig_bin" build --build-file pkg/ext-zig/engine/build.zig -Dengine-include="$PWD/lib/plugin/include" -Dengine-lib="$build_dir/release" -Dshared="$([[ "$linkage" == shared ]] && echo true || echo false)" test
-cargo fmt --manifest-path pkg/ext-rust/examples/cengine/Cargo.toml -- --check
-RUSTFLAGS="-L native=$build_dir/release -C link-arg=-Wl,-rpath,$build_dir/release" cargo build "${rust_features[@]}" --locked --manifest-path pkg/ext-rust/examples/cengine/Cargo.toml
-"$zig_bin" fmt --check pkg/ext-zig/examples/cengine/main.zig
-"$zig_bin" build-exe pkg/ext-zig/examples/cengine/main.zig -O ReleaseSafe -L "$build_dir/release" "${engine_link[@]}" -lc -rpath "$build_dir/release" -femit-bin="$build_dir/zig-host"
+if [[ "$run_c" == 1 ]]; then
+  cmake -S lib/plugin -B "$build_dir/sanitize" -DCMAKE_BUILD_TYPE=Debug -DEXT_SANITIZE=ON
+  cmake --build "$build_dir/sanitize" -j 4
+  "$build_dir/sanitize/ext_plugin_guest_core_test"
+  "$build_dir/sanitize/ext_resources_test"
+  "$build_dir/sanitize/ext_limits_test"
+  "$build_dir/sanitize/ext_tree_limits_test"
+  "$build_dir/sanitize/ext_frames_test"
+  "$build_dir/sanitize/ext_reverse_test"
+  "$build_dir/sanitize/ext_registry_test" lib/plugin/testdata/v1/registry-cases.json
+  "$build_dir/sanitize/ext_backend_test"
+  "$build_dir/sanitize/ext_shared_library_test"
+  # The same Go-built C ABI guest the Go loader runs, through the engine's shared-library backend.
+  case "$(uname -s)" in Darwin) shared_ext=dylib ;; *) shared_ext=so ;; esac
+  go build -buildmode=c-shared -o "$build_dir/go-shared.$shared_ext" ./tests/crosslang/testdata/go-shared
+  "$build_dir/sanitize/ext_shared_library_test" "$build_dir/go-shared.$shared_ext" lib/plugin/testdata/v1/descriptor.json
+  "$build_dir/sanitize/ext_endpoint_test" lib/plugin/testdata/v1/endpoint-cases.json
+  "$build_dir/sanitize/ext_fixtures_test" lib/plugin/testdata/v1
+  "$build_dir/sanitize/ext_host_native_test" "$EXT_CENGINE_GUEST" "$build_dir/descriptor.json" "$build_dir/echo.json" "$build_dir/wait.json"
+  "$build_dir/sanitize/ext_store_test" "$build_dir/sanitize/store-package"
+  "$build_dir/sanitize/ext_fs_write_test" "$build_dir/sanitize/fs-write"
+  "$build_dir/sanitize/ext_fs_read_test" "$build_dir/sanitize/fs-read"
+  "$build_dir/sanitize/ext_store_lifecycle_test" "$build_dir/sanitize/store-lifecycle"
+  "$build_dir/sanitize/ext_store_roots_test" "$build_dir/sanitize/store-roots"
+  "$build_dir/sanitize/ext_store_resolve_test" "$build_dir/sanitize/store-resolve"
+  "$build_dir/sanitize/ext_store_archive_test" lib/plugin/testdata/v1 "$build_dir/sanitize/store-archive"
+  "$build_dir/sanitize/ext_trust_test" "$build_dir/sanitize/trust.json"
+  "$build_dir/sanitize/ext_interface_test" "$build_dir/sanitize/interface"
+  cmake -S lib/plugin -B "$build_dir/thread-sanitize" -DCMAKE_BUILD_TYPE=Debug -DEXT_THREAD_SANITIZE=ON
+  cmake --build "$build_dir/thread-sanitize" -j 4
+  "$build_dir/thread-sanitize/ext_plugin_guest_core_test"
+  "$build_dir/thread-sanitize/ext_resources_test"
+  "$build_dir/thread-sanitize/ext_limits_test"
+  "$build_dir/thread-sanitize/ext_tree_limits_test"
+  "$build_dir/thread-sanitize/ext_frames_test"
+  "$build_dir/thread-sanitize/ext_reverse_test"
+  "$build_dir/thread-sanitize/ext_registry_test" lib/plugin/testdata/v1/registry-cases.json
+  "$build_dir/thread-sanitize/ext_backend_test"
+  "$build_dir/thread-sanitize/ext_shared_library_test"
+  "$build_dir/thread-sanitize/ext_endpoint_test" lib/plugin/testdata/v1/endpoint-cases.json
+  "$build_dir/thread-sanitize/ext_fixtures_test" lib/plugin/testdata/v1
+  "$build_dir/thread-sanitize/ext_host_native_test" "$EXT_CENGINE_GUEST" "$build_dir/descriptor.json" "$build_dir/echo.json" "$build_dir/wait.json"
+  "$build_dir/thread-sanitize/ext_store_test" "$build_dir/thread-sanitize/store-package"
+  "$build_dir/thread-sanitize/ext_fs_write_test" "$build_dir/thread-sanitize/fs-write"
+  "$build_dir/thread-sanitize/ext_fs_read_test" "$build_dir/thread-sanitize/fs-read"
+  "$build_dir/thread-sanitize/ext_store_lifecycle_test" "$build_dir/thread-sanitize/store-lifecycle"
+  "$build_dir/thread-sanitize/ext_store_roots_test" "$build_dir/thread-sanitize/store-roots"
+  "$build_dir/thread-sanitize/ext_store_resolve_test" "$build_dir/thread-sanitize/store-resolve"
+  "$build_dir/thread-sanitize/ext_store_archive_test" lib/plugin/testdata/v1 "$build_dir/thread-sanitize/store-archive"
+  "$build_dir/thread-sanitize/ext_trust_test" "$build_dir/thread-sanitize/trust.json"
+  "$build_dir/thread-sanitize/ext_interface_test" "$build_dir/thread-sanitize/interface"
+fi
+if wants_binding go; then
+  for foreign in "${EXT_CENGINE_RUST_GUEST:-}" "${EXT_CENGINE_ZIG_GUEST:-}"; do
+    if [[ -n "$foreign" ]]; then
+      EXT_CENGINE_GUEST="$foreign" go test -tags "$go_tags" -race -count=1 -run '^TestConformance$' ./pkg/ext-go/cgoengine/plugin
+    fi
+  done
+fi
+if wants_binding rust; then
+  cargo fmt --manifest-path pkg/ext-rust/engine/Cargo.toml -- --check
+  EXT_ENGINE_LIB_DIR="$build_dir/release" RUSTFLAGS="-C link-arg=-Wl,-rpath,$build_dir/release" cargo test "${rust_features[@]}" --locked --manifest-path pkg/ext-rust/engine/Cargo.toml
+fi
+if wants_binding zig; then
+  "$zig_bin" fmt --check pkg/ext-zig/engine
+  "$zig_bin" build --build-file pkg/ext-zig/engine/build.zig -Dengine-include="$PWD/lib/plugin/include" -Dengine-lib="$build_dir/release" -Dshared="$([[ "$linkage" == dynamic ]] && echo true || echo false)" test
+fi
+if wants_host rust; then
+  cargo fmt --manifest-path pkg/ext-rust/examples/cengine/Cargo.toml -- --check
+  RUSTFLAGS="-L native=$build_dir/release -C link-arg=-Wl,-rpath,$build_dir/release" cargo build "${rust_features[@]}" --locked --manifest-path pkg/ext-rust/examples/cengine/Cargo.toml
+fi
+if wants_host zig; then
+  "$zig_bin" fmt --check pkg/ext-zig/examples/cengine/main.zig
+  "$zig_bin" build-exe pkg/ext-zig/examples/cengine/main.zig -O ReleaseSafe -L "$build_dir/release" "${engine_link[@]}" -lc -rpath "$build_dir/release" -femit-bin="$build_dir/zig-host"
+fi
 node_link=()
 if [[ "$(uname -s)" == Darwin ]]; then node_link=(-undefined dynamic_lookup); fi
-"${CC:-cc}" -std=c11 -Wall -Wextra -Werror -O2 -shared -fPIC "${node_link[@]}" -I "$node_include" -I lib/plugin/include pkg/ext-ts/examples/cengine/addon.c -L "$build_dir/release" "${engine_link[@]}" "${engine_cflags[@]}" -Wl,-rpath,"$build_dir/release" -o "$build_dir/ext_plugin_host.node"
-"${CC:-cc}" -std=c11 -Wall -Wextra -Werror -O2 -shared -fPIC "${node_link[@]}" -I "$node_include" -I lib/plugin/include pkg/ext-ts/engine/addon.c -L "$build_dir/release" "${engine_link[@]}" "${engine_cflags[@]}" -Wl,-rpath,"$build_dir/release" -o "$build_dir/ext_engine.node"
-EXT_ENGINE_ADDON="$build_dir/ext_engine.node" node --test pkg/ext-ts/engine/test.mjs
-go build -tags "$go_tags" -o "$build_dir/go-host" ./pkg/ext-go/cgoengine/plugin/examples/host
-"$build_dir/go-host" "$EXT_CENGINE_GUEST" "$build_dir/descriptor.json" "$build_dir/echo.json" "$build_dir/public-error.json" > "$build_dir/go.jsonl"
-"$CARGO_TARGET_DIR/debug/ext-cengine-example" "$EXT_CENGINE_GUEST" "$build_dir/descriptor.json" "$build_dir/echo.json" "$build_dir/public-error.json" > "$build_dir/rust.jsonl"
-"$build_dir/zig-host" "$EXT_CENGINE_GUEST" "$build_dir/descriptor.json" "$build_dir/echo.json" "$build_dir/public-error.json" > "$build_dir/zig.jsonl"
-node pkg/ext-ts/examples/cengine/host.cjs "$build_dir/ext_plugin_host.node" "$EXT_CENGINE_GUEST" "$build_dir/descriptor.json" "$build_dir/echo.json" "$build_dir/public-error.json" > "$build_dir/node.jsonl"
-python3 - "$build_dir" <<'PY'
+if wants_host node; then
+  "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -O2 -shared -fPIC "${node_link[@]}" -I "$node_include" -I lib/plugin/include pkg/ext-ts/examples/cengine/addon.c -L "$build_dir/release" "${engine_link[@]}" "${engine_cflags[@]}" -Wl,-rpath,"$build_dir/release" -o "$build_dir/ext_plugin_host.node"
+fi
+if wants_binding node; then
+  "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -O2 -shared -fPIC "${node_link[@]}" -I "$node_include" -I lib/plugin/include pkg/ext-ts/engine/addon.c -L "$build_dir/release" "${engine_link[@]}" "${engine_cflags[@]}" -Wl,-rpath,"$build_dir/release" -o "$build_dir/ext_engine.node"
+  EXT_ENGINE_ADDON="$build_dir/ext_engine.node" node --test pkg/ext-ts/engine/test.mjs
+fi
+inputs=("$EXT_CENGINE_GUEST" "$build_dir/descriptor.json" "$build_dir/echo.json" "$build_dir/public-error.json")
+if wants_host go; then
+  go build -tags "$go_tags" -o "$build_dir/go-host" ./pkg/ext-go/cgoengine/plugin/examples/host
+  "$build_dir/go-host" "${inputs[@]}" > "$build_dir/go.jsonl"
+fi
+if wants_host rust; then "$CARGO_TARGET_DIR/debug/ext-cengine-example" "$EXT_CENGINE_GUEST" "$build_dir/descriptor.json" "$build_dir/echo.json" "$build_dir/public-error.json" > "$build_dir/rust.jsonl"; fi
+if wants_host zig; then "$build_dir/zig-host" "${inputs[@]}" > "$build_dir/zig.jsonl"; fi
+if wants_host node; then node pkg/ext-ts/examples/cengine/host.cjs "$build_dir/ext_plugin_host.node" "${inputs[@]}" > "$build_dir/node.jsonl"; fi
+python3 - "$build_dir" $hosts <<'PY'
 import json,pathlib,sys
 p=pathlib.Path(sys.argv[1])
-for language in ['go','rust','zig','node']:
+for language in sys.argv[2:]:
  rows=[json.loads(line) for line in (p/(language+'.jsonl')).read_text().splitlines()]
  assert len(rows)==2 and rows[0]['payload']=={'value':7},(language,rows)
  assert rows[1]['error']['code']=='busy' and rows[1]['error']['retryAfterMilliseconds']==10,(language,rows)
-print('Go, Rust, Zig and Node.js used the same C engine successfully.')
+print('These hosts used the same C engine successfully:', ', '.join(sys.argv[2:]) or 'none')
 PY
-EXT_CENGINE_BUILD_DIR="$build_dir" scripts/plugin-cengine-install.sh
-if [[ "${EXT_CENGINE_SKIP_BENCH:-0}" == 1 ]]; then
+if [[ "$run_c" == 1 ]]; then EXT_CENGINE_BUILD_DIR="$build_dir" scripts/plugin-cengine-install.sh; fi
+if [[ "${EXT_CENGINE_SKIP_BENCH:-0}" == 1 || "$run_c" != 1 ]]; then
   echo "Conformance artifacts: $build_dir"
   exit 0
 fi

@@ -47,7 +47,7 @@ func pluginEngine(t *testing.T) string {
 		}
 		for _, args := range [][]string{
 			{"-S", source, "-B", build, "-DCMAKE_BUILD_TYPE=Release", "-DEXT_BUILD_SHARED=ON"},
-			{"--build", build, "-j", "8", "--target", "ext_plugin_host_shared", "ext_shared_test_guest", "ext_reverse_test"},
+			{"--build", build, "--config", "Release", "-j", "8", "--target", "ext_plugin_host_shared", "ext_shared_test_guest", "ext_reverse_test"},
 		} {
 			if out, err := exec.Command("cmake", args...).CombinedOutput(); err != nil {
 				pluginBuild.err = errors.New(string(out))
@@ -65,11 +65,14 @@ func pluginEngine(t *testing.T) string {
 func pluginFile(t *testing.T, dir string, names ...string) string {
 	t.Helper()
 	for _, n := range names {
-		if _, err := os.Stat(filepath.Join(dir, n)); err == nil {
-			return filepath.Join(dir, n)
+		// A multi-config generator (Visual Studio, CMake's default with MSVC) builds into Release/.
+		for _, path := range []string{filepath.Join(dir, n), filepath.Join(dir, "Release", n)} {
+			if _, err := os.Stat(path); err == nil {
+				return path
+			}
 		}
 	}
-	t.Fatalf("none of %v in %s", names, dir)
+	t.Fatalf("none of %v in %s or its Release directory", names, dir)
 	return ""
 }
 

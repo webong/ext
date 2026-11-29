@@ -14,15 +14,22 @@ Selection, by event:
   release:<package> label
       add that package's dry-run builds to its owning workflow
 
+A job marked "lib" takes lib/plugin and lib/ledger from the run's build stage instead of building
+them: each of its Linux and macOS cells depends on one build for its runner (scripts/ci/build-lib.sh),
+which serves both linkages. A runner with only one such cell gets no build: that cell builds its own,
+which costs less than a build job. Windows cells still build their own.
+
 A job marked "on_request" (slow, or needing a real device session) runs only with ci:full; one
 marked "push_only" only on a push to main. A job with its own "tools" runs, when tool: labels pick,
 only if a picked tool is among them (so tool:swift runs the Swift cells, not the area's Go ones).
 
-Writes "cells=<json list of cells>" and "run=true|false" to $GITHUB_OUTPUT or stdout, and a
-summary table to $GITHUB_STEP_SUMMARY when it is set. Standard library only.
+Writes "cells=<json list of cells>", "builds=<json list of build cells>" and "run=true|false" to
+$GITHUB_OUTPUT or stdout, and a summary table to $GITHUB_STEP_SUMMARY when it is set. Standard library only.
 
-Usage: plan.py --event EVENT --workflow core|engine|runtime [--labels 'a,b'] [--changed FILE]
-       plan.py --check   (scripts exist, groups have one workflow, cells are runnable)
+Usage: plan.py --event EVENT --workflow engine|core|base|runtime [--labels 'a,b'] [--changed FILE]
+       plan.py --check   (scripts exist and are named for their cells, each area names a workflow, cells are runnable)
+
+An area is named <workflow>/<name>, and the workflow it names runs its jobs.
 """
 import argparse
 import fnmatch
@@ -55,13 +62,18 @@ def matches(paths, changed):
     return False
 
 
+def job_targets(area, job):
+    """The suite targets of a targeted job: its own, else its area's."""
+    return job.get("targets", area.get("targets", {})) if job.get("targeted") else {}
+
+
 def scope_job(area, job, tools, changed, shared):
-    targets = area.get("targets", {}) if job.get("targeted") else {}
+    targets = job_targets(area, job)
     job_tools = set(job.get("tools", area["tools"]))
     if tools:
         wanted = tools & job_tools
         return bool(wanted), set() if wanted - targets.keys() else wanted
-    if (shared or matches(job.get("pr_paths", area["pr_paths"]), changed)
+    if (shared or matches(job.get("pr_paths", area.get("pr_paths")), changed)
             or matches(job.get("pr_platform_paths", []), changed)):
         return True, set()
     selected = {name for name, target in targets.items() if matches(target["paths"], changed)}
@@ -83,10 +95,56 @@ def scope_cell(cell, targets, selected):
                 name=f"{job_name} [{', '.join(names)}] ({label})")
 
 
+LIB_PLATFORMS = ("linux", "macos")
+
+
+def lib_key(runner):
+    """The name of the build stage's artifact for a runner."""
+    return f"ext-lib-{runner}"
+
+
+def export_vars(cell):
+    # Export the matrix values without requiring jq or Python on the runner.
+    return "; ".join(f"export MATRIX_{k}={shlex.quote(v)}" for k, v in sorted(cell["vars"].items()))
+
+
+def share_lib(cells):
+    """Keeps the shared lib build only on runners where two or more cells take it."""
+    users = {}
+    for cell in cells:
+        if cell.get("lib"):
+            users[cell["lib"]] = users.get(cell["lib"], 0) + 1
+    for i, cell in enumerate(cells):
+        if cell.get("lib") and users[cell["lib"]] < 2:
+            cell = {k: v for k, v in cell.items() if k != "lib"}
+            cell["vars"] = {k: v for k, v in cell["vars"].items() if k != "LIB"}
+            cells[i] = dict(cell, exports=export_vars(cell))
+
+
+def workflow_of(area_name):
+    """The workflow an area's name starts with: core/go runs in core.yml."""
+    return area_name.partition("/")[0]
+
+
+def workflows(table):
+    return sorted({workflow_of(name) for name in table["areas"]})
+
+
+def lib_builds(cells, workflow):
+    """The build stage's cells: one per runner that a selected cell takes the shared build on."""
+    runners = sorted({cell["runner"] for cell in cells if cell.get("lib")})
+    return [
+        {"name": f"{workflow}/lib ({runner})", "runner": runner, "lib": lib_key(runner)}
+        for runner in runners
+    ]
+
+
 def plan(table, event, labels, changed, workflow):
     tools_all = set(table["tools"])
     platforms_all = set(table["platforms"])
-    tools = {l.split(":", 1)[1] for l in labels if l.startswith("tool:")}
+    # A tool may go by other names (tool:js, tool:javascript and tool:ecmascript are tool:es).
+    aliases = table.get("tool_aliases", {})
+    tools = {aliases.get(name, name) for name in (l.split(":", 1)[1] for l in labels if l.startswith("tool:"))}
     platforms = {l.split(":", 1)[1] for l in labels if l.startswith("platform:")}
     unknown = (tools - tools_all) | (platforms - platforms_all)
     if unknown:
@@ -99,18 +157,17 @@ def plan(table, event, labels, changed, workflow):
         tools, platforms = tools_all, platforms_all
     elif not platforms:
         platforms = {"linux"}
-    owned = table["workflows"][workflow]
-    groups = {g: [] for g in owned}
+    planned = []
     areas = {}
     for name, area in table["areas"].items():
-        if full and event == "push" and not shared and not matches(area["main_paths"], changed):
-            areas[name] = 0
-            continue
         count = 0
         for job in area["jobs"].values():
-            if job["group"] not in groups or (job.get("on_request") and not on_request) or (
+            if workflow_of(name) != workflow or (job.get("on_request") and not on_request) or (
                 job.get("push_only") and event != "push"
             ):
+                continue
+            main_paths = job.get("main_paths", area.get("main_paths"))
+            if full and event == "push" and not shared and not matches(main_paths, changed):
                 continue
             wanted, selected = (True, set()) if full else scope_job(area, job, tools, changed, shared)
             if not wanted:
@@ -119,39 +176,50 @@ def plan(table, event, labels, changed, workflow):
             if not cells and use_default_platform and not tools and matches(job.get("pr_platform_paths", []), changed):
                 cells = job["cells"]
             for cell in cells:
-                cell = scope_cell(cell, area.get("targets", {}), selected)
-                # Export the matrix values without requiring jq or Python on the runner.
-                exports = "; ".join(f"export MATRIX_{k}={shlex.quote(v)}" for k, v in sorted(cell["vars"].items()))
-                groups[job["group"]].append(dict(cell, exports=exports))
+                cell = scope_cell(cell, job_targets(area, job), selected)
+                if job.get("lib") and platform_of(job, cell) in LIB_PLATFORMS:
+                    cell = dict(cell, lib=lib_key(cell["runner"]), vars=dict(cell["vars"], LIB=lib_key(cell["runner"])))
+                planned.append(dict(cell, exports=export_vars(cell)))
                 count += 1
         areas[name] = count
-    return groups, areas, sorted(tools), sorted(platforms), full
+    share_lib(planned)
+    return planned, areas, sorted(tools), sorted(platforms), full
 
 
 def check(table):
     problems = []
-    groups = set(table["groups"])
-    owners = {}
-    for workflow, owned in table["workflows"].items():
-        if not os.path.isfile(f".github/workflows/{workflow}.yml"):
-            problems.append(f"workflow {workflow}.yml does not exist")
-        for g in owned:
-            owners.setdefault(g, []).append(workflow)
-    for g in groups:
-        if len(owners.get(g, [])) != 1:
-            problems.append(f"group {g} belongs to {owners.get(g, [])}, not exactly one workflow")
+    for alias, tool in table.get("tool_aliases", {}).items():
+        if tool not in table["tools"] or alias in table["tools"]:
+            problems.append(f"tool alias {alias} must name a tool ({tool} is {'not ' if tool not in table['tools'] else ''}one) and not be one")
     names = set()
     for name, area in table["areas"].items():
-        for target in area.get("targets", {}):
-            if target not in area["tools"]:
-                problems.append(f"{name}: {target} is not an area tool")
+        workflow, slash, rest = name.partition("/")
+        if not slash or not rest or not os.path.isfile(f".github/workflows/{workflow}.yml"):
+            problems.append(f"{name}: an area is named <workflow>/<name> for a workflow in .github/workflows")
         for job_name, job in area["jobs"].items():
-            if job.get("group") not in groups:
-                problems.append(f"{name}/{job_name}: group {job.get('group')!r} is not one of {sorted(groups)}")
-            if job.get("targeted") and not area.get("targets"):
-                problems.append(f"{name}/{job_name}: targeted job has no targets")
+            # A cell's check name, and its script under scripts/ci/jobs, is the area's name
+            # when the area has one job, and <area>/<job> otherwise.
+            check_name = name if len(area["jobs"]) == 1 else f"{name}/{job_name}"
+            job_tools = job.get("tools", area["tools"])
+            if "group" in job:
+                problems.append(f"{check_name}: a job has no group; its area's name says which workflow runs it")
+            if set(job_tools) - set(area["tools"]):
+                problems.append(f"{check_name}: tools {sorted(set(job_tools) - set(area['tools']))} are not area tools")
+            if job.get("pr_paths", area.get("pr_paths")) is None:
+                problems.append(f"{check_name}: neither the job nor its area has pr_paths")
+            if job.get("lib") and not any(platform_of(job, cell) in LIB_PLATFORMS for cell in job["cells"]):
+                problems.append(f"{check_name}: takes the shared lib build but has no Linux or macOS cell")
+            if job.get("targeted") and not job_targets(area, job):
+                problems.append(f"{check_name}: targeted job has no targets")
+            for target in job_targets(area, job):
+                if target not in job_tools:
+                    problems.append(f"{check_name}: target {target} is not one of the job's tools")
             for cell in job["cells"]:
                 platform_of(job, cell)
+                if cell["name"].partition(" (")[0] != check_name:
+                    problems.append(f"{cell['name']}: a cell of {check_name} is named {check_name} (...)")
+                if cell["script"] != f"scripts/ci/jobs/{check_name}.sh":
+                    problems.append(f"{cell['name']}: script {cell['script']} is not scripts/ci/jobs/{check_name}.sh")
                 if not os.path.isfile(cell["script"]):
                     problems.append(f"{cell['name']}: script {cell['script']} does not exist")
                 if cell["name"] in names:
@@ -165,7 +233,7 @@ def check(table):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--event")
-    parser.add_argument("--workflow", help="plan only the groups owned by core, engine, or runtime")
+    parser.add_argument("--workflow", help="plan only the areas of engine, core, base, or runtime")
     parser.add_argument("--labels", default="")
     parser.add_argument("--changed", help="file listing changed paths, separated by NUL or newline")
     parser.add_argument("--areas", default=".github/ci/areas.json")
@@ -177,8 +245,8 @@ def main():
         releases = json.load(f)
     if args.check:
         return max(check(table), release_plan.check(releases))
-    if not args.event or args.workflow not in table["workflows"]:
-        parser.error(f"--event and --workflow (one of {sorted(table['workflows'])}) are required")
+    if not args.event or args.workflow not in workflows(table):
+        parser.error(f"--event and --workflow (one of {workflows(table)}) are required")
     labels = [l.strip() for l in args.labels.split(",") if l.strip()]
     changed = []
     if args.changed:
@@ -186,11 +254,13 @@ def main():
             paths = f.read()
         entries = paths.split(b"\0") if b"\0" in paths else paths.splitlines()
         changed = [os.fsdecode(path) for path in entries if path]
-    groups, areas, tools, platforms, full = plan(table, args.event, labels, changed, args.workflow)
+    planned, areas, tools, platforms, full = plan(table, args.event, labels, changed, args.workflow)
     release_cells, packages = release_plan.dry_run_cells(releases, args.workflow, labels)
-    cells = [cell for jobs in groups.values() for cell in jobs] + release_cells
+    cells = planned + release_cells
+    builds = lib_builds(cells, args.workflow)
     lines = [
         f"cells={json.dumps(cells, separators=(',', ':'))}",
+        f"builds={json.dumps(builds, separators=(',', ':'))}",
         f"run={'true' if cells else 'false'}",
     ]
     out = os.environ.get("GITHUB_OUTPUT")
@@ -208,6 +278,7 @@ def main():
             f.write("| Area | Cells |\n| --- | --- |\n")
             for name, count in areas.items():
                 f.write(f"| {name} | {count} |\n")
+            f.write(f"\nShared lib builds: {', '.join(b['runner'] for b in builds) or 'none'}.\n")
             f.write(f"\nRelease dry runs: {', '.join(packages) or 'none'} ({len(release_cells)} cells).\n")
             f.write("\nUse `tool:<name>`, `platform:<name>`, `ci:full`, or `release:<package>` to change what runs.\n")
     return 0

@@ -26,8 +26,8 @@ import shlex
 import sys
 
 REGISTRIES = {"crates", "npm", "pypi", "nuget"}
-WORKFLOWS = {"core", "engine", "runtime"}
-DEFAULT_WORKFLOW = "core"
+WORKFLOWS = {"base", "core", "engine", "runtime"}
+DEFAULT_WORKFLOW = "base"
 
 
 def choose(table, event, ref_name, package):

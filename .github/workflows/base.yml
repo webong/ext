@@ -1,0 +1,29 @@
+name: Base
+
+# The products built on the C libraries: ext, ctx, ctn and cto (the base/* areas). ci.yml builds
+# lib/plugin and lib/ledger once per runner before the matrix, for the jobs marked "lib". See docs/ci.md.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+  workflow_dispatch:
+    inputs:
+      labels:
+        description: Labels to plan with, comma-separated (tool:<name>, platform:<name>, ci:full, release:<package>)
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: base-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+    with:
+      workflow: base
+      labels: ${{ inputs.labels }}

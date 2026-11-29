@@ -79,7 +79,7 @@ test "every archive case of the shared fixture" {
                 if (store.installArchive(try z(a, path), try z(a, sha256 orelse ""), id, .{})) |manifest| {
                     var owned = manifest;
                     defer owned.deinit();
-                    got_revision = try pointer(a, owned.bytes(), &.{ "descriptor", "identity", "revision" });
+                    got_revision = try pointer(a, owned.bytes(), &.{ "identity", "revision" });
                     got = "ok";
                 } else |err| got = status(err);
             } else if (text(step, "receipt")) |id| {

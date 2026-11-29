@@ -1,36 +1,78 @@
 # CI
 
-Core, Engine, and Runtime run on every push to `main` and every pull request. Each runs its selected cells in parallel and reports one stable result check for the workflow.
+Engine, Core, Base and Runtime run on every push to `main` and every pull request. Each runs its selected cells in parallel and reports one stable result check for the workflow.
 
-| Workflow | Asks | Jobs |
+| Workflow | Asks | Areas |
 | --- | --- | --- |
-| Core (`core.yml`) | Do the Go libraries, products, and cross-language suites pass? | `base`, `conformance` |
-| Engine (`engine.yml`) | Does the engine work across toolchains and architectures? | `engines` |
-| Runtime (`runtime.yml`) | Do the SDKs and native platform integrations work? | `runtimes`, `platforms` |
+| Engine (`engine.yml`) | Do the C libraries in `lib/` work across toolchains and architectures? | `engine/*` |
+| Core (`core.yml`) | Does every language SDK work, Go among them? | `core/*` |
+| Base (`base.yml`) | Do the products built on them work: the `ext` command, ctx, ctn and cto? | `base/*` |
+| Runtime (`runtime.yml`) | Do the native platform packages and their integrations work? | `runtime/*` |
+
+Each workflow calls `.github/workflows/ci.yml`, which has the same four jobs for all four:
+
+| Job | Does |
+| --- | --- |
+| `plan` | validates the tables and runs `scripts/ci/plan.py`, which picks the cells to run |
+| `build` | builds `lib/plugin` and `lib/ledger` once per runner for the cells that share that build (see below); skipped when none does |
+| `test` | the matrix: one check per cell, such as `core/go/sdk (ubuntu-latest)` |
+| `result` | the workflow's one stable check (`Engine result`, `Core result`, `Base result`, `Runtime result`), which passes when the jobs before it did |
 
 GitHub shows each matrix cell as a check with its own runner and logs. Branch rules can require the
-three stable result checks and use them across changes to the matrix.
+four stable result checks and use them across changes to the matrix.
 
 ## How a run is planned
 
-The three workflows call `.github/workflows/ci.yml`, which runs `scripts/ci/plan.py` for the caller
-using `.github/ci/areas.json`. That table lists every **area** (`native`, `plugin-engine`,
-`c2goengine`, `host-cases`, `ledger`, `plugin-sdk`, `plugin-wamr`, `web-js`, `ext-php`, `ext-ruby`, `ext-lua`,
-`dotnet-windows`), the tools it tests, the paths that concern it, and its jobs, each with its
-**cells**. A cell is one run: its name, its runner, the toolchains it needs (`setup`), its values
-(`vars`) and its script under `scripts/ci/jobs/<area>/<job>.sh`. The plan picks the cells; its
+The four workflows call `.github/workflows/ci.yml`, which runs `scripts/ci/plan.py` for the caller
+using `.github/ci/areas.json`. That table lists every **area**, the tools it tests, the paths that
+concern it, and its jobs, each with its **cells**. A cell is one run: its name, its runner, the
+toolchains it needs (`setup`), its values (`vars`) and its script. The plan picks the cells; its
 summary on the run page says how many per area.
 
-The table's `workflows` map assigns each group to a workflow. One matrix per workflow runs the
-selected cells from all its groups and any requested release dry runs.
+An area is named `<workflow>/<name>`, and the workflow it names runs its jobs:
 
-| Workflow | Group | Runs |
-| --- | --- | --- |
-| core | `base` | the Go host: library modules, the native shell libraries on each OS, products, the standalone and arch checks, the Go SDK |
-| core | `conformance` | the cross-language suites: host cases in every language, and the foreign SDKs through the C engine |
-| engine | `engines` | the C plugin engine on every toolchain, and its c2goengine translation |
-| runtime | `runtimes` | the Python, TypeScript, PHP, Ruby, Lua, .NET and web JS SDKs, and the Java, Swift and .NET libraries of the platform packages |
-| runtime | `platforms` | Android and iOS packaging, the WAMR hosts, the real desktop session |
+| Area | Tests |
+| --- | --- |
+| `engine/plugin` | `lib/plugin`, the C plugin engine, on every toolchain, and its fuzzer |
+| `engine/ledger` | `lib/ledger`, the C ledger, on every toolchain and with SQLite |
+| `engine/c2go` | the ccgo translation of the C libraries to Go, on each platform |
+| `core/go` | the Go SDK modules (`pkg/ext-go`) and the Go examples (`sdk`), the host cases on the Go host (`hosts`, `hosts-windows`), and the C ABI guests and host cases without cgo (`purego`) |
+| `core/rust` | the Rust SDK (`pkg/ext-rust`): its checks, its binding of the C engine, statically or dynamically linked, and the guest core in WASI |
+| `core/zig` | the Zig SDK (`pkg/ext-zig`): its checks and its binding of the C engine, statically or dynamically linked |
+| `core/es` | the ECMAScript SDK (`pkg/ext-ts`): its Node.js addon over the C engine, statically or dynamically linked (`engine`), and the TypeScript JSON-line SDK (`sdk`) |
+| `core/swift` | the Swift SDK (`pkg/ext-darwin`): its package tests and the Objective-C check, on macOS |
+| `core/java` | the Java SDK (`pkg/ext-android`) over JNI on the JVM |
+| `core/python`, `core/ruby`, `core/php`, `core/lua`, `core/dotnet` | each JSON-line SDK (`sdk`, and the Lua rock as `rock`) and the shared host cases on that language's host (`hosts`, `hosts-windows`) |
+| `core/interop` | every language against each other, statically or dynamically linked: the cross-language suite (`tests/crosslang`) on the Go and C engines, the C engine's sanitizer suites and benchmarks, and the cross-runtime bridge (`scripts/plugin-interop.sh`) |
+| `base/ext` | the `ext` command on each OS: package acceptance, the `cmd/ext` module, the CLI and the product package entrypoints, the Windows source installer on Windows, and the installer and native integration tests elsewhere |
+| `base/ctx` | the context manager (`src/ctx`, with its web, system and ledger contracts) and its examples, on each OS |
+| `base/ctn` | the content manager (`src/ctn`) and its intelligence contracts, with the race detector |
+| `base/cto` | containment (`src/cto`) and its sandbox contract (`src/cto/sandbox`) |
+| `runtime/native` | the ext-go module suites, the native guests and the Windows system library (`native`), the Swift, Java and .NET platform libraries, Android and iOS packaging with each platform's web module (`android-package`, `ios-package`: its port checked against Go's answers, and the WebKit workspace on iOS), the dist branches, the standalone modules and the real desktop session |
+| `runtime/wamr` | the WAMR hosts on the JDK, Apple platforms and the Android emulator |
+| `runtime/web-js` | `pkg/ext-web`, the browser extension library |
+| `runtime/dotnet-windows` | the Windows .NET libraries of `pkg/ext-windows` |
+
+A cell's check name and its script follow its area: an area with one job names its cells
+`<area> (...)` and runs `scripts/ci/jobs/<area>.sh`; an area with several names them
+`<area>/<job> (...)` and runs `scripts/ci/jobs/<area>/<job>.sh`. `plan.py --check` enforces both,
+and that an area's name starts with a workflow in `.github/workflows`. One matrix per workflow
+runs the selected cells of its areas and any requested release dry runs.
+
+Before the matrix, a **build stage** (`build` in `ci.yml`) builds `lib/plugin` and `lib/ledger` once
+per runner for the jobs marked `"lib": true`. These are the Core jobs that run the C libraries. Each
+build is `scripts/ci/build-lib.sh`:
+
+- `plugin/` is lib/plugin's Release build with its shared library: the static and shared host
+  libraries, so one build serves both linkages, and the test programs the suites use as guests.
+- `ledger/` is lib/ledger's Release build with its shared library and tests.
+
+The stage uploads both as one tar archive (an artifact keeps no file modes). Each Linux and macOS
+cell of such a job downloads its runner's archive and unpacks it at `$RUNNER_TEMP/ext-lib`, the path
+it was built at. `scripts/ci/jobs/lib.sh` then exports `EXT_PLUGIN_BUILD_DIR` and
+`EXT_LEDGER_BUILD_DIR`. `plugin-cengine.sh`, `host-cases.sh` and the Go and Node SDK jobs use those
+instead of building, and build their own when they are unset, as they do locally. Windows cells
+still build their own. The plan's summary lists the builds.
 
 Every cell does the same thing: check out, run `.github/actions/setup` with its `setup` values (one
 composite action that knows every toolchain), export its `vars` as `MATRIX_<KEY>`, and run its
@@ -39,7 +81,12 @@ runner's handling of `$GITHUB_ENV` and `$GITHUB_PATH` between steps and helpers 
 PowerShell steps. A cell may also name an artifact to keep, the Android emulator to run a script
 in, or `autocrlf_off` (Git keeps Windows line endings off before checkout).
 
-On a Ruby-only PR, the planner runs the Ruby SDK matrix and the Ruby portion of the host cases.
+On a Ruby-only PR, the planner runs `core/ruby`: the Ruby SDK matrix and the host cases on the Ruby host.
+Each language's jobs take `lib/plugin` from the build stage; `scripts/plugin-cengine.sh` and
+`scripts/plugin-crosslang.sh` take the bindings, hosts and checks to run from the environment, and
+run everything when none are given.
+Every `core/*` job lists `lib/ledger/**` in its paths, so a change to the C ledger runs the SDKs that
+bind it as well as `engine/ledger`.
 The PHP, Lua, Python, .NET, and TypeScript SDKs have their own path rules. Shared engine changes
 and conformance fixtures can select several suites. Jobs with `pr_platform_paths` can select their
 native runners for those paths when a PR has no explicit platform label.
@@ -65,53 +112,58 @@ and release dry runs can schedule other runners. Main tests cover every platform
 ## Labels
 
 - `platform:linux`, `platform:macos`, `platform:windows`, `platform:ios`, `platform:android`
-- `tool:go`, `tool:c`, `tool:rust`, `tool:javascript`, `tool:zig`, `tool:python`, `tool:ruby`,
+- `tool:go`, `tool:c`, `tool:rust`, `tool:es` (also `tool:js`, `tool:javascript` or `tool:ecmascript`), `tool:zig`, `tool:python`, `tool:ruby`,
   `tool:php`, `tool:lua`, `tool:csharp`, `tool:swift`, `tool:java`
 - `ci:full`
 - `release:<package>` adds that package's dry-run build cells to its owning workflow.
 
-An unknown `tool:`, `platform:`, or `release:` label fails planning.
+A tool may answer to other names, listed in `tool_aliases` in `areas.json`. An unknown `tool:`, `platform:`, or `release:` label fails planning.
 
 For a manual PHP run on macOS, use
 `gh workflow run runtime.yml --ref <branch> -f labels=tool:php,platform:macos`.
 
 A job may list its own `tools`, narrower than its area's: `tool:swift` then runs the Swift cells of
-the `native` area, not its Go ones.
+the `runtime/native` area, not its Go ones.
 
 ## Languages
 
 Each language's own tests live in `scripts/lang/<language>.sh` (`test`, and commands such as `pack`
 or `typecheck`), which the job scripts call. The cross-runtime suites
 (`scripts/plugin-crosslang.sh`, `plugin-cengine.sh`, `plugin-interop.sh`, `plugin-wasi-core.sh`,
-`host-cases.sh`) test the languages against each other and run in the `conformance` group.
+`host-cases.sh`) test the languages against each other: they run in `core/interop` and in each
+language's `hosts` jobs.
 
 ## Adding to CI
 
 No change here adds a workflow file.
 
 - **A cell** (a version, an OS): add it to its job's `cells` in `areas.json`.
-- **A job:** its script under `scripts/ci/jobs/<area>/`, and its entry (with `group` and `cells`)
-  in `areas.json`. Use job-level `pr_paths` when it has narrower dependencies than the area.
-  For a shared suite with independent test sections, define the area's `targets` and mark the job
-  `targeted`. The script reads `MATRIX_TARGETS` for focused PR runs and runs all sections by default.
+- **A job that runs lib/plugin or lib/ledger:** mark it `"lib": true` and read `EXT_PLUGIN_BUILD_DIR`
+  and `EXT_LEDGER_BUILD_DIR` when they are set, rather than building the libraries again.
+- **A job:** its script under `scripts/ci/jobs/<area>/`, and its entry (with its `cells`) in its
+  area in `areas.json`; the area's name says which workflow runs it. Adding a second job to a
+  one-job area renames the first job's cells and moves its script to `scripts/ci/jobs/<area>/`.
+  Use job-level `pr_paths` (and `main_paths`) when it has narrower dependencies than the area.
+  For a shared suite with independent test sections, define the `targets` (the area's, or the
+  job's own where an area's jobs differ) and mark the job `targeted`. The script reads `MATRIX_TARGETS` for focused PR runs and runs all sections by default.
 - **A language:** a `scripts/lang/<language>.sh`, its toolchain's inputs and step in
   `.github/actions/setup/action.yml` if it needs a new one, its cells, a tool name in `areas.json`,
   and the `tool:` label.
-- **A group:** add its entry to `groups` and to its owner's list in `workflows`.
+- **An area:** name it `<workflow>/<name>` for the workflow that should run its jobs.
 
-The plan job validates both tables and checks for missing scripts, invalid group ownership, and
-unknown runner platforms.
+The plan job validates both tables and checks for missing or misnamed scripts, area names that
+name no workflow, and unknown runner platforms.
 
 ## Releases
 
 Add `release:<package>` to a pull request to rehearse packaging in the package's owning workflow.
-For example, `release:ext` runs in Core, `release:ext-plugin` runs in Engine, and
+For example, `release:ext-plugin` runs in Engine, `release:ext` runs in Base, and
 `release:ext-zig` and `release:ext-ios` run in Runtime. Multiple labels can request multiple
 packages. Release cells run on their configured runners, including when a PR has `tool:` or
 `platform:` labels.
 
 The package table in `.github/ci/releases.json` stores each tag prefix, build matrix, and publish
-settings. Core owns packages without an explicit workflow. For packages that build in
+settings. Base owns packages without an explicit workflow. For packages that build in
 `prepare.sh`, the rehearsal runs that script and uploads
 its output with a dry-run version. For a manual Zig rehearsal, use
 `gh workflow run runtime.yml --ref <branch> -f labels=release:ext-zig`.
@@ -123,7 +175,7 @@ See [module versioning](module-versioning.md) for tag and version rules.
 | Run | Packages | Publishes |
 | --- | --- | --- |
 | tag push | the package whose prefix the tag starts with (the longest prefix wins) | yes |
-| pull request with `release:<package>` | the labelled packages in Core, Engine, or Runtime | no |
+| pull request with `release:<package>` | the labelled packages in Engine, Core, Base, or Runtime | no |
 | `gh workflow run release.yml -f package=<name> [-f version=X.Y.Z]` | that package | no |
 | `gh workflow run release.yml -f package=<name> -f tag=<tag>` | that package, which must own the tag | yes, as the tag's push would |
 

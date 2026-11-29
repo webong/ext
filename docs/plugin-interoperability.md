@@ -228,7 +228,7 @@ are supplied. Ordinary Go test runs skip executable-based tests unless
 Go binaries and C-language examples; set `ZIG_BIN`/`NODE_INCLUDE_DIR` as described
 in the C prototype guide. `EXT_INTEROP_REUSE_CENGINE=1` reuses an existing verified
 runner output. Set `EXT_INTEROP_ENGINE=c` to repeat the bridge checks with
-C-owned sessions and `EXT_CENGINE_LINKAGE=shared` for the optional shared library.
+C-owned sessions and `EXT_CENGINE_LINKAGE=dynamic` for the optional shared library.
 Both production directions have passed locally with Go and C session engines.
 It never enables unreviewed executable discovery.
 

@@ -48,7 +48,7 @@ func ledgerLibrary(t *testing.T) string {
 		}
 		for _, args := range [][]string{
 			{"-S", source, "-B", build, "-DCMAKE_BUILD_TYPE=Release", "-DEXT_LEDGER_SHARED=ON"},
-			{"--build", build, "-j", "8", "--target", "ext_ledger_shared"},
+			{"--build", build, "--config", "Release", "-j", "8", "--target", "ext_ledger_shared"},
 		} {
 			if out, err := exec.Command("cmake", args...).CombinedOutput(); err != nil {
 				ledger.err = errors.New(string(out))
@@ -61,10 +61,14 @@ func ledgerLibrary(t *testing.T) string {
 			names = []string{"libext_ledger.so"}
 		}
 		ledger.path = filepath.Join(build, names[0])
+	found:
 		for _, name := range names {
-			if _, err := os.Stat(filepath.Join(build, name)); err == nil {
-				ledger.path = filepath.Join(build, name)
-				break
+			// A multi-config generator (Visual Studio, CMake's default with MSVC) builds into Release/.
+			for _, path := range []string{filepath.Join(build, name), filepath.Join(build, "Release", name)} {
+				if _, err := os.Stat(path); err == nil {
+					ledger.path = path
+					break found
+				}
 			}
 		}
 	})

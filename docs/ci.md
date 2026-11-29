@@ -30,7 +30,7 @@ to that workflow:
 | `core/go` | the Go SDK modules (`pkg/ext-go`) and the Go examples (`sdk`), the host cases on the Go host (`hosts`, `hosts-windows`), and the C ABI guests and host cases without cgo (`purego`) |
 | `core/rust` | the Rust SDK (`pkg/ext-rust`): its checks, its binding of the C engine, statically or dynamically linked, and the guest core in WASI |
 | `core/zig` | the Zig SDK (`pkg/ext-zig`): its checks and its binding of the C engine, statically or dynamically linked |
-| `core/node` | the Node.js addon over the C engine, statically or dynamically linked (`engine`), and the TypeScript JSON-line SDK (`sdk`) |
+| `core/es` | the ECMAScript SDK (`pkg/ext-ts`): its Node.js addon over the C engine, statically or dynamically linked (`engine`), and the TypeScript JSON-line SDK (`sdk`) |
 | `core/swift` | the Swift SDK (`pkg/ext-darwin`): its package tests and the Objective-C check, on macOS |
 | `core/java` | the Java SDK (`pkg/ext-android`) over JNI on the JVM |
 | `core/python`, `core/ruby`, `core/php`, `core/lua`, `core/dotnet` | each JSON-line SDK (`sdk`, and the Lua rock as `rock`) and the shared host cases on that language's host (`hosts`, `hosts-windows`) |

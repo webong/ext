@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# core/node/sdk: the TypeScript SDK (pkg/ext-ts) and the Go and TypeScript JSON-line example.
+# core/es/sdk: the TypeScript SDK (pkg/ext-ts) and the Go and TypeScript JSON-line example.
 . "$(dirname "$0")/../../lib.sh"
 scripts/lang/ts.sh test
 scripts/lang/ts.sh typecheck

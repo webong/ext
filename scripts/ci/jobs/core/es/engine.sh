@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# core/node/engine: the Node.js addon binding of the C engine (pkg/ext-ts/engine), statically or
+# core/es/engine: the Node.js addon binding of the C engine (pkg/ext-ts/engine), statically or
 # dynamically linked, and its example host.
 . "$(dirname "$0")/../../lib.sh"
 (

@@ -949,7 +949,7 @@
         }
       }
     },
-    "core/node": {
+    "core/es": {
       "tools": [
         "javascript",
         "c"
@@ -969,14 +969,14 @@
             "scripts/ci/jobs/lib.sh",
             "pkg/ext-ts/engine/**",
             "pkg/ext-ts/examples/**",
-            "scripts/ci/jobs/core/node/engine.sh",
+            "scripts/ci/jobs/core/es/engine.sh",
             "lib/ledger/**"
           ],
           "cells": [
             {
-              "name": "core/node/engine (static, ubuntu-latest)",
+              "name": "core/es/engine (static, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/node/engine.sh",
+              "script": "scripts/ci/jobs/core/es/engine.sh",
               "vars": {
                 "LINKAGE": "static",
                 "OS": "ubuntu-latest"
@@ -988,9 +988,9 @@
               }
             },
             {
-              "name": "core/node/engine (static, macos-15)",
+              "name": "core/es/engine (static, macos-15)",
               "runner": "macos-15",
-              "script": "scripts/ci/jobs/core/node/engine.sh",
+              "script": "scripts/ci/jobs/core/es/engine.sh",
               "vars": {
                 "LINKAGE": "static",
                 "OS": "macos-15"
@@ -1002,9 +1002,9 @@
               }
             },
             {
-              "name": "core/node/engine (dynamic, ubuntu-latest)",
+              "name": "core/es/engine (dynamic, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/node/engine.sh",
+              "script": "scripts/ci/jobs/core/es/engine.sh",
               "vars": {
                 "LINKAGE": "dynamic",
                 "OS": "ubuntu-latest"
@@ -1016,9 +1016,9 @@
               }
             },
             {
-              "name": "core/node/engine (dynamic, macos-15)",
+              "name": "core/es/engine (dynamic, macos-15)",
               "runner": "macos-15",
-              "script": "scripts/ci/jobs/core/node/engine.sh",
+              "script": "scripts/ci/jobs/core/es/engine.sh",
               "vars": {
                 "LINKAGE": "dynamic",
                 "OS": "macos-15"
@@ -1047,14 +1047,14 @@
             "examples/plugins/go/plugin-typescript/**",
             "pkg/ext-go/cgoengine/**",
             "pkg/ext-go/engine/**",
-            "scripts/ci/jobs/core/node/sdk.sh",
+            "scripts/ci/jobs/core/es/sdk.sh",
             "lib/ledger/**"
           ],
           "cells": [
             {
-              "name": "core/node/sdk (ubuntu-latest)",
+              "name": "core/es/sdk (ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/node/sdk.sh",
+              "script": "scripts/ci/jobs/core/es/sdk.sh",
               "vars": {
                 "OS": "ubuntu-latest"
               },

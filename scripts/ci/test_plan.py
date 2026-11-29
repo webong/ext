@@ -10,11 +10,11 @@ from plan import check, lib_builds, plan
 from release_plan import DEFAULT_WORKFLOW, dry_run_cells
 
 # Core has one area per language SDK, plus the web ports and the cross-language interop.
-LANGUAGES = ["go", "rust", "zig", "node", "swift", "java", "python", "ruby", "php", "lua", "dotnet"]
+LANGUAGES = ["go", "rust", "zig", "es", "swift", "java", "python", "ruby", "php", "lua", "dotnet"]
 # The host-case language name of each JSON-line area.
 HOSTS = {"go": "go", "python": "python", "ruby": "ruby", "php": "php", "lua": "lua", "dotnet": "csharp"}
 # The Core jobs that use lib/plugin or lib/ledger builds: they take them from the build stage.
-LIB_JOBS = {"core/go/sdk", "core/go/hosts", "core/rust", "core/zig", "core/node/engine", "core/node/sdk",
+LIB_JOBS = {"core/go/sdk", "core/go/hosts", "core/rust", "core/zig", "core/es/engine", "core/es/sdk",
             "core/interop"} | {f"core/{language}/hosts" for language in ("python", "ruby", "php", "lua", "dotnet")}
 
 
@@ -65,7 +65,7 @@ class CIPlanTests(unittest.TestCase):
             "pkg/ext-lua/ext_io/host.lua": {"core/lua/sdk", "core/lua/rock", "core/lua/hosts"},
             "pkg/ext-dotnet/ExtIO/Plugin.cs": {"core/dotnet/sdk", "core/dotnet/hosts"},
             "pkg/ext-python/ext_io/plugin.py": {"core/python/sdk", "core/python/hosts"},
-            "pkg/ext-ts/test.mjs": {"core/node/sdk"},
+            "pkg/ext-ts/test.mjs": {"core/es/sdk"},
             "pkg/ext-rust/src/lib.rs": {"core/rust", "core/interop", "runtime/wamr/jdk"},
             "pkg/ext-zig/src/root.zig": {"core/zig", "core/interop"},
             "pkg/ext-android/plugin/src/main/java/X.java": {"core/java", "core/interop", "runtime/wamr/jdk",
@@ -79,9 +79,9 @@ class CIPlanTests(unittest.TestCase):
     def test_language_sdk_checks_belong_to_core(self):
         for paths, labels, job in [
             (["pkg/ext-python/ext_io/plugin.py"], [], "core/python/sdk"),
-            (["pkg/ext-ts/test.mjs"], [], "core/node/sdk"),
+            (["pkg/ext-ts/test.mjs"], [], "core/es/sdk"),
             ([], ["tool:python"], "core/python/sdk"),
-            ([], ["tool:javascript"], "core/node/sdk"),
+            ([], ["tool:javascript"], "core/es/sdk"),
         ]:
             with self.subTest(paths=paths, labels=labels):
                 self.assertIn(job, self.jobs(paths, labels, workflow="core"))
@@ -111,10 +111,10 @@ class CIPlanTests(unittest.TestCase):
                 self.assertTrue({f"core/{language}/hosts" for language in HOSTS} <= jobs)
 
     def test_linked_languages_keep_their_linkage_cells(self):
-        for name in ("core/rust", "core/zig", "core/node", "core/interop"):
+        for name in ("core/rust", "core/zig", "core/es", "core/interop"):
             with self.subTest(area=name):
                 area = self.areas["areas"][name]
-                job = area["jobs"]["engine"] if name == "core/node" else next(iter(area["jobs"].values()))
+                job = area["jobs"]["engine"] if name == "core/es" else next(iter(area["jobs"].values()))
                 cells = {(cell["vars"]["LINKAGE"], cell["runner"]) for cell in job["cells"]}
                 self.assertEqual(cells, {(linkage, runner) for linkage in ("static", "dynamic")
                                          for runner in ("ubuntu-latest", "macos-15")})

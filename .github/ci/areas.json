@@ -87,11 +87,11 @@
               }
             },
             {
-              "name": "engine/plugin/posix (macos-26)",
-              "runner": "macos-26",
+              "name": "engine/plugin/posix (macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/engine/plugin/posix.sh",
               "vars": {
-                "OS": "macos-26"
+                "OS": "macos-latest"
               },
               "setup": {
                 "go": "1.26.x",
@@ -192,11 +192,11 @@
               "setup": {}
             },
             {
-              "name": "engine/ledger/posix (macos-26)",
-              "runner": "macos-26",
+              "name": "engine/ledger/posix (macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/engine/ledger/posix.sh",
               "vars": {
-                "OS": "macos-26"
+                "OS": "macos-latest"
               },
               "setup": {}
             }
@@ -333,13 +333,13 @@
               }
             },
             {
-              "name": "engine/c2go/translate (arm64, darwin, macos-26)",
-              "runner": "macos-26",
+              "name": "engine/c2go/translate (arm64, darwin, macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/engine/c2go/translate.sh",
               "vars": {
                 "GOARCH": "arm64",
                 "GOOS": "darwin",
-                "OS": "macos-26",
+                "OS": "macos-latest",
                 "RACE": ""
               },
               "setup": {
@@ -552,11 +552,11 @@
               }
             },
             {
-              "name": "core/go/hosts (macos-26)",
-              "runner": "macos-26",
+              "name": "core/go/hosts (macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/core/go/hosts.sh",
               "vars": {
-                "OS": "macos-26",
+                "OS": "macos-latest",
                 "TARGETS": "go"
               },
               "setup": {
@@ -703,11 +703,11 @@
               }
             },
             {
-              "name": "core/go/purego (macos-26)",
-              "runner": "macos-26",
+              "name": "core/go/purego (macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/core/go/purego.sh",
               "vars": {
-                "OS": "macos-26"
+                "OS": "macos-latest"
               },
               "setup": {
                 "go": "1.26.x",
@@ -799,12 +799,12 @@
               }
             },
             {
-              "name": "core/rust (static, macos-26)",
-              "runner": "macos-26",
+              "name": "core/rust (static, macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/core/rust.sh",
               "vars": {
                 "LINKAGE": "static",
-                "OS": "macos-26"
+                "OS": "macos-latest"
               },
               "setup": {
                 "go": "1.26.x",
@@ -831,12 +831,12 @@
               }
             },
             {
-              "name": "core/rust (dynamic, macos-26)",
-              "runner": "macos-26",
+              "name": "core/rust (dynamic, macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/core/rust.sh",
               "vars": {
                 "LINKAGE": "dynamic",
-                "OS": "macos-26"
+                "OS": "macos-latest"
               },
               "setup": {
                 "go": "1.26.x",
@@ -887,12 +887,12 @@
               }
             },
             {
-              "name": "core/zig (static, macos-26)",
-              "runner": "macos-26",
+              "name": "core/zig (static, macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/core/zig.sh",
               "vars": {
                 "LINKAGE": "static",
-                "OS": "macos-26"
+                "OS": "macos-latest"
               },
               "setup": {
                 "go": "1.26.x",
@@ -913,12 +913,12 @@
               }
             },
             {
-              "name": "core/zig (dynamic, macos-26)",
-              "runner": "macos-26",
+              "name": "core/zig (dynamic, macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/core/zig.sh",
               "vars": {
                 "LINKAGE": "dynamic",
-                "OS": "macos-26"
+                "OS": "macos-latest"
               },
               "setup": {
                 "go": "1.26.x",
@@ -967,12 +967,12 @@
               }
             },
             {
-              "name": "core/es/engine (static, macos-26)",
-              "runner": "macos-26",
+              "name": "core/es/engine (static, macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/core/es/engine.sh",
               "vars": {
                 "LINKAGE": "static",
-                "OS": "macos-26"
+                "OS": "macos-latest"
               },
               "setup": {
                 "go": "1.26.x",
@@ -995,12 +995,12 @@
               }
             },
             {
-              "name": "core/es/engine (dynamic, macos-26)",
-              "runner": "macos-26",
+              "name": "core/es/engine (dynamic, macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/core/es/engine.sh",
               "vars": {
                 "LINKAGE": "dynamic",
-                "OS": "macos-26"
+                "OS": "macos-latest"
               },
               "setup": {
                 "go": "1.26.x",
@@ -1069,11 +1069,11 @@
           ],
           "cells": [
             {
-              "name": "core/swift (macos-26)",
-              "runner": "macos-26",
+              "name": "core/swift (macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/core/swift.sh",
               "vars": {
-                "OS": "macos-26"
+                "OS": "macos-latest"
               },
               "setup": {
                 "go": "1.26.x",
@@ -1120,11 +1120,11 @@
               }
             },
             {
-              "name": "core/java (macos-26)",
-              "runner": "macos-26",
+              "name": "core/java (macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/core/java.sh",
               "vars": {
-                "OS": "macos-26"
+                "OS": "macos-latest"
               },
               "setup": {
                 "go": "1.26.x",
@@ -1267,12 +1267,12 @@
               }
             },
             {
-              "name": "core/python/hosts (3.13, macos-26)",
-              "runner": "macos-26",
+              "name": "core/python/hosts (3.13, macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/core/python/hosts.sh",
               "vars": {
                 "PYTHON": "3.13",
-                "OS": "macos-26",
+                "OS": "macos-latest",
                 "TARGETS": "python"
               },
               "setup": {
@@ -1471,11 +1471,11 @@
               }
             },
             {
-              "name": "core/ruby/sdk (macos-26, 3.4)",
-              "runner": "macos-26",
+              "name": "core/ruby/sdk (macos-latest, 3.4)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/core/ruby/sdk.sh",
               "vars": {
-                "OS": "macos-26",
+                "OS": "macos-latest",
                 "RUBY": "3.4"
               },
               "setup": {
@@ -1582,12 +1582,12 @@
               }
             },
             {
-              "name": "core/ruby/hosts (3.4, macos-26)",
-              "runner": "macos-26",
+              "name": "core/ruby/hosts (3.4, macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/core/ruby/hosts.sh",
               "vars": {
                 "RUBY": "3.4",
-                "OS": "macos-26",
+                "OS": "macos-latest",
                 "TARGETS": "ruby"
               },
               "setup": {
@@ -1740,11 +1740,11 @@
               }
             },
             {
-              "name": "core/php/sdk (macos-26, 8.4)",
-              "runner": "macos-26",
+              "name": "core/php/sdk (macos-latest, 8.4)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/core/php/sdk.sh",
               "vars": {
-                "OS": "macos-26",
+                "OS": "macos-latest",
                 "PHP": "8.4"
               },
               "setup": {
@@ -1874,12 +1874,12 @@
               }
             },
             {
-              "name": "core/php/hosts (8.4, macos-26)",
-              "runner": "macos-26",
+              "name": "core/php/hosts (8.4, macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/core/php/hosts.sh",
               "vars": {
                 "PHP": "8.4",
-                "OS": "macos-26",
+                "OS": "macos-latest",
                 "TARGETS": "php"
               },
               "setup": {
@@ -2108,12 +2108,12 @@
               }
             },
             {
-              "name": "core/lua/sdk (5.4.9, macos-26)",
-              "runner": "macos-26",
+              "name": "core/lua/sdk (5.4.9, macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/core/lua/sdk.sh",
               "vars": {
                 "LUA": "5.4.9",
-                "OS": "macos-26"
+                "OS": "macos-latest"
               },
               "setup": {
                 "go": "1.26.x",
@@ -2123,12 +2123,12 @@
               }
             },
             {
-              "name": "core/lua/sdk (luajit-2.1, macos-26)",
-              "runner": "macos-26",
+              "name": "core/lua/sdk (luajit-2.1, macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/core/lua/sdk.sh",
               "vars": {
                 "LUA": "luajit-2.1",
-                "OS": "macos-26"
+                "OS": "macos-latest"
               },
               "setup": {
                 "go": "1.26.x",
@@ -2282,12 +2282,12 @@
               }
             },
             {
-              "name": "core/lua/hosts (5.5.1, macos-26)",
-              "runner": "macos-26",
+              "name": "core/lua/hosts (5.5.1, macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/core/lua/hosts.sh",
               "vars": {
                 "LUA": "5.5.1",
-                "OS": "macos-26",
+                "OS": "macos-latest",
                 "TARGETS": "lua"
               },
               "setup": {
@@ -2429,11 +2429,11 @@
               }
             },
             {
-              "name": "core/dotnet/sdk (macos-26)",
-              "runner": "macos-26",
+              "name": "core/dotnet/sdk (macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/core/dotnet/sdk.sh",
               "vars": {
-                "OS": "macos-26"
+                "OS": "macos-latest"
               },
               "setup": {
                 "dotnet": "8.0.x",
@@ -2534,11 +2534,11 @@
               }
             },
             {
-              "name": "core/dotnet/hosts (macos-26)",
-              "runner": "macos-26",
+              "name": "core/dotnet/hosts (macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/core/dotnet/hosts.sh",
               "vars": {
-                "OS": "macos-26",
+                "OS": "macos-latest",
                 "TARGETS": "csharp"
               },
               "setup": {
@@ -2695,12 +2695,12 @@
               }
             },
             {
-              "name": "core/interop (static, macos-26)",
-              "runner": "macos-26",
+              "name": "core/interop (static, macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/core/interop.sh",
               "vars": {
                 "LINKAGE": "static",
-                "OS": "macos-26"
+                "OS": "macos-latest"
               },
               "setup": {
                 "java": "17",
@@ -2712,7 +2712,7 @@
                 "node": "22"
               },
               "artifact": {
-                "name": "cengine-measurements-macos-26-static",
+                "name": "cengine-measurements-macos-latest-static",
                 "path": "ci-artifacts/benchmarks.jsonl\nci-artifacts/benchmark-report.md",
                 "always": false,
                 "if_no_files_found": "warn",
@@ -2745,12 +2745,12 @@
               }
             },
             {
-              "name": "core/interop (dynamic, macos-26)",
-              "runner": "macos-26",
+              "name": "core/interop (dynamic, macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/core/interop.sh",
               "vars": {
                 "LINKAGE": "dynamic",
-                "OS": "macos-26"
+                "OS": "macos-latest"
               },
               "setup": {
                 "java": "17",
@@ -2762,7 +2762,7 @@
                 "node": "22"
               },
               "artifact": {
-                "name": "cengine-measurements-macos-26-dynamic",
+                "name": "cengine-measurements-macos-latest-dynamic",
                 "path": "ci-artifacts/benchmarks.jsonl\nci-artifacts/benchmark-report.md",
                 "always": false,
                 "if_no_files_found": "warn",
@@ -2818,11 +2818,11 @@
               }
             },
             {
-              "name": "base/ext (macos-26)",
-              "runner": "macos-26",
+              "name": "base/ext (macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/base/ext.sh",
               "vars": {
-                "OS": "macos-26"
+                "OS": "macos-latest"
               },
               "setup": {
                 "go": "1.26.x",
@@ -2880,11 +2880,11 @@
               }
             },
             {
-              "name": "base/ctx (macos-26)",
-              "runner": "macos-26",
+              "name": "base/ctx (macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/base/ctx.sh",
               "vars": {
-                "OS": "macos-26"
+                "OS": "macos-latest"
               },
               "setup": {
                 "go": "1.26.x",
@@ -2941,11 +2941,11 @@
               }
             },
             {
-              "name": "base/ctn (macos-26)",
-              "runner": "macos-26",
+              "name": "base/ctn (macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/base/ctn.sh",
               "vars": {
-                "OS": "macos-26"
+                "OS": "macos-latest"
               },
               "setup": {
                 "go": "1.26.x",
@@ -3002,11 +3002,11 @@
               }
             },
             {
-              "name": "base/cto (macos-26)",
-              "runner": "macos-26",
+              "name": "base/cto (macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/base/cto.sh",
               "vars": {
-                "OS": "macos-26"
+                "OS": "macos-latest"
               },
               "setup": {
                 "go": "1.26.x",
@@ -3157,11 +3157,11 @@
           ],
           "cells": [
             {
-              "name": "runtime/native/ios-package (macos-26)",
-              "runner": "macos-26",
+              "name": "runtime/native/ios-package (macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/runtime/native/ios-package.sh",
               "vars": {
-                "OS": "macos-26"
+                "OS": "macos-latest"
               },
               "setup": {
                 "go": "1.26.x",
@@ -3196,11 +3196,11 @@
               }
             },
             {
-              "name": "runtime/native/java (macos-26)",
-              "runner": "macos-26",
+              "name": "runtime/native/java (macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/runtime/native/java.sh",
               "vars": {
-                "OS": "macos-26"
+                "OS": "macos-latest"
               },
               "setup": {
                 "go": "1.26.x",
@@ -3255,11 +3255,11 @@
               }
             },
             {
-              "name": "runtime/native/native (macos-26)",
-              "runner": "macos-26",
+              "name": "runtime/native/native (macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/runtime/native/native.sh",
               "vars": {
-                "OS": "macos-26"
+                "OS": "macos-latest"
               },
               "setup": {
                 "go": "1.26.x",
@@ -3313,11 +3313,11 @@
           ],
           "cells": [
             {
-              "name": "runtime/native/swift (macos-26)",
-              "runner": "macos-26",
+              "name": "runtime/native/swift (macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/runtime/native/swift.sh",
               "vars": {
-                "OS": "macos-26"
+                "OS": "macos-latest"
               },
               "setup": {
                 "go": "1.26.x",
@@ -3390,11 +3390,11 @@
           ],
           "cells": [
             {
-              "name": "runtime/wamr/apple (macos-26)",
-              "runner": "macos-26",
+              "name": "runtime/wamr/apple (macos-latest)",
+              "runner": "macos-latest",
               "script": "scripts/ci/jobs/runtime/wamr/apple.sh",
               "vars": {
-                "OS": "macos-26"
+                "OS": "macos-latest"
               },
               "setup": {
                 "rust": "1.98.1",

@@ -129,7 +129,7 @@ class CIPlanTests(unittest.TestCase):
                 job = area["jobs"]["engine"] if name == "core/es" else next(iter(area["jobs"].values()))
                 cells = {(cell["vars"]["LINKAGE"], cell["runner"]) for cell in job["cells"]}
                 self.assertEqual(cells, {(linkage, runner) for linkage in ("static", "dynamic")
-                                         for runner in ("ubuntu-latest", "macos-26")})
+                                         for runner in ("ubuntu-latest", "macos-latest")})
 
     def test_base_tests_each_product_on_its_own(self):
         self.assertEqual({name for name in self.areas["areas"] if name.startswith("base/")},
@@ -153,7 +153,7 @@ class CIPlanTests(unittest.TestCase):
         # On Linux and macOS the product cells share their runner's lib build.
         cells = self.cells(["lib/plugin/src/host.c"], ["platform:linux", "platform:macos"], workflow="base")
         builds = {build["runner"] for build in lib_builds(cells, "base")}
-        self.assertEqual(builds, {"ubuntu-latest", "macos-26"})
+        self.assertEqual(builds, {"ubuntu-latest", "macos-latest"})
         for cell in cells:
             if job_of(cell) in {"base/ctx", "base/ctn", "base/cto"}:
                 self.assertEqual(cell.get("lib"), f"ext-lib-{cell['runner']}")

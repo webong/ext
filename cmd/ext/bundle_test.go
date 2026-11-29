@@ -214,7 +214,25 @@ func TestBundleLifecycle(t *testing.T) {
 		t.Fatalf("mixed publication order: %+v", progress)
 	}
 	installedNative := filepath.Join(project, "internal", "extlib", "plugin", "lib", runtime.GOOS+"_"+runtime.GOARCH, nativeName)
-	loaded, err := library.Open(installedNative)
+	installedBytes, err := os.ReadFile(installedNative)
+	if err != nil || !bytes.Equal(installedBytes, nativeBytes) {
+		t.Fatalf("installed native library differs from the bundled one: %v", err)
+	}
+	// library.Open keeps a library loaded for the life of the process, and Windows cannot delete a
+	// loaded DLL, so the installed bytes are loaded from a copy outside the test's TempDirs. The
+	// copy is removed after the test except on Windows, where it stays loaded.
+	loadDir, err := os.MkdirTemp("", "ext-bundle-native-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS != "windows" {
+		t.Cleanup(func() { os.RemoveAll(loadDir) })
+	}
+	loadedPath := filepath.Join(loadDir, nativeName)
+	if err := os.WriteFile(loadedPath, installedBytes, 0755); err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := library.Open(loadedPath)
 	if err != nil {
 		t.Fatal(err)
 	}

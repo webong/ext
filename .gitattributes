@@ -8,3 +8,7 @@ lib/plugin/testdata/v1/archives/** binary
 # Example plugins whose manifests pin their scripts by SHA-256 keep LF everywhere, so a Windows
 # checkout hashes the same bytes.
 examples/plugins/ruby/** text eol=lf
+
+# The generated binding is compared byte for byte with what bind.Generate writes
+# (TestPluginBindIsCurrent), so a Windows checkout keeps it LF.
+tests/crosslang/internal/pluginbind/** text eol=lf

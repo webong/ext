@@ -16,10 +16,19 @@ objects=()
 for target in ExtPluginGuest ExtPluginExports ExtPluginWebView CExtPluginShim; do
   while IFS= read -r object; do objects+=("$object"); done < <(find "$build/$target.build" -name '*.o')
 done
+# The Swift-generated headers (<Target>-Swift.h) sit beside each target's objects with older
+# toolchains and elsewhere in the build tree with newer ones (Xcode 26 on macOS 26), so each is found
+# wherever this toolchain put it.
+headers=()
+for target in ExtPluginGuest ExtPluginExports ExtPluginWebView; do
+  header="$(find "$build/.." -name "$target-Swift.h" -print -quit 2>/dev/null)"
+  [[ -n "$header" ]] || { echo "no $target-Swift.h under $build/.." >&2; exit 1; }
+  headers+=(-I "$(dirname "$header")")
+done
 # Swift objects auto-link compatibility libraries that live in the toolchain.
 toolchain_swift="$(dirname "$(xcrun -f swiftc)")/../lib/swift/macosx"
 clang -fobjc-arc -fmodules -Wall -Wextra -Werror -Wno-unused-parameter \
-  -I "$build/ExtPluginGuest.build" -I "$build/ExtPluginExports.build" -I "$build/ExtPluginWebView.build" \
+  "${headers[@]}" \
   "$sdk/Tests/ObjC/main.m" "${objects[@]}" "$sdk/Frameworks/CExtEngine.xcframework/macos-arm64_x86_64/libext_plugin_guest.a" \
   -framework Foundation -framework WebKit -L/usr/lib/swift -L"$(xcrun --show-sdk-path)/usr/lib/swift" -L"$toolchain_swift" \
   -Wl,-rpath,/usr/lib/swift -o "$work/objc-check"

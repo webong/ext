@@ -10,9 +10,9 @@
   "tools": [
     "c",
     "csharp",
+    "es",
     "go",
     "java",
-    "javascript",
     "lua",
     "php",
     "python",
@@ -21,6 +21,11 @@
     "swift",
     "zig"
   ],
+  "tool_aliases": {
+    "ecmascript": "es",
+    "javascript": "es",
+    "js": "es"
+  },
   "groups": [
     "base",
     "conformance",
@@ -951,7 +956,7 @@
     },
     "core/es": {
       "tools": [
-        "javascript",
+        "es",
         "c"
       ],
       "main_paths": null,
@@ -1035,7 +1040,7 @@
           "group": "conformance",
           "lib": true,
           "tools": [
-            "javascript"
+            "es"
           ],
           "pr_paths": [
             "lib/plugin/**",
@@ -2727,7 +2732,7 @@
       "tools": [
         "go",
         "c",
-        "javascript",
+        "es",
         "rust",
         "zig",
         "java",
@@ -3359,7 +3364,7 @@
     },
     "runtime/web-js": {
       "tools": [
-        "javascript"
+        "es"
       ],
       "main_paths": null,
       "pr_paths": [

@@ -133,7 +133,9 @@ def lib_builds(cells, workflow):
 def plan(table, event, labels, changed, workflow):
     tools_all = set(table["tools"])
     platforms_all = set(table["platforms"])
-    tools = {l.split(":", 1)[1] for l in labels if l.startswith("tool:")}
+    # A tool may go by other names (tool:js, tool:javascript and tool:ecmascript are tool:es).
+    aliases = table.get("tool_aliases", {})
+    tools = {aliases.get(name, name) for name in (l.split(":", 1)[1] for l in labels if l.startswith("tool:"))}
     platforms = {l.split(":", 1)[1] for l in labels if l.startswith("platform:")}
     unknown = (tools - tools_all) | (platforms - platforms_all)
     if unknown:
@@ -179,6 +181,9 @@ def plan(table, event, labels, changed, workflow):
 def check(table):
     problems = []
     groups = set(table["groups"])
+    for alias, tool in table.get("tool_aliases", {}).items():
+        if tool not in table["tools"] or alias in table["tools"]:
+            problems.append(f"tool alias {alias} must name a tool ({tool} is {'not ' if tool not in table['tools'] else ''}one) and not be one")
     owners = {}
     for workflow, owned in table["workflows"].items():
         if not os.path.isfile(f".github/workflows/{workflow}.yml"):

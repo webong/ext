@@ -110,12 +110,12 @@ and release dry runs can schedule other runners. Main tests cover every platform
 ## Labels
 
 - `platform:linux`, `platform:macos`, `platform:windows`, `platform:ios`, `platform:android`
-- `tool:go`, `tool:c`, `tool:rust`, `tool:javascript`, `tool:zig`, `tool:python`, `tool:ruby`,
+- `tool:go`, `tool:c`, `tool:rust`, `tool:es` (also `tool:js`, `tool:javascript` or `tool:ecmascript`), `tool:zig`, `tool:python`, `tool:ruby`,
   `tool:php`, `tool:lua`, `tool:csharp`, `tool:swift`, `tool:java`
 - `ci:full`
 - `release:<package>` adds that package's dry-run build cells to its owning workflow.
 
-An unknown `tool:`, `platform:`, or `release:` label fails planning.
+A tool may answer to other names, listed in `tool_aliases` in `areas.json`. An unknown `tool:`, `platform:`, or `release:` label fails planning.
 
 For a manual PHP run on macOS, use
 `gh workflow run runtime.yml --ref <branch> -f labels=tool:php,platform:macos`.

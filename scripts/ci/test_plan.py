@@ -76,12 +76,25 @@ class CIPlanTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(self.jobs([path]), expected)
 
+    def test_es_tool_answers_to_its_other_names(self):
+        es = self.cells([], ["tool:es"])
+        self.assertIn("core/es/sdk", {job_of(cell) for cell in es})
+        for name in ("js", "javascript", "ecmascript"):
+            with self.subTest(name=name):
+                self.assertEqual(self.cells([], [f"tool:{name}"]), es)
+        with self.assertRaisesRegex(SystemExit, "unknown labels"):
+            self.cells([], ["tool:typescript"])
+        table = copy.deepcopy(self.areas)
+        table["tool_aliases"]["node"] = "deno"
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(check(table), 1)
+
     def test_language_sdk_checks_belong_to_core(self):
         for paths, labels, job in [
             (["pkg/ext-python/ext_io/plugin.py"], [], "core/python/sdk"),
             (["pkg/ext-ts/test.mjs"], [], "core/es/sdk"),
             ([], ["tool:python"], "core/python/sdk"),
-            ([], ["tool:javascript"], "core/es/sdk"),
+            ([], ["tool:es"], "core/es/sdk"),
         ]:
             with self.subTest(paths=paths, labels=labels):
                 self.assertIn(job, self.jobs(paths, labels, workflow="core"))

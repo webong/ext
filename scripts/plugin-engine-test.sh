@@ -90,6 +90,17 @@ if command -v cygpath >/dev/null 2>&1 && command -v ldd >/dev/null 2>&1; then
       cp "$dependency" "$(dirname "$host_library")/"
     done
 fi
+# ldd reports nothing usable for an ARM64 image under MSYS2, so the toolchain's runtime DLLs are
+# also taken from the compiler's own bin directory: winpthreads, and libc++ and libunwind for clang.
+if command -v cygpath >/dev/null 2>&1; then
+  compiler="$(command -v "${CC:-cc}" 2>/dev/null || command -v clang 2>/dev/null || command -v gcc 2>/dev/null || true)"
+  if [[ -n "$compiler" ]]; then
+    for runtime_dll in libwinpthread-1.dll libgcc_s_seh-1.dll libc++.dll libunwind.dll; do
+      [[ -f "$(dirname "$compiler")/$runtime_dll" && ! -e "$(dirname "$host_library")/$runtime_dll" ]] || continue
+      cp "$(dirname "$compiler")/$runtime_dll" "$(dirname "$host_library")/"
+    done
+  fi
+fi
 echo "== Go suites linked against the engine (pkg/ext-go/cgoengine)"
 (cd pkg/ext-go/cgoengine
  CGO_LDFLAGS="-L$(winpath "$build/engine")" CGO_CFLAGS="-I$(winpath "$root/lib/plugin/include")" \

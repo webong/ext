@@ -283,6 +283,11 @@ func TestSocketTransportRunsInstalledPackage(t *testing.T) {
 }
 
 func TestSocketTransportTreatsClosedPipelineAsSIGPIPE(t *testing.T) {
+	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+		// brokenPipeExit is darwin and linux only (sigpipe_other.go): elsewhere, as on Windows, no
+		// signal ends a command that writes into a closed pipe, so there is no exit 141 to report.
+		t.Skip("SIGPIPE is darwin and linux only")
+	}
 	home := t.TempDir()
 	installed := install(t, filepath.Join(home, "packages"), "1.0.0", `{"commands":[{"name":"pipe","transport":"socket"}]}`)
 	reader, writer, err := os.Pipe()

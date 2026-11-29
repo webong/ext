@@ -85,10 +85,15 @@ func Shared(ctx context.Context, so SharedOptions) (string, error) {
 	if err := place(shared+".sha256", []byte(sumOf(content)+"\n"), 0o644); err != nil {
 		return "", err
 	}
-	if !kept(shared) {
-		return "", fmt.Errorf("fetch: %s changed while it was written", shared)
+	// A concurrent placement on Windows can leave either file briefly unreadable (see place), so
+	// the final check waits as place does before it calls the library changed.
+	for attempt := 0; attempt < 50; attempt++ {
+		if kept(shared) {
+			return shared, nil
+		}
+		time.Sleep(20 * time.Millisecond)
 	}
-	return shared, nil
+	return "", fmt.Errorf("fetch: %s changed while it was written", shared)
 }
 
 // kept reports whether a library extracted earlier is still the one its digest names.

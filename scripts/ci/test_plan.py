@@ -9,7 +9,7 @@ from pathlib import Path
 from plan import check, lib_builds, plan, workflows
 from release_plan import DEFAULT_WORKFLOW, dry_run_cells
 
-# Core has one area per language SDK, plus the web ports and the cross-language interop.
+# Core has one area per language SDK, plus the cross-language interop.
 LANGUAGES = ["go", "rust", "zig", "es", "swift", "java", "python", "ruby", "php", "lua", "dotnet"]
 # The host-case language name of each JSON-line area.
 HOSTS = {"go": "go", "python": "python", "ruby": "ruby", "php": "php", "lua": "lua", "dotnet": "csharp"}
@@ -42,7 +42,7 @@ class CIPlanTests(unittest.TestCase):
     def test_core_has_an_area_per_language(self):
         self.assertEqual(
             {name for name in self.areas["areas"] if name.startswith("core/")},
-            {f"core/{language}" for language in LANGUAGES} | {"core/web", "core/interop"},
+            {f"core/{language}" for language in LANGUAGES} | {"core/interop"},
         )
 
     def test_ruby_change_only_runs_ruby(self):
@@ -130,6 +130,24 @@ class CIPlanTests(unittest.TestCase):
                 cells = {(cell["vars"]["LINKAGE"], cell["runner"]) for cell in job["cells"]}
                 self.assertEqual(cells, {(linkage, runner) for linkage in ("static", "dynamic")
                                          for runner in ("ubuntu-latest", "macos-15")})
+
+    def test_mobile_web_modules_run_in_their_platform_build(self):
+        jobs = self.jobs(["pkg/ext-darwin/web/Sources/ExtWeb/Cookie.swift"])
+        self.assertIn("runtime/native/ios-package", jobs)
+        self.assertNotIn("runtime/native/android-package", jobs)
+        jobs = self.jobs(["pkg/ext-android/web/src/main/java/X.java"])
+        self.assertIn("runtime/native/android-package", jobs)
+        self.assertNotIn("runtime/native/ios-package", jobs)
+        # A change to the Go rules or the shared fixtures checks both ports.
+        for path in ("src/ctx/web/manage/cookie/cookie.go", "tests/fixtures/web/cookie.json"):
+            with self.subTest(path=path):
+                self.assertTrue({"runtime/native/ios-package", "runtime/native/android-package"} <= self.jobs([path]))
+        native = self.areas["areas"]["runtime/native"]["jobs"]
+        self.assertIn("scripts/web-differential.sh android",
+                      Path(native["android-package"]["cells"][0]["script"]).read_text())
+        ios = Path(native["ios-package"]["cells"][0]["script"]).read_text()
+        self.assertIn("scripts/web-differential.sh ios", ios)
+        self.assertIn("scripts/web-workspace-ios.sh", ios)
 
     def test_platform_specific_changes_use_their_runner(self):
         path = "pkg/ext-windows/web/Ext.Web.Windows.csproj"

@@ -18,3 +18,15 @@ scripts/ext-darwin-release.sh --platform ios 0.0.0
 scripts/ext-darwin-release.sh --platform macos 0.0.0
 )
 ci_import_env
+
+# The Swift web module against Go's answers (src/ctx/web/internal/portcorpus)
+(
+scripts/web-differential.sh ios
+)
+ci_import_env
+
+# Native WebKit workspace
+(
+scripts/web-workspace-ios.sh
+)
+ci_import_env

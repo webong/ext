@@ -16,6 +16,12 @@ echo "$ANDROID_HOME/cmake/3.22.1/bin" >> "$GITHUB_PATH"
 )
 ci_import_env
 
+# The Java web module against Go's answers (src/ctx/web/internal/portcorpus)
+(
+scripts/web-differential.sh android
+)
+ci_import_env
+
 # Stage Android SDK release (non-publishing)
 (
 scripts/ext-android-release.sh 0.0.0

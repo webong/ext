@@ -2633,56 +2633,6 @@
         }
       }
     },
-    "core/web": {
-      "tools": [
-        "go",
-        "java",
-        "swift"
-      ],
-      "main_paths": null,
-      "jobs": {
-        "web": {
-          "pr_paths": [
-            "src/ctx/web/**",
-            "examples/web/go/**",
-            "pkg/ext-android/web/**",
-            "pkg/ext-darwin/web/**",
-            "tests/fixtures/web/**",
-            "scripts/web-*.sh",
-            "scripts/ci/jobs/core/web.sh",
-            "lib/ledger/**"
-          ],
-          "cells": [
-            {
-              "name": "core/web (ubuntu-latest)",
-              "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/web.sh",
-              "vars": {
-                "OS": "ubuntu-latest"
-              },
-              "setup": {
-                "go": "1.27.x",
-                "go_cache": "true",
-                "java": "17"
-              }
-            },
-            {
-              "name": "core/web (macos-15)",
-              "runner": "macos-15",
-              "script": "scripts/ci/jobs/core/web.sh",
-              "vars": {
-                "OS": "macos-15"
-              },
-              "setup": {
-                "go": "1.27.x",
-                "go_cache": "true",
-                "java": "17"
-              }
-            }
-          ]
-        }
-      }
-    },
     "core/interop": {
       "tools": [
         "go",
@@ -2864,7 +2814,10 @@
             "pkg/ext-android/**",
             "scripts/ext-android-release.sh",
             "scripts/release/ext-android/**",
-            "scripts/ci/jobs/runtime/native/android-package.sh"
+            "scripts/ci/jobs/runtime/native/android-package.sh",
+            "src/ctx/web/**",
+            "tests/fixtures/web/**",
+            "scripts/web-*.sh"
           ],
           "cells": [
             {
@@ -2875,6 +2828,8 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
+                "go": "1.26.x",
+                "go_cache": "true",
                 "java": "17",
                 "android_packages": "platform-tools"
               }
@@ -2945,7 +2900,10 @@
             "scripts/release/apple.sh",
             "scripts/release/ext-ios/**",
             "scripts/release/ext-macos/**",
-            "scripts/ci/jobs/runtime/native/ios-package.sh"
+            "scripts/ci/jobs/runtime/native/ios-package.sh",
+            "src/ctx/web/**",
+            "tests/fixtures/web/**",
+            "scripts/web-*.sh"
           ],
           "cells": [
             {
@@ -2955,7 +2913,10 @@
               "vars": {
                 "OS": "macos-latest"
               },
-              "setup": {}
+              "setup": {
+                "go": "1.26.x",
+                "go_cache": "true"
+              }
             }
           ]
         },

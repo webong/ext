@@ -6,7 +6,7 @@ import json
 import unittest
 from pathlib import Path
 
-from plan import check, lib_builds, plan
+from plan import check, lib_builds, plan, workflows
 from release_plan import DEFAULT_WORKFLOW, dry_run_cells
 
 # Core has one area per language SDK, plus the web ports and the cross-language interop.
@@ -29,12 +29,11 @@ class CIPlanTests(unittest.TestCase):
         cls.releases = json.loads(Path(".github/ci/releases.json").read_text())
 
     def cells(self, paths=(), labels=(), event="pull_request", workflow=None):
-        workflows = (workflow,) if workflow else self.areas["workflows"]
+        names = (workflow,) if workflow else workflows(self.areas)
         return [
             cell
-            for workflow in workflows
-            for cells in plan(self.areas, event, labels, paths, workflow)[0].values()
-            for cell in cells
+            for workflow in names
+            for cell in plan(self.areas, event, labels, paths, workflow)[0]
         ]
 
     def jobs(self, paths=(), labels=(), event="pull_request", workflow=None):
@@ -142,18 +141,18 @@ class CIPlanTests(unittest.TestCase):
 
     def test_areas_are_named_for_their_workflow(self):
         self.assertEqual(check(self.areas), 0)
-        owner = {group: workflow for workflow, groups in self.areas["workflows"].items() for group in groups}
+        self.assertEqual(workflows(self.areas), ["core", "engine", "runtime"])
         for name, area in self.areas["areas"].items():
             for job_name, job in area["jobs"].items():
                 with self.subTest(area=name, job=job_name):
-                    self.assertEqual(name.partition("/")[0], owner[job["group"]])
+                    self.assertNotIn("group", job)
                     prefix = name if len(area["jobs"]) == 1 else f"{name}/{job_name}"
                     for cell in job["cells"]:
                         self.assertTrue(cell["name"].startswith(f"{prefix} ("))
                         self.assertEqual(cell["script"], f"scripts/ci/jobs/{prefix}.sh")
         # Every planned cell runs in the workflow its name starts with, on every kind of run.
         for event, labels in [("push", []), ("pull_request", ["ci:full"])]:
-            for workflow in self.areas["workflows"]:
+            for workflow in workflows(self.areas):
                 with self.subTest(event=event, labels=labels, workflow=workflow):
                     cells = self.cells([".github/ci/areas.json"], labels, event, workflow)
                     self.assertTrue(cells)
@@ -162,6 +161,7 @@ class CIPlanTests(unittest.TestCase):
     def test_check_rejects_an_area_in_another_workflow(self):
         for mutate in [
             lambda t: t["areas"]["core/go"]["jobs"]["sdk"].update(group="runtimes"),
+            lambda t: t["areas"].update({"cores/go": t["areas"].pop("core/go")}),
             lambda t: t["areas"]["engine/ledger"]["jobs"]["posix"]["cells"][0].update(name="ledger/posix (x)"),
             lambda t: t["areas"]["runtime/web-js"]["jobs"]["web-js"]["cells"][0].update(
                 script="scripts/ci/jobs/core/rust.sh"),
@@ -230,7 +230,7 @@ class CIPlanTests(unittest.TestCase):
     def test_release_labels_route_to_one_owner(self):
         packages = self.releases["packages"]
         labels = [f"release:{name}" for name in packages]
-        for workflow in self.areas["workflows"]:
+        for workflow in workflows(self.areas):
             with self.subTest(workflow=workflow):
                 self.assertEqual(dry_run_cells(self.releases, workflow, []), ([], []))
                 cells, chosen = dry_run_cells(self.releases, workflow, labels)

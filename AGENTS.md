@@ -435,6 +435,6 @@ The generic `cengine/library` remains library-neutral; the `cengine/plugin` and
 
 CI areas in `.github/ci/areas.json` are named for the workflow that runs them: `engine/*`
 (`engine.yml`) tests the C libraries in `lib/`, `core/*` (`core.yml`) every language SDK, Go among
-them, and `runtime/*` (`runtime.yml`) the native platform packages. A job's group belongs to its
-area's workflow, and its script under `scripts/ci/jobs/` is named for its check;
+them, and `runtime/*` (`runtime.yml`) the native platform packages. An area's name is what puts its
+jobs in a workflow, and a job's script under `scripts/ci/jobs/` is named for its check;
 `scripts/ci/plan.py --check` enforces both. See [CI](docs/ci.md).

@@ -1,5 +1,5 @@
 {
-  "about": "CI areas and cells. Each area is named <workflow>/<name> for the workflow that runs it: engine/* for the C libraries in lib/, core/* for every language SDK, runtime/* for the native platform packages; its jobs' groups belong to that workflow. A cell's name and script are scripts/ci/jobs/<area>.sh for a one-job area, scripts/ci/jobs/<area>/<job>.sh otherwise. Core, Engine, and Runtime share a matrix runner. A job marked lib takes lib/plugin and lib/ledger from the run's build stage (scripts/ci/build-lib.sh), one build per runner, on Linux and macOS. PRs select jobs by changed paths or tool labels. Shared CI paths select all relevant jobs. Jobs can use their own paths and target parts of a suite. Main and ci:full use the full suites.",
+  "about": "CI areas and cells. Each area is named <workflow>/<name> for the workflow that runs it: engine/* for the C libraries in lib/, core/* for every language SDK, runtime/* for the native platform packages. A cell's name and script are scripts/ci/jobs/<area>.sh for a one-job area, scripts/ci/jobs/<area>/<job>.sh otherwise. Engine, Core and Runtime share a matrix runner. A job marked lib takes lib/plugin and lib/ledger from the run's build stage (scripts/ci/build-lib.sh), one build per runner, on Linux and macOS. PRs select jobs by changed paths or tool labels. Shared CI paths select all relevant jobs. Jobs can use their own paths and target parts of a suite. Main and ci:full use the full suites.",
   "platforms": [
     "linux",
     "macos",
@@ -26,13 +26,6 @@
     "javascript": "es",
     "js": "es"
   },
-  "groups": [
-    "base",
-    "conformance",
-    "engines",
-    "runtimes",
-    "platforms"
-  ],
   "shared_paths": [
     ".github/actions/setup/**",
     ".github/ci/areas.json",
@@ -65,7 +58,6 @@
       ],
       "jobs": {
         "fuzz": {
-          "group": "engines",
           "on_request": true,
           "cells": [
             {
@@ -80,7 +72,6 @@
           ]
         },
         "posix": {
-          "group": "engines",
           "cells": [
             {
               "name": "engine/plugin/posix (ubuntu-latest)",
@@ -109,7 +100,6 @@
           ]
         },
         "windows": {
-          "group": "engines",
           "cells": [
             {
               "name": "engine/plugin/windows (windows-latest)",
@@ -128,7 +118,6 @@
           ]
         },
         "windows-arm64": {
-          "group": "engines",
           "cells": [
             {
               "name": "engine/plugin/windows-arm64 (windows-11-arm)",
@@ -148,7 +137,6 @@
           ]
         },
         "windows-msvc": {
-          "group": "engines",
           "cells": [
             {
               "name": "engine/plugin/windows-msvc (windows-latest)",
@@ -192,7 +180,6 @@
       ],
       "jobs": {
         "posix": {
-          "group": "engines",
           "cells": [
             {
               "name": "engine/ledger/posix (ubuntu-latest)",
@@ -215,7 +202,6 @@
           ]
         },
         "windows": {
-          "group": "engines",
           "cells": [
             {
               "name": "engine/ledger/windows (windows-latest)",
@@ -232,7 +218,6 @@
           ]
         },
         "windows-msvc": {
-          "group": "engines",
           "cells": [
             {
               "name": "engine/ledger/windows-msvc (windows-latest)",
@@ -249,7 +234,6 @@
           ]
         },
         "sqlite": {
-          "group": "engines",
           "cells": [
             {
               "name": "engine/ledger/sqlite (ubuntu-latest)",
@@ -286,7 +270,6 @@
       ],
       "jobs": {
         "tools": {
-          "group": "engines",
           "cells": [
             {
               "name": "engine/c2go/tools (ubuntu-latest)",
@@ -303,7 +286,6 @@
           ]
         },
         "translate": {
-          "group": "engines",
           "cells": [
             {
               "name": "engine/c2go/translate (amd64, linux, ubuntu-latest, -race)",
@@ -460,7 +442,6 @@
       "main_paths": null,
       "jobs": {
         "sdk": {
-          "group": "base",
           "lib": true,
           "pr_paths": [
             "lib/plugin/**",
@@ -490,7 +471,6 @@
           ]
         },
         "hosts": {
-          "group": "conformance",
           "lib": true,
           "main_paths": [
             "lib/plugin/**",
@@ -588,7 +568,6 @@
           ]
         },
         "hosts-windows": {
-          "group": "conformance",
           "main_paths": [
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
@@ -663,7 +642,6 @@
           ]
         },
         "purego": {
-          "group": "conformance",
           "main_paths": [
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
@@ -789,7 +767,6 @@
       "main_paths": null,
       "jobs": {
         "rust": {
-          "group": "conformance",
           "lib": true,
           "pr_paths": [
             "lib/plugin/**",
@@ -882,7 +859,6 @@
       "main_paths": null,
       "jobs": {
         "zig": {
-          "group": "conformance",
           "lib": true,
           "pr_paths": [
             "lib/plugin/**",
@@ -962,7 +938,6 @@
       "main_paths": null,
       "jobs": {
         "engine": {
-          "group": "conformance",
           "lib": true,
           "pr_paths": [
             "lib/plugin/**",
@@ -1037,7 +1012,6 @@
           ]
         },
         "sdk": {
-          "group": "conformance",
           "lib": true,
           "tools": [
             "es"
@@ -1080,7 +1054,6 @@
       "main_paths": null,
       "jobs": {
         "swift": {
-          "group": "conformance",
           "pr_paths": [
             "lib/plugin/**",
             "go.work*",
@@ -1119,7 +1092,6 @@
       "main_paths": null,
       "jobs": {
         "java": {
-          "group": "conformance",
           "pr_paths": [
             "lib/plugin/**",
             "go.work*",
@@ -1174,7 +1146,6 @@
       "main_paths": null,
       "jobs": {
         "sdk": {
-          "group": "conformance",
           "tools": [
             "python"
           ],
@@ -1204,7 +1175,6 @@
           ]
         },
         "hosts": {
-          "group": "conformance",
           "lib": true,
           "main_paths": [
             "lib/plugin/**",
@@ -1315,7 +1285,6 @@
           ]
         },
         "hosts-windows": {
-          "group": "conformance",
           "main_paths": [
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
@@ -1407,7 +1376,6 @@
       "main_paths": null,
       "jobs": {
         "sdk": {
-          "group": "conformance",
           "tools": [
             "ruby"
           ],
@@ -1520,7 +1488,6 @@
           ]
         },
         "hosts": {
-          "group": "conformance",
           "lib": true,
           "main_paths": [
             "lib/plugin/**",
@@ -1633,7 +1600,6 @@
           ]
         },
         "hosts-windows": {
-          "group": "conformance",
           "main_paths": [
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
@@ -1726,7 +1692,6 @@
       "main_paths": null,
       "jobs": {
         "sdk": {
-          "group": "conformance",
           "tools": [
             "php"
           ],
@@ -1810,7 +1775,6 @@
           ]
         },
         "hosts": {
-          "group": "conformance",
           "lib": true,
           "main_paths": [
             "lib/plugin/**",
@@ -1930,7 +1894,6 @@
           ]
         },
         "hosts-windows": {
-          "group": "conformance",
           "main_paths": [
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
@@ -2027,7 +1990,6 @@
       "main_paths": null,
       "jobs": {
         "sdk": {
-          "group": "conformance",
           "tools": [
             "lua"
           ],
@@ -2179,7 +2141,6 @@
           ]
         },
         "rock": {
-          "group": "conformance",
           "tools": [
             "lua"
           ],
@@ -2224,7 +2185,6 @@
           ]
         },
         "hosts": {
-          "group": "conformance",
           "lib": true,
           "main_paths": [
             "lib/plugin/**",
@@ -2341,7 +2301,6 @@
           ]
         },
         "hosts-windows": {
-          "group": "conformance",
           "main_paths": [
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
@@ -2435,7 +2394,6 @@
       "main_paths": null,
       "jobs": {
         "sdk": {
-          "group": "conformance",
           "tools": [
             "csharp"
           ],
@@ -2487,7 +2445,6 @@
           ]
         },
         "hosts": {
-          "group": "conformance",
           "lib": true,
           "main_paths": [
             "lib/plugin/**",
@@ -2594,7 +2551,6 @@
           ]
         },
         "hosts-windows": {
-          "group": "conformance",
           "main_paths": [
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
@@ -2686,7 +2642,6 @@
       "main_paths": null,
       "jobs": {
         "web": {
-          "group": "base",
           "pr_paths": [
             "src/ctx/web/**",
             "examples/web/go/**",
@@ -2741,7 +2696,6 @@
       "main_paths": null,
       "jobs": {
         "interop": {
-          "group": "conformance",
           "lib": true,
           "pr_paths": [
             "lib/plugin/**",
@@ -2899,7 +2853,6 @@
       ],
       "jobs": {
         "android-package": {
-          "group": "platforms",
           "platform": "android",
           "tools": [
             "java"
@@ -2929,7 +2882,6 @@
           ]
         },
         "dist-branch": {
-          "group": "runtimes",
           "tools": [
             "go"
           ],
@@ -2952,7 +2904,6 @@
           ]
         },
         "dotnet": {
-          "group": "runtimes",
           "tools": [
             "csharp"
           ],
@@ -2981,7 +2932,6 @@
           ]
         },
         "ios-package": {
-          "group": "platforms",
           "platform": "ios",
           "tools": [
             "swift"
@@ -3010,7 +2960,6 @@
           ]
         },
         "java": {
-          "group": "runtimes",
           "tools": [
             "java"
           ],
@@ -3050,7 +2999,6 @@
           ]
         },
         "linux-desktop": {
-          "group": "platforms",
           "on_request": true,
           "tools": [
             "go"
@@ -3078,7 +3026,6 @@
           ]
         },
         "native": {
-          "group": "runtimes",
           "tools": [
             "go"
           ],
@@ -3124,7 +3071,6 @@
           ]
         },
         "native-integration": {
-          "group": "runtimes",
           "tools": [
             "go"
           ],
@@ -3156,7 +3102,6 @@
           ]
         },
         "standalone-modules": {
-          "group": "runtimes",
           "push_only": true,
           "tools": [
             "go"
@@ -3177,7 +3122,6 @@
           ]
         },
         "swift": {
-          "group": "runtimes",
           "tools": [
             "swift"
           ],
@@ -3249,7 +3193,6 @@
       ],
       "jobs": {
         "apple": {
-          "group": "platforms",
           "platform": "ios",
           "on_request": true,
           "pr_paths": [
@@ -3284,7 +3227,6 @@
           ]
         },
         "emulator": {
-          "group": "platforms",
           "platform": "android",
           "on_request": true,
           "pr_paths": [
@@ -3325,7 +3267,6 @@
           ]
         },
         "jdk": {
-          "group": "platforms",
           "pr_paths": [
             "lib/plugin/**",
             "pkg/ext-rust/**",
@@ -3374,7 +3315,6 @@
       ],
       "jobs": {
         "web-js": {
-          "group": "runtimes",
           "cells": [
             {
               "name": "runtime/web-js (ubuntu-latest)",
@@ -3420,7 +3360,6 @@
       ],
       "jobs": {
         "dotnet-windows": {
-          "group": "runtimes",
           "pr_paths": [],
           "pr_platform_paths": [
             "pkg/ext-windows/int/model/**",
@@ -3449,18 +3388,5 @@
         }
       }
     }
-  },
-  "workflows": {
-    "core": [
-      "base",
-      "conformance"
-    ],
-    "engine": [
-      "engines"
-    ],
-    "runtime": [
-      "runtimes",
-      "platforms"
-    ]
   }
 }

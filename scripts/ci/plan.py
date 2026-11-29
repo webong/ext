@@ -27,7 +27,9 @@ Writes "cells=<json list of cells>", "builds=<json list of build cells>" and "ru
 $GITHUB_OUTPUT or stdout, and a summary table to $GITHUB_STEP_SUMMARY when it is set. Standard library only.
 
 Usage: plan.py --event EVENT --workflow core|engine|runtime [--labels 'a,b'] [--changed FILE]
-       plan.py --check   (scripts exist and are named for their cells, each area runs in the workflow it is named for, cells are runnable)
+       plan.py --check   (scripts exist and are named for their cells, each area names a workflow, cells are runnable)
+
+An area is named <workflow>/<name>, and the workflow it names runs its jobs.
 """
 import argparse
 import fnmatch
@@ -106,19 +108,26 @@ def export_vars(cell):
     return "; ".join(f"export MATRIX_{k}={shlex.quote(v)}" for k, v in sorted(cell["vars"].items()))
 
 
-def share_lib(groups):
+def share_lib(cells):
     """Keeps the shared lib build only on runners where two or more cells take it."""
     users = {}
-    for cells in groups.values():
-        for cell in cells:
-            if cell.get("lib"):
-                users[cell["lib"]] = users.get(cell["lib"], 0) + 1
-    for cells in groups.values():
-        for i, cell in enumerate(cells):
-            if cell.get("lib") and users[cell["lib"]] < 2:
-                cell = {k: v for k, v in cell.items() if k != "lib"}
-                cell["vars"] = {k: v for k, v in cell["vars"].items() if k != "LIB"}
-                cells[i] = dict(cell, exports=export_vars(cell))
+    for cell in cells:
+        if cell.get("lib"):
+            users[cell["lib"]] = users.get(cell["lib"], 0) + 1
+    for i, cell in enumerate(cells):
+        if cell.get("lib") and users[cell["lib"]] < 2:
+            cell = {k: v for k, v in cell.items() if k != "lib"}
+            cell["vars"] = {k: v for k, v in cell["vars"].items() if k != "LIB"}
+            cells[i] = dict(cell, exports=export_vars(cell))
+
+
+def workflow_of(area_name):
+    """The workflow an area's name starts with: core/go runs in core.yml."""
+    return area_name.partition("/")[0]
+
+
+def workflows(table):
+    return sorted({workflow_of(name) for name in table["areas"]})
 
 
 def lib_builds(cells, workflow):
@@ -148,13 +157,12 @@ def plan(table, event, labels, changed, workflow):
         tools, platforms = tools_all, platforms_all
     elif not platforms:
         platforms = {"linux"}
-    owned = table["workflows"][workflow]
-    groups = {g: [] for g in owned}
+    planned = []
     areas = {}
     for name, area in table["areas"].items():
         count = 0
         for job in area["jobs"].values():
-            if job["group"] not in groups or (job.get("on_request") and not on_request) or (
+            if workflow_of(name) != workflow or (job.get("on_request") and not on_request) or (
                 job.get("push_only") and event != "push"
             ):
                 continue
@@ -171,42 +179,30 @@ def plan(table, event, labels, changed, workflow):
                 cell = scope_cell(cell, job_targets(area, job), selected)
                 if job.get("lib") and platform_of(job, cell) in LIB_PLATFORMS:
                     cell = dict(cell, lib=lib_key(cell["runner"]), vars=dict(cell["vars"], LIB=lib_key(cell["runner"])))
-                groups[job["group"]].append(dict(cell, exports=export_vars(cell)))
+                planned.append(dict(cell, exports=export_vars(cell)))
                 count += 1
         areas[name] = count
-    share_lib(groups)
-    return groups, areas, sorted(tools), sorted(platforms), full
+    share_lib(planned)
+    return planned, areas, sorted(tools), sorted(platforms), full
 
 
 def check(table):
     problems = []
-    groups = set(table["groups"])
     for alias, tool in table.get("tool_aliases", {}).items():
         if tool not in table["tools"] or alias in table["tools"]:
             problems.append(f"tool alias {alias} must name a tool ({tool} is {'not ' if tool not in table['tools'] else ''}one) and not be one")
-    owners = {}
-    for workflow, owned in table["workflows"].items():
-        if not os.path.isfile(f".github/workflows/{workflow}.yml"):
-            problems.append(f"workflow {workflow}.yml does not exist")
-        for g in owned:
-            owners.setdefault(g, []).append(workflow)
-    for g in groups:
-        if len(owners.get(g, [])) != 1:
-            problems.append(f"group {g} belongs to {owners.get(g, [])}, not exactly one workflow")
     names = set()
     for name, area in table["areas"].items():
-        workflow = name.partition("/")[0]
-        if workflow not in table["workflows"]:
-            problems.append(f"{name}: an area is named <workflow>/<name>, and {workflow} is not a workflow")
+        workflow, slash, rest = name.partition("/")
+        if not slash or not rest or not os.path.isfile(f".github/workflows/{workflow}.yml"):
+            problems.append(f"{name}: an area is named <workflow>/<name> for a workflow in .github/workflows")
         for job_name, job in area["jobs"].items():
             # A cell's check name, and its script under scripts/ci/jobs, is the area's name
             # when the area has one job, and <area>/<job> otherwise.
             check_name = name if len(area["jobs"]) == 1 else f"{name}/{job_name}"
             job_tools = job.get("tools", area["tools"])
-            if job.get("group") not in groups:
-                problems.append(f"{check_name}: group {job.get('group')!r} is not one of {sorted(groups)}")
-            elif owners.get(job["group"]) != [workflow]:
-                problems.append(f"{check_name}: group {job['group']} runs in {owners.get(job['group'])}, not {workflow}")
+            if "group" in job:
+                problems.append(f"{check_name}: a job has no group; its area's name says which workflow runs it")
             if set(job_tools) - set(area["tools"]):
                 problems.append(f"{check_name}: tools {sorted(set(job_tools) - set(area['tools']))} are not area tools")
             if job.get("pr_paths", area.get("pr_paths")) is None:
@@ -237,7 +233,7 @@ def check(table):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--event")
-    parser.add_argument("--workflow", help="plan only the groups owned by core, engine, or runtime")
+    parser.add_argument("--workflow", help="plan only the areas of engine, core, or runtime")
     parser.add_argument("--labels", default="")
     parser.add_argument("--changed", help="file listing changed paths, separated by NUL or newline")
     parser.add_argument("--areas", default=".github/ci/areas.json")
@@ -249,8 +245,8 @@ def main():
         releases = json.load(f)
     if args.check:
         return max(check(table), release_plan.check(releases))
-    if not args.event or args.workflow not in table["workflows"]:
-        parser.error(f"--event and --workflow (one of {sorted(table['workflows'])}) are required")
+    if not args.event or args.workflow not in workflows(table):
+        parser.error(f"--event and --workflow (one of {workflows(table)}) are required")
     labels = [l.strip() for l in args.labels.split(",") if l.strip()]
     changed = []
     if args.changed:
@@ -258,9 +254,9 @@ def main():
             paths = f.read()
         entries = paths.split(b"\0") if b"\0" in paths else paths.splitlines()
         changed = [os.fsdecode(path) for path in entries if path]
-    groups, areas, tools, platforms, full = plan(table, args.event, labels, changed, args.workflow)
+    planned, areas, tools, platforms, full = plan(table, args.event, labels, changed, args.workflow)
     release_cells, packages = release_plan.dry_run_cells(releases, args.workflow, labels)
-    cells = [cell for jobs in groups.values() for cell in jobs] + release_cells
+    cells = planned + release_cells
     builds = lib_builds(cells, args.workflow)
     lines = [
         f"cells={json.dumps(cells, separators=(',', ':'))}",

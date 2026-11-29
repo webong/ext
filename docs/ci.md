@@ -2,11 +2,20 @@
 
 Engine, Core and Runtime run on every push to `main` and every pull request. Each runs its selected cells in parallel and reports one stable result check for the workflow.
 
-| Workflow | Asks | Jobs |
+| Workflow | Asks | Areas |
 | --- | --- | --- |
-| Engine (`engine.yml`) | Do the C libraries in `lib/` work across toolchains and architectures? | `engines` |
-| Core (`core.yml`) | Does every language SDK work, Go among them? | `base`, `conformance` |
-| Runtime (`runtime.yml`) | Do the native platform packages and their integrations work? | `runtimes`, `platforms` |
+| Engine (`engine.yml`) | Do the C libraries in `lib/` work across toolchains and architectures? | `engine/*` |
+| Core (`core.yml`) | Does every language SDK work, Go among them? | `core/*` |
+| Runtime (`runtime.yml`) | Do the native platform packages and their integrations work? | `runtime/*` |
+
+Each workflow calls `.github/workflows/ci.yml`, which has the same four jobs for all three:
+
+| Job | Does |
+| --- | --- |
+| `plan` | validates the tables and runs `scripts/ci/plan.py`, which picks the cells to run |
+| `build` | builds `lib/plugin` and `lib/ledger` once per runner for the cells that share that build (see below); skipped when none does |
+| `test` | the matrix: one check per cell, such as `core/go/sdk (ubuntu-latest)` |
+| `result` | the workflow's one stable check (`Engine result`, `Core result`, `Runtime result`), which passes when the jobs before it did |
 
 GitHub shows each matrix cell as a check with its own runner and logs. Branch rules can require the
 three stable result checks and use them across changes to the matrix.
@@ -19,8 +28,7 @@ concern it, and its jobs, each with its **cells**. A cell is one run: its name, 
 toolchains it needs (`setup`), its values (`vars`) and its script. The plan picks the cells; its
 summary on the run page says how many per area.
 
-An area is named `<workflow>/<name>` after the workflow that runs it, and every job's group belongs
-to that workflow:
+An area is named `<workflow>/<name>`, and the workflow it names runs its jobs:
 
 | Area | Tests |
 | --- | --- |
@@ -44,18 +52,8 @@ to that workflow:
 A cell's check name and its script follow its area: an area with one job names its cells
 `<area> (...)` and runs `scripts/ci/jobs/<area>.sh`; an area with several names them
 `<area>/<job> (...)` and runs `scripts/ci/jobs/<area>/<job>.sh`. `plan.py --check` enforces both,
-and that each area's jobs belong to groups of its workflow.
-
-The table's `workflows` map assigns each group to a workflow. One matrix per workflow runs the
-selected cells from all its groups and any requested release dry runs.
-
-| Workflow | Group | Runs |
-| --- | --- | --- |
-| engine | `engines` | the C plugin engine and ledger on every toolchain, and their c2go translation |
-| core | `base` | the Go SDK and the web ports |
-| core | `conformance` | every other language SDK, the host cases on each language's host, and the cross-language interop |
-| runtime | `runtimes` | the Go module suites, package acceptance and native integration tests, the dist branches and standalone modules, the Java, Swift and .NET platform libraries, and the web JS library |
-| runtime | `platforms` | Android and iOS packaging, the WAMR hosts, the real desktop session |
+and that an area's name starts with a workflow in `.github/workflows`. One matrix per workflow
+runs the selected cells of its areas and any requested release dry runs.
 
 Before the matrix, a **build stage** (`build` in `ci.yml`) builds `lib/plugin` and `lib/ledger` once
 per runner for the jobs marked `"lib": true`. These are the Core jobs that run the C libraries. Each
@@ -128,7 +126,8 @@ the `runtime/native` area, not its Go ones.
 Each language's own tests live in `scripts/lang/<language>.sh` (`test`, and commands such as `pack`
 or `typecheck`), which the job scripts call. The cross-runtime suites
 (`scripts/plugin-crosslang.sh`, `plugin-cengine.sh`, `plugin-interop.sh`, `plugin-wasi-core.sh`,
-`host-cases.sh`) test the languages against each other and run in the `conformance` group.
+`host-cases.sh`) test the languages against each other: they run in `core/interop` and in each
+language's `hosts` jobs.
 
 ## Adding to CI
 
@@ -137,8 +136,8 @@ No change here adds a workflow file.
 - **A cell** (a version, an OS): add it to its job's `cells` in `areas.json`.
 - **A job that runs lib/plugin or lib/ledger:** mark it `"lib": true` and read `EXT_PLUGIN_BUILD_DIR`
   and `EXT_LEDGER_BUILD_DIR` when they are set, rather than building the libraries again.
-- **A job:** its script under `scripts/ci/jobs/<area>/`, and its entry (with `group` and `cells`)
-  in `areas.json`, in a group of the workflow the area is named for. Adding a second job to a
+- **A job:** its script under `scripts/ci/jobs/<area>/`, and its entry (with its `cells`) in its
+  area in `areas.json`; the area's name says which workflow runs it. Adding a second job to a
   one-job area renames the first job's cells and moves its script to `scripts/ci/jobs/<area>/`.
   Use job-level `pr_paths` (and `main_paths`) when it has narrower dependencies than the area.
   For a shared suite with independent test sections, define the `targets` (the area's, or the
@@ -146,11 +145,10 @@ No change here adds a workflow file.
 - **A language:** a `scripts/lang/<language>.sh`, its toolchain's inputs and step in
   `.github/actions/setup/action.yml` if it needs a new one, its cells, a tool name in `areas.json`,
   and the `tool:` label.
-- **A group:** add its entry to `groups` and to its owner's list in `workflows`.
-- **An area:** name it `<workflow>/<name>` for the workflow whose groups run its jobs.
+- **An area:** name it `<workflow>/<name>` for the workflow that should run its jobs.
 
-The plan job validates both tables and checks for missing or misnamed scripts, invalid group
-ownership, areas whose jobs run in another workflow, and unknown runner platforms.
+The plan job validates both tables and checks for missing or misnamed scripts, area names that
+name no workflow, and unknown runner platforms.
 
 ## Releases
 

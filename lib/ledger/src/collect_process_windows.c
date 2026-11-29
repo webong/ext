@@ -1,5 +1,11 @@
 /* Bounded, read-only inspection of one Windows process. */
 #ifdef _WIN32
+/* The process snapshot functions (PssCaptureSnapshot and the walk) are Windows 8 and later, and
+   MinGW-w64's processsnapshot.h declares them only when the target says so. MSYS2's toolchain
+   defaults to Windows 7, so name Windows 10, as the engine's Windows sources do. */
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0A00
+#endif
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
 #endif

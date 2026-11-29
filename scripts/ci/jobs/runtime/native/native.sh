@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# runtime/native/native: the Go host on each OS: the ext-go library modules, native processes and the graph, the native
-# network, clipboard and ONNX guests (through CTN when EXT_ADAPTERS is given), and the Windows system library. The
-# products (ext, ctx, ctn, cto) are tested in the Base workflow (scripts/ci/jobs/base).
+# runtime/native/native: the native platform guests on each OS: the Linux network library and guest, the Windows
+# network and clipboard guests, the .NET ML library, and the ONNX guests through CTN when EXT_ADAPTERS is given.
+# The ext-go modules and their native bindings are core/go/native; the products are the Base workflow
+# (scripts/ci/jobs/base); lib/ledger's own tests, the private volume included, are engine/ledger.
 . "$(dirname "$0")/../../lib.sh"
 
 # (action actions/checkout@v5)
@@ -10,37 +11,9 @@
 
 # (action actions/setup-dotnet@v5 if runner.os == 'Windows' || runner.os == 'Linux')
 
-# Validate Windows system library
-if [ "$RUNNER_OS" = Windows ]; then
-(
-go test -v ./src/ctx/system/... ./pkg/ext-go/cengine/ledger/... -timeout 5m
-)
-ci_import_env
-fi
-
-# The shared libraries of lib/plugin and lib/ledger that the Go modules below load.
+# The shared libraries of lib/plugin and lib/ledger that the guests below run through.
 ci_ext_libraries
 
-# Test library modules
-(
-for module in pkg/ext-go/engine pkg/ext-go/cgoengine pkg/ext-go/hashicorp pkg/ext-go/wasm pkg/ext-go/yaegi pkg/ext-go/core pkg/ext-go/cengine; do
-  (cd "$module" && go test ./...) || exit 1
-done
-)
-ci_import_env
-
-
-# Native ledger collection and process projection are exercised by package-acceptance.sh.
-
-# Exercise the ledger-owned native private-volume boundary on POSIX runners.
-if [ "$RUNNER_OS" != Windows ]; then
-(
-cmake -S lib/ledger -B "$RUNNER_TEMP/ext-ledger-volume" -DEXT_LEDGER_COMMAND=OFF
-cmake --build "$RUNNER_TEMP/ext-ledger-volume" --target ledger_volume
-ctest --test-dir "$RUNNER_TEMP/ext-ledger-volume" -R '^ledger_volume$' --output-on-failure
-)
-ci_import_env
-fi
 if [ "$RUNNER_OS" = Linux ]; then
 (
 cmake -S pkg/ext-linux/net -B "$RUNNER_TEMP/ext-system-net"

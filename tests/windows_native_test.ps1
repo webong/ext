@@ -54,6 +54,9 @@ try {
     if (-not $env:EXT_ADAPTERS) {
         Write-Host 'skip the adapter installation and routing checks: set EXT_ADAPTERS to a directory from scripts/adapters.sh'
         Write-Host 'ctx native Windows tests passed (without adapters)'
+        # The caller exits with the last native command's code. Here that is the early-stopped
+        # `ctx version | Select-Object -First 1`, which Windows PowerShell 5.1 records as failing.
+        $global:LASTEXITCODE = 0
         return
     }
 

@@ -44,7 +44,7 @@ An area is named `<workflow>/<name>`, and the workflow it names runs its jobs:
 | `core/java` | the Java SDK (`pkg/ext-android`) over JNI on the JVM |
 | `core/python`, `core/ruby`, `core/php`, `core/lua`, `core/dotnet` | each JSON-line SDK (`sdk`, and the Lua rock as `rock`) and the shared host cases on that language's host (`hosts`, `hosts-windows`) |
 | `core/interop` | every language against each other, statically or dynamically linked: the cross-language suite (`tests/crosslang`) on the Go and C engines, the C engine's sanitizer suites and benchmarks, and the cross-runtime bridge (`scripts/plugin-interop.sh`) |
-| `base/ext` | the `ext` command on each OS: package acceptance, the `cmd/ext` module, the CLI and the product package entrypoints, and the Windows source installer (`acceptance`); the installer and native integration tests (`integration`) |
+| `base/ext` | the `ext` command on each OS: package acceptance, the `cmd/ext` module, the CLI and the product package entrypoints, the Windows source installer on Windows, and the installer and native integration tests elsewhere |
 | `base/ctx` | the context manager (`src/ctx`, with its web, system and ledger contracts) and its examples, on each OS |
 | `base/ctn` | the content manager (`src/ctn`) and its intelligence contracts, with the race detector |
 | `base/cto` | containment (`src/cto`) and its sandbox contract (`src/cto/sandbox`) |

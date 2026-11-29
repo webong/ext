@@ -2780,7 +2780,7 @@
       ],
       "main_paths": null,
       "jobs": {
-        "acceptance": {
+        "ext": {
           "pr_paths": [
             "cmd/**",
             "src/**",
@@ -2792,19 +2792,22 @@
             "scripts/check-go-test-results.py",
             "scripts/test_check_go_test_results.py",
             "scripts/adapters.sh",
-            "scripts/ci/jobs/base/ext/acceptance.sh",
+            "scripts/ci/jobs/base/ext.sh",
             "lib/plugin/**",
             "lib/ledger/**",
             "pkg/ext-go/**",
             "go.work*",
             "tests/fixtures/**",
-            "scripts/ci/jobs/lib.sh"
+            "scripts/ci/jobs/lib.sh",
+            "install.sh",
+            "tests/native*_test.sh",
+            "scripts/build-release*.sh"
           ],
           "cells": [
             {
-              "name": "base/ext/acceptance (ubuntu-latest)",
+              "name": "base/ext (ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/base/ext/acceptance.sh",
+              "script": "scripts/ci/jobs/base/ext.sh",
               "vars": {
                 "OS": "ubuntu-latest"
               },
@@ -2815,9 +2818,9 @@
               }
             },
             {
-              "name": "base/ext/acceptance (macos-latest)",
+              "name": "base/ext (macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/base/ext/acceptance.sh",
+              "script": "scripts/ci/jobs/base/ext.sh",
               "vars": {
                 "OS": "macos-latest"
               },
@@ -2827,9 +2830,9 @@
               }
             },
             {
-              "name": "base/ext/acceptance (windows-latest)",
+              "name": "base/ext (windows-latest)",
               "runner": "windows-latest",
-              "script": "scripts/ci/jobs/base/ext/acceptance.sh",
+              "script": "scripts/ci/jobs/base/ext.sh",
               "vars": {
                 "OS": "windows-latest"
               },
@@ -2837,53 +2840,6 @@
                 "go": "1.26.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
-              }
-            }
-          ]
-        },
-        "integration": {
-          "tools": [
-            "go"
-          ],
-          "pr_paths": [
-            "cmd/**",
-            "src/**",
-            "install.sh",
-            "install.ps1",
-            "tests/native*_test.sh",
-            "scripts/build-release*.sh",
-            "scripts/adapters.sh",
-            "scripts/ci/jobs/base/ext/integration.sh",
-            "lib/plugin/**",
-            "lib/ledger/**",
-            "pkg/ext-go/**",
-            "go.work*",
-            "tests/fixtures/**",
-            "scripts/ci/jobs/lib.sh"
-          ],
-          "cells": [
-            {
-              "name": "base/ext/integration (ubuntu-latest)",
-              "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/base/ext/integration.sh",
-              "vars": {
-                "OS": "ubuntu-latest"
-              },
-              "setup": {
-                "go": "1.26.x",
-                "go_cache": "true"
-              }
-            },
-            {
-              "name": "base/ext/integration (macos-latest)",
-              "runner": "macos-latest",
-              "script": "scripts/ci/jobs/base/ext/integration.sh",
-              "vars": {
-                "OS": "macos-latest"
-              },
-              "setup": {
-                "go": "1.26.x",
-                "go_cache": "true"
               }
             }
           ]

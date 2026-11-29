@@ -135,11 +135,11 @@ class CIPlanTests(unittest.TestCase):
         self.assertEqual({name for name in self.areas["areas"] if name.startswith("base/")},
                          {"base/ext", "base/ctx", "base/ctn", "base/cto"})
         cases = {
-            "src/ctx/internal/app/app.go": {"base/ctx", "base/ext/acceptance", "base/ext/integration"},
-            "src/ctx/web/manage/cookie/cookie.go": {"base/ctx", "base/ext/acceptance", "base/ext/integration"},
-            "src/ctn/contract/model/model.go": {"base/ctn", "base/ext/acceptance", "base/ext/integration"},
-            "src/cto/sandbox/policy.go": {"base/cto", "base/ext/acceptance", "base/ext/integration"},
-            "cmd/ext/main.go": {"base/ext/acceptance", "base/ext/integration"},
+            "src/ctx/internal/app/app.go": {"base/ctx", "base/ext"},
+            "src/ctx/web/manage/cookie/cookie.go": {"base/ctx", "base/ext"},
+            "src/ctn/contract/model/model.go": {"base/ctn", "base/ext"},
+            "src/cto/sandbox/policy.go": {"base/cto", "base/ext"},
+            "cmd/ext/main.go": {"base/ext"},
             "examples/web/go/plugin-webview/main.go": {"base/ctx"},
         }
         for path, expected in cases.items():

@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# base/ext/acceptance: the ext command on each OS: package acceptance (the staged CLI and guests run outside the
+# base/ext: the ext command on each OS: package acceptance (the staged CLI and guests run outside the
 # workspace against the canonical C engine and ledger), the cmd/ext module, the CLI and the product package
-# entrypoints, and on Windows the source installer.
-. "$(dirname "$0")/../../lib.sh"
+# entrypoints, the Windows source installer on Windows, and the installer and native integration tests
+# elsewhere.
+. "$(dirname "$0")/../lib.sh"
 
 # Required package acceptance: builds the canonical engine; no optional module skips.
 (
@@ -41,6 +42,17 @@ if ($PSVersionTable.PSEdition -ne 'Desktop') { throw "expected Windows PowerShel
 "Windows PowerShell $($PSVersionTable.PSVersion)"
 ./tests/windows_native_test.ps1
 PS
+)
+ci_import_env
+fi
+
+# The installer and the native integration tests (not on Windows), in the environment they had in a
+# job of their own: without the libraries package acceptance exported.
+if [ "$RUNNER_OS" != Windows ]; then
+(
+unset EXT_PLUGIN_LIBRARY EXT_ACCEPTANCE_LIBRARY EXT_LEDGER_LIBRARY
+./tests/native_test.sh
+./tests/native_installer_test.sh
 )
 ci_import_env
 fi

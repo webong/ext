@@ -1,9 +1,25 @@
+import collections
+import contextlib
+import copy
+import io
 import json
 import unittest
 from pathlib import Path
 
-from plan import plan
+from plan import check, lib_builds, plan, workflows
 from release_plan import DEFAULT_WORKFLOW, dry_run_cells
+
+# Core has one area per language SDK, plus the cross-language interop.
+LANGUAGES = ["go", "rust", "zig", "es", "swift", "java", "python", "ruby", "php", "lua", "dotnet"]
+# The host-case language name of each JSON-line area.
+HOSTS = {"go": "go", "python": "python", "ruby": "ruby", "php": "php", "lua": "lua", "dotnet": "csharp"}
+# The Core jobs that use lib/plugin or lib/ledger builds: they take them from the build stage.
+LIB_JOBS = {"core/go/sdk", "core/go/hosts", "core/rust", "core/zig", "core/es/engine", "core/es/sdk",
+            "core/interop"} | {f"core/{language}/hosts" for language in ("python", "ruby", "php", "lua", "dotnet")}
+
+
+def job_of(cell):
+    return cell["name"].partition(" ")[0]
 
 
 class CIPlanTests(unittest.TestCase):
@@ -13,13 +29,21 @@ class CIPlanTests(unittest.TestCase):
         cls.releases = json.loads(Path(".github/ci/releases.json").read_text())
 
     def cells(self, paths=(), labels=(), event="pull_request", workflow=None):
-        workflows = (workflow,) if workflow else self.areas["workflows"]
+        names = (workflow,) if workflow else workflows(self.areas)
         return [
             cell
-            for workflow in workflows
-            for cells in plan(self.areas, event, labels, paths, workflow)[0].values()
-            for cell in cells
+            for workflow in names
+            for cell in plan(self.areas, event, labels, paths, workflow)[0]
         ]
+
+    def jobs(self, paths=(), labels=(), event="pull_request", workflow=None):
+        return {job_of(cell) for cell in self.cells(paths, labels, event, workflow)}
+
+    def test_core_has_an_area_per_language(self):
+        self.assertEqual(
+            {name for name in self.areas["areas"] if name.startswith("core/")},
+            {f"core/{language}" for language in LANGUAGES} | {"core/interop"},
+        )
 
     def test_ruby_change_only_runs_ruby(self):
         for paths, labels in [
@@ -28,64 +52,132 @@ class CIPlanTests(unittest.TestCase):
         ]:
             with self.subTest(paths=paths, labels=labels):
                 cells = self.cells(paths, labels)
-                self.assertTrue(any(cell["name"].startswith("ext-ruby/") for cell in cells))
-                hosts = [cell for cell in cells if cell["name"].startswith("host-cases/")]
-                self.assertTrue(hosts)
-                for cell in hosts:
-                    self.assertEqual(cell["vars"]["TARGETS"], "ruby")
-                    self.assertEqual(set(cell["setup"]), {"go", "go_cache", "ruby"})
-                self.assertTrue(all(cell["name"].startswith(("ext-ruby/", "host-cases/hosts")) for cell in cells))
+                self.assertEqual({job_of(cell) for cell in cells}, {"core/ruby/sdk", "core/ruby/hosts"})
+                for cell in cells:
+                    if job_of(cell) == "core/ruby/hosts":
+                        self.assertEqual(cell["vars"]["TARGETS"], "ruby")
+                        self.assertEqual(set(cell["setup"]), {"go", "go_cache", "ruby"})
 
     def test_other_package_changes_stay_scoped(self):
         cases = {
-            "pkg/ext-php/src/Host.php": ("host-cases/hosts [php]", "ext-php/php"),
-            "pkg/ext-lua/ext_io/host.lua": ("host-cases/hosts [lua]", "ext-lua/lua", "ext-lua/rock"),
-            "pkg/ext-dotnet/ExtIO/Plugin.cs": ("host-cases/hosts [csharp]", "ext-dotnet/guest"),
-            "pkg/ext-python/ext_io/plugin.py": ("host-cases/hosts [python]", "plugin-sdk/language-sdks [python]"),
-            "pkg/ext-ts/test.mjs": ("plugin-sdk/language-sdks [javascript]",),
-            "pkg/ext-web/test.mjs": ("web-js/extension-library",),
+            "pkg/ext-php/src/Host.php": {"core/php/sdk", "core/php/hosts"},
+            "pkg/ext-lua/ext_io/host.lua": {"core/lua/sdk", "core/lua/rock", "core/lua/hosts"},
+            "pkg/ext-dotnet/ExtIO/Plugin.cs": {"core/dotnet/sdk", "core/dotnet/hosts"},
+            "pkg/ext-python/ext_io/plugin.py": {"core/python/sdk", "core/python/hosts"},
+            "pkg/ext-ts/test.mjs": {"core/es/sdk"},
+            "pkg/ext-rust/src/lib.rs": {"core/rust", "core/interop", "runtime/wamr/jdk"},
+            "pkg/ext-zig/src/root.zig": {"core/zig", "core/interop"},
+            "pkg/ext-android/plugin/src/main/java/X.java": {"core/java", "core/interop", "runtime/wamr/jdk",
+                                                             "runtime/native/android-package"},
+            "pkg/ext-web/test.mjs": {"runtime/web-js"},
         }
         for path, expected in cases.items():
             with self.subTest(path=path):
-                jobs = {cell["name"].partition(" (")[0] for cell in self.cells([path])}
-                self.assertEqual(jobs, set(expected))
+                self.assertEqual(self.jobs([path]), expected)
 
-    def test_language_sdk_checks_belong_to_runtime(self):
-        script = "scripts/ci/jobs/plugin-sdk/language-sdks.sh"
-        for paths, labels, target in [
-            (["pkg/ext-python/ext_io/plugin.py"], [], "python"),
-            (["pkg/ext-ts/test.mjs"], [], "javascript"),
-            ([], ["tool:python"], "python"),
-            ([], ["tool:javascript"], "javascript"),
+    def test_es_tool_answers_to_its_other_names(self):
+        es = self.cells([], ["tool:es"])
+        self.assertIn("core/es/sdk", {job_of(cell) for cell in es})
+        for name in ("js", "javascript", "ecmascript"):
+            with self.subTest(name=name):
+                self.assertEqual(self.cells([], [f"tool:{name}"]), es)
+        with self.assertRaisesRegex(SystemExit, "unknown labels"):
+            self.cells([], ["tool:typescript"])
+        table = copy.deepcopy(self.areas)
+        table["tool_aliases"]["node"] = "deno"
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(check(table), 1)
+
+    def test_language_sdk_checks_belong_to_core(self):
+        for paths, labels, job in [
+            (["pkg/ext-python/ext_io/plugin.py"], [], "core/python/sdk"),
+            (["pkg/ext-ts/test.mjs"], [], "core/es/sdk"),
+            ([], ["tool:python"], "core/python/sdk"),
+            ([], ["tool:es"], "core/es/sdk"),
         ]:
             with self.subTest(paths=paths, labels=labels):
-                runtime = self.cells(paths, labels, workflow="runtime")
-                self.assertEqual([cell["vars"]["TARGETS"] for cell in runtime if cell["script"] == script], [target])
-                core = self.cells(paths, labels, workflow="core")
-                self.assertFalse(any(cell["script"] == script for cell in core))
+                self.assertIn(job, self.jobs(paths, labels, workflow="core"))
+                self.assertFalse(any(name.startswith("core/") for name in self.jobs(paths, labels, workflow="runtime")))
 
-    def test_multiple_hosts_share_each_runner(self):
-        cells = self.cells(["pkg/ext-ruby/lib/ext_io.rb", "pkg/ext-python/ext_io/plugin.py"])
-        hosts = [cell for cell in cells if cell["name"].startswith("host-cases/")]
-        self.assertTrue(hosts)
-        for cell in hosts:
-            self.assertEqual(cell["vars"]["TARGETS"], "python ruby")
-            self.assertEqual(set(cell["setup"]), {"go", "go_cache", "python", "ruby"})
+    def test_each_language_runs_only_its_own_host_cases(self):
+        for language, host in HOSTS.items():
+            for job in ("hosts", "hosts-windows"):
+                with self.subTest(language=language, job=job):
+                    cells = self.areas["areas"][f"core/{language}"]["jobs"][job]["cells"]
+                    self.assertTrue(cells)
+                    self.assertTrue(all(cell["vars"]["TARGETS"] == host for cell in cells))
+                    for cell in cells:
+                        # No toolchain of another host language is set up.
+                        others = {"python", "ruby", "lua", "php", "dotnet"} - {"dotnet" if host == "csharp" else host}
+                        self.assertFalse(others & cell["setup"].keys(), cell["name"])
 
-    def test_shared_changes_and_full_runs_keep_full_host_suite(self):
+    def test_shared_changes_and_full_runs_keep_every_host(self):
         for paths, labels, event in [
             (["lib/plugin/testdata/v1/host-cases.json"], [], "pull_request"),
             ([], ["ci:full"], "pull_request"),
             (["pkg/ext-ruby/lib/ext_io/host.rb"], [], "push"),
         ]:
             with self.subTest(paths=paths, labels=labels, event=event):
-                cells = self.cells(paths, labels, event)
-                self.assertTrue(any(cell["name"].startswith("host-cases/go-purego") for cell in cells))
-                hosts = [cell for cell in cells if cell["name"].startswith("host-cases/hosts")]
-                self.assertTrue(hosts)
-                for cell in hosts:
-                    self.assertNotIn("TARGETS", cell["vars"])
-                    self.assertTrue({"python", "ruby", "lua", "php", "dotnet"} <= cell["setup"].keys())
+                jobs = self.jobs(paths, labels, event)
+                self.assertIn("core/go/purego", jobs)
+                self.assertTrue({f"core/{language}/hosts" for language in HOSTS} <= jobs)
+
+    def test_linked_languages_keep_their_linkage_cells(self):
+        for name in ("core/rust", "core/zig", "core/es", "core/interop"):
+            with self.subTest(area=name):
+                area = self.areas["areas"][name]
+                job = area["jobs"]["engine"] if name == "core/es" else next(iter(area["jobs"].values()))
+                cells = {(cell["vars"]["LINKAGE"], cell["runner"]) for cell in job["cells"]}
+                self.assertEqual(cells, {(linkage, runner) for linkage in ("static", "dynamic")
+                                         for runner in ("ubuntu-latest", "macos-latest")})
+
+    def test_base_tests_each_product_on_its_own(self):
+        self.assertEqual({name for name in self.areas["areas"] if name.startswith("base/")},
+                         {"base/ext", "base/ctx", "base/ctn", "base/cto"})
+        cases = {
+            "src/ctx/internal/app/app.go": {"base/ctx", "base/ext"},
+            "src/ctx/web/manage/cookie/cookie.go": {"base/ctx", "base/ext"},
+            "src/ctn/contract/model/model.go": {"base/ctn", "base/ext"},
+            "src/cto/sandbox/policy.go": {"base/cto", "base/ext"},
+            "cmd/ext/main.go": {"base/ext"},
+            "examples/web/go/plugin-webview/main.go": {"base/ctx"},
+        }
+        for path, expected in cases.items():
+            with self.subTest(path=path):
+                self.assertEqual(self.jobs([path], workflow="base"), expected)
+        self.assertEqual(self.jobs(["src/ctx/internal/app/app.go"], workflow="core"), set())
+        # The products' module tests left runtime/native/native, which keeps the ext-go modules.
+        native = Path("scripts/ci/jobs/runtime/native/native.sh").read_text()
+        for module in ("cmd/ext", "src/ctx", "src/ctn", "src/cto"):
+            self.assertNotIn(f" {module} ", native.split("for module in", 1)[1].split(";", 1)[0] + " ")
+        # On Linux and macOS the product cells share their runner's lib build.
+        cells = self.cells(["lib/plugin/src/host.c"], ["platform:linux", "platform:macos"], workflow="base")
+        builds = {build["runner"] for build in lib_builds(cells, "base")}
+        self.assertEqual(builds, {"ubuntu-latest", "macos-latest"})
+        for cell in cells:
+            if job_of(cell) in {"base/ctx", "base/ctn", "base/cto"}:
+                self.assertEqual(cell.get("lib"), f"ext-lib-{cell['runner']}")
+        # The ext release's dry run belongs to Base.
+        self.assertEqual(dry_run_cells(self.releases, "base", ["release:ext"])[1], ["ext"])
+        self.assertEqual(dry_run_cells(self.releases, "core", ["release:ext"])[1], [])
+
+    def test_mobile_web_modules_run_in_their_platform_build(self):
+        jobs = self.jobs(["pkg/ext-darwin/web/Sources/ExtWeb/Cookie.swift"])
+        self.assertIn("runtime/native/ios-package", jobs)
+        self.assertNotIn("runtime/native/android-package", jobs)
+        jobs = self.jobs(["pkg/ext-android/web/src/main/java/X.java"])
+        self.assertIn("runtime/native/android-package", jobs)
+        self.assertNotIn("runtime/native/ios-package", jobs)
+        # A change to the Go rules or the shared fixtures checks both ports.
+        for path in ("src/ctx/web/manage/cookie/cookie.go", "tests/fixtures/web/cookie.json"):
+            with self.subTest(path=path):
+                self.assertTrue({"runtime/native/ios-package", "runtime/native/android-package"} <= self.jobs([path]))
+        native = self.areas["areas"]["runtime/native"]["jobs"]
+        self.assertIn("scripts/web-differential.sh android",
+                      Path(native["android-package"]["cells"][0]["script"]).read_text())
+        ios = Path(native["ios-package"]["cells"][0]["script"]).read_text()
+        self.assertIn("scripts/web-differential.sh ios", ios)
+        self.assertIn("scripts/web-workspace-ios.sh", ios)
 
     def test_platform_specific_changes_use_their_runner(self):
         path = "pkg/ext-windows/web/Ext.Web.Windows.csproj"
@@ -95,10 +187,98 @@ class CIPlanTests(unittest.TestCase):
         self.assertEqual(self.cells([path], ["platform:linux"]), [])
         self.assertEqual(self.cells(["docs/ci.md"]), [])
 
+    def test_areas_are_named_for_their_workflow(self):
+        self.assertEqual(check(self.areas), 0)
+        self.assertEqual(workflows(self.areas), ["base", "core", "engine", "runtime"])
+        for name, area in self.areas["areas"].items():
+            for job_name, job in area["jobs"].items():
+                with self.subTest(area=name, job=job_name):
+                    self.assertNotIn("group", job)
+                    prefix = name if len(area["jobs"]) == 1 else f"{name}/{job_name}"
+                    for cell in job["cells"]:
+                        self.assertTrue(cell["name"].startswith(f"{prefix} ("))
+                        self.assertEqual(cell["script"], f"scripts/ci/jobs/{prefix}.sh")
+        # Every planned cell runs in the workflow its name starts with, on every kind of run.
+        for event, labels in [("push", []), ("pull_request", ["ci:full"])]:
+            for workflow in workflows(self.areas):
+                with self.subTest(event=event, labels=labels, workflow=workflow):
+                    cells = self.cells([".github/ci/areas.json"], labels, event, workflow)
+                    self.assertTrue(cells)
+                    self.assertTrue(all(cell["name"].startswith(f"{workflow}/") for cell in cells))
+
+    def test_check_rejects_an_area_in_another_workflow(self):
+        for mutate in [
+            lambda t: t["areas"]["core/go"]["jobs"]["sdk"].update(group="runtimes"),
+            lambda t: t["areas"].update({"cores/go": t["areas"].pop("core/go")}),
+            lambda t: t["areas"]["engine/ledger"]["jobs"]["posix"]["cells"][0].update(name="ledger/posix (x)"),
+            lambda t: t["areas"]["runtime/web-js"]["jobs"]["web-js"]["cells"][0].update(
+                script="scripts/ci/jobs/core/rust.sh"),
+            lambda t: t["areas"].update({"native": t["areas"].pop("runtime/native")}),
+        ]:
+            table = copy.deepcopy(self.areas)
+            mutate(table)
+            with self.subTest(mutate=mutate), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(check(table), 1)
+
+    def test_ledger_change_runs_every_core_job(self):
+        core_jobs = {
+            name if len(area["jobs"]) == 1 else f"{name}/{job_name}"
+            for name, area in self.areas["areas"].items() if name.startswith("core/")
+            for job_name, job in area["jobs"].items()
+            if not job.get("on_request") and not job.get("push_only")
+        }
+        for path in ["lib/ledger/src/store.c", "lib/ledger/include/ext_ledger.h"]:
+            with self.subTest(path=path):
+                every_platform = ["platform:linux", "platform:macos", "platform:windows"]
+                self.assertEqual(self.jobs([path], every_platform, workflow="core"), core_jobs)
+                self.assertEqual(self.jobs([path], workflow="engine"), {"engine/ledger/posix", "engine/ledger/sqlite"})
+                self.assertEqual(self.cells([path], workflow="runtime"), [])
+
+    def test_core_jobs_take_the_lib_build_of_their_runner(self):
+        for event, labels, paths in [("push", [], [".github/ci/areas.json"]), ("pull_request", ["ci:full"], []),
+                                     ("pull_request", [], ["lib/plugin/src/host.c"])]:
+            with self.subTest(event=event, labels=labels, paths=paths):
+                cells = self.cells(paths, labels, event, "core")
+                builds = lib_builds(cells, "core")
+                built = {build["lib"]: build["runner"] for build in builds}
+                self.assertEqual(len(built), len(builds))
+                self.assertTrue(all(build["name"] == f"core/lib ({build['runner']})" for build in builds))
+                takers = collections.Counter(cell["runner"] for cell in cells
+                                             if job_of(cell) in LIB_JOBS and not cell["runner"].startswith("windows"))
+                for cell in cells:
+                    job = job_of(cell)
+                    posix = not cell["runner"].startswith("windows")
+                    if job in LIB_JOBS and posix and takers[cell["runner"]] >= 2:
+                        # Each cell, of either linkage, depends on the one build of its own runner.
+                        self.assertEqual(built.get(cell.get("lib")), cell["runner"], cell["name"])
+                        self.assertEqual(cell["vars"]["LIB"], cell["lib"])
+                        self.assertIn(f"export MATRIX_LIB={cell['lib']}", cell["exports"])
+                    else:
+                        self.assertNotIn("lib", cell, cell["name"])
+                # No build is planned that no cell uses.
+                self.assertEqual(set(built), {cell["lib"] for cell in cells if cell.get("lib")})
+        # On a full run every Linux and macOS cell of these jobs shares its runner's build.
+        full = self.cells([], ["ci:full"], "pull_request", "core")
+        self.assertTrue(all(cell.get("lib") for cell in full
+                            if job_of(cell) in LIB_JOBS and not cell["runner"].startswith("windows")))
+        self.assertEqual({job_of(cell) for cell in full if cell.get("lib")}, LIB_JOBS)
+        # A runner with one such cell gets no build: the Ruby host cases build their own.
+        ruby = self.cells(["pkg/ext-ruby/lib/ext_io/host.rb"], workflow="core")
+        self.assertEqual(lib_builds(ruby, "core"), [])
+        self.assertFalse(any("lib" in cell or "LIB" in cell["vars"] for cell in ruby))
+        for workflow in ("engine", "runtime"):
+            self.assertEqual(lib_builds(self.cells([".github/ci/areas.json"], [], "push", workflow), workflow), [])
+
+    def test_check_rejects_a_lib_job_without_posix_cells(self):
+        table = copy.deepcopy(self.areas)
+        table["areas"]["core/go"]["jobs"]["hosts-windows"]["lib"] = True
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(check(table), 1)
+
     def test_release_labels_route_to_one_owner(self):
         packages = self.releases["packages"]
         labels = [f"release:{name}" for name in packages]
-        for workflow in self.areas["workflows"]:
+        for workflow in workflows(self.areas):
             with self.subTest(workflow=workflow):
                 self.assertEqual(dry_run_cells(self.releases, workflow, []), ([], []))
                 cells, chosen = dry_run_cells(self.releases, workflow, labels)

@@ -166,7 +166,7 @@ protocol harness. The examples use only the `storage` permission.
 `src/ctx/web/artifact/extension` can inspect and package these built directories for an
 external installation workflow. Browser installation and activation are supplied
 by the selected browser adapter; the embedded JavaScript peer library does not
-call those Go APIs. The `web-js` workflow builds the examples and runs
+call those Go APIs. The `runtime/web-js` CI job builds the examples and runs
 `TestExtWebExamplesPackage` from that Go package against them; locally, run it from
 `src/ctx/web` after `npm run build:examples` with `go test ./artifact/extension -run TestExtWebExamplesPackage`.
 

@@ -238,5 +238,5 @@ CI (the `ext-lua` area of `.github/ci/areas.json`) runs that script on Lua 5.1, 
 the reference guest as a process and as a C ABI library, then policies, envelopes, reentry and
 ownership. It needs the C module on `package.cpath`, `EXT_HOST_LIBRARY`, `EXT_GO_GUEST` and
 `EXT_GO_SHARED`, and is skipped without them (it fails instead with `EXT_HOST_REQUIRED=1`).
-`scripts/host-cases.sh` builds them all and runs it, and CI (the `host-cases` area of `.github/ci/areas.json`) runs that
+`scripts/host-cases.sh` builds them all and runs it, and CI (the `core/lua/hosts` job of `.github/ci/areas.json`) runs that
 on Lua 5.1, 5.4, 5.5 and LuaJIT.

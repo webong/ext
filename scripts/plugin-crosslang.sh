@@ -1,10 +1,24 @@
 #!/usr/bin/env bash
+# The cross-language suite (tests/crosslang): every language's guests and hosts against each other.
+#
+# Environment (the defaults run everything):
+#   EXT_CROSSLANG_ENGINE  go or c: the engine the Go side of the suite runs on
+#   EXT_CROSSLANG_CHECKS  space-separated languages whose own SDK checks run: rust zig swift java
+#   EXT_CROSSLANG_SUITE   1 builds every language's guests and runs the suite; 0 skips it
 set -euo pipefail
 cd "$(dirname "$0")/.."
+checks=" ${EXT_CROSSLANG_CHECKS-rust zig swift java} "
+suite="${EXT_CROSSLANG_SUITE:-1}"
+for language in $checks; do
+  case "$language" in rust|zig|swift|java) ;; *) echo "unknown cross-language check: $language" >&2; exit 2 ;; esac
+done
+checks() { [[ "$checks" == *" $1 "* ]]; }
+# A language's guests are built for its own checks and for the suite.
+builds() { checks "$1" || [[ "$suite" == 1 ]]; }
 
 # CI supplies an exact Zig version. Artifacts/caches stay outside the checkout.
 ZIG_BIN="${ZIG_BIN:-zig}"
-if [[ "$("$ZIG_BIN" version)" != "0.17.0" ]]; then
+if builds zig && [[ "$("$ZIG_BIN" version)" != "0.17.0" ]]; then
   echo 'The Zig SDK currently targets Zig 0.17.0.' >&2
   exit 1
 fi
@@ -27,9 +41,12 @@ case "${EXT_CROSSLANG_ENGINE:-go}" in
   *) echo 'EXT_CROSSLANG_ENGINE must be go or c' >&2; exit 1 ;;
 esac
 
-cargo fmt --manifest-path pkg/ext-rust/Cargo.toml -- --check
-cargo clippy --locked --manifest-path pkg/ext-rust/Cargo.toml --all-targets -- -D warnings
-cargo test --locked --manifest-path pkg/ext-rust/Cargo.toml
+if checks rust; then
+  cargo fmt --manifest-path pkg/ext-rust/Cargo.toml -- --check
+  cargo clippy --locked --manifest-path pkg/ext-rust/Cargo.toml --all-targets -- -D warnings
+  cargo test --locked --manifest-path pkg/ext-rust/Cargo.toml
+fi
+if builds rust; then
 cargo build --locked --manifest-path pkg/ext-rust/Cargo.toml --examples
 # Keep DWARF stack-trace decoding out of bounded WASI cancellation checks.
 cargo build --release --locked --manifest-path pkg/ext-rust/Cargo.toml --target wasm32-wasip1 --example guest
@@ -39,16 +56,40 @@ cargo build --release --locked --manifest-path pkg/ext-rust/Cargo.toml --target 
 # ext_plugin_guest_alloc/ext_plugin_guest_free (docs/plugin-reactor-abi.md); reactor_reverse is a
 # reactor that calls its host through ext_plugin.reverse.
 cargo build --release --locked --manifest-path pkg/ext-rust/Cargo.toml --target wasm32-wasip1 --example shared --example reactor_reverse
-"$ZIG_BIN" build test --build-file pkg/ext-zig/build.zig --prefix "$build_dir/zig"
+fi
+if checks zig; then "$ZIG_BIN" build test --build-file pkg/ext-zig/build.zig --prefix "$build_dir/zig"; fi
+if builds zig; then
 "$ZIG_BIN" build --build-file pkg/ext-zig/build.zig --prefix "$build_dir/zig"
 # Optimized: a Debug module is slow enough to compile that it exhausts the harness's 3 s session timeout.
 "$ZIG_BIN" build --build-file pkg/ext-zig/build.zig -Dtarget=wasm32-wasi -Doptimize=ReleaseSafe --prefix "$build_dir/wasi"
+fi
 
 case "$(uname -s)" in
   Darwin) extension=dylib ;;
   Linux) extension=so ;;
   *) echo 'The cross-language native runner currently supports Linux and macOS.' >&2; exit 1 ;;
 esac
+# The mobile hosts embed the page glue and the page shim; fail if a copy is stale.
+if [[ "$suite" == 1 ]] || checks swift || checks java; then scripts/plugin-mobile-assets.sh --check; fi
+# Swift builds on Apple platforms only. Its package tests run on the host, then
+# the dynamic fixture is checked through the same Go cshared suite as the others.
+if [[ "$(uname -s)" == Darwin ]] && builds swift; then
+  scripts/ext-darwin-xcframework.sh
+  scripts/ext-darwin-ledger-xcframework.sh
+  if checks swift; then
+    swift test --package-path pkg/ext-darwin --scratch-path "$build_dir/swift"
+    scripts/ext-darwin-objc.sh
+  fi
+  swift build --package-path pkg/ext-darwin --scratch-path "$build_dir/swift" --product ExtConformancePlugin
+  # The frames guest (progress events and reverse calls) is a JSON-line process, so it joins the
+  # frames suite beside the guests of the other languages.
+  swift build --package-path pkg/ext-darwin --scratch-path "$build_dir/swift" --product ExtFramesGuest
+fi
+# Java runs over JNI on any host with a JDK. Its guest is a JSON-line process; building it runs
+# the Java SDK's tests.
+if command -v javac >/dev/null 2>&1 && builds java; then scripts/ext-android.sh "$build_dir/java"; fi
+if [[ "$suite" != 1 ]]; then exit 0; fi
+
 go build -o "$build_dir/go-guest" ./tests/crosslang/testdata/go-guest
 # The reference guest of the frames suite (progress events and reverse calls); a
 # language's guest joins it by setting EXT_<LANGUAGE>_FRAMES_GUEST.
@@ -90,26 +131,12 @@ export EXT_ZIG_CAPABILITY_GUEST="$build_dir/zig/bin/ext-zig-capability"
 export EXT_ZIG_CAPABILITY_WASM="$build_dir/wasi/bin/ext-zig-capability.wasm"
 export EXT_ZIG_CAPABILITY_HOST="$build_dir/zig/bin/ext-zig-capability-host"
 export EXT_CAPABILITY_REQUIRED="ZIG ZIG_WASI"
-# The mobile hosts embed the page glue and the page shim; fail if a copy is stale.
-scripts/plugin-mobile-assets.sh --check
-# Swift builds on Apple platforms only. Its package tests run on the host, then
-# the dynamic fixture is checked through the same Go cshared suite as the others.
 if [[ "$(uname -s)" == Darwin ]]; then
-  scripts/ext-darwin-xcframework.sh
-  scripts/ext-darwin-ledger-xcframework.sh
-  swift test --package-path pkg/ext-darwin --scratch-path "$build_dir/swift"
-  swift build --package-path pkg/ext-darwin --scratch-path "$build_dir/swift" --product ExtConformancePlugin
-  scripts/ext-darwin-objc.sh
   export EXT_SWIFT_SHARED="$build_dir/swift/debug/libExtConformancePlugin.dylib" EXT_SWIFT_REQUIRED=1
-  # The frames guest (progress events and reverse calls) is a JSON-line process, so it joins the
-  # frames suite beside the guests of the other languages.
-  swift build --package-path pkg/ext-darwin --scratch-path "$build_dir/swift" --product ExtFramesGuest
   export EXT_SWIFT_FRAMES_GUEST="$build_dir/swift/debug/ExtFramesGuest"
   EXT_FRAMES_REQUIRED="$EXT_FRAMES_REQUIRED SWIFT"
 fi
-# Java runs over JNI on any host with a JDK. Its guest is a JSON-line process.
 if command -v javac >/dev/null 2>&1; then
-  scripts/ext-android.sh "$build_dir/java"
   export EXT_JAVA_GUEST="$build_dir/java/ext-java-guest" EXT_JAVA_REQUIRED=1
   export EXT_JAVA_FRAMES_GUEST="$build_dir/java/ext-java-frames-guest"
   EXT_FRAMES_REQUIRED="$EXT_FRAMES_REQUIRED JAVA"

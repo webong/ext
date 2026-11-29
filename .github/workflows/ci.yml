@@ -1,6 +1,7 @@
 name: CI checks
 
-# Shared planner and matrix runner for Core, Engine, and Runtime.
+# Shared planner and matrix runner for Engine, Core, Base and Runtime: plan, build lib/plugin and
+# lib/ledger once per runner for the cells that share that build, then run the cells.
 on:
   workflow_call:
     inputs:
@@ -19,6 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       cells: ${{ steps.plan.outputs.cells }}
+      builds: ${{ steps.plan.outputs.builds }}
       run: ${{ steps.plan.outputs.run }}
     steps:
       - uses: actions/checkout@v5
@@ -60,9 +62,36 @@ jobs:
           python3 -BEs scripts/ci/plan.py --event "$EVENT" --workflow "$WORKFLOW" --labels "${PR_LABELS}${DISPATCH_LABELS}" \
             --changed changed.txt
 
-  test:
+  # One build of lib/plugin and lib/ledger per runner, for every cell of that runner whose job
+  # takes the shared build ("lib" in .github/ci/areas.json).
+  build:
     needs: plan
-    if: needs.plan.outputs.run == 'true'
+    if: needs.plan.outputs.run == 'true' && needs.plan.outputs.builds != '[]'
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.builds) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build lib/plugin and lib/ledger
+        shell: bash
+        run: bash scripts/ci/build-lib.sh "$RUNNER_TEMP/ext-lib" "$RUNNER_TEMP/ext-lib.tar.gz"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.lib }}
+          path: ${{ runner.temp }}/ext-lib.tar.gz
+          if-no-files-found: error
+          retention-days: 1
+
+  test:
+    needs: [plan, build]
+    # The build is skipped when no selected cell takes it.
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.run == 'true' &&
+      (needs.build.result == 'success' || needs.build.result == 'skipped')
     name: ${{ matrix.name }}
     strategy:
       fail-fast: false
@@ -103,6 +132,17 @@ jobs:
           android_packages: ${{ matrix.setup.android_packages }}
           gradle: ${{ matrix.setup.gradle }}
           wamr_cache: ${{ matrix.wamr_cache }}
+      - name: Fetch the shared lib build
+        if: matrix.lib
+        uses: actions/download-artifact@v7
+        with:
+          name: ${{ matrix.lib }}
+          path: ${{ runner.temp }}
+      # At the path it was built at: the builds hold their own absolute paths.
+      - name: Unpack the shared lib build
+        if: matrix.lib
+        shell: bash
+        run: tar -xzf "$RUNNER_TEMP/ext-lib.tar.gz" -C "$RUNNER_TEMP" && rm "$RUNNER_TEMP/ext-lib.tar.gz"
       - name: Run
         if: matrix.setup.msys2_msystem == null
         shell: bash
@@ -140,7 +180,7 @@ jobs:
 
   result:
     name: ${{ github.workflow }} result
-    needs: [plan, test]
+    needs: [plan, build, test]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -148,9 +188,10 @@ jobs:
         env:
           PLAN_RESULT: ${{ needs.plan.result }}
           TEST_PLANNED: ${{ needs.plan.outputs.run }}
+          BUILD_RESULT: ${{ needs.build.result }}
           TEST_RESULT: ${{ needs.test.result }}
         run: |
-          case "$PLAN_RESULT:$TEST_PLANNED:$TEST_RESULT" in
-            success:true:success|success:false:skipped) exit 0 ;;
-            *) echo "Plan: $PLAN_RESULT; tests selected: $TEST_PLANNED; matrix: $TEST_RESULT"; exit 1 ;;
+          case "$PLAN_RESULT:$TEST_PLANNED:$BUILD_RESULT:$TEST_RESULT" in
+            success:true:success:success|success:true:skipped:success|success:false:skipped:skipped) exit 0 ;;
+            *) echo "Plan: $PLAN_RESULT; tests selected: $TEST_PLANNED; build: $BUILD_RESULT; matrix: $TEST_RESULT"; exit 1 ;;
           esac

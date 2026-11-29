@@ -31,6 +31,17 @@ if command -v cygpath >/dev/null 2>&1; then
   GITHUB_WORKSPACE="$(cygpath -m "$GITHUB_WORKSPACE")"
 fi
 export RUNNER_TEMP RUNNER_OS GITHUB_ENV GITHUB_PATH GITHUB_WORKSPACE
+
+# A cell whose job takes the shared lib build (MATRIX_LIB, set by the planner) finds lib/plugin and
+# lib/ledger where ci.yml unpacked the build stage's archive (scripts/ci/build-lib.sh). The scripts
+# that build them use these instead, and build their own when they are unset.
+if [ -n "${MATRIX_LIB:-}" ]; then
+  export EXT_PLUGIN_BUILD_DIR="$RUNNER_TEMP/ext-lib/plugin" EXT_LEDGER_BUILD_DIR="$RUNNER_TEMP/ext-lib/ledger"
+  if [ ! -d "$EXT_PLUGIN_BUILD_DIR" ] || [ ! -d "$EXT_LEDGER_BUILD_DIR" ]; then
+    echo "this cell takes the shared lib build ($MATRIX_LIB), but $RUNNER_TEMP/ext-lib has none" >&2
+    exit 1
+  fi
+fi
 touch "$GITHUB_ENV" "$GITHUB_PATH"
 _ci_env_seen=$(wc -l <"$GITHUB_ENV")
 _ci_path_seen=$(wc -l <"$GITHUB_PATH")
@@ -104,3 +115,76 @@ ci_powershell() { _ci_powershell powershell; }
 # ext's CI never fetches the adapter repositories (xallet/tab, zip, vat and tip): each owns its tests.
 # Steps that exercise ext against real adapters run only when the caller exports EXT_ADAPTERS, a
 # directory laid out by scripts/adapters.sh, as an adapter repository's workflow does.
+
+# Installs Zig 0.17.0, checked against its pinned digest, and exports ZIG_BIN.
+ci_install_zig() {
+  (
+  if [[ "$(uname -s)-$(uname -m)" == Darwin-arm64 ]]; then
+    archive=zig-aarch64-macos-0.17.0
+    digest=b607e9b9234790a008116ae5bdb71c6243b84b9fb42a53a9e70fde41c06c536a
+  elif [[ "$(uname -s)" == Darwin ]]; then
+    archive=zig-x86_64-macos-0.17.0
+    digest=4f9a1c5269aa17ebda5e6d3c2b89d6cbf36f7d2b22a0306e9ab98f25f95529c6
+  else
+    archive=zig-x86_64-linux-0.17.0
+    digest=1cbe9df9f27e6b78d14ccbca43b6703a404ef79ef1c463de901d7f088d4e2026
+  fi
+  curl -fsSL "https://ziglang.org/download/0.17.0/$archive.tar.xz" -o "$RUNNER_TEMP/zig.tar.xz"
+  actual=$(shasum -a 256 "$RUNNER_TEMP/zig.tar.xz" | cut -d ' ' -f 1)
+  test "$actual" = "$digest"
+  tar -xf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
+  echo "ZIG_BIN=$RUNNER_TEMP/$archive/zig" >> "$GITHUB_ENV"
+  )
+  ci_import_env
+}
+
+# Runs the shared host cases (scripts/host-cases.sh) for one host language: go, python, ruby, lua,
+# php or csharp. On Windows the cell's MATRIX_TOOLCHAIN (mingw or msvc) picks the compiler.
+ci_host_cases() {
+  local language="$1"
+  (
+  export EXT_HOST_CASES_TARGETS="$language"
+  export PYTHON="python"
+  if [ "$RUNNER_OS" != Windows ]; then
+    if [[ "${MATRIX_LUA:-}" == luajit* ]]; then export EXT_LUA=luajit; else export EXT_LUA=lua; fi
+    scripts/host-cases.sh
+  elif [ "${MATRIX_TOOLCHAIN:-}" = mingw ]; then
+    ci_msys2 <<'MSYS2'
+scripts/host-cases.sh
+MSYS2
+  else
+    export EXT_ENGINE_CC="cl"
+    export EXT_LUA_CC="cl"
+    scripts/host-cases.sh
+  fi
+  )
+  ci_import_env
+}
+
+# Exports EXT_PLUGIN_LIBRARY and EXT_LEDGER_LIBRARY, the shared libraries of lib/plugin and lib/ledger
+# that the Go hosts, stores and the ledger binding load: from the shared lib build when the cell has
+# one (EXT_PLUGIN_BUILD_DIR, EXT_LEDGER_BUILD_DIR), else built here with the flags
+# scripts/package-acceptance.sh uses.
+ci_ext_libraries() {
+  local plugin="${EXT_PLUGIN_BUILD_DIR:-}" ledger="${EXT_LEDGER_BUILD_DIR:-}" candidate
+  if [ -z "$plugin" ]; then
+    plugin="$RUNNER_TEMP/ext-libraries/plugin"
+    cmake -S lib/plugin -B "$plugin" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
+    cmake --build "$plugin" --target ext_plugin_host_shared --config Release -j 4
+  fi
+  if [ -z "$ledger" ]; then
+    ledger="$RUNNER_TEMP/ext-libraries/ledger"
+    cmake -S lib/ledger -B "$ledger" -DCMAKE_BUILD_TYPE=Release -DEXT_LEDGER_SHARED=ON
+    cmake --build "$ledger" --config Release -j 4
+  fi
+  EXT_PLUGIN_LIBRARY="" EXT_LEDGER_LIBRARY=""
+  for candidate in libext_plugin_host.dylib libext_plugin_host.so libext_plugin_host.dll ext_plugin_host.dll Release/ext_plugin_host.dll; do
+    if [ -f "$plugin/$candidate" ]; then EXT_PLUGIN_LIBRARY="$plugin/$candidate"; break; fi
+  done
+  for candidate in libext_ledger.dylib libext_ledger.so libext_ledger.dll ext_ledger.dll Release/ext_ledger.dll; do
+    if [ -f "$ledger/$candidate" ]; then EXT_LEDGER_LIBRARY="$ledger/$candidate"; break; fi
+  done
+  [ -n "$EXT_PLUGIN_LIBRARY" ] || { echo "no shared lib/plugin library in $plugin" >&2; return 1; }
+  [ -n "$EXT_LEDGER_LIBRARY" ] || { echo "no shared lib/ledger library in $ledger" >&2; return 1; }
+  export EXT_PLUGIN_LIBRARY EXT_LEDGER_LIBRARY
+}

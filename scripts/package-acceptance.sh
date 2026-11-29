@@ -18,11 +18,11 @@ if command -v cygpath >/dev/null 2>&1; then
   build_dir=$(cygpath -m "$build_dir")
   repo=$(cygpath -m "$repo")
 fi
-cmake -S lib/plugin -B "$build_dir/engine" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
-cmake --build "$build_dir/engine" --target ext_plugin_host_shared ext_store_resolve_test ext_fixtures_test ext_interface_test ext_registry_test ext_fs_write_test --config Release -j 4
+cmake -S lib/plugin -B "$build_dir/plugin" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
+cmake --build "$build_dir/plugin" --target ext_plugin_host_shared ext_store_resolve_test ext_fixtures_test ext_interface_test ext_registry_test ext_fs_write_test --config Release -j 4
 library_path=""
 for candidate in libext_plugin_host.dylib libext_plugin_host.so libext_plugin_host.dll ext_plugin_host.dll Release/ext_plugin_host.dll; do
-  if [[ -f "$build_dir/engine/$candidate" ]]; then library_path="$build_dir/engine/$candidate"; break; fi
+  if [[ -f "$build_dir/plugin/$candidate" ]]; then library_path="$build_dir/plugin/$candidate"; break; fi
 done
 [[ -n "$library_path" ]] || { echo "Required C engine library missing" >&2; exit 1; }
 export EXT_ACCEPTANCE_LIBRARY="$library_path"
@@ -64,7 +64,7 @@ EXT_PLUGIN_LIBRARY="$library_path" EXT_LEDGER_LIBRARY="$ledger_path" go test ./t
 EXT_PLUGIN_LIBRARY="$library_path" go test ./tests/crosslang -run '^TestReviewedPackageSnapshot$' -count=1 -json | python3 scripts/check-go-test-results.py TestReviewedPackageSnapshot
 resolve_test=""
 for candidate in ext_store_resolve_test ext_store_resolve_test.exe Release/ext_store_resolve_test.exe; do
-  if [[ -f "$build_dir/engine/$candidate" ]]; then resolve_test="$build_dir/engine/$candidate"; break; fi
+  if [[ -f "$build_dir/plugin/$candidate" ]]; then resolve_test="$build_dir/plugin/$candidate"; break; fi
 done
 [[ -n "$resolve_test" ]] || { echo "Required C entrypoint test missing" >&2; exit 1; }
 mkdir "$build_dir/resolve"

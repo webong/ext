@@ -19,8 +19,8 @@ python=$(command -v python3 || command -v python)
 generator=()
 if command -v ninja >/dev/null 2>&1; then generator=(-G Ninja); fi
 
-cmake -S lib/plugin -B "$build/engine" "${generator[@]}" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
-cmake --build "$build/engine" -j 4
+cmake -S lib/plugin -B "$build/plugin" "${generator[@]}" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
+cmake --build "$build/plugin" -j 4
 
 guest="$build/go-guest$exe"
 fault="$build/fault-guest$exe"
@@ -40,27 +40,27 @@ for op in ['echo', 'public-error', 'wait']:
 PY
 
 echo "== native tests"
-"$build/engine/ext_plugin_guest_core_test$exe"
-"$build/engine/ext_resources_test$exe"
-"$build/engine/ext_limits_test$exe"
-"$build/engine/ext_tree_limits_test$exe"
-"$build/engine/ext_frames_test$exe"
-"$build/engine/ext_reverse_test$exe"
-"$build/engine/ext_registry_test$exe" "$(winpath "$root/lib/plugin/testdata/v1/registry-cases.json")"
-"$build/engine/ext_backend_test$exe"
-"$build/engine/ext_shared_library_test$exe"
-"$build/engine/ext_endpoint_test$exe" "$(winpath "$root/lib/plugin/testdata/v1/endpoint-cases.json")"
-"$build/engine/ext_fixtures_test$exe" "$(winpath "$root/lib/plugin/testdata/v1")"
-"$build/engine/ext_host_native_test$exe" "$(winpath "$guest")" "$(winpath "$build/descriptor.json")" "$(winpath "$build/echo.json")" "$(winpath "$build/wait.json")"
-"$build/engine/ext_store_test$exe" "$(winpath "$build/store-package")"
-"$build/engine/ext_fs_write_test$exe" "$(winpath "$build/fs-write")"
-"$build/engine/ext_fs_read_test$exe" "$(winpath "$build/fs-read")"
-"$build/engine/ext_store_lifecycle_test$exe" "$(winpath "$build/store-lifecycle")"
-"$build/engine/ext_store_roots_test$exe" "$(winpath "$build/store-roots")"
-"$build/engine/ext_store_resolve_test$exe" "$(winpath "$build/store-resolve")"
-"$build/engine/ext_store_archive_test$exe" "$(winpath "$root/lib/plugin/testdata/v1")" "$(winpath "$build/store-archive")"
-"$build/engine/ext_trust_test$exe" "$(winpath "$build/trust.json")"
-"$build/engine/ext_interface_test$exe" "$(winpath "$build/interface")"
+"$build/plugin/ext_plugin_guest_core_test$exe"
+"$build/plugin/ext_resources_test$exe"
+"$build/plugin/ext_limits_test$exe"
+"$build/plugin/ext_tree_limits_test$exe"
+"$build/plugin/ext_frames_test$exe"
+"$build/plugin/ext_reverse_test$exe"
+"$build/plugin/ext_registry_test$exe" "$(winpath "$root/lib/plugin/testdata/v1/registry-cases.json")"
+"$build/plugin/ext_backend_test$exe"
+"$build/plugin/ext_shared_library_test$exe"
+"$build/plugin/ext_endpoint_test$exe" "$(winpath "$root/lib/plugin/testdata/v1/endpoint-cases.json")"
+"$build/plugin/ext_fixtures_test$exe" "$(winpath "$root/lib/plugin/testdata/v1")"
+"$build/plugin/ext_host_native_test$exe" "$(winpath "$guest")" "$(winpath "$build/descriptor.json")" "$(winpath "$build/echo.json")" "$(winpath "$build/wait.json")"
+"$build/plugin/ext_store_test$exe" "$(winpath "$build/store-package")"
+"$build/plugin/ext_fs_write_test$exe" "$(winpath "$build/fs-write")"
+"$build/plugin/ext_fs_read_test$exe" "$(winpath "$build/fs-read")"
+"$build/plugin/ext_store_lifecycle_test$exe" "$(winpath "$build/store-lifecycle")"
+"$build/plugin/ext_store_roots_test$exe" "$(winpath "$build/store-roots")"
+"$build/plugin/ext_store_resolve_test$exe" "$(winpath "$build/store-resolve")"
+"$build/plugin/ext_store_archive_test$exe" "$(winpath "$root/lib/plugin/testdata/v1")" "$(winpath "$build/store-archive")"
+"$build/plugin/ext_trust_test$exe" "$(winpath "$build/trust.json")"
+"$build/plugin/ext_interface_test$exe" "$(winpath "$build/interface")"
 
 if [ -n "${EXT_ENGINE_C_ONLY:-}" ]; then
   echo "native engine tests passed (EXT_ENGINE_C_ONLY: Go suites skipped)"
@@ -74,11 +74,11 @@ case "$(uname -s)" in
   *) shared_ext=so ;;
 esac
 go build -buildmode=c-shared -o "$build/go-shared.$shared_ext" ./tests/crosslang/testdata/go-shared
-"$build/engine/ext_shared_library_test$exe" "$(winpath "$build/go-shared.$shared_ext")" "$(winpath "$root/lib/plugin/testdata/v1/descriptor.json")"
+"$build/plugin/ext_shared_library_test$exe" "$(winpath "$build/go-shared.$shared_ext")" "$(winpath "$root/lib/plugin/testdata/v1/descriptor.json")"
 
 # The shared host library: the no-cgo build of cgoengine and the purego binding load it.
-host_library=$(find "$build/engine" -maxdepth 1 \( -name 'libext_plugin_host.so' -o -name 'libext_plugin_host.dylib' -o -name '*ext_plugin_host*.dll' \) | head -n 1)
-[ -n "$host_library" ] || { echo "no shared host library in $build/engine" >&2; exit 1; }
+host_library=$(find "$build/plugin" -maxdepth 1 \( -name 'libext_plugin_host.so' -o -name 'libext_plugin_host.dylib' -o -name '*ext_plugin_host*.dll' \) | head -n 1)
+[ -n "$host_library" ] || { echo "no shared host library in $build/plugin" >&2; exit 1; }
 # A MinGW-built DLL imports the MinGW runtime (libgcc_s, libwinpthread). Windows loads a library's
 # dependencies from its own directory and the system directories, never from PATH, as the Go
 # loader (LoadLibraryExW) asks, so the runtime DLLs it imports are copied next to it, as
@@ -103,7 +103,7 @@ if command -v cygpath >/dev/null 2>&1; then
 fi
 echo "== Go suites linked against the engine (pkg/ext-go/cgoengine)"
 (cd pkg/ext-go/cgoengine
- CGO_LDFLAGS="-L$(winpath "$build/engine")" CGO_CFLAGS="-I$(winpath "$root/lib/plugin/include")" \
+ CGO_LDFLAGS="-L$(winpath "$build/plugin")" CGO_CFLAGS="-I$(winpath "$root/lib/plugin/include")" \
  EXT_CENGINE_GUEST="$(winpath "$guest")" \
  EXT_CENGINE_FAULT_GUEST="$(winpath "$fault")" \
  EXT_CSHARED_GUEST="$(winpath "$build/go-shared.$shared_ext")" EXT_CSHARED_REQUIRED=1 \
@@ -116,7 +116,7 @@ echo "== the same API without cgo, served by the shared C engine through purego"
    EXT_CSHARED_GUEST="$(winpath "$build/go-shared.$shared_ext")" EXT_CSHARED_REQUIRED=1 \
    CGO_ENABLED=0 go test -count=1 -timeout=10m ./...)
 echo "== the described library interface and the generated binding, from lib/plugin's interface.json (pkg/ext-go/cengine)"
-(cd pkg/ext-go/cengine && EXT_PLUGIN_BUILD="$(winpath "$build/engine")" go test -count=1 "${race[@]}" -timeout=10m ./library ./bind)
+(cd pkg/ext-go/cengine && EXT_PLUGIN_BUILD="$(winpath "$build/plugin")" go test -count=1 "${race[@]}" -timeout=10m ./library ./bind)
 echo "== lib/plugin's generated binding through purego, held to the differential checks (tests/crosslang)"
 (cd tests/crosslang && EXT_PLUGIN_LIBRARY="$(winpath "$host_library")" go test -count=1 -timeout=10m -run 'PureGo|PluginBind' .)
 echo "plugin engine tests passed"

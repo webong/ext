@@ -27,8 +27,8 @@ depending on plugin or owning plugin execution.
 | OS | Tested |
 | --- | --- |
 | macOS (arm64) | locally, with the address, undefined-behaviour and thread sanitizers, with and without SQLite |
-| Linux | CI (`ledger/posix`, `ledger/sqlite`): GCC with the sanitizers, and the frozen legacy SQLite compatibility check |
-| Windows | CI (`ledger/windows`, `ledger/windows-msvc`): MinGW-w64 and MSVC |
+| Linux | CI (`engine/ledger/posix`, `engine/ledger/sqlite`): GCC with the sanitizers, and the frozen legacy SQLite compatibility check |
+| Windows | CI (`engine/ledger/windows`, `engine/ledger/windows-msvc`): MinGW-w64 and MSVC |
 | iOS | built for devices and the simulator (`-DCMAKE_SYSTEM_NAME=iOS`); every test passes in the iOS 18 simulator (`xcrun simctl spawn`) |
 | Android | built with the NDK (arm64-v8a, API 24); every test and `ext-ledger` pass on an Android 11 emulator |
 

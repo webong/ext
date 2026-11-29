@@ -1,6 +1,6 @@
 name: Engine
 
-# Native engines and toolchains, including the C-to-Go translation. See docs/ci.md.
+# The C libraries in lib/ on every toolchain, and their C-to-Go translation (the engine/* areas). See docs/ci.md.
 on:
   push:
     branches: [main]

@@ -337,12 +337,17 @@ func (s *Session) call(ctx context.Context, contract engine.ContractRef, operati
 	finished := make(chan result, 1)
 	go func() {
 		var r result
+		// The library may still be delivering a backend_invoke answer from its event goroutine
+		// when CallWith returns, so the transport error is read and written under a lock.
+		var transportMu sync.Mutex
 		var transportErr error
 		handlers := library.Handlers{
 			"authorize": allow(s.policyIn(ctx, func() func(context.Context, engine.Request) error { return s.options.Authorize })),
 			"backend_invoke": func(data json.RawMessage) (any, error) {
 				response, err := s.invokeIn(ctx, data)
+				transportMu.Lock()
 				transportErr = err
+				transportMu.Unlock()
 				return response, backendError(err)
 			},
 		}
@@ -366,9 +371,11 @@ func (s *Session) call(ctx context.Context, contract engine.ContractRef, operati
 			}
 		}
 		r.err = s.host.CallWith("call", in, &r.out, handlers)
+		transportMu.Lock()
 		if r.err != nil && transportErr != nil {
 			r.err = errors.Join(r.err, transportErr)
 		}
+		transportMu.Unlock()
 		finished <- r
 	}()
 	var r result

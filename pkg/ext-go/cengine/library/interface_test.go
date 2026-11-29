@@ -55,11 +55,18 @@ func ledgerLibrary(t *testing.T) string {
 				return
 			}
 		}
-		name := map[string]string{"darwin": "libext_ledger.dylib", "windows": "ext_ledger.dll"}[runtime.GOOS]
-		if name == "" {
-			name = "libext_ledger.so"
+		// MSVC names the DLL ext_ledger.dll and MinGW libext_ledger.dll.
+		names := map[string][]string{"darwin": {"libext_ledger.dylib"}, "windows": {"ext_ledger.dll", "libext_ledger.dll"}}[runtime.GOOS]
+		if names == nil {
+			names = []string{"libext_ledger.so"}
 		}
-		ledger.path = filepath.Join(build, name)
+		ledger.path = filepath.Join(build, names[0])
+		for _, name := range names {
+			if _, err := os.Stat(filepath.Join(build, name)); err == nil {
+				ledger.path = filepath.Join(build, name)
+				break
+			}
+		}
 	})
 	if ledger.err != nil {
 		t.Fatalf("build lib/ledger: %v", ledger.err)

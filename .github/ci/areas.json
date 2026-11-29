@@ -450,8 +450,6 @@
             "scripts/ci/jobs/core/go/sdk.sh",
             "pkg/ext-go/**",
             "examples/plugins/go/**",
-            "src/ctx/web/**",
-            "examples/web/go/**",
             "examples/ledger/go/**",
             "lib/ledger/**"
           ],
@@ -2785,6 +2783,7 @@
       "pr_paths": [
         "cmd/**",
         "src/**",
+        "examples/web/go/**",
         "pkg/ext-go/**",
         "examples/plugins/go/**",
         "tests/fixtures/**",

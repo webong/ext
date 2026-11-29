@@ -36,7 +36,7 @@ An area is named `<workflow>/<name>`, and the workflow it names runs its jobs:
 | `engine/plugin` | `lib/plugin`, the C plugin engine, on every toolchain, and its fuzzer |
 | `engine/ledger` | `lib/ledger`, the C ledger, on every toolchain and with SQLite |
 | `engine/c2go` | the ccgo translation of the C libraries to Go, on each platform |
-| `core/go` | the Go SDK modules (`pkg/ext-go`) and the Go examples (`sdk`), the host cases on the Go host (`hosts`, `hosts-windows`), and the C ABI guests and host cases without cgo (`purego`) |
+| `core/go` | the Go SDK modules (`pkg/ext-go`) and the Go examples with the race detector (`sdk`); the modules on each OS and the bindings' tests against the real lib/plugin and lib/ledger, `scripts/ext-go-native.sh` (`native`); the host cases on the Go host (`hosts`, `hosts-windows`); and the C ABI guests and host cases without cgo (`purego`) |
 | `core/rust` | the Rust SDK (`pkg/ext-rust`): its checks, its binding of the C engine, statically or dynamically linked, and the guest core in WASI |
 | `core/zig` | the Zig SDK (`pkg/ext-zig`): its checks and its binding of the C engine, statically or dynamically linked |
 | `core/es` | the ECMAScript SDK (`pkg/ext-ts`): its Node.js addon over the C engine, statically or dynamically linked (`engine`), and the TypeScript JSON-line SDK (`sdk`) |
@@ -48,7 +48,7 @@ An area is named `<workflow>/<name>`, and the workflow it names runs its jobs:
 | `base/ctx` | the context manager (`src/ctx`, with its web, system and ledger contracts) and its examples, on each OS |
 | `base/ctn` | the content manager (`src/ctn`) and its intelligence contracts, with the race detector |
 | `base/cto` | containment (`src/cto`) and its sandbox contract (`src/cto/sandbox`) |
-| `runtime/native` | the ext-go module suites, the native guests and the Windows system library (`native`), the Swift, Java and .NET platform libraries, Android and iOS packaging with each platform's web module (`android-package`, `ios-package`: its port checked against Go's answers, and the WebKit workspace on iOS), the dist branches, the standalone modules and the real desktop session |
+| `runtime/native` | the native platform guests on Linux and Windows: the Linux network library and guest, the Windows network and clipboard guests, the .NET ML library and the ONNX guests (`native`); the Swift, Java and .NET platform libraries, Android and iOS packaging with each platform's web module (`android-package`, `ios-package`: its port checked against Go's answers, and the WebKit workspace on iOS), the dist branches, the standalone modules and the real desktop session |
 | `runtime/wamr` | the WAMR hosts on the JDK, Apple platforms and the Android emulator |
 | `runtime/web-js` | `pkg/ext-web`, the browser extension library |
 | `runtime/dotnet-windows` | the Windows .NET libraries of `pkg/ext-windows` |

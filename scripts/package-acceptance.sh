@@ -48,10 +48,14 @@ EXT_PLUGIN_LIBRARY="$library_path" go test ./pkg/ext-go/cgoengine/plugin/host/co
 go test ./pkg/ext-go/cengine/ledger/supervisor -run '^TestNativeSupervisor$' -count=1 -json | python3 scripts/check-go-test-results.py TestNativeSupervisor
 # Test the same described ledger through a linked C driver. No fallback allowed.
 ledger_link="$ledger_path"
+ledger_run_path="$PATH"
 case "$(go env GOOS)" in
   darwin|linux) ledger_link="$ledger_link -Wl,-rpath,$build_dir/ledger" ;;
+  # Windows has no rpath: the linked test binary finds ext_ledger.dll through PATH.
+  windows) ledger_run_path="$(dirname "$ledger_path"):$PATH"
+    if command -v cygpath >/dev/null 2>&1; then ledger_run_path="$(cygpath -u "$(dirname "$ledger_path")"):$PATH"; fi ;;
 esac
-CGO_ENABLED=1 CGO_CFLAGS="-I$repo/lib/ledger/include" CGO_LDFLAGS="$ledger_link" go test -tags ext_ledger_cgo ./pkg/ext-go/cgoengine/ledger -run '^TestLinkedLedgerConformance$' -count=1 -json | python3 scripts/check-go-test-results.py TestLinkedLedgerConformance
+PATH="$ledger_run_path" CGO_ENABLED=1 CGO_CFLAGS="-I$repo/lib/ledger/include" CGO_LDFLAGS="$ledger_link" go test -tags ext_ledger_cgo ./pkg/ext-go/cgoengine/ledger -run '^TestLinkedLedgerConformance$' -count=1 -json | python3 scripts/check-go-test-results.py TestLinkedLedgerConformance
 EXT_PLUGIN_LIBRARY="$library_path" go test ./cmd/ext/internal/nativeplugin -run '^TestGraphPublicationOwnership$' -count=1 -json | python3 scripts/check-go-test-results.py TestGraphPublicationOwnership
 go test ./pkg/ext-go/cengine/ledger -run '^(TestNativeTransactionFingerprints|TestNativeAttributeValidation|TestNativeShellSearchPath|TestNativeRecorderAndInventory|TestNativeProcessAndCancellation|TestNativeClose|TestNativeStoreConformance)$' -count=1 -json | python3 scripts/check-go-test-results.py TestNativeTransactionFingerprints TestNativeAttributeValidation TestNativeShellSearchPath TestNativeRecorderAndInventory TestNativeProcessAndCancellation TestNativeClose TestNativeStoreConformance TestNativeStoreConformance/memory TestNativeStoreConformance/file
 go test ./src/ctx/internal/graphapi -count=1 -json | python3 scripts/check-go-test-results.py TestCurrentStoreDoesNotReadOldSQLite

@@ -24,6 +24,13 @@ func TestSessionNamedProviderRequirement(t *testing.T) {
 				},
 			}
 			_, err := Open(context.Background(), d, opts)
+			if !HostAvailable {
+				// No translated host in this build (Windows): Open refuses before any requirement.
+				if !errors.Is(err, plugin.ErrUnsupported) || connected {
+					t.Fatalf("err=%v connected=%v, want %v without a host", err, connected, plugin.ErrUnsupported)
+				}
+				return
+			}
 			want := plugin.ErrNotFound
 			if provider == d.Identity.ID {
 				want = plugin.ErrDenied

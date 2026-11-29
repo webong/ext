@@ -23,7 +23,9 @@ try {
     New-Item -ItemType Directory -Force -Path $fakeBin, $fallbackBin, $project | Out-Null
 
     $parseFailures = @()
-    Get-ChildItem (Join-Path $root 'adapters') -Recurse -Filter '*.ps1' | ForEach-Object {
+    $adapterScripts = @()
+    if (Test-Path (Join-Path $root 'adapters')) { $adapterScripts = Get-ChildItem (Join-Path $root 'adapters') -Recurse -Filter '*.ps1' }
+    $adapterScripts | ForEach-Object {
         $tokens = $null; $errors = $null
         [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors) | Out-Null
         if ($errors.Count -gt 0) { $parseFailures += "$($_.FullName): $($errors -join '; ')" }
@@ -45,6 +47,18 @@ try {
     if ($extVersion -notmatch '^ext ') { throw "ext.exe version printed: $extVersion" }
     $ctxViaExt = (& (Join-Path $extBin 'ext.exe') ctx version | Select-Object -First 1)
     if ($ctxViaExt -notmatch '^ctx ') { throw "ext ctx version printed: $ctxViaExt" }
+
+    # The adapters live in their own repositories (xallet/tab, zip, vat and tip), which ext's own CI
+    # never fetches. As tests/native_test.sh does, the adapter installation and routing checks run
+    # only when the caller exports EXT_ADAPTERS, a directory laid out by scripts/adapters.sh.
+    if (-not $env:EXT_ADAPTERS) {
+        Write-Host 'skip the adapter installation and routing checks: set EXT_ADAPTERS to a directory from scripts/adapters.sh'
+        Write-Host 'ctx native Windows tests passed (without adapters)'
+        # The caller exits with the last native command's code. Here that is the early-stopped
+        # `ctx version | Select-Object -First 1`, which Windows PowerShell 5.1 records as failing.
+        $global:LASTEXITCODE = 0
+        return
+    }
 
     & (Join-Path $root 'install.ps1') -BinDir $bin -ConfigDir $config -AllAdapters
     Assert-Success 'source installation'

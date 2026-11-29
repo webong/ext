@@ -79,6 +79,28 @@ go build -buildmode=c-shared -o "$build/go-shared.$shared_ext" ./tests/crosslang
 # The shared host library: the no-cgo build of cgoengine and the purego binding load it.
 host_library=$(find "$build/plugin" -maxdepth 1 \( -name 'libext_plugin_host.so' -o -name 'libext_plugin_host.dylib' -o -name '*ext_plugin_host*.dll' \) | head -n 1)
 [ -n "$host_library" ] || { echo "no shared host library in $build/plugin" >&2; exit 1; }
+# A MinGW-built DLL imports the MinGW runtime (libgcc_s, libwinpthread). Windows loads a library's
+# dependencies from its own directory and the system directories, never from PATH, as the Go
+# loader (LoadLibraryExW) asks, so the runtime DLLs it imports are copied next to it, as
+# scripts/host-cases.sh does. Without ldd (an MSVC build) there is nothing to copy.
+if command -v cygpath >/dev/null 2>&1 && command -v ldd >/dev/null 2>&1; then
+  { ldd "$host_library" || true; } | awk '$3 ~ /^\/(mingw|ucrt|clang)[a-z0-9]*\/bin\// { print $3 }' |
+    while read -r dependency; do
+      [[ -e "$dependency" && ! -e "$(dirname "$host_library")/${dependency##*/}" ]] || continue
+      cp "$dependency" "$(dirname "$host_library")/"
+    done
+fi
+# ldd reports nothing usable for an ARM64 image under MSYS2, so the toolchain's runtime DLLs are
+# also taken from the compiler's own bin directory: winpthreads, and libc++ and libunwind for clang.
+if command -v cygpath >/dev/null 2>&1; then
+  compiler="$(command -v "${CC:-cc}" 2>/dev/null || command -v clang 2>/dev/null || command -v gcc 2>/dev/null || true)"
+  if [[ -n "$compiler" ]]; then
+    for runtime_dll in libwinpthread-1.dll libgcc_s_seh-1.dll libc++.dll libunwind.dll; do
+      [[ -f "$(dirname "$compiler")/$runtime_dll" && ! -e "$(dirname "$host_library")/$runtime_dll" ]] || continue
+      cp "$(dirname "$compiler")/$runtime_dll" "$(dirname "$host_library")/"
+    done
+  fi
+fi
 echo "== Go suites linked against the engine (pkg/ext-go/cgoengine)"
 (cd pkg/ext-go/cgoengine
  CGO_LDFLAGS="-L$(winpath "$build/plugin")" CGO_CFLAGS="-I$(winpath "$root/lib/plugin/include")" \

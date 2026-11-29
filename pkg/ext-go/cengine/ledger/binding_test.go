@@ -123,6 +123,9 @@ func TestNativeHostPath(t *testing.T) {
 	if err := lib.CheckHostAccess(context.Background(), filepath.Join(dir, "missing"), "executable_access"); ledger.Code(err) != "not_found" {
 		t.Fatalf("missing executable access: %v", err)
 	}
+	if runtime.GOOS == "windows" {
+		return // No execute permission bit to take away: Windows decides by file type, not mode.
+	}
 	if err := os.Chmod(file, 0o600); err != nil {
 		t.Fatal(err)
 	}

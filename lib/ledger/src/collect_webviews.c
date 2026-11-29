@@ -310,7 +310,8 @@ static int platform_webviews(const ext_ledger_context *ctx, lj_value *list) {
     HKEY handle;
     const char *name, *scope;
   } roots[] = {{HKEY_LOCAL_MACHINE, "HKEY_LOCAL_MACHINE", "system"}, {HKEY_CURRENT_USER, "HKEY_CURRENT_USER", "user"}};
-  char seen[4][320];
+  enum { MAX_SEEN = 4 };
+  char seen[MAX_SEEN][320];
   int nseen = 0;
   for (int r = 0; r < 2; r++) {
     struct {
@@ -346,9 +347,11 @@ static int platform_webviews(const ext_ledger_context *ctx, lj_value *list) {
       char identity[320];
       snprintf(identity, sizeof identity, "%s|%s", roots[r].scope, start);
       int dup = 0;
-      for (int k = 0; k < nseen && !dup; k++) dup = strcmp(seen[k], identity) == 0;
+      /* k < MAX_SEEN as well: nseen never passes it, but GCC cannot prove so at -O3 and warns
+         that strcmp reads past seen (-Wstringop-overread). */
+      for (int k = 0; k < nseen && k < MAX_SEEN && !dup; k++) dup = strcmp(seen[k], identity) == 0;
       if (!positive_version(start) || dup) continue;
-      if (nseen < 4) strcpy(seen[nseen++], identity);
+      if (nseen < MAX_SEEN) strcpy(seen[nseen++], identity);
       char location[512];
       snprintf(location, sizeof location, "%s\\%s (view %s)", roots[r].name, keya, views[v].name);
       lj_value *w = webview("WebView2", "blink", "WebView2", location, roots[r].scope, "registry");

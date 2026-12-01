@@ -15,7 +15,7 @@ Each workflow calls `.github/workflows/ci.yml`, which has the same four jobs for
 | --- | --- |
 | `plan` | validates the tables and runs `scripts/ci/plan.py`, which picks the cells to run |
 | `build` | builds `lib/plugin` and `lib/ledger` once per runner for the cells that share that build (see below); skipped when none does |
-| `test` | the matrix: one check per cell, such as `core/go/sdk (ubuntu-latest)` |
+| `test` | the matrix: one check per cell, such as `core/go (sdk, ubuntu-latest)` |
 | `result` | the workflow's one stable check (`Engine result`, `Core result`, `Base result`, `Runtime result`), which passes when the jobs before it did |
 
 GitHub shows each matrix cell as a check with its own runner and logs. Branch rules can require the
@@ -53,9 +53,11 @@ An area is named `<workflow>/<name>`, and the workflow it names runs its jobs:
 | `runtime/web-js` | `pkg/ext-web`, the browser extension library |
 | `runtime/dotnet-windows` | the Windows .NET libraries of `pkg/ext-windows` |
 
-A cell's check name and its script follow its area: an area with one job names its cells
-`<area> (...)` and runs `scripts/ci/jobs/<area>.sh`; an area with several names them
-`<area>/<job> (...)` and runs `scripts/ci/jobs/<area>/<job>.sh`. `plan.py --check` enforces both,
+A cell's check is named for its area, and its script follows the area: an area with one job names
+its cells `<area> (...)`, as in `core/rust (ubuntu-latest)`, and runs `scripts/ci/jobs/<area>.sh`; an
+area with several puts the job first in the brackets, `<area> (<job>, ...)`, as in
+`core/go (sdk, ubuntu-latest)`, and runs `scripts/ci/jobs/<area>/<job>.sh`. A PR that runs part of
+a suite adds the parts it chose: `core/go (hosts, ubuntu-latest) [python]`. `plan.py --check` enforces both,
 and that an area's name starts with a workflow in `.github/workflows`. One matrix per workflow
 runs the selected cells of its areas and any requested release dry runs.
 

@@ -2696,7 +2696,7 @@
       ],
       "main_paths": null,
       "jobs": {
-        "interop": {
+        "crosslang": {
           "lib": true,
           "pr_paths": [
             "lib/plugin/**",
@@ -2713,18 +2713,17 @@
             "tests/crosslang/**",
             "scripts/plugin-crosslang.sh",
             "scripts/plugin-cengine.sh",
-            "scripts/plugin-interop.sh",
             "scripts/plugin-wasi-core.sh",
             "scripts/plugin-mobile-assets.sh",
             "scripts/ext-zig-sync.sh",
-            "scripts/ci/jobs/core/interop.sh",
-            "lib/ledger/**"
+            "lib/ledger/**",
+            "scripts/ci/jobs/core/interop/crosslang.sh"
           ],
           "cells": [
             {
-              "name": "core/interop (static, ubuntu-latest)",
+              "name": "core/interop (crosslang, static, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/interop.sh",
+              "script": "scripts/ci/jobs/core/interop/crosslang.sh",
               "vars": {
                 "LINKAGE": "static",
                 "OS": "ubuntu-latest"
@@ -2747,9 +2746,9 @@
               }
             },
             {
-              "name": "core/interop (static, macos-latest)",
+              "name": "core/interop (crosslang, static, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/interop.sh",
+              "script": "scripts/ci/jobs/core/interop/crosslang.sh",
               "vars": {
                 "LINKAGE": "static",
                 "OS": "macos-latest"
@@ -2772,9 +2771,9 @@
               }
             },
             {
-              "name": "core/interop (dynamic, ubuntu-latest)",
+              "name": "core/interop (crosslang, dynamic, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/interop.sh",
+              "script": "scripts/ci/jobs/core/interop/crosslang.sh",
               "vars": {
                 "LINKAGE": "dynamic",
                 "OS": "ubuntu-latest"
@@ -2797,9 +2796,9 @@
               }
             },
             {
-              "name": "core/interop (dynamic, macos-latest)",
+              "name": "core/interop (crosslang, dynamic, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/interop.sh",
+              "script": "scripts/ci/jobs/core/interop/crosslang.sh",
               "vars": {
                 "LINKAGE": "dynamic",
                 "OS": "macos-latest"
@@ -2819,6 +2818,68 @@
                 "always": false,
                 "if_no_files_found": "warn",
                 "retention_days": null
+              }
+            }
+          ]
+        },
+        "bridge": {
+          "lib": true,
+          "tools": [
+            "go",
+            "c",
+            "es",
+            "rust",
+            "zig"
+          ],
+          "pr_paths": [
+            "lib/plugin/**",
+            "go.work*",
+            "cmd/ext/internal/bridgecmd/**",
+            "pkg/ext-go/engine/**",
+            "pkg/ext-go/hashicorp/**",
+            "pkg/ext-go/cgoengine/**",
+            "pkg/ext-go/cengine/**",
+            "pkg/ext-go/core/**",
+            "pkg/ext-rust/**",
+            "pkg/ext-zig/**",
+            "pkg/ext-ts/examples/cengine/**",
+            "tests/crosslang/testdata/go-guest/**",
+            "scripts/plugin-interop.sh",
+            "scripts/plugin-cengine.sh",
+            "scripts/ci/jobs/core/interop/bridge.sh",
+            "lib/ledger/**"
+          ],
+          "cells": [
+            {
+              "name": "core/interop (bridge, static, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/core/interop/bridge.sh",
+              "vars": {
+                "LINKAGE": "static",
+                "OS": "ubuntu-latest"
+              },
+              "setup": {
+                "go": "1.26.x",
+                "go_cache": "true",
+                "rust": "1.98.1",
+                "rust_components": "rustfmt, clippy",
+                "node": "22"
+              }
+            },
+            {
+              "name": "core/interop (bridge, dynamic, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/core/interop/bridge.sh",
+              "vars": {
+                "LINKAGE": "dynamic",
+                "OS": "ubuntu-latest"
+              },
+              "setup": {
+                "go": "1.26.x",
+                "go_cache": "true",
+                "rust": "1.98.1",
+                "rust_components": "rustfmt, clippy",
+                "node": "22"
               }
             }
           ]

@@ -96,11 +96,21 @@ cp -R "$BUNDLE/bin/ext-packages" "$BIN_DIR/ext-packages"
 EXT_HOME="$CONFIG_DIR" "$BIN_DIR/ext" commands >/dev/null
 
 if [ -n "$SETUP" ]; then
-  if [ -f "$ROOT/cmd/ext/main.go" ]; then
+  # The adapters live in their own repositories (xallet/tab, zip, vat and tip). EXT_ADAPTERS names a
+  # directory of them, one per adapter, as scripts/adapters.sh lays out; a source checkout that
+  # still holds adapters/ is used otherwise.
+  adapters_dir=
+  if [ -n "${EXT_ADAPTERS:-}" ]; then
+    adapters_dir=$EXT_ADAPTERS
+  elif [ -f "$ROOT/cmd/ext/main.go" ]; then
+    adapters_dir=$ROOT/adapters
+  fi
+  if [ -n "$adapters_dir" ] && [ -d "$adapters_dir" ]; then
     mkdir -p "$CONFIG_DIR/catalog/adapters"
-    for source in "$ROOT"/adapters/*; do
+    for source in "$adapters_dir"/*; do
       [ -d "$source" ] || continue
-      cp -R "$source" "$CONFIG_DIR/catalog/adapters/$(basename "$source")"
+      # -L: ext's package loader refuses symbolic links, so linked adapters are copied as files.
+      cp -RL "$source" "$CONFIG_DIR/catalog/adapters/$(basename "$source")"
     done
   fi
   case "$SETUP" in

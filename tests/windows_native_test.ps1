@@ -24,7 +24,8 @@ try {
 
     $parseFailures = @()
     $adapterScripts = @()
-    if (Test-Path (Join-Path $root 'adapters')) { $adapterScripts = Get-ChildItem (Join-Path $root 'adapters') -Recurse -Filter '*.ps1' }
+    $adaptersDir = if ($env:EXT_ADAPTERS) { $env:EXT_ADAPTERS } else { Join-Path $root 'adapters' }
+    if (Test-Path $adaptersDir) { $adapterScripts = Get-ChildItem $adaptersDir -Recurse -Filter '*.ps1' }
     $adapterScripts | ForEach-Object {
         $tokens = $null; $errors = $null
         [System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$tokens, [ref]$errors) | Out-Null

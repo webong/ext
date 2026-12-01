@@ -88,8 +88,8 @@
       "publishes": "Apple SDK for iOS and the iOS Simulator (GitHub release and dist/ext-ios for SwiftPM)",
       "build": [
         {
-          "name": "ext-ios build (macos-15)",
-          "runner": "macos-15",
+          "name": "ext-ios build (macos-latest)",
+          "runner": "macos-latest",
           "script": "scripts/release/ext-ios/build.sh",
           "vars": {},
           "setup": {
@@ -97,7 +97,7 @@
             "rust_targets": "wasm32-wasip1",
             "rust_components": ""
           },
-          "artifact": "release-ext-ios-15",
+          "artifact": "release-ext-ios-build",
           "timeout": 60,
           "wamr_cache": true
         }
@@ -115,8 +115,8 @@
       "publishes": "Apple SDK for macOS (GitHub release and dist/ext-macos, pinned by branch or revision)",
       "build": [
         {
-          "name": "ext-macos build (macos-15)",
-          "runner": "macos-15",
+          "name": "ext-macos build (macos-latest)",
+          "runner": "macos-latest",
           "script": "scripts/release/ext-macos/build.sh",
           "vars": {},
           "setup": {
@@ -127,7 +127,7 @@
             "rust_targets": "wasm32-wasip1",
             "rust_components": ""
           },
-          "artifact": "release-ext-macos-15",
+          "artifact": "release-ext-macos-build",
           "timeout": 60,
           "wamr_cache": true
         }
@@ -170,10 +170,10 @@
         },
         {
           "name": "ext-plugin build (macos-universal)",
-          "runner": "macos-15",
+          "runner": "macos-latest",
           "script": "scripts/release/ext-plugin/build.sh",
           "vars": {
-            "OS": "macos-15",
+            "OS": "macos-latest",
             "PLATFORM": "macos-universal"
           },
           "setup": {},
@@ -364,10 +364,10 @@
         },
         {
           "name": "ext-ledger build (macos-universal)",
-          "runner": "macos-15",
+          "runner": "macos-latest",
           "script": "scripts/release/ext-ledger/build.sh",
           "vars": {
-            "OS": "macos-15",
+            "OS": "macos-latest",
             "PLATFORM": "macos-universal"
           },
           "setup": {},
@@ -564,10 +564,10 @@
         },
         {
           "name": "ext CLI engine (macos-universal)",
-          "runner": "macos-15",
+          "runner": "macos-latest",
           "script": "scripts/release/ext/native.sh",
           "vars": {
-            "OS": "macos-15",
+            "OS": "macos-latest",
             "PLATFORM": "macos-universal"
           },
           "setup": {},

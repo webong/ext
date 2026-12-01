@@ -33,26 +33,26 @@ esac
 if command -v ninja >/dev/null 2>&1; then args+=(-G Ninja); fi
 winpath() { if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi; }
 
-cmake -S lib/plugin -B "$build/engine" "${args[@]}"
-cmake --build "$build/engine" -j 4
+cmake -S lib/plugin -B "$build/plugin" "${args[@]}"
+cmake --build "$build/plugin" -j 4
 
 echo "== native tests"
-"$build/engine/ext_plugin_guest_core_test$exe"
-"$build/engine/ext_backend_test$exe"
-"$build/engine/ext_frames_test$exe"
-"$build/engine/ext_reverse_test$exe"
-"$build/engine/ext_registry_test$exe" "$(winpath "$root/lib/plugin/testdata/v1/registry-cases.json")"
-"$build/engine/ext_shared_library_test$exe"
-"$build/engine/ext_endpoint_test$exe" "$(winpath "$root/lib/plugin/testdata/v1/endpoint-cases.json")"
-"$build/engine/ext_fixtures_test$exe" "$(winpath "$root/lib/plugin/testdata/v1")"
-"$build/engine/ext_interface_test$exe" "$(winpath "$build/interface-check")"
+"$build/plugin/ext_plugin_guest_core_test$exe"
+"$build/plugin/ext_backend_test$exe"
+"$build/plugin/ext_frames_test$exe"
+"$build/plugin/ext_reverse_test$exe"
+"$build/plugin/ext_registry_test$exe" "$(winpath "$root/lib/plugin/testdata/v1/registry-cases.json")"
+"$build/plugin/ext_shared_library_test$exe"
+"$build/plugin/ext_endpoint_test$exe" "$(winpath "$root/lib/plugin/testdata/v1/endpoint-cases.json")"
+"$build/plugin/ext_fixtures_test$exe" "$(winpath "$root/lib/plugin/testdata/v1")"
+"$build/plugin/ext_interface_test$exe" "$(winpath "$build/interface-check")"
 mkdir -p "$build/store-resolve"
-"$build/engine/ext_store_resolve_test$exe" "$(winpath "$build/store-resolve")"
+"$build/plugin/ext_store_resolve_test$exe" "$(winpath "$build/store-resolve")"
 
 name="ext-plugin-$version-$platform"
 stage="$build/stage/$name"
 rm -rf "$stage"
-cmake --install "$build/engine" --prefix "$stage"
+cmake --install "$build/plugin" --prefix "$stage"
 cp LICENSE "$stage/LICENSE"
 cp lib/plugin/interface.json "$stage/interface.json" # the description ext bundle bind generates a binding from
 cat >"$stage/README.md" <<README

@@ -117,10 +117,14 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Installed product packages failed verification.' }
 
     if ($AllAdapters -or $Minimal -or $Adapters -or $Interactive) {
-        if (Test-Path (Join-Path $root 'adapters')) {
+        # The adapters live in their own repositories (xallet/tab, zip, vat and tip). EXT_ADAPTERS
+        # names a directory of them, one per adapter, as scripts/adapters.sh lays out; a source
+        # checkout that still holds adapters\ is used otherwise.
+        $adaptersDir = if ($env:EXT_ADAPTERS) { $env:EXT_ADAPTERS } else { Join-Path $root 'adapters' }
+        if (Test-Path $adaptersDir) {
             $catalog = Join-Path $ConfigDir 'catalog\adapters'
             New-Item -ItemType Directory -Force -Path $catalog | Out-Null
-            Get-ChildItem (Join-Path $root 'adapters') -Directory | ForEach-Object { Copy-Item $_.FullName (Join-Path $catalog $_.Name) -Recurse -Force }
+            Get-ChildItem $adaptersDir -Directory | ForEach-Object { Copy-Item $_.FullName (Join-Path $catalog $_.Name) -Recurse -Force }
         }
         $env:EXT_BIN_DIR = $BinDir
         if ($AllAdapters) { & $target ctx setup --all }

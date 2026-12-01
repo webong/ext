@@ -43,7 +43,7 @@ An area is named `<workflow>/<name>`, and the workflow it names runs its jobs:
 | `core/swift` | the Swift SDK (`pkg/ext-darwin`): its package tests and the Objective-C check, on macOS |
 | `core/java` | the Java SDK (`pkg/ext-android`) over JNI on the JVM |
 | `core/python`, `core/ruby`, `core/php`, `core/lua`, `core/dotnet` | each JSON-line SDK (`sdk`, and the Lua rock as `rock`) and the shared host cases on that language's host (`hosts`, `hosts-windows`) |
-| `core/interop` | every language against each other, statically or dynamically linked: the cross-language suite (`tests/crosslang`) on the Go and C engines, the C engine's sanitizer suites and benchmarks, and the cross-runtime bridge (`scripts/plugin-interop.sh`) |
+| `core/interop` | every language against each other, statically or dynamically linked: the cross-language suite (`tests/crosslang`) on the Go and C engines with the C engine's sanitizer suites and benchmarks (`crosslang`, Linux and macOS), and the cross-runtime bridge (`bridge`, `scripts/plugin-interop.sh`, Linux only, run when the bridge, the engine or a host binding changes) |
 | `base/ext` | the `ext` command on each OS: package acceptance, the `cmd/ext` module, the CLI and the product package entrypoints, the Windows source installer on Windows, and the installer and native integration tests elsewhere |
 | `base/ctx` | the context manager (`src/ctx`, with its web, system and ledger contracts) and its examples, on each OS |
 | `base/ctn` | the content manager (`src/ctn`) and its intelligence contracts, with the race detector |

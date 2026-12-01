@@ -437,5 +437,6 @@ CI areas in `.github/ci/areas.json` are named for the workflow that runs them: `
 (`engine.yml`) tests the C libraries in `lib/`, `core/*` (`core.yml`) every language SDK, Go among
 them, `base/*` (`base.yml`) the products built on them (the `ext` command, ctx, ctn and cto), and
 `runtime/*` (`runtime.yml`) the native platform packages. An area's name is what puts its
-jobs in a workflow, and a job's script under `scripts/ci/jobs/` is named for its check;
+jobs in a workflow, and its checks are named for the area, with the job first in the brackets when there are several
+(`core/go (sdk, ubuntu-latest)`), and a job's script is `scripts/ci/jobs/<area>/<job>.sh`;
 `scripts/ci/plan.py --check` enforces both. See [CI](docs/ci.md).

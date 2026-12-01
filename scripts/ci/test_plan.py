@@ -19,7 +19,8 @@ LIB_JOBS = {"core/go/sdk", "core/go/native", "core/go/hosts", "core/rust", "core
 
 
 def job_of(cell):
-    return cell["name"].partition(" ")[0]
+    """The area and job a cell belongs to, as its script names them: core/go/sdk, core/rust."""
+    return cell["script"].removeprefix("scripts/ci/jobs/").removesuffix(".sh")
 
 
 class CIPlanTests(unittest.TestCase):
@@ -222,8 +223,9 @@ class CIPlanTests(unittest.TestCase):
                 with self.subTest(area=name, job=job_name):
                     self.assertNotIn("group", job)
                     prefix = name if len(area["jobs"]) == 1 else f"{name}/{job_name}"
+                    named = f"{name} (" if len(area["jobs"]) == 1 else f"{name} ({job_name}, "
                     for cell in job["cells"]:
-                        self.assertTrue(cell["name"].startswith(f"{prefix} ("))
+                        self.assertTrue(cell["name"].startswith(named), cell["name"])
                         self.assertEqual(cell["script"], f"scripts/ci/jobs/{prefix}.sh")
         # Every planned cell runs in the workflow its name starts with, on every kind of run.
         for event, labels in [("push", []), ("pull_request", ["ci:full"])]:
@@ -301,6 +303,19 @@ class CIPlanTests(unittest.TestCase):
         table["areas"]["core/go"]["jobs"]["hosts-windows"]["lib"] = True
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(check(table), 1)
+
+    def test_cells_are_named_for_their_area(self):
+        names = {cell["name"] for cell in self.cells(labels=["ci:full"])}
+        self.assertIn("core/go (sdk, ubuntu-latest)", names)
+        self.assertIn("core/rust (static, ubuntu-latest)", names)
+        self.assertFalse({name for name in names if name.partition(" ")[0].count("/") != 1})
+        # A PR that runs part of a suite names the parts it chose after the brackets.
+        table = copy.deepcopy(self.areas)
+        job = table["areas"]["core/go"]["jobs"]["hosts"]
+        job.update(targeted=True, targets={"go": {"paths": ["pkg/ext-go/x/**"]}, "c": {"paths": ["lib/x/**"]}})
+        cells = plan(table, "pull_request", [], ["pkg/ext-go/x/y.go"], "core")[0]
+        hosts = [cell for cell in cells if cell["script"] == "scripts/ci/jobs/core/go/hosts.sh"]
+        self.assertIn("core/go (hosts, ubuntu-latest) [go]", {cell["name"] for cell in hosts})
 
     def test_release_labels_route_to_one_owner(self):
         packages = self.releases["packages"]

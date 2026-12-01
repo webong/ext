@@ -87,12 +87,18 @@ def scope_cell(cell, targets, selected):
     unused_setup = {key for target in targets.values() for key in target.get("setup", [])} - selected_setup
     setup = {key: value for key, value in cell["setup"].items() if key not in unused_setup}
     names = sorted(selected)
-    job_name = cell["name"].partition(" (")[0]
-    details = [cell["runner"], cell["vars"].get("TOOLCHAIN")]
+    workflow, area, *job = check_of(cell).split("/")
+    area = f"{workflow}/{area}"
+    details = [*job, cell["runner"], cell["vars"].get("TOOLCHAIN")]
     details.extend(cell["vars"].get(name.upper()) for name in names)
     label = ", ".join(filter(None, details))
     return dict(cell, setup=setup, vars=dict(cell["vars"], TARGETS=" ".join(names)),
-                name=f"{job_name} [{', '.join(names)}] ({label})")
+                name=f"{area} ({label}) [{', '.join(names)}]")
+
+
+def check_of(cell):
+    """A cell's area and job, as its script under scripts/ci/jobs names them: core/go/sdk, core/rust."""
+    return cell["script"].removeprefix("scripts/ci/jobs/").removesuffix(".sh")
 
 
 LIB_PLATFORMS = ("linux", "macos")
@@ -197,9 +203,11 @@ def check(table):
         if not slash or not rest or not os.path.isfile(f".github/workflows/{workflow}.yml"):
             problems.append(f"{name}: an area is named <workflow>/<name> for a workflow in .github/workflows")
         for job_name, job in area["jobs"].items():
-            # A cell's check name, and its script under scripts/ci/jobs, is the area's name
-            # when the area has one job, and <area>/<job> otherwise.
+            # A cell's script under scripts/ci/jobs is <area>.sh when the area has one job, and
+            # <area>/<job>.sh otherwise. Its check is named for the area, with the job, when there
+            # are several, first in the brackets: core/go (sdk, ubuntu-latest), core/rust (ubuntu-latest).
             check_name = name if len(area["jobs"]) == 1 else f"{name}/{job_name}"
+            name_prefix = f"{name} (" if len(area["jobs"]) == 1 else f"{name} ({job_name}, "
             job_tools = job.get("tools", area["tools"])
             if "group" in job:
                 problems.append(f"{check_name}: a job has no group; its area's name says which workflow runs it")
@@ -216,8 +224,8 @@ def check(table):
                     problems.append(f"{check_name}: target {target} is not one of the job's tools")
             for cell in job["cells"]:
                 platform_of(job, cell)
-                if cell["name"].partition(" (")[0] != check_name:
-                    problems.append(f"{cell['name']}: a cell of {check_name} is named {check_name} (...)")
+                if not cell["name"].startswith(name_prefix) or not cell["name"].endswith(")"):
+                    problems.append(f"{cell['name']}: a cell of {check_name} is named {name_prefix}...)")
                 if cell["script"] != f"scripts/ci/jobs/{check_name}.sh":
                     problems.append(f"{cell['name']}: script {cell['script']} is not scripts/ci/jobs/{check_name}.sh")
                 if not os.path.isfile(cell["script"]):

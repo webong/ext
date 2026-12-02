@@ -20,11 +20,17 @@ which serves both linkages. A runner with only one such cell gets no build: that
 which costs less than a build job. Windows cells still build their own.
 
 A job marked "on_request" (slow, or needing a real device session) runs only with ci:full; one
-marked "push_only" only on a push to main. A job with its own "tools" runs, when tool: labels pick,
+marked "push_only" only on a push to main. A cell marked "on_request" runs only with ci:full too: a
+macOS cell that repeats what another cell of its job already checks there (a second linkage or
+language version), so a push to main asks GitHub for fewer macOS runners at once. A job with its own "tools" runs, when tool: labels pick,
 only if a picked tool is among them (so tool:swift runs the Swift cells, not the area's Go ones).
 
-Writes "cells=<json list of cells>", "builds=<json list of build cells>" and "run=true|false" to
-$GITHUB_OUTPUT or stdout, and a summary table to $GITHUB_STEP_SUMMARY when it is set. Standard library only.
+Writes "cells=<json list of cells>", "macos_cells=<json list of the macOS cells>", "builds=<json
+list of build cells>" and "run=true|false" to $GITHUB_OUTPUT or stdout, and a summary table to $GITHUB_STEP_SUMMARY when it is set. Standard library only.
+
+The macOS cells are a matrix of their own, which ci.yml runs two at a time per workflow
+(max-parallel), so fewer wait at once when GitHub is short of macOS runners and cancels a job no runner
+picked up; rerun.yml re-runs the ones that still miss.
 
 Usage: plan.py --event EVENT --workflow engine|core|base|runtime [--labels 'a,b'] [--changed FILE]
        plan.py --check   (scripts exist and are named for their cells, each area names a workflow, cells are runnable)
@@ -178,10 +184,12 @@ def plan(table, event, labels, changed, workflow):
             wanted, selected = (True, set()) if full else scope_job(area, job, tools, changed, shared)
             if not wanted:
                 continue
-            cells = [cell for cell in job["cells"] if platform_of(job, cell) in platforms]
+            cells = [cell for cell in job["cells"] if platform_of(job, cell) in platforms
+                     and (on_request or not cell.get("on_request"))]
             if not cells and use_default_platform and not tools and matches(job.get("pr_platform_paths", []), changed):
                 cells = job["cells"]
             for cell in cells:
+                cell = {key: value for key, value in cell.items() if key != "on_request"}
                 cell = scope_cell(cell, job_targets(area, job), selected)
                 if job.get("lib") and platform_of(job, cell) in LIB_PLATFORMS:
                     cell = dict(cell, lib=lib_key(cell["runner"]), vars=dict(cell["vars"], LIB=lib_key(cell["runner"])))
@@ -222,6 +230,8 @@ def check(table):
             for target in job_targets(area, job):
                 if target not in job_tools:
                     problems.append(f"{check_name}: target {target} is not one of the job's tools")
+            if job["cells"] and all(cell.get("on_request") for cell in job["cells"]):
+                problems.append(f"{check_name}: every cell is on request; mark the job on_request instead")
             for cell in job["cells"]:
                 platform_of(job, cell)
                 if not cell["name"].startswith(name_prefix) or not cell["name"].endswith(")"):
@@ -236,6 +246,12 @@ def check(table):
     for problem in problems:
         print(problem, file=sys.stderr)
     return 1 if problems else 0
+
+
+def split_macos(cells):
+    """Splits the cells into the ones on other runners and the macOS ones, which ci.yml caps."""
+    macos = [cell for cell in cells if cell["runner"].startswith("macos")]
+    return [cell for cell in cells if not cell["runner"].startswith("macos")], macos
 
 
 def main():
@@ -266,8 +282,10 @@ def main():
     release_cells, packages = release_plan.dry_run_cells(releases, args.workflow, labels)
     cells = planned + release_cells
     builds = lib_builds(cells, args.workflow)
+    others, macos = split_macos(cells)
     lines = [
-        f"cells={json.dumps(cells, separators=(',', ':'))}",
+        f"cells={json.dumps(others, separators=(',', ':'))}",
+        f"macos_cells={json.dumps(macos, separators=(',', ':'))}",
         f"builds={json.dumps(builds, separators=(',', ':'))}",
         f"run={'true' if cells else 'false'}",
     ]

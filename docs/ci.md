@@ -107,6 +107,24 @@ session, the Android emulator suite and the iOS Simulator suite. It runs only wh
 a manual run carries `ci:full`, never on a push to `main`. A job marked `"push_only": true` (the
 standalone-module check, which needs published sibling versions) runs only on a push to `main`.
 
+A cell can be marked `"on_request": true` too. These are macOS cells that repeat what another macOS
+cell already checks: the static linkage where the dynamic one runs (Rust, Zig, ES, interop
+`c-engine`), the JSON-line SDKs where their hosts run (Ruby, PHP, Lua, .NET), plain-JVM Java, and the
+Go-engine interop suite. A push to `main` then asks GitHub for 25 macOS runners instead of 36.
+Starting 36 at once had left some cells waiting long enough for GitHub to cancel them. They run
+with `ci:full`, and a job must keep at least one cell that is not on request (`plan.py --check`).
+
+When GitHub is short of hosted macOS arm64 runners, it cancels a job that no runner picked up ("The
+job was not acquired by Runner of type hosted even after multiple attempts"); that job ran no steps.
+Two things keep this from turning `main` red:
+
+- The macOS cells run in a matrix of their own, `test-macos` in `ci.yml`, at most two at a time per
+  workflow (`max-parallel`), so fewer of them wait for a runner at once. Their check names are the same.
+- `rerun.yml` watches Engine, Core, Base and Runtime. When a run's first attempt fails only because
+  jobs were never picked up (`scripts/ci/rerun_unacquired.py` decides), it re-runs that run's failed
+  and cancelled jobs once. A run with a real failure is left alone. Like every `workflow_run`
+  workflow, it takes effect only from the default branch.
+
 Adding or removing a label re-plans a pull request's run, and a newer run of the same pull request or
 branch cancels the older one. Pull request tests use Linux by default. Platform labels, `ci:full`,
 and release dry runs can schedule other runners. Main tests cover every platform.

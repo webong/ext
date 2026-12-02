@@ -6,7 +6,7 @@ import json
 import unittest
 from pathlib import Path
 
-from plan import check, lib_builds, plan, workflows
+from plan import check, lib_builds, plan, split_macos, workflows
 from release_plan import DEFAULT_WORKFLOW, dry_run_cells
 
 # Core has one area per language SDK, plus the cross-language interop.
@@ -157,6 +157,33 @@ class CIPlanTests(unittest.TestCase):
         self.assertEqual(sorted(cell["runner"] for cell in go), ["macos-latest", "ubuntu-latest"])
         self.assertFalse(any("LINKAGE" in cell["vars"] for cell in go))
         self.assertEqual(jobs["go-engine"]["pr_paths"][:-1], jobs["c-engine"]["pr_paths"][:-1])
+
+    def test_cells_on_request_wait_for_ci_full(self):
+        held = {cell["name"] for area in self.areas["areas"].values() for job in area["jobs"].values()
+                if not job.get("on_request") for cell in job["cells"] if cell.get("on_request")}
+        self.assertTrue(held)
+        push = self.cells([".github/ci/areas.json"], event="push")
+        full = self.cells([".github/ci/areas.json"], ["ci:full"])
+        self.assertFalse(held & {cell["name"] for cell in push})
+        self.assertLessEqual(held, {cell["name"] for cell in full})
+        self.assertFalse(any("on_request" in cell for cell in push + full))
+        # A push asks GitHub for a bounded number of macOS runners at once.
+        self.assertLessEqual(sum(cell["runner"].startswith("macos") for cell in push), 25)
+        table = copy.deepcopy(self.areas)
+        for cell in table["areas"]["core/swift"]["jobs"]["swift"]["cells"]:
+            cell["on_request"] = True
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(check(table), 1)
+
+    def test_macos_cells_run_in_their_own_matrix(self):
+        # ci.yml caps the macOS matrix, so its cells must all be macOS and the other matrix none.
+        full = self.cells([".github/ci/areas.json"], ["ci:full"])
+        others, macos = split_macos(full)
+        self.assertTrue(macos)
+        self.assertTrue(all(cell["runner"].startswith("macos") for cell in macos))
+        self.assertFalse(any(cell["runner"].startswith("macos") for cell in others))
+        self.assertEqual(len(others) + len(macos), len(full))
+        self.assertIn("macos-15-intel", {cell["runner"] for cell in macos})
 
     def test_base_tests_each_product_on_its_own(self):
         self.assertEqual({name for name in self.areas["areas"] if name.startswith("base/")},

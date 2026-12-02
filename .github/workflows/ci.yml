@@ -51,7 +51,7 @@ jobs:
       - name: Validate CI routing
         run: |
           python3 -BEs scripts/ci/plan.py --check
-          python3 -BEs -m unittest discover -s scripts/ci -p test_plan.py
+          python3 -BEs -m unittest discover -s scripts/ci -p "test_*.py"
       - id: plan
         name: Plan
         env:
@@ -179,9 +179,8 @@ jobs:
           if-no-files-found: ${{ matrix.artifact.if_no_files_found }}
           retention-days: ${{ matrix.artifact.retention_days }}
 
-  # The macOS cells, a few at a time: GitHub runs only a few macOS jobs at once for the account
-  # and drops a job that has waited about an hour for a runner, while a cell that max-parallel
-  # holds back asks for no runner until a slot frees. Same steps as test.
+  # The macOS cells, two at a time: when GitHub is short of macOS arm64 runners it cancels a job no
+  # runner picked up, so fewer wait at once (rerun.yml re-runs those that still miss). Same steps as test.
   test-macos:
     needs: [plan, build]
     if: >-

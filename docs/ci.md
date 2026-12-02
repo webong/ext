@@ -114,10 +114,16 @@ Go-engine interop suite. A push to `main` then asks GitHub for 25 macOS runners 
 Starting 36 at once had left some cells waiting long enough for GitHub to cancel them. They run
 with `ci:full`, and a job must keep at least one cell that is not on request (`plan.py --check`).
 
-The macOS cells also run in a matrix of their own, `test-macos` in `ci.yml`, at most two at a time
-per workflow (`max-parallel`). GitHub runs only a few macOS jobs at once for the account, and a job
-that waits about an hour for a runner is cancelled; a cell that `max-parallel` holds back asks for
-no runner until a slot frees, so it cannot time out in the queue. Their check names are the same.
+When GitHub is short of hosted macOS arm64 runners, it cancels a job that no runner picked up ("The
+job was not acquired by Runner of type hosted even after multiple attempts"); that job ran no steps.
+Two things keep this from turning `main` red:
+
+- The macOS cells run in a matrix of their own, `test-macos` in `ci.yml`, at most two at a time per
+  workflow (`max-parallel`), so fewer of them wait for a runner at once. Their check names are the same.
+- `rerun.yml` watches Engine, Core, Base and Runtime. When a run's first attempt fails only because
+  jobs were never picked up (`scripts/ci/rerun_unacquired.py` decides), it re-runs that run's failed
+  and cancelled jobs once. A run with a real failure is left alone. Like every `workflow_run`
+  workflow, it takes effect only from the default branch.
 
 Adding or removing a label re-plans a pull request's run, and a newer run of the same pull request or
 branch cancels the older one. Pull request tests use Linux by default. Platform labels, `ci:full`,

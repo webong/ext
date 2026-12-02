@@ -28,9 +28,9 @@ only if a picked tool is among them (so tool:swift runs the Swift cells, not the
 Writes "cells=<json list of cells>", "macos_cells=<json list of the macOS cells>", "builds=<json
 list of build cells>" and "run=true|false" to $GITHUB_OUTPUT or stdout, and a summary table to $GITHUB_STEP_SUMMARY when it is set. Standard library only.
 
-The macOS cells are a matrix of their own, which ci.yml runs a few at a time per workflow
-(max-parallel): GitHub runs only a few macOS jobs at once for the account and drops a job that waits about
-an hour for a runner, while a cell that max-parallel holds back asks for no runner until a slot frees.
+The macOS cells are a matrix of their own, which ci.yml runs two at a time per workflow
+(max-parallel), so fewer wait at once when GitHub is short of macOS runners and cancels a job no runner
+picked up; rerun.yml re-runs the ones that still miss.
 
 Usage: plan.py --event EVENT --workflow engine|core|base|runtime [--labels 'a,b'] [--changed FILE]
        plan.py --check   (scripts exist and are named for their cells, each area names a workflow, cells are runnable)

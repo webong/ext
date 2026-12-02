@@ -4,10 +4,10 @@ go 1.26.0
 
 require (
 	github.com/webong/ext/pkg/ext-go/cengine v0.1.0
-	github.com/webong/ext/pkg/ext-go/cgoengine v0.4.0
-	github.com/webong/ext/pkg/ext-go/engine v0.4.0
-	github.com/webong/ext/pkg/ext-go/hashicorp v0.3.2
-	github.com/webong/ext/pkg/ext-go/wasm v0.5.0
+	github.com/webong/ext/pkg/ext-go/cgoengine v0.5.0
+	github.com/webong/ext/pkg/ext-go/engine v0.5.0
+	github.com/webong/ext/pkg/ext-go/hashicorp v0.4.0
+	github.com/webong/ext/pkg/ext-go/wasm v0.6.0
 )
 
 require github.com/ebitengine/purego v0.11.3 // indirect

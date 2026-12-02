@@ -1,4 +1,6 @@
 github.com/tetratelabs/wazero v1.10.1 h1:2DugeJf6VVk58KTPszlNfeeN8AhhpwcZqkJj2wwFuH8=
 github.com/tetratelabs/wazero v1.10.1/go.mod h1:DRm5twOQ5Gr1AoEdSi0CLjDQF1J9ZAuyqFIjl1KKfQU=
-github.com/webong/ext/pkg/ext-go/engine v0.1.0 h1:gB7N+C+GJYFOgQG7gFAMfAAn35E6otpBKUYyCxzW4JU=
-github.com/webong/ext/pkg/ext-go/engine v0.1.0/go.mod h1:lnYoMIb5lKAnz60k2oG47rhxxFqOLA5MT3IaU5rlU4s=
+github.com/webong/ext/pkg/ext-go/core v0.1.0 h1:Zvs/6TDM5qyyuYavyd3enJsI8zY0BJ2/Z3HBtyTUzSs=
+github.com/webong/ext/pkg/ext-go/core v0.1.0/go.mod h1:8Fs4CLpEDFuuc6C6/hQGNb8C3nD5CQXviiN32noC2qI=
+github.com/webong/ext/pkg/ext-go/engine v0.5.0 h1:9jvCQNN0p0oTH7efuxS7+S68gaULe2Pt2/BHE1GQFu4=
+github.com/webong/ext/pkg/ext-go/engine v0.5.0/go.mod h1:nm++Jd/5xiYieZhffwE00zQuSerYE7MWobugYpouNns=

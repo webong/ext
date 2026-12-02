@@ -1,2 +1,12 @@
+github.com/ebitengine/purego v0.11.3 h1:OB+JLpdm7ioymhyA+6s5kbb/uOuYycAgL8NNTFc5MLg=
+github.com/ebitengine/purego v0.11.3/go.mod h1:DCHPP08djqhNSoTfImcnHYQRZmd0qhakvrozqaEYhGQ=
+github.com/webong/ext/pkg/ext-go/cengine v0.1.0 h1:y4MNa6Cs/TWoWaG4HX6kfAuvdJgQ8FFVV4ff4KpI/CM=
+github.com/webong/ext/pkg/ext-go/cengine v0.1.0/go.mod h1:uYB5fozXx+tXB6YLBtkMxt9JxvIqXSq/IS4e0pZUF2o=
+github.com/webong/ext/pkg/ext-go/cgoengine v0.5.0 h1:RB+V16qBu3tTO69VofbOUILiRMB4+uGRbYWLRPnx6no=
+github.com/webong/ext/pkg/ext-go/cgoengine v0.5.0/go.mod h1:9914h7o3HUyn7p11s4COHliU/boYkNdLTF0cTnhz64g=
+github.com/webong/ext/pkg/ext-go/engine v0.5.0 h1:9jvCQNN0p0oTH7efuxS7+S68gaULe2Pt2/BHE1GQFu4=
+github.com/webong/ext/pkg/ext-go/engine v0.5.0/go.mod h1:nm++Jd/5xiYieZhffwE00zQuSerYE7MWobugYpouNns=
+github.com/webong/ext/src/cto/sandbox v0.1.0 h1:5SuOpONvYwLkml9khPIrqZFEJVDwk6h9lodVjNpz7Jc=
+github.com/webong/ext/src/cto/sandbox v0.1.0/go.mod h1:r/lihxDbnC14rHtQUJ9n+Gh5jnnaum0rI9M42BtCwKA=
 golang.org/x/sys v0.49.0 h1:XbzkgYJHdqh/8m2Uu0W/dQv8nktxx4BFHp1M0gROTXA=
 golang.org/x/sys v0.49.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=

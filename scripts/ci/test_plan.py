@@ -15,7 +15,7 @@ LANGUAGES = ["go", "rust", "zig", "es", "swift", "java", "python", "ruby", "php"
 HOSTS = {"go": "go", "python": "python", "ruby": "ruby", "php": "php", "lua": "lua", "dotnet": "csharp"}
 # The Core jobs that use lib/plugin or lib/ledger builds: they take them from the build stage.
 LIB_JOBS = {"core/go/sdk", "core/go/native", "core/go/hosts", "core/rust", "core/zig", "core/es/engine", "core/es/sdk",
-            "core/interop/crosslang", "core/interop/bridge"} | {f"core/{language}/hosts" for language in ("python", "ruby", "php", "lua", "dotnet")}
+            "core/interop/go-engine", "core/interop/c-engine", "core/interop/bridge"} | {f"core/{language}/hosts" for language in ("python", "ruby", "php", "lua", "dotnet")}
 
 
 def job_of(cell):
@@ -66,9 +66,9 @@ class CIPlanTests(unittest.TestCase):
             "pkg/ext-dotnet/ExtIO/Plugin.cs": {"core/dotnet/sdk", "core/dotnet/hosts"},
             "pkg/ext-python/ext_io/plugin.py": {"core/python/sdk", "core/python/hosts"},
             "pkg/ext-ts/test.mjs": {"core/es/sdk"},
-            "pkg/ext-rust/src/lib.rs": {"core/rust", "core/interop/crosslang", "core/interop/bridge", "runtime/wamr/jdk"},
-            "pkg/ext-zig/src/root.zig": {"core/zig", "core/interop/crosslang", "core/interop/bridge"},
-            "pkg/ext-android/plugin/src/main/java/X.java": {"core/java", "core/interop/crosslang", "runtime/wamr/jdk",
+            "pkg/ext-rust/src/lib.rs": {"core/rust", "core/interop/go-engine", "core/interop/c-engine", "core/interop/bridge", "runtime/wamr/jdk"},
+            "pkg/ext-zig/src/root.zig": {"core/zig", "core/interop/go-engine", "core/interop/c-engine", "core/interop/bridge"},
+            "pkg/ext-android/plugin/src/main/java/X.java": {"core/java", "core/interop/go-engine", "core/interop/c-engine", "runtime/wamr/jdk",
                                                              "runtime/native/android-package"},
             "pkg/ext-web/test.mjs": {"runtime/web-js"},
         }
@@ -127,7 +127,8 @@ class CIPlanTests(unittest.TestCase):
         for name in ("core/rust", "core/zig", "core/es", "core/interop"):
             with self.subTest(area=name):
                 area = self.areas["areas"][name]
-                job = area["jobs"]["engine"] if name == "core/es" else next(iter(area["jobs"].values()))
+                job = area["jobs"][{"core/es": "engine", "core/interop": "c-engine"}[name]] if name in ("core/es", "core/interop") \
+                    else next(iter(area["jobs"].values()))
                 cells = {(cell["vars"]["LINKAGE"], cell["runner"]) for cell in job["cells"]}
                 self.assertEqual(cells, {(linkage, runner) for linkage in ("static", "dynamic")
                                          for runner in ("ubuntu-latest", "macos-latest")})
@@ -137,17 +138,25 @@ class CIPlanTests(unittest.TestCase):
         self.assertEqual({cell["runner"] for cell in bridge["cells"]}, {"ubuntu-latest"})
         self.assertEqual({cell["vars"]["LINKAGE"] for cell in bridge["cells"]}, {"static", "dynamic"})
         for path, runs, skips in [
-            ("cmd/ext/internal/bridgecmd/bridge.go", "core/interop/bridge", "core/interop/crosslang"),
+            ("cmd/ext/internal/bridgecmd/bridge.go", "core/interop/bridge", "core/interop/c-engine"),
             ("pkg/ext-go/hashicorp/plugin.go", "core/interop/bridge", None),
-            ("scripts/plugin-interop.sh", "core/interop/bridge", "core/interop/crosslang"),
-            ("tests/crosslang/suite_test.go", "core/interop/crosslang", "core/interop/bridge"),
-            ("pkg/ext-darwin/Package.swift", "core/interop/crosslang", "core/interop/bridge"),
+            ("scripts/plugin-interop.sh", "core/interop/bridge", "core/interop/go-engine"),
+            ("tests/crosslang/suite_test.go", "core/interop/go-engine", "core/interop/bridge"),
+            ("tests/crosslang/suite_test.go", "core/interop/c-engine", "core/interop/bridge"),
+            ("pkg/ext-darwin/Package.swift", "core/interop/c-engine", "core/interop/bridge"),
         ]:
             with self.subTest(path=path):
                 jobs = self.jobs([path], workflow="core")
                 self.assertIn(runs, jobs)
                 if skips:
                     self.assertNotIn(skips, jobs)
+
+    def test_the_go_engine_suite_runs_once_per_os(self):
+        jobs = self.areas["areas"]["core/interop"]["jobs"]
+        go = jobs["go-engine"]["cells"]
+        self.assertEqual(sorted(cell["runner"] for cell in go), ["macos-latest", "ubuntu-latest"])
+        self.assertFalse(any("LINKAGE" in cell["vars"] for cell in go))
+        self.assertEqual(jobs["go-engine"]["pr_paths"][:-1], jobs["c-engine"]["pr_paths"][:-1])
 
     def test_base_tests_each_product_on_its_own(self):
         self.assertEqual({name for name in self.areas["areas"] if name.startswith("base/")},

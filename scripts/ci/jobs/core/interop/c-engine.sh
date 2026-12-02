@@ -1,17 +1,10 @@
 #!/usr/bin/env bash
-# core/interop crosslang: every language against each other through the C engine, statically or
-# dynamically linked: the cross-language suite (tests/crosslang) on the Go engine, the C engine's
-# sanitizer suites, Go binding and benchmarks, and the suite again on the C engine. The bridge
-# runs in core/interop bridge, and each language's example host in its own Core job.
+# core/interop c-engine: the C engine statically or dynamically linked: its sanitizer suites, the Go
+# binding, the Go example host and the benchmarks, then the cross-language suite (tests/crosslang)
+# with the Go side on the C engine. core/interop go-engine runs the suite on the Go engine, the
+# bridge runs in core/interop bridge, and each language's example host in its own Core job.
 . "$(dirname "$0")/../../lib.sh"
 ci_install_zig
-
-# Every language's guests and hosts on the Go engine
-(
-export EXT_CROSSLANG_CHECKS=""
-scripts/plugin-crosslang.sh
-)
-ci_import_env
 
 # The C engine's sanitizer suites, the Go binding and the Go example host
 (

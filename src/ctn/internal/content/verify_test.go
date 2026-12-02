@@ -7,8 +7,6 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
-
-	"github.com/webong/ext/src/cto/sandbox"
 )
 
 // fakeBackend is a test backend that runs content through a shell command.
@@ -19,8 +17,8 @@ type fakeBackend struct {
 
 func (b *fakeBackend) Name() string { return b.name }
 
-func (b *fakeBackend) Run(ctx context.Context, _, _ string, _ time.Duration, admit func(sandbox.Report) error) (int, []byte, error) {
-	if err := admit(sandbox.Report{Boundary: sandbox.Runtime}); err != nil {
+func (b *fakeBackend) Run(ctx context.Context, _, _ string, _ time.Duration, admit func(SandboxReport) error) (int, []byte, error) {
+	if err := admit(SandboxReport{Boundary: "runtime"}); err != nil {
 		return 0, nil, err
 	}
 	// Simulate running by checking the script's behavior.
@@ -48,7 +46,7 @@ type fakePolicy struct {
 
 func (p *fakePolicy) IsTrusted(backend Backend) bool { return p.trusted }
 
-func (p *fakePolicy) Admit(report sandbox.Report) error {
+func (p *fakePolicy) Admit(report SandboxReport) error {
 	if p.sandboxed {
 		return nil
 	}

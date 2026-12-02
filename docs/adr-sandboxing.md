@@ -151,7 +151,7 @@ The contract defines the rules every runner applies, so they behave the same eve
 
 ### Where the contract lives
 
-The contract is a nested CTO module, **`src/cto/sandbox`** (decision 1). It contains:
+The contract is CTO's package **`src/cto/sandbox`** (decision 1, as amended on 2026-12-03). It contains:
 - the types;
 - validation;
 - the grant computation;
@@ -159,11 +159,11 @@ The contract is a nested CTO module, **`src/cto/sandbox`** (decision 1). It cont
 - the fixtures under `src/cto/sandbox/testdata/v1`;
 - its error codes, starting from the shared list in `tests/fixtures/system/codes.json`.
 
-It uses **only the standard library** and imports nothing else in ext. That lets
-workload, which also uses only the standard library, depend on it without taking on
-`golang.org/x/sys` or anything from the plugin engine. `src/ctx/internal/arch` enforces
-that `src/cto/sandbox` imports nothing from ext. Other languages read the same fixtures, under
-rule 1 of the architecture ADR.
+The package uses **only the standard library** and imports nothing else in ext;
+`src/ctx/internal/arch` enforces it. It is not a module of its own: CTO is one module, so a Go
+consumer that imports the package requires `src/cto`. Products never import each other, so CTN
+reads admission reports from the wire with its own reader, and other languages read the same
+fixtures, under rule 1 of the architecture ADR.
 
 ### 4. Confining a local process (CTO)
 
@@ -328,6 +328,9 @@ Taken by the user on 2026-11-19.
 1. **The contract is CTO's nested module, `src/cto/sandbox`,** using only the standard library and
    importing nothing else in ext. Workload can depend on that module without taking
    `src/ctx/system` or the plugin engine.
+   *Amended 2026-12-03:* CTO is one module, and `src/cto/sandbox` is a package of it, still on
+   the standard library. CTN and CTO never import each other; CTN follows the admission wire and
+   the fixtures. Workload requires `src/cto` to use the Go package.
 2. **The launch step is CTO code.** `src/cto/internal/confine`
    exports `confine.Exec` within CTO, and the installed CTO package serves `ext sandbox exec`.
    Linux and Windows need no cgo; macOS calls `sandbox_init` through purego or cgo. A

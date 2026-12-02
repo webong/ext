@@ -68,11 +68,12 @@ func errorScenarios() []errorScenario {
 		{name: "unknown-operation", backend: plain, run: func(t *testing.T, s Session, r plugin.ContractRef) []string {
 			return []string{one(context.Background(), s, r, "nope")}
 		}},
-		// The session-wide bound applies to a call that brings no deadline of its own.
+		// The session-wide bound applies to a call that brings no deadline of its own. It bounds
+		// opening the session too, so it leaves a slow runner room to open before the call.
 		{name: "session-timeout", backend: failing(func(ctx context.Context, r plugin.Request) (plugin.Response, error) {
 			<-ctx.Done()
 			return plugin.Response{}, ctx.Err()
-		}), options: func(o *plugin.Options) { o.Timeout = 50 * time.Millisecond },
+		}), options: func(o *plugin.Options) { o.Timeout = 500 * time.Millisecond },
 			run: func(t *testing.T, s Session, r plugin.ContractRef) []string {
 				return []string{one(context.Background(), s, r, "inspect"), one(context.Background(), s, r, "inspect")}
 			}},

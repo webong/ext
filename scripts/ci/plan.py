@@ -25,8 +25,12 @@ macOS cell that repeats what another cell of its job already checks there (a sec
 language version), so a push to main asks GitHub for fewer macOS runners at once. A job with its own "tools" runs, when tool: labels pick,
 only if a picked tool is among them (so tool:swift runs the Swift cells, not the area's Go ones).
 
-Writes "cells=<json list of cells>", "builds=<json list of build cells>" and "run=true|false" to
-$GITHUB_OUTPUT or stdout, and a summary table to $GITHUB_STEP_SUMMARY when it is set. Standard library only.
+Writes "cells=<json list of cells>", "macos_cells=<json list of the macOS cells>", "builds=<json
+list of build cells>" and "run=true|false" to $GITHUB_OUTPUT or stdout, and a summary table to $GITHUB_STEP_SUMMARY when it is set. Standard library only.
+
+The macOS cells are a matrix of their own, which ci.yml runs a few at a time per workflow
+(max-parallel): GitHub runs only a few macOS jobs at once for the account and drops a job that waits about
+an hour for a runner, while a cell that max-parallel holds back asks for no runner until a slot frees.
 
 Usage: plan.py --event EVENT --workflow engine|core|base|runtime [--labels 'a,b'] [--changed FILE]
        plan.py --check   (scripts exist and are named for their cells, each area names a workflow, cells are runnable)
@@ -244,6 +248,12 @@ def check(table):
     return 1 if problems else 0
 
 
+def split_macos(cells):
+    """Splits the cells into the ones on other runners and the macOS ones, which ci.yml caps."""
+    macos = [cell for cell in cells if cell["runner"].startswith("macos")]
+    return [cell for cell in cells if not cell["runner"].startswith("macos")], macos
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--event")
@@ -272,8 +282,10 @@ def main():
     release_cells, packages = release_plan.dry_run_cells(releases, args.workflow, labels)
     cells = planned + release_cells
     builds = lib_builds(cells, args.workflow)
+    others, macos = split_macos(cells)
     lines = [
-        f"cells={json.dumps(cells, separators=(',', ':'))}",
+        f"cells={json.dumps(others, separators=(',', ':'))}",
+        f"macos_cells={json.dumps(macos, separators=(',', ':'))}",
         f"builds={json.dumps(builds, separators=(',', ':'))}",
         f"run={'true' if cells else 'false'}",
     ]

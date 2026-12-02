@@ -114,6 +114,11 @@ Go-engine interop suite. A push to `main` then asks GitHub for 25 macOS runners 
 Starting 36 at once had left some cells waiting long enough for GitHub to cancel them. They run
 with `ci:full`, and a job must keep at least one cell that is not on request (`plan.py --check`).
 
+The macOS cells also run in a matrix of their own, `test-macos` in `ci.yml`, at most two at a time
+per workflow (`max-parallel`). GitHub runs only a few macOS jobs at once for the account, and a job
+that waits about an hour for a runner is cancelled; a cell that `max-parallel` holds back asks for
+no runner until a slot frees, so it cannot time out in the queue. Their check names are the same.
+
 Adding or removing a label re-plans a pull request's run, and a newer run of the same pull request or
 branch cancels the older one. Pull request tests use Linux by default. Platform labels, `ci:full`,
 and release dry runs can schedule other runners. Main tests cover every platform.

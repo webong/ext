@@ -20,6 +20,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       cells: ${{ steps.plan.outputs.cells }}
+      macos_cells: ${{ steps.plan.outputs.macos_cells }}
       builds: ${{ steps.plan.outputs.builds }}
       run: ${{ steps.plan.outputs.run }}
     steps:
@@ -90,7 +91,7 @@ jobs:
     needs: [plan, build]
     # The build is skipped when no selected cell takes it.
     if: >-
-      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.run == 'true' &&
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.cells != '[]' &&
       (needs.build.result == 'success' || needs.build.result == 'skipped')
     name: ${{ matrix.name }}
     strategy:
@@ -100,7 +101,7 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout || 360 }}
     continue-on-error: ${{ matrix.continue_on_error == true }}
-    steps:
+    steps: &cell-steps
       - name: Keep line endings as they are
         if: matrix.autocrlf_off
         run: git config --global core.autocrlf false
@@ -178,9 +179,28 @@ jobs:
           if-no-files-found: ${{ matrix.artifact.if_no_files_found }}
           retention-days: ${{ matrix.artifact.retention_days }}
 
+  # The macOS cells, a few at a time: GitHub runs only a few macOS jobs at once for the account
+  # and drops a job that has waited about an hour for a runner, while a cell that max-parallel
+  # holds back asks for no runner until a slot frees. Same steps as test.
+  test-macos:
+    needs: [plan, build]
+    if: >-
+      !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.macos_cells != '[]' &&
+      (needs.build.result == 'success' || needs.build.result == 'skipped')
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        include: ${{ fromJSON(needs.plan.outputs.macos_cells) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout || 360 }}
+    continue-on-error: ${{ matrix.continue_on_error == true }}
+    steps: *cell-steps
+
   result:
     name: ${{ github.workflow }} result
-    needs: [plan, build, test]
+    needs: [plan, build, test, test-macos]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -190,8 +210,16 @@ jobs:
           TEST_PLANNED: ${{ needs.plan.outputs.run }}
           BUILD_RESULT: ${{ needs.build.result }}
           TEST_RESULT: ${{ needs.test.result }}
+          MACOS_RESULT: ${{ needs.test-macos.result }}
         run: |
-          case "$PLAN_RESULT:$TEST_PLANNED:$BUILD_RESULT:$TEST_RESULT" in
-            success:true:success:success|success:true:skipped:success|success:false:skipped:skipped) exit 0 ;;
-            *) echo "Plan: $PLAN_RESULT; tests selected: $TEST_PLANNED; build: $BUILD_RESULT; matrix: $TEST_RESULT"; exit 1 ;;
+          # A matrix with no cells is skipped; a build that failed or was cancelled skips both.
+          case "$PLAN_RESULT:$TEST_PLANNED:$BUILD_RESULT" in
+            success:true:success|success:true:skipped|success:false:skipped) ;;
+            *) echo "Plan: $PLAN_RESULT; tests selected: $TEST_PLANNED; build: $BUILD_RESULT"; exit 1 ;;
           esac
+          for result in "$TEST_RESULT" "$MACOS_RESULT"; do
+            case "$result" in
+              success|skipped) ;;
+              *) echo "Matrix: $TEST_RESULT; macOS matrix: $MACOS_RESULT"; exit 1 ;;
+            esac
+          done

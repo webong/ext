@@ -6,7 +6,7 @@ import json
 import unittest
 from pathlib import Path
 
-from plan import check, lib_builds, plan, workflows
+from plan import check, lib_builds, plan, split_macos, workflows
 from release_plan import DEFAULT_WORKFLOW, dry_run_cells
 
 # Core has one area per language SDK, plus the cross-language interop.
@@ -174,6 +174,16 @@ class CIPlanTests(unittest.TestCase):
             cell["on_request"] = True
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(check(table), 1)
+
+    def test_macos_cells_run_in_their_own_matrix(self):
+        # ci.yml caps the macOS matrix, so its cells must all be macOS and the other matrix none.
+        full = self.cells([".github/ci/areas.json"], ["ci:full"])
+        others, macos = split_macos(full)
+        self.assertTrue(macos)
+        self.assertTrue(all(cell["runner"].startswith("macos") for cell in macos))
+        self.assertFalse(any(cell["runner"].startswith("macos") for cell in others))
+        self.assertEqual(len(others) + len(macos), len(full))
+        self.assertIn("macos-15-intel", {cell["runner"] for cell in macos})
 
     def test_base_tests_each_product_on_its_own(self):
         self.assertEqual({name for name in self.areas["areas"] if name.startswith("base/")},

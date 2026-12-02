@@ -655,6 +655,7 @@ later rounds followed for new content.
 | Engine parity (`v0.7.0`) | `pkg/plugin-go/contract`, `pkg/plugin-go/cengine` and `pkg/plugin-go` at v0.7.0; no other module |
 | Engine test harness (`v0.8.0`) | `pkg/plugin-go/contract`, `pkg/plugin-go/cengine` and `pkg/plugin-go` at v0.8.0; no other module |
 | Three engines (`v0.9.0`), cut under the new paths after the `pkg/ext-go` rename | `pkg/ext-go` v0.9.0; `pkg/ext-go/engine`, `pkg/ext-go/cgoengine` and `pkg/ext-go/c2goengine` v0.1.0 (new modules); `hashicorp` v0.3.1, `wasm` v0.3.0, `res/web` v0.6.0 and `res/system` v0.2.0; `adapters/systemd`, `adapters/pulseaudio`, `adapters/alsa`, `adapters/x11` and `adapters/wayland` v0.1.0 (new modules); `adapters/chromium` v0.4.1, `adapters/firefox` v0.3.1 and the other adapters as patch releases |
+| Contracts in engine (`v0.13.0`) | `pkg/ext-go/core` and `pkg/ext-go/cengine` v0.1.0 (their first tags); `pkg/ext-go/engine`, `cgoengine` and `c2goengine` v0.5.0, which now hold the plugin and ledger contracts that moved out of `core`; `wasm` v0.6.0, `hashicorp` v0.4.0 and `yaegi` v0.2.0, which require that `engine`; and the umbrella `pkg/ext-go` v0.13.0. The products (`src/ctx`, `src/ctn`, `src/cto`) and `src/cto/sandbox` stay untagged |
 
 `v0.3.0` is a minor version because `Store.ListUnverified` and `Layered.ListUnverified` are new API in
 both `contract/host/store` and `cengine/host/store`. It also bounds the cost of validating and resolving

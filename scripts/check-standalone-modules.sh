@@ -81,7 +81,9 @@ for dir in $modules; do
   for goos in $systems; do
     # The translation of the C engine (pkg/ext-go/c2goengine/plugin/internal/ccgo) is written by ccgo and
     # reports thousands of vet diagnostics that are not ours to fix; every other package is vetted.
-    if ! (cd "$dir" && export GOWORK=off GOPROXY=https://proxy.golang.org,direct GOFLAGS=-mod=readonly GOOS=$goos && pkgs=$(go list ./...) && go vet $(printf '%s\n' "$pkgs" | grep -v '/internal/ccgo$') >/tmp/standalone.$$ 2>&1); then
+    # A module with no package in a default build (the umbrella, whose only program needs build
+    # tags) has nothing to vet; go mod tidy -diff still checks it.
+    if ! (cd "$dir" && export GOWORK=off GOPROXY=https://proxy.golang.org,direct GOFLAGS=-mod=readonly GOOS=$goos && pkgs=$(go list ./...) && pkgs=$(printf '%s\n' "$pkgs" | grep -v '/internal/ccgo$' || true) && { [ -z "$pkgs" ] || go vet $pkgs; } >/tmp/standalone.$$ 2>&1); then
       echo "FAIL $dir: go vet (GOOS=$goos)"; sed 's/^/    /' /tmp/standalone.$$ | head -8; ok=0; break
     fi
   done

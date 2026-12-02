@@ -37,3 +37,13 @@ replace github.com/webong/ext/src/cto/sandbox v0.1.0 => ./src/cto/sandbox
 // CTX has no published module tag; the workspace resolves its packages from the tree.
 replace github.com/webong/ext/src/ctx v0.1.0 => ./src/ctx
 
+
+// The ext-go v0.13.0 round: these versions are required inside the workspace before their tags
+// exist. Remove these once the round is tagged.
+replace github.com/webong/ext/pkg/ext-go/engine v0.5.0 => ./pkg/ext-go/engine
+
+replace github.com/webong/ext/pkg/ext-go/cgoengine v0.5.0 => ./pkg/ext-go/cgoengine
+
+replace github.com/webong/ext/pkg/ext-go/hashicorp v0.4.0 => ./pkg/ext-go/hashicorp
+
+replace github.com/webong/ext/pkg/ext-go/wasm v0.6.0 => ./pkg/ext-go/wasm

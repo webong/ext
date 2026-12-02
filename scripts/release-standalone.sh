@@ -49,7 +49,8 @@ while read -r m v; do
   for goos in linux darwin windows; do
     # Not the translation of the C engine (pkg/ext-go/c2goengine/plugin/internal/ccgo): ccgo writes it and
     # it reports thousands of vet diagnostics that are not ours to fix.
-    if ! out=$(cd "$src" && export GOOS=$goos && pkgs=$(go list ./...) && go vet $(printf '%s\n' "$pkgs" | grep -v '/internal/ccgo$') 2>&1); then
+    # A module with no package in a default build (the umbrella) has nothing to vet.
+    if ! out=$(cd "$src" && export GOOS=$goos && pkgs=$(go list ./...) && pkgs=$(printf '%s\n' "$pkgs" | grep -v '/internal/ccgo$' || true) && { [ -z "$pkgs" ] || go vet $pkgs; } 2>&1); then
       echo "FAIL $m@$v: go vet (GOOS=$goos)"
       printf '%s\n' "$out" | head -8 | sed 's/^/    /'
       ok=no

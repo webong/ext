@@ -870,11 +870,15 @@ Ext-go ships reusable libraries; `cmd/ext` owns the public executable.
 
 ### Shared contracts and native ledger binding
 
-`core/plugin` owns the shared plugin model and backend interfaces; the public
-`engine/plugin` names alias those types. `core/ledger` owns store records and
-errors, with observation types in `core/ledger/observation` and supervisor
-records in `core/ledger/supervisor`. Native bindings reuse these shared records;
-the old `engine/ledger` aliases have been removed.
+`engine/plugin` owns the shared plugin model and backend interfaces, and
+`engine/plugin/interop` the route metadata. `engine/ledger` owns store records and
+errors, with observation types in `engine/ledger/observation`, supervisor
+records in `engine/ledger/supervisor` and store conformance in
+`engine/ledger/ledgertest`. Native bindings reuse these shared records.
+They were briefly in `core` (`engine/plugin`, `engine/plugin/interop` and
+`engine/ledger/...`), which now holds only `driver`, `wasm` and `dirlock`; consumers
+rewrite those imports to the `engine` paths and the `engine` module no longer
+requires `core`.
 Native `Bind`, `Library`, `NativeStore`, `NativeWatch` and `Graph` now live in
 `cengine/ledger`; `OpenNative` and its supervisor binding live in
 `cengine/ledger/supervisor`. Native consumers must update those imports.
@@ -889,7 +893,7 @@ Frozen SQL fixtures continue to verify the native SQLite backend.
 The ledger retirement also removes `NewMemory`, `NewMemoryWithOptions`, the Go
 supervisor lifecycle API, and Go graph preparation/traversal/canonicalization
 helpers. The `engine/ledger` record, supervisor and test-helper aliases are also
-removed; use `core/ledger` and its subpackages directly. Open C's memory backend through
+removed; use `engine/ledger` and its subpackages directly. Open C's memory backend through
 `cengine/ledger.Library.OpenStore`, use its supervisor binding, and obtain
 transaction canonical JSON and fingerprints through `Library.CanonicalTransaction`.
 Attribute validation also runs in C through `Library.ValidateAttributes`; callers
@@ -911,8 +915,8 @@ update these helpers before adopting the new module versions.
 ### Compatibility cleanup
 
 The unused `engine/ledger` packages and `engine/plugin/host/interop` forwarding
-package are removed. Import shared records and routes from `core/ledger` and
-`core/plugin/interop` directly. Module roots and release tags are unchanged.
+package are removed. Import shared records and routes from `engine/ledger` and
+`engine/plugin/interop` directly. Module roots and release tags are unchanged.
 
 Ext now uses only its current home and package layout: old CTX home directories,
 `EXT_INFERENCE_PACKAGE_ROOT`, legacy package/trust files and `graph.db` are not

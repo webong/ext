@@ -32,7 +32,7 @@ transport bridge runs as `ext bridge --config …`, owned by `cmd/ext`.
 
 The `wasm` module requires `src/ctx/web` for protocol-neutral WebAssembly inspection,
 WASI execution and reactor hosting, then binds those mechanisms to
-`core/plugin.Backend` (also available through the existing `engine/plugin` alias).
+`engine/plugin.Backend`.
 `src/ctx/web` never imports the plugin engine.
 
 Drivers describe how Go accesses canonical C libraries: cgo linking, translated C,

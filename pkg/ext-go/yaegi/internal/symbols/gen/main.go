@@ -1,8 +1,7 @@
-// Command gen extracts guest exports and normalizes aliases sharing a package name.
+// Command gen extracts the guest exports interpreted code may use.
 package main
 
 import (
-	"bytes"
 	"fmt"
 	"go/format"
 	"os"
@@ -17,7 +16,7 @@ func main() {
 	}
 }
 func generate() error {
-	packages := []string{"core/plugin", "engine/plugin", "engine/plugin/guest/author", "engine/plugin/guest/capability", "engine/plugin/guest/instance", "engine/plugin/guest/stream", "engine/plugin/transport/inprocess", "engine/plugin/validate/schema"}
+	packages := []string{"engine/plugin", "engine/plugin/guest/author", "engine/plugin/guest/capability", "engine/plugin/guest/instance", "engine/plugin/guest/stream", "engine/plugin/transport/inprocess", "engine/plugin/validate/schema"}
 	args := []string{"run", "github.com/traefik/yaegi/cmd/yaegi", "extract", "-name", "symbols"}
 	for _, p := range packages {
 		args = append(args, "github.com/webong/ext/pkg/ext-go/"+p)
@@ -33,9 +32,6 @@ func generate() error {
 	if err != nil {
 		return err
 	}
-	// The extractor imports both packages as plugin for type aliases. Every core
-	// type it uses here is re-exported by engine/plugin, so retain that one import.
-	data = bytes.Replace(data, []byte("\t\"github.com/webong/ext/pkg/ext-go/core/plugin\"\n"), nil, 1)
 	// An interpreted guest gets the guest SDK, never the legacy host oracle.
 	data = regexp.MustCompile(`(?m)^\s*"(?:Open|Session)":[^\n]*\n`).ReplaceAll(data, nil)
 	data, err = format.Source(data)

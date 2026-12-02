@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"slices"
 
-	plugin "github.com/webong/ext/pkg/ext-go/core/plugin"
+	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 )
 
 // Bridge declares an installed, reviewed translator. Frontend faces the host;

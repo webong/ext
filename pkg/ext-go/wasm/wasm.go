@@ -4,10 +4,10 @@ package wasm
 import (
 	"context"
 
-	plugin "github.com/webong/ext/pkg/ext-go/core/plugin"
+	webwasm "github.com/webong/ext/pkg/ext-go/core/wasm"
+	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 	"github.com/webong/ext/pkg/ext-go/wasm/runtime"
-	webwasm "github.com/webong/ext/pkg/ext-go/core/wasm"
 )
 
 const MaxModuleBytes = webwasm.MaxModuleBytes

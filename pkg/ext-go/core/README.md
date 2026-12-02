@@ -1,16 +1,13 @@
 # core
 
-`github.com/webong/ext/pkg/ext-go/core` owns shared contracts and driver selection.
-It never imports `engine` or `cengine`. Both implementations use the same types.
+`github.com/webong/ext/pkg/ext-go/core` owns driver selection and the
+engine-independent helpers. It never imports `engine` or `cengine`. The plugin
+and ledger contracts live in [`engine`](../engine) (`engine/plugin`,
+`engine/plugin/interop` and `engine/ledger/...`).
 
 | Package | Responsibility |
 | --- | --- |
-| `plugin` | Plugin identities, descriptors, requests, responses, validation and backend interfaces |
-| `plugin/interop` | Shared transport-route metadata and portable capability resolution |
-| `ledger` | Graph records, store interfaces and error codes; graph algorithms execute in C |
-| `ledger/observation` | Ledger-owned observation wire records |
-| `ledger/supervisor` | Shared supervisor state and result types |
-| `ledger/ledgertest` | Implementation-independent store conformance fixtures |
+| `wasm` | The protocol-neutral WebAssembly host contract, without wazero or the plugin engine |
 | `driver` | Library-independent driver selection, using only the standard library |
 | `dirlock` | An exclusive directory lock for cooperating processes, shared by ext and its products (package, adapter and browser writers) |
 
@@ -31,16 +28,10 @@ The module has no root package: the umbrella published its engine selection pack
 path `pkg/ext-go/core` up to v0.12.0 (that package is gone), and a root package here would give
 a program that requires both an ambiguous import.
 
-## Contracts, drivers, and plugin backends
-
-`plugin/interop` owns transport-route metadata and portable resolution;
-`plugin.JSONLineProfile` owns the standard JSON-line capability description.
-Consumers import `core/plugin/interop` directly; the old route forwarding
-package has been removed. `engine/plugin/transport/jsonline.Profile` forwards here.
-There is one implementation of their validation and defaults.
+## Drivers and plugin backends
 
 Drivers select how Go accesses a canonical C library: linked cgo, translated C,
 or a shared library through purego. The legacy `go` selection exists only where
 an implementation still provides it. Plugin backends select how a guest executes:
-Yaegi source interpretation, WASM, or HashiCorp RPC. They consume core contracts;
+Yaegi source interpretation, WASM, or HashiCorp RPC. They consume the engine's contracts;
 core imports none of those runtimes and remains standard-library-only.

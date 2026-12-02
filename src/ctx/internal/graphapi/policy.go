@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	wire "github.com/webong/ext/pkg/ext-go/core/ledger/observation"
+	wire "github.com/webong/ext/pkg/ext-go/engine/ledger/observation"
 	"os"
 	"path/filepath"
 	"runtime"

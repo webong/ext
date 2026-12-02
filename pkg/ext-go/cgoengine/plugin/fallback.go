@@ -7,9 +7,9 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	native "github.com/webong/ext/pkg/ext-go/cengine/plugin"
-	"github.com/webong/ext/pkg/ext-go/core/plugin/interop"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/author"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/interop"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/validate/schema"
 	"strings"
 )

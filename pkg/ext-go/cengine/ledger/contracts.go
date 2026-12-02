@@ -1,7 +1,7 @@
-// Shared contracts are defined in core; aliases preserve type identity.
+// Shared contracts are defined in engine/ledger; aliases preserve type identity.
 package ledger
 
-import shared "github.com/webong/ext/pkg/ext-go/core/ledger"
+import shared "github.com/webong/ext/pkg/ext-go/engine/ledger"
 
 var ErrInvalid = shared.ErrInvalid
 var ErrInvalidName = shared.ErrInvalidName

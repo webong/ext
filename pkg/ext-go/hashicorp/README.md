@@ -4,7 +4,7 @@
 of the shared plugin library. It owns the native go-plugin launch handshake and
 the net/rpc or gRPC client/server bridge.
 
-The shared `core/plugin.Endpoint` and `core/plugin.Backend` contracts are
+The shared `engine/plugin.Endpoint` and `engine/plugin.Backend` contracts are
 transport-independent; Go guests and sessions are implementations of those contracts. This backend supplies one
 transport implementation. It is a separate Go module so consumers that do not
 need go-plugin never download it.
@@ -52,8 +52,7 @@ child process is reaped.
 
 ## Relationship to other modules
 
-Route resolution across backends lives in `core/plugin/interop`, with the old
-`core/plugin/interop` API. The relay
+Route resolution across backends lives in `engine/plugin/interop`. The relay
 between this backend and JSON-line transports remains in
 `engine/plugin/transport/bridge`.
 
@@ -62,11 +61,11 @@ and the [interoperability guide](../../../docs/plugin-interoperability.md).
 
 ## Source boundaries
 
-The root library imports shared `core/plugin` contracts and
-`core/plugin/interop` route metadata; it has no transitive dependency on the
+The root library imports shared `engine/plugin` contracts and
+`engine/plugin/interop` route metadata; it has no transitive dependency on the
 `engine` implementation. `JSONLineBridge` uses the shared JSON-line capability
 profile without linking the JSON-line client. Its return type is identical to
-`core/plugin/interop.Bridge`.
+`engine/plugin/interop.Bridge`.
 
 The module still requires `engine` for its example command, guest helpers and
 test oracles. The `ext` dispense name, handshake cookie, deadlines and process

@@ -115,4 +115,4 @@ fs_test="$(dirname "$resolve_test")/ext_fs_write_test"
 [[ -f "$fs_test" ]] || fs_test="$fs_test.exe"
 "$fs_test" "$build_dir/writer-fs"
 
-go test ./pkg/ext-go/core/ledger/observation -run "^TestRecorderWireRecords$" -count=1 -json | python3 scripts/check-go-test-results.py TestRecorderWireRecords
+go test ./pkg/ext-go/engine/ledger/observation -run "^TestRecorderWireRecords$" -count=1 -json | python3 scripts/check-go-test-results.py TestRecorderWireRecords

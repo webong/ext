@@ -6,7 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/webong/ext/pkg/ext-go/cengine/cguest/abi"
-	plugin "github.com/webong/ext/pkg/ext-go/core/plugin"
+	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"sync"
 	"unsafe"
 )

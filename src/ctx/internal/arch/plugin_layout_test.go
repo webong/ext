@@ -19,21 +19,21 @@ import (
 // pkg/ext-go is a tree of modules, not one module. Each heavy part is its own
 // module so an application imports only what it needs:
 //
-//	engine      legacy Go implementations and shared-contract compatibility exports
+//	engine      shared plugin and ledger contracts, guest authoring and the legacy Go oracle
 //	cgoengine   the existing plugin API: linked C or the default shared native host
 //	c2goengine  the C engine's portable core translated to Go; needs engine
 //	wasm        the engine binding for pkg/ext-go/core/wasm; needs engine and src/ctx/web
-//	hashicorp   the RPC backend uses core; its examples and tests retain engine
+//	hashicorp   the RPC backend uses the engine contracts
 //	yaegi       the Go source interpreter backend; needs engine and yaegi only, never cgoengine
-//	core        shared plugin/ledger contracts and driver selection; standard library only
+//	core        driver selection, the wasm contract and dirlock; standard library only
 //	cengine     the C side: library opens the built copy purego needs, cguest exchanges bytes
-//	            with C ABI guests; its guest and ledger bindings consume shared core contracts
+//	            with C ABI guests; its guest and ledger bindings consume the engine contracts
 //	(umbrella)  pkg/ext-go itself, the one module that may require them all
 const pluginPrefix = "github.com/webong/ext/pkg/ext-go"
 
 // A module's allowed requirements among the repository's own modules.
 var pluginRequires = map[string][]string{
-	"pkg/ext-go/engine":     {"pkg/ext-go/core"},
+	"pkg/ext-go/engine":     {},
 	"pkg/ext-go/cgoengine":  {"pkg/ext-go/core", "pkg/ext-go/engine", "pkg/ext-go/cengine"},
 	"pkg/ext-go/c2goengine": {"pkg/ext-go/core", "pkg/ext-go/engine", "pkg/ext-go/cengine"},
 	"pkg/ext-go/wasm":       {"pkg/ext-go/core", "pkg/ext-go/engine"},
@@ -90,7 +90,7 @@ func TestBackendsNeverImportTheCEngine(t *testing.T) {
 				for _, f := range forbidden {
 					if name == f || strings.HasPrefix(name, f+"/") && f != pluginPrefix {
 						rel, _ := filepath.Rel(root, path)
-						t.Errorf("%s imports %s; a backend uses core contracts and portable engine helpers, never C driver bindings", filepath.ToSlash(rel), name)
+						t.Errorf("%s imports %s; a backend uses the engine contracts and portable helpers, never C driver bindings", filepath.ToSlash(rel), name)
 					}
 				}
 			}
@@ -126,7 +126,7 @@ func TestYaegiBackendRequiresOnlyYaegi(t *testing.T) {
 	}
 }
 
-// The portable plugin engine uses the standard library and shared core plugin contracts.
+// The portable plugin engine, which owns the shared plugin contracts, uses only the standard library.
 func TestPluginEngineUsesOnlyTheStandardLibrary(t *testing.T) {
 	root := repoRoot(t)
 	err := filepath.WalkDir(filepath.Join(root, "pkg/ext-go/engine/plugin"), func(path string, entry fs.DirEntry, walkErr error) error {
@@ -152,9 +152,9 @@ func TestPluginEngineUsesOnlyTheStandardLibrary(t *testing.T) {
 		for _, imp := range file.Imports {
 			name, _ := strconv.Unquote(imp.Path.Value)
 			first, _, _ := strings.Cut(name, "/")
-			if strings.Contains(first, ".") && !strings.HasPrefix(name, pluginPrefix+"/engine") && name != pluginPrefix+"/core/plugin" && !strings.HasPrefix(name, pluginPrefix+"/core/plugin/") {
+			if strings.Contains(first, ".") && !strings.HasPrefix(name, pluginPrefix+"/engine/plugin") {
 				rel, _ := filepath.Rel(root, path)
-				t.Errorf("%s imports %s; the portable plugin engine uses only the standard library and core/plugin", filepath.ToSlash(rel), name)
+				t.Errorf("%s imports %s; the portable plugin engine uses only the standard library", filepath.ToSlash(rel), name)
 			}
 		}
 		return nil
@@ -351,6 +351,12 @@ func TestSwitcherAndCSideKnowNoLibrary(t *testing.T) {
 	if matches, _ := filepath.Glob(filepath.Join(root, "pkg/ext-go/core", "*.go")); len(matches) > 0 {
 		t.Errorf("pkg/ext-go/core has Go files at its root (%v); the core module has no root package", matches)
 	}
+	// The plugin and ledger contracts belong to the engine module.
+	for _, moved := range []string{"plugin", "ledger"} {
+		if _, err := os.Stat(filepath.Join(root, "pkg/ext-go/core", moved)); err == nil {
+			t.Errorf("pkg/ext-go/core/%s exists; the %s contracts live in pkg/ext-go/engine/%s", moved, moved, moved)
+		}
+	}
 	for dir, own := range map[string]string{"pkg/ext-go/core/driver": pluginPrefix + "/core/driver", "pkg/ext-go/cengine": pluginPrefix + "/cengine/"} {
 		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, entry fs.DirEntry, walkErr error) error {
 			if walkErr == nil && entry.IsDir() && (path == filepath.Join(root, "pkg/ext-go/cengine/cguest/backend") || path == filepath.Join(root, "pkg/ext-go/cengine/cguest/guest") || path == filepath.Join(root, "pkg/ext-go/cengine/ledger") || path == filepath.Join(root, "pkg/ext-go/cengine/plugin")) {
@@ -378,8 +384,8 @@ func TestSwitcherAndCSideKnowNoLibrary(t *testing.T) {
 	}
 }
 
-// Shared contracts cannot import either implementation, and the Go engine
-// cannot reach the native binding. Cengine may build on core and engine.
+// Core cannot import either engine, and the Go engine cannot reach the
+// native binding. Cengine may build on core and engine.
 func TestEngineLayersHaveNoBackEdges(t *testing.T) {
 	root := repoRoot(t)
 	for _, layer := range []string{"core", "engine", "cengine"} {

@@ -4,8 +4,8 @@ import (
 	"errors"
 	"fmt"
 
-	plugin "github.com/webong/ext/pkg/ext-go/core/plugin"
 	webwasm "github.com/webong/ext/pkg/ext-go/core/wasm"
+	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 )
 
 func engineError(err error) error {

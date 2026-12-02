@@ -13,7 +13,7 @@ import (
 
 	raw "github.com/webong/ext/pkg/ext-go/cengine/cguest"
 	"github.com/webong/ext/pkg/ext-go/cengine/cguest/abi"
-	plugin "github.com/webong/ext/pkg/ext-go/core/plugin"
+	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 )
 
 // The ABI's frame limit is the plugin contract's.

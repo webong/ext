@@ -132,7 +132,7 @@ and [Qt WebEngine](https://doc.qt.io/qt-6/qtwebengine-overview.html).
 ## Library API
 
 Go uses `pkg/ext-go/cengine/ledger` and ledger-owned wire records from
-`pkg/ext-go/core/ledger/observation`. Open the native library, call `ledger.Bind`,
+`pkg/ext-go/engine/ledger/observation`. Open the native library, call `ledger.Bind`,
 and use its collectors directly or open a native store and construct `ledger.NewGraph`.
 
 ```go

@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	shared "github.com/webong/ext/pkg/ext-go/core/plugin"
 	"strings"
 	"sync"
 	"time"
@@ -41,8 +40,6 @@ const (
 	DefaultReversePayloadBytes = 1 << 20
 	DefaultReverseInFlight     = 4
 	MaxProgressTextBytes       = 2048
-	DefaultProgressEvents      = shared.DefaultProgressEvents
-	DefaultProgressBytes       = shared.DefaultProgressBytes
 )
 
 var (
@@ -118,8 +115,8 @@ type ReverseRequestFrame struct {
 
 // Validate checks the frame's shape. A failure is a protocol violation.
 func (f ReverseRequestFrame) Validate() error {
-	if f.Frame != FrameReverseRequest || f.APIVersion != APIVersion || !shared.ValidRevision(f.ID) || f.Deadline.IsZero() ||
-		(f.Parent != "" && !shared.ValidRevision(f.Parent)) || f.Contract.Validate() != nil || !shared.ValidIdentifier(f.Operation) {
+	if f.Frame != FrameReverseRequest || f.APIVersion != APIVersion || !ValidRevision(f.ID) || f.Deadline.IsZero() ||
+		(f.Parent != "" && !ValidRevision(f.Parent)) || f.Contract.Validate() != nil || !ValidIdentifier(f.Operation) {
 		return fmt.Errorf("%w: malformed reverse request", ErrProtocol)
 	}
 	if len(f.Payload) != 0 {
@@ -209,7 +206,7 @@ type ProgressFrame struct {
 
 // Validate checks the frame's shape.
 func (f ProgressFrame) Validate() error {
-	if f.Frame != FrameProgress || f.APIVersion != APIVersion || !shared.ValidRevision(f.Parent) {
+	if f.Frame != FrameProgress || f.APIVersion != APIVersion || !ValidRevision(f.Parent) {
 		return fmt.Errorf("%w: malformed progress frame", ErrProtocol)
 	}
 	return f.Progress.Validate()

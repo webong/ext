@@ -4,9 +4,9 @@ package ledger_test
 
 import (
 	"context"
-	native "github.com/webong/ext/pkg/ext-go/cgoengine/ledger"
 	model "github.com/webong/ext/pkg/ext-go/cengine/ledger"
-	"github.com/webong/ext/pkg/ext-go/core/ledger/ledgertest"
+	native "github.com/webong/ext/pkg/ext-go/cgoengine/ledger"
+	"github.com/webong/ext/pkg/ext-go/engine/ledger/ledgertest"
 	"testing"
 )
 

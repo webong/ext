@@ -126,5 +126,5 @@ the shared native host and store through `cengine/plugin` and the described C
 interface. A missing native library is an error, never a Go implementation fallback.
 
 A driver describes this access to the C library. Yaegi, WASM, and HashiCorp are
-plugin backends: they describe guest execution and consume `core/plugin` types,
+plugin backends: they describe guest execution and consume `engine/plugin` types,
 which retain identity through the existing `engine/plugin` aliases.

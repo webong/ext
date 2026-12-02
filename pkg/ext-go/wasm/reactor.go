@@ -6,9 +6,9 @@ import (
 	"errors"
 	"time"
 
-	plugin "github.com/webong/ext/pkg/ext-go/core/plugin"
-	"github.com/webong/ext/pkg/ext-go/wasm/runtime"
 	webwasm "github.com/webong/ext/pkg/ext-go/core/wasm"
+	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
+	"github.com/webong/ext/pkg/ext-go/wasm/runtime"
 )
 
 const (

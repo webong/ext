@@ -238,6 +238,16 @@ func (b *copyBudget) copy(source, dest, relative string) error {
 		if err = os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 			return err
 		}
+		// Compare the opened file against an Lstat of its path, not the walk's entry: on Windows an
+		// entry carries the file ID from the directory listing, which on ReFS differs from the one
+		// an open handle reports, so it never matches.
+		walked, err := os.Lstat(path)
+		if err != nil {
+			return err
+		}
+		if !walked.Mode().IsRegular() {
+			return fmt.Errorf("artifact changed while copying")
+		}
 		input, err := os.Open(path)
 		if err != nil {
 			return err
@@ -247,7 +257,7 @@ func (b *copyBudget) copy(source, dest, relative string) error {
 		if err != nil {
 			return err
 		}
-		if !os.SameFile(info, opened) {
+		if !os.SameFile(walked, opened) {
 			return fmt.Errorf("artifact changed while copying")
 		}
 		output, err := os.OpenFile(target, os.O_CREATE|os.O_EXCL|os.O_WRONLY, info.Mode().Perm())

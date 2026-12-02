@@ -1,14 +1,19 @@
 package app
 
 import (
+	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
 
+	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
 )
 
@@ -83,9 +88,76 @@ func contentFile(t *testing.T, name, data string) string {
 
 func verify(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()
+	return verifyWith(t, &standInCTO{t: t}, args...)
+}
+
+func verifyWith(t *testing.T, cto plugin.ReverseCaller, args ...string) (int, string, string) {
+	t.Helper()
 	var stdout, stderr bytes.Buffer
-	code := Run(append([]string{"verify"}, args...), &stdout, &stderr)
+	ctx := context.Background()
+	if cto != nil {
+		ctx = plugin.WithReverse(ctx, cto)
+	}
+	code := RunContext(ctx, append([]string{"verify"}, args...), &stdout, &stderr)
 	return code, stdout.String(), stderr.String()
+}
+
+// standInCTO plays CTO's cto.admission/v1 run for CTN's tests: it checks what
+// CTN asks for, runs the command, and approves a runtime report with an empty,
+// fully enforced grant. CTO's own admission is tested in src/cto; the ext
+// acceptance test runs the two together.
+type standInCTO struct {
+	t       *testing.T
+	refusal *plugin.RemoteError
+}
+
+func (c *standInCTO) Call(ctx context.Context, contract plugin.ContractRef, operation string, payload json.RawMessage) (json.RawMessage, error) {
+	c.t.Helper()
+	if contract != admissionContract || operation != "run" {
+		c.t.Errorf("CTN called %v %s", contract, operation)
+		return nil, &plugin.RemoteError{Code: "invalid", Message: "wrong operation"}
+	}
+	var request map[string]json.RawMessage
+	if err := json.Unmarshal(payload, &request); err != nil {
+		c.t.Fatal(err)
+	}
+	if string(request["accept"]) != `["runtime","confined","container","kernel"]` || string(request["policy"]) != `{}` ||
+		string(request["maxOutputBytes"]) != "4096" || string(request["timeoutMs"]) == "0" {
+		c.t.Errorf("CTN's requirements: %s", payload)
+	}
+	var command admissionRequest
+	if err := json.Unmarshal(payload, &command); err != nil || !filepath.IsAbs(command.Path) || !filepath.IsAbs(command.Dir) || len(command.Env) == 0 {
+		c.t.Errorf("CTN's command: %s, %v", payload, err)
+	}
+	if c.refusal != nil {
+		return nil, c.refusal
+	}
+	cmd := exec.CommandContext(ctx, command.Path, command.Args...)
+	cmd.Env, cmd.Dir = command.Env, command.Dir
+	stdin, _ := cmd.StdinPipe()
+	stdout, _ := cmd.StdoutPipe()
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Start(); err != nil {
+		return nil, &plugin.RemoteError{Code: "unavailable", Message: err.Error()}
+	}
+	reader := bufio.NewReader(stdout)
+	line, err := reader.ReadString('\n')
+	if err != nil {
+		stdin.Close()
+		cmd.Wait()
+		return nil, &plugin.RemoteError{Code: "unavailable", Message: "runner supplied no sandbox evidence: " + strings.TrimSpace(stderr.String())}
+	}
+	if strings.TrimSpace(line) != validRunEvidence {
+		stdin.Close()
+		cmd.Wait()
+		return nil, &plugin.RemoteError{Code: "denied", Message: "the stand-in admits only the valid evidence"}
+	}
+	io.WriteString(stdin, "run\n")
+	stdin.Close()
+	output, _ := io.ReadAll(reader)
+	cmd.Wait()
+	return json.Marshal(admissionResult{Report: json.RawMessage(strings.TrimSpace(line)), ExitCode: cmd.ProcessState.ExitCode(), Stdout: output, Stderr: stderr.Bytes()})
 }
 
 func ran(log string) bool {
@@ -117,7 +189,7 @@ func TestVerifyJSONCarriesTheVerdictAndTheDigest(t *testing.T) {
 	code, stdout, _ := verify(t, "--json", contentFile(t, "a.wasm", "payload"))
 	var v verdict
 	if err := json.Unmarshal([]byte(stdout), &v); err != nil || code != 0 || v.Verdict != "PASS" || v.Isolation != "sandboxed" ||
-		v.Sandbox == nil || v.Sandbox.Driver != "fixture" ||
+		!strings.Contains(string(v.Sandbox), `"driver":"fixture"`) ||
 		!strings.HasPrefix(v.SHA256, "239f59ed55e7") || len(v.SHA256) != 64 {
 		t.Fatalf("%d %+v %v", code, v, err)
 	}
@@ -137,16 +209,10 @@ func TestVerifyReportsContentThatFailsWithItsOwnExitStatus(t *testing.T) {
 	}
 }
 
-func TestVerifyRefusesInsufficientRunnerEvidence(t *testing.T) {
+func TestVerifyRunsNothingThatCTORefuses(t *testing.T) {
 	for _, test := range []struct{ name, report, reason string }{
 		{"discovery claim without evidence", "", "no sandbox evidence"},
-		{"malformed report", "{not JSON}", "malformed admission report"},
-		{"missing grant", strings.Replace(validRunEvidence, `"grant":{},`, "", 1), "malformed admission report"},
-		{"unknown boundary", strings.Replace(validRunEvidence, `"runtime"`, `"vm"`, 1), "malformed admission report"},
-		{"plain process", strings.Replace(validRunEvidence, `"runtime"`, `"process"`, 1), "do not meet sandbox requirements"},
-		{"missing required class", strings.Replace(validRunEvidence, `"filesystem",`, "", 1), "malformed admission report"},
-		{"unenforced required class", strings.Replace(validRunEvidence, `"enforced":["filesystem",`, `"unenforced":["filesystem"],"enforced":[`, 1), "do not meet sandbox requirements"},
-		{"unrequested host access", strings.Replace(validRunEvidence, `"grant":{}`, `"grant":{"process":{"children":true}}`, 1), "exceeds verification policy"},
+		{"evidence the stand-in does not admit", strings.Replace(validRunEvidence, `"runtime"`, `"process"`, 1), "admits only the valid evidence"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			_, install := evaluatorStore(t)
@@ -156,6 +222,24 @@ func TestVerifyRefusesInsufficientRunnerEvidence(t *testing.T) {
 				t.Fatalf("%d %q ran=%v", code, stdout, ran(log))
 			}
 		})
+	}
+	t.Run("CTO's refusal is the reason", func(t *testing.T) {
+		_, install := evaluatorStore(t)
+		log := install("wasm", "wasm", sandboxed, "exit 0", true)
+		refusal := &plugin.RemoteError{Code: "denied", Message: "sandbox: boundary not accepted"}
+		code, stdout, _ := verifyWith(t, &standInCTO{t: t, refusal: refusal}, contentFile(t, "x.wasm", "x"))
+		if code != exitUnverified || !strings.Contains(stdout, "boundary not accepted") || ran(log) {
+			t.Fatalf("%d %q ran=%v", code, stdout, ran(log))
+		}
+	})
+}
+
+func TestVerifyOutsideExtHasNoContainment(t *testing.T) {
+	_, install := evaluatorStore(t)
+	log := install("wasm", "wasm", sandboxed, "exit 0", true)
+	code, stdout, _ := verifyWith(t, nil, contentFile(t, "x.wasm", "x"))
+	if code != exitUnverified || !strings.Contains(stdout, "no containment service") || ran(log) {
+		t.Fatalf("%d %q", code, stdout)
 	}
 }
 

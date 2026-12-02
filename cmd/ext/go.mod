@@ -11,6 +11,6 @@ require (
 
 require github.com/ebitengine/purego v0.11.3 // indirect
 
-require github.com/webong/ext/pkg/ext-go/cgoengine v0.5.0
+require github.com/webong/ext/pkg/ext-go/cgoengine v0.6.0
 
 require github.com/webong/ext/pkg/ext-go/core v0.1.0 // indirect

@@ -10,10 +10,14 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"strings"
+	"time"
 
 	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 	"github.com/webong/ext/src/cto"
+	"github.com/webong/ext/src/cto/internal/admission"
+	"github.com/webong/ext/src/cto/sandbox"
 )
 
 func main() {
@@ -36,9 +40,16 @@ func serve() error {
 		Identity: plugin.Identity{
 			ID: os.Getenv("EXT_COMMAND_ID"), Revision: os.Getenv("EXT_COMMAND_REVISION"), Version: os.Getenv("EXT_COMMAND_VERSION"),
 		},
-		Contracts: []plugin.Contract{{ContractRef: plugin.ContractRef{Name: "ext.command", Version: "v1"}, Operations: []plugin.Operation{{Name: "run", Progress: true}}}},
+		// The package manifest declares the same contracts (cmd/ext/tools/package-product).
+		Contracts: []plugin.Contract{
+			{ContractRef: plugin.ContractRef{Name: "ext.command", Version: "v1"}, Operations: []plugin.Operation{{Name: "run", Progress: true}}},
+			{ContractRef: plugin.ContractRef{Name: sandbox.AdmissionContractName, Version: sandbox.AdmissionContractVersion}, Operations: []plugin.Operation{{Name: sandbox.AdmissionRun}}},
+		},
 	}
-	guest, err := jsonline.NewFuncGuest(d, func(_ context.Context, method string, payload json.RawMessage) (any, error) {
+	guest, err := jsonline.NewFuncGuest(d, func(ctx context.Context, method string, payload json.RawMessage) (any, error) {
+		if method == sandbox.AdmissionContractName+"."+sandbox.AdmissionRun {
+			return admit(ctx, payload)
+		}
 		if method != "ext.command.run" {
 			return nil, fmt.Errorf("unknown command method")
 		}
@@ -59,7 +70,7 @@ func serve() error {
 		return struct {
 			Exit int `json:"exit"`
 		}{run(name, request.Args, os.Stdout, os.Stderr)}, nil
-	}, jsonline.FuncOptions{})
+	}, jsonline.FuncOptions{MaxCallDuration: time.Duration(sandbox.MaxAdmissionTimeoutMs) * time.Millisecond})
 	if err != nil {
 		return err
 	}
@@ -72,6 +83,26 @@ func serve() error {
 		return err
 	}
 	return jsonline.ServeGuest(context.Background(), conn, guest)
+}
+
+// admit serves cto.admission/v1 run. A refusal is a RemoteError with the stable code of its
+// cause, so the consumer can tell a runner without evidence from one that was denied.
+func admit(ctx context.Context, payload json.RawMessage) (any, error) {
+	var request sandbox.AdmissionRequest
+	decoder := json.NewDecoder(strings.NewReader(string(payload)))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&request); err != nil || decoder.More() {
+		return nil, &plugin.RemoteError{Code: "invalid", Message: "malformed admission request"}
+	}
+	result, err := admission.Run(ctx, request)
+	if err != nil {
+		message := err.Error()
+		if len(message) > 4000 {
+			message = message[:4000]
+		}
+		return nil, &plugin.RemoteError{Code: admission.Code(err), Message: strings.ToValidUTF8(message, "?")}
+	}
+	return result, nil
 }
 
 func run(name string, args []string, stdout, stderr io.Writer) int {

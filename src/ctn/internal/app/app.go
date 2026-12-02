@@ -2,13 +2,21 @@
 package app
 
 import (
+	"context"
 	"fmt"
 	"io"
 )
 
 var Version = "0.2.0-dev"
 
+// Run is RunContext with a background context.
 func Run(args []string, stdout, stderr io.Writer) int {
+	return RunContext(context.Background(), args, stdout, stderr)
+}
+
+// RunContext runs the ctn command. ctx carries the services the host routes to
+// CTN, such as the reverse caller that reaches CTO for verification.
+func RunContext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
 		usage(stdout)
 		return 0
@@ -21,7 +29,7 @@ func Run(args []string, stdout, stderr io.Writer) int {
 		return adapterCommand(args[1:], stdout, stderr)
 	}
 	if args[0] == "verify" {
-		return verifyCommand(args[1:], stdout, stderr)
+		return verifyCommand(ctx, args[1:], stdout, stderr)
 	}
 	if args[0] == "model" {
 		return modelCommand(args[1:], stdout, stderr)

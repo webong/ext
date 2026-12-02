@@ -31,9 +31,12 @@ func serve() error {
 		Identity: plugin.Identity{
 			ID: os.Getenv("EXT_COMMAND_ID"), Revision: os.Getenv("EXT_COMMAND_REVISION"), Version: os.Getenv("EXT_COMMAND_VERSION"),
 		},
+		// The package manifest declares the same descriptor and requires cto.admission/v1,
+		// which ext routes to the CTO package (cmd/ext/internal/pkgcmd.ProductManifest).
 		Contracts: []plugin.Contract{{ContractRef: plugin.ContractRef{Name: "ext.command", Version: "v1"}, Operations: []plugin.Operation{{Name: "run", Progress: true}}}},
+		Reverse:   []plugin.Contract{{ContractRef: plugin.ContractRef{Name: "cto.admission", Version: "v1"}, Operations: []plugin.Operation{{Name: "run"}}}},
 	}
-	guest, err := jsonline.NewFuncGuest(d, func(_ context.Context, method string, payload json.RawMessage) (any, error) {
+	guest, err := jsonline.NewFuncGuest(d, func(ctx context.Context, method string, payload json.RawMessage) (any, error) {
 		if method != "ext.command.run" {
 			return nil, fmt.Errorf("unknown command method")
 		}
@@ -49,7 +52,7 @@ func serve() error {
 		}
 		return struct {
 			Exit int `json:"exit"`
-		}{ctn.Run(request.Args, os.Stdout, os.Stderr)}, nil
+		}{ctn.RunContext(ctx, request.Args, os.Stdout, os.Stderr)}, nil
 	}, jsonline.FuncOptions{})
 	if err != nil {
 		return err

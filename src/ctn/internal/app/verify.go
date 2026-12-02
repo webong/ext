@@ -13,23 +13,24 @@ import (
 	"strings"
 	"time"
 
+	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
 	"github.com/webong/ext/src/ctn/internal/content"
 )
 
 // verdict is what verify reports.
 type verdict struct {
-	Verdict   string                 `json:"verdict"`
-	File      string                 `json:"file"`
-	SHA256    string                 `json:"sha256"`
-	Engine    string                 `json:"engine,omitempty"`
-	Selection string                 `json:"selection,omitempty"`
-	Isolation string                 `json:"isolation,omitempty"`
-	Boundary  string                 `json:"boundary,omitempty"`
-	Sandbox   *content.SandboxReport `json:"sandbox,omitempty"`
-	ExitCode  int                    `json:"exitCode"`
-	Millis    int64                  `json:"millis"`
-	Reason    string                 `json:"reason,omitempty"`
+	Verdict   string          `json:"verdict"`
+	File      string          `json:"file"`
+	SHA256    string          `json:"sha256"`
+	Engine    string          `json:"engine,omitempty"`
+	Selection string          `json:"selection,omitempty"`
+	Isolation string          `json:"isolation,omitempty"`
+	Boundary  string          `json:"boundary,omitempty"`
+	Sandbox   json.RawMessage `json:"sandbox,omitempty"`
+	ExitCode  int             `json:"exitCode"`
+	Millis    int64           `json:"millis"`
+	Reason    string          `json:"reason,omitempty"`
 }
 
 // Exit statuses of verify. They are separate so a script can tell content that
@@ -53,7 +54,7 @@ var kinds = map[string]struct{ kind, prefix string }{
 
 // verifyCommand runs content through a sandboxed evaluator and reports whether it
 // ran cleanly. The content is never run by an evaluator that does not confine it.
-func verifyCommand(args []string, stdout, stderr io.Writer) int {
+func verifyCommand(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("ctn verify", flag.ContinueOnError)
 	flags.SetOutput(stderr)
 	engineName := flags.String("engine", "", "the evaluator engine adapter to use (default: chosen by the file's extension)")
@@ -92,11 +93,11 @@ func verifyCommand(args []string, stdout, stderr io.Writer) int {
 	}
 
 	// Build the content backend and policy from the evaluator adapter.
-	backend := &evaluatorBackend{adapter: chosen, prefix: prefix}
+	backend := &evaluatorBackend{adapter: chosen, prefix: prefix, caller: plugin.ReverseFrom(ctx)}
 	policy := &evaluatorPolicy{store: store}
 
 	// Run verification through the reusable content module.
-	ctx, cancel := context.WithTimeout(context.Background(), *timeout)
+	ctx, cancel := context.WithTimeout(ctx, *timeout)
 	defer cancel()
 	result, err := content.Verify(ctx, file, *selection, backend, policy, content.Limits{}, *timeout, nil)
 	if err != nil {

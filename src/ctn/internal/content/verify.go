@@ -6,10 +6,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"time"
 )
 
@@ -37,37 +37,48 @@ const MaxContentBytes = 256 << 20
 
 // Result is the structured outcome of content verification.
 type Result struct {
-	Verdict   Verdict        `json:"verdict"`
-	File      string         `json:"file"`
-	SHA256    string         `json:"sha256"`
-	Backend   string         `json:"backend,omitempty"`
-	Selection string         `json:"selection,omitempty"`
-	Isolation string         `json:"isolation,omitempty"`
-	Boundary  string         `json:"boundary,omitempty"`
-	Sandbox   *SandboxReport `json:"sandbox,omitempty"`
-	ExitCode  int            `json:"exitCode"`
-	Millis    int64          `json:"millis"`
-	Reason    string         `json:"reason,omitempty"`
+	Verdict   Verdict         `json:"verdict"`
+	File      string          `json:"file"`
+	SHA256    string          `json:"sha256"`
+	Backend   string          `json:"backend,omitempty"`
+	Selection string          `json:"selection,omitempty"`
+	Isolation string          `json:"isolation,omitempty"`
+	Boundary  string          `json:"boundary,omitempty"`
+	Sandbox   json.RawMessage `json:"sandbox,omitempty"`
+	ExitCode  int             `json:"exitCode"`
+	Millis    int64           `json:"millis"`
+	Reason    string          `json:"reason,omitempty"`
 }
 
 // Backend is a caller-selected execution backend for running content.
 type Backend interface {
 	// Name returns the backend identity.
 	Name() string
-	// Run requests admission from the caller after preparing the runner and
-	// before executing content. An admission error prevents execution.
-	// A non-nil error with a non-zero
-	// exit code indicates the content itself failed; a non-nil error with a
-	// zero exit code indicates an infrastructure failure.
-	Run(ctx context.Context, file, selection string, timeout time.Duration, admit func(SandboxReport) error) (exitCode int, output []byte, err error)
+	// Run runs content only after a containment service has admitted the
+	// prepared runner's sandbox evidence. An error means nothing ran: the
+	// runner was refused or could not be prepared. After admission the
+	// content's own failure is in the returned Run.
+	Run(ctx context.Context, file, selection string, timeout time.Duration) (Run, error)
+}
+
+// Run is what an admitted backend run produced.
+type Run struct {
+	// Boundary is the admitted runner's sandbox boundary.
+	Boundary string
+	// Sandbox is the admitted report, as the containment service returned it.
+	Sandbox json.RawMessage
+	// ExitCode is the content's exit status.
+	ExitCode int
+	// Output is the kept prefix of the content's output.
+	Output []byte
+	// TimedOut is set when the run was stopped by its deadline after admission.
+	TimedOut bool
 }
 
 // Policy decides whether content may run through a given backend.
 type Policy interface {
 	// IsTrusted reports whether the backend is trusted to run content.
 	IsTrusted(backend Backend) bool
-	// Admit checks the prepared runner's report against the consumer's policy.
-	Admit(report SandboxReport) error
 }
 
 // Limits bound resource usage during verification.
@@ -134,48 +145,32 @@ func Verify(ctx context.Context, file string, selection string, backend Backend,
 	runCtx, cancel := context.WithTimeout(ctx, timeout+5*time.Second)
 	defer cancel()
 
-	admit := func(report SandboxReport) error {
-		if err := policy.Admit(report); err != nil {
-			return err
-		}
-		result.Isolation = "sandboxed"
-		result.Boundary = string(report.Boundary)
-		result.Sandbox = &report
-		if observer != nil {
-			observer.Started(backend.Name())
-		}
-		return nil
+	if observer != nil {
+		observer.Started(backend.Name())
 	}
-
 	started := time.Now()
-	exitCode, output, runErr := backend.Run(runCtx, file, selection, timeout, admit)
+	run, runErr := backend.Run(runCtx, file, selection, timeout)
 	result.Millis = time.Since(started).Milliseconds()
-	result.ExitCode = exitCode
+	result.ExitCode = run.ExitCode
 
 	switch {
-	case errors.Is(runCtx.Err(), context.DeadlineExceeded):
+	case run.TimedOut || (runErr != nil && errors.Is(runCtx.Err(), context.DeadlineExceeded)):
 		result.Verdict = VerdictTimeout
 		result.Reason = fmt.Sprintf("did not finish within %s", timeout)
-	case result.Sandbox == nil:
-		result.Verdict = VerdictUnsupported
-		result.Reason = "runner supplied no accepted sandbox evidence"
-		if runErr != nil {
-			result.Reason = runErr.Error()
-		}
 	case runErr != nil:
-		var exit *exec.ExitError
-		switch {
-		case errors.As(runErr, &exit):
-			result.ExitCode = exit.ExitCode()
-			result.Verdict = classifyExitCode(exit.ExitCode(), string(output))
-			result.Reason = string(truncateOutput(output, 400))
-		default:
-			result.Verdict = VerdictUnsupported
-			result.Reason = runErr.Error()
-		}
+		result.Verdict = VerdictUnsupported
+		result.Reason = runErr.Error()
 	default:
-		result.Verdict = classifyExitCode(exitCode, string(output))
-		result.Reason = string(truncateOutput(output, 400))
+		result.Isolation = "sandboxed"
+		result.Boundary = run.Boundary
+		result.Sandbox = run.Sandbox
+		result.Verdict = classifyExitCode(run.ExitCode, string(run.Output))
+		result.Reason = string(truncateOutput(run.Output, 400))
+	}
+	if result.Verdict == VerdictTimeout && runErr == nil {
+		result.Isolation = "sandboxed"
+		result.Boundary = run.Boundary
+		result.Sandbox = run.Sandbox
 	}
 
 	if observer != nil {

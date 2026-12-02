@@ -55,7 +55,8 @@ requirement once and have it mean the same thing on every path.
 
 Other relevant facts:
 - CTN requires the trusted evaluator's prepared runner to report its enforced
-  boundary and grant before it approves execution. Discovery attributes
+  boundary and grant before execution is approved; since 2026-12-03 CTO reads the report and
+  decides, through `cto.admission/v1` (section 9). Discovery attributes
   describe which evaluators are available. [Verified evaluator execution](evaluator-adapters.md#verified-execution)
 - `BackendProfile` says how a backend cancels and who owns the process, but nothing about
   isolation.
@@ -102,8 +103,8 @@ The evaluator `isolation` value maps onto these levels:
 - `restricted` stays as defined.
 - `host` is `process` or `in-process`.
 
-CTN keeps its rule, but checks the reported boundary and the enforced grant instead of
-the adapter's own claim.
+CTN keeps its rule, but the reported boundary and the enforced grant are checked instead of
+the adapter's own claim. CTO checks them for CTN (section 9).
 
 ### 2. Policy and lifecycle vocabulary
 
@@ -162,7 +163,7 @@ The contract is CTO's package **`src/cto/sandbox`** (decision 1, as amended on 2
 The package uses **only the standard library** and imports nothing else in ext;
 `src/ctx/internal/arch` enforces it. It is not a module of its own: CTO is one module, so a Go
 consumer that imports the package requires `src/cto`. Products never import each other, so CTN
-reads admission reports from the wire with its own reader, and other languages read the same
+reaches the contract only through Ext (section 9), and other languages read the same
 fixtures, under rule 1 of the architecture ADR.
 
 ### 4. Confining a local process (CTO)
@@ -308,6 +309,37 @@ repository.
 - **Restart decisions** stay as in webong/workload#1. They are lifecycle ownership, not
   sandbox policy.
 
+### 9. Admission through CTO (`cto.admission/v1`)
+
+A consumer that runs untrusted content through a runner it selected asks CTO to admit the
+runner, instead of reading the runner's report itself. CTN's `ctn verify` is the first
+consumer (decision 7).
+
+- **The contract.** `cto.admission/v1`, operation `run`. The request names the command the
+  consumer selected and trusted (absolute path, arguments, environment, working directory), the
+  boundaries it accepts, its `Policy` and a timeout. The types, `Admit` and the fixtures
+  (`admit`, `admissionRequest`, `admissionResult` in `src/cto/sandbox/testdata/v1`) are in
+  `src/cto/sandbox`.
+- **What CTO does.** `src/cto/internal/admission` starts the command (the runner's
+  `run-verified`), reads its one-line report, and calls `Admit`: the report is valid, its
+  boundary is accepted, it is sandboxed, and its grant stays within the policy. Only then does
+  it write the approval. A refusal is an error with a stable code (`invalid`, `denied`,
+  `unavailable`, `timeout`, `canceled`) and nothing runs. After approval the result carries the
+  admitted report, the exit status and bounded output; the content's own failure is a result,
+  not an error.
+- **How CTN reaches it.** CTN's package declares the reverse call and a `requires` entry for
+  `cto.admission/v1`; the CTO package serves it. ext answers CTN's reverse call by opening the
+  provider that the store's package plan binds to that requirement
+  (`cmd/ext/internal/pkgcmd/route.go`, [the ext command ADR](adr-ext-command.md)). No product
+  imports or launches another by name. Run outside ext, CTN has no route and reports content
+  as unverified.
+- **What CTN keeps.** Selecting the evaluator, its trust, the policy it asks for (the
+  boundaries `runtime`, `confined`, `container` and `kernel`, and an empty policy: no host
+  access) and the verdict. It keeps its own copy of the wire, held to CTO's fixtures.
+
+CTO admits the runner's own evidence; it does not confine the runner. Wrapping a runner in
+`confined` where a driver exists can be added later without changing the contract.
+
 ## What ext does not do
 
 - **Choose a policy.** Consumers decide what is granted, and the approval UI is theirs.
@@ -348,6 +380,9 @@ Taken by the user on 2026-11-19.
 6. **Xallet's VM and Windows process code moves into workload drivers,** through workload's
    own issues, not into ext. Process identity is collected by `lib/ledger` and
    is reused through its library interface.
+7. **CTO admits runners for other products** (2026-12-03, section 9). CTN asks CTO over Ext
+   through `cto.admission/v1`; CTO reads the runner's report and decides with
+   `src/cto/sandbox`. CTO admits; confining the runner as well was deferred.
 
 ## Phases
 

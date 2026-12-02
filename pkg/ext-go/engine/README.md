@@ -1,14 +1,18 @@
 # Go library APIs
 
-`github.com/webong/ext/pkg/ext-go/engine` holds guest authoring, plugin contracts and the Go reference session, with no root package. It builds on `core` and never
-imports `cengine`. The module requires Go 1.25.
+`github.com/webong/ext/pkg/ext-go/engine` holds the plugin and ledger contracts, guest authoring and the Go reference session, with no root package. It never
+imports `core` or `cengine`. The module requires Go 1.25.
 
-`engine/plugin` retains its public contract names as aliases of `core/plugin`.
-Guests, package management, transports and authoring stay here. Production
+`engine/plugin` defines the shared plugin contracts: identities, descriptors,
+requests, responses, validation and backend interfaces. `engine/plugin/interop`
+holds transport-route metadata and portable resolution. Guests, package management, transports and authoring stay here. Production
 hosts use `cengine/plugin` or `cgoengine/plugin`; the Go session remains only as
 the differential-test oracle.
-Ledger contracts live directly in `core/ledger` and `core/ledger/observation`;
-the former ledger aliases and recorder wrapper have been removed.
+`engine/ledger` holds the shared ledger records, store interfaces and error
+codes (graph algorithms execute in C), with observation wire records in
+`engine/ledger/observation`, supervisor records in `engine/ledger/supervisor`
+and implementation-independent store conformance in `engine/ledger/ledgertest`.
+The module uses only the standard library.
 
 The native ledger binding moved to `cengine/ledger`. CTX uses that binding's
 `Bind`, `Library.OpenStore` and `NewGraph`; no C loader remains in this module.
@@ -31,7 +35,7 @@ four groups:
   and `validate/jsonschema` (an offline JSON Schema subset).
 - `host`: everything that runs plugins on a machine. the installed-package host moved to `cengine/plugin/host`; `host/store` installs, verifies and lists packages under a root you choose;
   `host/process` starts the child process; `host/adapter` manages host-side adapters;
-  `core/plugin/interop` resolves which backend serves a request; `host/nativego` loads a Go plugin built
+  `plugin/interop` resolves which backend serves a request; `host/nativego` loads a Go plugin built
   as a shared library.
 - `guest`: what a plugin implementation uses. `guest/author` (typed operations and guest
   construction), `guest/capability` (the health and configuration contracts), `guest/instance`
@@ -62,7 +66,7 @@ installed, err := s.InstallArchive(ctx, store.Archive{
 ```
 
 The format is read from the content, not the name, and an unrecognized one is `ErrUnsupported`.
-Formats that need a dependency (zstd, xz) are not supported, since the portable plugin packages use only core contracts and the standard library. The archive is checked against the digest before
+Formats that need a dependency (zstd, xz) are not supported, since the portable plugin packages use only the standard library. The archive is checked against the digest before
 anything is extracted; extraction is bounded by the store's `Limits` (`MaxArchiveBytes`,
 `MaxTreeFiles`, `MaxTreeBytes`, `MaxArtifactBytes`) and refuses links, special files, absolute paths
 and paths that leave the destination. The manifest may sit at the top of the archive or in one
@@ -122,10 +126,9 @@ A backend never depends on `cgoengine`.
 
 ## Compatibility and backend dependencies
 
-Shared plugin contracts live in `core/plugin`; this module retains their
-published aliases. Transport-route types and resolution now live in
-`core/plugin/interop`; the old forwarding package has been removed. The JSON-line profile forwards to
-`core/plugin.JSONLineProfile`. Module roots remain unchanged.
+Shared plugin contracts live in `engine/plugin` itself, and transport-route
+types and resolution in `engine/plugin/interop`; they moved here from `core`.
+The JSON-line profile forwards to `plugin.JSONLineProfile`. Module roots remain unchanged.
 
 The in-process and JSON-line implementations, Go guest SDK, package store, and
 reference Go session stay here. Yaegi still uses the guest SDK, in-process

@@ -15,8 +15,8 @@ import (
 
 	"github.com/hashicorp/go-hclog"
 	hc "github.com/hashicorp/go-plugin"
-	plugin "github.com/webong/ext/pkg/ext-go/core/plugin"
-	"github.com/webong/ext/pkg/ext-go/core/plugin/interop"
+	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/interop"
 )
 
 // Process is a reviewed launch selection. SHA256 pins bytes, not publisher

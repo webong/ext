@@ -59,7 +59,7 @@ the fields it names, so the expectations leave out what the store sets (records'
 
 The expectations describe the canonical C recorder. Update cases with the C implementation
 and run `lib/ledger/tests/recorder.c` through `scripts/ledger-test.sh`. Go's
-`core/ledger/observation.TestRecorderWireRecords` verifies that binding records preserve
+`engine/ledger/observation.TestRecorderWireRecords` verifies that binding records preserve
 the fixture fields. No Go recorder regenerates these expectations.
 
 ## Not covered yet

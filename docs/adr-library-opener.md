@@ -25,13 +25,13 @@ own downloader passes it in or passes the path it installed, and a program witho
 fetch. A program can forbid fetching altogether.
 
 **2. Two modules: the switcher and the C side.** The generic `cengine` packages know no library and import nothing of the plugin
-engine. Its `cguest/backend` and `cguest/guest` packages import `core/plugin`;
+engine. Its `cguest/backend` and `cguest/guest` packages import `engine/plugin`;
 `core` imports nothing of ext (`src/ctx/internal/arch` enforces these boundaries).
 
 Running a plugin guest built as a C shared library is not loading a library of `lib/`: the guest is a
 plugin, so what crosses to it is the plugin protocol. That is a plugin backend, `pkg/ext-go/cengine/cguest/backend`, beside
 `yaegi`, `hashicorp` and `wasm`; it speaks `ext.io.pc/v1` over the raw loader `cengine/cguest` and requires
-`core/plugin` and the local loader. The plugin contract plays no part in how the drivers reach `lib/plugin` or
+`engine/plugin` and the local loader. The plugin contract plays no part in how the drivers reach `lib/plugin` or
 `lib/ledger`, which go through each library's own C API.
 
 | Module | Role | Requires |
@@ -185,8 +185,7 @@ there by purego or cgo. `js/wasm` and the architectures purego does not reach ge
    build-time drivers.
 7. The native ledger binding lives in `pkg/ext-go/cengine/ledger`; CTX uses
    `Bind`, `Library.OpenStore` and `NewGraph` there. Shared records
-   live in `core/ledger`. Engine holds compatibility record aliases and
-   never depends back on cengine. Cengine may consume core or engine.
+   live in `engine/ledger`. Engine never depends back on cengine. Cengine may consume core or engine.
 
 ### CTX ledger adoption
 
@@ -196,7 +195,7 @@ CTX now reaches `lib/ledger` through `pkg/ext-go/cengine/ledger.Bind`,
 `Library.Objects` exposes the remaining described C operations. Additional driver
 implementations remain a separate migration step.
 
-Ledger-owned wire records live in `core/ledger/observation`; CTX owns host-selection policy. The Go recorder and SQLite store implementations were removed. The former recorder wrapper module has also been removed; consumers use `cengine/ledger.NewGraph` with an explicitly opened native store. The Go `NewMemory` implementation and Go supervisor have also been removed; use the native memory backend and `cengine/ledger/supervisor.OpenNative`.
+Ledger-owned wire records live in `engine/ledger/observation`; CTX owns host-selection policy. The Go recorder and SQLite store implementations were removed. The former recorder wrapper module has also been removed; consumers use `cengine/ledger.NewGraph` with an explicitly opened native store. The Go `NewMemory` implementation and Go supervisor have also been removed; use the native memory backend and `cengine/ledger/supervisor.OpenNative`.
 CTX's `graphapi` owns location and upgrade policy, while collection, recording,
 resolution of stored inventory, storage and reconciliation execute in C.
 

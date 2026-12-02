@@ -123,7 +123,7 @@ run `go generate ./internal/symbols` after the engine's exported API changes
 
 ## Source boundaries
 
-The backend consumes `core/plugin` descriptors, errors and endpoint interfaces.
+The backend consumes `engine/plugin` descriptors, errors and endpoint interfaces.
 The published `engine/plugin` aliases retain the same identities, so existing
 interpreted factory signatures continue to work. Guest import allow-lists and
 factory defaults are unchanged; generated exports retain their existing paths.

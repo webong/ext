@@ -2,7 +2,7 @@ package observation
 
 import (
 	"encoding/json"
-	"github.com/webong/ext/pkg/ext-go/core/ledger/ledgertest"
+	"github.com/webong/ext/pkg/ext-go/engine/ledger/ledgertest"
 	"os"
 	"path/filepath"
 	"reflect"

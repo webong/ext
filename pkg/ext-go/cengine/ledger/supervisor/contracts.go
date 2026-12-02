@@ -1,7 +1,7 @@
 // Shared contracts are defined in core; aliases preserve type identity.
 package supervisor
 
-import shared "github.com/webong/ext/pkg/ext-go/core/ledger/supervisor"
+import shared "github.com/webong/ext/pkg/ext-go/engine/ledger/supervisor"
 
 type Artifact = shared.Artifact
 type Endpoint = shared.Endpoint

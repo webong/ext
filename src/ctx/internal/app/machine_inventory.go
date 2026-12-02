@@ -5,7 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	wire "github.com/webong/ext/pkg/ext-go/core/ledger/observation"
+	wire "github.com/webong/ext/pkg/ext-go/engine/ledger/observation"
 	programwire "github.com/webong/ext/src/ctx/internal/program"
 	"io"
 	"strings"
@@ -13,9 +13,9 @@ import (
 	"time"
 
 	modpkg "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
-	browsershare "github.com/webong/ext/src/ctx/web/contract"
 	"github.com/webong/ext/src/ctx/internal/config"
 	systemgraph "github.com/webong/ext/src/ctx/internal/graphapi"
+	browsershare "github.com/webong/ext/src/ctx/web/contract"
 )
 
 // scanMachineInventory asks installed adapters for their declared capabilities

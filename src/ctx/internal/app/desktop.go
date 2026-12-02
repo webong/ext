@@ -10,9 +10,9 @@ import (
 	"time"
 
 	ledgerbinding "github.com/webong/ext/pkg/ext-go/cengine/ledger"
-	ledgerwire "github.com/webong/ext/pkg/ext-go/core/ledger/observation"
-	systemsurface "github.com/webong/ext/src/ctx/system/capture/surface"
+	ledgerwire "github.com/webong/ext/pkg/ext-go/engine/ledger/observation"
 	"github.com/webong/ext/src/ctx/internal/graphapi"
+	systemsurface "github.com/webong/ext/src/ctx/system/capture/surface"
 )
 
 func desktopCommand(args []string, stdout, stderr io.Writer) int {

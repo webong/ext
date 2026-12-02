@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	wire "github.com/webong/ext/pkg/ext-go/core/ledger/observation"
+	wire "github.com/webong/ext/pkg/ext-go/engine/ledger/observation"
 )
 
 type Library struct{ api *library.Described }

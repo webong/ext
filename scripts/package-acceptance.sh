@@ -127,4 +127,4 @@ fs_test="$(dirname "$resolve_test")/ext_fs_write_test"
 "$fs_test" "$build_dir/writer-fs"
 EXT_PLUGIN_BUILD="$(dirname "$library_path")" go test ./pkg/ext-go/cengine/library -run '^TestDescribedPackageWriter$' -count=1 -timeout=2m
 
-go test ./pkg/ext-go/core/ledger/observation -run "^TestRecorderWireRecords$" -count=1 -json | python3 scripts/check-go-test-results.py TestRecorderWireRecords
+go test ./pkg/ext-go/engine/ledger/observation -run "^TestRecorderWireRecords$" -count=1 -json | python3 scripts/check-go-test-results.py TestRecorderWireRecords

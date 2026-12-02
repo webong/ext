@@ -5,8 +5,7 @@ import (
 	"fmt"
 	goruntime "runtime"
 
-	plugin "github.com/webong/ext/pkg/ext-go/core/plugin"
-	engine "github.com/webong/ext/pkg/ext-go/engine/plugin"
+	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 )
@@ -20,10 +19,10 @@ import (
 // read once and held to the artifact's digest. session.Connect is replaced.
 // The caller still owns package trust and operation authorization
 // (session.Authorize).
-func PackageOptions(installed store.Installed, entrypoint string, options Options, session engine.Options) (engine.Options, error) {
+func PackageOptions(installed store.Installed, entrypoint string, options Options, session plugin.Options) (plugin.Options, error) {
 	artifact, err := selectSource(installed.Manifest, entrypoint)
 	if err != nil {
-		return engine.Options{}, err
+		return plugin.Options{}, err
 	}
 	verify := session.Verify
 	session.Verify = func(ctx context.Context, d plugin.Descriptor) error {

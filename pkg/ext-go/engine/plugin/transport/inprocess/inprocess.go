@@ -4,7 +4,7 @@ package inprocess
 
 import (
 	"context"
-	plugin "github.com/webong/ext/pkg/ext-go/core/plugin"
+	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 )
 
 type Backend struct {

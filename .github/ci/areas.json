@@ -2696,7 +2696,7 @@
       ],
       "main_paths": null,
       "jobs": {
-        "crosslang": {
+        "go-engine": {
           "lib": true,
           "pr_paths": [
             "lib/plugin/**",
@@ -2717,13 +2717,73 @@
             "scripts/plugin-mobile-assets.sh",
             "scripts/ext-zig-sync.sh",
             "lib/ledger/**",
-            "scripts/ci/jobs/core/interop/crosslang.sh"
+            "scripts/ci/jobs/core/interop/go-engine.sh"
           ],
           "cells": [
             {
-              "name": "core/interop (crosslang, static, ubuntu-latest)",
+              "name": "core/interop (go-engine, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/interop/crosslang.sh",
+              "script": "scripts/ci/jobs/core/interop/go-engine.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {
+                "java": "17",
+                "go": "1.26.x",
+                "go_cache": "true",
+                "rust": "1.98.1",
+                "rust_targets": "wasm32-wasip1",
+                "rust_components": "rustfmt, clippy",
+                "node": "22"
+              }
+            },
+            {
+              "name": "core/interop (go-engine, macos-latest)",
+              "runner": "macos-latest",
+              "script": "scripts/ci/jobs/core/interop/go-engine.sh",
+              "vars": {
+                "OS": "macos-latest"
+              },
+              "setup": {
+                "java": "17",
+                "go": "1.26.x",
+                "go_cache": "true",
+                "rust": "1.98.1",
+                "rust_targets": "wasm32-wasip1",
+                "rust_components": "rustfmt, clippy",
+                "node": "22"
+              }
+            }
+          ]
+        },
+        "c-engine": {
+          "lib": true,
+          "pr_paths": [
+            "lib/plugin/**",
+            "go.work*",
+            "pkg/ext-go/**",
+            "examples/plugins/go/**",
+            "pkg/ext-rust/**",
+            "pkg/ext-zig/**",
+            "pkg/ext-android/**",
+            "pkg/ext-darwin/**",
+            "pkg/ext-ts/engine/**",
+            "pkg/ext-ts/examples/**",
+            "pkg/ext-python/tests/frames_guest.py",
+            "tests/crosslang/**",
+            "scripts/plugin-crosslang.sh",
+            "scripts/plugin-cengine.sh",
+            "scripts/plugin-wasi-core.sh",
+            "scripts/plugin-mobile-assets.sh",
+            "scripts/ext-zig-sync.sh",
+            "lib/ledger/**",
+            "scripts/ci/jobs/core/interop/c-engine.sh"
+          ],
+          "cells": [
+            {
+              "name": "core/interop (c-engine, static, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/core/interop/c-engine.sh",
               "vars": {
                 "LINKAGE": "static",
                 "OS": "ubuntu-latest"
@@ -2746,9 +2806,9 @@
               }
             },
             {
-              "name": "core/interop (crosslang, static, macos-latest)",
+              "name": "core/interop (c-engine, static, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/interop/crosslang.sh",
+              "script": "scripts/ci/jobs/core/interop/c-engine.sh",
               "vars": {
                 "LINKAGE": "static",
                 "OS": "macos-latest"
@@ -2771,9 +2831,9 @@
               }
             },
             {
-              "name": "core/interop (crosslang, dynamic, ubuntu-latest)",
+              "name": "core/interop (c-engine, dynamic, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/interop/crosslang.sh",
+              "script": "scripts/ci/jobs/core/interop/c-engine.sh",
               "vars": {
                 "LINKAGE": "dynamic",
                 "OS": "ubuntu-latest"
@@ -2796,9 +2856,9 @@
               }
             },
             {
-              "name": "core/interop (crosslang, dynamic, macos-latest)",
+              "name": "core/interop (c-engine, dynamic, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/interop/crosslang.sh",
+              "script": "scripts/ci/jobs/core/interop/c-engine.sh",
               "vars": {
                 "LINKAGE": "dynamic",
                 "OS": "macos-latest"

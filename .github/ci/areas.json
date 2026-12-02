@@ -864,7 +864,8 @@
                 "rust": "1.98.1",
                 "rust_targets": "wasm32-wasip1",
                 "rust_components": "rustfmt, clippy"
-              }
+              },
+              "on_request": true
             },
             {
               "name": "core/rust (dynamic, ubuntu-latest)",
@@ -949,7 +950,8 @@
               "setup": {
                 "go": "1.26.x",
                 "go_cache": "true"
-              }
+              },
+              "on_request": true
             },
             {
               "name": "core/zig (dynamic, ubuntu-latest)",
@@ -1030,7 +1032,8 @@
                 "go": "1.26.x",
                 "go_cache": "true",
                 "node": "22"
-              }
+              },
+              "on_request": true
             },
             {
               "name": "core/es (engine, dynamic, ubuntu-latest)",
@@ -1182,7 +1185,8 @@
                 "go": "1.26.x",
                 "go_cache": "true",
                 "java": "17"
-              }
+              },
+              "on_request": true
             }
           ]
         }
@@ -1534,7 +1538,8 @@
                 "ruby": "3.4",
                 "go": "1.26.x",
                 "go_cache": "true"
-              }
+              },
+              "on_request": true
             }
           ]
         },
@@ -1805,7 +1810,8 @@
                 "php_tools": "composer",
                 "go": "1.26.x",
                 "go_cache": "true"
-              }
+              },
+              "on_request": true
             },
             {
               "name": "core/php (sdk, windows-latest, 8.4)",
@@ -2172,7 +2178,8 @@
                 "go_cache": "true",
                 "lua": "5.4.9",
                 "lua_build_cache": "true"
-              }
+              },
+              "on_request": true
             },
             {
               "name": "core/lua (sdk, luajit-2.1, macos-latest)",
@@ -2187,7 +2194,8 @@
                 "go_cache": "true",
                 "lua": "luajit-2.1",
                 "lua_build_cache": "true"
-              }
+              },
+              "on_request": true
             }
           ]
         },
@@ -2491,7 +2499,8 @@
                 "dotnet": "8.0.x",
                 "go": "1.26.x",
                 "go_cache": "true"
-              }
+              },
+              "on_request": true
             }
           ]
         },
@@ -2752,7 +2761,8 @@
                 "rust_targets": "wasm32-wasip1",
                 "rust_components": "rustfmt, clippy",
                 "node": "22"
-              }
+              },
+              "on_request": true
             }
           ]
         },
@@ -2828,7 +2838,8 @@
                 "always": false,
                 "if_no_files_found": "warn",
                 "retention_days": null
-              }
+              },
+              "on_request": true
             },
             {
               "name": "core/interop (c-engine, dynamic, ubuntu-latest)",

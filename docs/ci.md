@@ -107,6 +107,13 @@ session, the Android emulator suite and the iOS Simulator suite. It runs only wh
 a manual run carries `ci:full`, never on a push to `main`. A job marked `"push_only": true` (the
 standalone-module check, which needs published sibling versions) runs only on a push to `main`.
 
+A cell can be marked `"on_request": true` too. These are macOS cells that repeat what another macOS
+cell already checks: the static linkage where the dynamic one runs (Rust, Zig, ES, interop
+`c-engine`), the JSON-line SDKs where their hosts run (Ruby, PHP, Lua, .NET), plain-JVM Java, and the
+Go-engine interop suite. A push to `main` then asks GitHub for 25 macOS runners instead of 36.
+Starting 36 at once had left some cells waiting long enough for GitHub to cancel them. They run
+with `ci:full`, and a job must keep at least one cell that is not on request (`plan.py --check`).
+
 Adding or removing a label re-plans a pull request's run, and a newer run of the same pull request or
 branch cancels the older one. Pull request tests use Linux by default. Platform labels, `ci:full`,
 and release dry runs can schedule other runners. Main tests cover every platform.

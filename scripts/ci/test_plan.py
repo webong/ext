@@ -158,6 +158,23 @@ class CIPlanTests(unittest.TestCase):
         self.assertFalse(any("LINKAGE" in cell["vars"] for cell in go))
         self.assertEqual(jobs["go-engine"]["pr_paths"][:-1], jobs["c-engine"]["pr_paths"][:-1])
 
+    def test_cells_on_request_wait_for_ci_full(self):
+        held = {cell["name"] for area in self.areas["areas"].values() for job in area["jobs"].values()
+                if not job.get("on_request") for cell in job["cells"] if cell.get("on_request")}
+        self.assertTrue(held)
+        push = self.cells([".github/ci/areas.json"], event="push")
+        full = self.cells([".github/ci/areas.json"], ["ci:full"])
+        self.assertFalse(held & {cell["name"] for cell in push})
+        self.assertLessEqual(held, {cell["name"] for cell in full})
+        self.assertFalse(any("on_request" in cell for cell in push + full))
+        # A push asks GitHub for a bounded number of macOS runners at once.
+        self.assertLessEqual(sum(cell["runner"].startswith("macos") for cell in push), 25)
+        table = copy.deepcopy(self.areas)
+        for cell in table["areas"]["core/swift"]["jobs"]["swift"]["cells"]:
+            cell["on_request"] = True
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(check(table), 1)
+
     def test_base_tests_each_product_on_its_own(self):
         self.assertEqual({name for name in self.areas["areas"] if name.startswith("base/")},
                          {"base/ext", "base/ctx", "base/ctn", "base/cto"})

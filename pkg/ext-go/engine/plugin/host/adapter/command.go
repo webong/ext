@@ -38,7 +38,7 @@ func (a *Adapter) command(ctx context.Context, invocation Invocation) (*exec.Cmd
 	}
 	var args []string
 	switch invocation.Operation {
-	case "list", "observe":
+	case "list", "observe", "inventory":
 		args = []string{invocation.Operation}
 	case "programs":
 		// The arguments are the program names to look for.

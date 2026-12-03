@@ -10,9 +10,9 @@ import (
 	"sort"
 	"strings"
 
-	systemgraph "github.com/webong/ext/src/ctx/internal/graphapi"
 	modpkg "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
 	"github.com/webong/ext/src/ctx/internal/config"
+	systemgraph "github.com/webong/ext/src/ctx/internal/graphapi"
 	"github.com/webong/ext/src/ctx/internal/launch"
 	"github.com/webong/ext/src/ctx/internal/platform"
 )
@@ -70,6 +70,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	}
 	if args[0] == "graph" {
 		return graphCommand(args[1:], stdout, stderr)
+	}
+	if args[0] == "inventory" {
+		return inventoryCommand(args[1:], stdout, stderr)
 	}
 	if args[0] == "service" {
 		return serviceCommand(args[1:], stdout, stderr)

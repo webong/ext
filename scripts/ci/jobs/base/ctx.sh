@@ -7,7 +7,7 @@ ci_ext_libraries
 
 # Test the modules
 (
-for module in src/ctx examples/web/go; do
+for module in src/ctx examples/web/go examples/inventory/go; do
   (cd "$module" && go test ./...) || exit 1
 done
 )

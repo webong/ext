@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/webong/ext/src/ctx/internal/adapterenv"
 	"github.com/webong/ext/src/ctx/internal/adaptersnapshot"
+	contract "github.com/webong/ext/src/ctx/system/service/inventory"
 	"io"
 	"os"
 	"os/exec"
@@ -436,6 +437,9 @@ func invokeAdapterIOWithEnv(resolver *config.Resolver, candidate *modpkg.Adapter
 		command.Env = setEnvironment(command.Env, key, value)
 	}
 	command.Env = scope.WithEnvironment(adapterenv.Dependencies(command.Env, candidate.Manifest.Dependencies), candidate.Package.Descriptor.Identity)
+	if operation == "inventory" {
+		return runPreparedDiscoveryWithin(command, stdout, stderr, contract.Timeout)
+	}
 	if operation == "list" || operation == "observe" || operation == "programs" || (candidate.IsRuntime("browser") && operation == "share" && len(args) == 2 && args[0] == "status" && args[1] == "probe") {
 		return runPreparedDiscovery(command, stdout, stderr)
 	}
@@ -443,6 +447,12 @@ func invokeAdapterIOWithEnv(resolver *config.Resolver, candidate *modpkg.Adapter
 }
 
 func runPreparedDiscovery(command *exec.Cmd, stdout, stderr io.Writer) int {
+	return runPreparedDiscoveryWithin(command, stdout, stderr, 10*time.Second)
+}
+
+// runPreparedDiscoveryWithin runs a discovery operation with no input and kills it after
+// limit, returning 124.
+func runPreparedDiscoveryWithin(command *exec.Cmd, stdout, stderr io.Writer, limit time.Duration) int {
 	command.Stdin = nil
 	command.Stdout = stdout
 	command.Stderr = stderr
@@ -452,14 +462,14 @@ func runPreparedDiscovery(command *exec.Cmd, stdout, stderr io.Writer) int {
 		return 1
 	}
 	var expired atomic.Bool
-	timer := time.AfterFunc(10*time.Second, func() {
+	timer := time.AfterFunc(limit, func() {
 		expired.Store(true)
 		_ = command.Process.Kill()
 	})
 	err := command.Wait()
 	timer.Stop()
 	if expired.Load() {
-		fmt.Fprintln(stderr, "ctx: adapter discovery timed out after 10 seconds")
+		fmt.Fprintf(stderr, "ctx: adapter discovery timed out after %s\n", limit)
 		return 124
 	}
 	if err != nil {

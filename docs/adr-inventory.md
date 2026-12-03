@@ -137,7 +137,7 @@ failing collector loses its contexts at the next successful scan.
 
 ## Publication in the ledger
 
-Each installer has its own namespace, `ctx.inventory.<adapter>`. Its vertex kinds are
+Each installer has its own namespace, `ctx.inventory.<adapter>`. An adapter name the ledger does not accept in a namespace (one with an underscore, such as `docker_desktop`) becomes `ctx.inventory.x-` followed by the first 16 bytes of the name's SHA-256 in hex. The installer vertex `installer` records the last run: `ok`, or `failed` with its code and time. Its vertex kinds are
 `scope`, `installation` and `instance`, and its edge types are:
 
 - `in-scope`, from an installation or an instance to its scope;
@@ -193,6 +193,10 @@ adapters live in the [adapter repositories](adapter-repositories.md).
 Every installer above is held to conformance tests against the real tool in its own
 repository.
 
+`nvm` and `xcode` are declarative installers today: they carry only `program_roots` and no
+executable, and a declarative adapter cannot have one. Each gains an executable (and stops
+being declarative) to serve `inventory`.
+
 ## Non-goals
 
 - Installing, updating, removing or running anything. Those are later verbs, each a host
@@ -214,9 +218,12 @@ repository.
 
 ## Steps
 
-1. This ADR, the fixtures and the Go contract package.
+1. This ADR, the fixtures and the Go contract package. Done.
 2. `inventory` in `ctx graph scan` and the ledger publication, with the fixtures run end to end
-   on memory and file stores.
-3. `ext ctx inventory`.
+   on memory and file stores. Done: `src/ctx/inventory` publishes, and its tests run the
+   publication fixtures on the C ledger.
+3. `ext ctx inventory`. Done.
 4. The six installers in their repositories, each with conformance tests against the real tool.
-5. The embedded-host path, running the same workflow.
+5. The embedded-host path, running the same workflow. `src/ctx/inventory` takes the runner and the
+   ledger store from its caller, so an embedded host uses it without the CLI;
+   `examples/inventory` shows one.

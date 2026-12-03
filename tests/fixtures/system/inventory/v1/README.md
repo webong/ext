@@ -27,7 +27,7 @@ invalid.
 - `limits` gives the bounds. A report over a bound is `too_large`; a field over 1024 bytes is `invalid`.
 
 **Keys**: an installation's vertex ID is the hex SHA-256 of `installation`, the installer adapter's
-name, the scope ID and the installation ID, joined by NUL bytes. An instance's uses `instance`. The
+name, the scope ID and the installation ID, joined by NUL bytes. An instance's uses `instance`, and a scope's is the hex SHA-256 of `scope`, the installer's name and the scope ID. The
 version is not part of the key, so an upgrade in place keeps the vertex.
 
 **Publication**: each step is a report or a failed run, with the code it gets, the stored state after

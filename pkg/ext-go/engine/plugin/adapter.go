@@ -57,7 +57,7 @@ func ParseAdapterInvocation(args []string) (AdapterInvocation, error) {
 		}
 	}
 	switch request.Operation {
-	case "list", "observe":
+	case "list", "observe", "inventory":
 		if len(args) != 1 {
 			return AdapterInvocation{}, fmt.Errorf("%s accepts no arguments", request.Operation)
 		}

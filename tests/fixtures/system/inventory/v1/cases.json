@@ -1341,6 +1341,14 @@
       "scope": "home",
       "id": "node/22.11.0",
       "key": "bf264d3db08795b544e11b127176df4a455e06c759a7eafb59d16fd1ffdc7538"
+    },
+    {
+      "name": "a scope",
+      "kind": "scope",
+      "installer": "homebrew",
+      "scope": "prefix",
+      "id": "",
+      "key": "6eec41685f8267aae4d1834dec2a18b568ecb6cdb95ac1baf4bc5e1eb4ebbc12"
     }
   ],
   "publication": [

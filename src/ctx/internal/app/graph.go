@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/webong/ext/src/ctx/inventory"
 	"io"
 	"strconv"
 	"strings"
@@ -120,6 +121,23 @@ func graphCommand(args []string, stdout, stderr io.Writer) int {
 			}
 		}
 		fmt.Fprintf(stdout, "observed %d adapters and %d contexts\n", len(adapters), count)
+		installed, err := scanInventory(resolver, system)
+		if err != nil {
+			return reportError(stderr, err)
+		}
+		records := 0
+		for _, result := range installed {
+			if result.Err != nil {
+				fmt.Fprintf(stderr, "ctx: could not record inventory of %s: %v\n", result.Installer, result.Err)
+			} else if result.Status != inventory.StatusOK {
+				fmt.Fprintf(stderr, "ctx: inventory unavailable for %s (%s); earlier records kept\n", result.Installer, result.Code)
+			} else {
+				records++
+			}
+		}
+		if len(installed) > 0 {
+			fmt.Fprintf(stdout, "observed the inventory of %d of %d installers\n", records, len(installed))
+		}
 		fmt.Fprintf(stdout, "observed %d shells and %d mounted filesystems\n", len(host.Shells), len(host.Filesystems))
 		fmt.Fprintf(stdout, "observed %d shared webview runtimes\n", len(host.Webviews))
 		if host.Surfaces != nil {

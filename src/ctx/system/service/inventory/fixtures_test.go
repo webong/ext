@@ -93,6 +93,8 @@ func TestFixtureKeys(t *testing.T) {
 			got = InstallationKey(tc.Installer, tc.Scope, tc.ID)
 		case "instance":
 			got = InstanceKey(tc.Installer, tc.Scope, tc.ID)
+		case "scope":
+			got = ScopeKey(tc.Installer, tc.Scope)
 		default:
 			t.Fatalf("%s: kind %q", tc.Name, tc.Kind)
 		}

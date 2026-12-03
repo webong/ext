@@ -6,8 +6,9 @@ The sandbox contract that ext and [workload](https://github.com/webong/workload)
 **lifecycle** (what survives between runs).
 
 This package of the `src/cto` module is data and rules only. It confines nothing and starts
-nothing, and it uses only the standard library and nothing else in ext. Products that must not
-import CTO (CTN) follow its wire and fixtures instead. Mechanisms live elsewhere:
+nothing, and it uses only the standard library and nothing else in ext. It also defines
+`cto.admission/v1` (`AdmissionRequest`, `AdmissionResult`, `Admit`), which the CTO package
+serves so that products that must not import CTO (CTN) can have a runner admitted over Ext. Mechanisms live elsewhere:
 - `src/cto/internal/confine` confines one local process, through `ext sandbox exec`;
 - workload's drivers run containers and VMs.
 

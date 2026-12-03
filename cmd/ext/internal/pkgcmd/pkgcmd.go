@@ -116,7 +116,7 @@ func Command(installed store.Installed, declared Declared, options host.Options)
 						return 1
 					}
 				}
-				return runSocket(installed, declared, args, stdout, stderr)
+				return runSocket(installed, declared, options.Reverse, args, stdout, stderr)
 			}
 			return run(installed, options, declared.Name, args, stdout, stderr)
 		},

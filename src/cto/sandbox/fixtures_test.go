@@ -84,6 +84,28 @@ type fixtureFile struct {
 	Report       []reportCase       `json:"report"`
 	Sandboxed    []sandboxedCase    `json:"sandboxed"`
 	Plan         []planCase         `json:"plan"`
+	Admit        []admitCase        `json:"admit"`
+	Requests     []requestCase      `json:"admissionRequest"`
+	Results      []resultCase       `json:"admissionResult"`
+}
+
+type resultCase struct {
+	Name   string          `json:"name"`
+	Result json.RawMessage `json:"result"`
+}
+
+type admitCase struct {
+	Name   string          `json:"name"`
+	Report json.RawMessage `json:"report"`
+	Accept []Boundary      `json:"accept"`
+	Policy json.RawMessage `json:"policy"`
+	Code   *string         `json:"code"`
+}
+
+type requestCase struct {
+	Name    string          `json:"name"`
+	Request json.RawMessage `json:"request"`
+	Code    *string         `json:"code"`
 }
 
 type acceptCase struct {
@@ -347,6 +369,53 @@ func TestFixturePlan(t *testing.T) {
 			if c.Report != nil {
 				same(t, "report", report, c.Report)
 			}
+		})
+	}
+}
+
+func TestFixtureAdmit(t *testing.T) {
+	cases := loadFixtures(t).Admit
+	if len(cases) == 0 {
+		t.Fatal("no admit fixtures")
+	}
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			var r Report
+			var policy Policy
+			strict(t, c.Report, &r)
+			strict(t, c.Policy, &policy)
+			checkCode(t, Admit(r, c.Accept, policy), c.Code)
+		})
+	}
+}
+
+func TestFixtureAdmissionRequest(t *testing.T) {
+	cases := loadFixtures(t).Requests
+	if len(cases) == 0 {
+		t.Fatal("no admission request fixtures")
+	}
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			var r AdmissionRequest
+			strict(t, c.Request, &r)
+			checkCode(t, r.Validate(), c.Code)
+		})
+	}
+}
+
+func TestFixtureAdmissionResult(t *testing.T) {
+	cases := loadFixtures(t).Results
+	if len(cases) == 0 {
+		t.Fatal("no admission result fixtures")
+	}
+	for _, c := range cases {
+		t.Run(c.Name, func(t *testing.T) {
+			var r AdmissionResult
+			strict(t, c.Result, &r)
+			if err := r.Report.Validate(); err != nil {
+				t.Fatalf("report: %v", err)
+			}
+			same(t, "result", r, c.Result)
 		})
 	}
 }

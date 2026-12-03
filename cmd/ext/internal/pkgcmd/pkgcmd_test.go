@@ -297,7 +297,7 @@ func TestSocketTransportTreatsClosedPipelineAsSIGPIPE(t *testing.T) {
 	_ = reader.Close()
 	defer writer.Close()
 	var stderr bytes.Buffer
-	code := runSocket(installed, Declared{Name: "pipe", Transport: "socket"}, nil, writer, &stderr)
+	code := runSocket(installed, Declared{Name: "pipe", Transport: "socket"}, nil, nil, writer, &stderr)
 	if code != 141 || stderr.Len() != 0 {
 		t.Fatalf("closed pipeline = exit %d, stderr %q", code, stderr.String())
 	}

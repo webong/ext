@@ -1,0 +1,151 @@
+package admission
+
+import (
+	"bufio"
+	"context"
+	"fmt"
+	"io"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/webong/ext/src/cto/sandbox"
+)
+
+const evidence = `{"boundary":"runtime","driver":"fixture","grant":{},"enforced":["filesystem","network.none","process","devices","environment","lifecycle.fresh"]}`
+
+// The test binary is its own runner: with CTO_TEST_RUNNER set it plays one of the runners below
+// instead of running the tests.
+func TestMain(m *testing.M) {
+	if mode := os.Getenv("CTO_TEST_RUNNER"); mode != "" {
+		os.Exit(runner(mode))
+	}
+	os.Exit(m.Run())
+}
+
+func runner(mode string) int {
+	report := evidence
+	switch mode {
+	case "no-evidence":
+		fmt.Fprintln(os.Stderr, "cannot prepare x.wasm")
+		return 1
+	case "malformed":
+		report = "{not JSON}"
+	case "process":
+		report = strings.Replace(evidence, `"runtime"`, `"process"`, 1)
+	case "children":
+		report = strings.Replace(evidence, `"grant":{}`, `"grant":{"process":{"children":true}}`, 1)
+	case "silent":
+		time.Sleep(time.Minute)
+		return 0
+	}
+	fmt.Println(report)
+	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	if err != nil || line != sandbox.AdmissionApproval {
+		return 99 // refused: no guest code runs
+	}
+	switch mode {
+	case "slow":
+		time.Sleep(time.Minute)
+	case "noisy":
+		fmt.Print(strings.Repeat("x", 10000))
+	case "fail":
+		fmt.Println("assertion failed")
+		fmt.Fprintln(os.Stderr, "boom")
+		return 7
+	default:
+		fmt.Println("executed", os.Getenv("CTO_TEST_SEEN"))
+	}
+	return 0
+}
+
+func request(t *testing.T, mode string) sandbox.AdmissionRequest {
+	t.Helper()
+	self, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sandbox.AdmissionRequest{
+		Path:      self,
+		Env:       []string{"CTO_TEST_RUNNER=" + mode, "CTO_TEST_SEEN=yes"},
+		Accept:    []sandbox.Boundary{sandbox.Runtime, sandbox.Confined, sandbox.Container, sandbox.Kernel},
+		TimeoutMs: 20000,
+	}
+}
+
+func TestAdmittedRunReturnsOutputAndReport(t *testing.T) {
+	result, err := Run(context.Background(), request(t, "ok"))
+	if err != nil || result.ExitCode != 0 || string(result.Stdout) != "executed yes\n" || result.Report.Boundary != sandbox.Runtime || result.Report.Driver != "fixture" {
+		t.Fatalf("result = %+v, %v", result, err)
+	}
+}
+
+func TestContentFailureIsAResult(t *testing.T) {
+	result, err := Run(context.Background(), request(t, "fail"))
+	if err != nil || result.ExitCode != 7 || string(result.Stdout) != "assertion failed\n" || string(result.Stderr) != "boom\n" {
+		t.Fatalf("result = %+v, %v", result, err)
+	}
+}
+
+func TestRefusalsRunNothing(t *testing.T) {
+	for _, test := range []struct{ mode, code, message string }{
+		{"no-evidence", "unavailable", "no sandbox evidence: cannot prepare x.wasm"},
+		{"malformed", "invalid", "malformed admission report"},
+		{"process", "denied", "boundary not accepted"},
+		{"children", "denied", "exceeds the policy (process)"},
+	} {
+		t.Run(test.mode, func(t *testing.T) {
+			result, err := Run(context.Background(), request(t, test.mode))
+			if Code(err) != test.code || !strings.Contains(fmt.Sprint(err), test.message) || result.Stdout != nil {
+				t.Fatalf("result = %+v, err = %v (code %q)", result, err, Code(err))
+			}
+		})
+	}
+}
+
+func TestBoundaryOutsideTheAcceptedSetIsDenied(t *testing.T) {
+	r := request(t, "ok")
+	r.Accept = []sandbox.Boundary{sandbox.Kernel}
+	if _, err := Run(context.Background(), r); Code(err) != "denied" {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestTimeouts(t *testing.T) {
+	r := request(t, "silent")
+	r.TimeoutMs = 300
+	if _, err := Run(context.Background(), r); Code(err) != "timeout" {
+		t.Fatalf("before admission: %v", err)
+	}
+	r = request(t, "slow")
+	r.TimeoutMs = 2000
+	result, err := Run(context.Background(), r)
+	if err != nil || !result.TimedOut || result.ExitCode != -1 {
+		t.Fatalf("after admission: %+v, %v", result, err)
+	}
+}
+
+func TestCancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(200*time.Millisecond, cancel)
+	if _, err := Run(ctx, request(t, "silent")); Code(err) != "canceled" {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestOutputIsBounded(t *testing.T) {
+	r := request(t, "noisy")
+	r.MaxOutputBytes = 100
+	result, err := Run(context.Background(), r)
+	if err != nil || len(result.Stdout) != 100 || result.ExitCode != 0 {
+		t.Fatalf("result = %d bytes, %+v, %v", len(result.Stdout), result.ExitCode, err)
+	}
+}
+
+func TestInvalidRequest(t *testing.T) {
+	if _, err := Run(context.Background(), sandbox.AdmissionRequest{Path: "relative"}); Code(err) != "invalid" {
+		t.Fatalf("err = %v", err)
+	}
+	var _ io.Writer = &bounded{}
+}

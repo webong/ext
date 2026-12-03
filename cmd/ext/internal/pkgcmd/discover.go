@@ -47,6 +47,7 @@ func Discover(reg *registry.Registry, s *store.Store, trust *Trust, options host
 			continue // reported above from the store's own checks
 		}
 		commandOptions := options
+		commandOptions.Reverse = routeReverse(s, trust, p)
 		if len(p.Manifest.Requires) > 0 {
 			id := p.Name()
 			commandOptions.Verify = func(ctx context.Context) error {
@@ -95,7 +96,7 @@ func DiscoverBundled(reg *registry.Registry, root string) {
 			continue
 		}
 		for _, d := range declared {
-			if err := reg.Register(Command(p, d, host.Options{})); err != nil {
+			if err := reg.Register(Command(p, d, host.Options{Reverse: routeReverse(s, nil, p)})); err != nil {
 				reg.Note(fmt.Sprintf("bundled package %s: %v", p.Name(), err))
 			}
 		}

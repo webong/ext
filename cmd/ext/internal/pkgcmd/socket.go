@@ -19,6 +19,7 @@ import (
 	"github.com/webong/ext/cmd/ext/internal/nativelib"
 	"github.com/webong/ext/cmd/ext/internal/nativeplugin"
 	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 )
@@ -26,91 +27,26 @@ import (
 // A command package can use the plugin protocol over a private local connection.
 // Its standard streams then retain their ordinary CLI meaning, including binary
 // input. This is an ext command transport, not a new plugin engine backend.
-func runSocket(installed store.Installed, declared Declared, args []string, stdout, stderr io.Writer) int {
+func runSocket(installed store.Installed, declared Declared, reverse *plugin.ReverseOptions, args []string, stdout, stderr io.Writer) int {
 	name := declared.Name
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer stop()
-	if err := installed.Verify(); err != nil {
-		fmt.Fprintf(stderr, "ext: %s: %v\n", name, err)
-		return 1
-	}
-	path, err := installed.Executable()
-	if err != nil {
-		fmt.Fprintf(stderr, "ext: %s: %v\n", name, err)
-		return 1
-	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		fmt.Fprintf(stderr, "ext: %s: %v\n", name, err)
-		return 1
-	}
-	defer listener.Close()
-	var secret [32]byte
-	if _, err = rand.Read(secret[:]); err != nil {
-		fmt.Fprintf(stderr, "ext: %s: %v\n", name, err)
-		return 1
-	}
-	token := hex.EncodeToString(secret[:])
 	dir, _ := os.Getwd()
-	cmd := exec.Command(path)
-	cmd.Dir = dir
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, stdout, stderr
-	enginePath, err := nativeplugin.Path()
-	if err != nil {
-		fmt.Fprintf(stderr, "ext: %s: %v\n", name, err)
-		return 1
-	}
-	cmd.Env = commandEnvironment(listener.Addr().String(), token, installed, enginePath)
-	files, err := attachFDs(cmd, args, declared.FDFlags)
-	if err != nil {
-		fmt.Fprintf(stderr, "ext: %s: %v\n", name, err)
-		return 1
-	}
-	defer func() {
-		for _, file := range files {
-			_ = file.Close()
-		}
-	}()
-	if err = cmd.Start(); err != nil {
-		fmt.Fprintf(stderr, "ext: %s: %v\n", name, err)
-		return 1
-	}
-	waited := false
-	defer func() {
-		if !waited {
-			_ = cmd.Process.Kill()
-			_ = cmd.Wait()
-		}
-	}()
-	connectCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	conn, err := acceptGuest(connectCtx, listener, token)
-	if err != nil {
-		fmt.Fprintf(stderr, "ext: %s: %v\n", name, err)
-		return 1
-	}
-	defer conn.Close()
-	var client *jsonline.Client
-	session, err := plugin.Open(connectCtx, installed.Manifest.Descriptor, plugin.Options{
-		Verify: func(context.Context, plugin.Descriptor) error { return installed.Verify() },
-		Connect: func(context.Context, plugin.Descriptor) (plugin.Backend, error) {
-			client = jsonline.NewClient(conn)
-			return client, nil
-		},
-		Authorize: func(context.Context, plugin.Request) error { return nil },
+	guest, err := openSocket(ctx, installed, socketLaunch{
+		dir: dir, stdin: os.Stdin, stdout: stdout, stderr: stderr, args: args, fdFlags: declared.FDFlags, reverse: reverse,
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "ext: %s: %v\n", name, err)
 		return 1
 	}
-	defer session.Abort()
+	defer guest.close()
 	payload, err := json.Marshal(request{Command: name, Args: args, Dir: dir})
 	if err != nil {
 		fmt.Fprintf(stderr, "ext: %s: %v\n", name, err)
 		return 1
 	}
 	ref := plugin.ContractRef{Name: Contract, Version: Version}
-	raw, err := session.Call(ctx, ref, Operation, payload)
+	raw, err := guest.session.Call(ctx, ref, Operation, payload)
 	if err != nil {
 		// A downstream command such as `grep -q` may close stdout as soon as
 		// it finds a match. The product guest then receives SIGPIPE, just as a
@@ -118,17 +54,17 @@ func runSocket(installed store.Installed, declared Declared, args []string, stdo
 		// misleading plugin protocol diagnostic.
 		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
 			finished := make(chan error, 1)
-			go func() { finished <- cmd.Wait() }()
+			go func() { finished <- guest.cmd.Wait() }()
 			select {
 			case exit := <-finished:
-				waited = true
+				guest.waited = true
 				if brokenPipeExit(exit) {
 					return 141
 				}
 			case <-time.After(200 * time.Millisecond):
-				_ = cmd.Process.Kill()
+				_ = guest.cmd.Process.Kill()
 				<-finished
-				waited = true
+				guest.waited = true
 			}
 		}
 		fmt.Fprintf(stderr, "ext: %s: %v\n", name, err)
@@ -140,6 +76,105 @@ func runSocket(installed store.Installed, declared Declared, args []string, stdo
 		return 1
 	}
 	return result.Exit
+}
+
+// socketLaunch is how one guest process of a package is started.
+type socketLaunch struct {
+	dir            string
+	stdin          io.Reader
+	stdout, stderr io.Writer
+	args, fdFlags  []string
+	reverse        *plugin.ReverseOptions
+}
+
+// socketGuest is a started guest process and its open session.
+type socketGuest struct {
+	cmd      *exec.Cmd
+	listener net.Listener
+	conn     net.Conn
+	session  *plugin.Session
+	files    []*os.File
+	waited   bool
+}
+
+// openSocket verifies installed, starts its executable and opens a session over a
+// private loopback connection authenticated by a per-launch token. The caller
+// closes the guest.
+func openSocket(ctx context.Context, installed store.Installed, launch socketLaunch) (*socketGuest, error) {
+	if err := installed.Verify(); err != nil {
+		return nil, err
+	}
+	path, err := installed.Executable()
+	if err != nil {
+		return nil, err
+	}
+	enginePath, err := nativeplugin.Path()
+	if err != nil {
+		return nil, err
+	}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return nil, err
+	}
+	guest := &socketGuest{listener: listener}
+	fail := func(err error) (*socketGuest, error) {
+		guest.close()
+		return nil, err
+	}
+	var secret [32]byte
+	if _, err = rand.Read(secret[:]); err != nil {
+		return fail(err)
+	}
+	token := hex.EncodeToString(secret[:])
+	cmd := exec.Command(path)
+	cmd.Dir = launch.dir
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = launch.stdin, launch.stdout, launch.stderr
+	cmd.Env = commandEnvironment(listener.Addr().String(), token, installed, enginePath)
+	guest.files, err = attachFDs(cmd, launch.args, launch.fdFlags)
+	if err != nil {
+		return fail(err)
+	}
+	if err = cmd.Start(); err != nil {
+		return fail(err)
+	}
+	guest.cmd = cmd
+	connectCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	guest.conn, err = acceptGuest(connectCtx, listener, token)
+	if err != nil {
+		return fail(err)
+	}
+	guest.session, err = plugin.Open(connectCtx, installed.Manifest.Descriptor, plugin.Options{
+		Verify: func(context.Context, plugin.Descriptor) error { return installed.Verify() },
+		Connect: func(context.Context, plugin.Descriptor) (plugin.Backend, error) {
+			return jsonline.NewClient(guest.conn), nil
+		},
+		Authorize: func(context.Context, plugin.Request) error { return nil },
+		Reverse:   launch.reverse,
+	})
+	if err != nil {
+		return fail(err)
+	}
+	return guest, nil
+}
+
+func (g *socketGuest) close() {
+	if g.session != nil {
+		g.session.Abort()
+	}
+	if g.conn != nil {
+		_ = g.conn.Close()
+	}
+	if g.cmd != nil && !g.waited {
+		_ = g.cmd.Process.Kill()
+		_ = g.cmd.Wait()
+		g.waited = true
+	}
+	_ = g.listener.Close()
+	for _, file := range g.files {
+		_ = file.Close()
+	}
+	g.files = nil
 }
 
 func commandEnvironment(address, token string, installed store.Installed, enginePath string) []string {

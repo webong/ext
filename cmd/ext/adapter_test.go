@@ -2,7 +2,6 @@ package main
 
 import (
 	"bytes"
-	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -125,13 +124,11 @@ func TestAdapterAcrossProducts(t *testing.T) {
 		}
 		executable := filepath.Join(packageDir, product+suffix)
 		goBuild(t, executable, "../../src/"+product+"/plugin")
-		manifest, err := packagekit.ExecutableManifest("ext/"+product, "dev", []plugin.Contract{pkgcmd.RunContract}, executable)
+		// The release's manifests: ctn requires cto.admission/v1, which cto serves.
+		manifest, err := pkgcmd.ProductManifest(product, "dev", executable)
 		if err != nil {
 			t.Fatal(err)
 		}
-		manifest.Descriptor.Identity.Revision = "command-v1"
-		data, _ := json.Marshal(map[string]any{"commands": []pkgcmd.Declared{{Name: product, Transport: "socket"}}})
-		manifest.Metadata = map[string]json.RawMessage{pkgcmd.MetadataKey: data}
 		if err := store.WriteManifestAt(packageDir, storelayout.ExtManifest, manifest); err != nil {
 			t.Fatal(err)
 		}
@@ -312,7 +309,8 @@ rmdir "$EXT_HOME/.package-write.lock"
 	run(ext, 3, "no sandbox evidence", "ctn", "verify", file)
 	t.Setenv("EXT_TEST_NO_EVIDENCE", "")
 	run(ext, 0, "PASS", "ctn", "verify", file)
-	run(ext, 0, "PASS", "ctn", "verify", file)
+	// CTO admitted the runner: its report, not CTN's reading of it, is in the verdict.
+	run(ext, 0, `"driver":"fixture"`, "ctn", "verify", "--json", file)
 
 	// Adapter-specific removal must also protect ordinary package requirements.
 	if native := os.Getenv("EXT_ACCEPTANCE_LIBRARY"); native != "" {
@@ -360,4 +358,13 @@ rmdir "$EXT_HOME/.package-write.lock"
 	if out := run(ext, 0, "", "ctn", "adapter", "ls"); out != "" {
 		t.Fatalf("adapter still listed: %s", out)
 	}
+
+	// Without the CTO package nothing can admit a runner, so nothing runs.
+	run(ext, 0, "installed", "package", "install", source)
+	run(ext, 0, "trusted wasm", "package", "trust", "wasm")
+	run(ext, 0, "PASS", "ctn", "verify", file)
+	if err := os.RemoveAll(filepath.Join(bin, "ext-packages", "ext%2fcto")); err != nil {
+		t.Fatal(err)
+	}
+	run(ext, 3, "cto.admission.run: unresolved package dependencies", "ctn", "verify", file)
 }

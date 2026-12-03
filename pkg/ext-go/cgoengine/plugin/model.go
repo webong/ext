@@ -28,6 +28,8 @@ type (
 	Operation         = plugin.Operation
 	Options           = plugin.Options
 	RemoteError       = plugin.RemoteError
+	ReverseCaller     = plugin.ReverseCaller
+	ReverseOptions    = plugin.ReverseOptions
 	Request           = plugin.Request
 	Requirement       = plugin.Requirement
 	Response          = plugin.Response
@@ -77,7 +79,11 @@ var (
 	NegotiateProtocol      = plugin.NegotiateProtocol
 	ParseAdapterInvocation = plugin.ParseAdapterInvocation
 	PortablePath           = plugin.PortablePath
+	ReverseFrom            = plugin.ReverseFrom
 	Select                 = plugin.Select
+	SessionReverseFrom     = plugin.SessionReverseFrom
+	WithReverse            = plugin.WithReverse
+	WithSessionReverse     = plugin.WithSessionReverse
 	TreeDigest             = plugin.TreeDigest
 	ValidateRequest        = plugin.ValidateRequest
 )

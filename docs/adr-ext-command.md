@@ -36,10 +36,15 @@ status descriptors. Ext's host dispatch lives in `cmd/ext/internal/pkgcmd`;
 each product owns its private guest entrypoint under `src/<product>/plugin/`.
 
 The plugin engine has reverse calls and a route registry for guest-to-guest
-communication. The command socket path currently opens one short-lived guest
-per CLI invocation and has no route policy wired to it. Product-to-product
-calls should use declared plugin capabilities and routes through Ext when that
-policy is added; one product must not import or launch another by name.
+communication. Product-to-product calls use declared plugin capabilities and
+routes through Ext; one product must not import or launch another by name.
+A command guest that declares a reverse call and a matching `requires` entry has
+it answered by ext: ext resolves the package plan of the guest's own store, opens
+the provider bound to that requirement as a short-lived guest, and forwards the
+call (`cmd/ext/internal/pkgcmd/route.go`). In the user store the consumer's
+providers must be approved when the call is made; bundled packages route only to
+bundled packages. A provider's own reverse calls are routed the same way. CTN's
+`cto.admission/v1` calls to CTO are the first such route.
 
 ## Releases
 

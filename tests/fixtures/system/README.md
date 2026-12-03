@@ -46,4 +46,5 @@ case.
 | `host` | v1 | Go, Swift, Java |
 | `surface` | v1 | Go, Swift, Java |
 | `audio` | v1 | Go (all sections); Swift, Java and C# (the playback packet rule) |
+| `inventory` | v1 | Go (`src/ctx/system/service/inventory`) |
 | `capability` | v1 | the status of each package, so far network, host and surface; C# `ClipboardStatus` and `AudioStatus` |

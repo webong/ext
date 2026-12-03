@@ -171,7 +171,7 @@ context ──uses-program──▶ program
 - The graph records observations. A file may have been replaced since the scan, and
   nothing here authorizes running it.
 
-There is no command that lists programs: the graph is the interface.
+There is no command that lists programs: the graph is the interface. The inventory of installed software is a separate view, `ext ctx inventory` ([inventory ADR](adr-inventory.md)).
 
 ### Declarative installers
 

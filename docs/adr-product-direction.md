@@ -101,7 +101,7 @@ Inventory across the managers in decision 3, read-only:
 5. Explain the source and coverage of every result.
 6. Run the same workflow through an embedded host and through the `ext` CLI (decision 5).
 
-Fixtures pin identity, scan completeness, duplicate observations and deletion semantics before more adapters are covered.
+Fixtures pin identity, scan completeness, duplicate observations and deletion semantics before more adapters are covered. The contract is proposed in [the inventory ADR](adr-inventory.md).
 
 ## Alternatives considered
 

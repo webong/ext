@@ -24,7 +24,3 @@ use (
 // CTX has no published module tag; the workspace resolves its packages from the tree.
 replace github.com/webong/ext/src/ctx v0.1.0 => ./src/ctx
 
-
-// cgoengine v0.6.0 re-exports the reverse-call helpers that ctn and ext use.
-// Remove this once pkg/ext-go/cgoengine/v0.6.0 is published.
-replace github.com/webong/ext/pkg/ext-go/cgoengine v0.6.0 => ./pkg/ext-go/cgoengine

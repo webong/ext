@@ -1,0 +1,222 @@
+# ADR: Inventory across installers
+
+Status: proposed on 2026-12-03. This is the contract for the first milestone of the
+[product direction](adr-product-direction.md#first-milestone). It covers a read-only
+inventory of what the six first-class installers have put on a machine, published into the
+ledger and shown from the shell and from an embedded host. Its fixtures are
+`tests/fixtures/system/inventory/v1`, and the Go reference is
+`src/ctx/system/service/inventory`.
+
+## Context
+
+[Program discovery](adr-program-discovery.md) already answers "which copies of this
+executable exist, and what installed them?". It is deliberately narrow. An installer
+adapter's `programs` operation reports only the executables someone has declared interest in,
+and never everything it owns.
+
+The product direction asks a broader question: what has each installer put on this machine,
+in which scope, at which version, and from where? That question needs four things program
+discovery does not have:
+
+- a full listing per installer;
+- records that are not executables, such as a cask, a Python distribution, a container image
+  or an Android SDK platform;
+- a statement of how much of each scope the installer could see;
+- a deletion rule that never mistakes a failed scan for removed software.
+
+This ADR uses the word **installer** from program discovery, where `manager` already means a
+workload manager such as Docker or Podman. "Package managers" in the product direction means
+the same thing.
+
+## Decisions
+
+1. **CTX owns the contract as a new installer-adapter operation, `inventory`** (decided
+   2026-12-03). It sits beside `programs` and does not widen it. CTX calls it, checks it and
+   publishes the result. The contract's Go package is `src/ctx/system/service/inventory`, and
+   its fixtures are `tests/fixtures/system/inventory/v1`.
+2. **The shell view is a read-only `ext ctx inventory`** (decided 2026-12-03). It reads what
+   the ledger holds and never scans on its own. For each installer and scope it shows the
+   coverage and the time of the last scan. It has a `--json` form for scripts and agents.
+   Program discovery's rule "there is no command that lists programs" stays true for
+   programs; it does not extend to the inventory.
+3. **Container engines report images and containers** (decided 2026-12-03). An image is an
+   installation. A container is an instance linked to the image it was made from, when the
+   engine still lists that image.
+
+The product direction's decisions apply as written. The inventory observes and never acts
+(decision 1 there). An installation is keyed by installer, scope and the installer's own ID,
+and it is never merged with another installer's (decision 2). The first installers are
+Homebrew, nvm/npm, pip/python, Docker/Podman, Xcode and the Android SDK (decision 3). Scans
+run unprivileged (decision 4).
+
+## The `inventory` operation
+
+An adapter that declares the optional `inventory` capability is called as `inventory`, with no
+arguments, under the same process protocol as `observe` and `programs`. It writes one UTF-8
+JSON object to stdout:
+
+```json
+{
+  "version": 1,
+  "scopes": [
+    {"id": "prefix", "kind": "system", "location": "/opt/homebrew",
+     "coverage": {"state": "complete"}, "observed_at": "2026-12-03T10:00:00Z"}
+  ],
+  "installations": [
+    {"id": "formula/php@8.3", "scope": "prefix", "kind": "formula", "package": "php@8.3",
+     "version": "8.3.12", "provenance": {"source": "homebrew/core", "requested": true},
+     "programs": ["/opt/homebrew/Cellar/php@8.3/8.3.12/bin/php"]}
+  ],
+  "instances": []
+}
+```
+
+- A **scope** is one place the installer manages: a prefix, a user's home, a virtual
+  environment, a container engine or an SDK root. Its `kind` is `system`, `user`, `project` or
+  `environment`. Its `coverage` is a collection status from
+  [the capability rule](adr-architecture.md#the-rules-of-capability-contracts): `complete`,
+  `partial`, `permission-denied`, `unsupported` or `unavailable`, with a reason where something
+  is missing. Only a `complete` or `partial` scope lists records.
+- An **installation** is something the installer put in a scope, under the installer's own
+  name for it. `id` is stable for the installer and unique within the scope. `kind`
+  (`formula`, `cask`, `distribution`, `image`, `runtime`, `platform`) and `package` are the
+  installer's own vocabulary. `version` is optional, because some installers cannot say.
+  `programs` lists the executables it ships, as absolute paths.
+- An **instance** is a copy made from an installation that runs or can run, such as a
+  container. Its `state` is `running`, `paused`, `stopped` or `unknown`.
+- Records may carry an `attributes` object. As with `observe`, an attribute never holds a
+  credential.
+
+The bounds are 4 MiB, 64 scopes, 20,000 installations, 5,000 instances, 256 programs per
+installation and 1,024 bytes per field, with 30 seconds per call. A report over a bound is
+`too_large`. An adapter that would exceed one reports what fits and marks the scope `partial`.
+The fixtures pin every other rule, including that unknown fields are invalid.
+
+An adapter that declares `inventory` takes the role `installer`. A container engine adapter
+such as `docker` keeps its engine and its `virtualizer` role and adds `installer`.
+
+## Identity
+
+An installation's vertex ID is the hex SHA-256 of `installation`, the installer adapter's
+name, the scope ID and the installation ID, joined by NUL bytes. An instance's ID is formed the
+same way with `instance`. The version is not part of the key, so an upgrade in place updates the
+vertex instead of replacing it. Side-by-side versions, such as `nvm`'s `node/20.18.0` and
+`node/22.11.0`, are separate IDs that the installer chooses.
+
+Several things follow from this key:
+
+- The same image in Docker and in Podman is two installations.
+- `requests` in two virtual environments is two installations.
+- Postgres from Homebrew and a Postgres image are unrelated records.
+- Nothing merges records across installers or scopes.
+
+What links an installation to a capability is the program it ships. The graph already relates a
+context to the program it uses (`uses-program`). An installation's `programs` connect that
+program to the installation that shipped it. An explicit `provides` relation, from an
+installation to a contract requirement, waits for a consumer that needs one.
+
+## Coverage and deletion
+
+CTX keeps, for each installer, the last coverage and time of each scope and the records of
+each scope. A valid report changes them scope by scope:
+
+| The scope's coverage | Effect |
+| --- | --- |
+| `complete` | The scope becomes exactly what the report lists. Records it no longer lists are removed. |
+| `partial`, `permission-denied`, `unavailable` | Listed records are added or updated. Nothing is removed. |
+| `unsupported` | Records are kept. Only the coverage changes. |
+| Not in the report | Nothing changes. |
+
+A failed run changes nothing. That covers a timeout, a non-zero exit, output that is not a
+valid report, and a report over a bound. The failure is recorded against the installer, and the
+records keep their original `observed_at`. This differs on purpose from `observe`, where a
+failing collector loses its contexts at the next successful scan.
+
+`Merge` in `src/ctx/system/service/inventory` is the reference for this rule, and the
+`publication` fixtures pin it.
+
+## Publication in the ledger
+
+Each installer has its own namespace, `ctx.inventory.<adapter>`. Its vertex kinds are
+`scope`, `installation` and `instance`, and its edge types are:
+
+- `in-scope`, from an installation or an instance to its scope;
+- `instance-of`, from an instance to its installation.
+
+CTX applies the merged state with `store.reconcile`, giving the namespace revision it read. Per
+the [graph ADR](adr-ext-graph.md), only a complete snapshot of a namespace may drive deletion.
+The merged state is that snapshot: CTX builds it from what the ledger holds and from the
+report, so scopes that were not complete carry their records forward unchanged. A `changed`
+result means another writer moved the namespace. CTX reads the namespace again and merges
+once more. Edges stay within the namespace, so program paths are attributes. A reader joins them
+to `ext.system` program vertices by path, as program discovery joins an `executable`
+attribute.
+
+Every record is an observation. Nothing in this namespace grants trust, approves a call or
+authorizes a change to the software it describes.
+
+## Scanning
+
+`ctx graph scan` calls `inventory` on every trusted adapter that declares it, concurrently with
+the existing observation pool, and publishes each valid report. Scans run as the user. A scope
+the user cannot read is reported as `permission-denied`, never by asking for elevation. The
+user's own adapters are trusted through the existing package trust: CTX runs no installer it
+has not approved.
+
+## The shell view and embedded hosts
+
+`ext ctx inventory [--installer NAME] [--scope ID] [--json]` reads the namespaces. For each
+installer it prints each scope with its coverage, time of last scan and number of records, and
+then the installations with their package, version, scope and source. When an installer has
+never been scanned, or its last run failed, the view says so instead of showing an empty list.
+`--json` gives the same records with their keys.
+
+An embedded host uses the same contract without the CLI. It runs the adapters through the
+plugin engine, checks reports with the contract package, merges them, and reconciles its own
+ledger. The milestone runs the same fixtures and workflow through both paths (product
+direction, decision 5).
+
+## The first installers
+
+Each adapter owns its native behaviour; the table records what it is expected to report. The
+adapters live in the [adapter repositories](adapter-repositories.md).
+
+| Installer | Scopes | Installations | Instances |
+| --- | --- | --- | --- |
+| `homebrew` (`xallet/zip`) | the prefix | formulae and casks, with tap and whether requested | — |
+| `nvm` (`xallet/zip`) | the nvm directory | Node versions; each version's global npm packages as their own scope | — |
+| `python` (`xallet/zip`) | each interpreter's site and each known virtual environment | distributions | — |
+| `docker`, `podman` (`xallet/vat`) | each engine context or machine | images, keyed by digest | containers |
+| `xcode` (`xallet/zip`) | the Xcode applications and the simulator runtimes | Xcode versions, simulator runtimes | — |
+| Android SDK (new, `xallet/zip`) | the SDK root | SDK packages | — |
+
+Every installer above is held to conformance tests against the real tool in its own
+repository.
+
+## Non-goals
+
+- Installing, updating, removing or running anything. Those are later verbs, each a host
+  opt-in.
+- Privileged scans, or a helper that has privilege.
+- Watching installers continuously. A scan is a dated observation.
+- Merging records across installers into one "software" identity.
+
+## Open questions
+
+- **Scopes that disappear.** A virtual environment that is deleted stops being reported, so its
+  records stay with their old `observed_at`. Should `ext ctx inventory` offer `forget`, or should
+  an installer be able to report a scope as gone?
+- **The name `Inventory`.** `src/ctx/system` already exports `ObserveInventory`,
+  `ResolveInventory` and `Inventory` for the graph of contexts. Should those be renamed, now that
+  "inventory" means installed software?
+- **Keg-only and unlinked installs.** Program discovery left open whether Homebrew reports keg-only
+  programs. Here they are installations either way, with `linked` as an attribute.
+
+## Steps
+
+1. This ADR, the fixtures and the Go contract package.
+2. `inventory` in `ctx graph scan` and the ledger publication, with the fixtures run end to end
+   on memory and file stores.
+3. `ext ctx inventory`.
+4. The six installers in their repositories, each with conformance tests against the real tool.
+5. The embedded-host path, running the same workflow.

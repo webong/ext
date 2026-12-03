@@ -1,0 +1,2280 @@
+{
+  "version": 1,
+  "area": "inventory",
+  "about": "The report an installer adapter gives for the inventory operation (docs/adr-inventory.md): its rules, the graph keys of its records, and how a report changes what CTX stores for that installer. reports: one report each and the code it gets (null when valid). keys: the vertex ID of a record. publication: a run of reports from one installer, each with the code, the stored state after it and what it removed.",
+  "limits": {
+    "report_bytes": 4194304,
+    "scopes": 64,
+    "installations": 20000,
+    "instances": 5000,
+    "programs_per_installation": 256,
+    "field_bytes": 1024,
+    "timeout_seconds": 30
+  },
+  "scope_kinds": [
+    "system",
+    "user",
+    "project",
+    "environment"
+  ],
+  "instance_states": [
+    "running",
+    "paused",
+    "stopped",
+    "unknown"
+  ],
+  "reports": [
+    {
+      "name": "an installer with formulae, a cask, provenance and programs",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "location": "/opt/homebrew",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "formula/php@8.3",
+            "scope": "prefix",
+            "kind": "formula",
+            "package": "php@8.3",
+            "version": "8.3.12",
+            "provenance": {
+              "source": "homebrew/core",
+              "requested": true
+            },
+            "programs": [
+              "/opt/homebrew/Cellar/php@8.3/8.3.12/bin/php"
+            ]
+          },
+          {
+            "id": "formula/postgresql@16",
+            "scope": "prefix",
+            "kind": "formula",
+            "package": "postgresql@16",
+            "version": "16.4",
+            "provenance": {
+              "source": "homebrew/core",
+              "requested": true
+            }
+          },
+          {
+            "id": "cask/postgres-app",
+            "scope": "prefix",
+            "kind": "cask",
+            "package": "postgres-unofficial",
+            "version": "2.7.6"
+          }
+        ]
+      },
+      "code": null
+    },
+    {
+      "name": "a container engine with an image and a container made from it",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "default",
+            "kind": "environment",
+            "location": "unix:///var/run/docker.sock",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "image/sha256:4a1f0c",
+            "scope": "default",
+            "kind": "image",
+            "package": "postgres",
+            "version": "sha256:4a1f0c",
+            "attributes": {
+              "tags": [
+                "postgres:16"
+              ]
+            }
+          }
+        ],
+        "instances": [
+          {
+            "id": "container/db",
+            "scope": "default",
+            "kind": "container",
+            "installation": "image/sha256:4a1f0c",
+            "state": "running",
+            "attributes": {
+              "name": "db"
+            }
+          }
+        ]
+      },
+      "code": null
+    },
+    {
+      "name": "a container whose image the engine no longer lists",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "default",
+            "kind": "environment",
+            "location": "unix:///var/run/docker.sock",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [],
+        "instances": [
+          {
+            "id": "container/old",
+            "scope": "default",
+            "kind": "container",
+            "state": "stopped"
+          }
+        ]
+      },
+      "code": null
+    },
+    {
+      "name": "one scope seen, another refused",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "venv-a",
+            "kind": "environment",
+            "location": "/work/a/.venv",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          },
+          {
+            "id": "system",
+            "kind": "system",
+            "location": "/usr/lib/python3/dist-packages",
+            "coverage": {
+              "state": "permission-denied",
+              "reason": "permission"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "requests",
+            "scope": "venv-a",
+            "kind": "distribution",
+            "package": "requests",
+            "version": "2.32.3"
+          }
+        ]
+      },
+      "code": null
+    },
+    {
+      "name": "the installer's tool is missing",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "sdk",
+            "kind": "user",
+            "coverage": {
+              "state": "unsupported",
+              "reason": "tool_missing"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ]
+      },
+      "code": null
+    },
+    {
+      "name": "a scope that could not be read now, with nothing listed",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "sdk",
+            "kind": "user",
+            "coverage": {
+              "state": "unavailable",
+              "reason": "no_device"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ]
+      },
+      "code": null
+    },
+    {
+      "name": "a partial scope lists what it saw",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "location": "/opt/homebrew",
+            "coverage": {
+              "state": "partial"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "formula/php@8.3",
+            "scope": "prefix",
+            "kind": "formula",
+            "package": "php@8.3",
+            "version": "8.3.12",
+            "provenance": {
+              "source": "homebrew/core",
+              "requested": true
+            },
+            "programs": [
+              "/opt/homebrew/Cellar/php@8.3/8.3.12/bin/php"
+            ]
+          }
+        ]
+      },
+      "code": null
+    },
+    {
+      "name": "the same id in two scopes is two installations",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "venv-a",
+            "kind": "environment",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          },
+          {
+            "id": "venv-b",
+            "kind": "environment",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "requests",
+            "scope": "venv-a",
+            "kind": "distribution",
+            "package": "requests",
+            "version": "2.32.3"
+          },
+          {
+            "id": "requests",
+            "scope": "venv-b",
+            "kind": "distribution",
+            "package": "requests",
+            "version": "2.31.0"
+          }
+        ]
+      },
+      "code": null
+    },
+    {
+      "name": "two installations may ship the same program",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "location": "/opt/homebrew",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "formula/a",
+            "scope": "prefix",
+            "kind": "formula",
+            "package": "a",
+            "programs": [
+              "/opt/homebrew/bin/tool"
+            ]
+          },
+          {
+            "id": "formula/b",
+            "scope": "prefix",
+            "kind": "formula",
+            "package": "b",
+            "programs": [
+              "/opt/homebrew/bin/tool"
+            ]
+          }
+        ]
+      },
+      "code": null
+    },
+    {
+      "name": "a Windows program path",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "user",
+            "kind": "user",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "node/22.11.0",
+            "scope": "user",
+            "kind": "runtime",
+            "package": "node",
+            "version": "22.11.0",
+            "programs": [
+              "C:\\Users\\a\\AppData\\Roaming\\nvm\\v22.11.0\\node.exe"
+            ]
+          }
+        ]
+      },
+      "code": null
+    },
+    {
+      "name": "version is optional",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "location": "/opt/homebrew",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "formula/x",
+            "scope": "prefix",
+            "kind": "formula",
+            "package": "x"
+          }
+        ]
+      },
+      "code": null
+    },
+    {
+      "name": "an unknown version",
+      "report": {
+        "version": 2,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "location": "/opt/homebrew",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "no scopes",
+      "report": {
+        "version": 1,
+        "scopes": []
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "scopes missing",
+      "report": {
+        "version": 1
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "an unknown top-level field",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "location": "/opt/homebrew",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installer": "homebrew"
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "an unknown installation field",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "location": "/opt/homebrew",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "formula/php@8.3",
+            "scope": "prefix",
+            "kind": "formula",
+            "package": "php@8.3",
+            "version": "8.3.12",
+            "provenance": {
+              "source": "homebrew/core",
+              "requested": true
+            },
+            "programs": [
+              "/opt/homebrew/Cellar/php@8.3/8.3.12/bin/php"
+            ],
+            "size": 10
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "an unknown scope field",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "location": "/opt/homebrew",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z",
+            "path": "/opt/homebrew"
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "a repeated scope id",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "location": "/opt/homebrew",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          },
+          {
+            "id": "prefix",
+            "kind": "system",
+            "location": "/opt/homebrew",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "an empty scope id",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "",
+            "kind": "system",
+            "location": "/opt/homebrew",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "an unknown scope kind",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "global",
+            "location": "/opt/homebrew",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "complete coverage with a reason",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "coverage": {
+              "state": "complete",
+              "reason": "permission"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "a process-only state",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "coverage": {
+              "state": "exited"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "an unsupported scope without a reason",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "coverage": {
+              "state": "unsupported"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "observed_at is not RFC 3339",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "location": "/opt/homebrew",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03 10:00"
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "observed_at is missing",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "location": "/opt/homebrew",
+            "coverage": {
+              "state": "complete"
+            }
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "an installation in an undeclared scope",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "location": "/opt/homebrew",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "formula/php@8.3",
+            "scope": "other",
+            "kind": "formula",
+            "package": "php@8.3",
+            "version": "8.3.12",
+            "provenance": {
+              "source": "homebrew/core",
+              "requested": true
+            },
+            "programs": [
+              "/opt/homebrew/Cellar/php@8.3/8.3.12/bin/php"
+            ]
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "an installation in a refused scope",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "coverage": {
+              "state": "permission-denied"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "formula/php@8.3",
+            "scope": "prefix",
+            "kind": "formula",
+            "package": "php@8.3",
+            "version": "8.3.12",
+            "provenance": {
+              "source": "homebrew/core",
+              "requested": true
+            },
+            "programs": [
+              "/opt/homebrew/Cellar/php@8.3/8.3.12/bin/php"
+            ]
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "an installation in an unavailable scope",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "coverage": {
+              "state": "unavailable",
+              "reason": "tool_missing"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "formula/php@8.3",
+            "scope": "prefix",
+            "kind": "formula",
+            "package": "php@8.3",
+            "version": "8.3.12",
+            "provenance": {
+              "source": "homebrew/core",
+              "requested": true
+            },
+            "programs": [
+              "/opt/homebrew/Cellar/php@8.3/8.3.12/bin/php"
+            ]
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "an installation in an unsupported scope",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "coverage": {
+              "state": "unsupported",
+              "reason": "unsupported"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "formula/php@8.3",
+            "scope": "prefix",
+            "kind": "formula",
+            "package": "php@8.3",
+            "version": "8.3.12",
+            "provenance": {
+              "source": "homebrew/core",
+              "requested": true
+            },
+            "programs": [
+              "/opt/homebrew/Cellar/php@8.3/8.3.12/bin/php"
+            ]
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "a repeated installation id in one scope",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "location": "/opt/homebrew",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "formula/php@8.3",
+            "scope": "prefix",
+            "kind": "formula",
+            "package": "php@8.3",
+            "version": "8.3.12",
+            "provenance": {
+              "source": "homebrew/core",
+              "requested": true
+            },
+            "programs": [
+              "/opt/homebrew/Cellar/php@8.3/8.3.12/bin/php"
+            ]
+          },
+          {
+            "id": "formula/php@8.3",
+            "scope": "prefix",
+            "kind": "formula",
+            "package": "php@8.3",
+            "version": "8.3.13",
+            "provenance": {
+              "source": "homebrew/core",
+              "requested": true
+            },
+            "programs": [
+              "/opt/homebrew/Cellar/php@8.3/8.3.12/bin/php"
+            ]
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "an installation without a package",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "location": "/opt/homebrew",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "formula/php@8.3",
+            "scope": "prefix",
+            "kind": "formula",
+            "package": "",
+            "version": "8.3.12",
+            "provenance": {
+              "source": "homebrew/core",
+              "requested": true
+            },
+            "programs": [
+              "/opt/homebrew/Cellar/php@8.3/8.3.12/bin/php"
+            ]
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "an installation without a kind",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "location": "/opt/homebrew",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "formula/php@8.3",
+            "scope": "prefix",
+            "package": "php@8.3",
+            "version": "8.3.12",
+            "provenance": {
+              "source": "homebrew/core",
+              "requested": true
+            },
+            "programs": [
+              "/opt/homebrew/Cellar/php@8.3/8.3.12/bin/php"
+            ]
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "a control character in an id",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "location": "/opt/homebrew",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "formula/php\n",
+            "scope": "prefix",
+            "kind": "formula",
+            "package": "php@8.3",
+            "version": "8.3.12",
+            "provenance": {
+              "source": "homebrew/core",
+              "requested": true
+            },
+            "programs": [
+              "/opt/homebrew/Cellar/php@8.3/8.3.12/bin/php"
+            ]
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "a relative program path",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "location": "/opt/homebrew",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "formula/php@8.3",
+            "scope": "prefix",
+            "kind": "formula",
+            "package": "php@8.3",
+            "version": "8.3.12",
+            "provenance": {
+              "source": "homebrew/core",
+              "requested": true
+            },
+            "programs": [
+              "bin/php"
+            ]
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "a program listed twice",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "location": "/opt/homebrew",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "formula/php@8.3",
+            "scope": "prefix",
+            "kind": "formula",
+            "package": "php@8.3",
+            "version": "8.3.12",
+            "provenance": {
+              "source": "homebrew/core",
+              "requested": true
+            },
+            "programs": [
+              "/opt/homebrew/bin/php",
+              "/opt/homebrew/bin/php"
+            ]
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "attributes that are not an object",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "location": "/opt/homebrew",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "formula/php@8.3",
+            "scope": "prefix",
+            "kind": "formula",
+            "package": "php@8.3",
+            "version": "8.3.12",
+            "provenance": {
+              "source": "homebrew/core",
+              "requested": true
+            },
+            "programs": [
+              "/opt/homebrew/Cellar/php@8.3/8.3.12/bin/php"
+            ],
+            "attributes": [
+              "a"
+            ]
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "attributes that are null",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "prefix",
+            "kind": "system",
+            "location": "/opt/homebrew",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "formula/php@8.3",
+            "scope": "prefix",
+            "kind": "formula",
+            "package": "php@8.3",
+            "version": "8.3.12",
+            "provenance": {
+              "source": "homebrew/core",
+              "requested": true
+            },
+            "programs": [
+              "/opt/homebrew/Cellar/php@8.3/8.3.12/bin/php"
+            ],
+            "attributes": null
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "an instance naming an installation not in the report",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "default",
+            "kind": "environment",
+            "location": "unix:///var/run/docker.sock",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [],
+        "instances": [
+          {
+            "id": "container/db",
+            "scope": "default",
+            "kind": "container",
+            "installation": "image/sha256:4a1f0c",
+            "state": "running",
+            "attributes": {
+              "name": "db"
+            }
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "an instance naming an installation in another scope",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "default",
+            "kind": "environment",
+            "location": "unix:///var/run/docker.sock",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          },
+          {
+            "id": "other",
+            "kind": "environment",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "image/sha256:4a1f0c",
+            "scope": "default",
+            "kind": "image",
+            "package": "postgres",
+            "version": "sha256:4a1f0c",
+            "attributes": {
+              "tags": [
+                "postgres:16"
+              ]
+            }
+          }
+        ],
+        "instances": [
+          {
+            "id": "container/db",
+            "scope": "other",
+            "kind": "container",
+            "installation": "image/sha256:4a1f0c",
+            "state": "running",
+            "attributes": {
+              "name": "db"
+            }
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "an unknown instance state",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "default",
+            "kind": "environment",
+            "location": "unix:///var/run/docker.sock",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "image/sha256:4a1f0c",
+            "scope": "default",
+            "kind": "image",
+            "package": "postgres",
+            "version": "sha256:4a1f0c",
+            "attributes": {
+              "tags": [
+                "postgres:16"
+              ]
+            }
+          }
+        ],
+        "instances": [
+          {
+            "id": "container/db",
+            "scope": "default",
+            "kind": "container",
+            "installation": "image/sha256:4a1f0c",
+            "state": "exited",
+            "attributes": {
+              "name": "db"
+            }
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "a repeated instance id",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "default",
+            "kind": "environment",
+            "location": "unix:///var/run/docker.sock",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "image/sha256:4a1f0c",
+            "scope": "default",
+            "kind": "image",
+            "package": "postgres",
+            "version": "sha256:4a1f0c",
+            "attributes": {
+              "tags": [
+                "postgres:16"
+              ]
+            }
+          }
+        ],
+        "instances": [
+          {
+            "id": "container/db",
+            "scope": "default",
+            "kind": "container",
+            "installation": "image/sha256:4a1f0c",
+            "state": "running",
+            "attributes": {
+              "name": "db"
+            }
+          },
+          {
+            "id": "container/db",
+            "scope": "default",
+            "kind": "container",
+            "installation": "image/sha256:4a1f0c",
+            "state": "running",
+            "attributes": {
+              "name": "db"
+            }
+          }
+        ]
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "an instance in a refused scope",
+      "report": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "default",
+            "kind": "environment",
+            "coverage": {
+              "state": "permission-denied"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [],
+        "instances": [
+          {
+            "id": "container/x",
+            "scope": "default",
+            "kind": "container",
+            "state": "running"
+          }
+        ]
+      },
+      "code": "invalid"
+    }
+  ],
+  "keys": [
+    {
+      "name": "an installation",
+      "kind": "installation",
+      "installer": "homebrew",
+      "scope": "prefix",
+      "id": "formula/postgresql@16",
+      "key": "9d956b08339c2c012c4e2069f552a41df3ad713c1d71ea5ecf67d8d2c6a20c48"
+    },
+    {
+      "name": "another installation in the same scope",
+      "kind": "installation",
+      "installer": "homebrew",
+      "scope": "prefix",
+      "id": "formula/php@8.3",
+      "key": "8c8099b6eff9527dc484c0ad8fe7d5608f92841066f439dd46c0b0e0dfe3fc88"
+    },
+    {
+      "name": "an image",
+      "kind": "installation",
+      "installer": "docker",
+      "scope": "default",
+      "id": "image/sha256:4a1f0c",
+      "key": "8253d7e28f12936bdd75e310bd4386e39179a1c92e26bb867ff6f09f44067359"
+    },
+    {
+      "name": "the same image id from another installer is another installation",
+      "kind": "installation",
+      "installer": "podman",
+      "scope": "default",
+      "id": "image/sha256:4a1f0c",
+      "key": "80324402995baff26069869b3a2d4af04a3ea542b2ad837356e8c0f92518d2ae"
+    },
+    {
+      "name": "the same package in one environment",
+      "kind": "installation",
+      "installer": "pip",
+      "scope": "venv-a",
+      "id": "requests",
+      "key": "f897c69a6bcc04f6758df7595d24bc93058b4f56b9f8dac0461e49ccde0e4752"
+    },
+    {
+      "name": "the same package in another environment",
+      "kind": "installation",
+      "installer": "pip",
+      "scope": "venv-b",
+      "id": "requests",
+      "key": "4745b5b44c9044a5099dc9c849f9f3ccbf3adcc6903e9f983cb3f6d245e47f88"
+    },
+    {
+      "name": "a container",
+      "kind": "instance",
+      "installer": "docker",
+      "scope": "default",
+      "id": "container/db",
+      "key": "8ab778aa4962e5dc66b9d49e07ab65ad3283f650b7059e32ee53c68c5e51ee12"
+    },
+    {
+      "name": "a runtime version",
+      "kind": "installation",
+      "installer": "nvm",
+      "scope": "home",
+      "id": "node/22.11.0",
+      "key": "bf264d3db08795b544e11b127176df4a455e06c759a7eafb59d16fd1ffdc7538"
+    }
+  ],
+  "publication": [
+    {
+      "name": "a complete scan removes what the installer no longer lists",
+      "steps": [
+        {
+          "report": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "prefix",
+                "kind": "system",
+                "location": "/opt/homebrew",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-03T10:00:00Z"
+              }
+            ],
+            "installations": [
+              {
+                "id": "formula/php@8.3",
+                "scope": "prefix",
+                "kind": "formula",
+                "package": "php@8.3",
+                "version": "8.3.12",
+                "provenance": {
+                  "source": "homebrew/core",
+                  "requested": true
+                },
+                "programs": [
+                  "/opt/homebrew/Cellar/php@8.3/8.3.12/bin/php"
+                ]
+              },
+              {
+                "id": "formula/postgresql@16",
+                "scope": "prefix",
+                "kind": "formula",
+                "package": "postgresql@16",
+                "version": "16.4",
+                "provenance": {
+                  "source": "homebrew/core",
+                  "requested": true
+                }
+              }
+            ]
+          },
+          "code": null,
+          "state": {
+            "scopes": {
+              "prefix": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T10:00:00Z",
+                "installations": {
+                  "formula/php@8.3": "8.3.12",
+                  "formula/postgresql@16": "16.4"
+                },
+                "instances": []
+              }
+            }
+          },
+          "removed": {}
+        },
+        {
+          "report": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "prefix",
+                "kind": "system",
+                "location": "/opt/homebrew",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-03T11:00:00Z"
+              }
+            ],
+            "installations": [
+              {
+                "id": "formula/postgresql@16",
+                "scope": "prefix",
+                "kind": "formula",
+                "package": "postgresql@16",
+                "version": "16.4",
+                "provenance": {
+                  "source": "homebrew/core",
+                  "requested": true
+                }
+              }
+            ]
+          },
+          "code": null,
+          "state": {
+            "scopes": {
+              "prefix": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T11:00:00Z",
+                "installations": {
+                  "formula/postgresql@16": "16.4"
+                },
+                "instances": []
+              }
+            }
+          },
+          "removed": {
+            "installations": [
+              {
+                "scope": "prefix",
+                "id": "formula/php@8.3"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "a partial scan adds and updates but never removes",
+      "steps": [
+        {
+          "report": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "prefix",
+                "kind": "system",
+                "location": "/opt/homebrew",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-03T10:00:00Z"
+              }
+            ],
+            "installations": [
+              {
+                "id": "formula/php@8.3",
+                "scope": "prefix",
+                "kind": "formula",
+                "package": "php@8.3",
+                "version": "8.3.12",
+                "provenance": {
+                  "source": "homebrew/core",
+                  "requested": true
+                },
+                "programs": [
+                  "/opt/homebrew/Cellar/php@8.3/8.3.12/bin/php"
+                ]
+              },
+              {
+                "id": "formula/postgresql@16",
+                "scope": "prefix",
+                "kind": "formula",
+                "package": "postgresql@16",
+                "version": "16.4",
+                "provenance": {
+                  "source": "homebrew/core",
+                  "requested": true
+                }
+              }
+            ]
+          },
+          "code": null,
+          "state": {
+            "scopes": {
+              "prefix": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T10:00:00Z",
+                "installations": {
+                  "formula/php@8.3": "8.3.12",
+                  "formula/postgresql@16": "16.4"
+                },
+                "instances": []
+              }
+            }
+          },
+          "removed": {}
+        },
+        {
+          "report": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "prefix",
+                "kind": "system",
+                "location": "/opt/homebrew",
+                "coverage": {
+                  "state": "partial"
+                },
+                "observed_at": "2026-12-03T11:00:00Z"
+              }
+            ],
+            "installations": [
+              {
+                "id": "formula/postgresql@16",
+                "scope": "prefix",
+                "kind": "formula",
+                "package": "postgresql@16",
+                "version": "16.5",
+                "provenance": {
+                  "source": "homebrew/core",
+                  "requested": true
+                }
+              }
+            ]
+          },
+          "code": null,
+          "state": {
+            "scopes": {
+              "prefix": {
+                "coverage": "partial",
+                "observed_at": "2026-12-03T11:00:00Z",
+                "installations": {
+                  "formula/php@8.3": "8.3.12",
+                  "formula/postgresql@16": "16.5"
+                },
+                "instances": []
+              }
+            }
+          },
+          "removed": {}
+        }
+      ]
+    },
+    {
+      "name": "a refused scope keeps its records",
+      "steps": [
+        {
+          "report": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "prefix",
+                "kind": "system",
+                "location": "/opt/homebrew",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-03T10:00:00Z"
+              }
+            ],
+            "installations": [
+              {
+                "id": "formula/php@8.3",
+                "scope": "prefix",
+                "kind": "formula",
+                "package": "php@8.3",
+                "version": "8.3.12",
+                "provenance": {
+                  "source": "homebrew/core",
+                  "requested": true
+                },
+                "programs": [
+                  "/opt/homebrew/Cellar/php@8.3/8.3.12/bin/php"
+                ]
+              }
+            ]
+          },
+          "code": null,
+          "state": {
+            "scopes": {
+              "prefix": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T10:00:00Z",
+                "installations": {
+                  "formula/php@8.3": "8.3.12"
+                },
+                "instances": []
+              }
+            }
+          },
+          "removed": {}
+        },
+        {
+          "report": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "prefix",
+                "kind": "system",
+                "coverage": {
+                  "state": "permission-denied",
+                  "reason": "permission"
+                },
+                "observed_at": "2026-12-03T11:00:00Z"
+              }
+            ]
+          },
+          "code": null,
+          "state": {
+            "scopes": {
+              "prefix": {
+                "coverage": "permission-denied",
+                "observed_at": "2026-12-03T11:00:00Z",
+                "installations": {
+                  "formula/php@8.3": "8.3.12"
+                },
+                "instances": []
+              }
+            }
+          },
+          "removed": {}
+        }
+      ]
+    },
+    {
+      "name": "an unsupported scope keeps its records",
+      "steps": [
+        {
+          "report": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "prefix",
+                "kind": "system",
+                "location": "/opt/homebrew",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-03T10:00:00Z"
+              }
+            ],
+            "installations": [
+              {
+                "id": "formula/php@8.3",
+                "scope": "prefix",
+                "kind": "formula",
+                "package": "php@8.3",
+                "version": "8.3.12",
+                "provenance": {
+                  "source": "homebrew/core",
+                  "requested": true
+                },
+                "programs": [
+                  "/opt/homebrew/Cellar/php@8.3/8.3.12/bin/php"
+                ]
+              }
+            ]
+          },
+          "code": null,
+          "state": {
+            "scopes": {
+              "prefix": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T10:00:00Z",
+                "installations": {
+                  "formula/php@8.3": "8.3.12"
+                },
+                "instances": []
+              }
+            }
+          },
+          "removed": {}
+        },
+        {
+          "report": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "prefix",
+                "kind": "system",
+                "coverage": {
+                  "state": "unsupported",
+                  "reason": "tool_missing"
+                },
+                "observed_at": "2026-12-03T11:00:00Z"
+              }
+            ]
+          },
+          "code": null,
+          "state": {
+            "scopes": {
+              "prefix": {
+                "coverage": "unsupported",
+                "observed_at": "2026-12-03T11:00:00Z",
+                "installations": {
+                  "formula/php@8.3": "8.3.12"
+                },
+                "instances": []
+              }
+            }
+          },
+          "removed": {}
+        }
+      ]
+    },
+    {
+      "name": "a failed run changes nothing",
+      "steps": [
+        {
+          "report": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "prefix",
+                "kind": "system",
+                "location": "/opt/homebrew",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-03T10:00:00Z"
+              }
+            ],
+            "installations": [
+              {
+                "id": "formula/php@8.3",
+                "scope": "prefix",
+                "kind": "formula",
+                "package": "php@8.3",
+                "version": "8.3.12",
+                "provenance": {
+                  "source": "homebrew/core",
+                  "requested": true
+                },
+                "programs": [
+                  "/opt/homebrew/Cellar/php@8.3/8.3.12/bin/php"
+                ]
+              }
+            ]
+          },
+          "code": null,
+          "state": {
+            "scopes": {
+              "prefix": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T10:00:00Z",
+                "installations": {
+                  "formula/php@8.3": "8.3.12"
+                },
+                "instances": []
+              }
+            }
+          },
+          "removed": {}
+        },
+        {
+          "failed": "timeout",
+          "code": "timeout",
+          "state": {
+            "scopes": {
+              "prefix": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T10:00:00Z",
+                "installations": {
+                  "formula/php@8.3": "8.3.12"
+                },
+                "instances": []
+              }
+            }
+          },
+          "removed": {}
+        }
+      ]
+    },
+    {
+      "name": "an invalid report is a failed run",
+      "steps": [
+        {
+          "report": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "prefix",
+                "kind": "system",
+                "location": "/opt/homebrew",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-03T10:00:00Z"
+              }
+            ],
+            "installations": [
+              {
+                "id": "formula/php@8.3",
+                "scope": "prefix",
+                "kind": "formula",
+                "package": "php@8.3",
+                "version": "8.3.12",
+                "provenance": {
+                  "source": "homebrew/core",
+                  "requested": true
+                },
+                "programs": [
+                  "/opt/homebrew/Cellar/php@8.3/8.3.12/bin/php"
+                ]
+              }
+            ]
+          },
+          "code": null,
+          "state": {
+            "scopes": {
+              "prefix": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T10:00:00Z",
+                "installations": {
+                  "formula/php@8.3": "8.3.12"
+                },
+                "instances": []
+              }
+            }
+          },
+          "removed": {}
+        },
+        {
+          "report": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "prefix",
+                "kind": "system",
+                "location": "/opt/homebrew",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-03T11:00:00Z"
+              }
+            ],
+            "installations": [
+              {
+                "id": "formula/php@8.3",
+                "scope": "prefix",
+                "kind": "formula",
+                "package": "php@8.3",
+                "version": "8.3.12",
+                "provenance": {
+                  "source": "homebrew/core",
+                  "requested": true
+                },
+                "programs": [
+                  "/opt/homebrew/Cellar/php@8.3/8.3.12/bin/php"
+                ]
+              },
+              {
+                "id": "formula/php@8.3",
+                "scope": "prefix",
+                "kind": "formula",
+                "package": "php@8.3",
+                "version": "8.3.12",
+                "provenance": {
+                  "source": "homebrew/core",
+                  "requested": true
+                },
+                "programs": [
+                  "/opt/homebrew/Cellar/php@8.3/8.3.12/bin/php"
+                ]
+              }
+            ]
+          },
+          "code": "invalid",
+          "state": {
+            "scopes": {
+              "prefix": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T10:00:00Z",
+                "installations": {
+                  "formula/php@8.3": "8.3.12"
+                },
+                "instances": []
+              }
+            }
+          },
+          "removed": {}
+        }
+      ]
+    },
+    {
+      "name": "an empty complete scan clears the scope",
+      "steps": [
+        {
+          "report": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "prefix",
+                "kind": "system",
+                "location": "/opt/homebrew",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-03T10:00:00Z"
+              }
+            ],
+            "installations": [
+              {
+                "id": "formula/php@8.3",
+                "scope": "prefix",
+                "kind": "formula",
+                "package": "php@8.3",
+                "version": "8.3.12",
+                "provenance": {
+                  "source": "homebrew/core",
+                  "requested": true
+                },
+                "programs": [
+                  "/opt/homebrew/Cellar/php@8.3/8.3.12/bin/php"
+                ]
+              }
+            ]
+          },
+          "code": null,
+          "state": {
+            "scopes": {
+              "prefix": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T10:00:00Z",
+                "installations": {
+                  "formula/php@8.3": "8.3.12"
+                },
+                "instances": []
+              }
+            }
+          },
+          "removed": {}
+        },
+        {
+          "report": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "prefix",
+                "kind": "system",
+                "location": "/opt/homebrew",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-03T11:00:00Z"
+              }
+            ],
+            "installations": []
+          },
+          "code": null,
+          "state": {
+            "scopes": {
+              "prefix": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T11:00:00Z",
+                "installations": {},
+                "instances": []
+              }
+            }
+          },
+          "removed": {
+            "installations": [
+              {
+                "scope": "prefix",
+                "id": "formula/php@8.3"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "a scope the report leaves out is untouched",
+      "steps": [
+        {
+          "report": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "venv-a",
+                "kind": "environment",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-03T10:00:00Z"
+              },
+              {
+                "id": "venv-b",
+                "kind": "environment",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-03T10:00:00Z"
+              }
+            ],
+            "installations": [
+              {
+                "id": "requests",
+                "scope": "venv-a",
+                "kind": "distribution",
+                "package": "requests",
+                "version": "2.32.3"
+              },
+              {
+                "id": "requests",
+                "scope": "venv-b",
+                "kind": "distribution",
+                "package": "requests",
+                "version": "2.31.0"
+              }
+            ]
+          },
+          "code": null,
+          "state": {
+            "scopes": {
+              "venv-a": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T10:00:00Z",
+                "installations": {
+                  "requests": "2.32.3"
+                },
+                "instances": []
+              },
+              "venv-b": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T10:00:00Z",
+                "installations": {
+                  "requests": "2.31.0"
+                },
+                "instances": []
+              }
+            }
+          },
+          "removed": {}
+        },
+        {
+          "report": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "venv-a",
+                "kind": "environment",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-03T11:00:00Z"
+              }
+            ],
+            "installations": []
+          },
+          "code": null,
+          "state": {
+            "scopes": {
+              "venv-a": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T11:00:00Z",
+                "installations": {},
+                "instances": []
+              },
+              "venv-b": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T10:00:00Z",
+                "installations": {
+                  "requests": "2.31.0"
+                },
+                "instances": []
+              }
+            }
+          },
+          "removed": {
+            "installations": [
+              {
+                "scope": "venv-a",
+                "id": "requests"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "instances follow their scope's coverage",
+      "steps": [
+        {
+          "report": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "default",
+                "kind": "environment",
+                "location": "unix:///var/run/docker.sock",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-03T10:00:00Z"
+              }
+            ],
+            "installations": [
+              {
+                "id": "image/sha256:4a1f0c",
+                "scope": "default",
+                "kind": "image",
+                "package": "postgres",
+                "version": "sha256:4a1f0c",
+                "attributes": {
+                  "tags": [
+                    "postgres:16"
+                  ]
+                }
+              }
+            ],
+            "instances": [
+              {
+                "id": "container/db",
+                "scope": "default",
+                "kind": "container",
+                "installation": "image/sha256:4a1f0c",
+                "state": "running",
+                "attributes": {
+                  "name": "db"
+                }
+              },
+              {
+                "id": "container/cache",
+                "scope": "default",
+                "kind": "container",
+                "state": "stopped"
+              }
+            ]
+          },
+          "code": null,
+          "state": {
+            "scopes": {
+              "default": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T10:00:00Z",
+                "installations": {
+                  "image/sha256:4a1f0c": "sha256:4a1f0c"
+                },
+                "instances": [
+                  "container/cache",
+                  "container/db"
+                ]
+              }
+            }
+          },
+          "removed": {}
+        },
+        {
+          "report": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "default",
+                "kind": "environment",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-03T11:00:00Z"
+              }
+            ],
+            "installations": [
+              {
+                "id": "image/sha256:4a1f0c",
+                "scope": "default",
+                "kind": "image",
+                "package": "postgres",
+                "version": "sha256:4a1f0c",
+                "attributes": {
+                  "tags": [
+                    "postgres:16"
+                  ]
+                }
+              }
+            ],
+            "instances": [
+              {
+                "id": "container/db",
+                "scope": "default",
+                "kind": "container",
+                "installation": "image/sha256:4a1f0c",
+                "state": "stopped",
+                "attributes": {
+                  "name": "db"
+                }
+              }
+            ]
+          },
+          "code": null,
+          "state": {
+            "scopes": {
+              "default": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T11:00:00Z",
+                "installations": {
+                  "image/sha256:4a1f0c": "sha256:4a1f0c"
+                },
+                "instances": [
+                  "container/db"
+                ]
+              }
+            }
+          },
+          "removed": {
+            "instances": [
+              {
+                "scope": "default",
+                "id": "container/cache"
+              }
+            ]
+          }
+        },
+        {
+          "report": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "default",
+                "kind": "environment",
+                "coverage": {
+                  "state": "partial"
+                },
+                "observed_at": "2026-12-03T11:00:00Z"
+              }
+            ],
+            "installations": [],
+            "instances": [
+              {
+                "id": "container/web",
+                "scope": "default",
+                "kind": "container",
+                "state": "running"
+              }
+            ]
+          },
+          "code": null,
+          "state": {
+            "scopes": {
+              "default": {
+                "coverage": "partial",
+                "observed_at": "2026-12-03T11:00:00Z",
+                "installations": {
+                  "image/sha256:4a1f0c": "sha256:4a1f0c"
+                },
+                "instances": [
+                  "container/db",
+                  "container/web"
+                ]
+              }
+            }
+          },
+          "removed": {}
+        }
+      ]
+    }
+  ]
+}

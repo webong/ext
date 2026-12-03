@@ -41,7 +41,6 @@ var pluginRequires = map[string][]string{
 	"pkg/ext-go/yaegi":      {"pkg/ext-go/core", "pkg/ext-go/engine"},
 	"pkg/ext-go/core":       {},
 	"pkg/ext-go/cengine":    {"pkg/ext-go/core", "pkg/ext-go/engine"},
-	"src/cto/sandbox":       {},
 	"pkg/ext-go":            {"pkg/ext-go/engine", "pkg/ext-go/cgoengine", "pkg/ext-go/c2goengine", "pkg/ext-go/wasm", "pkg/ext-go/hashicorp", "pkg/ext-go/core", "pkg/ext-go/cengine"},
 }
 
@@ -164,19 +163,15 @@ func TestPluginEngineUsesOnlyTheStandardLibrary(t *testing.T) {
 	}
 }
 
-// src/cto/sandbox is the contract that runners outside ext (github.com/webong/workload) depend on
-// while staying on the standard library, so it imports only the standard library, nothing else
-// in ext either, and its go.mod requires nothing.
+// src/cto/sandbox is a package of the src/cto module. It stays on the standard library, so the
+// contract has no dependency of its own and other languages can follow it from its fixtures.
 func TestSandboxContractUsesOnlyTheStandardLibrary(t *testing.T) {
 	root := repoRoot(t)
 	dir := filepath.Join(root, "src/cto/sandbox")
-	data, err := os.ReadFile(filepath.Join(dir, "go.mod"))
-	if err != nil {
-		t.Fatal(err)
+	if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
+		t.Error("src/cto/sandbox has a go.mod; the sandbox contract is a package of the src/cto module")
 	}
-	if strings.Contains(string(data), "require") {
-		t.Error("src/cto/sandbox/go.mod has a require; the contract module requires nothing")
-	}
+	var err error
 	err = filepath.WalkDir(dir, func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil || entry.IsDir() || filepath.Ext(path) != ".go" {
 			return walkErr

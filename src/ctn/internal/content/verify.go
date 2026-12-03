@@ -11,8 +11,6 @@ import (
 	"os"
 	"os/exec"
 	"time"
-
-	"github.com/webong/ext/src/cto/sandbox"
 )
 
 // Verdict is the outcome of content verification.
@@ -39,17 +37,17 @@ const MaxContentBytes = 256 << 20
 
 // Result is the structured outcome of content verification.
 type Result struct {
-	Verdict   Verdict         `json:"verdict"`
-	File      string          `json:"file"`
-	SHA256    string          `json:"sha256"`
-	Backend   string          `json:"backend,omitempty"`
-	Selection string          `json:"selection,omitempty"`
-	Isolation string          `json:"isolation,omitempty"`
-	Boundary  string          `json:"boundary,omitempty"`
-	Sandbox   *sandbox.Report `json:"sandbox,omitempty"`
-	ExitCode  int             `json:"exitCode"`
-	Millis    int64           `json:"millis"`
-	Reason    string          `json:"reason,omitempty"`
+	Verdict   Verdict        `json:"verdict"`
+	File      string         `json:"file"`
+	SHA256    string         `json:"sha256"`
+	Backend   string         `json:"backend,omitempty"`
+	Selection string         `json:"selection,omitempty"`
+	Isolation string         `json:"isolation,omitempty"`
+	Boundary  string         `json:"boundary,omitempty"`
+	Sandbox   *SandboxReport `json:"sandbox,omitempty"`
+	ExitCode  int            `json:"exitCode"`
+	Millis    int64          `json:"millis"`
+	Reason    string         `json:"reason,omitempty"`
 }
 
 // Backend is a caller-selected execution backend for running content.
@@ -61,7 +59,7 @@ type Backend interface {
 	// A non-nil error with a non-zero
 	// exit code indicates the content itself failed; a non-nil error with a
 	// zero exit code indicates an infrastructure failure.
-	Run(ctx context.Context, file, selection string, timeout time.Duration, admit func(sandbox.Report) error) (exitCode int, output []byte, err error)
+	Run(ctx context.Context, file, selection string, timeout time.Duration, admit func(SandboxReport) error) (exitCode int, output []byte, err error)
 }
 
 // Policy decides whether content may run through a given backend.
@@ -69,7 +67,7 @@ type Policy interface {
 	// IsTrusted reports whether the backend is trusted to run content.
 	IsTrusted(backend Backend) bool
 	// Admit checks the prepared runner's report against the consumer's policy.
-	Admit(report sandbox.Report) error
+	Admit(report SandboxReport) error
 }
 
 // Limits bound resource usage during verification.
@@ -136,7 +134,7 @@ func Verify(ctx context.Context, file string, selection string, backend Backend,
 	runCtx, cancel := context.WithTimeout(ctx, timeout+5*time.Second)
 	defer cancel()
 
-	admit := func(report sandbox.Report) error {
+	admit := func(report SandboxReport) error {
 		if err := policy.Admit(report); err != nil {
 			return err
 		}

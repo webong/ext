@@ -47,7 +47,7 @@ An area is named `<workflow>/<name>`, and the workflow it names runs its jobs:
 | `base/ext` | the `ext` command on each OS: package acceptance, the `cmd/ext` module, the CLI and the product package entrypoints, the Windows source installer on Windows, and the installer and native integration tests elsewhere |
 | `base/ctx` | the context manager (`src/ctx`, with its web, system and ledger contracts) and its examples, on each OS |
 | `base/ctn` | the content manager (`src/ctn`) and its intelligence contracts, with the race detector |
-| `base/cto` | containment (`src/cto`) and its sandbox contract (`src/cto/sandbox`) |
+| `base/cto` | containment (`src/cto`, with its sandbox contract `src/cto/sandbox`) |
 | `runtime/native` | the native platform guests on Linux and Windows: the Linux network library and guest, the Windows network and clipboard guests, the .NET ML library and the ONNX guests (`native`); the Swift, Java and .NET platform libraries, Android and iOS packaging with each platform's web module (`android-package`, `ios-package`: its port checked against Go's answers, and the WebKit workspace on iOS), the dist branches, the standalone modules and the real desktop session |
 | `runtime/wamr` | the WAMR hosts on the JDK, Apple platforms and the Android emulator |
 | `runtime/web-js` | `pkg/ext-web`, the browser extension library |

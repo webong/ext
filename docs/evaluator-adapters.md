@@ -131,8 +131,10 @@ in the JSON verdict's `sandbox` field. Embedded WASM and EVM support this
 operation. External WASM runtimes require their own enforcement evidence to
 participate in verified execution.
 
-A Go consumer can call `sandbox.ReadAdmissionReport` with a buffered reader on
-the trusted launcher's stdout. The helper validates the report structure. The
+A Go consumer can call `sandbox.ReadAdmissionReport` (from the `src/cto` module)
+with a buffered reader on the trusted launcher's stdout. The helper validates the
+report structure. CTN does not import CTO: it reads the same line with its own
+reader (`src/ctn/internal/content`), held to the contract's fixtures. The
 consumer can then apply `sandbox.Accept` with its own boundary set and inspect
 the grant and enforced classes before writing `sandbox.AdmissionApproval` to
 stdin. Use the same reader to drain stdout after approval. Consumers own the

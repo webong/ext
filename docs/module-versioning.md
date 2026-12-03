@@ -500,7 +500,7 @@ workspace active, and that `src/ctx` resolves the intended versions:
 
 ```bash
 for module in src/ctx src/ctn src/ctn/inference src/ctn/model src/ctn/perception src/ctn/realtime pkg/ext-go pkg/ext-go/engine pkg/ext-go/cgoengine \
-              pkg/ext-go/hashicorp pkg/ext-go/wasm pkg/ext-go/yaegi pkg/ext-go/core pkg/ext-go/cengine src/ctx/system src/ctn/contract src/cto/sandbox \
+              pkg/ext-go/hashicorp pkg/ext-go/wasm pkg/ext-go/yaegi pkg/ext-go/core pkg/ext-go/cengine src/ctx/system src/ctn/contract \
               adapters/wasm adapters/evm adapters/systemd adapters/pulseaudio adapters/alsa \
               adapters/x11 adapters/ffmpeg adapters/wayland adapters/pipewire adapters/openai \
               adapters/ollama adapters/anthropic adapters/gemini src/ctx/web; do
@@ -547,12 +547,12 @@ separate modules under its product tree:
 | `pkg/ext-go/core` | shared plugin and ledger contracts, observation types, and driver selection; no root package | standard library only |
 | `pkg/ext-go/cengine` | the C side: serves purego, cgo and ccgo (cgoengine and c2goengine register with it); `library` finds, verifies and opens the built copy purego needs, `cguest` holds the loader, ABI, plugin backend and Go guest exports; `ledger` binds the C ledger | `core`, `engine`; third-party purego |
 | `pkg/ext-go` | the umbrella: aggregates the Ext Go plugin modules above except `yaegi` and holds benchmarks; no root Go package. The bridge command belongs to `cmd/ext`, and cross-language tests to `tests/crosslang` | Ext Go plugin modules; no product modules |
-| `src/cto/sandbox` | the sandbox contract shared with github.com/webong/workload: boundary levels, policy, grants, capabilities and reports ([the sandboxing ADR](adr-sandboxing.md)); standard library only | nothing |
 
 CTN's contracts (`src/ctn/contract`) and bridges (`inference`, `model`, `perception`,
 `realtime`), and ctx's system and web contracts (`src/ctx/system`, `src/ctx/web`), are
 packages of the `src/ctn` and `src/ctx` modules and version with their product; they carry
-no tags of their own. The retired `res/system`, `res/int` and `res/web/host` tags keep
+no tags of their own. CTO's sandbox contract (`src/cto/sandbox`) is likewise a package of the
+`src/cto` module; it was a nested module until it was folded in, before it was ever tagged. The retired `res/system`, `res/int` and `res/web/host` tags keep
 serving consumers that still require them. The former
 `pkg/ext-go/inference` module tags remain available for consumers of that
 historical path; the `pkg/ext-go/model` and `pkg/ext-go/perception` tags were

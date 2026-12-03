@@ -11,7 +11,6 @@ import (
 
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
 	"github.com/webong/ext/src/ctn/internal/content"
-	"github.com/webong/ext/src/cto/sandbox"
 )
 
 // evaluatorBackend wraps the selected evaluator adapter as a content.Backend.
@@ -24,9 +23,9 @@ func (b *evaluatorBackend) Name() string {
 	return b.adapter.Manifest.Name
 }
 
-func (b *evaluatorBackend) Run(ctx context.Context, file, selection string, timeout time.Duration, admit func(sandbox.Report) error) (int, []byte, error) {
+func (b *evaluatorBackend) Run(ctx context.Context, file, selection string, timeout time.Duration, admit func(content.SandboxReport) error) (int, []byte, error) {
 	command, err := b.adapter.CommandContext(ctx, adapter.Invocation{
-		Operation: sandbox.AdmissionOperation,
+		Operation: content.AdmissionOperation,
 		Selection: selection,
 		Arguments: []string{"--timeout", timeout.String(), "--", b.prefix + file},
 	})
@@ -60,7 +59,7 @@ func (b *evaluatorBackend) Run(ctx context.Context, file, selection string, time
 	defer stop()
 
 	reader := bufio.NewReader(stdout)
-	report, err := sandbox.ReadAdmissionReport(reader)
+	report, err := content.ReadAdmissionReport(reader)
 	if errors.Is(err, io.EOF) {
 		err = errors.New("runner supplied no sandbox evidence")
 	}
@@ -71,7 +70,7 @@ func (b *evaluatorBackend) Run(ctx context.Context, file, selection string, time
 		err = ctx.Err()
 	}
 	if err == nil {
-		_, err = io.WriteString(stdin, sandbox.AdmissionApproval)
+		_, err = io.WriteString(stdin, content.AdmissionApproval)
 	}
 	stdin.Close()
 	if err != nil {
@@ -112,20 +111,13 @@ func (p *evaluatorPolicy) IsTrusted(backend content.Backend) bool {
 	return ok && p.store.AssertTrusted(b.adapter) == nil
 }
 
-func (p *evaluatorPolicy) Admit(report sandbox.Report) error {
-	if err := report.Validate(); err != nil {
-		return fmt.Errorf("invalid sandbox evidence: %w", err)
-	}
-	if !sandbox.Sandboxed(report) {
+func (p *evaluatorPolicy) Admit(report content.SandboxReport) error {
+	if !report.Sandboxed() {
 		return fmt.Errorf("runner boundary %s and enforcement do not meet sandbox requirements", report.Boundary)
 	}
 	// Verification requests fresh execution with no access to the host.
 	// An enforced grant can still allow access CTN never requested.
-	grant := report.Grant
-	if len(grant.Filesystem) != 0 || grant.Process.Children || len(grant.Devices) != 0 ||
-		len(grant.Environment.Names)+len(grant.Environment.Entries)+len(grant.Environment.Secrets) != 0 ||
-		(grant.Network.Mode != "" && grant.Network.Mode != sandbox.NetworkNone) ||
-		(grant.Lifecycle.Mode != "" && grant.Lifecycle.Mode != sandbox.LifecycleFresh) {
+	if report.Grant.HostAccess() {
 		return errors.New("runner sandbox grant exceeds verification policy")
 	}
 	return nil

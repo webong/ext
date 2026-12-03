@@ -42,7 +42,7 @@ Rules that hold at every layer:
 
 ### Keep identity and authority precise
 
-These distinctions, from the 2026-11-28 comment, shape the open questions below:
+These distinctions, from the 2026-11-28 comment, shape the decisions below:
 
 1. **An Ext package is distinct from the software it manages.** Trusting a Homebrew adapter does not trust everything it can install.
 2. **A capability is distinct from an installation.** PostgreSQL in Docker and PostgreSQL from Homebrew may satisfy the same requirement while remaining separate installations with different scopes, endpoints and constraints.
@@ -76,17 +76,32 @@ Foundations are not workflows. Graph storage and reconciliation do not by themse
 
 - **README and docs** open with the capability framing, with managing a machine as the first thing to try. The plugin and runtime story explains how it works. Docs are organised by how people come in: "manage your machine" (layers 4–5), "write an adapter or package" (layers 2–3) and "embed ext" (layer 1).
 - **Versioning splits by layer.** The layer-1 ABI carries the strongest stability promise. Products version as their own modules (`src/ctx`, `src/ctn`, `src/cto`) and ship inside the `ext-v*` release. Layer-3 adapters release independently from their own repositories through the package registry.
-- **Adapter tiers.** A small set is kept excellent, with conformance tests against the real tools. The rest are marked community or experimental, which caps the maintenance burden.
-- **The first visible feature is inventory across managers.** It is read-only, low risk, and immediately useful.
+- **Adapter tiers.** The managers in decision 3 are kept excellent, with conformance tests against the real tools. The rest are marked experimental, which caps the maintenance burden.
+- **The first visible feature is inventory across managers** (see [First milestone](#first-milestone)). It is read-only, low risk, and immediately useful.
 
-## Open questions
+## Decisions
 
-1. **Authoritative or observing?** Is ext the only path for changes, or does it watch and govern what other managers do? The proposal is to start observing: reconcile state from brew, pip, npm and the rest, and become authoritative for each capability only when hosts opt in.
-2. **Capability identity across managers.** "Postgres from brew", "postgres in Docker" and "Postgres.app" have to resolve to the same capability with different providers. What is the identity model on top of capability-based install?
-3. **The first managers to make excellent.** Proposed: Homebrew, npm/nvm, pip/python, Docker/Podman and one SDK (Xcode or Android).
-4. **Privilege.** System managers (apt, systemd, OS installers) need root or admin. How does the trust model cover privilege escalation as well as permission to run?
-5. **Lead story for adoption.** Is the flagship demo a shell user ("see everything on my machine") or an agent ("an agent installs a capability, the host approves it, the ledger records it")?
-6. **Breadth vs depth.** How many bindings and adapters stay first-class while the core is still moving?
+The six questions left open on 2026-11-26 were decided on 2026-12-03.
+
+1. **Observe first; authoritative only by opt-in** (decided 2026-12-03). Ext reads and reconciles the state of brew, npm, pip and the other managers, and does not become the only path for changes. A host can opt in to make ext authoritative for a capability. A failed or partial scan is incomplete evidence, never a removal.
+2. **Capabilities and installations are separate records, linked, never merged** (decided 2026-12-03). A capability is a contract requirement. An installation is identified by its manager, its scope, the manager's own package id and its version. The ledger links each installation to the capabilities it provides. "Postgres from brew", "postgres in Docker" and "Postgres.app" are three installations that may satisfy the same requirement.
+3. **Six managers made excellent together** (decided 2026-12-03): Homebrew, npm/nvm, pip/python, Docker/Podman, Xcode and the Android SDK. Each is held to conformance tests against the real tool. The Android SDK has no adapter yet; it is written in `xallet/zip`.
+4. **Privilege is its own per-action grant** (decided 2026-12-03). An adapter declares which operations need elevation. Elevation is approved separately from package trust and from permission to invoke. The OS does the escalating (sudo, polkit, UAC), ext never holds root, inventory runs unprivileged, and the ledger records every elevated action.
+5. **One flagship workflow, shown two ways** (decided 2026-12-03). The same read-only inventory across managers is demonstrated by a shell user through `ext` ("see everything on my machine") and by an embedded host or agent. Installing under host approval, recorded in the ledger, follows on that workflow.
+6. **Freeze the language tiers; few first-class adapters** (decided 2026-12-03). The language tiers in the [architecture ADR](adr-architecture.md#language-tiers) stay as they are, and no language is promoted while the core is still moving. Only the managers in decision 3 are first-class adapters. The rest of the xallet adapters are marked experimental.
+
+## First milestone
+
+Inventory across the managers in decision 3, read-only:
+
+1. Query the manager adapters through a shared, versioned inventory contract.
+2. Keep each installation's manager, scope, version and provenance (decision 2).
+3. Publish observations into the ledger.
+4. Reconcile a complete, successful scan. Treat a failed or partial scan as incomplete evidence (decision 1).
+5. Explain the source and coverage of every result.
+6. Run the same workflow through an embedded host and through the `ext` CLI (decision 5).
+
+Fixtures pin identity, scan completeness, duplicate observations and deletion semantics before more adapters are covered.
 
 ## Alternatives considered
 
@@ -101,4 +116,4 @@ Presenting these as layers of one system, rather than picking one, matches the a
 
 - **2026-11-26:** started.
 - **2026-11-28:** comment on #231: machine management as the first complete experience, not the whole identity; foundations versus workflows; identity and authority distinctions; a two-manager inventory milestone.
-- **2026-12-03:** brought up to date with products as Ext packages behind the one `ext` executable, adapters in the xallet repositories, the C engine as the main engine with Go binding it, product-to-product calls over Ext (`cto.admission/v1`), CTO as one module, the first product module tags, and container code kept in workload.
+- **2026-12-03:** brought up to date with products as Ext packages behind the one `ext` executable, adapters in the xallet repositories, the C engine as the main engine with Go binding it, product-to-product calls over Ext (`cto.admission/v1`), CTO as one module, the first product module tags, and container code kept in workload. The six open questions were decided.

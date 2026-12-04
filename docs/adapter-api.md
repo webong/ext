@@ -382,6 +382,17 @@ the package digest and by trust, and a changed file is untrusted like a changed
 script. A declarative adapter cannot also have an executable, commands, `supports`, an
 `engine` or a selector. `nvm` and `xcode` are declarative.
 
+An installer can also report everything it has installed through the optional
+`inventory` capability. CTX calls `inventory` with no arguments during `ctx graph scan`
+and expects one report on stdout: scopes with their coverage, the installations in each,
+and instances such as containers. The bounds are 4 MiB and 30 seconds. A run that fails,
+times out or prints something that is not a valid report changes no record; CTX records
+the failure and keeps what earlier scans saw. A complete scope is replaced by what it
+lists, and a partial or refused one only gains and updates records. `ctx inventory`
+shows what the graph holds. The report, its rules and the deletion rule are in
+[the inventory ADR](adr-inventory.md) and `tests/fixtures/system/inventory/v1`. A
+declarative installer has no executable, so it cannot serve `inventory`.
+
 A user can also declare an installer without an adapter, in `installers.json` in the
 home (`ctx program installer add NAME PATTERN...`), with the same patterns. See
 [Program discovery](adr-program-discovery.md#installers-you-declare).

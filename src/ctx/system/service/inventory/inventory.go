@@ -35,6 +35,7 @@ const (
 	currentVersion    = 1
 	installationLabel = "installation"
 	instanceLabel     = "instance"
+	scopeLabel        = "scope"
 )
 
 // Errors, mapped to the shared codes by Code.
@@ -269,6 +270,12 @@ func InstallationKey(installer, scope, id string) string {
 // InstanceKey is the graph vertex ID of an instance, formed like InstallationKey.
 func InstanceKey(installer, scope, id string) string {
 	return key(instanceLabel, installer, scope, id)
+}
+
+// ScopeKey is the graph vertex ID of a scope: the hex SHA-256 of "scope", the installer
+// adapter's name and the scope ID, joined by NUL.
+func ScopeKey(installer, scope string) string {
+	return key(scopeLabel, installer, scope)
 }
 
 func key(parts ...string) string {

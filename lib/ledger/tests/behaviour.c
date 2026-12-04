@@ -7,6 +7,7 @@
 #include "testutil.h"
 
 #ifndef _WIN32
+#include <errno.h>
 #include <pthread.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -387,46 +388,101 @@ static void handles_share(void) {
 }
 
 #ifndef _WIN32
-/* Processes share writes and cursors through the lock and the log. */
-static void processes_share(void) {
+enum { PROCESS_WRITERS = 4, WRITES_PER_PROCESS = 25 };
+
+static int process_writer(const char *dir, int writer) {
+  ext_ledger_store_options o = {0};
+  ext_ledger_store *s;
+  int rc = open_any(dir, &o, &s);
+  if (rc) {
+    fprintf(stderr, "writer %d open %s: %s\n", writer, dir, ext_ledger_code_name(rc));
+    return 1;
+  }
+  for (int k = 0; k < WRITES_PER_PROCESS; k++) {
+    char id[32];
+    snprintf(id, sizeof id, "p%d-%d", writer, k);
+    rc = put(s, id);
+    if (rc) {
+      fprintf(stderr, "writer %d apply %s: %s\n", writer, id, ext_ledger_code_name(rc));
+      break;
+    }
+  }
+  ext_ledger_store_close(s);
+  return rc ? 2 : 0;
+}
+
+/* Each writer opens the same store in a fresh process. */
+static void processes_share(char *program) {
   ext_ledger_store_options o = {0};
   char *dir = temp_path("processes");
   ext_ledger_store *parent = open_file(dir, &o);
-  if (!parent) return;
+  if (!parent) {
+    free(dir);
+    return;
+  }
   reg(parent);
-  enum { N = 4, EACH = 25 };
-  pid_t pids[N];
-  for (int i = 0; i < N; i++) {
+  pid_t pids[PROCESS_WRITERS];
+  for (int i = 0; i < PROCESS_WRITERS; i++) {
+    char writer[16];
+    snprintf(writer, sizeof writer, "%d", i);
+    char *args[] = {program, "--writer", use_sqlite ? "sqlite" : "file", dir, writer, NULL};
     pids[i] = fork();
     if (pids[i] == 0) {
-      ext_ledger_store *s;
-      if (open_any(dir, &o, &s)) _exit(1);
-      for (int k = 0; k < EACH; k++) {
-        char id[32];
-        snprintf(id, sizeof id, "p%d-%d", i, k);
-        if (put(s, id)) _exit(2);
-      }
-      ext_ledger_store_close(s);
-      _exit(0);
+      /* The parent has an open store. Discard its SQLite state before opening another. */
+      execv(program, args);
+      _exit(127);
     }
+    CHECK(pids[i] > 0, "start writer %d: %s", i, strerror(errno));
   }
-  for (int i = 0; i < N; i++) {
+  for (int i = 0; i < PROCESS_WRITERS; i++) {
+    if (pids[i] < 0) continue;
     int status;
-    waitpid(pids[i], &status, 0);
-    CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0, "writer process %d: status %d", i, status);
+    pid_t got;
+    do {
+      got = waitpid(pids[i], &status, 0);
+    } while (got < 0 && errno == EINTR);
+    CHECK(got == pids[i], "wait for writer %d: %s", i, strerror(errno));
+    if (got == pids[i]) {
+      CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0, "writer process %d: status %d", i, status);
+    }
   }
   char *out;
   size_t n;
   int rc = ext_ledger_store_snapshot(parent, NULL, NS, &out, &n);
-  CHECK(rc == 0 && cursor_of(out) == N * EACH, "no commit is lost across processes: %s", rc ? "" : out);
-  if (!rc) ext_ledger_free(out);
+  CHECK(rc == 0, "snapshot after writer commits: %s", ext_ledger_code_name(rc));
+  if (!rc) {
+    uint64_t cursor = cursor_of(out);
+    lj_value *snapshot = lj_parse(out, n, NULL);
+    const lj_value *vertices = lj_get(snapshot, "vertices");
+    CHECK(cursor == PROCESS_WRITERS * WRITES_PER_PROCESS,
+          "all writer commits are visible: cursor %llu", (unsigned long long)cursor);
+    CHECK(vertices && vertices->type == LJ_ARRAY && vertices->u.array.len == PROCESS_WRITERS * WRITES_PER_PROCESS,
+          "snapshot contains all writer vertices");
+    lj_free(snapshot);
+    ext_ledger_free(out);
+  }
   ext_ledger_store_close(parent);
   remove_store(dir);
   free(dir);
 }
 #endif
 
-int main(void) {
+int main(int argc, char **argv) {
+#ifndef _WIN32
+  if (argc == 5 && strcmp(argv[1], "--writer") == 0) {
+    char *end;
+    long writer = strtol(argv[4], &end, 10);
+    use_sqlite = strcmp(argv[2], "sqlite") == 0;
+    if ((use_sqlite || strcmp(argv[2], "file") == 0) && end != argv[4] &&
+        *end == '\0' && writer >= 0 && writer < PROCESS_WRITERS) {
+      return process_writer(argv[3], (int)writer);
+    }
+  }
+#endif
+  if (argc != 1) {
+    fprintf(stderr, "%s: invalid arguments\n", argv[0]);
+    return 1;
+  }
   run_backend(0);
   run_backend(1);
   if (ll_sqlite_layout()) { /* the SQLite backend shares what the file backend shares */
@@ -434,7 +490,7 @@ int main(void) {
     run_backend(1);
     handles_share();
 #ifndef _WIN32
-    processes_share();
+    processes_share(argv[0]);
 #endif
     use_sqlite = 0;
   }
@@ -444,7 +500,7 @@ int main(void) {
   handles_share();
   reader_follows();
 #ifndef _WIN32
-  processes_share();
+  processes_share(argv[0]);
 #endif
   if (failures) {
     fprintf(stderr, "%d failures\n", failures);

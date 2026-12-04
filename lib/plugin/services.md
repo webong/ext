@@ -476,8 +476,8 @@ wanted. The libraries remain independent. Projection grants no authority and
 does not launch or install anything. Missing/ambiguous dependencies and invalid
 manifests retain the resolver's errors.
 
-The `ext.plugin` namespace contains `ext.plugin/package` vertices and
-`ext.plugin/requires` edges. See [the contract and reconciliation limits](../../docs/adr-ext-graph.md).
+The `ext.package` namespace contains `ext.package/package` vertices and
+`ext.package/requires` edges. See [the contract and reconciliation limits](../../docs/adr-ext-graph.md).
 
 `package.execution {packages, os, arch, root, max_hosts?}` compiles a routed
 execution plan. `root` contains the exact `identity` and selected `contract`.

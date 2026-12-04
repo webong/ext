@@ -294,6 +294,76 @@ int ext_ledger_store_apply(ext_ledger_store *s, const ext_ledger_context *ctx, c
   return rc;
 }
 
+int ext_ledger_store_migrate_namespace(ext_ledger_store *s, const ext_ledger_context *ctx, const char *from,
+                                       const char *text, size_t len, char **out, size_t *out_len) {
+  if (out) *out = NULL;
+  if (out_len) *out_len = 0;
+  if (!s || !from) return EXT_LEDGER_INVALID;
+  int rc = ll_ctx_check(ctx);
+  if (rc) return rc;
+  ll_s source = {(char *)from, strlen(from)};
+  if ((rc = ll_check_name(source.p, source.n))) return rc;
+  lj_value *value;
+  if ((rc = parse(text, len, &value))) return rc;
+  ll_schema target;
+  rc = ll_schema_decode(value, &target);
+  lj_free(value);
+  if (rc) return rc;
+  if (ll_s_eq(&source, &target.ns)) rc = EXT_LEDGER_INVALID;
+  if (!rc) rc = ll_schema_validate(&target);
+  if (!rc) rc = ll_schema_normalize(&target);
+
+  size_t copied_vertices = 0, copied_edges = 0, rewritten_references = 0, removed_vertices = 0, removed_edges = 0;
+  if (!rc) {
+    ll_mutex_lock(s->mu);
+    if (s->closed) rc = EXT_LEDGER_UNAVAILABLE;
+    while (!rc) {
+      rc = ll_ctx_check(ctx);
+      if (!rc && s->backend) rc = s->backend->ops->begin_write(s->backend, ctx, &s->state);
+      if (rc) break;
+
+      ll_tx tx = {0};
+      int phase = LL_MIGRATE_DONE;
+      rc = ll_plan_namespace_migration(&s->state, &source, &target, ctx, &s->options, &tx, &phase);
+      if (!rc && phase == LL_MIGRATE_REGISTER) {
+        rc = register_locked(s, &target);
+      } else if (!rc && phase != LL_MIGRATE_DONE) {
+        rc = ll_check_tx(&tx, &s->options);
+        if (!rc) rc = apply_locked(s, ctx, &tx, NULL, NULL, NULL);
+        if (!rc && phase == LL_MIGRATE_COPY) {
+          copied_vertices += tx.nvertices;
+          copied_edges += tx.nedges;
+        } else if (!rc && phase == LL_MIGRATE_REFERENCES) {
+          rewritten_references += tx.nvertices + tx.nedges;
+        } else if (!rc && phase == LL_MIGRATE_CLEAR) {
+          removed_vertices += tx.ndelete_vertices;
+          removed_edges += tx.ndelete_edges;
+        }
+      }
+      ll_tx_free(&tx);
+      if (s->backend) s->backend->ops->end_write(s->backend);
+      if (phase == LL_MIGRATE_DONE) break;
+    }
+    ll_mutex_unlock(s->mu);
+  }
+  ll_schema_free(&target);
+  if (rc || !out) return rc;
+
+  lj_buf result = {0};
+  lj_buf_puts(&result, "{\"copied_edges\":");
+  lj_write_uint(&result, copied_edges);
+  lj_buf_puts(&result, ",\"copied_vertices\":");
+  lj_write_uint(&result, copied_vertices);
+  lj_buf_puts(&result, ",\"removed_edges\":");
+  lj_write_uint(&result, removed_edges);
+  lj_buf_puts(&result, ",\"removed_vertices\":");
+  lj_write_uint(&result, removed_vertices);
+  lj_buf_puts(&result, ",\"rewritten_references\":");
+  lj_write_uint(&result, rewritten_references);
+  lj_buf_putc(&result, '}');
+  return finish(&result, out, out_len);
+}
+
 /* Reconciliation is an explicit whole-namespace replacement at a known
  * revision. Build deletions while holding the same write transaction as apply. */
 static int reconcile_deletions(const ll_map *existing, ll_record **wanted, size_t count,

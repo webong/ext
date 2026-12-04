@@ -37,6 +37,14 @@
         "peer_withdraw": {"about": "Withdraw a provider registration by its unique session ID. Withdrawing an absent registration succeeds.", "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}, "timeout_ms": {"type": "integer"}}}, "output": {}},
         "register": {"input": {"type": "object", "required": ["schema"], "properties": {"schema": {"type": "object"}, "timeout_ms": {"type": "integer"}}}, "output": {}},
         "reconcile": {"about": "Replace a complete caller-owned namespace at expected_revision; omitted records are deleted atomically, stale observations fail changed. Not for partial observations.", "input": {"type": "object", "required": ["transaction"], "properties": {"transaction": {"type": "object", "required": ["namespace", "expected_revision", "vertices", "edges"]}, "timeout_ms": {"type": "integer"}}}, "output": {"type": "object"}},
+        "migrate_namespace": {
+          "about": "Move live graph records to the supplied schema's namespace, repoint current reference attributes, and clear the source. Each phase commits independently and can resume after interruption. Historical changes retain their original namespaces.",
+          "input": {"type": "object", "required": ["from", "schema"], "properties": {"from": {"type": "string"}, "schema": {"type": "object"}, "timeout_ms": {"type": "integer"}}},
+          "output": {"type": "object", "required": ["copied_vertices", "copied_edges", "rewritten_references", "removed_vertices", "removed_edges"], "properties": {
+            "copied_vertices": {"type": "integer"}, "copied_edges": {"type": "integer"}, "rewritten_references": {"type": "integer"},
+            "removed_vertices": {"type": "integer"}, "removed_edges": {"type": "integer"}
+          }}
+        },
         "apply": {"input": {"type": "object", "required": ["transaction"], "properties": {"transaction": {"type": "object"}, "timeout_ms": {"type": "integer"}}}, "output": {"type": "object"}},
         "get_vertex": {"input": {"type": "object", "required": ["namespace", "id"], "properties": {"namespace": {"type": "string"}, "id": {"type": "string"}, "timeout_ms": {"type": "integer"}}}, "output": {"type": "object"}},
         "get_edge": {"input": {"type": "object", "required": ["namespace", "id"], "properties": {"namespace": {"type": "string"}, "id": {"type": "string"}, "timeout_ms": {"type": "integer"}}}, "output": {"type": "object"}},

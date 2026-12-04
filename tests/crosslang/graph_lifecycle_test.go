@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
+	graphledger "github.com/webong/ext/pkg/ext-go/engine/ledger"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest"
@@ -144,6 +145,7 @@ func TestExtGraphLiveProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	var rows, reviews []any
+	var manifests []packagekit.Manifest
 	for _, id := range []string{descriptor.Identity.ID, "example/provider"} {
 		directory := t.TempDir()
 		path := filepath.Join(directory, filepath.Base(binary))
@@ -167,6 +169,7 @@ func TestExtGraphLiveProcess(t *testing.T) {
 		graphCall(t, plugin.Library(), "directory_digest", map[string]any{"root": directory}, &digest)
 		rows = append(rows, map[string]any{"manifest": m, "directory": directory})
 		reviews = append(reviews, map[string]any{"identity": m.Descriptor.Identity, "digest": digest})
+		manifests = append(manifests, m)
 	}
 	open := func() *library.Object {
 		g, err := plugin.Open("execution_graph", map[string]any{"packages": rows, "root": map[string]any{"identity": descriptor.Identity, "contract": descriptor.Contracts[0].ContractRef}, "os": runtime.GOOS, "arch": runtime.GOARCH, "temp_root": scratch}, nil)
@@ -190,6 +193,10 @@ func TestExtGraphLiveProcess(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer db.Close()
+	var packages struct{ Schema, Transaction json.RawMessage }
+	graphCall(t, plugin.Library(), "package.graph", map[string]any{"packages": manifests, "os": runtime.GOOS, "arch": runtime.GOARCH}, &packages)
+	graphCall(t, db, "register", map[string]any{"schema": packages.Schema}, nil)
+	graphCall(t, db, "apply", map[string]any{"transaction": packages.Transaction}, nil)
 	rec, err := ledger.Open("recorder", map[string]any{"store": db.Handle(), "machine": true}, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -226,6 +233,33 @@ func TestExtGraphLiveProcess(t *testing.T) {
 	if len(routes) != 1 || routes[0]["from"] != sessions[0]["session"] || routes[0]["to"] != sessions[1]["session"] {
 		t.Fatalf("live routes: %v", routes)
 	}
+	var instances []graphledger.Edge
+	graphCall(t, db, "query_edges", map[string]any{"query": map[string]any{"namespace": "run.graph", "type": "run.graph/instance-of", "limit": 10}}, &instances)
+	if len(instances) != len(sessions) {
+		t.Fatalf("session package links: %v", instances)
+	}
+	identities := make(map[string]any, len(sessions))
+	for _, session := range sessions {
+		identities[session["session"].(string)] = session["identity"]
+	}
+	for _, link := range instances {
+		identity, ok := identities[link.From]
+		if !ok {
+			t.Fatalf("unexpected session in package link %v", link)
+		}
+		delete(identities, link.From)
+		var local, canonical graphledger.Vertex
+		graphCall(t, db, "get_vertex", graphledger.VertexRef{Namespace: "run.graph", ID: link.To}, &local)
+		reference, ok := local.Attributes["reference"].(map[string]any)
+		if local.Kind != "run.graph/package-reference" || !ok || reference["namespace"] != packageGraphNamespace || reference["id"] != local.ID {
+			t.Fatalf("invalid package reference for session %q: %v", link.From, local)
+		}
+		graphCall(t, db, "get_vertex", graphledger.VertexRef{Namespace: packageGraphNamespace, ID: local.ID}, &canonical)
+		if canonical.Kind != packageGraphNamespace+"/package" || !reflect.DeepEqual(canonical.Attributes["identity"], identity) ||
+			!reflect.DeepEqual(local.Attributes["identity"], identity) {
+			t.Fatalf("session %q package identity mismatch: local=%v canonical=%v want=%v", link.From, local, canonical, identity)
+		}
+	}
 
 	var stored map[string]any
 	graphCall(t, db, "get_vertex", map[string]any{"namespace": "run.graph", "id": ref["id"]}, &stored)
@@ -253,6 +287,9 @@ func TestExtGraphLiveProcess(t *testing.T) {
 	graphCall(t, db, "reconcile", map[string]any{"transaction": map[string]any{"namespace": "run.graph", "expected_revision": snap["revision"], "vertices": []any{}, "edges": []any{}}}, nil)
 	graphCode(t, "not_found", db.Call("get_vertex", map[string]any{"namespace": "run.graph", "id": sessions[0]["session"]}, nil))
 	graphCall(t, db, "get_vertex", map[string]any{"namespace": "ext.system", "id": ref["id"]}, nil)
+	for _, link := range instances {
+		graphCall(t, db, "get_vertex", graphledger.VertexRef{Namespace: packageGraphNamespace, ID: link.To}, nil)
+	}
 	entries, err := os.ReadDir(scratch)
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("snapshot cleanup: %v %v", entries, err)

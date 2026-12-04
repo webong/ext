@@ -106,6 +106,14 @@ EXT_LEDGER_API int ext_ledger_store_get_edge(ext_ledger_store *store, const ext_
  * the namespace. Other namespaces are untouched. A stale revision is changed.
  * Partial observations must use apply instead. No implicit retry or authority. */
 EXT_LEDGER_API int ext_ledger_store_reconcile(ext_ledger_store *store, const ext_ledger_context *ctx, const char *desired, size_t len, char **commit, size_t *commit_len);
+/* Move live records to the supplied schema's namespace while keeping their IDs.
+ * Publish the destination, repoint current attributes.reference records, then
+ * clear the source. Earlier changes keep their original namespaces. This is a
+ * resumable sequence of store commits; switch legacy writers before migrating.
+ * An existing destination record with different content returns EXISTS. */
+EXT_LEDGER_API int ext_ledger_store_migrate_namespace(ext_ledger_store *store, const ext_ledger_context *ctx,
+                                                      const char *from, const char *schema, size_t len,
+                                                      char **out, size_t *out_len);
 /* query: the vertex or edge query entity; *out receives a JSON array in ID order. */
 EXT_LEDGER_API int ext_ledger_store_query_vertices(ext_ledger_store *store, const ext_ledger_context *ctx, const char *query, size_t len, char **out, size_t *out_len);
 EXT_LEDGER_API int ext_ledger_store_query_edges(ext_ledger_store *store, const ext_ledger_context *ctx, const char *query, size_t len, char **out, size_t *out_len);
@@ -271,7 +279,7 @@ EXT_LEDGER_API int ext_ledger_supervisor_resolve_orphan(ext_ledger_supervisor *s
  *               operations and schemas) that bindings are driven by or generated from;
  *               collect {what}, collect_environment, vocabulary, canonical_transaction {transaction},
  *               code_name {code}
- *   store       register {schema}, apply {transaction}, get_vertex and get_edge {namespace, id},
+ *   store       register {schema}, apply {transaction}, migrate_namespace {from, schema}, get_vertex and get_edge {namespace, id},
  *               query_vertices and query_edges {query}, traverse {namespace, start, max_depth,
  *               max_vertices}, snapshot {namespace}, changes {namespace, after, limit}
  *   watch       next {timeout_ms}: the next change, EXT_LEDGER_TIMEOUT when none came in time

@@ -7,6 +7,13 @@
 
 # Required package acceptance: builds the canonical engine; no optional module skips.
 (
+if [ "$RUNNER_OS" = Linux ]; then
+  if ! [ -f /usr/include/sqlite3.h ]; then
+    sudo apt-get update -qq
+    sudo apt-get install -y -qq libsqlite3-dev
+  fi
+  export EXT_ACCEPTANCE_SQLITE=ON
+fi
 EXT_ACCEPTANCE_BUILD_DIR="$RUNNER_TEMP/ext-native-engines" EXT_ACCEPTANCE_ENV_FILE="$GITHUB_ENV" bash scripts/package-acceptance.sh
 python3 -m unittest discover -s scripts -p 'test_stage_cli_engine.py'
 )

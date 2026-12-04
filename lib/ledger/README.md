@@ -10,6 +10,12 @@ Ledger implements storage and machine observations for the shared
 package and dependency facts; ledger accepts its schema and transaction without
 depending on plugin or owning plugin execution.
 
+`store.migrate_namespace` takes a source namespace and a destination schema.
+It publishes destination records with the same IDs, repoints live
+`attributes.reference` records to the destination, then clears the source.
+The operation uses ordinary store commits and resumes from the current graph.
+For the package migration, see [Migrating package facts](../../docs/adr-ext-graph.md#migrating-package-facts).
+
 | Part | State |
 | --- | --- |
 | Store | Done: `include/ext_ledger.h`, memory and file backends, the whole store contract |

@@ -27,7 +27,8 @@ done
 [[ -n "$library_path" ]] || { echo "Required C engine library missing" >&2; exit 1; }
 export EXT_ACCEPTANCE_LIBRARY="$library_path"
 export EXT_PLUGIN_LIBRARY="$library_path"
-cmake -S lib/ledger -B "$build_dir/ledger" -DCMAKE_BUILD_TYPE=Release -DEXT_LEDGER_SHARED=ON -DEXT_LEDGER_TESTS=ON
+ledger_sqlite="${EXT_ACCEPTANCE_SQLITE:-OFF}"
+cmake -S lib/ledger -B "$build_dir/ledger" -DCMAKE_BUILD_TYPE=Release -DEXT_LEDGER_SHARED=ON -DEXT_LEDGER_TESTS=ON -DEXT_LEDGER_SQLITE="$ledger_sqlite"
 cmake --build "$build_dir/ledger" --config Release -j 4
 ctest --test-dir "$build_dir/ledger" -C Release --output-on-failure
 ledger_path=""
@@ -36,6 +37,29 @@ for candidate in libext_ledger.dylib libext_ledger.so libext_ledger.dll ext_ledg
 done
 [[ -n "$ledger_path" ]] || { echo "Required C ledger library missing" >&2; exit 1; }
 export EXT_LEDGER_LIBRARY="$ledger_path"
+cmake -S lib/agenda -B "$build_dir/agenda" -DCMAKE_BUILD_TYPE=Release -DEXT_AGENDA_SHARED=ON
+cmake --build "$build_dir/agenda" --config Release -j 4
+ctest --test-dir "$build_dir/agenda" -C Release --output-on-failure
+agenda_path=""
+for candidate in libext_agenda.dylib libext_agenda.so libext_agenda.dll ext_agenda.dll Release/ext_agenda.dll; do
+  if [[ -f "$build_dir/agenda/$candidate" ]]; then agenda_path="$build_dir/agenda/$candidate"; break; fi
+done
+[[ -n "$agenda_path" ]] || { echo "Required C Agenda library missing" >&2; exit 1; }
+ledger_backends=(file)
+if [[ "$ledger_sqlite" == ON ]]; then ledger_backends+=(sqlite); fi
+recovery_cases=()
+graph_migration_cases=()
+cli_migration_cases=()
+for backend in "${ledger_backends[@]}"; do
+  recovery_cases+=("TestAgendaPluginRecovery/$backend")
+  graph_migration_cases+=(
+    "TestExtGraphPackageNamespaceMigration/$backend/fresh"
+    "TestExtGraphPackageNamespaceMigration/$backend/resume-copy"
+    "TestExtGraphPackageNamespaceMigration/$backend/resume-references"
+  )
+  cli_migration_cases+=("TestPackageGraphMigrationNative/$backend")
+done
+EXT_AGENDA_LIBRARY="$agenda_path" go test ./tests/crosslang -run '^TestAgendaPluginRecovery$' -count=1 -json | python3 scripts/check-go-test-results.py "${recovery_cases[@]}"
 if [[ -n "${EXT_ACCEPTANCE_ENV_FILE:-}" ]]; then
   printf 'EXT_PLUGIN_LIBRARY=%s\nEXT_ACCEPTANCE_LIBRARY=%s\nEXT_LEDGER_LIBRARY=%s\n' "$library_path" "$library_path" "$ledger_path" >> "$EXT_ACCEPTANCE_ENV_FILE"
 fi
@@ -45,7 +69,12 @@ EXT_PLUGIN_LIBRARY="$library_path" go test ./cmd/ext/internal/nativeplugin -run 
 # linked ledger) are scripts/ext-go-native.sh, which core/go/native runs on each OS.
 go test ./src/ctx/internal/graphapi -count=1 -json | python3 scripts/check-go-test-results.py TestCurrentStoreDoesNotReadOldSQLite
 EXT_PLUGIN_LIBRARY="$library_path" go test ./src/ctx/internal/app -run '^(TestCTXRecordsSystemContextAndGraphCommandReadsIt|TestGraphProcessCLIValidation)$' -count=1 -json | python3 scripts/check-go-test-results.py TestCTXRecordsSystemContextAndGraphCommandReadsIt TestGraphProcessCLIValidation
-EXT_PLUGIN_LIBRARY="$library_path" EXT_LEDGER_LIBRARY="$ledger_path" go test ./tests/crosslang -run '^TestExtGraph(AcrossLibraries|Reconciliation|LiveProcess|ProcessIdentity)$' -count=1 -json | python3 scripts/check-go-test-results.py TestExtGraphAcrossLibraries TestExtGraphReconciliation TestExtGraphReconciliation/memory TestExtGraphReconciliation/file TestExtGraphLiveProcess TestExtGraphProcessIdentity
+EXT_PLUGIN_LIBRARY="$library_path" EXT_LEDGER_LIBRARY="$ledger_path" go test ./tests/crosslang -run '^TestExtGraph(AcrossLibraries|Reconciliation|LiveProcess|ProcessIdentity|PackageNamespaceMigration.*)$' -count=1 -json | python3 scripts/check-go-test-results.py \
+  TestExtGraphAcrossLibraries TestExtGraphReconciliation TestExtGraphReconciliation/memory TestExtGraphReconciliation/file TestExtGraphLiveProcess TestExtGraphProcessIdentity \
+  "${graph_migration_cases[@]}" \
+  TestExtGraphPackageNamespaceMigrationConflict TestExtGraphPackageNamespaceMigrationConcurrent TestExtGraphPackageNamespaceMigrationReferenceOnly
+go test ./cmd/ext/internal/pkgcmd -run '^TestPackageGraphMigration' -count=1 -json | python3 scripts/check-go-test-results.py \
+  TestPackageGraphMigrationArguments TestPackageGraphMigrationNeedsExistingPath "${cli_migration_cases[@]}"
 EXT_PLUGIN_LIBRARY="$library_path" go test ./tests/crosslang -run '^TestReviewedPackageSnapshot$' -count=1 -json | python3 scripts/check-go-test-results.py TestReviewedPackageSnapshot
 resolve_test=""
 for candidate in ext_store_resolve_test ext_store_resolve_test.exe Release/ext_store_resolve_test.exe; do

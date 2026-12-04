@@ -1,0 +1,1133 @@
+{
+  "version": 1,
+  "abi_version": 1,
+  "about": "Agenda calls on handle 0. Each flow starts at initial_snapshot. A successful non-null transition applies its upserts and advances that snapshot's revision and cursor. expect is exact JSON; reply asserts a response subset; vertices and edges match subsets of individual emitted records; omit_vertices lists IDs that must not be written.",
+  "initial_snapshot": {"namespace":"ext.workflow","revision":0,"cursor":0,"vertices":[],"edges":[]},
+  "checks": [
+    {"name":"described ABI", "operation":"describe", "input":{}},
+    {"name":"Ledger registration schema", "operation":"schema", "input":{}},
+    {"name":"unknown operation", "operation":"other", "input":{}, "code":"unsupported"},
+    {"name":"malformed JSON", "operation":"validate", "raw":"{", "code":"invalid"},
+    {"name":"null request", "operation":"validate", "raw":"null", "code":"invalid"},
+    {"name":"array request", "operation":"validate", "raw":"[]", "code":"invalid"},
+    {"name":"embedded NUL in JSON", "operation":"validate", "raw":"{\u0000}", "code":"invalid"},
+    {"name":"duplicate envelope key", "operation":"validate", "raw":"{\"definition\":{},\"definition\":{}}", "code":"invalid"},
+    {"name":"missing definition envelope", "operation":"validate", "input":{}, "code":"invalid"},
+    {
+      "name":"required output missing from the input resolver", "operation":"resolve_inputs",
+      "input":{"bindings":{"name":{"source":"output","step":"emit","pointer":"/value"}},"outputs":{"emit":{}}},
+      "expect":{"input":null,"diagnostics":[{"input":"name","source":"output","step":"emit","pointer":"/value","required":true,"outcome":"failed"}],"error":{"code":"unresolved_required_input","input":"name"}}
+    },
+    {
+      "name":"valid definition with a forward dependency", "operation":"validate",
+      "input":{"definition":{"id":"valid","version":"1","steps":[
+        {"id":"approve","kind":"wait","signal":"decision","requires":["detect"]},
+        {"id":"detect","kind":"invoke","contract":"test.agenda/v1","operation":"detect"}
+      ]}},
+      "expect":{"valid":true}
+    },
+    {
+      "name":"invalid definition ID", "operation":"validate",
+      "input":{"definition":{"id":"bad/id","version":"1","steps":[{"id":"a","kind":"wait","signal":"signal"}]}},
+      "expect":{"valid":false,"diagnostic":"invalid_definition"}
+    },
+    {
+      "name":"empty definition", "operation":"validate",
+      "input":{"definition":{"id":"empty","version":"1","steps":[]}},
+      "expect":{"valid":true}
+    },
+    {
+      "name":"repeated step ID", "operation":"validate",
+      "input":{"definition":{"id":"repeat","version":"1","steps":[
+        {"id":"a","kind":"wait","signal":"one"},
+        {"id":"a","kind":"wait","signal":"two"}
+      ]}},
+      "expect":{"valid":false,"diagnostic":"duplicate_step"}
+    },
+    {
+      "name":"unknown prerequisite", "operation":"validate",
+      "input":{"definition":{"id":"dangling","version":"1","steps":[{"id":"a","kind":"wait","signal":"signal","requires":["b"]}]}},
+      "expect":{"valid":false,"diagnostic":"missing_prerequisite"}
+    },
+    {
+      "name":"repeated prerequisite", "operation":"validate",
+      "input":{"definition":{"id":"repeat","version":"1","steps":[
+        {"id":"a","kind":"wait","signal":"signal"},
+        {"id":"b","kind":"wait","signal":"signal","requires":["a","a"]}
+      ]}},
+      "expect":{"valid":false,"diagnostic":"duplicate_prerequisite"}
+    },
+    {
+      "name":"dependency cycle", "operation":"validate",
+      "input":{"definition":{"id":"cycle","version":"1","steps":[
+        {"id":"a","kind":"wait","signal":"signal","requires":["b"]},
+        {"id":"b","kind":"wait","signal":"signal","requires":["a"]}
+      ]}},
+      "expect":{"valid":false,"diagnostic":"cycle"}
+    }
+  ],
+  "flows": [
+    {
+      "name": "A pinned run waits for a signal and resolves an uncertain effect",
+      "steps": [
+        {"name":"unknown run", "operation":"ready", "input":{"run_id":"pilot"}, "code":"not_found"},
+        {
+          "name":"start and stage detect", "operation":"transition",
+          "input":{"event":{"kind":"start","id":"start","run_id":"pilot","definition":{"id":"installer","version":"1","steps":[
+            {"id":"verify","kind":"invoke","contract":"test.agenda/v1","operation":"verify","requires":["install"]},
+            {"id":"detect","kind":"invoke","contract":"test.agenda/v1","operation":"detect"},
+            {"id":"install","kind":"invoke","contract":"test.agenda/v1","operation":"install","requires":["approval"]},
+            {"id":"approval","kind":"wait","signal":"approval","requires":["detect"]}
+          ]}}},
+          "vertices":[
+            {"id":"definition/installer/1","kind":"ext.workflow/definition"},
+            {"id":"step/installer/1/approval","kind":"ext.workflow/step"},
+            {"id":"run/pilot","kind":"ext.workflow/run","attributes":{"run_id":"pilot","definition_id":"installer","version":"1","state":"running"}},
+            {"id":"work/pilot/detect","kind":"ext.workflow/work","attributes":{"state":"pending","step_id":"detect","contract":"test.agenda/v1","operation":"detect"}},
+            {"id":"event/pilot/start","kind":"ext.workflow/event","attributes":{"event_id":"start","run_id":"pilot","kind":"start"}}
+          ],
+          "edges":[
+            {"type":"ext.workflow/has-step","from":"definition/installer/1","to":"step/installer/1/approval"},
+            {"type":"ext.workflow/requires","from":"step/installer/1/approval","to":"step/installer/1/detect"},
+            {"type":"ext.workflow/instance-of","from":"run/pilot","to":"definition/installer/1"},
+            {"type":"ext.workflow/has-work","from":"run/pilot","to":"work/pilot/detect"},
+            {"type":"ext.workflow/executes","from":"work/pilot/detect","to":"step/installer/1/detect"},
+            {"type":"ext.workflow/has-event","from":"run/pilot","to":"event/pilot/start"}
+          ],
+          "omit_vertices":["work/pilot/approval","work/pilot/install","work/pilot/verify"]
+        },
+        {
+          "name":"start replay with reordered JSON fields", "operation":"transition",
+          "input":{"event":{"run_id":"pilot","definition":{"steps":[
+            {"operation":"verify","contract":"test.agenda/v1","id":"verify","kind":"invoke","requires":["install"]},
+            {"operation":"detect","contract":"test.agenda/v1","id":"detect","kind":"invoke","requires":[]},
+            {"operation":"install","contract":"test.agenda/v1","id":"install","kind":"invoke","requires":["approval"]},
+            {"requires":["detect"],"id":"approval","signal":"approval","kind":"wait"}
+          ],"version":"1","id":"installer"},"kind":"start","id":"start"}},
+          "expect":{"transaction":null}
+        },
+        {
+          "name":"same start event with reordered declarations conflicts", "operation":"transition",
+          "input":{"event":{"kind":"start","id":"start","run_id":"pilot","definition":{"id":"installer","version":"1","steps":[
+            {"id":"detect","kind":"invoke","contract":"test.agenda/v1","operation":"detect"},
+            {"id":"approval","kind":"wait","signal":"approval","requires":["detect"]},
+            {"id":"install","kind":"invoke","contract":"test.agenda/v1","operation":"install","requires":["approval"]},
+            {"id":"verify","kind":"invoke","contract":"test.agenda/v1","operation":"verify","requires":["install"]}
+          ]}}},
+          "code":"exists"
+        },
+        {
+          "name":"reject a different definition at the same version", "operation":"transition",
+          "input":{"event":{"kind":"start","id":"other-start","run_id":"other","definition":{"id":"installer","version":"1","steps":[
+            {"id":"different","kind":"wait","signal":"approval"}
+          ]}}},
+          "code":"exists"
+        },
+        {
+          "name":"claim detect", "operation":"transition",
+          "input":{"event":{"kind":"claim","id":"claim-detect","run_id":"pilot","work_id":"work/pilot/detect","claim_id":"detect-1","package":{"namespace":"ext.package","id":"fixture-package"}}},
+          "vertices":[
+            {"id":"work/pilot/detect","attributes":{"state":"claimed","claim_id":"detect-1"}},
+            {"kind":"ext.workflow/package-ref","attributes":{"reference":{"namespace":"ext.package","id":"fixture-package"}}}
+          ],
+          "edges":[{"type":"ext.workflow/invokes","from":"work/pilot/detect"}]
+        },
+        {
+          "name":"a claimed item cannot be claimed again", "operation":"transition",
+          "input":{"event":{"kind":"claim","id":"claim-detect-again","run_id":"pilot","work_id":"work/pilot/detect","claim_id":"detect-2"}},
+          "code":"changed"
+        },
+        {
+          "name":"reject stale completion", "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"stale-detect","run_id":"pilot","work_id":"work/pilot/detect","claim_id":"detect-2","outcome":"succeeded"}},
+          "code":"changed"
+        },
+        {
+          "name":"complete detect and wait for approval", "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"detected","run_id":"pilot","work_id":"work/pilot/detect","claim_id":"detect-1","outcome":"succeeded"}},
+          "vertices":[
+            {"id":"work/pilot/detect","attributes":{"state":"succeeded"}},
+            {"id":"work/pilot/approval","attributes":{"state":"waiting","step_id":"approval","signal":"approval"}}
+          ],
+          "omit_vertices":["work/pilot/install"]
+        },
+        {
+          "name":"publish version two while pilot waits", "operation":"transition",
+          "input":{"event":{"kind":"start","id":"start","run_id":"second","definition":{"id":"installer","version":"2","steps":[
+            {"id":"replacement","kind":"wait","signal":"replacement"}
+          ]}}},
+          "vertices":[
+            {"id":"definition/installer/2","kind":"ext.workflow/definition"},
+            {"id":"run/second","attributes":{"definition_id":"installer","version":"2"}}
+          ],
+          "omit_vertices":["definition/installer/1","run/pilot"]
+        },
+        {
+          "name":"wrong approval signal", "operation":"transition",
+          "input":{"event":{"kind":"signal","id":"wrong-signal","run_id":"pilot","work_id":"work/pilot/approval","signal":"replacement","outcome":"succeeded"}},
+          "code":"changed"
+        },
+        {
+          "name":"approval still stages the pinned version's install", "operation":"transition",
+          "input":{"event":{"kind":"signal","id":"approved","run_id":"pilot","work_id":"work/pilot/approval","signal":"approval","outcome":"succeeded"}},
+          "vertices":[
+            {"id":"work/pilot/approval","attributes":{"state":"succeeded"}},
+            {"id":"work/pilot/install","attributes":{"state":"pending","operation":"install"}},
+            {"id":"event/pilot/approved","attributes":{"event_id":"approved","run_id":"pilot","kind":"signal"}}
+          ],
+          "edges":[{"type":"ext.workflow/executes","from":"work/pilot/install","to":"step/installer/1/install"}],
+          "omit_vertices":["work/pilot/verify","work/pilot/replacement"]
+        },
+        {
+          "name":"same event ID with a different decision", "operation":"transition",
+          "input":{"event":{"kind":"signal","id":"approved","run_id":"pilot","work_id":"work/pilot/approval","signal":"approval","outcome":"failed"}},
+          "code":"exists"
+        },
+        {
+          "name":"claim install", "operation":"transition",
+          "input":{"event":{"kind":"claim","id":"claim-install","run_id":"pilot","work_id":"work/pilot/install","claim_id":"install-1"}},
+          "vertices":[{"id":"work/pilot/install","attributes":{"state":"claimed","claim_id":"install-1"}}]
+        },
+        {
+          "name":"record uncertain install without opening verify", "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"install-uncertain","run_id":"pilot","work_id":"work/pilot/install","claim_id":"install-1","outcome":"unknown"}},
+          "vertices":[
+            {"id":"work/pilot/install","attributes":{"state":"unknown","claim_id":"install-1"}},
+            {"id":"run/pilot","attributes":{"state":"blocked"}}
+          ],
+          "omit_vertices":["work/pilot/verify"]
+        },
+        {"name":"blocked run has no eligible steps", "operation":"ready", "input":{"run_id":"pilot"}, "expect":{"steps":[]}},
+        {
+          "name":"recover the original claim and stage verify", "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"install-recovered","run_id":"pilot","work_id":"work/pilot/install","claim_id":"install-1","outcome":"succeeded"}},
+          "vertices":[
+            {"id":"work/pilot/install","attributes":{"state":"succeeded"}},
+            {"id":"work/pilot/verify","attributes":{"state":"pending","operation":"verify"}}
+          ]
+        },
+        {
+          "name":"claim verify", "operation":"transition",
+          "input":{"event":{"kind":"claim","id":"claim-verify","run_id":"pilot","work_id":"work/pilot/verify","claim_id":"verify-1"}},
+          "vertices":[{"id":"work/pilot/verify","attributes":{"state":"claimed"}}]
+        },
+        {
+          "name":"complete the run", "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"verified","run_id":"pilot","work_id":"work/pilot/verify","claim_id":"verify-1","outcome":"succeeded"}},
+          "vertices":[{"id":"run/pilot","attributes":{"state":"completed","version":"1"}}]
+        },
+        {
+          "name":"replay final completion", "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"verified","run_id":"pilot","work_id":"work/pilot/verify","claim_id":"verify-1","outcome":"succeeded"}},
+          "expect":{"transaction":null}
+        },
+        {"name":"completed run has no eligible steps", "operation":"ready", "input":{"run_id":"pilot"}, "expect":{"steps":[]}}
+      ]
+    },
+    {
+      "name": "Independent roots are ordered and failure prevents further work",
+      "steps": [
+        {
+          "name":"choose the first of three declared roots", "operation":"transition",
+          "input":{"event":{"kind":"start","id":"start","run_id":"race","definition":{"id":"roots","version":"1","steps":[
+            {"id":"z","kind":"wait","signal":"decision"},
+            {"id":"b","kind":"wait","signal":"decision"},
+            {"id":"a","kind":"wait","signal":"decision"}
+          ]}}},
+          "vertices":[{"id":"work/race/z","attributes":{"state":"waiting"}}],
+          "omit_vertices":["work/race/a","work/race/b"]
+        },
+        {"name":"eligible unstarted roots use declaration order", "operation":"ready", "input":{"run_id":"race"}, "expect":{"steps":["b","a"]}},
+        {
+          "name":"reject an approval for a missing work record", "operation":"transition",
+          "input":{"event":{"kind":"signal","id":"too-early","run_id":"race","work_id":"work/race/b","signal":"decision","outcome":"succeeded"}},
+          "code":"not_found"
+        },
+        {
+          "name":"denial stops the run", "operation":"transition",
+          "input":{"event":{"kind":"signal","id":"denied","run_id":"race","work_id":"work/race/z","signal":"decision","outcome":"failed"}},
+          "vertices":[
+            {"id":"run/race","attributes":{"state":"failed"}},
+            {"id":"work/race/z","attributes":{"state":"failed"}}
+          ],
+          "omit_vertices":["work/race/a","work/race/b"]
+        },
+        {"name":"failed run has no eligible steps", "operation":"ready", "input":{"run_id":"race"}, "expect":{"steps":[]}}
+      ]
+    },
+    {
+      "name":"A claim reads retained output and ephemeral context",
+      "steps":[
+        {
+          "name":"start producing output", "operation":"transition",
+          "input":{"event":{"kind":"start","id":"start","run_id":"data","definition":{"id":"payload","version":"1","steps":[
+            {"id":"emit","kind":"invoke","contract":"test.agenda/v1","operation":"emit"},
+            {"id":"consume","kind":"invoke","contract":"test.agenda/v1","operation":"consume","requires":["emit"],"input":{
+              "value":{"source":"output","step":"emit","pointer":"/a~1b/0"},
+              "name":{"source":"context","pointer":"/name"}
+            }}
+          ]}}},
+          "vertices":[{"id":"work/data/emit","attributes":{"state":"pending"}}]
+        },
+        {
+          "name":"claim the producing step", "operation":"transition",
+          "input":{"event":{"kind":"claim","id":"claim-emit","run_id":"data","work_id":"work/data/emit","claim_id":"emit-1"}},
+          "vertices":[{"id":"work/data/emit","attributes":{"state":"claimed"}}]
+        },
+        {
+          "name":"persist output containing an explicit null", "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"emitted","run_id":"data","work_id":"work/data/emit","claim_id":"emit-1","outcome":"succeeded","output":{"a/b":[null]}}},
+          "vertices":[
+            {"id":"work/data/emit","attributes":{"state":"succeeded","output":{"a/b":[null]}}},
+            {"id":"work/data/consume","attributes":{"state":"pending"}}
+          ]
+        },
+        {
+          "name":"restore and resolve claim inputs", "operation":"transition",
+          "input":{"event":{"kind":"claim","id":"claim-consume","run_id":"data","work_id":"work/data/consume","claim_id":"consume-1","context":{"name":"Ada"}}},
+          "reply":{"invocation":{"input":{"value":null,"name":"Ada"},"diagnostics":[
+            {"input":"value","source":"output","step":"emit","pointer":"/a~1b/0","required":true,"outcome":"resolved"},
+            {"input":"name","source":"context","pointer":"/name","required":true,"outcome":"resolved"}
+          ]}},
+          "vertices":[{"id":"work/data/consume","attributes":{"state":"claimed"}}]
+        }
+      ]
+    },
+    {
+      "name":"Explicit retry follows its recorded backoff and advances the attempt",
+      "steps":[
+        {
+          "name":"explicit start defers staging", "operation":"transition",
+          "input":{"event":{"kind":"start","id":"start","run_id":"retry","dispatch":"explicit","definition":{"id":"backoff","version":"1","steps":[
+            {"id":"send","kind":"invoke","contract":"test.agenda/v1","operation":"send","retry_policy":{"max_attempts":2,"backoff_seconds":10}}
+          ]}}},
+          "vertices":[{"id":"run/retry","attributes":{"state":"running","dispatch":"explicit"}}],
+          "omit_vertices":["work/retry/send"]
+        },
+        {
+          "name":"advance explicitly stages the ready step", "operation":"transition",
+          "input":{"event":{"kind":"advance","id":"advance-1","run_id":"retry","step_id":"send","now":100}},
+          "vertices":[{"id":"work/retry/send","attributes":{"state":"pending"}}]
+        },
+        {
+          "name":"claim first attempt", "operation":"transition",
+          "input":{"event":{"kind":"claim","id":"claim-1","run_id":"retry","work_id":"work/retry/send","claim_id":"attempt-1","attempt":1}},
+          "vertices":[{"id":"work/retry/send","attributes":{"state":"claimed","attempt":1}}]
+        },
+        {
+          "name":"persist retry deadline", "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"failure-1","run_id":"retry","work_id":"work/retry/send","claim_id":"attempt-1","attempt":1,"outcome":"failed","retriable":true,"now":100}},
+          "vertices":[
+            {"id":"work/retry/send","attributes":{"state":"failed","attempt":1,"next_retry_at":110,"retriable":true}},
+            {"id":"run/retry","attributes":{"state":"attention"}}
+          ]
+        },
+        {"name":"retry is unavailable before deadline","operation":"ready","input":{"run_id":"retry","now":109},"expect":{"steps":[]}},
+        {"name":"retry is available at deadline","operation":"ready","input":{"run_id":"retry","now":110},"expect":{"steps":["send"]}},
+        {
+          "name":"stage second attempt", "operation":"transition",
+          "input":{"event":{"kind":"advance","id":"advance-2","run_id":"retry","step_id":"send","now":110}},
+          "vertices":[{"id":"work/retry/send","attributes":{"state":"pending","attempt":1}}]
+        },
+        {
+          "name":"claim second attempt with a new claim", "operation":"transition",
+          "input":{"event":{"kind":"claim","id":"claim-2","run_id":"retry","work_id":"work/retry/send","claim_id":"attempt-2","attempt":2}},
+          "vertices":[{"id":"work/retry/send","attributes":{"state":"claimed","attempt":2,"claim_id":"attempt-2"}}]
+        },
+        {
+          "name":"old attempt cannot replay its completion", "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"failure-1","run_id":"retry","work_id":"work/retry/send","claim_id":"attempt-1","attempt":1,"outcome":"failed","retriable":true,"now":100}},
+          "code":"changed"
+        },
+        {
+          "name":"exhausted retry enters blocked state", "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"failure-2","run_id":"retry","work_id":"work/retry/send","claim_id":"attempt-2","attempt":2,"outcome":"failed","retriable":true,"now":110}},
+          "vertices":[
+            {"id":"work/retry/send","attributes":{"state":"failed","attempt":2}},
+            {"id":"run/retry","attributes":{"state":"blocked"}}
+          ]
+        },
+        {"name":"exhausted retry stays unavailable","operation":"ready","input":{"run_id":"retry","now":1000},"expect":{"steps":[]}}
+      ]
+    },
+    {
+      "name": "Host-evaluated guard and an awaited child",
+      "steps": [
+        {
+          "name": "start the guarded run",
+          "operation": "transition",
+          "input": {
+            "event": {
+              "kind": "start",
+              "id": "start",
+              "run_id": "guarded",
+              "dispatch": "explicit",
+              "definition": {
+                "id": "parent",
+                "version": "1",
+                "steps": [
+                  {
+                    "id": "guard",
+                    "kind": "invoke",
+                    "contract": "test.agenda/v1",
+                    "operation": "install",
+                    "metadata": {
+                      "when": {
+                        "syntax": "jq",
+                        "expression": ".input.enabled"
+                      }
+                    }
+                  },
+                  {
+                    "id": "child",
+                    "kind": "child",
+                    "child": {
+                      "definition_id": "child-plan",
+                      "version": "1",
+                      "await": true
+                    },
+                    "requires": [
+                      "guard"
+                    ]
+                  }
+                ]
+              }
+            }
+          },
+          "omit_vertices": [
+            "work/guarded/guard",
+            "work/guarded/child"
+          ]
+        },
+        {
+          "name": "advance the guarded step",
+          "operation": "transition",
+          "input": {
+            "event": {
+              "kind": "advance",
+              "id": "advance-guard",
+              "run_id": "guarded",
+              "step_id": "guard"
+            }
+          },
+          "vertices": [
+            {
+              "id": "work/guarded/guard",
+              "attributes": {
+                "state": "pending"
+              }
+            }
+          ]
+        },
+        {
+          "name": "request the predicate before committing a claim",
+          "operation": "transition",
+          "input": {
+            "event": {
+              "kind": "claim",
+              "id": "claim-guard",
+              "run_id": "guarded",
+              "work_id": "work/guarded/guard",
+              "claim_id": "guard-1"
+            }
+          },
+          "reply": {
+            "transaction": null,
+            "invocation": {
+              "condition": {
+                "outcome": "needs_driver",
+                "path": "",
+                "condition": {
+                  "syntax": "jq",
+                  "expression": ".input.enabled"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "skip the guarded step without dispatching",
+          "operation": "transition",
+          "input": {
+            "event": {
+              "kind": "claim",
+              "id": "claim-guard",
+              "run_id": "guarded",
+              "work_id": "work/guarded/guard",
+              "claim_id": "guard-1",
+              "guard_outcomes": {
+                "": "not_matched"
+              }
+            }
+          },
+          "reply": {
+            "invocation": {
+              "condition": {
+                "outcome": "not_matched"
+              }
+            }
+          },
+          "vertices": [
+            {
+              "id": "work/guarded/guard",
+              "attributes": {
+                "state": "skipped"
+              }
+            }
+          ]
+        },
+        {
+          "name": "skipped prerequisite unlocks the child",
+          "operation": "ready",
+          "input": {
+            "run_id": "guarded"
+          },
+          "expect": {
+            "steps": [
+              "child"
+            ]
+          }
+        },
+        {
+          "name": "stage a child request",
+          "operation": "transition",
+          "input": {
+            "event": {
+              "kind": "advance",
+              "id": "advance-child",
+              "run_id": "guarded",
+              "step_id": "child"
+            }
+          },
+          "vertices": [
+            {
+              "id": "work/guarded/child",
+              "attributes": {
+                "state": "pending",
+                "child_definition_id": "child-plan",
+                "child_version": "1"
+              }
+            }
+          ]
+        },
+        {
+          "name": "claim the child and identify the parent attempt",
+          "operation": "transition",
+          "input": {
+            "event": {
+              "kind": "claim",
+              "id": "claim-child",
+              "run_id": "guarded",
+              "work_id": "work/guarded/child",
+              "claim_id": "child-1"
+            }
+          },
+          "reply": {
+            "invocation": {
+              "input": {},
+              "child": {
+                "child_flow_key": "child-plan",
+                "child_version": "1",
+                "parent_flow_key": "parent",
+                "parent_run_id": "guarded",
+                "parent_step_id": "child",
+                "parent_attempt": 1,
+                "await": true
+              }
+            }
+          },
+          "vertices": [
+            {
+              "id": "work/guarded/child",
+              "attributes": {
+                "state": "claimed",
+                "attempt": 1
+              }
+            }
+          ]
+        },
+        {
+          "name": "record the child's accepted dispatch",
+          "operation": "transition",
+          "input": {
+            "event": {
+              "kind": "complete",
+              "id": "await-child",
+              "run_id": "guarded",
+              "work_id": "work/guarded/child",
+              "claim_id": "child-1",
+              "outcome": "deferred"
+            }
+          },
+          "vertices": [
+            {
+              "id": "work/guarded/child",
+              "attributes": {
+                "state": "deferred",
+                "attempt": 1
+              }
+            }
+          ]
+        },
+        {
+          "name": "complete the parent with the child output",
+          "operation": "transition",
+          "input": {
+            "event": {
+              "kind": "complete",
+              "id": "child-result",
+              "run_id": "guarded",
+              "work_id": "work/guarded/child",
+              "claim_id": "child-1",
+              "outcome": "succeeded",
+              "output": {
+                "result": null
+              }
+            }
+          },
+          "vertices": [
+            {
+              "id": "work/guarded/child",
+              "attributes": {
+                "state": "succeeded",
+                "output": {
+                  "result": null
+                }
+              }
+            },
+            {
+              "id": "run/guarded",
+              "attributes": {
+                "state": "completed"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Terminal optional failures permit independent work and completion",
+      "steps": [
+        {
+          "name":"start with two optional steps and one required root", "operation":"transition",
+          "input":{"event":{"kind":"start","id":"start","run_id":"optional","dispatch":"explicit","definition":{"id":"optional-steps","version":"1","steps":[
+            {"id":"unsafe","kind":"invoke","contract":"test.agenda/v1","operation":"write","critical":false,"retry_policy":{"max_attempts":3,"idempotent":false}},
+            {"id":"declined","kind":"invoke","contract":"test.agenda/v1","operation":"write","critical":false,"retry_policy":{"max_attempts":3}},
+            {"id":"required","kind":"invoke","contract":"test.agenda/v1","operation":"verify"}
+          ]}}}
+        },
+        {"name":"stage the non-idempotent step", "operation":"transition", "input":{"event":{"kind":"advance","id":"advance-unsafe","run_id":"optional","step_id":"unsafe"}}},
+        {"name":"claim the non-idempotent step", "operation":"transition", "input":{"event":{"kind":"claim","id":"claim-unsafe","run_id":"optional","work_id":"work/optional/unsafe","claim_id":"unsafe-1"}}},
+        {
+          "name":"reject a result with a non-boolean retry flag", "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"unsafe-result","run_id":"optional","work_id":"work/optional/unsafe","claim_id":"unsafe-1","outcome":"failed","retriable":"yes"}},
+          "code":"invalid"
+        },
+        {
+          "name":"reject an unrecognized completion status", "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"unsafe-result","run_id":"optional","work_id":"work/optional/unsafe","claim_id":"unsafe-1","outcome":"unrecognized"}},
+          "code":"invalid"
+        },
+        {
+          "name":"a result cannot enable retry of a non-idempotent step", "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"unsafe-result","run_id":"optional","work_id":"work/optional/unsafe","claim_id":"unsafe-1","outcome":"failed","retriable":true,"error":"Write failed"}},
+          "vertices":[{"id":"work/optional/unsafe","attributes":{"state":"failed","attempt":1,"error":"Write failed"}},{"id":"run/optional","attributes":{"state":"running"}}]
+        },
+        {"name":"an optional failure leaves other roots ready", "operation":"ready", "input":{"run_id":"optional"}, "expect":{"steps":["declined","required"]}},
+        {"name":"stage a retryable step", "operation":"transition", "input":{"event":{"kind":"advance","id":"advance-declined","run_id":"optional","step_id":"declined"}}},
+        {"name":"claim the retryable step", "operation":"transition", "input":{"event":{"kind":"claim","id":"claim-declined","run_id":"optional","work_id":"work/optional/declined","claim_id":"declined-1"}}},
+        {
+          "name":"an explicit terminal result overrides retry policy", "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"declined-result","run_id":"optional","work_id":"work/optional/declined","claim_id":"declined-1","outcome":"failed","retriable":false}},
+          "vertices":[{"id":"work/optional/declined","attributes":{"state":"failed","attempt":1}}]
+        },
+        {"name":"only the required root remains ready", "operation":"ready", "input":{"run_id":"optional"}, "expect":{"steps":["required"]}},
+        {"name":"stage the required root", "operation":"transition", "input":{"event":{"kind":"advance","id":"advance-required","run_id":"optional","step_id":"required"}}},
+        {"name":"claim the required root", "operation":"transition", "input":{"event":{"kind":"claim","id":"claim-required","run_id":"optional","work_id":"work/optional/required","claim_id":"required-1"}}},
+        {
+          "name":"a run can complete with optional failures", "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"required-result","run_id":"optional","work_id":"work/optional/required","claim_id":"required-1","outcome":"succeeded"}},
+          "vertices":[{"id":"run/optional","attributes":{"state":"completed"}}]
+        }
+      ]
+    },
+    {
+      "name": "Independent runs share an immutable definition and keep separate state",
+      "steps": [
+        {
+          "name":"start the first occurrence",
+          "operation":"transition",
+          "input":{"event":{"kind":"start","id":"begin","run_id":"first","dispatch":"explicit","definition":{"id":"shared","version":"1","steps":[
+            {"id":"capture","kind":"wait","signal":"record"},
+            {"id":"verify","kind":"wait","signal":"verified","requires":["capture"]}
+          ]}}},
+          "vertices":[{"id":"definition/shared/1","kind":"ext.workflow/definition"},{"id":"run/first","attributes":{"state":"running"}}]
+        },
+        {
+          "name":"start a second occurrence without rewriting the definition",
+          "operation":"transition",
+          "input":{"event":{"kind":"start","id":"begin","run_id":"second","dispatch":"explicit","definition":{"id":"shared","version":"1","steps":[
+            {"id":"capture","kind":"wait","signal":"record"},
+            {"id":"verify","kind":"wait","signal":"verified","requires":["capture"]}
+          ]}}},
+          "vertices":[{"id":"run/second","attributes":{"definition_id":"shared","version":"1","state":"running"}}],
+          "edges":[{"type":"ext.workflow/instance-of","from":"run/second","to":"definition/shared/1"}],
+          "omit_vertices":["definition/shared/1","step/shared/1/capture","step/shared/1/verify","run/first"]
+        },
+        {
+          "name":"ready accepts the pinned definition",
+          "operation":"ready",
+          "input":{"run_id":"first","definition":{"id":"shared","version":"1","steps":[
+            {"id":"capture","kind":"wait","signal":"record"},
+            {"id":"verify","kind":"wait","signal":"verified","requires":["capture"]}
+          ]}},
+          "expect":{"steps":["capture"]}
+        },
+        {
+          "name":"ready rejects a changed definition at the pinned version",
+          "operation":"ready",
+          "input":{"run_id":"first","definition":{"id":"shared","version":"1","steps":[
+            {"id":"capture","kind":"wait","signal":"record-new"},
+            {"id":"verify","kind":"wait","signal":"verified","requires":["capture"]}
+          ]}},
+          "code":"changed"
+        },
+        {
+          "name":"stage the first run's capture",
+          "operation":"transition",
+          "input":{"event":{"kind":"advance","id":"capture","run_id":"first","step_id":"capture"}},
+          "vertices":[{"id":"work/first/capture","attributes":{"state":"waiting","attempt":1}}],
+          "omit_vertices":["work/second/capture","work/first/verify"]
+        },
+        {
+          "name":"reject a first-run work ID on the second run",
+          "operation":"transition",
+          "input":{"event":{"kind":"signal","id":"recorded","run_id":"second","work_id":"work/first/capture","signal":"record","attempt":1,"outcome":"succeeded","output":{"run":"second"}}},
+          "code":"invalid"
+        },
+        {
+          "name":"reject a missing run",
+          "operation":"transition",
+          "input":{"event":{"kind":"signal","id":"recorded","run_id":"missing","work_id":"work/missing/capture","signal":"record","outcome":"succeeded"}},
+          "code":"not_found"
+        },
+        {
+          "name":"reject a missing step on the existing run",
+          "operation":"transition",
+          "input":{"event":{"kind":"signal","id":"recorded","run_id":"first","work_id":"work/first/missing","signal":"record","outcome":"succeeded"}},
+          "code":"not_found"
+        },
+        {
+          "name":"record the first run's result without staging its dependent",
+          "operation":"transition",
+          "input":{"event":{"kind":"signal","id":"recorded","run_id":"first","definition_id":"shared","work_id":"work/first/capture","signal":"record","attempt":1,"outcome":"succeeded","output":{"run":"first"}}},
+          "vertices":[{"id":"work/first/capture","attributes":{"state":"succeeded","output":{"run":"first"}}}],
+          "omit_vertices":["work/first/verify","work/second/capture","run/second"]
+        },
+        {
+          "name":"duplicate result produces no transaction or work",
+          "operation":"transition",
+          "input":{"event":{"kind":"signal","id":"recorded","run_id":"first","definition_id":"shared","work_id":"work/first/capture","signal":"record","attempt":1,"outcome":"succeeded","output":{"run":"first"}}},
+          "expect":{"transaction":null}
+        },
+        {"name":"the first run may continue","operation":"ready","input":{"run_id":"first"},"expect":{"steps":["verify"]}},
+        {"name":"the second run is still at its first step","operation":"ready","input":{"run_id":"second"},"expect":{"steps":["capture"]}},
+        {
+          "name":"stage the second run's capture",
+          "operation":"transition",
+          "input":{"event":{"kind":"advance","id":"capture","run_id":"second","step_id":"capture"}},
+          "vertices":[{"id":"work/second/capture","attributes":{"state":"waiting","attempt":1}}],
+          "omit_vertices":["work/first/capture","work/first/verify"]
+        },
+        {
+          "name":"the same signal event ID records the second run's own result",
+          "operation":"transition",
+          "input":{"event":{"kind":"signal","id":"recorded","run_id":"second","definition_id":"shared","work_id":"work/second/capture","signal":"record","attempt":1,"outcome":"succeeded","output":{"run":"second"}}},
+          "vertices":[{"id":"work/second/capture","attributes":{"state":"succeeded","output":{"run":"second"}}}],
+          "omit_vertices":["work/first/capture","work/second/verify","run/first"]
+        }
+      ]
+    },
+    {
+      "name": "An empty explicit run completes without work",
+      "steps": [
+        {
+          "name":"start an explicit empty run",
+          "operation":"transition",
+          "input":{"event":{"kind":"start","id":"start","run_id":"empty","dispatch":"explicit","definition":{"id":"empty","version":"1","steps":[]}}},
+          "vertices":[{"id":"run/empty","attributes":{"state":"completed","dispatch":"explicit"}}],
+          "edges":[{"type":"ext.workflow/instance-of","from":"run/empty","to":"definition/empty/1"}]
+        },
+        {"name":"the empty run has no ready steps","operation":"ready","input":{"run_id":"empty"},"expect":{"steps":[]}},
+        {
+          "name":"replaying the empty start produces no transaction",
+          "operation":"transition",
+          "input":{"event":{"kind":"start","id":"start","run_id":"empty","dispatch":"explicit","definition":{"id":"empty","version":"1","steps":[]}}},
+          "expect":{"transaction":null}
+        }
+      ]
+    },
+    {
+      "name": "Independent claims can both complete",
+      "steps": [
+        {
+          "name":"start two independent steps",
+          "operation":"transition",
+          "input":{"event":{"kind":"start","id":"start","run_id":"parallel","dispatch":"explicit","definition":{"id":"parallel","version":"1","steps":[
+            {"id":"left","kind":"invoke","contract":"test.agenda/v1","operation":"left"},
+            {"id":"right","kind":"invoke","contract":"test.agenda/v1","operation":"right"}
+          ]}}},
+          "vertices":[{"id":"run/parallel","attributes":{"state":"running","dispatch":"explicit"}}],
+          "omit_vertices":["work/parallel/left","work/parallel/right"]
+        },
+        {"name":"both independent steps are ready","operation":"ready","input":{"run_id":"parallel"},"expect":{"steps":["left","right"]}},
+        {
+          "name":"stage the left step",
+          "operation":"transition",
+          "input":{"event":{"kind":"advance","id":"stage-left","run_id":"parallel","step_id":"left"}},
+          "vertices":[{"id":"work/parallel/left","attributes":{"state":"pending"}}]
+        },
+        {
+          "name":"claim the left step",
+          "operation":"transition",
+          "input":{"event":{"kind":"claim","id":"claim-left","run_id":"parallel","work_id":"work/parallel/left","claim_id":"left-1"}},
+          "vertices":[{"id":"work/parallel/left","attributes":{"state":"claimed","claim_id":"left-1","attempt":1}}]
+        },
+        {"name":"the right step is ready while the first is claimed","operation":"ready","input":{"run_id":"parallel"},"expect":{"steps":["right"]}},
+        {
+          "name":"stage the right step while the other is claimed",
+          "operation":"transition",
+          "input":{"event":{"kind":"advance","id":"stage-right","run_id":"parallel","step_id":"right"}},
+          "vertices":[{"id":"work/parallel/right","attributes":{"state":"pending"}}],
+          "omit_vertices":["work/parallel/left"]
+        },
+        {
+          "name":"claim the second independent step",
+          "operation":"transition",
+          "input":{"event":{"kind":"claim","id":"claim-right","run_id":"parallel","work_id":"work/parallel/right","claim_id":"right-1"}},
+          "vertices":[{"id":"work/parallel/right","attributes":{"state":"claimed","claim_id":"right-1","attempt":1}}],
+          "omit_vertices":["work/parallel/left"]
+        },
+        {
+          "name":"completing the left step leaves the right step active",
+          "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"left-result","run_id":"parallel","work_id":"work/parallel/left","claim_id":"left-1","outcome":"succeeded"}},
+          "vertices":[{"id":"work/parallel/left","attributes":{"state":"succeeded"}},{"id":"run/parallel","attributes":{"state":"running"}}],
+          "omit_vertices":["work/parallel/right"]
+        },
+        {
+          "name":"the right result completes the run",
+          "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"right-result","run_id":"parallel","work_id":"work/parallel/right","claim_id":"right-1","outcome":"succeeded"}},
+          "vertices":[{"id":"work/parallel/right","attributes":{"state":"succeeded"}},{"id":"run/parallel","attributes":{"state":"completed"}}],
+          "omit_vertices":["work/parallel/left"]
+        }
+      ]
+    },
+    {
+      "name":"Structured outputs survive graph transitions and preserve presence",
+      "steps":[
+        {
+          "name":"start a workflow that consumes all output shapes","operation":"transition",
+          "input":{"event":{"kind":"start","id":"start","run_id":"values","definition":{"id":"structured-values","version":"1","steps":[
+            {"id":"object","kind":"invoke","contract":"test.agenda/v1","operation":"emit"},
+            {"id":"absent","kind":"invoke","contract":"test.agenda/v1","operation":"emit"},
+            {"id":"null","kind":"invoke","contract":"test.agenda/v1","operation":"emit"},
+            {"id":"scalar","kind":"invoke","contract":"test.agenda/v1","operation":"emit"},
+            {"id":"list","kind":"invoke","contract":"test.agenda/v1","operation":"emit"},
+            {"id":"collect","kind":"invoke","contract":"test.agenda/v1","operation":"collect","requires":["object","absent","null","scalar","list"],"input":{
+              "object":{"source":"output","step":"object"},
+              "missing":{"source":"output","step":"absent","required":false},
+              "null":{"source":"output","step":"null"},
+              "scalar":{"source":"output","step":"scalar"},
+              "list":{"source":"output","step":"list"}
+            }}
+          ]}}},
+          "vertices":[{"id":"work/values/object","attributes":{"state":"pending"}}]
+        },
+        {
+          "name":"claim the object producer","operation":"transition",
+          "input":{"event":{"kind":"claim","id":"claim-object","run_id":"values","work_id":"work/values/object","claim_id":"object-1"}},
+          "vertices":[{"id":"work/values/object","attributes":{"state":"claimed"}}]
+        },
+        {
+          "name":"persist object output","operation":"transition",
+          "input":{"event":{"kind":"complete","id":"object-result","run_id":"values","work_id":"work/values/object","claim_id":"object-1","outcome":"succeeded","output":{"b":[1,{"z":true,"x":"note"}],"a":{"id":"42"}}}},
+          "vertices":[
+            {"id":"work/values/object","attributes":{"state":"succeeded","output":{"a":{"id":"42"},"b":[1,{"x":"note","z":true}]}}},
+            {"id":"work/values/absent","attributes":{"state":"pending"}}
+          ]
+        },
+        {
+          "name":"replay object output with equivalent reordered fields","operation":"transition",
+          "input":{"event":{"output":{"a":{"id":"42"},"b":[1.0,{"x":"note","z":true}]},"outcome":"succeeded","claim_id":"object-1","work_id":"work/values/object","run_id":"values","id":"object-result","kind":"complete"}},
+          "expect":{"transaction":null}
+        },
+        {
+          "name":"reject a changed structured output under the same event ID","operation":"transition",
+          "input":{"event":{"kind":"complete","id":"object-result","run_id":"values","work_id":"work/values/object","claim_id":"object-1","outcome":"succeeded","output":{"a":{"id":"42"},"b":[1,{"x":"note","z":false}]}}},
+          "code":"exists"
+        },
+        {
+          "name":"claim the producer without output","operation":"transition",
+          "input":{"event":{"kind":"claim","id":"claim-absent","run_id":"values","work_id":"work/values/absent","claim_id":"absent-1"}},
+          "vertices":[{"id":"work/values/absent","attributes":{"state":"claimed"}}]
+        },
+        {
+          "name":"finish without writing an output","operation":"transition",
+          "input":{"event":{"kind":"complete","id":"absent-result","run_id":"values","work_id":"work/values/absent","claim_id":"absent-1","outcome":"succeeded"}},
+          "vertices":[
+            {"id":"work/values/absent","attributes":{"state":"succeeded"}},
+            {"id":"work/values/null","attributes":{"state":"pending"}}
+          ]
+        },
+        {
+          "name":"reject a replay that changes absent output to JSON null","operation":"transition",
+          "input":{"event":{"kind":"complete","id":"absent-result","run_id":"values","work_id":"work/values/absent","claim_id":"absent-1","outcome":"succeeded","output":null}},
+          "code":"exists"
+        },
+        {
+          "name":"claim the null producer","operation":"transition",
+          "input":{"event":{"kind":"claim","id":"claim-null","run_id":"values","work_id":"work/values/null","claim_id":"null-1"}},
+          "vertices":[{"id":"work/values/null","attributes":{"state":"claimed"}}]
+        },
+        {
+          "name":"persist present JSON null","operation":"transition",
+          "input":{"event":{"kind":"complete","id":"null-result","run_id":"values","work_id":"work/values/null","claim_id":"null-1","outcome":"succeeded","output":null}},
+          "vertices":[
+            {"id":"work/values/null","attributes":{"state":"succeeded","output":null}},
+            {"id":"work/values/scalar","attributes":{"state":"pending"}}
+          ]
+        },
+        {
+          "name":"claim the scalar producer","operation":"transition",
+          "input":{"event":{"kind":"claim","id":"claim-scalar","run_id":"values","work_id":"work/values/scalar","claim_id":"scalar-1"}},
+          "vertices":[{"id":"work/values/scalar","attributes":{"state":"claimed"}}]
+        },
+        {
+          "name":"persist a scalar output","operation":"transition",
+          "input":{"event":{"kind":"complete","id":"scalar-result","run_id":"values","work_id":"work/values/scalar","claim_id":"scalar-1","outcome":"succeeded","output":42}},
+          "vertices":[
+            {"id":"work/values/scalar","attributes":{"state":"succeeded","output":42}},
+            {"id":"work/values/list","attributes":{"state":"pending"}}
+          ]
+        },
+        {
+          "name":"claim the list producer","operation":"transition",
+          "input":{"event":{"kind":"claim","id":"claim-list","run_id":"values","work_id":"work/values/list","claim_id":"list-1"}},
+          "vertices":[{"id":"work/values/list","attributes":{"state":"claimed"}}]
+        },
+        {
+          "name":"persist list output in order","operation":"transition",
+          "input":{"event":{"kind":"complete","id":"list-result","run_id":"values","work_id":"work/values/list","claim_id":"list-1","outcome":"succeeded","output":[3,null,{"name":"Ada"}]}},
+          "vertices":[
+            {"id":"work/values/list","attributes":{"state":"succeeded","output":[3,null,{"name":"Ada"}]}},
+            {"id":"work/values/collect","attributes":{"state":"pending"}}
+          ]
+        },
+        {
+          "name":"reject a replay that changes list order","operation":"transition",
+          "input":{"event":{"kind":"complete","id":"list-result","run_id":"values","work_id":"work/values/list","claim_id":"list-1","outcome":"succeeded","output":[null,3,{"name":"Ada"}]}},
+          "code":"exists"
+        },
+        {
+          "name":"resolve every present output and omit the absent optional binding","operation":"transition",
+          "input":{"event":{"kind":"claim","id":"claim-collect","run_id":"values","work_id":"work/values/collect","claim_id":"collect-1"}},
+          "reply":{"invocation":{
+            "input":{"object":{"a":{"id":"42"},"b":[1,{"x":"note","z":true}]},"null":null,"scalar":42,"list":[3,null,{"name":"Ada"}]},
+            "diagnostics":[
+              {"input":"object","source":"output","step":"object","pointer":"","required":true,"outcome":"resolved"},
+              {"input":"missing","source":"output","step":"absent","pointer":"","required":false,"outcome":"omitted"},
+              {"input":"null","source":"output","step":"null","pointer":"","required":true,"outcome":"resolved"},
+              {"input":"scalar","source":"output","step":"scalar","pointer":"","required":true,"outcome":"resolved"},
+              {"input":"list","source":"output","step":"list","pointer":"","required":true,"outcome":"resolved"}
+            ]
+          }},
+          "vertices":[{"id":"work/values/collect","attributes":{"state":"claimed"}}]
+        },
+        {
+          "name":"complete the workflow with all retained values","operation":"transition",
+          "input":{"event":{"kind":"complete","id":"collect-result","run_id":"values","work_id":"work/values/collect","claim_id":"collect-1","outcome":"succeeded"}},
+          "vertices":[{"id":"run/values","attributes":{"state":"completed"}}]
+        }
+      ]
+    },
+    {
+      "name":"A deferred attempt holds its claim through malformed events and expires at its deadline",
+      "steps":[
+        {
+          "name":"start an explicit deferred invocation", "operation":"transition",
+          "input":{"event":{"kind":"start","id":"start","run_id":"defer","dispatch":"explicit","definition":{"id":"defer","version":"1","steps":[
+            {"id":"receive","kind":"invoke","contract":"test.agenda/v1","operation":"receive"},
+            {"id":"notify","kind":"invoke","contract":"test.agenda/v1","operation":"notify","requires":["receive"]}
+          ]}}},
+          "omit_vertices":["work/defer/receive","work/defer/notify"]
+        },
+        {
+          "name":"advance the first step", "operation":"transition",
+          "input":{"event":{"kind":"advance","id":"advance","run_id":"defer","step_id":"receive"}},
+          "vertices":[{"id":"work/defer/receive","attributes":{"state":"pending"}}]
+        },
+        {
+          "name":"claim the first attempt", "operation":"transition",
+          "input":{"event":{"kind":"claim","id":"claim","run_id":"defer","work_id":"work/defer/receive","claim_id":"receive-1","attempt":1}},
+          "vertices":[{"id":"work/defer/receive","attributes":{"state":"claimed","claim_id":"receive-1","attempt":1}}]
+        },
+        {
+          "name":"record a durable defer with its deadline", "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"deferred","run_id":"defer","work_id":"work/defer/receive","claim_id":"receive-1","attempt":1,"outcome":"deferred","deadline_at":200,"metadata":{"channel":"terminal"}}},
+          "vertices":[
+            {"id":"work/defer/receive","attributes":{"state":"deferred","claim_id":"receive-1","attempt":1,"deadline_at":200,"metadata":{"channel":"terminal"}}},
+            {"id":"run/defer","attributes":{"state":"running"}}
+          ],
+          "omit_vertices":["work/defer/notify"]
+        },
+        {
+          "name":"reject a string deadline without altering the deferred attempt", "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"bad-deadline","run_id":"defer","work_id":"work/defer/receive","claim_id":"receive-1","attempt":1,"outcome":"deferred","deadline_at":"200"}},
+          "code":"invalid"
+        },
+        {
+          "name":"reject scalar metadata without releasing the deferred attempt", "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"bad-metadata","run_id":"defer","work_id":"work/defer/receive","claim_id":"receive-1","attempt":1,"outcome":"deferred","metadata":42}},
+          "code":"invalid"
+        },
+        {
+          "name":"read the deferred snapshot without issuing either step", "operation":"ready",
+          "input":{"run_id":"defer","now":150}, "expect":{"steps":[]}
+        },
+        {
+          "name":"the stored defer replays the original event", "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"deferred","run_id":"defer","work_id":"work/defer/receive","claim_id":"receive-1","attempt":1,"outcome":"deferred","deadline_at":200,"metadata":{"channel":"terminal"}}},
+          "expect":{"transaction":null}
+        },
+        {
+          "name":"advance cannot stage the outstanding attempt again", "operation":"transition",
+          "input":{"event":{"kind":"advance","id":"advance-again","run_id":"defer","step_id":"receive","now":150}},
+          "code":"changed"
+        },
+        {
+          "name":"a second claim cannot dispatch the deferred step", "operation":"transition",
+          "input":{"event":{"kind":"claim","id":"claim-again","run_id":"defer","work_id":"work/defer/receive","claim_id":"receive-2","attempt":2}},
+          "code":"changed"
+        },
+        {
+          "name":"reject timeout before the stored deadline", "operation":"transition",
+          "input":{"event":{"kind":"timeout","id":"expire","run_id":"defer","work_id":"work/defer/receive","attempt":1,"now":199}},
+          "code":"changed"
+        },
+        {
+          "name":"the stored deadline fails the original attempt at expiry", "operation":"transition",
+          "input":{"event":{"kind":"timeout","id":"expire","run_id":"defer","work_id":"work/defer/receive","attempt":1,"now":200}},
+          "vertices":[
+            {"id":"work/defer/receive","attributes":{"state":"failed","claim_id":"receive-1","attempt":1,"error":"Wait deadline exceeded."}},
+            {"id":"run/defer","attributes":{"state":"blocked"}}
+          ],
+          "omit_vertices":["work/defer/notify"]
+        },
+        {
+          "name":"a timed out dependency does not release downstream work", "operation":"ready",
+          "input":{"run_id":"defer","now":201}, "expect":{"steps":[]}
+        },
+        {
+          "name":"late completion cannot change the expired attempt", "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"late-result","run_id":"defer","work_id":"work/defer/receive","claim_id":"receive-1","attempt":1,"outcome":"succeeded"}},
+          "code":"changed"
+        }
+      ]
+    },
+    {
+      "name":"An explicit successful deadline releases a waiting dependent",
+      "steps":[
+        {
+          "name":"start a timer and a dependent wait", "operation":"transition",
+          "input":{"event":{"kind":"start","id":"start","run_id":"timer","dispatch":"explicit","definition":{"id":"timer","version":"1","steps":[
+            {"id":"sleep","kind":"wait","signal":"wakeup"},
+            {"id":"finish","kind":"wait","signal":"finish","requires":["sleep"]}
+          ]}}},
+          "omit_vertices":["work/timer/sleep","work/timer/finish"]
+        },
+        {
+          "name":"stage the timer with a successful deadline outcome", "operation":"transition",
+          "input":{"event":{"kind":"advance","id":"stage-sleep","run_id":"timer","step_id":"sleep","now":100,"deadline_at":200,"deadline_outcome":"succeeded"}},
+          "vertices":[{"id":"work/timer/sleep","attributes":{"state":"waiting","signal":"wakeup","attempt":1,"deadline_at":200,"deadline_outcome":"succeeded"}}]
+        },
+        {
+          "name":"the dependent stays unready while the timer waits", "operation":"ready",
+          "input":{"run_id":"timer","now":150}, "expect":{"steps":[]}
+        },
+        {
+          "name":"expire the timer successfully", "operation":"transition",
+          "input":{"event":{"kind":"timeout","id":"wake","run_id":"timer","work_id":"work/timer/sleep","attempt":1,"now":200}},
+          "vertices":[
+            {"id":"work/timer/sleep","attributes":{"state":"succeeded","attempt":1}},
+            {"id":"run/timer","attributes":{"state":"running"}}
+          ],
+          "omit_vertices":["work/timer/finish"]
+        },
+        {
+          "name":"the timer success releases its dependent", "operation":"ready",
+          "input":{"run_id":"timer","now":200}, "expect":{"steps":["finish"]}
+        },
+        {
+          "name":"advance the dependent", "operation":"transition",
+          "input":{"event":{"kind":"advance","id":"stage-finish","run_id":"timer","step_id":"finish"}},
+          "vertices":[{"id":"work/timer/finish","attributes":{"state":"waiting","attempt":1}}]
+        },
+        {
+          "name":"complete the dependent", "operation":"transition",
+          "input":{"event":{"kind":"signal","id":"finished","run_id":"timer","work_id":"work/timer/finish","signal":"finish","attempt":1,"outcome":"succeeded"}},
+          "vertices":[{"id":"run/timer","attributes":{"state":"completed"}}]
+        },
+        {
+          "name":"a completed run rejects cancellation", "operation":"transition",
+          "input":{"event":{"kind":"cancel","id":"late-cancel","run_id":"timer"}},
+          "code":"changed"
+        }
+      ]
+    },
+    {
+      "name":"Cancelling a run preserves its deferred claim and rejects late completion",
+      "steps":[
+        {
+          "name":"start an automatically staged invocation", "operation":"transition",
+          "input":{"event":{"kind":"start","id":"start","run_id":"stop","definition":{"id":"stop","version":"1","steps":[
+            {"id":"effect","kind":"invoke","contract":"test.agenda/v1","operation":"effect"},
+            {"id":"next","kind":"wait","signal":"next","requires":["effect"]}
+          ]}}},
+          "vertices":[{"id":"work/stop/effect","attributes":{"state":"pending"}}]
+        },
+        {
+          "name":"claim the invocation", "operation":"transition",
+          "input":{"event":{"kind":"claim","id":"claim","run_id":"stop","work_id":"work/stop/effect","claim_id":"effect-1"}},
+          "vertices":[{"id":"work/stop/effect","attributes":{"state":"claimed","claim_id":"effect-1","attempt":1}}]
+        },
+        {
+          "name":"defer until a completion arrives", "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"deferred","run_id":"stop","work_id":"work/stop/effect","claim_id":"effect-1","outcome":"deferred"}},
+          "vertices":[{"id":"work/stop/effect","attributes":{"state":"deferred","claim_id":"effect-1","attempt":1}}]
+        },
+        {
+          "name":"cancel without replacing the outstanding work record", "operation":"transition",
+          "input":{"event":{"kind":"cancel","id":"cancel","run_id":"stop"}},
+          "vertices":[{"id":"run/stop","attributes":{"state":"cancelled"}}],
+          "omit_vertices":["work/stop/effect","work/stop/next"]
+        },
+        {
+          "name":"a cancelled run exposes no new work", "operation":"ready",
+          "input":{"run_id":"stop"}, "expect":{"steps":[]}
+        },
+        {
+          "name":"cancelled run rejects completion to the original claim", "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"late","run_id":"stop","work_id":"work/stop/effect","claim_id":"effect-1","attempt":1,"outcome":"succeeded"}},
+          "code":"changed"
+        },
+        {
+          "name":"duplicate cancel preserves the cancelled graph", "operation":"transition",
+          "input":{"event":{"kind":"cancel","id":"cancel","run_id":"stop"}},
+          "expect":{"transaction":null}
+        }
+      ]
+    }
+  ]
+}

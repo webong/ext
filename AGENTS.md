@@ -125,7 +125,9 @@ the mobile modules. The fixtures are outside the module, so its Go tests find th
 to the repository root (`internal/fixtures`) and skip when run without the repository.
 
 `lib/` holds libext, the portable C libraries every binding in `pkg/` is built on:
-`lib/plugin` and `lib/ledger`. Code that talks to OS-provided implementations lives in
+`lib/plugin`, `lib/ledger` and `lib/agenda`. Agenda evaluates versioned workflow
+graphs and proposes Ext graph transactions. Consumers commit them through
+ledger and dispatch authorized work through plugin. Code that talks to OS-provided implementations lives in
 its platform package, in the platform's language: `pkg/ext-darwin` (Swift),
 `pkg/ext-android` (Java), `pkg/ext-windows` (C#) and `pkg/ext-linux` (C). Each uses the
 same capability areas: `web` for web, `int` for intelligence, `act` for actions such as

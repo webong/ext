@@ -1,11 +1,10 @@
-# Ext graph shared by plugin and ledger
+# Ext graph shared by plugin, ledger and agenda
 
 Status: accepted; initial C package projection implemented.
 
-Ext graph is the common model of entities and relationships used by plugin and
-ledger. It is not synonymous with either the plugin dependency resolver or the
-ledger database. An application can use either library independently, or use
-both with the same graph data.
+Ext graph is the common model of entities and relationships used by plugin,
+ledger and agenda. Applications can use the libraries independently or compose
+them through graph records.
 
 ## Ownership
 
@@ -14,6 +13,8 @@ both with the same graph data.
 - `lib/ledger` implements graph storage, queries, history, machine observations
   and supervision. It accepts graph transactions without knowing plugin package
   names or interpreting their execution semantics. It does not import plugin.
+- `lib/agenda` owns workflow definitions and run transitions. It reads a graph
+  snapshot and proposes a transaction that records the event and resulting work.
 - Applications choose which facts to publish and which calls to authorize.
   A graph edge never grants execution, trust or access to a machine resource.
 - Language bindings expose the C operations; they do not reimplement graph
@@ -21,8 +22,7 @@ both with the same graph data.
 
 The existing vertex, edge, schema and transaction wire contracts under
 `lib/ledger/testdata/store/v1` are the Ext graph data model. Their current physical
-location remains unchanged to preserve existing conformance consumers. This
-increment adds no third library or duplicate graph store.
+location remains unchanged to preserve existing conformance consumers.
 
 ## Initial implementation
 
@@ -31,10 +31,10 @@ the supplied manifests using the existing C dependency resolver, then returns
 `{schema, transaction}`. Both objects can be passed unchanged to the C ledger's
 `store.register` and `store.apply` operations.
 
-The namespace is `ext.plugin`, schema version `1`. Package vertices have kind
-`ext.plugin/package`; their attributes contain the full plugin identity.
-Dependency edges have type `ext.plugin/requires`, point from consumer to provider,
-and carry the resolved requirement. Vertex IDs are the plugin identity SHA-256
+The namespace is `ext.package`, schema version `1`. Package vertices have kind
+`ext.package/package` and carry the full plugin identity. Dependency edges have
+type `ext.package/requires`, point from consumer to provider, and carry the
+resolved requirement. Vertex IDs are the plugin identity SHA-256
 keys already used by the resolver. Edge IDs include the consumer key and the
 binding's index in the plan; they are plan-local, not stable identifiers across
 arbitrary declaration changes.
@@ -50,6 +50,32 @@ The plugin C fixture runner verifies exact output. `TestExtGraphAcrossLibraries`
 loads both C libraries, passes successful projections to ledger unchanged, and
 checks the stored vertices and edges. The package acceptance gate builds both
 libraries and requires this test and its subtests to pass.
+
+## Migrating package facts
+
+Before migrating, stop writers that still publish the `ext.plugin` namespace.
+Run the command against the existing Ext graph store used by the application.
+
+```sh
+ext package graph migrate --store /path/to/graph
+ext package graph migrate --backend sqlite --store /path/to/graph.db
+```
+
+The command reads the `ext.package` schema from Plugin and passes it to
+Ledger's `store.migrate_namespace`. Ledger copies package vertices and
+dependency edges with their existing IDs, rewrites current
+`attributes.reference` records to point to `ext.package`, and then removes the
+live records in `ext.plugin`. This includes references from workflow records
+and execution snapshots. A destination record with the same ID and different
+content stops the migration with `exists`.
+
+Each batch is a regular graph commit. After an interruption, rerun the command
+against the same store. A completed migration reruns without adding a commit.
+The source schema remains registered and retained historical changes keep their
+original namespace and cursor. Both file and SQLite stores use their existing
+storage layouts. The SQLite command requires a Ledger build with SQLite support.
+When replaying an already accepted workflow event, use its original payload,
+including the original namespace in any package reference in that payload.
 
 ## Execution planning
 
@@ -67,6 +93,24 @@ traversal. The C resolver runs once per plan. Shared fixtures cover limits,
 root identity/contract selection, shared providers and transitive startup order;
 live resource acceptance covers startup failure and cancellation with the C plan.
 Planning grants no authority and starts no hosts.
+
+## Workflow runs
+
+The application opens a shared Ext graph store through `lib/ledger`. That
+store can hold `ext.package` package facts, `ext.system` observations, and
+`ext.workflow` records side by side. The workflow namespace holds
+pinned definitions, dependency edges, runs, work, and accepted event receipts.
+The application commits each proposed transaction through `store.apply` using
+the expected namespace revision. A separate claim transaction precedes external
+dispatch. A replayed commit acknowledges the earlier write and cannot be used
+as a fresh claim.
+
+The application chooses the package and authorizes its operation. Agenda can
+link work to a local vertex whose `attributes.reference` identifies the package
+in `ext.package`. After a lost response, the host reconciles the original
+work identity before it asks Agenda to record a recovered result. The graph
+records workflow progress and the plugin execution graph manages package sessions.
+See [the Agenda API](../lib/agenda/README.md).
 
 ## C execution lifecycle
 
@@ -114,8 +158,9 @@ session and PID against its ready hosts and returns the shared graph schema and
 transaction: session vertices, package references, process references, and
 `instance-of`, `runs-in` and `routes-to` edges. Reference vertices carry the
 canonical ID and namespace in `attributes.reference`; edges stay within their
-namespace, as the graph contract requires. Package IDs match `package.graph`;
-process IDs match the ledger recorder. Route attributes retain the selected
+namespace, as the graph contract requires. Package references point to
+`ext.package` and use the same IDs as `package.graph`. Process IDs match the
+ledger recorder. Route attributes retain the selected
 contract and operation. References are caller-supplied observations, never grants.
 
 A graph snapshot is a dated observation, not a liveness lease. The owning

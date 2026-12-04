@@ -853,9 +853,10 @@ static ext_plugin_status package_graph(yyjson_val *input, ext_plugin_buffer *out
   yyjson_doc *parsed = ext_parse(plan.data, plan.len);
   ext_plugin_buffer_free(&plan);
   if (!parsed) return EXT_PLUGIN_NOMEM;
-  const char *schema_json = "{\"namespace\":\"ext.plugin\",\"version\":\"1\","
-    "\"kinds\":[\"ext.plugin/package\"],\"relationships\":[{\"type\":\"ext.plugin/requires\","
-    "\"from\":\"ext.plugin/package\",\"to\":\"ext.plugin/package\"}]}";
+  const char *schema_json = "{\"namespace\":\"" EXT_PACKAGE_GRAPH_NAMESPACE "\",\"version\":\"1\","
+    "\"kinds\":[\"" EXT_PACKAGE_GRAPH_NAMESPACE "/package\"],"
+    "\"relationships\":[{\"type\":\"" EXT_PACKAGE_GRAPH_NAMESPACE "/requires\","
+    "\"from\":\"" EXT_PACKAGE_GRAPH_NAMESPACE "/package\",\"to\":\"" EXT_PACKAGE_GRAPH_NAMESPACE "/package\"}]}";
   yyjson_doc *schema_doc = yyjson_read(schema_json, strlen(schema_json), 0);
   yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
   yyjson_mut_val *root = d ? yyjson_mut_obj(d) : NULL;
@@ -867,7 +868,7 @@ static ext_plugin_status package_graph(yyjson_val *input, ext_plugin_buffer *out
     yyjson_mut_doc_set_root(d, root);
     ok = copy(d, root, "schema", yyjson_doc_get_root(schema_doc)) &&
       yyjson_mut_obj_add_val(d, root, "transaction", tx) &&
-      yyjson_mut_obj_add_str(d, tx, "namespace", "ext.plugin") &&
+      yyjson_mut_obj_add_str(d, tx, "namespace", EXT_PACKAGE_GRAPH_NAMESPACE) &&
       yyjson_mut_obj_add_val(d, tx, "vertices", vertices) &&
       yyjson_mut_obj_add_val(d, tx, "edges", edges);
   }
@@ -879,7 +880,7 @@ static ext_plugin_status package_graph(yyjson_val *input, ext_plugin_buffer *out
     ext_package_graph_identity(value, key);
     yyjson_mut_val *v = yyjson_mut_obj(d), *attrs = yyjson_mut_obj(d);
     ok = v && attrs && yyjson_mut_obj_add_strcpy(d, v, "id", key) &&
-      yyjson_mut_obj_add_str(d, v, "kind", "ext.plugin/package") &&
+      yyjson_mut_obj_add_str(d, v, "kind", EXT_PACKAGE_GRAPH_NAMESPACE "/package") &&
       copy(d, attrs, "identity", value) && yyjson_mut_obj_add_val(d, v, "attributes", attrs) &&
       yyjson_mut_arr_append(vertices, v);
   }
@@ -892,7 +893,7 @@ static ext_plugin_status package_graph(yyjson_val *input, ext_plugin_buffer *out
     yyjson_mut_val *e = yyjson_mut_obj(d), *attrs = yyjson_mut_obj(d);
     ok = e && attrs && yyjson_mut_obj_add_strcpy(d, e, "id", key) &&
       yyjson_mut_obj_add_strcpy(d, e, "from", from) && yyjson_mut_obj_add_strcpy(d, e, "to", to) &&
-      yyjson_mut_obj_add_str(d, e, "type", "ext.plugin/requires") &&
+      yyjson_mut_obj_add_str(d, e, "type", EXT_PACKAGE_GRAPH_NAMESPACE "/requires") &&
       copy(d, attrs, "requirement", get(value, "requirement")) &&
       yyjson_mut_obj_add_val(d, e, "attributes", attrs) && yyjson_mut_arr_append(edges, e);
   }

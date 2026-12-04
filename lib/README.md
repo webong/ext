@@ -7,6 +7,7 @@ Nothing lives at this level: no source, no build file, no repository-wide policy
 | --- | --- | --- |
 | [`plugin`](plugin/README.md) | CMake | Portable plugin engine: contract validation, host sessions, guests, streams, instances, package services and runtime backends, as static and shared libraries with public C headers |
 | [`ledger`](ledger/README.md) | CMake | Portable graph store, recorder and supervisor, with host-resource collection and private volumes |
+| [`agenda`](agenda/README.md) | CMake | Workflow definitions, run transitions and claims expressed as Ext graph transactions |
 
 The language bindings and platform packages live under `pkg/`. A platform package
 also carries that platform's native mechanisms (web, intelligence, actions and

@@ -346,8 +346,7 @@ static int fb_begin_write(ll_backend *b, const ext_ledger_context *ctx, ll_state
 }
 
 static int append(file_backend *fb, const lj_buf *lines) {
-  if (lines->oom) return EXT_LEDGER_IO;
-  int rc = ll_file_write_at(fb->log, fb->offset, lines->ptr, lines->len);
+  int rc = lines->oom ? EXT_LEDGER_IO : ll_file_write_at(fb->log, fb->offset, lines->ptr, lines->len);
   if (!rc) rc = ll_file_sync(fb->log);
   if (rc) {
     fb->stale = 1;

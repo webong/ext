@@ -11,6 +11,8 @@ import (
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
 )
 
+const packageGraphNamespace = "ext.package"
+
 // The same JSON crosses both C interfaces. No Go graph implementation or
 // product-specific translation participates in this test.
 func TestExtGraphAcrossLibraries(t *testing.T) {
@@ -93,6 +95,9 @@ func TestExtGraphAcrossLibraries(t *testing.T) {
 			}
 			if err := json.Unmarshal(projection.Transaction, &tx); err != nil {
 				t.Fatal(err)
+			}
+			if tx.Namespace != packageGraphNamespace {
+				t.Fatalf("package graph namespace = %q, want %q", tx.Namespace, packageGraphNamespace)
 			}
 			for _, group := range []struct {
 				op      string

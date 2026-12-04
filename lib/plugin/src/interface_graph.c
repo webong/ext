@@ -415,7 +415,7 @@ static ext_plugin_status graph_snapshot(ext_interface_graph *g,yyjson_val *in,ch
     int first=1;
     for(size_t z=0;z<i;z++) if(ext_same_identity(get(yyjson_arr_get(live,z),"identity"),get(node,"identity"))) first=0;
     if(ok && first) ok=package_attrs&&reference&&copy(d,package_attrs,"identity",get(node,"identity"))&&
-      yyjson_mut_obj_add_str(d,reference,"namespace","ext.plugin")&&yyjson_mut_obj_add_strcpy(d,reference,"id",package_id)&&
+      yyjson_mut_obj_add_str(d,reference,"namespace",EXT_PACKAGE_GRAPH_NAMESPACE)&&yyjson_mut_obj_add_strcpy(d,reference,"id",package_id)&&
       yyjson_mut_obj_add_val(d,package_attrs,"reference",reference)&&vertex(d,vs,package_id,package_kind,package_attrs);
     if(ok) ok=edge(d,es,eid,package_edge,sid,package_id);
     size_t a,b; yyjson_val *route;

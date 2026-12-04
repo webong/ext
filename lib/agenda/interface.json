@@ -1,0 +1,190 @@
+{
+  "library": "ext_agenda",
+  "abi_version": 1,
+  "about": "Evaluate versioned step graphs and propose Ext graph transactions. The caller supplies a snapshot, commits each proposed transaction and dispatches claimed work.",
+  "codes": ["ok", "invalid", "not_found", "changed", "exists", "denied", "too_large", "expired", "unsupported", "unavailable", "busy", "canceled", "timeout", "io"],
+  "objects": {
+    "library": {
+      "about": "Handle 0 provides all Agenda operations.",
+      "operations": {
+        "describe": {
+          "about": "Return this interface description.",
+          "input": {"type": "object"},
+          "output": {"type": "object"}
+        },
+        "schema": {
+          "about": "Return the Ext graph schema for the ext.workflow namespace.",
+          "input": {"type": "object"},
+          "output": {"type": "object"}
+        },
+        "validate": {
+          "about": "Validate a versioned definition and return a stable diagnostic code if invalid.",
+          "input": {
+            "type": "object",
+            "required": ["definition"],
+            "properties": {
+              "definition": {
+                "type": "object",
+                "required": ["id", "version", "steps"],
+                "properties": {
+                  "id": {"type": "string"},
+                  "version": {"type": "string"},
+                  "metadata": {"type": "object", "description": "Author metadata stored with the definition."},
+                  "steps": {
+                    "type": "array",
+                    "maxItems": 64,
+                    "items": {
+                      "type": "object",
+                      "required": ["id", "kind"],
+                      "properties": {
+                        "id": {"type": "string"},
+                        "label": {"type": "string", "description": "Display label. Defaults to the step ID."},
+                        "kind": {"type": "string", "enum": ["invoke", "wait", "child"]},
+                        "metadata": {"type": "object", "description": "Author metadata stored with the step."},
+                        "requires": {"type": "array", "maxItems": 64, "uniqueItems": true, "items": {"type": "string"}},
+                        "contract": {"type": "string"},
+                        "operation": {"type": "string"},
+                        "signal": {"type": "string"},
+                        "child": {
+                          "type": "object",
+                          "required": ["definition_id", "version"],
+                          "additionalProperties": false,
+                          "properties": {
+                            "definition_id": {"type": "string"},
+                            "version": {"type": "string"},
+                            "await": {"type": "boolean", "default": true}
+                          }
+                        },
+                        "critical": {"type": "boolean", "default": true},
+                        "retriable": {"type": "boolean", "default": false},
+                        "input": {"type": "object", "description": "Named context or direct-dependency JSON Pointer bindings."},
+                        "retry_policy": {
+                          "type": ["object", "null"],
+                          "additionalProperties": false,
+                          "properties": {
+                            "enabled": {"type": "boolean", "default": true},
+                            "max_attempts": {"type": "integer", "minimum": 1, "maximum": 4294967295, "default": 3},
+                            "backoff_seconds": {"type": "integer", "minimum": 0, "maximum": 9007199254740991, "default": 0},
+                            "idempotent": {"type": "boolean", "default": true}
+                          }
+                        }
+                      },
+                      "allOf": [
+                        {"if": {"properties": {"kind": {"const": "invoke"}}}, "then": {"required": ["contract", "operation"], "properties": {"child": false, "signal": false}}},
+                        {"if": {"properties": {"kind": {"const": "wait"}}}, "then": {"required": ["signal"], "properties": {"child": false, "contract": false, "operation": false}}},
+                        {"if": {"properties": {"kind": {"const": "child"}}}, "then": {"required": ["child"], "properties": {"contract": false, "operation": false, "signal": false}}}
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "output": {
+            "type": "object",
+            "required": ["valid"],
+            "properties": {"valid": {"type": "boolean"}, "diagnostic": {"type": "string"}}
+          }
+        },
+        "ready": {
+          "about": "List unstarted steps whose prerequisites are satisfied. The staged work record identifies the current item for dispatch or signal.",
+          "input": {
+            "type": "object",
+            "required": ["snapshot", "run_id"],
+            "properties": {
+              "snapshot": {"type": "object", "description": "The ext.workflow namespace snapshot from Ledger."},
+              "run_id": {"type": "string"},
+              "definition": {"type": "object", "description": "Optional assertion of the pinned definition."},
+              "now": {"type": "integer", "minimum": 0, "description": "Caller-supplied Unix seconds for retry eligibility."}
+            }
+          },
+          "output": {
+            "type": "object",
+            "required": ["steps"],
+            "properties": {"steps": {"type": "array", "items": {"type": "string"}}}
+          }
+        },
+        "resolve_inputs": {
+          "about": "Resolve named context and dependency output bindings with JSON Pointer. A required miss returns diagnostics and null input.",
+          "input": {"type": "object", "required": ["bindings"], "properties": {
+            "bindings": {"type": "object"}, "context": {}, "outputs": {"type": "object"}
+          }},
+          "output": {"type": "object", "required": ["input", "diagnostics"], "properties": {
+            "input": {"type": ["object", "null"]}, "diagnostics": {"type": "array"}, "error": {"type": "object"}
+          }}
+        },
+        "evaluate_condition": {
+          "about": "Evaluate a condition tree using host-supplied leaf outcomes. Return the first required leaf when a driver result is missing.",
+          "input": {"type": "object", "required": ["condition"], "properties": {
+            "condition": {"type": "object"}, "outcomes": {"type": "object"}
+          }},
+          "output": {"type": "object", "required": ["outcome"], "properties": {
+            "outcome": {"enum": ["matched", "not_matched", "error", "needs_driver"]},
+            "path": {"type": "string"}, "condition": {"type": "object"}
+          }}
+        },
+        "transition": {
+          "about": "Propose a revision-checked Ext graph transaction for the supplied event. A replay of the same accepted event returns a null transaction.",
+          "input": {
+            "type": "object",
+            "required": ["snapshot", "event"],
+            "properties": {
+              "snapshot": {"type": "object", "description": "The ext.workflow namespace snapshot from Ledger."},
+              "event": {
+                "type": "object",
+                "required": ["kind", "id", "run_id"],
+                "properties": {
+                  "kind": {"type": "string", "enum": ["start", "advance", "claim", "complete", "signal", "timeout", "cancel"]},
+                  "id": {"type": "string"},
+                  "run_id": {"type": "string"},
+                  "definition_id": {"type": "string", "description": "Optional callback assertion of the pinned definition ID."},
+                  "definition": {"type": "object", "description": "The versioned definition accepted by validate."},
+                  "dispatch": {"const": "explicit", "description": "Use advance events to stage work for this run."},
+                  "step_id": {"type": "string"},
+                  "work_id": {"type": "string"},
+                  "claim_id": {"type": "string"},
+                  "attempt": {"type": "integer", "minimum": 1, "maximum": 4294967295},
+                  "context": {"description": "Ephemeral input to a claim's context bindings."},
+                  "guard_outcomes": {"type": "object", "description": "Predicate outcomes keyed by their JSON Pointer paths."},
+                  "package": {
+                    "type": "object",
+                    "required": ["namespace", "id"],
+                    "properties": {"namespace": {"type": "string"}, "id": {"type": "string"}}
+                  },
+                  "outcome": {"type": "string", "enum": ["succeeded", "skipped", "failed", "deferred", "unknown"]},
+                  "now": {"type": "integer", "minimum": 0},
+                  "deadline_at": {"type": "integer", "minimum": 1},
+                  "deadline_outcome": {"const": "succeeded"},
+                  "retriable": {"type": "boolean"},
+                  "next_retry_at": {"type": "integer", "minimum": 0},
+                  "message": {"type": ["string", "null"]},
+                  "error": {"type": ["string", "null"]},
+                  "metadata": {"type": "object"},
+                  "output": {"description": "Structured successful output. Presence is distinct from JSON null."},
+                  "signal": {"type": "string"},
+                  "result_ref": {"type": "string", "description": "Optional reference to a result of a complete or signal event."}
+                },
+                "allOf": [
+                  {"if": {"properties": {"kind": {"const": "start"}}}, "then": {"required": ["definition"]}},
+                  {"if": {"properties": {"kind": {"const": "advance"}}}, "then": {"required": ["step_id"]}},
+                  {"if": {"properties": {"kind": {"const": "claim"}}}, "then": {"required": ["work_id", "claim_id"]}},
+                  {"if": {"properties": {"kind": {"const": "complete"}}}, "then": {"required": ["work_id", "claim_id", "outcome"]}},
+                  {"if": {"properties": {"kind": {"const": "signal"}}}, "then": {"required": ["work_id", "signal", "outcome"], "properties": {"outcome": {"enum": ["succeeded", "skipped", "failed", "deferred"]}}}},
+                  {"if": {"properties": {"kind": {"const": "timeout"}}}, "then": {"required": ["work_id", "now"]}}
+                ]
+              }
+            }
+          },
+          "output": {
+            "type": "object",
+            "required": ["transaction"],
+            "properties": {
+              "transaction": {"type": ["object", "null"]},
+              "invocation": {"type": "object", "description": "Resolved claim input, a binding error, guard evaluation, or a child-run request. The host commits before dispatch."}
+            }
+          }
+        }
+      }
+    }
+  }
+}

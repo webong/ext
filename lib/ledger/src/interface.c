@@ -501,6 +501,14 @@ static int call_store(ext_ledger_store *s, const char *op, const lj_value *in, c
     free(text);
     return rc ? rc : null_out(out, out_len);
   }
+  if (!strcmp(op, "migrate_namespace")) {
+    const lj_value *from = lj_get(in, "from");
+    if (!from || from->type != LJ_STRING || from->u.string.len != strlen(from->u.string.ptr)) return EXT_LEDGER_INVALID;
+    if ((rc = encoded(in, "schema", &text, &n))) return rc;
+    rc = ext_ledger_store_migrate_namespace(s, ctx, from->u.string.ptr, text, n, out, out_len);
+    free(text);
+    return rc;
+  }
   if (!strcmp(op, "apply") || !strcmp(op, "reconcile")) {
     if ((rc = encoded(in, "transaction", &text, &n))) return rc;
     rc = !strcmp(op, "reconcile") ? ext_ledger_store_reconcile(s, ctx, text, n, out, out_len) : ext_ledger_store_apply(s, ctx, text, n, out, out_len);

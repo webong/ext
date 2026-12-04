@@ -214,6 +214,12 @@ const ll_retained *ll_state_retained_at(const ll_state *s, size_t i);
 int ll_state_incident(ll_namespace *ns, const ll_s *id, int outgoing_only, ll_record ***out, size_t *n);
 int ll_record_id_cmp(const void *a, const void *b); /* qsort over ll_record* by ID */
 
+/* Plan the next migration commit from the state under the writer lock. */
+enum { LL_MIGRATE_DONE, LL_MIGRATE_REGISTER, LL_MIGRATE_COPY, LL_MIGRATE_REFERENCES, LL_MIGRATE_CLEAR };
+int ll_plan_namespace_migration(ll_state *state, const ll_s *from, const ll_schema *target,
+                                const ext_ledger_context *ctx, const ext_ledger_store_options *options,
+                                ll_tx *tx, int *phase);
+
 /* ---- flags ----
  * An int one thread sets and another polls, such as a context's canceled. */
 #if defined(_MSC_VER) && !defined(__clang__)

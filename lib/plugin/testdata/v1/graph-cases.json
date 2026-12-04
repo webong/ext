@@ -75,25 +75,25 @@
       "status": "ok",
       "result": {
         "schema": {
-          "namespace": "ext.plugin",
+          "namespace": "ext.package",
           "version": "1",
           "kinds": [
-            "ext.plugin/package"
+            "ext.package/package"
           ],
           "relationships": [
             {
-              "type": "ext.plugin/requires",
-              "from": "ext.plugin/package",
-              "to": "ext.plugin/package"
+              "type": "ext.package/requires",
+              "from": "ext.package/package",
+              "to": "ext.package/package"
             }
           ]
         },
         "transaction": {
-          "namespace": "ext.plugin",
+          "namespace": "ext.package",
           "vertices": [
             {
               "id": "87aad288e7ba656b77bacd5fa11a4929f451841532f4f747dc2d6d1ec7e273fe",
-              "kind": "ext.plugin/package",
+              "kind": "ext.package/package",
               "attributes": {
                 "identity": {
                   "id": "example/a",
@@ -103,7 +103,7 @@
             },
             {
               "id": "035f50ccd92b2ea4c5f8726c3652b137796ad556b634ff842e91191a458e0649",
-              "kind": "ext.plugin/package",
+              "kind": "ext.package/package",
               "attributes": {
                 "identity": {
                   "id": "example/consumer",
@@ -117,7 +117,7 @@
               "id": "requires-035f50ccd92b2ea4c5f8726c3652b137796ad556b634ff842e91191a458e0649-0",
               "from": "035f50ccd92b2ea4c5f8726c3652b137796ad556b634ff842e91191a458e0649",
               "to": "87aad288e7ba656b77bacd5fa11a4929f451841532f4f747dc2d6d1ec7e273fe",
-              "type": "ext.plugin/requires",
+              "type": "ext.package/requires",
               "attributes": {
                 "requirement": {
                   "contract": {
@@ -207,25 +207,25 @@
       "status": "ok",
       "result": {
         "schema": {
-          "namespace": "ext.plugin",
+          "namespace": "ext.package",
           "version": "1",
           "kinds": [
-            "ext.plugin/package"
+            "ext.package/package"
           ],
           "relationships": [
             {
-              "type": "ext.plugin/requires",
-              "from": "ext.plugin/package",
-              "to": "ext.plugin/package"
+              "type": "ext.package/requires",
+              "from": "ext.package/package",
+              "to": "ext.package/package"
             }
           ]
         },
         "transaction": {
-          "namespace": "ext.plugin",
+          "namespace": "ext.package",
           "vertices": [
             {
               "id": "b985967aac81c10ab66383ef364f9a9df7160f8429f88679a1946b42c03a7579",
-              "kind": "ext.plugin/package",
+              "kind": "ext.package/package",
               "attributes": {
                 "identity": {
                   "id": "example/a",
@@ -235,7 +235,7 @@
             },
             {
               "id": "035f50ccd92b2ea4c5f8726c3652b137796ad556b634ff842e91191a458e0649",
-              "kind": "ext.plugin/package",
+              "kind": "ext.package/package",
               "attributes": {
                 "identity": {
                   "id": "example/consumer",
@@ -249,7 +249,7 @@
               "id": "requires-035f50ccd92b2ea4c5f8726c3652b137796ad556b634ff842e91191a458e0649-0",
               "from": "035f50ccd92b2ea4c5f8726c3652b137796ad556b634ff842e91191a458e0649",
               "to": "b985967aac81c10ab66383ef364f9a9df7160f8429f88679a1946b42c03a7579",
-              "type": "ext.plugin/requires",
+              "type": "ext.package/requires",
               "attributes": {
                 "requirement": {
                   "contract": {
@@ -671,25 +671,25 @@
       "status": "ok",
       "result": {
         "schema": {
-          "namespace": "ext.plugin",
+          "namespace": "ext.package",
           "version": "1",
           "kinds": [
-            "ext.plugin/package"
+            "ext.package/package"
           ],
           "relationships": [
             {
-              "type": "ext.plugin/requires",
-              "from": "ext.plugin/package",
-              "to": "ext.plugin/package"
+              "type": "ext.package/requires",
+              "from": "ext.package/package",
+              "to": "ext.package/package"
             }
           ]
         },
         "transaction": {
-          "namespace": "ext.plugin",
+          "namespace": "ext.package",
           "vertices": [
             {
               "id": "87aad288e7ba656b77bacd5fa11a4929f451841532f4f747dc2d6d1ec7e273fe",
-              "kind": "ext.plugin/package",
+              "kind": "ext.package/package",
               "attributes": {
                 "identity": {
                   "id": "example/a",
@@ -699,7 +699,7 @@
             },
             {
               "id": "035f50ccd92b2ea4c5f8726c3652b137796ad556b634ff842e91191a458e0649",
-              "kind": "ext.plugin/package",
+              "kind": "ext.package/package",
               "attributes": {
                 "identity": {
                   "id": "example/consumer",
@@ -713,7 +713,7 @@
               "id": "requires-035f50ccd92b2ea4c5f8726c3652b137796ad556b634ff842e91191a458e0649-0",
               "from": "035f50ccd92b2ea4c5f8726c3652b137796ad556b634ff842e91191a458e0649",
               "to": "87aad288e7ba656b77bacd5fa11a4929f451841532f4f747dc2d6d1ec7e273fe",
-              "type": "ext.plugin/requires",
+              "type": "ext.package/requires",
               "attributes": {
                 "requirement": {
                   "contract": {
@@ -830,25 +830,25 @@
       "status": "ok",
       "result": {
         "schema": {
-          "namespace": "ext.plugin",
+          "namespace": "ext.package",
           "version": "1",
           "kinds": [
-            "ext.plugin/package"
+            "ext.package/package"
           ],
           "relationships": [
             {
-              "type": "ext.plugin/requires",
-              "from": "ext.plugin/package",
-              "to": "ext.plugin/package"
+              "type": "ext.package/requires",
+              "from": "ext.package/package",
+              "to": "ext.package/package"
             }
           ]
         },
         "transaction": {
-          "namespace": "ext.plugin",
+          "namespace": "ext.package",
           "vertices": [
             {
               "id": "035f50ccd92b2ea4c5f8726c3652b137796ad556b634ff842e91191a458e0649",
-              "kind": "ext.plugin/package",
+              "kind": "ext.package/package",
               "attributes": {
                 "identity": {
                   "id": "example/consumer",
@@ -911,25 +911,25 @@
       "status": "ok",
       "result": {
         "schema": {
-          "namespace": "ext.plugin",
+          "namespace": "ext.package",
           "version": "1",
           "kinds": [
-            "ext.plugin/package"
+            "ext.package/package"
           ],
           "relationships": [
             {
-              "type": "ext.plugin/requires",
-              "from": "ext.plugin/package",
-              "to": "ext.plugin/package"
+              "type": "ext.package/requires",
+              "from": "ext.package/package",
+              "to": "ext.package/package"
             }
           ]
         },
         "transaction": {
-          "namespace": "ext.plugin",
+          "namespace": "ext.package",
           "vertices": [
             {
               "id": "035f50ccd92b2ea4c5f8726c3652b137796ad556b634ff842e91191a458e0649",
-              "kind": "ext.plugin/package",
+              "kind": "ext.package/package",
               "attributes": {
                 "identity": {
                   "id": "example/consumer",
@@ -1175,25 +1175,25 @@
       "status": "ok",
       "result": {
         "schema": {
-          "namespace": "ext.plugin",
+          "namespace": "ext.package",
           "version": "1",
           "kinds": [
-            "ext.plugin/package"
+            "ext.package/package"
           ],
           "relationships": [
             {
-              "type": "ext.plugin/requires",
-              "from": "ext.plugin/package",
-              "to": "ext.plugin/package"
+              "type": "ext.package/requires",
+              "from": "ext.package/package",
+              "to": "ext.package/package"
             }
           ]
         },
         "transaction": {
-          "namespace": "ext.plugin",
+          "namespace": "ext.package",
           "vertices": [
             {
               "id": "87aad288e7ba656b77bacd5fa11a4929f451841532f4f747dc2d6d1ec7e273fe",
-              "kind": "ext.plugin/package",
+              "kind": "ext.package/package",
               "attributes": {
                 "identity": {
                   "id": "example/a",
@@ -1203,7 +1203,7 @@
             },
             {
               "id": "035f50ccd92b2ea4c5f8726c3652b137796ad556b634ff842e91191a458e0649",
-              "kind": "ext.plugin/package",
+              "kind": "ext.package/package",
               "attributes": {
                 "identity": {
                   "id": "example/consumer",
@@ -1217,7 +1217,7 @@
               "id": "requires-035f50ccd92b2ea4c5f8726c3652b137796ad556b634ff842e91191a458e0649-0",
               "from": "035f50ccd92b2ea4c5f8726c3652b137796ad556b634ff842e91191a458e0649",
               "to": "87aad288e7ba656b77bacd5fa11a4929f451841532f4f747dc2d6d1ec7e273fe",
-              "type": "ext.plugin/requires",
+              "type": "ext.package/requires",
               "attributes": {
                 "requirement": {
                   "contract": {

@@ -1,0 +1,21 @@
+{
+  "namespace": "ext.workflow",
+  "version": "1",
+  "kinds": [
+    "ext.workflow/definition",
+    "ext.workflow/step",
+    "ext.workflow/run",
+    "ext.workflow/work",
+    "ext.workflow/event",
+    "ext.workflow/package-ref"
+  ],
+  "relationships": [
+    {"type": "ext.workflow/has-step", "from": "ext.workflow/definition", "to": "ext.workflow/step"},
+    {"type": "ext.workflow/requires", "from": "ext.workflow/step", "to": "ext.workflow/step"},
+    {"type": "ext.workflow/instance-of", "from": "ext.workflow/run", "to": "ext.workflow/definition"},
+    {"type": "ext.workflow/has-work", "from": "ext.workflow/run", "to": "ext.workflow/work"},
+    {"type": "ext.workflow/executes", "from": "ext.workflow/work", "to": "ext.workflow/step"},
+    {"type": "ext.workflow/has-event", "from": "ext.workflow/run", "to": "ext.workflow/event"},
+    {"type": "ext.workflow/invokes", "from": "ext.workflow/work", "to": "ext.workflow/package-ref"}
+  ]
+}

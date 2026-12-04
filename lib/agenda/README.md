@@ -1,0 +1,106 @@
+# Ext Agenda
+
+Agenda evaluates workflow definitions and turns events into Ext graph
+transactions. The host opens an Ext graph store through `lib/ledger` and
+applies both Agenda and Plugin transactions to that store. `ext.workflow` records
+workflow state and `ext.package` records package facts. The host claims work in
+the graph before invoking an authorized Plugin operation. The three libraries
+link independently.
+
+## Build and test
+
+```sh
+cmake -S lib/agenda -B build/agenda -DEXT_AGENDA_SHARED=ON
+cmake --build build/agenda
+ctest --test-dir build/agenda --output-on-failure
+```
+
+The [native fixtures](testdata/v1/cases.json) exercise the public C API,
+including definition validation, claims, deferred results, cancellation,
+retries, and output bindings. The package acceptance script also builds Plugin
+and Ledger and runs the shared graph store recovery test. To repeat that test,
+set `EXT_AGENDA_LIBRARY`, `EXT_PLUGIN_LIBRARY`, and `EXT_LEDGER_LIBRARY`
+to the shared library paths and run:
+
+```sh
+go test ./tests/crosslang -run '^TestAgendaPluginRecovery$' -count=1
+```
+
+Build Ledger with `-DEXT_LEDGER_SQLITE=ON` to run the `file` and `sqlite`
+subtests. For package acceptance, set `EXT_ACCEPTANCE_SQLITE=ON`. Ubuntu CI
+sets it and requires both backends.
+
+The fixture runs a reviewed process guest and uses a test file to record the
+install effect. The first host exits after the guest changes the file and before
+it records the outcome. A fresh host reopens the same graph store, checks the
+effect with a read-only operation, and completes verification. The test checks
+that Plugin package facts, Agenda workflow records, and a Ledger recorder
+observation share one change cursor before and after reopening the store.
+The first recovery commit advances that cursor. The test also exercises
+competing and replayed claims.
+
+## Use the C API
+
+Include [ext_agenda.h](include/ext_agenda.h). Library handle `0` serves
+`describe`, `schema`, `validate`, `ready`, `resolve_inputs`,
+`evaluate_condition`, and `transition`.
+Release returned JSON buffers with `ext_agenda_free`.
+[interface.json](interface.json) describes the operation inputs and outputs.
+
+1. Open the graph store through `lib/ledger` and register the result of `schema`.
+2. Read `store.snapshot` for `ext.workflow` and pass it with a `start` event to
+   `transition`. The definition contains an ID, a version, and an ordered
+   list of steps. Steps invoke named contract operations, wait for named
+   signals, or ask the host to start child runs. A run pins the definition
+   and its digest.
+3. With `dispatch: "explicit"` on start, read `ready` and send an `advance`
+   event for a chosen step. Independent steps can be advanced and claimed
+   from the same run. By default, Agenda stages the next eligible step after
+   start or completion and keeps a single work item active per run.
+4. Apply each proposed transaction to the graph store with `store.apply`. A
+   `changed` commit response means that the namespace revision advanced.
+   Read a fresh snapshot and reevaluate the event. A null transaction means
+   Agenda already accepted that event.
+5. Commit a `claim` before dispatch. Require a fresh commit that puts that
+   work in `claimed` with the caller’s claim ID. The store’s `replayed: true`
+   acknowledges an earlier commit. Use `invocation.input` when present.
+6. Report results through `complete` or `signal`. Use the original work ID
+   and attempt. A completion also carries the claim ID. Each retry increments
+   the attempt when claimed and keeps the logical work ID. Host-owned timers
+   send `timeout` or recheck `ready` with the current Unix time in seconds.
+
+`complete` can succeed, skip, fail, defer, or mark the outcome unknown. A
+skip satisfies dependencies. A deferred attempt holds its identity until
+completion or timeout. A failed step can retry when its policy permits it
+and its backoff has elapsed. An unknown outcome blocks new claims pending
+reconciliation. The host can resolve it with a result for the original claim.
+Cancellation preserves completed effects and closes the run to future work
+and callbacks.
+
+For a step guarded by `metadata.when`, Agenda returns the next condition leaf
+and its JSON Pointer before committing a claim. The host evaluates that leaf
+against the resolved context and input, then supplies `guard_outcomes` to the
+claim. Agenda short-circuits `all`, `any`, and `not` and stages a skipped or
+failed outcome when applicable. Child steps return a child-run request with a
+stable ID derived from the parent attempt. The host uses ordinary completion
+events for awaited children and acknowledges detached child dispatches.
+
+## Graph data
+
+The [v1 schema](testdata/v1/schema.json) defines vertices for definitions,
+steps, runs, work, event receipts, and package references. Work IDs remain
+stable across retries. Graph links retain the step’s prerequisites, the run’s
+pinned definition, and the optional package selected by the host. A package
+reference points to the package ID in `ext.package`.
+
+Agenda accepts up to 64 steps per definition, 8 MiB per request, and 16,384
+vertices or edges per snapshot. The host owns retention and should keep each
+Agenda store within those bounds. Keep accepted event receipts for as long
+as callback replay remains possible. In explicit dispatch, callback receipts
+are scoped to the run, step, attempt, and event ID.
+
+Successful results can carry a JSON `output` or an application-owned
+`result_ref`. Explicit JSON null is present output. A binding can read context
+or a direct prerequisite’s output using a JSON Pointer. Context and resolved
+inputs used during a claim are ephemeral. Persisted definitions and outputs
+follow [Ext graph attribute rules](../ledger/testdata/store/v1/rules.json).

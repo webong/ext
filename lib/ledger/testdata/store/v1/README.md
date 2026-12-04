@@ -96,7 +96,9 @@ JSON or NULL when empty; `changes.body` holds the canonical JSON of the change e
 sorted by type, then from, then to). A commit takes the write lock first (`BEGIN IMMEDIATE`), so
 two writers never interleave.
 
-Neither form has migrations.
+`store.migrate_namespace` moves graph records through ordinary commits in either
+layout. Its durable recovery and history checks are in
+[`tests/crosslang/package_namespace_migration_test.go`](../../../../../tests/crosslang/package_namespace_migration_test.go).
 
 ## Not covered
 

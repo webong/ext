@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -152,6 +153,26 @@ func checkAgendaPluginRecovery(t *testing.T, agenda *library.Object, pluginLib, 
 	}
 	pilot.complete(t, "work/pilot/verify", "verify-claim", "succeeded")
 	pilot.checkSharedGraph(t, "completed")
+
+	// Retirement removes the finished run through the real store and keeps the
+	// shared definition and the package facts it referenced.
+	provider := pilot.checkInstallProvider(t)
+	pilot.apply(t, pilot.snapshot(t), "retire", "retire", map[string]any{})
+	var after struct {
+		Vertices []struct{ ID string }
+		Edges    []struct{ ID string }
+	}
+	graphCall(t, pilot.ledger, "snapshot", map[string]any{"namespace": agendaNamespace}, &after)
+	for _, record := range append(after.Vertices, after.Edges...) {
+		if !strings.HasPrefix(record.ID, "definition/") && !strings.HasPrefix(record.ID, "step/") &&
+			!strings.HasPrefix(record.ID, "has-step/") && !strings.HasPrefix(record.ID, "requires/") {
+			t.Fatalf("retired run left %s in %s", record.ID, agendaNamespace)
+		}
+	}
+	if len(after.Vertices) == 0 {
+		t.Fatal("retirement removed the shared definition")
+	}
+	graphCall(t, pilot.ledger, "get_vertex", provider, nil)
 }
 
 type agendaPilot struct {

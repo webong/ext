@@ -99,9 +99,9 @@ type ContextProgram struct {
 	Suggested []string `json:"suggested_installers,omitempty"`
 }
 
-// Inventory is the latest reconciled adapter view. ObservedAt is refreshed on
+// Contexts is the latest reconciled adapter view. ObservedAt is refreshed on
 // every scan, even when the set of contexts is unchanged.
-type Inventory struct {
+type Contexts struct {
 	ObservedAt time.Time          `json:"observed_at"`
 	Contexts   []ContextCandidate `json:"contexts"`
 }
@@ -207,13 +207,14 @@ func (err *HostRequirementError) Error() string {
 
 func (err *HostRequirementError) Unwrap() error { return err.Cause }
 
-func (inventory Inventory) FreshWithin(maxAge time.Duration) bool {
-	return !inventory.ObservedAt.IsZero() && time.Since(inventory.ObservedAt) <= maxAge
+// FreshWithin reports whether the view was observed within maxAge.
+func (view Contexts) FreshWithin(maxAge time.Duration) bool {
+	return !view.ObservedAt.IsZero() && time.Since(view.ObservedAt) <= maxAge
 }
 
 // Find returns a currently observed context with the requested capabilities.
-func (inventory Inventory) Find(adapter, selection string, capabilities ...string) (ContextCandidate, error) {
-	for _, candidate := range inventory.Contexts {
+func (view Contexts) Find(adapter, selection string, capabilities ...string) (ContextCandidate, error) {
+	for _, candidate := range view.Contexts {
 		if candidate.Adapter != adapter || (candidate.Selection != selection && candidate.SelectionDigest != digest(selection)) {
 			continue
 		}

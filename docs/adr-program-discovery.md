@@ -231,7 +231,7 @@ that the user did not ask for.
 ### Trust and safety
 
 A candidate is an observation, not permission to run it, the same rule as
-`ResolveInventory`. CTX never executes a candidate. Only the trusted runtime
+`ResolveContexts`. CTX never executes a candidate. Only the trusted runtime
 adapter does, and only for paths it was handed. `PATH` entries that are relative or
 empty are skipped, so a scan never depends on the working directory. A program
 reached through a link is recorded under its resolved path, so a link outside any
@@ -255,11 +255,11 @@ and relationships. [Xallet's probe](https://github.com/xallet/xallet/blob/d844bc
 
 CTX's `discoverPrograms` enumerates executable copies with `program.Scan` and
 `program.ScanRoots`, then joins installer reports with `program.Merge`.
-`scanMachineInventory` sends those observations to `Graph.ObserveInventory`.
+`scanMachineAdapters` sends those observations to `Graph.ObserveAdapters`.
 The installed-plugin store's `ResolveEntrypoint` resolves an executable in a
 reviewed Ext package. The missing operation was a bounded, ordered lookup
 across both literal paths and command names. [CTX program discovery](../src/ctx/internal/app/programs.go),
-[CTX machine scan](../src/ctx/internal/app/machine_inventory.go),
+[CTX machine scan](../src/ctx/internal/app/machine_adapters.go),
 [graph inventory](../res/graph/inventory.go),
 [package entrypoint resolution](../pkg/ext-go/engine/host/store/discovery.go)
 
@@ -268,7 +268,7 @@ supervisor has an internal command lookup for launching a process. Declared
 availability and executable inspection now use the C ledger's `program_scan` and
 `program_inspect` operations. CTX owns its bounds and selection of declared
 locations; it propagates ledger errors instead of treating them as an empty scan.
-[Ledger recorder](../lib/ledger/src/record_inventory.c),
+[Ledger recorder](../lib/ledger/src/record_adapters.c),
 [ledger program collector](../lib/ledger/src/collect_programs.c)
 
 ## Non-goals

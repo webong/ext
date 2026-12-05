@@ -99,7 +99,7 @@ func listContexts(resolver *config.Resolver, args []string, stdout, stderr io.Wr
 	case "manager":
 		return listManagers(resolver, stdout, stderr)
 	case "computer":
-		inventory, err := resolvedMachineInventory(resolver)
+		inventory, err := resolvedMachineContexts(resolver)
 		if err != nil {
 			return reportError(stderr, err)
 		}
@@ -121,7 +121,7 @@ func listContexts(resolver *config.Resolver, args []string, stdout, stderr io.Wr
 		return 2
 	}
 	if candidate.HasCapability("observe") {
-		inventory, err := resolvedMachineInventory(resolver)
+		inventory, err := resolvedMachineContexts(resolver)
 		if err != nil {
 			return reportError(stderr, err)
 		}
@@ -140,7 +140,7 @@ func listContexts(resolver *config.Resolver, args []string, stdout, stderr io.Wr
 }
 
 func listBrowsers(resolver *config.Resolver, stdout, stderr io.Writer) int {
-	inventory, err := resolvedMachineInventory(resolver)
+	inventory, err := resolvedMachineContexts(resolver)
 	if err != nil {
 		return reportError(stderr, err)
 	}
@@ -160,7 +160,7 @@ func listBrowsers(resolver *config.Resolver, stdout, stderr io.Writer) int {
 }
 
 func listManagers(resolver *config.Resolver, stdout, stderr io.Writer) int {
-	inventory, err := resolvedMachineInventory(resolver)
+	inventory, err := resolvedMachineContexts(resolver)
 	if err != nil {
 		return reportError(stderr, err)
 	}

@@ -308,9 +308,9 @@ func status(resolver *config.Resolver, selectors []string, stdout, stderr io.Wri
 		fmt.Fprintln(stderr, "ctx: status accepts at most one selector")
 		return 2
 	}
-	var inventory systemgraph.Inventory
+	var inventory systemgraph.Contexts
 	if showAll || selectors[0] != "profile" {
-		if refreshed, err := freshMachineInventory(resolver); err == nil {
+		if refreshed, err := freshMachineContexts(resolver); err == nil {
 			inventory = refreshed
 		} else {
 			fmt.Fprintf(stderr, "ctx: warning: could not refresh machine graph: %v\n", err)
@@ -344,7 +344,7 @@ func status(resolver *config.Resolver, selectors []string, stdout, stderr io.Wri
 	return 0
 }
 
-func observedStatus(selector, value string, inventory systemgraph.Inventory) string {
+func observedStatus(selector, value string, inventory systemgraph.Contexts) string {
 	if selector == "browser" {
 		provider, profile, ok := strings.Cut(value, ":")
 		if !ok {

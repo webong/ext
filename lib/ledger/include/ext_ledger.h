@@ -139,7 +139,7 @@ EXT_LEDGER_API int ext_ledger_store_canonical_transaction(const char *transactio
 
 /* ---- the ext.system recorder ----
  * The recorder projects observations of a machine (shell sessions, web
- * origins, host inventory, processes, adapter inventory) onto the ext.system
+ * origins, host inventory, processes, adapter contexts) onto the ext.system
  * vocabulary in a store, and reads them back. Its contract is
  * lib/ledger/testdata/recorder/v1. */
 typedef struct ext_ledger_recorder ext_ledger_recorder;
@@ -157,8 +157,8 @@ EXT_LEDGER_API int ext_ledger_recorder_open_machine(ext_ledger_store *store, con
 EXT_LEDGER_API void ext_ledger_recorder_close(ext_ledger_recorder *recorder);
 
 /* Runs one recorder operation: observe_shell, observe_web, observe_host,
- * observe_processes or observe_inventory, which return nothing, or
- * resolve_inventory and read_host, which return JSON in *out. input is the
+ * observe_processes or observe_adapters, which return nothing, or
+ * resolve_contexts and read_host, which return JSON in *out. input is the
  * operation's JSON object (NULL or empty for none). An observation the recorder
  * refuses is EXT_LEDGER_INVALID; an operation this build does not have is
  * EXT_LEDGER_UNSUPPORTED. */

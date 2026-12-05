@@ -109,7 +109,7 @@ func graphCommand(args []string, stdout, stderr io.Writer) int {
 		if resolveErr != nil {
 			return reportError(stderr, resolveErr)
 		}
-		adapters, err := scanMachineInventory(resolver, system)
+		adapters, err := scanMachineAdapters(resolver, system)
 		if err != nil {
 			return reportError(stderr, err)
 		}
@@ -214,10 +214,10 @@ func graphCommand(args []string, stdout, stderr io.Writer) int {
 				capabilities = append(capabilities, args[index])
 			}
 		}
-		if _, err := scanMachineInventory(resolver, system); err != nil {
+		if _, err := scanMachineAdapters(resolver, system); err != nil {
 			return reportError(stderr, err)
 		}
-		inventory, err := system.ResolveInventory(ctx, runtimeName)
+		inventory, err := system.ResolveContexts(ctx, runtimeName)
 		if err != nil {
 			return reportError(stderr, err)
 		}
@@ -253,7 +253,7 @@ func graphCommand(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		fmt.Fprintf(stdout, "store: %s/ledger\nnamespace: %s\nrevision: %d\ncursor: %d\nvertices: %d\nedges: %d\n", configHomePath(), snapshot.Namespace, snapshot.Revision, snapshot.Cursor, len(snapshot.Vertices), len(snapshot.Edges))
-		inventory, err := system.ResolveInventory(ctx, "")
+		inventory, err := system.ResolveContexts(ctx, "")
 		if err != nil {
 			return reportError(stderr, err)
 		}

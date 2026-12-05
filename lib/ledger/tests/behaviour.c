@@ -11,6 +11,10 @@
 #include <pthread.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <unistd.h>
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 #endif
 
 #define NS "behaviour.example"
@@ -467,6 +471,28 @@ static void processes_share(char *program) {
 }
 #endif
 
+#ifndef _WIN32
+/* The writer processes run this executable again. Find it from the system
+ * rather than argv[0], which may be a bare name found through PATH. */
+static int self_path(const char *argv0, char out[4096]) {
+#if defined(__linux__)
+  (void)argv0;
+  ssize_t n = readlink("/proc/self/exe", out, 4095);
+  if (n <= 0) return -1;
+  out[n] = '\0';
+  return 0;
+#else
+  char found[4096];
+  const char *path = argv0;
+#ifdef __APPLE__
+  uint32_t size = sizeof found;
+  if (_NSGetExecutablePath(found, &size) == 0) path = found;
+#endif
+  return realpath(path, out) ? 0 : -1;
+#endif
+}
+#endif
+
 int main(int argc, char **argv) {
 #ifndef _WIN32
   if (argc == 5 && strcmp(argv[1], "--writer") == 0) {
@@ -483,6 +509,13 @@ int main(int argc, char **argv) {
     fprintf(stderr, "%s: invalid arguments\n", argv[0]);
     return 1;
   }
+#ifndef _WIN32
+  char program[4096];
+  if (self_path(argv[0], program)) {
+    fprintf(stderr, "%s: cannot find this executable to start writer processes\n", argv[0]);
+    return 1;
+  }
+#endif
   run_backend(0);
   run_backend(1);
   if (ll_sqlite_layout()) { /* the SQLite backend shares what the file backend shares */
@@ -490,7 +523,7 @@ int main(int argc, char **argv) {
     run_backend(1);
     handles_share();
 #ifndef _WIN32
-    processes_share(argv[0]);
+    processes_share(program);
 #endif
     use_sqlite = 0;
   }
@@ -500,7 +533,7 @@ int main(int argc, char **argv) {
   handles_share();
   reader_follows();
 #ifndef _WIN32
-  processes_share(argv[0]);
+  processes_share(program);
 #endif
   if (failures) {
     fprintf(stderr, "%d failures\n", failures);

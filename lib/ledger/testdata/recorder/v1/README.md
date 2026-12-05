@@ -1,7 +1,7 @@
 # Recorder contract, version 1
 
 What the `ext.system` recorder writes for what it observes. The recorder projects observations
-of a machine (its shell sessions, web origins, host inventory, processes and adapter inventory)
+of a machine (its shell sessions, web origins, host inventory, processes and adapter contexts)
 onto the `ext.system` vocabulary in a [store](../../store/v1/README.md), and reads them back. These
 fixtures hold that projection as data, so `lib/ledger` and the Go recorder are held to the same
 projection.
@@ -38,9 +38,9 @@ Each case runs its steps in order on a new, empty store with the vocabulary regi
 | `observe_web` | `provider`, `profile`, `scheme`, `host` | nothing |
 | `observe_host` | the host inventory: `shells`, `filesystems`, `webviews`, `permissions` and the other kinds of `src/ctx/system`, in their JSON form. An absent kind keeps what was observed of it; an empty list removes it | nothing |
 | `observe_processes` | a C ledger process snapshot in the shared observation JSON form | nothing |
-| `observe_inventory` | `adapters`, `aliases`, `installers` (below) | nothing |
+| `observe_adapters` | `adapters`, `aliases`, `installers` (below) | nothing |
 | `snapshot` | none | the store snapshot of `ext.system` |
-| `resolve_inventory` | `runtime` (empty for every runtime) | the inventory: `observed_at` and `contexts` |
+| `resolve_contexts` | `runtime` (empty for every runtime) | the contexts: `observed_at` and `contexts` |
 | `read_host` | none | the host snapshot |
 
 An adapter is `name`, `runtime`, `selector`, `discovery_status`, `surfaces`, `capabilities`,

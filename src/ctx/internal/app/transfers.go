@@ -81,7 +81,7 @@ parsed:
 		if code := validateEndpoint(resolver, endpoint{Provider: provider, Name: selection}, stderr); code != 0 {
 			return code
 		}
-	} else if _, err := freshMachineInventory(resolver); err != nil {
+	} else if _, err := freshMachineContexts(resolver); err != nil {
 		return reportError(stderr, err)
 	}
 	return invokeAdapter(resolver, provider, "build", selection, operationArgs, "", stdout, stderr)
@@ -91,7 +91,7 @@ func managerProviderForBuild(resolver *config.Resolver, name string) (*modpkg.Ad
 	if name != "" {
 		return managerProvider(name)
 	}
-	inventory, err := freshMachineInventory(resolver)
+	inventory, err := freshMachineContexts(resolver)
 	if err != nil {
 		return nil, err
 	}
@@ -402,7 +402,7 @@ func parseEndpointWithDefault(resolver *config.Resolver, value string) (endpoint
 	if strings.Contains(value, ":") || strings.HasPrefix(value, "@") {
 		return parseEndpoint(value)
 	}
-	inventory, err := freshMachineInventory(resolver)
+	inventory, err := freshMachineContexts(resolver)
 	if err != nil {
 		return endpoint{}, err
 	}
@@ -474,7 +474,7 @@ func managerProvider(name string) (*modpkg.Adapter, error) {
 }
 
 func validateEndpoint(resolver *config.Resolver, value endpoint, stderr io.Writer) int {
-	if _, err := freshMachineInventory(resolver); err != nil {
+	if _, err := freshMachineContexts(resolver); err != nil {
 		return reportError(stderr, err)
 	}
 	if code := requireEndpointCapability(value, "validate", stderr); code != 0 {
@@ -507,7 +507,7 @@ func endpointSupports(value endpoint, operation string) bool {
 		return true
 	}
 	defer system.Close()
-	inventory, err := system.ResolveInventory(context.Background(), "manager")
+	inventory, err := system.ResolveContexts(context.Background(), "manager")
 	if err != nil || !inventory.FreshWithin(5*time.Second) {
 		return true
 	}

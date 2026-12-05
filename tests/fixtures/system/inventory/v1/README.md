@@ -5,7 +5,7 @@
 has installed, the graph keys of its records, and how a report changes what CTX stores for that
 installer. The Go reference is `src/ctx/system/service/inventory`.
 
-**Wire form**: one JSON object, `version` (1), `scopes`, and optionally `installations` and
+**Wire form**: one JSON object, `version` (1), `scopes`, and optionally `all_scopes` (a boolean), `installations` and
 `instances`, in snake case. A scope has `id`, `kind`, an optional `location`, `coverage` (`state` and
 an optional `reason`) and `observed_at`. An installation has `id`, `scope`, `kind`, `package`, and
 optionally `version`, `provenance` (`source`, `requested`), `programs` and `attributes`. An instance has
@@ -34,4 +34,6 @@ version is not part of the key, so an upgrade in place keeps the vertex.
 it (scopes, each with its last coverage and time, installations by ID with their version, and instance
 IDs sorted) and what it removed. A complete scope is replaced by what it lists. A partial,
 permission-denied or unavailable scope only adds and updates. An unsupported scope, a scope the report
-leaves out, a failed run and an invalid report change nothing.
+leaves out, a failed run and an invalid report change nothing. The one exception is a report that sets
+`all_scopes`: it lists every scope the installer manages, so a scope it leaves out is gone and is
+removed with its records (`removed.scopes` names it).

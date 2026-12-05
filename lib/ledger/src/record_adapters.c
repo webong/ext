@@ -1,4 +1,4 @@
-/* Adapter inventory: observe_inventory and resolve_inventory (recorder/v1).
+/* Adapter contexts: observe_adapters and resolve_contexts (recorder/v1).
  * Adapters, what they declare, the contexts they listed, the resources they
  * observed, the programs they run and the installers of those programs, and
  * the user's aliases. Context names that look like paths, URLs or opaque values
@@ -292,7 +292,7 @@ static void observe_programs(inv_tx *t, const lj_value *adapters, const lj_value
   free(files);
 }
 
-/* ---- observe_inventory ---- */
+/* ---- observe_adapters ---- */
 
 static int inventory_kind(const char *kind) {
   static const char *const kinds[] = {"inventory", "adapter", "capability", "support", "context", "resource", "alias", "program", "installer"};
@@ -438,7 +438,7 @@ static void observe_aliases(inv_tx *t, const lj_value *aliases, const set *obser
   }
 }
 
-int rec_observe_inventory(rec *r, const ext_ledger_context *ctx, const lj_value *in) {
+int rec_observe_adapters(rec *r, const ext_ledger_context *ctx, const lj_value *in) {
   inv_tx t;
   memset(&t, 0, sizeof t);
   t.r = r;
@@ -523,7 +523,7 @@ int rec_observe_inventory(rec *r, const ext_ledger_context *ctx, const lj_value 
   return rc;
 }
 
-/* ---- resolve_inventory ---- */
+/* ---- resolve_contexts ---- */
 
 typedef struct {
   const char *adapter, *selection;
@@ -550,7 +550,7 @@ static void sort_strings(lj_value *a) {
   if (a && a->type == LJ_ARRAY && a->u.array.len > 1) qsort(a->u.array.items, a->u.array.len, sizeof *a->u.array.items, cmp_strings);
 }
 
-int rec_resolve_inventory(rec *r, const ext_ledger_context *ctx, const lj_value *in, char **out, size_t *out_len) {
+int rec_resolve_contexts(rec *r, const ext_ledger_context *ctx, const lj_value *in, char **out, size_t *out_len) {
   const char *runtime = str(in, "runtime");
   lj_value *snap;
   int rc = rec_snapshot(r, ctx, &snap);

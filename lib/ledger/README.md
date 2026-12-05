@@ -21,7 +21,7 @@ For the package migration, see [Migrating package facts](../../docs/adr-ext-grap
 | Store | Done: `include/ext_ledger.h`, memory and file backends, the whole store contract |
 | SQLite backend | Done, optional (`EXT_LEDGER_SQLITE`): the `tables.json` layout, which the Go store writes too |
 | Reader | Done: `ext_ledger_store_open_reader`, which never locks or writes, and the `ext-ledger` command |
-| Recorder | Done for what it is given: `ext_ledger_recorder_open` and `ext_ledger_recorder_record`, shells, web origins, host inventory, processes and adapter inventory, held to `lib/ledger/testdata/recorder/v1` |
+| Recorder | Done for what it is given: `ext_ledger_recorder_open` and `ext_ledger_recorder_record`, shells, web origins, host inventory, processes and adapter contexts, held to `lib/ledger/testdata/recorder/v1` |
 | Collectors | Done: `ext_ledger_collect` and `ext_ledger_recorder_scan`, through each kernel's own interface, so the recorder reads the machine itself |
 | Private volumes | POSIX create, inspect and bounded remove use fd-relative, no-follow traversal through the described `volume_*` operations. Go binds them in `pkg/ext-go/cengine/ledger`; the caller selects paths and authorizes removal. |
 | Mobile host resources | The C collector reads app-visible resources. Swift `ExtHost` in `pkg/ext-darwin` and Java `SystemResourcesObserver` in `pkg/ext-android` bind it and decode its wire record. The platform SDKs ship these bindings and the C library. |

@@ -18,10 +18,10 @@ import (
 	browsershare "github.com/webong/ext/src/ctx/web/contract"
 )
 
-// scanMachineInventory asks installed adapters for their declared capabilities
+// scanMachineAdapters asks installed adapters for their declared capabilities
 // and, where list has a line-oriented contract, configured contexts. The graph
 // is an observation for discovery, never authority to execute an adapter.
-func scanMachineInventory(resolver *config.Resolver, system *systemgraph.Graph) ([]systemgraph.AdapterObservation, error) {
+func scanMachineAdapters(resolver *config.Resolver, system *systemgraph.Graph) ([]systemgraph.AdapterObservation, error) {
 	store := adapterStore()
 	installed, err := store.List()
 	if err != nil {
@@ -71,7 +71,7 @@ func scanMachineInventory(resolver *config.Resolver, system *systemgraph.Graph) 
 	for _, item := range readConfiguredInstallers() {
 		configured = append(configured, systemgraph.InstallerObservation{Name: item.Name, Source: "config"})
 	}
-	return observations, system.ObserveInventory(context.Background(), observations, aliases, configured...)
+	return observations, system.ObserveAdapters(context.Background(), observations, aliases, configured...)
 }
 
 func observeAdapterCandidate(resolver *config.Resolver, store *modpkg.Store, candidate *modpkg.Adapter) (systemgraph.AdapterObservation, error) {
@@ -196,41 +196,41 @@ func scanMachineInventoryInGraph(resolver *config.Resolver) ([]systemgraph.Adapt
 		return nil, err
 	}
 	defer system.Close()
-	return scanMachineInventory(resolver, system)
+	return scanMachineAdapters(resolver, system)
 }
 
-func resolvedMachineInventory(resolver *config.Resolver) (systemgraph.Inventory, error) {
+func resolvedMachineContexts(resolver *config.Resolver) (systemgraph.Contexts, error) {
 	system, err := systemgraph.Open(configHomePath())
 	if err != nil {
-		return systemgraph.Inventory{}, err
+		return systemgraph.Contexts{}, err
 	}
 	defer system.Close()
-	if _, err := scanMachineInventory(resolver, system); err != nil {
-		return systemgraph.Inventory{}, err
+	if _, err := scanMachineAdapters(resolver, system); err != nil {
+		return systemgraph.Contexts{}, err
 	}
-	return system.ResolveInventory(context.Background(), "")
+	return system.ResolveContexts(context.Background(), "")
 }
 
-func freshMachineInventory(resolver *config.Resolver) (systemgraph.Inventory, error) {
+func freshMachineContexts(resolver *config.Resolver) (systemgraph.Contexts, error) {
 	system, err := systemgraph.Open(configHomePath())
 	if err != nil {
-		return systemgraph.Inventory{}, err
+		return systemgraph.Contexts{}, err
 	}
 	defer system.Close()
-	inventory, err := system.ResolveInventory(context.Background(), "")
+	inventory, err := system.ResolveContexts(context.Background(), "")
 	if err != nil {
-		return systemgraph.Inventory{}, err
+		return systemgraph.Contexts{}, err
 	}
 	if inventory.FreshWithin(5 * time.Second) {
 		return inventory, nil
 	}
-	if _, err := scanMachineInventory(resolver, system); err != nil {
-		return systemgraph.Inventory{}, err
+	if _, err := scanMachineAdapters(resolver, system); err != nil {
+		return systemgraph.Contexts{}, err
 	}
-	return system.ResolveInventory(context.Background(), "")
+	return system.ResolveContexts(context.Background(), "")
 }
 
-func printDiscoveredManagers(inventory systemgraph.Inventory, stdout io.Writer) int {
+func printDiscoveredManagers(inventory systemgraph.Contexts, stdout io.Writer) int {
 	count := 0
 	for _, candidate := range inventory.Contexts {
 		if candidate.Runtime != "manager" || candidate.Selection == "" {

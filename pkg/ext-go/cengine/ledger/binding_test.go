@@ -311,16 +311,16 @@ func TestNativeServicePublication(t *testing.T) {
 		}
 	}
 }
-func TestNativeRecorderAndInventory(t *testing.T) {
+func TestNativeRecorderAndAdapterContexts(t *testing.T) {
 	g := open(t)
 	ctx := context.Background()
 	if err := g.ObserveShell(ctx, t.TempDir(), "fixture", map[string]string{"browser": "work"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := g.ObserveInventory(ctx, []ledger.AdapterObservation{{Name: "fixture", Runtime: "browser", Trusted: true, Listed: true, ListSupported: true, DiscoveryStatus: "ok", Capabilities: []string{"open"}, Supports: []string{"web"}, Contexts: []ledger.ContextObservation{{Selection: "work"}}, Resources: []ledger.ResourceObservation{{ID: "one", Kind: "page", Context: "work"}}}}, nil); err != nil {
+	if err := g.ObserveAdapters(ctx, []ledger.AdapterObservation{{Name: "fixture", Runtime: "browser", Trusted: true, Listed: true, ListSupported: true, DiscoveryStatus: "ok", Capabilities: []string{"open"}, Supports: []string{"web"}, Contexts: []ledger.ContextObservation{{Selection: "work"}}, Resources: []ledger.ResourceObservation{{ID: "one", Kind: "page", Context: "work"}}}}, nil); err != nil {
 		t.Fatal(err)
 	}
-	inv, err := g.ResolveInventory(ctx, "browser")
+	inv, err := g.ResolveContexts(ctx, "browser")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -339,10 +339,10 @@ func TestNativeRecorderAndInventory(t *testing.T) {
 	if !shell || !resource {
 		t.Fatalf("missing C recorder facts: %+v", snap)
 	}
-	if err := g.ObserveInventory(ctx, nil, nil); err != nil {
+	if err := g.ObserveAdapters(ctx, nil, nil); err != nil {
 		t.Fatal(err)
 	}
-	inv, err = g.ResolveInventory(ctx, "browser")
+	inv, err = g.ResolveContexts(ctx, "browser")
 	if err != nil || len(inv.Contexts) != 0 {
 		t.Fatalf("stale inventory: %+v %v", inv, err)
 	}

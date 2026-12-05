@@ -93,7 +93,16 @@ type Manifest struct {
 	DefaultProvider      bool
 	SelfContained        bool
 	BrowserManagement    []string
+	// Stability is StabilityStable or StabilityExperimental. An adapter that does not
+	// declare it is experimental.
+	Stability string
 }
+
+// The adapter stabilities a manifest may declare.
+const (
+	StabilityStable       = "stable"
+	StabilityExperimental = "experimental"
+)
 
 type Adapter struct {
 	Directory string
@@ -213,6 +222,14 @@ func adapterFromValues(values map[string]string, pm packagekit.Manifest, absolut
 		OverrideEnv:          splitList(values["override_env"]),
 		DefaultProvider:      values["default_provider"] == "true",
 		SelfContained:        values["self_contained"] == "true",
+		Stability:            values["stability"],
+	}
+	switch manifest.Stability {
+	case "":
+		manifest.Stability = StabilityExperimental
+	case StabilityStable, StabilityExperimental:
+	default:
+		return nil, fmt.Errorf("adapter %s has invalid stability %q (expected stable or experimental)", manifest.Name, manifest.Stability)
 	}
 	dependencies, err := declaredDependencies(pm, values, goos, target.Arch)
 	if err != nil {
@@ -375,6 +392,12 @@ func (a *Adapter) IsRuntime(runtimeName string) bool {
 
 func (a *Adapter) SupportsSurface(surface string) bool {
 	return contains(a.Manifest.Surfaces, surface)
+}
+
+// IsStable reports whether the adapter declares itself stable. Every other adapter is
+// experimental.
+func (a *Adapter) IsStable() bool {
+	return a.Manifest.Stability == StabilityStable
 }
 
 func (a *Adapter) IsSelectable() bool {

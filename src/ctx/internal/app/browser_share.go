@@ -38,7 +38,7 @@ func invokeBrowserShareJSON(resolver *config.Resolver, endpoint browserEndpoint,
 	if !endpoint.Adapter.HasBrowserShare(resource + "." + operation) {
 		return fmt.Errorf("%s adapter does not support browser %s %s", endpoint.Adapter.Manifest.Name, resource, operation)
 	}
-	inventory, err := freshMachineInventory(resolver)
+	inventory, err := freshMachineContexts(resolver)
 	if err != nil {
 		return fmt.Errorf("read machine graph: %w", err)
 	}

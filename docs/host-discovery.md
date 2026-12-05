@@ -4,7 +4,7 @@ Host inventory collection and recording execute in `lib/ledger`, exposed to Go
 through `github.com/webong/ext/pkg/ext-go/cengine/ledger`.
 `src/ctx/system` provides separate operating-system APIs for consumers.
 It works through the installed CTX package without adapter packages.
-Adapter inventory describes provider capabilities and contexts separately.
+Adapter contexts describe provider capabilities and contexts separately.
 
 ```sh
 ext ctx graph shells

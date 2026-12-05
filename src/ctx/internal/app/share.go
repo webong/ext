@@ -74,7 +74,7 @@ func shareSpaceCommand(resolver *config.Resolver, space string, args []string, s
 		if err != nil {
 			return reportError(stderr, err)
 		}
-		inventory, err := freshMachineInventory(resolver)
+		inventory, err := freshMachineContexts(resolver)
 		if err != nil {
 			return reportError(stderr, err)
 		}

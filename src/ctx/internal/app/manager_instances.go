@@ -276,7 +276,7 @@ func managerCommand(resolver *config.Resolver, args []string, stdout, stderr io.
 			fmt.Fprintln(stderr, "ctx: manager ls takes no arguments")
 			return 2
 		}
-		inventory, err := resolvedMachineInventory(resolver)
+		inventory, err := resolvedMachineContexts(resolver)
 		if err != nil {
 			return reportError(stderr, err)
 		}

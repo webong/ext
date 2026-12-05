@@ -79,8 +79,8 @@ func (g *Graph) ReadHost(ctx context.Context) (out HostSnapshot, err error) {
 	err = g.Record(ctx, "read_host", map[string]any{}, &out)
 	return
 }
-func (g *Graph) ResolveInventory(ctx context.Context, runtime string) (out Inventory, err error) {
-	err = g.Record(ctx, "resolve_inventory", map[string]any{"runtime": runtime}, &out)
+func (g *Graph) ResolveContexts(ctx context.Context, runtime string) (out Contexts, err error) {
+	err = g.Record(ctx, "resolve_contexts", map[string]any{"runtime": runtime}, &out)
 	return
 }
 func (g *Graph) ScanHost(ctx context.Context) (out HostInventory, err error) {
@@ -119,7 +119,7 @@ func (g *Graph) processes(ctx context.Context, pid int, opts wire.ProcessOptions
 	}
 	return
 }
-func (g *Graph) ObserveInventory(ctx context.Context, adapters []AdapterObservation, aliases []AliasObservation, installers ...InstallerObservation) error {
+func (g *Graph) ObserveAdapters(ctx context.Context, adapters []AdapterObservation, aliases []AliasObservation, installers ...InstallerObservation) error {
 	as := make([]any, 0, len(adapters))
 	for _, a := range adapters {
 		rs := make([]any, 0, len(a.Resources))
@@ -140,7 +140,7 @@ func (g *Graph) ObserveInventory(ctx context.Context, adapters []AdapterObservat
 	for _, i := range installers {
 		ins = append(ins, map[string]any{"name": i.Name, "source": i.Source})
 	}
-	return g.Record(ctx, "observe_inventory", map[string]any{"adapters": as, "aliases": als, "installers": ins}, nil)
+	return g.Record(ctx, "observe_adapters", map[string]any{"adapters": as, "aliases": als, "installers": ins}, nil)
 }
 
 // ObserveRequirements refreshes requested observations through C; consumers select and validate resources.

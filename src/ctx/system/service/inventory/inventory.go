@@ -75,7 +75,10 @@ const (
 
 // Report is what an installer adapter prints for `inventory`.
 type Report struct {
-	Version       int            `json:"version"`
+	Version int `json:"version"`
+	// AllScopes says the report lists every scope the installer manages, so a scope it held
+	// before and no longer lists is gone, with its records.
+	AllScopes     bool           `json:"all_scopes,omitempty"`
 	Scopes        []Scope        `json:"scopes"`
 	Installations []Installation `json:"installations,omitempty"`
 	Instances     []Instance     `json:"instances,omitempty"`
@@ -301,14 +304,34 @@ type StoredScope struct {
 // report removes. A scope with complete coverage is replaced by what the report lists in it, so
 // what it no longer lists is removed. A scope with partial, permission-denied or unavailable
 // coverage only adds and updates: nothing in it is removed. An unsupported scope keeps its
-// records. A scope the report does not mention is left as it was. A failed run (no valid report)
-// changes nothing; callers simply do not call Merge.
+// records. A scope the report does not mention is left as it was, unless the report sets
+// all_scopes: then that scope is gone and is removed with its records. A failed run (no valid
+// report) changes nothing; callers simply do not call Merge.
 func Merge(prior Stored, report Report) (Stored, Removed) {
 	next := Stored{Scopes: map[string]StoredScope{}}
 	for id, scope := range prior.Scopes {
 		next.Scopes[id] = scope.clone()
 	}
 	var removed Removed
+	if report.AllScopes {
+		listed := map[string]bool{}
+		for _, scope := range report.Scopes {
+			listed[scope.ID] = true
+		}
+		for id, scope := range next.Scopes {
+			if listed[id] {
+				continue
+			}
+			removed.Scopes = append(removed.Scopes, id)
+			for installation := range scope.Installations {
+				removed.Installations = append(removed.Installations, ScopedID{id, installation})
+			}
+			for _, instance := range scope.Instances {
+				removed.Instances = append(removed.Instances, ScopedID{id, instance})
+			}
+			delete(next.Scopes, id)
+		}
+	}
 	for _, scope := range report.Scopes {
 		current := next.Scopes[scope.ID].clone()
 		current.Coverage = scope.Coverage.State
@@ -364,6 +387,7 @@ func Merge(prior Stored, report Report) (Stored, Removed) {
 
 // Removed lists the records a merge deleted.
 type Removed struct {
+	Scopes        []string   `json:"scopes,omitempty"`
 	Installations []ScopedID `json:"installations,omitempty"`
 	Instances     []ScopedID `json:"instances,omitempty"`
 }
@@ -375,6 +399,7 @@ type ScopedID struct {
 }
 
 func (r *Removed) sort() {
+	sort.Strings(r.Scopes)
 	for _, list := range [][]ScopedID{r.Installations, r.Instances} {
 		sort.Slice(list, func(i, j int) bool {
 			if list[i].Scope != list[j].Scope {

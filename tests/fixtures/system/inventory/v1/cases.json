@@ -1275,6 +1275,60 @@
         ]
       },
       "code": "invalid"
+    },
+    {
+      "name": "a report that lists every scope the installer manages",
+      "report": {
+        "version": 1,
+        "all_scopes": true,
+        "scopes": [
+          {
+            "id": "venv-a",
+            "kind": "environment",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "requests",
+            "scope": "venv-a",
+            "kind": "distribution",
+            "package": "requests",
+            "version": "2.32.3"
+          }
+        ]
+      },
+      "code": null
+    },
+    {
+      "name": "all_scopes is a boolean",
+      "report": {
+        "version": 1,
+        "all_scopes": "yes",
+        "scopes": [
+          {
+            "id": "venv-a",
+            "kind": "environment",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-03T10:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "requests",
+            "scope": "venv-a",
+            "kind": "distribution",
+            "package": "requests",
+            "version": "2.32.3"
+          }
+        ]
+      },
+      "code": "invalid"
     }
   ],
   "keys": [
@@ -2277,6 +2331,333 @@
                   "container/db",
                   "container/web"
                 ]
+              }
+            }
+          },
+          "removed": {}
+        }
+      ]
+    },
+    {
+      "name": "a report with all_scopes removes a scope it no longer lists",
+      "steps": [
+        {
+          "report": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "venv-a",
+                "kind": "environment",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-03T10:00:00Z"
+              },
+              {
+                "id": "venv-b",
+                "kind": "environment",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-03T10:00:00Z"
+              }
+            ],
+            "installations": [
+              {
+                "id": "requests",
+                "scope": "venv-a",
+                "kind": "distribution",
+                "package": "requests",
+                "version": "2.32.3"
+              },
+              {
+                "id": "requests",
+                "scope": "venv-b",
+                "kind": "distribution",
+                "package": "requests",
+                "version": "2.31.0"
+              }
+            ]
+          },
+          "code": null,
+          "state": {
+            "scopes": {
+              "venv-a": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T10:00:00Z",
+                "installations": {
+                  "requests": "2.32.3"
+                },
+                "instances": []
+              },
+              "venv-b": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T10:00:00Z",
+                "installations": {
+                  "requests": "2.31.0"
+                },
+                "instances": []
+              }
+            }
+          },
+          "removed": {}
+        },
+        {
+          "report": {
+            "version": 1,
+            "all_scopes": true,
+            "scopes": [
+              {
+                "id": "venv-a",
+                "kind": "environment",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-03T11:00:00Z"
+              }
+            ],
+            "installations": [
+              {
+                "id": "requests",
+                "scope": "venv-a",
+                "kind": "distribution",
+                "package": "requests",
+                "version": "2.32.3"
+              }
+            ]
+          },
+          "code": null,
+          "state": {
+            "scopes": {
+              "venv-a": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T11:00:00Z",
+                "installations": {
+                  "requests": "2.32.3"
+                },
+                "instances": []
+              }
+            }
+          },
+          "removed": {
+            "scopes": [
+              "venv-b"
+            ],
+            "installations": [
+              {
+                "scope": "venv-b",
+                "id": "requests"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "all_scopes keeps the records of a listed scope that was not complete",
+      "steps": [
+        {
+          "report": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "venv-a",
+                "kind": "environment",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-03T10:00:00Z"
+              },
+              {
+                "id": "venv-b",
+                "kind": "environment",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-03T10:00:00Z"
+              }
+            ],
+            "installations": [
+              {
+                "id": "requests",
+                "scope": "venv-a",
+                "kind": "distribution",
+                "package": "requests",
+                "version": "2.32.3"
+              },
+              {
+                "id": "requests",
+                "scope": "venv-b",
+                "kind": "distribution",
+                "package": "requests",
+                "version": "2.31.0"
+              }
+            ]
+          },
+          "code": null,
+          "state": {
+            "scopes": {
+              "venv-a": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T10:00:00Z",
+                "installations": {
+                  "requests": "2.32.3"
+                },
+                "instances": []
+              },
+              "venv-b": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T10:00:00Z",
+                "installations": {
+                  "requests": "2.31.0"
+                },
+                "instances": []
+              }
+            }
+          },
+          "removed": {}
+        },
+        {
+          "report": {
+            "version": 1,
+            "all_scopes": true,
+            "scopes": [
+              {
+                "id": "venv-a",
+                "kind": "environment",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-03T11:00:00Z"
+              },
+              {
+                "id": "venv-b",
+                "kind": "environment",
+                "coverage": {
+                  "state": "unavailable"
+                },
+                "observed_at": "2026-12-03T11:00:00Z"
+              }
+            ]
+          },
+          "code": null,
+          "state": {
+            "scopes": {
+              "venv-a": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T11:00:00Z",
+                "installations": {},
+                "instances": []
+              },
+              "venv-b": {
+                "coverage": "unavailable",
+                "observed_at": "2026-12-03T11:00:00Z",
+                "installations": {
+                  "requests": "2.31.0"
+                },
+                "instances": []
+              }
+            }
+          },
+          "removed": {
+            "installations": [
+              {
+                "scope": "venv-a",
+                "id": "requests"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "a failed run with all_scopes in mind removes nothing",
+      "steps": [
+        {
+          "report": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "venv-a",
+                "kind": "environment",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-03T10:00:00Z"
+              },
+              {
+                "id": "venv-b",
+                "kind": "environment",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-03T10:00:00Z"
+              }
+            ],
+            "installations": [
+              {
+                "id": "requests",
+                "scope": "venv-a",
+                "kind": "distribution",
+                "package": "requests",
+                "version": "2.32.3"
+              },
+              {
+                "id": "requests",
+                "scope": "venv-b",
+                "kind": "distribution",
+                "package": "requests",
+                "version": "2.31.0"
+              }
+            ]
+          },
+          "code": null,
+          "state": {
+            "scopes": {
+              "venv-a": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T10:00:00Z",
+                "installations": {
+                  "requests": "2.32.3"
+                },
+                "instances": []
+              },
+              "venv-b": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T10:00:00Z",
+                "installations": {
+                  "requests": "2.31.0"
+                },
+                "instances": []
+              }
+            }
+          },
+          "removed": {}
+        },
+        {
+          "report": {
+            "version": 1,
+            "all_scopes": true,
+            "scopes": []
+          },
+          "code": "invalid",
+          "state": {
+            "scopes": {
+              "venv-a": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T10:00:00Z",
+                "installations": {
+                  "requests": "2.32.3"
+                },
+                "instances": []
+              },
+              "venv-b": {
+                "coverage": "complete",
+                "observed_at": "2026-12-03T10:00:00Z",
+                "installations": {
+                  "requests": "2.31.0"
+                },
+                "instances": []
               }
             }
           },

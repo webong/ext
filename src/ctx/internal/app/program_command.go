@@ -105,7 +105,7 @@ func programCommand(resolver *config.Resolver, args []string, stdout, stderr io.
 // suggestedInstallers returns what adapters suggested for a real file, from the
 // machine graph.
 func suggestedInstallers(resolver *config.Resolver, real string) ([]string, error) {
-	inventory, err := resolvedMachineInventory(resolver)
+	inventory, err := resolvedMachineContexts(resolver)
 	if err != nil {
 		return nil, err
 	}

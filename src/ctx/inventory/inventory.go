@@ -227,6 +227,26 @@ func desired(installer string, prior ledger.Snapshot, report *contract.Report, r
 		"installer": installer, "last_run": run,
 	}}
 	if report != nil {
+		if report.AllScopes {
+			listed := map[string]bool{}
+			for _, scope := range report.Scopes {
+				listed[scope.ID] = true
+			}
+			for id, vertex := range vertices {
+				var scope any
+				switch vertex.Kind {
+				case kind(kindScope):
+					scope = vertex.Attributes["id"]
+				case kind(kindInstallation), kind(kindInstance):
+					scope = vertex.Attributes["scope"]
+				default:
+					continue
+				}
+				if name, _ := scope.(string); !listed[name] {
+					delete(vertices, id)
+				}
+			}
+		}
 		for _, scope := range report.Scopes {
 			if scope.Coverage.State == "complete" {
 				for id, vertex := range vertices {

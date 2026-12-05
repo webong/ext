@@ -51,7 +51,7 @@ selectable = "false"
 	if err != nil {
 		t.Fatal(err)
 	}
-	observations, err := scanMachineInventory(resolver, nil)
+	observations, err := scanMachineAdapters(resolver, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

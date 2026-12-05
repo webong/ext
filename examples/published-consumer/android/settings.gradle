@@ -1,0 +1,18 @@
+// A minimal app that depends only on a released AAR, from a flat repository: built from a
+// temporary copy by scripts/published-consumer.sh, which passes -PaarDir and -PaarName.
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        flatDir { dirs providers.gradleProperty('aarDir').get() }
+    }
+}
+rootProject.name = 'ext-published-consumer'
+include ':app'

@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Built by scripts/published-consumer.sh from a temporary copy, with the release's .nupkg
+       files as the only source of Ext.* packages (nuget.config) and -p:ExtVersion=<version>. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Ext.System.Windows" Version="[$(ExtVersion)]" />
+  </ItemGroup>
+</Project>

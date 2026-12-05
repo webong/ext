@@ -237,6 +237,9 @@ func sameStored(a, b Stored) bool {
 }
 
 func normal(r Removed) Removed {
+	if len(r.Scopes) == 0 {
+		r.Scopes = nil
+	}
 	if len(r.Installations) == 0 {
 		r.Installations = nil
 	}

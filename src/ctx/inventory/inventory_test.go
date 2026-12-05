@@ -198,7 +198,10 @@ func normalState(in contract.Stored) contract.Stored {
 func removed(before, after contract.Stored) contract.Removed {
 	var out contract.Removed
 	for id, scope := range before.Scopes {
-		next := after.Scopes[id]
+		next, still := after.Scopes[id]
+		if !still {
+			out.Scopes = append(out.Scopes, id)
+		}
 		for installation := range scope.Installations {
 			if _, kept := next.Installations[installation]; !kept {
 				out.Installations = append(out.Installations, contract.ScopedID{Scope: id, ID: installation})
@@ -214,6 +217,10 @@ func removed(before, after contract.Stored) contract.Removed {
 }
 
 func normalRemoved(in contract.Removed) contract.Removed {
+	sort.Strings(in.Scopes)
+	if len(in.Scopes) == 0 {
+		in.Scopes = nil
+	}
 	for _, list := range [][]contract.ScopedID{in.Installations, in.Instances} {
 		sort.Slice(list, func(i, j int) bool { return list[i].Scope+"\x00"+list[i].ID < list[j].Scope+"\x00"+list[j].ID })
 	}

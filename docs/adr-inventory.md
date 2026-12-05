@@ -1,6 +1,6 @@
 # ADR: Inventory across installers
 
-Status: proposed on 2026-12-03. This is the contract for the first milestone of the
+Status: proposed on 2026-12-03, accepted on 2026-12-05. This is the contract for the first milestone of the
 [product direction](adr-product-direction.md#first-milestone). It covers a read-only
 inventory of what the six first-class installers have put on a machine, published into the
 ledger and shown from the shell and from an embedded host. Its fixtures are
@@ -42,6 +42,17 @@ the same thing.
 3. **Container engines report images and containers** (decided 2026-12-03). An image is an
    installation. A container is an instance linked to the image it was made from, when the
    engine still lists that image.
+4. **An installer can report every scope it manages** (decided 2026-12-05). A report that sets
+   `all_scopes` lists all of them, so a scope CTX held before and the report leaves out is gone
+   and is removed with its records. There is no `forget` command: a correct report makes manual
+   repair unnecessary.
+5. **The adapter view of the graph is no longer called inventory** (decided 2026-12-05). The
+   ledger operations `observe_inventory` and `resolve_inventory` became `observe_adapters` and
+   `resolve_contexts`, and in Go `ObserveInventory`, `ResolveInventory` and `Inventory` became
+   `ObserveAdapters`, `ResolveContexts` and `Contexts`. "Inventory" now means installed software
+   only. The host inventory (shells, filesystems, webviews) keeps its name.
+6. **Keg-only and unlinked Homebrew installs are installations** (decided 2026-12-05), with
+   `linked: false` as an attribute and their programs at their Cellar paths.
 
 The product direction's decisions apply as written. The inventory observes and never acts
 (decision 1 there). An installation is keyed by installer, scope and the installer's own ID,
@@ -84,6 +95,9 @@ JSON object to stdout:
   `programs` lists the executables it ships, as absolute paths.
 - An **instance** is a copy made from an installation that runs or can run, such as a
   container. Its `state` is `running`, `paused`, `stopped` or `unknown`.
+- `all_scopes`, when true, says the report lists every scope the installer manages
+  (decision 4). An adapter sets it only when it knows the full set, such as every virtual
+  environment it tracks.
 - Records may carry an `attributes` object. As with `observe`, an attribute never holds a
   credential.
 
@@ -125,7 +139,7 @@ each scope. A valid report changes them scope by scope:
 | `complete` | The scope becomes exactly what the report lists. Records it no longer lists are removed. |
 | `partial`, `permission-denied`, `unavailable` | Listed records are added or updated. Nothing is removed. |
 | `unsupported` | Records are kept. Only the coverage changes. |
-| Not in the report | Nothing changes. |
+| Not in the report | Nothing changes, unless the report sets `all_scopes`: then the scope and its records are removed. |
 
 A failed run changes nothing. That covers a timeout, a non-zero exit, output that is not a
 valid report, and a report over a bound. The failure is recorded against the installer, and the
@@ -207,14 +221,7 @@ being declarative) to serve `inventory`.
 
 ## Open questions
 
-- **Scopes that disappear.** A virtual environment that is deleted stops being reported, so its
-  records stay with their old `observed_at`. Should `ext ctx inventory` offer `forget`, or should
-  an installer be able to report a scope as gone?
-- **The name `Inventory`.** `src/ctx/system` already exports `ObserveInventory`,
-  `ResolveInventory` and `Inventory` for the graph of contexts. Should those be renamed, now that
-  "inventory" means installed software?
-- **Keg-only and unlinked installs.** Program discovery left open whether Homebrew reports keg-only
-  programs. Here they are installations either way, with `linked` as an attribute.
+None. The three questions raised on 2026-12-03 were decided on 2026-12-05 (decisions 4 to 6).
 
 ## Steps
 
@@ -224,6 +231,10 @@ being declarative) to serve `inventory`.
    publication fixtures on the C ledger.
 3. `ext ctx inventory`. Done.
 4. The six installers in their repositories, each with conformance tests against the real tool.
+   Done: xallet/zip#1 (`homebrew`, `nvm`, `python`, `xcode`, `android`) and xallet/vat#1
+   (`docker`, `podman`), merged on 2026-12-04. They declare `stability = "stable"`; the other
+   xallet adapters are experimental (product direction, decision 6).
 5. The embedded-host path, running the same workflow. `src/ctx/inventory` takes the runner and the
    ledger store from its caller, so an embedded host uses it without the CLI;
    `examples/inventory` shows one.
+6. Release the adapters as sealed packages and an `ext` binary with `ext ctx inventory`.

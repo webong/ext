@@ -13,6 +13,7 @@ with their owning packages or in `tests/crosslang`.
 | Web | [Browser extension host and guest](web/extensions), [WASI guest in a WebView](web/go/plugin-webview) |
 | Adapters | [Shell](adapters/echo), [Go](plugins/go/adapters/go_echo) |
 | Android | [Consumer application](android-consumer) |
+| Released SDKs | [Clean consumers of a published release](published-consumer) (SwiftPM, AAR, NuGet), run by `scripts/published-consumer.sh <tag>` |
 
 ## Go consumers
 

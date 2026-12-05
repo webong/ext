@@ -76,7 +76,18 @@ fi
 
 args=(-p "$work/app" -PaarDir="$work/aar" -PaarName="$aar_name" --no-daemon --console=plain)
 [[ -z "$with_wamr" ]] || args+=(-PwithWamr)
-"$gradle" "${args[@]}" connectedReleaseAndroidTest
+"$adb" logcat -c || true
+if ! "$gradle" "${args[@]}" connectedReleaseAndroidTest; then
+  # The work directory is removed on exit, so print what explains a failure: the failing
+  # tests' messages, then the device's crash buffer and the app's log (a native crash's
+  # backtrace is in the first, an uncaught exception in both).
+  find "$work/app/app/build/outputs/androidTest-results" -name '*.xml' -exec grep -h -A40 '<failure' {} + 2>/dev/null | head -200 || true
+  echo '--- logcat: crash buffer'
+  "$adb" logcat -d -b crash || true
+  echo '--- logcat: tests, native and runtime'
+  "$adb" logcat -d -v threadtime | grep -E 'dev\.ext\.consumer|TestRunner|AndroidRuntime|DEBUG|libc|ext_|wamr|WAMR' | tail -400 || true
+  exit 1
+fi
 # The merged manifest must carry the minimum the AAR needs.
 apk="$(find "$work/app/app/build/outputs/apk" -name '*.apk' -path '*release*' ! -name '*androidTest*' | head -1)"
 if [[ -n "$apk" ]]; then

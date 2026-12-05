@@ -1,8 +1,8 @@
 # ADR: Privilege as a separate per-action grant
 
-Status: proposed on 2026-12-05. This turns decision 4 of the
-[product direction](adr-product-direction.md#decisions) into a contract. Nothing here is built
-yet. Installing under host approval (decision 5) depends on it.
+Status: proposed and accepted on 2026-12-05. This turns decision 4 of the
+[product direction](adr-product-direction.md#decisions) into a contract. Nothing here is
+built yet. Installing under host approval (decision 5) depends on it.
 
 ## Context
 
@@ -27,7 +27,7 @@ run as another user. A manifest value never grants authority
 ([plugin contract](adr-plugin-contract.md#manifest-license-and-metadata)), and neither can a
 declaration of elevation.
 
-## Decisions (proposed)
+## Decisions (accepted 2026-12-05)
 
 1. **Elevation is declared per operation in the package manifest.** An operation of a contract
    may set `"privilege": "elevated"`. That makes it a field of `ext.io/v1`, so it is decoded and
@@ -106,7 +106,7 @@ None.
 
 ## Steps
 
-1. Accept this ADR.
+1. Accept this ADR. Done on 2026-12-05.
 2. `privilege` in the `ext.io/v1` manifest, in C first and then in Go, with fixtures in
    `lib/plugin/testdata`.
 3. The grant store and `ext package grant|revoke`.

@@ -138,6 +138,8 @@ static yyjson_doc *call_case(yyjson_val *test, yyjson_mut_doc *snapshot) {
   yyjson_val *transaction = yyjson_obj_get(result, "transaction");
   expect_records(name, yyjson_obj_get(transaction, "vertices"), yyjson_obj_get(test, "vertices"));
   expect_records(name, yyjson_obj_get(transaction, "edges"), yyjson_obj_get(test, "edges"));
+  expect_records(name, yyjson_obj_get(transaction, "delete_vertices"), yyjson_obj_get(test, "delete_vertices"));
+  expect_records(name, yyjson_obj_get(transaction, "delete_edges"), yyjson_obj_get(test, "delete_edges"));
   yyjson_val *absent = yyjson_obj_get(test, "omit_vertices");
   size_t i, count;
   yyjson_val *id;
@@ -175,8 +177,31 @@ static void apply_transaction(const char *name, yyjson_mut_doc *snapshot, yyjson
           name, "transaction must target the workflow namespace");
   require(yyjson_is_uint(expected) && yyjson_get_uint(expected) == yyjson_mut_get_uint(revision),
           name, "transaction must use the snapshot's revision");
-  require(!yyjson_arr_size(yyjson_obj_get(tx, "delete_vertices")) &&
-          !yyjson_arr_size(yyjson_obj_get(tx, "delete_edges")), name, "unexpected graph deletion");
+  /* Remove edges before vertices, as the store requires no dangling edge. */
+  const char *const deletions[][2] = {{"delete_edges", "edges"}, {"delete_vertices", "vertices"}};
+  for (size_t g = 0; g < 2; g++) {
+    yyjson_mut_val *records = yyjson_mut_obj_get(root, deletions[g][1]);
+    size_t i, count;
+    yyjson_val *ref;
+    yyjson_arr_foreach(yyjson_obj_get(tx, deletions[g][0]), i, count, ref) {
+      const char *id = str(ref, "id");
+      require(id && yyjson_equals_str(yyjson_obj_get(ref, "namespace"), EXT_AGENDA_NAMESPACE), name,
+              "deletion needs the workflow namespace and an ID");
+      size_t at = find_id(records, id);
+      require(at < yyjson_mut_arr_size(records), name, "deletion of a missing graph record");
+      require(yyjson_mut_arr_remove(records, at) != NULL, name, "cannot remove graph record");
+    }
+  }
+  yyjson_mut_val *remaining = yyjson_mut_obj_get(root, "edges");
+  yyjson_mut_val *vertices = yyjson_mut_obj_get(root, "vertices");
+  size_t edge_index, edge_count;
+  yyjson_mut_val *kept;
+  yyjson_mut_arr_foreach(remaining, edge_index, edge_count, kept) {
+    const char *from = yyjson_mut_get_str(yyjson_mut_obj_get(kept, "from"));
+    const char *to = yyjson_mut_get_str(yyjson_mut_obj_get(kept, "to"));
+    require(from && to && find_id(vertices, from) < yyjson_mut_arr_size(vertices) &&
+            find_id(vertices, to) < yyjson_mut_arr_size(vertices), name, "deletion left a dangling edge");
+  }
 
   const char *const groups[] = {"vertices", "edges"};
   for (size_t g = 0; g < sizeof(groups) / sizeof(groups[0]); g++) {

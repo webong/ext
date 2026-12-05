@@ -91,8 +91,8 @@ typedef struct {
   work items[MAX_STEPS];
 } run;
 
-typedef enum { START, ADVANCE, CLAIM, COMPLETE, SIGNAL, TIMEOUT, CANCEL } event_kind;
-static const char *const event_names[] = {"start", "advance", "claim", "complete", "signal", "timeout", "cancel"};
+typedef enum { START, ADVANCE, CLAIM, COMPLETE, SIGNAL, TIMEOUT, CANCEL, RETIRE } event_kind;
+static const char *const event_names[] = {"start", "advance", "claim", "complete", "signal", "timeout", "cancel", "retire"};
 typedef struct {
   event_kind kind;
   const char *id;
@@ -531,15 +531,35 @@ static work_state parse_state(yyjson_val *value) {
   return ABSENT;
 }
 
+/* An unstarted step can never run once a prerequisite failed without a retry,
+ * directly or through another such step. Prerequisites precede their
+ * dependents in the execution order. */
+static void mark_unreachable(const run *r, bool unreachable[MAX_STEPS]) {
+  for (size_t pos = 0; pos < r->def.count; ++pos) {
+    size_t i = r->def.execution_order[pos];
+    unreachable[i] = false;
+    if (r->items[i].state != ABSENT) continue;
+    for (size_t j = 0; j < r->def.count && !unreachable[i]; ++j) {
+      const work *w = &r->items[j];
+      unreachable[i] = r->def.steps[i].requires[j] && ((w->state == FAILED && !w->retriable) || unreachable[j]);
+    }
+  }
+}
+
 static const char *run_state(const run *r) {
   if (r->cancelled) return "cancelled";
   bool pending = false, critical_failure = false, retry = false;
+  bool unreachable[MAX_STEPS];
+  mark_unreachable(r, unreachable);
   for (size_t i = 0; i < r->def.count; ++i) {
     const work *w = &r->items[i];
     if (w->state == UNKNOWN) return "blocked";
     if (w->state == FAILED) {
       critical_failure |= r->def.steps[i].critical;
       retry |= w->retriable;
+    } else if (unreachable[i]) {
+      /* An optional step that cannot run is finished; a required one fails the run. */
+      critical_failure |= r->def.steps[i].critical;
     } else if (w->state != SUCCEEDED && w->state != SKIPPED) {
       pending = true;
     }
@@ -755,6 +775,7 @@ static int parse_event(yyjson_val *value, event *e, run *r) {
           !read_work_id(value, e) || !read_timing(value, e) || !e->now) return EXT_AGENDA_INVALID;
       break;
     case CANCEL:
+    case RETIRE:
       if (!FIELDS(value, "kind", "id", "run_id")) return EXT_AGENDA_INVALID;
       break;
   }
@@ -779,6 +800,8 @@ static int parse_event(yyjson_val *value, event *e, run *r) {
   agenda_hash_json(&hash, e->output);
   agenda_hash_json(&hash, e->metadata);
   agenda_hash_json(&hash, e->guard_outcomes);
+  /* A replayed claim rebuilds its invocation, so it must carry the same context. */
+  if (e->kind == CLAIM) agenda_hash_json(&hash, e->context);
   hash_uint(&hash, e->attempt);
   hash_uint(&hash, e->now);
   hash_uint(&hash, e->deadline_at);
@@ -1134,6 +1157,48 @@ static bool callback_capacity(const snapshot *s, const run *r) {
   return true;
 }
 
+static bool in_flight(work_state state) {
+  return state == CLAIMED || state == DEFERRED || state == UNKNOWN;
+}
+
+/* Whether a record ID is <kind>/<run> or <kind>/<run>/... for one of kinds.
+ * Run IDs and the other components contain no slash. */
+static bool run_record(const char *record_id, const char *const kinds[], const char *run_id) {
+  size_t n = strlen(run_id);
+  for (size_t i = 0; kinds[i]; ++i) {
+    size_t k = strlen(kinds[i]);
+    if (!strncmp(record_id, kinds[i], k) && record_id[k] == '/' && !strncmp(record_id + k + 1, run_id, n) &&
+        (record_id[k + 1 + n] == '\0' || record_id[k + 1 + n] == '/')) return true;
+  }
+  return false;
+}
+
+static int delete_records(output *o, yyjson_mut_val *tx, const char *key, yyjson_val *records,
+                          const char *const kinds[], const char *run_id) {
+  yyjson_mut_val *list = yyjson_mut_obj_add_arr(o->doc, tx, key);
+  if (!list) return EXT_AGENDA_IO;
+  size_t i, count;
+  yyjson_val *item;
+  yyjson_arr_foreach(records, i, count, item) {
+    const char *record_id = text(item, "id", ID_SIZE - 1);
+    if (!record_id || !run_record(record_id, kinds, run_id)) continue;
+    yyjson_mut_val *ref = yyjson_mut_arr_add_obj(o->doc, list);
+    put(o, ref, "namespace", NS);
+    put(o, ref, "id", record_id);
+    if (!ref) o->failed = true;
+  }
+  return o->failed ? EXT_AGENDA_IO : EXT_AGENDA_OK;
+}
+
+/* Retirement removes a finished run's records and keeps the shared definition.
+ * The store's change history retains what was removed. */
+static int retire_run(const snapshot *s, const run *r, output *o, yyjson_mut_val *tx) {
+  static const char *const vertices[] = {"run", "work", "event", "package-ref", NULL};
+  static const char *const edges[] = {"instance-of", "has-work", "executes", "has-event", "invokes", NULL};
+  int rc = delete_records(o, tx, "delete_vertices", s->vertices, vertices, r->id);
+  return rc ? rc : delete_records(o, tx, "delete_edges", s->edges, edges, r->id);
+}
+
 static int transition(yyjson_val *input, yyjson_mut_val *root, output *o) {
   snapshot s;
   if (!FIELDS(input, "snapshot", "event") || !read_snapshot(yyjson_obj_get(input, "snapshot"), &s))
@@ -1149,12 +1214,16 @@ static int transition(yyjson_val *input, yyjson_mut_val *root, output *o) {
     rc = load_run(&s, &r);
     if (rc) return rc;
     if (e.definition_id && strcmp(e.definition_id, r.def.id)) return EXT_AGENDA_CHANGED;
-    if (r.cancelled && e.kind != CANCEL) return EXT_AGENDA_CHANGED;
     if (e.step_id) {
       changed = step_index(&r.def, e.step_id);
       if (changed == r.def.count || (e.work_id && !r.items[changed].state)) return EXT_AGENDA_NOT_FOUND;
       if (callback && e.attempt != r.items[changed].attempt) return EXT_AGENDA_CHANGED;
     }
+    /* A cancelled run takes no new work, but the outcome of a claim already
+     * dispatched is still recorded. */
+    if (r.cancelled && e.kind != CANCEL && e.kind != RETIRE &&
+        !((e.kind == COMPLETE || e.kind == TIMEOUT) && in_flight(r.items[changed].state)))
+      return EXT_AGENDA_CHANGED;
   }
 
   char event_id[ID_SIZE], run_id[ID_SIZE], def_id[ID_SIZE], link[ID_SIZE];
@@ -1176,7 +1245,15 @@ static int transition(yyjson_val *input, yyjson_mut_val *root, output *o) {
         !yyjson_equals_str(yyjson_obj_get(a, "run_id"), r.id) ||
         !yyjson_equals_str(yyjson_obj_get(a, "event_id"), e.id)) return EXT_AGENDA_INVALID;
     if (!yyjson_equals_str(yyjson_obj_get(a, "digest"), e.digest)) return EXT_AGENDA_EXISTS;
-    return yyjson_mut_obj_add_null(o->doc, root, "transaction") ? EXT_AGENDA_OK : EXT_AGENDA_IO;
+    if (!yyjson_mut_obj_add_null(o->doc, root, "transaction")) return EXT_AGENDA_IO;
+    /* A host that committed a claim and stopped before dispatch gets the same
+     * invocation back while the claim is still current. */
+    const work *w = &r.items[changed];
+    if (e.kind == CLAIM && w->state == CLAIMED && w->attempt == e.attempt && !strcmp(w->claim, e.claim)) {
+      bool needs_driver = false;
+      return prepare_invocation(&r, &e, changed, root, o, &needs_driver);
+    }
+    return EXT_AGENDA_OK;
   }
   if ((e.kind == COMPLETE || e.kind == SIGNAL) && !callback_capacity(&s, &r)) return EXT_AGENDA_TOO_LARGE;
 
@@ -1191,6 +1268,11 @@ static int transition(yyjson_val *input, yyjson_mut_val *root, output *o) {
   } else if (e.kind == CANCEL) {
     if (!strcmp(run_state(&r), "completed")) return EXT_AGENDA_CHANGED;
     r.cancelled = true;
+  } else if (e.kind == RETIRE) {
+    const char *state = run_state(&r);
+    if (strcmp(state, "completed") && strcmp(state, "failed") && strcmp(state, "cancelled")) return EXT_AGENDA_CHANGED;
+    for (size_t i = 0; i < r.def.count; ++i)
+      if (in_flight(r.items[i].state)) return EXT_AGENDA_CHANGED;
   } else if (e.kind == ADVANCE) {
     if (!can_advance(&r) || (!r.explicit_dispatch && has_active_work(&r)) || !is_ready(&r, changed, e.now))
       return EXT_AGENDA_CHANGED;
@@ -1213,6 +1295,7 @@ static int transition(yyjson_val *input, yyjson_mut_val *root, output *o) {
   o->vertices = yyjson_mut_obj_add_arr(o->doc, tx, "vertices");
   o->edges = yyjson_mut_obj_add_arr(o->doc, tx, "edges");
   if (!o->vertices || !o->edges) return EXT_AGENDA_IO;
+  if (e.kind == RETIRE) return retire_run(&s, &r, o, tx);
 
   char relation[ID_SIZE];
   if (e.kind == START) {

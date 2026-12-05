@@ -63,7 +63,10 @@ Release returned JSON buffers with `ext_agenda_free`.
    Agenda already accepted that event.
 5. Commit a `claim` before dispatch. Require a fresh commit that puts that
    work in `claimed` with the caller’s claim ID. The store’s `replayed: true`
-   acknowledges an earlier commit. Use `invocation.input` when present.
+   acknowledges an earlier commit. Use `invocation.input` when present. A host
+   that stops after the commit and before dispatch can send the same claim
+   event, with the same context, again: while that claim is current, Agenda
+   returns a null transaction and the same `invocation`.
 6. Report results through `complete` or `signal`. Use the original work ID
    and attempt. A completion also carries the claim ID. Each retry increments
    the attempt when claimed and keeps the logical work ID. Host-owned timers
@@ -74,8 +77,11 @@ skip satisfies dependencies. A deferred attempt holds its identity until
 completion or timeout. A failed step can retry when its policy permits it
 and its backoff has elapsed. An unknown outcome blocks new claims pending
 reconciliation. The host can resolve it with a result for the original claim.
-Cancellation preserves completed effects and closes the run to future work
-and callbacks.
+When a step fails without a retry, the unstarted steps that depend on it can
+never run. If they are all optional the run can still complete; if one is
+required the run fails. Cancellation preserves completed effects and closes
+the run to new work. The outcome of a claim that was already dispatched
+(claimed, deferred or unknown) is still recorded, without staging more work.
 
 For a step guarded by `metadata.when`, Agenda returns the next condition leaf
 and its JSON Pointer before committing a claim. The host evaluates that leaf
@@ -94,9 +100,13 @@ pinned definition, and the optional package selected by the host. A package
 reference points to the package ID in `ext.package`.
 
 Agenda accepts up to 64 steps per definition, 8 MiB per request, and 16,384
-vertices or edges per snapshot. The host owns retention and should keep each
-Agenda store within those bounds. Keep accepted event receipts for as long
-as callback replay remains possible. In explicit dispatch, callback receipts
+vertices or edges per snapshot. Every run lives in the one `ext.workflow`
+namespace, so the host retires runs it no longer needs: a `retire` event for
+a completed, failed or cancelled run with no outstanding claim deletes the
+run, its work, event receipts and package references, and keeps the shared
+definition. The store's change history keeps what was deleted. Retire a run
+only once callback replay for it is no longer possible; a retired run is not
+found, and its run ID should not be reused. In explicit dispatch, callback receipts
 are scoped to the run, step, attempt, and event ID.
 
 Successful results can carry a JSON `output` or an application-owned

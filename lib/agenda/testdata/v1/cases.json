@@ -1087,7 +1087,7 @@
       ]
     },
     {
-      "name":"Cancelling a run preserves its deferred claim and rejects late completion",
+      "name":"Cancelling a run preserves its deferred claim and records its late outcome",
       "steps":[
         {
           "name":"start an automatically staged invocation", "operation":"transition",
@@ -1118,13 +1118,155 @@
           "input":{"run_id":"stop"}, "expect":{"steps":[]}
         },
         {
-          "name":"cancelled run rejects completion to the original claim", "operation":"transition",
+          "name":"a cancelled run cannot be retired while its claim is outstanding", "operation":"transition",
+          "input":{"event":{"kind":"retire","id":"retire-early","run_id":"stop"}},
+          "code":"changed"
+        },
+        {
+          "name":"cancelled run records the outcome of the original claim", "operation":"transition",
           "input":{"event":{"kind":"complete","id":"late","run_id":"stop","work_id":"work/stop/effect","claim_id":"effect-1","attempt":1,"outcome":"succeeded"}},
+          "vertices":[
+            {"id":"work/stop/effect","attributes":{"state":"succeeded","claim_id":"effect-1","attempt":1}},
+            {"id":"run/stop","attributes":{"state":"cancelled"}}
+          ],
+          "omit_vertices":["work/stop/next"]
+        },
+        {
+          "name":"a cancelled run accepts no completion from another claim", "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"stale","run_id":"stop","work_id":"work/stop/effect","claim_id":"effect-2","attempt":1,"outcome":"failed"}},
+          "code":"changed"
+        },
+        {
+          "name":"a cancelled run takes no new work", "operation":"transition",
+          "input":{"event":{"kind":"advance","id":"advance-next","run_id":"stop","step_id":"next"}},
           "code":"changed"
         },
         {
           "name":"duplicate cancel preserves the cancelled graph", "operation":"transition",
           "input":{"event":{"kind":"cancel","id":"cancel","run_id":"stop"}},
+          "expect":{"transaction":null}
+        },
+        {
+          "name":"retire the cancelled run", "operation":"transition",
+          "input":{"event":{"kind":"retire","id":"retire","run_id":"stop"}},
+          "delete_vertices":[
+            {"namespace":"ext.workflow","id":"run/stop"},
+            {"namespace":"ext.workflow","id":"work/stop/effect"},
+            {"namespace":"ext.workflow","id":"event/stop/late"},
+            {"namespace":"ext.workflow","id":"event/stop/start"}
+          ],
+          "delete_edges":[
+            {"namespace":"ext.workflow","id":"instance-of/stop"},
+            {"namespace":"ext.workflow","id":"has-work/stop/effect"},
+            {"namespace":"ext.workflow","id":"executes/stop/effect"},
+            {"namespace":"ext.workflow","id":"has-event/stop/late"}
+          ]
+        },
+        {"name":"a retired run is gone", "operation":"ready", "input":{"run_id":"stop"}, "code":"not_found"}
+      ]
+    },
+    {
+      "name":"A failed optional step closes the steps that depend on it",
+      "steps":[
+        {
+          "name":"start an optional chain beside a required dependent", "operation":"transition",
+          "input":{"event":{"kind":"start","id":"start","run_id":"chain","dispatch":"explicit","definition":{"id":"chain","version":"1","steps":[
+            {"id":"probe","kind":"wait","signal":"probe","critical":false},
+            {"id":"report","kind":"wait","signal":"report","critical":false,"requires":["probe"]},
+            {"id":"publish","kind":"wait","signal":"publish","critical":false,"requires":["report"]},
+            {"id":"base","kind":"wait","signal":"base"}
+          ]}}}
+        },
+        {"name":"stage the optional root", "operation":"transition", "input":{"event":{"kind":"advance","id":"advance-probe","run_id":"chain","step_id":"probe"}}},
+        {
+          "name":"the optional root fails without a retry", "operation":"transition",
+          "input":{"event":{"kind":"signal","id":"probe-failed","run_id":"chain","work_id":"work/chain/probe","signal":"probe","outcome":"failed"}},
+          "vertices":[{"id":"run/chain","attributes":{"state":"running"}}]
+        },
+        {"name":"only the independent root remains ready", "operation":"ready", "input":{"run_id":"chain"}, "expect":{"steps":["base"]}},
+        {"name":"stage the independent root", "operation":"transition", "input":{"event":{"kind":"advance","id":"advance-base","run_id":"chain","step_id":"base"}}},
+        {
+          "name":"the run completes without the unreachable optional steps", "operation":"transition",
+          "input":{"event":{"kind":"signal","id":"base-done","run_id":"chain","work_id":"work/chain/base","signal":"base","outcome":"succeeded"}},
+          "vertices":[{"id":"run/chain","attributes":{"state":"completed"}}],
+          "omit_vertices":["work/chain/report","work/chain/publish"]
+        },
+        {"name":"a completed run has no ready steps", "operation":"ready", "input":{"run_id":"chain"}, "expect":{"steps":[]}},
+        {
+          "name":"retire the completed run", "operation":"transition",
+          "input":{"event":{"kind":"retire","id":"retire","run_id":"chain"}},
+          "delete_vertices":[{"namespace":"ext.workflow","id":"run/chain"},{"namespace":"ext.workflow","id":"work/chain/probe"}],
+          "omit_vertices":["run/chain"]
+        },
+        {
+          "name":"a later run reuses the retained definition", "operation":"transition",
+          "input":{"event":{"kind":"start","id":"start","run_id":"chain-2","definition":{"id":"chain","version":"1","steps":[
+            {"id":"probe","kind":"wait","signal":"probe","critical":false},
+            {"id":"report","kind":"wait","signal":"report","critical":false,"requires":["probe"]},
+            {"id":"publish","kind":"wait","signal":"publish","critical":false,"requires":["report"]},
+            {"id":"base","kind":"wait","signal":"base"}
+          ]},"dispatch":"explicit"}},
+          "omit_vertices":["definition/chain/1"]
+        }
+      ]
+    },
+    {
+      "name":"A required step behind a failed optional step fails the run",
+      "steps":[
+        {
+          "name":"start a required step after an optional one", "operation":"transition",
+          "input":{"event":{"kind":"start","id":"start","run_id":"gate","definition":{"id":"gate","version":"1","steps":[
+            {"id":"optional","kind":"wait","signal":"optional","critical":false},
+            {"id":"required","kind":"wait","signal":"required","requires":["optional"]}
+          ]}}},
+          "vertices":[{"id":"work/gate/optional","attributes":{"state":"waiting"}}]
+        },
+        {
+          "name":"the optional step fails and the required step can never run", "operation":"transition",
+          "input":{"event":{"kind":"signal","id":"optional-failed","run_id":"gate","work_id":"work/gate/optional","signal":"optional","outcome":"failed"}},
+          "vertices":[{"id":"run/gate","attributes":{"state":"failed"}}],
+          "omit_vertices":["work/gate/required"]
+        },
+        {"name":"the failed run has no ready steps", "operation":"ready", "input":{"run_id":"gate"}, "expect":{"steps":[]}}
+      ]
+    },
+    {
+      "name":"A replayed claim returns the same invocation",
+      "steps":[
+        {
+          "name":"start a step that reads context", "operation":"transition",
+          "input":{"event":{"kind":"start","id":"start","run_id":"replay","definition":{"id":"replay","version":"1","steps":[
+            {"id":"send","kind":"invoke","contract":"test.agenda/v1","operation":"send","input":{"to":{"source":"context","pointer":"/to"}}}
+          ]}}}
+        },
+        {
+          "name":"claim with context", "operation":"transition",
+          "input":{"event":{"kind":"claim","id":"claim","run_id":"replay","work_id":"work/replay/send","claim_id":"send-1","context":{"to":"ops"}}},
+          "reply":{"invocation":{"input":{"to":"ops"}}}
+        },
+        {
+          "name":"the replay rebuilds the invocation without a transaction", "operation":"transition",
+          "input":{"event":{"kind":"claim","id":"claim","run_id":"replay","work_id":"work/replay/send","claim_id":"send-1","context":{"to":"ops"}}},
+          "reply":{"transaction":null,"invocation":{"input":{"to":"ops"}}}
+        },
+        {
+          "name":"a replay with different context conflicts", "operation":"transition",
+          "input":{"event":{"kind":"claim","id":"claim","run_id":"replay","work_id":"work/replay/send","claim_id":"send-1","context":{"to":"sales"}}},
+          "code":"exists"
+        },
+        {
+          "name":"a running run cannot be retired", "operation":"transition",
+          "input":{"event":{"kind":"retire","id":"retire","run_id":"replay"}},
+          "code":"changed"
+        },
+        {
+          "name":"complete the claim", "operation":"transition",
+          "input":{"event":{"kind":"complete","id":"sent","run_id":"replay","work_id":"work/replay/send","claim_id":"send-1","outcome":"succeeded"}},
+          "vertices":[{"id":"run/replay","attributes":{"state":"completed"}}]
+        },
+        {
+          "name":"a replay after completion has nothing to dispatch", "operation":"transition",
+          "input":{"event":{"kind":"claim","id":"claim","run_id":"replay","work_id":"work/replay/send","claim_id":"send-1","context":{"to":"ops"}}},
           "expect":{"transaction":null}
         }
       ]

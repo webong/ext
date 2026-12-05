@@ -124,7 +124,7 @@
           }}
         },
         "transition": {
-          "about": "Propose a revision-checked Ext graph transaction for the supplied event. A replay of the same accepted event returns a null transaction.",
+          "about": "Propose a revision-checked Ext graph transaction for the supplied event. A replay of the same accepted event returns a null transaction; a replayed claim that is still current also returns its invocation. A retire event deletes a finished run's records and keeps its definition.",
           "input": {
             "type": "object",
             "required": ["snapshot", "event"],
@@ -134,7 +134,7 @@
                 "type": "object",
                 "required": ["kind", "id", "run_id"],
                 "properties": {
-                  "kind": {"type": "string", "enum": ["start", "advance", "claim", "complete", "signal", "timeout", "cancel"]},
+                  "kind": {"type": "string", "enum": ["start", "advance", "claim", "complete", "signal", "timeout", "cancel", "retire"]},
                   "id": {"type": "string"},
                   "run_id": {"type": "string"},
                   "definition_id": {"type": "string", "description": "Optional callback assertion of the pinned definition ID."},

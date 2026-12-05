@@ -81,16 +81,28 @@ declaration of elevation.
 - Sandboxing the elevated process. [CTO](adr-sandboxing.md) may confine it later; this ADR does
   not depend on that.
 
+## Decided on 2026-12-05
+
+The four questions this ADR first left open were decided on 2026-12-05.
+
+7. **A grant lasts until the package changes or is revoked** (decided 2026-12-05). It has no
+   timer and is not used up, because the OS prompt on every call is already the per-use check.
+   A new sealed digest needs a new grant, as it needs new trust.
+8. **A grant does not constrain arguments** (decided 2026-12-05). It names a package digest and
+   an operation, nothing more. Whether a particular install is wise is host policy, decided
+   before the host calls ext, and ext does not interpret an installer's arguments.
+9. **The intent also goes to the OS log** (decided 2026-12-05). Besides the `ext.privilege`
+   ledger record, ext writes the intent record to the platform's log: unified logging on macOS,
+   journald on Linux and the event log on Windows. The user cannot easily rewrite that log, and
+   the ledger stays the copy that can be queried. If the OS log cannot be written, the call
+   still runs; if the ledger cannot, it does not (decision 5).
+10. **On Windows, the elevated child talks back over a named pipe** (decided 2026-12-05). Ext
+    creates a pipe whose security descriptor admits only itself and the elevated child, passes
+    its name on the command line, and the child speaks the usual adapter protocol over it.
+
 ## Open questions
 
-- **Expiry.** Should a grant expire after a time, or after one use, or only when the package
-  changes?
-- **Argument constraints.** Should a grant be able to limit arguments, for example "install, but
-  only these packages", or is that host policy outside ext?
-- **Tamper-evidence.** The ledger is writable by the user. Is a user-writable audit trail enough,
-  or should the intent also go to the OS log (unified logging, journald, the Windows event log)?
-- **Windows.** UAC elevates a new process without pipes to its parent. The protocol needs a
-  relay, such as a named pipe that only the parent and child can open.
+None.
 
 ## Steps
 
@@ -99,6 +111,7 @@ declaration of elevation.
    `lib/plugin/testdata`.
 3. The grant store and `ext package grant|revoke`.
 4. The `ext.privilege` ledger namespace and its fixtures.
-5. The elevators: `sudo` and `pkexec` first, then Authorization Services and UAC.
+5. The elevators: `sudo` and `pkexec` first, then Authorization Services, then UAC with its
+   named-pipe relay. Each writes the OS log record (decision 9).
 6. The first elevated operation in a first-class installer, after install under approval
    (decision 5) works unprivileged with Homebrew.

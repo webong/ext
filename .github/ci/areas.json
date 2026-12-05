@@ -291,7 +291,8 @@
               "vars": {
                 "OS": "macos-latest"
               },
-              "setup": {}
+              "setup": {},
+              "on_request": true
             }
           ]
         },

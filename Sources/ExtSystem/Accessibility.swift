@@ -79,7 +79,7 @@ public enum AccessibilityObservationError: Error, Equatable {
     /// The task running the observation was canceled.
     case canceled
 
-    /// The stable error code of `res/system/testdata/codes.json`.
+    /// The stable error code of `tests/fixtures/system/codes.json`.
     public var code: String {
         switch self {
         case .invalidLimit: return "invalid"
@@ -144,7 +144,7 @@ extension AccessibilitySnapshot {
 ///
 /// An observation is bounded by `AccessibilityOptions.timeout` and stops when the task running it
 /// is canceled, throwing `AccessibilityObservationError.timeout` or `.canceled` (rule 4 of
-/// docs/adr-architecture.md), as Go's `surface.DiscoverAccessibility` returns its context's error.
+/// docs/adr-architecture.md).
 @MainActor
 public final class SystemAccessibilityObserver {
     private let options: AccessibilityOptions

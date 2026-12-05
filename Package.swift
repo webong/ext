@@ -9,17 +9,17 @@ let package = Package(
     products: [
         // Author a plugin: Guest, Descriptor, Call, RemoteError.
         .library(name: "ExtPluginGuest", targets: ["ExtPluginGuest"]),
-        // Export the four ext_plugin_* C symbols so any ext-go/cshared host can
+        // Export the four ext_plugin_guest_* C symbols so any ext-go/cengine/cguest/backend host can
         // load the plugin. Needs one ext_plugin_guest_factory definition.
         .library(name: "ExtPluginExports", targets: ["ExtPluginExports"]),
         // The engine's package store: install, upgrade, replace, remove and load reviewed
-        // ext.package/v1 packages under a root the app supplies, and read several roots as one.
+        // ext.io/v1 packages under a root the app supplies, and read several roots as one.
         // Host side, but it spawns nothing, so it ships in CExtEngine.
         .library(name: "ExtPluginStore", targets: ["ExtPluginStore"]),
         // Host a WebAssembly reactor in a hidden web view (docs/plugin-reactor-abi.md).
         .library(name: "ExtPluginWebView", targets: ["ExtPluginWebView"]),
-        // The portable web rules of res/web: cookies, userscripts and bookmarklets. It has no
-        // dependency on the plugin code or the engine. Sources/ExtWeb is a link to res/web/ios,
+        // The portable web rules of src/ctx/web: cookies, userscripts and bookmarklets. It has no
+        // dependency on the plugin code or the engine. Sources/ExtWeb is a link to pkg/ext-darwin/web,
         // where the code and its tests live.
         .library(name: "ExtWeb", targets: ["ExtWeb"]),
         .library(name: "ExtWebKit", targets: ["ExtWebKit"]),
@@ -32,7 +32,8 @@ let package = Package(
         .library(name: "ExtNetwork", targets: ["ExtNetwork"]),
     ],
     targets: [
-        .binaryTarget(name: "CExtEngine", url: "https://github.com/webong/ext/releases/download/ext-ios-v0.3.0/CExtEngine.xcframework.zip", checksum: "92e4a1b3d706856965ada3e0e32f56c1bfcddefb3f457dec3c616dcd093d60a4"),
+        .binaryTarget(name: "CExtEngine", url: "https://github.com/webong/ext/releases/download/ext-ios-v0.4.0/CExtEngine.xcframework.zip", checksum: "c3a7ee53302b1c86e9a1b80b5633e6e782ec401f7c1c63e317416b6a8b41acfc"),
+        .binaryTarget(name: "CExtLedger", url: "https://github.com/webong/ext/releases/download/ext-ios-v0.4.0/CExtLedger.xcframework.zip", checksum: "55b9b6ec1c4fd13749002f8ed4b0f94677918b3419051881a245df5cd18d9567"),
         .target(name: "ExtPluginGuest", dependencies: ["CExtEngine"]),
         .target(name: "CExtPluginShim", dependencies: ["CExtEngine"]),
         .target(name: "ExtPluginExports", dependencies: ["ExtPluginGuest", "CExtPluginShim", "CExtEngine"]),
@@ -42,7 +43,11 @@ let package = Package(
         .target(name: "ExtWebKit", dependencies: ["ExtWeb"]),
         .target(name: "ExtClipboard"),
         .target(name: "ExtSystem"),
-        .target(name: "ExtHost"),
+        .target(name: "ExtHost", dependencies: ["CExtLedger"], linkerSettings: [
+            .linkedFramework("CoreFoundation"),
+            .linkedFramework("ApplicationServices", .when(platforms: [.macOS])),
+            .linkedFramework("UIKit", .when(platforms: [.iOS])),
+        ]),
         .target(name: "ExtShare"),
         .target(name: "ExtAudio"),
         .target(name: "ExtML"),
@@ -54,7 +59,7 @@ let package = Package(
 do {
     package.products.append(.library(name: "ExtPluginWamr", targets: ["ExtPluginWamr"]))
     package.targets.append(contentsOf: [
-        .binaryTarget(name: "CExtWamr", url: "https://github.com/webong/ext/releases/download/ext-ios-v0.3.0/CExtWamr.xcframework.zip", checksum: "3d49530a513e8ba281923c041606738edf0c006bf81896d66edefa62b859b3b0"),
+        .binaryTarget(name: "CExtWamr", url: "https://github.com/webong/ext/releases/download/ext-ios-v0.4.0/CExtWamr.xcframework.zip", checksum: "ae63e1578ae69fb1891748c97a3e3e848039226b90bc41d161619ad42f384138"),
         // CExtEngine supplies the engine core that CExtWamr's host objects use.
         .target(name: "ExtPluginWamr", dependencies: ["CExtWamr", "CExtEngine"]),
     ])

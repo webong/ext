@@ -150,7 +150,7 @@ public enum SurfaceObservationError: Error, Equatable {
     /// The task running the observation was canceled.
     case canceled
 
-    /// The stable error code of `res/system/testdata/codes.json`.
+    /// The stable error code of `tests/fixtures/system/codes.json`.
     public var code: String {
         switch self {
         case .invalidLimit, .invalidValue: return "invalid"
@@ -219,7 +219,7 @@ extension SurfaceSnapshot {
 ///
 /// An observation is bounded by `SurfaceOptions.timeout` and stops when the task running it is
 /// canceled, throwing `SurfaceObservationError.timeout` or `.canceled` (rule 4 of
-/// docs/adr-architecture.md), as Go's `surface.DiscoverSurfaces` returns its context's error.
+/// docs/adr-architecture.md).
 @MainActor
 public final class SystemSurfaceObserver {
     private let options: SurfaceOptions

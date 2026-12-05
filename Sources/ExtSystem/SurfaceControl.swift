@@ -108,9 +108,12 @@ public final class SystemSurfaceController {
     }
 
     private let options: SurfaceControlOptions
+    private let processStart: ((Int) -> String?)?
 
-    public init(options: SurfaceControlOptions = try! SurfaceControlOptions()) {
+    public init(options: SurfaceControlOptions = try! SurfaceControlOptions(),
+                processStart: ((Int) -> String?)? = nil) {
         self.options = options
+        self.processStart = processStart
     }
 
     @available(macOS 14.0, *)
@@ -269,17 +272,26 @@ public final class SystemSurfaceController {
                   let rectangle = CGRect(dictionaryRepresentation: boundsValue as CFDictionary),
                   rectangle.width > 0, rectangle.height > 0 else { continue }
             let pid = pidValue.intValue
-            guard let application = NSRunningApplication(processIdentifier: pid_t(pid)),
-                  let launched = application.launchDate else { continue }
-            let startID = "\(pid):\(String(format: "%.6f", launched.timeIntervalSince1970))"
+            guard pid == target.pid else { continue }
+            let startID: String
+            if let processStart {
+                guard let observed = processStart(pid) else { continue }
+                startID = observed
+            } else {
+                guard let application = NSRunningApplication(processIdentifier: pid_t(pid)),
+                      let launched = application.launchDate else { continue }
+                startID = "\(pid):\(String(format: "%.6f", launched.timeIntervalSince1970))"
+            }
             let id = opaqueSurfaceID("window", String(pid), startID, String(windowValue.uint32Value))
             guard id == target.id else { continue }
             guard pid == target.pid, startID == target.processStartID else {
                 throw SurfaceControlError.staleReference
             }
+            let currentBounds = surfaceBounds(rectangle)
+            guard currentBounds == target.bounds else { throw SurfaceControlError.staleReference }
             return NativeWindow(
                 info: WindowInfo(id: id, pid: pid, processStartID: startID,
-                                 bounds: surfaceBounds(rectangle), onScreen: true),
+                                 bounds: currentBounds, onScreen: true),
                 windowID: windowValue.uint32Value
             )
         }

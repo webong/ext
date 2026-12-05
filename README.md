@@ -4,13 +4,13 @@
 system-observation, and network-observation libraries do not depend on each other.
 
 - **Plugin** (`ExtPluginGuest`, `ExtPluginExports`, `ExtPluginWebView`, `ExtPluginWamr`, `ExtPluginStore`): author an
-  `ext.plugin/v1` plugin in Swift, and Objective-C through the C headers, on the guest half of the
+  `ext.io.pc/v1` plugin in Swift, and Objective-C through the C headers, on the guest half of the
   shared [C engine](../../lib/plugin/README.md); host a WebAssembly reactor in a web view or in WAMR;
-  keep installed `ext.package/v1` packages in the engine's package store.
-- **Web** (`ExtWeb`): the cookie, userscript and bookmarklet rules of [`res/web`](../../res/web/README.md),
-  in Swift, run against the same fixtures as Go. The code is `res/web/ios`; this package ships it. See Web rules.
+  keep installed `ext.io/v1` packages in the engine's package store.
+- **Web** (`ExtWeb`): the cookie, userscript and bookmarklet rules of [`src/ctx/web`](../../src/ctx/web/docs/OVERVIEW.md),
+  in Swift, run against the same fixtures as Go. The code is `pkg/ext-darwin/web`; this package ships it. See Web rules.
 
-`ExtWeb` lives in [`res/web/ios`](../../res/web/ios/README.md) and imports nothing of the plugin code or
+`ExtWeb` lives in [`pkg/ext-darwin/web`](web/README.md) and imports nothing of the plugin code or
 the engine. An app that uses only `ExtWeb` links no engine code; it still resolves the package, whose manifest
 declares the engine's binary target.
 
@@ -51,8 +51,8 @@ public func ext_plugin_guest_factory() -> UnsafeMutableRawPointer? {
 
 Build it as a `.library(type: .dynamic, ...)` product that depends on
 `ExtPluginGuest` and `ExtPluginExports`. The library then exports the four
-`ext_plugin_*` symbols of [`ext_plugin.h`](../../lib/plugin/include/ext_plugin.h), so any
-`pkg/ext-go/cgoengine/cshared` host can load it. Forgetting `ext_plugin_guest_factory` is a
+`ext_plugin_guest_*` symbols of [`ext_plugin_guest.h`](../../lib/plugin/include/ext_plugin_guest.h), so any
+`pkg/ext-go/cengine/cguest/backend` host can load it. Forgetting `ext_plugin_guest_factory` is a
 link error, not a run-time surprise.
 
 Use `ExtPluginGuest` alone, with `Guest.invoke`, to run a guest inside a process
@@ -67,9 +67,9 @@ that has its own transport.
 
 ## Web rules
 
-`ExtWeb` is the iOS module of [`res/web`](../../res/web/README.md): the cookie, userscript and bookmarklet
+`ExtWeb` is the iOS module of [`src/ctx/web`](../../src/ctx/web/docs/OVERVIEW.md): the cookie, userscript and bookmarklet
 rules in Swift, with no dependency on the plugin code or the engine. Its code, its tests and its usage are in
-[`res/web/ios`](../../res/web/ios/README.md); `Sources/ExtWeb` here is a link to it, so an app that adds this
+[`pkg/ext-darwin/web`](web/README.md); `Sources/ExtWeb` here is a link to it, so an app that adds this
 package gets the `ExtWeb` product beside the plugin ones, and `scripts/ext-darwin-release.sh` stages a real copy.
 
 ```swift
@@ -81,20 +81,20 @@ let url = try Bookmarklet.encode("alert(document.title)")
 ```
 
 ```sh
-scripts/web-ios.sh            # swift test of res/web/ios; needs Swift, not the engine xcframework
+scripts/web-ios.sh            # swift test of pkg/ext-darwin/web; needs Swift, not the engine xcframework
 ```
 
 ## Clipboard
 
 `ExtClipboard` ships the bounded clipboard values and caller-owned Apple native
-binding from [`res/system/capture/clipboard`](../../res/system/capture/clipboard/README.md). It supports macOS
+binding from [`act/clipboard`](act/clipboard). It supports macOS
 and iOS, requires an explicit format and byte policy, and performs no remote
 routing or approval UI.
 
 ## System observation
 
 `ExtSystem` ships the local display and window observation model from
-[`res/system/capture/surface`](../../res/system/capture/surface/ios). It also observes read-only native UI
+[`src/ctx/system/capture/surface`](act/capture/surface). It also observes read-only native UI
 structure and accessibility/screen-recording permission state. macOS reports the
 focused accessible application and visible desktop windows; iOS reports only the
 calling application's views and windows. Text is opt-in. Neither binding exposes
@@ -103,7 +103,7 @@ native handles, captures pixels, sends input, prompts, opens settings, or routes
 ### Share and keyboard extensions
 
 `ExtShare` ships the bounded share model from
-[`res/system/capture/share`](../../res/system/capture/share) and its iOS bindings:
+[`src/ctx/system/capture/share`](act/share) and its iOS bindings:
 `ShareExtensionLoader` normalizes `NSExtensionItem` text, links, and file
 attachments, and `KeyboardEditor` reads selection and context, inserts and
 deletes text, submits the editor action, and advances keyboards. Attachment
@@ -114,14 +114,14 @@ application identifier.
 
 ### Host resources and audio playback
 
-`ExtHost` ships the bounded host-resource observation (memory, storage, power, container state) of
-[`res/system/service/host`](../../res/system/service/host/ios), and `ExtAudio` ships bounded PCM
-playback for [`res/system/capture/audio`](../../res/system/capture/audio/ios). Each is its own SwiftPM
+`ExtHost` binds the C ledger's bounded host-resource observation (memory, storage, power, container state)
+through [its Swift target](Sources/ExtHost) and `CExtLedger.xcframework`; `ExtAudio` ships bounded PCM
+playback from [`act/capture/audio`](act/capture/audio). Each is its own SwiftPM
 product, built from the package that owns it.
 
 ## Network observation
 
-`ExtNetwork` ships [`res/system/service/network`](../../res/system/service/network/README.md)'s bounded local
+`ExtNetwork` ships [`src/ctx/system/service/network`](net)'s bounded local
 interface and assigned-address observation. On macOS, route-table observation
 uses `netstat -rn` and DNS resolver observation uses `scutil --dns`; both are
 local-only and report `unsupported` when the system binary is unavailable. On
@@ -145,15 +145,15 @@ let response = try await host.invoke(requestJSON, timeout: 10)
 host.close()
 ```
 
-- The page API is [`window.ext.host`](../../docs/web-engine.md) of `res/web/host/engine/bundle`. The
+- The page API is [`window.ext.host`](../../docs/web-engine.md) of `src/ctx/web/engine/bundle`. The
   host registers a script message handler named `ext` and delivers frames with
-  `window.ext.host._deliver`; `ext.plugin/v1` frames pass through as strings.
+  `window.ext.host._deliver`; `ext.io.pc/v1` frames pass through as strings.
 - A running WebAssembly call cannot be interrupted. A call that overruns its timeout
   destroys the web view, and the host is then closed.
 - It is main-actor code. One host runs one plugin, one call at a time.
 - The page shim and the page glue are embedded in the package
   (`GeneratedAssets.swift`), generated by `scripts/plugin-mobile-assets.sh` from
-  `res/web/host/engine/bundle/shim.js` and `res/web/host/engine/wasm/reactor.js`, the same sources the
+  `src/ctx/web/engine/bundle/shim.js` and `pkg/ext-go/core/wasm/reactor.js`, the same sources the
   Android host embeds. `bridge:` is optional; pass a newer shim to override. The script's
   `--check` fails when a generated copy is stale.
 
@@ -179,6 +179,17 @@ host.close()
 - The host enforces the request deadline, a linear-memory cap and an optional
   instruction budget; a guest that overruns, traps or exhausts either ends the instance.
 - `WamrPluginHost.descriptor(of:)` reads a module's descriptor before it is trusted.
+- A reactor may call its host (`ext_plugin.reverse`, [the reactor ABI](../../docs/plugin-reactor-abi.md#calling-the-host)).
+  `host.serve(authorize:handle:)`, before `start`, offers it the operations its descriptor
+  lists under `reverse`: the hooks get the Request JSON on the thread inside `invoke` or
+  `call(contract:version:operation:payload:)`, and `handle` returns `.payload` or
+  `.publicError`. Without services the reactor is told `reverse_unavailable`.
+- `WamrRegistry` composes reactors: `host.attach(registry, authorize:)` (in place of `serve`)
+  makes a host a source whose reactor's reverse calls are served by forward calls to the hosts
+  `registry.register(name:version:host:)` names, along the edges `route(from:...)` declares;
+  undeclared edges are `reverse_undeclared`, unregistered targets `reverse_unavailable`, and a
+  call that would re-enter a host on its call chain `denied`. A host keeps the registries it
+  uses alive and leaves them when it is released.
 - `scripts/ext-darwin-wamr-xcframework.sh` fetches WAMR at the pinned commit
   (`scripts/plugin-wamr-source.sh`) and builds the macOS, iOS and Simulator slices, or one
   platform's with `--platform ios|macos`
@@ -194,7 +205,7 @@ scripts/ext-darwin-xcframework.sh     # macOS, iOS and iOS Simulator slices (--p
 swift test --package-path pkg/ext-darwin
 xcodebuild test -scheme Ext-Package \
   -destination 'platform=iOS Simulator,name=iPhone 16 Pro'   # in pkg/ext-darwin
-scripts/web-ios.sh                    # just ExtWeb (res/web/ios), without the xcframework
+scripts/web-ios.sh                    # just ExtWeb (pkg/ext-darwin/web), without the xcframework
 ```
 
 `scripts/ext-darwin-xcframework.sh` compiles the engine's guest core and the package store (a mutex and
@@ -265,8 +276,8 @@ is a credential.
 ## Package store
 
 `ExtPluginStore` binds the engine's package store (`ext_store_*` and `ext_layered_*` in
-[`ext_host.h`](../../lib/plugin/include/ext_host.h)), the one the Go, Rust, Node and Zig bindings use:
-install, upgrade, replace, remove and load reviewed `ext.package/v1` packages under a root the app
+[`ext_plugin_host.h`](../../lib/plugin/include/ext_plugin_host.h)), the one the Go, Rust, Node and Zig bindings use:
+install, upgrade, replace, remove and load reviewed `ext.io/v1` packages under a root the app
 supplies. A package is its `plugin.json` and the artifacts it lists, in a directory named by the package
 id with `/` written `%2f`. The store copies and re-verifies content; it never runs it or grants authority,
 and it has no default location.
@@ -275,14 +286,16 @@ and it has no default location.
 import ExtPluginStore
 
 let store = try PackageStore(root: packagesDirectory.path)   // need not exist yet
-let manifest = try store.install(downloaded.path)             // plugin.json, byte for byte
-do {
-    try store.upgrade(newer.path)                             // same id and contracts, a new revision
-} catch PackageStoreError.mismatch {
-    // the id or the contracts changed; replace(_:) takes any contracts
+try store.withWriter(home: extHome) { store in
+    let manifest = try store.install(downloaded.path)             // plugin.json, byte for byte
+    do {
+        try store.upgrade(newer.path)                             // same id and contracts, a new revision
+    } catch PackageStoreError.mismatch {
+        // the id or the contracts changed; replace(_:) takes any contracts
+    }
+    let ids = try store.ids()                                     // ["com.example/greeter"]
+    let verified = try store.load("com.example/greeter")          // reads and verifies, returns plugin.json
 }
-let ids = try store.ids()                                     // ["com.example/greeter"]
-let verified = try store.load("com.example/greeter")          // reads and verifies, returns plugin.json
 
 // Read several roots as one, highest first. It never writes.
 let view = try LayeredPackageStore(roots: [userRoot.path, systemRoot.path])
@@ -318,13 +331,29 @@ let served = try view.load("com.example/greeter")             // ServedPackage(m
   missing set of roots, or the same root spelled two ways, is `invalid`.
 - `PackageStoreLimits` (zero takes the default: 4 GiB per artifact, 250000 files and 16 GiB per tree, and
   512 MiB per archive) bound what `install`, `upgrade`, `replace` and `installArchive` copy. One store serializes its own calls; several processes
-  mutating one root are the app's to serialize.
+  mutating one root coordinate through `withWriter(home:)` or `PackageWriter`.
 - Archive install: see below.
 - The store verifies bytes, never who published them (trust is separate, `ext_trust_*`), and the app must
   keep the root out of reach of other writers. It is host-side code, but it spawns nothing and takes only a
   mutex, so it ships in `CExtEngine`; the rest of the host (sessions, processes) does not. The tests run
   on macOS and in the iOS Simulator, not on a physical device. What an app may run from a package is
   still the policy below.
+
+Use a writer scope across the complete read/check/update operation:
+
+```swift
+try store.withWriter(home: extHome) { locked in
+    try locked.install(source)
+    // Update associated approvals under the same lock.
+}
+```
+
+`PackageWriter(home:)` supports operations spanning multiple stores; call `close()`
+explicitly to observe release errors. Deinitialization releases as a fallback.
+Pass `EXT_HOME`, not its package-store directory. Contention throws `.exists`
+immediately. Closing twice is harmless; a replaced lock throws `.mismatch` and
+is preserved. Abrupt termination leaves the lock; stale locks are never removed
+by age. The callback scope releases on thrown errors.
 
 ### Install from an archive
 
@@ -346,10 +375,13 @@ and a new owner-only file that a failed download removes. Failures are `ArchiveD
 for a refusal by the rules, `status`, `transport`, `io` and `store`.
 
 ```swift
+let writer = try PackageWriter(home: extHome)
+defer { try? writer.close() }                           // also release if the async call throws
 let downloader = ArchiveDownloader()                     // system trust; serverTrust: for a private CA
 try await downloader.install(URL(string: "https://example.com/greeter-1.2.0.tar.gz")!,
                              sha256: pinnedDigest, id: "com.example/greeter", into: store)
 let receipt = try store.receipt("com.example/greeter")  // revision and artifactSHA256
+try writer.close()
 ```
 
 ```sh
@@ -458,7 +490,7 @@ plugin needs no Swift code of its own:
   any other error is private. `EXTCall` is what the block receives.
 - `EXTPluginExport` is the C ABI hook. Define `ext_plugin_guest_factory` as
   `return [EXTPluginExport retainedPointerFor:MakeGuest()];` and the plugin exports the
-  four `ext_plugin_*` symbols.
+  four `ext_plugin_guest_*` symbols.
 - `EXTWebViewPluginHost` hosts a reactor in a web view, with completion blocks.
 
 `scripts/ext-darwin-objc.sh` compiles and runs an Objective-C program
@@ -475,13 +507,13 @@ macOS. It is not run in the iOS Simulator.
   chooses, including the iOS Simulator and Android devices. It does not author plugins.
 - A WASM interpreter reachable from the C engine exists as the optional WAMR host
   (`lib/plugin/wamr`, `ExtPluginWamr` here), built for and run on the iOS Simulator; it has not
-  run on a physical device. `res/web/host/engine/wasm`, which is Go and wazero, is the separate Go route.
-- [`res/web`](../../res/web/README.md) is the Go home of the rules `ExtWeb` ports.
+  run on a physical device. `pkg/ext-go/wasm/runtime`, which uses Go and wazero, is the separate Go route; its contract stays in `pkg/ext-go/core/wasm`.
+- [`src/ctx/web`](../../src/ctx/web/docs/OVERVIEW.md) is the Go home of the rules `ExtWeb` ports.
 
 ## Browser workspace
 
 The `ExtWebKit` product exposes the native browser workspace owned by
-[`res/web/ios`](../../res/web/ios/WORKSPACE.md). It uses `ExtWeb` for reviewed
+[`pkg/ext-darwin/web`](web/WORKSPACE.md). It uses `ExtWeb` for reviewed
 userscript validation and document-start replay, with navigation/state callbacks
 and caller-selected WebKit storage. It has no dependency on the plugin engine.
 Its source link is materialized by the existing release staging step.

@@ -6,7 +6,7 @@ import Foundation
 public let EXTWebViewPluginHostErrorDomain = "EXTWebViewPluginHostErrorDomain"
 
 /// Error codes in EXTWebViewPluginHostErrorDomain. A guest status is 100 plus the
-/// ext_plugin_call status (101 invalid, 102 closed, 103 failed).
+/// ext_plugin_guest_call status (101 invalid, 102 closed, 103 failed).
 @objc(EXTWebViewPluginHostError)
 public enum ObjCWebViewPluginHostError: Int {
     case notStarted = 1
@@ -20,7 +20,7 @@ public enum ObjCWebViewPluginHostError: Int {
 public final class ObjCWebViewPluginHost: NSObject {
     private let host: WebViewPluginHost
 
-    /// - Parameter bridge: the page shim (res/web/host/engine/bundle/shim.js); nil uses the embedded copy.
+    /// - Parameter bridge: the page shim (src/ctx/web/engine/bundle/shim.js); nil uses the embedded copy.
     @objc public init(module: Data, bridge: String?, log: ((String) -> Void)?) {
         host = WebViewPluginHost(module: module, bridge: bridge, log: log)
     }

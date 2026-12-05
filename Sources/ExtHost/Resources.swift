@@ -1,9 +1,5 @@
-import Darwin
+import CExtLedger
 import Foundation
-
-#if os(iOS)
-import UIKit
-#endif
 
 /// A state (complete, partial, permission-denied, unsupported or unavailable) and, where something
 /// is missing, why: unsupported, permission, no_device or tool_missing (`testdata/capability/v1`).
@@ -152,7 +148,7 @@ public enum ResourceObservationError: Error, Equatable {
         }
     }
 
-    /// The stable error code of `res/system/testdata/codes.json`.
+    /// The stable error code of `tests/fixtures/system/codes.json`.
     public var code: String {
         switch self {
         case .nativeFailure: return "io"
@@ -227,26 +223,10 @@ extension ResourceInfo {
     }
 }
 
-/// A caller-owned observer for local host resource metadata. All values are
-/// read from the local process only: no command is launched, no network is
-/// contacted, and no identity is attached. Fields whose native source is
-/// unavailable carry a non-complete status instead of guessing.
-///
-/// An observation is bounded by the observer's timeout (five seconds by default, above zero and at
-/// most an hour) and stops when the task running it is canceled, throwing
-/// `ResourceObservationError.timeout` or `.canceled` (rule 4 of docs/adr-architecture.md), as Go's
-/// `host.DiscoverResources` returns its context's error.
+/// Binds the C ledger's cross-platform host resource collector. This layer only
+/// applies the caller's time bound and decodes the shared wire record.
 @MainActor
 public final class SystemResourceObserver {
-    private static let logicalCPUs: Int = {
-        var count: Int32 = 0
-        var size = MemoryLayout<Int32>.size
-        if sysctlbyname("machdep.cpu.thread_count", &count, &size, nil, 0) == 0, count > 0 {
-            return Int(count)
-        }
-        return ProcessInfo.processInfo.processorCount
-    }()
-
     public let timeout: TimeInterval
 
     public init(timeout: TimeInterval = 5) throws {
@@ -257,145 +237,29 @@ public final class SystemResourceObserver {
     public func observe() throws -> ResourceInfo {
         let bound = ObservationBound(timeout: timeout)
         try ResourceObservationError.check(bound)
-        let now = resourceTimestamp(Date())
-        let logical = Self.logicalCPUs
-        let cpuCapacity = Double(max(logical, 1))
-        let memory = platformMemory()
-        try ResourceObservationError.check(bound)
-        let storage = platformStorage()
-        try ResourceObservationError.check(bound)
-        let power = platformPower()
-        let container = platformContainer()
-        let uptime = platformUptime()
-        try ResourceObservationError.check(bound)
-        return ResourceInfo(
-            os: resourcePlatform, architecture: processorArchitecture,
-            observedAt: now,
-            logicalCPUs: logical, cpuCapacity: cpuCapacity,
-            cpuStatus: ResourceCollectionStatus(state: "complete", detail: "logical CPU count", observedAt: now),
-            memoryBytes: memory.0, memoryCapacityBytes: memory.1,
-            memoryStatus: memory.2,
-            storage: storage, power: power, container: container,
-            uptimeSeconds: uptime.0, bootTime: uptime.1, uptimeStatus: uptime.2
+        var context = ext_ledger_context(
+            canceled: 0,
+            deadline_unix_ms: Int64((Date().timeIntervalSince1970 + timeout) * 1_000)
         )
+        var output: UnsafeMutablePointer<CChar>?
+        var length = 0
+        let code = ext_ledger_collect(&context, "resources", &output, &length)
+        defer { if let output { ext_ledger_free(output) } }
+        switch code {
+        case Int32(EXT_LEDGER_OK.rawValue): break
+        case Int32(EXT_LEDGER_TIMEOUT.rawValue): throw ResourceObservationError.timeout
+        case Int32(EXT_LEDGER_CANCELED.rawValue): throw ResourceObservationError.canceled
+        default: throw ResourceObservationError.nativeFailure
+        }
+        try ResourceObservationError.check(bound)
+        guard let output, length > 0 else { throw ResourceObservationError.nativeFailure }
+        let value: ResourceInfo
+        do {
+            value = try JSONDecoder().decode(ResourceInfo.self, from: Data(bytes: output, count: length))
+            try value.validate()
+        } catch {
+            throw ResourceObservationError.invalidValue
+        }
+        return value
     }
-}
-
-private func resourceTimestamp(_ date: Date) -> String {
-    let formatter = ISO8601DateFormatter()
-    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-    return formatter.string(from: date)
-}
-
-private var resourcePlatform: String {
-#if os(iOS)
-    "ios"
-#else
-    "darwin"
-#endif
-}
-
-private var processorArchitecture: String {
-    var info = utsname()
-    uname(&info)
-    return withUnsafeBytes(of: &info.machine) { buffer in
-        var n = 0
-        while n < buffer.count, buffer[n] != 0 { n += 1 }
-        return String(decoding: buffer[0..<n], as: UTF8.self)
-    }
-}
-
-// MARK: - Memory
-
-/// Returns (bytes, capacityBytes, status). On Apple platforms the effective
-/// capacity equals the physical capacity; there is no container memory limit
-/// exposed to this library.
-private func platformMemory() -> (UInt64, UInt64, ResourceCollectionStatus) {
-    let now = resourceTimestamp(Date())
-    var mib: [Int32] = [CTL_HW, HW_MEMSIZE]
-    var size: UInt64 = 0
-    var length = MemoryLayout<UInt64>.size
-    if sysctl(&mib, 2, &size, &length, nil, 0) == 0, size > 0 {
-        return (size, size, ResourceCollectionStatus(state: "complete", detail: "physical memory capacity", observedAt: now))
-    }
-    return (0, 0, ResourceCollectionStatus(state: "unsupported", reason: "unsupported", detail: "physical memory capacity is unavailable", observedAt: now))
-}
-
-// MARK: - Storage
-
-/// Observes the storage volume holding the app's container (iOS) or the root
-/// volume (macOS). Only one volume is reported to avoid guessing about other
-/// mount points from a sandboxed process.
-private func platformStorage() -> [StorageInfo] {
-#if os(iOS)
-    guard let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
-        return []
-    }
-#else
-    let url = URL(fileURLWithPath: "/")
-#endif
-    do {
-        let values = try url.resourceValues(forKeys: [
-            .volumeTotalCapacityKey, .volumeAvailableCapacityKey, .volumeIsReadOnlyKey
-        ])
-        let total = values.volumeTotalCapacity ?? 0
-        let available = values.volumeAvailableCapacity ?? 0
-        let readOnly = values.volumeIsReadOnly ?? false
-        return [StorageInfo(
-            device: "local", mountPoint: url.path,
-            totalBytes: UInt64(total), availableBytes: UInt64(available),
-            type: "apfs", readOnly: readOnly
-        )]
-    } catch {
-        return []
-    }
-}
-
-// MARK: - Power
-
-private func platformPower() -> PowerInfo? {
-#if os(iOS)
-    let device = UIDevice.current
-    device.isBatteryMonitoringEnabled = true
-    let level = device.batteryLevel
-    if level < 0 {
-        return nil
-    }
-    let percentage = Int(round(level * 100))
-    let state: String
-    switch device.batteryState {
-    case .charging: state = "charging"
-    case .full: state = "charged"
-    case .unplugged: state = "discharging"
-    default: state = "unknown"
-    }
-    return PowerInfo(state: state, percentage: max(0, min(100, percentage)))
-#else
-    // macOS power sources require IOKit iteration; report unavailable rather
-    // than guessing.
-    return nil
-#endif
-}
-
-// MARK: - Container
-
-private func platformContainer() -> ContainerInfo {
-    // Apple platforms do not expose a stable local container marker to this
-    // library; container detection is unsupported rather than guessed.
-    return ContainerInfo(detected: false, state: "unsupported", evidence: [])
-}
-
-// MARK: - Uptime
-
-private func platformUptime() -> (Double?, String?, ResourceCollectionStatus) {
-    let now = resourceTimestamp(Date())
-    var bootTime: timeval = timeval()
-    var length = MemoryLayout<timeval>.size
-    var mib: [Int32] = [CTL_KERN, KERN_BOOTTIME]
-    if sysctl(&mib, 2, &bootTime, &length, nil, 0) == 0, bootTime.tv_sec > 0 {
-        let boot = Date(timeIntervalSince1970: TimeInterval(bootTime.tv_sec) + TimeInterval(bootTime.tv_usec) / 1_000_000)
-        let uptime = Date().timeIntervalSince(boot)
-        return (uptime, resourceTimestamp(boot), ResourceCollectionStatus(state: "complete", observedAt: now))
-    }
-    return (nil, nil, ResourceCollectionStatus(state: "unsupported", reason: "unsupported", detail: "boot time is unavailable", observedAt: now))
 }

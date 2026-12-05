@@ -5,8 +5,8 @@
 # integrity checks) spawns nothing and needs only a mutex, so it ships here. The rest of
 # the host half (sessions, processes, trust files, instances, streams) is not built,
 # because iOS cannot spawn processes; the optional CExtWamr framework carries it.
-# The engine's vendored code is compiled in (the yyjson parser and miniz's inflate decoder,
-# lib/plugin/vendor), so their licenses go beside the framework as yyjson-LICENSE and
+# The engine compiles in the shared yyjson parser and miniz's inflate decoder.
+# Their licenses go beside the framework as yyjson-LICENSE and
 # miniz-LICENSE, the names lib/plugin's CMake install gives them, and must ship with any
 # binary that links it.
 # --platform ios builds only the iOS and iOS Simulator slices (what the ext-ios release ships),
@@ -27,6 +27,7 @@ case "$platform" in
   *) echo "unknown platform '$platform': ios, macos or all" >&2; exit 2 ;;
 esac
 engine=lib/plugin
+util=util
 out="${EXT_SWIFT_FRAMEWORKS:-pkg/ext-darwin/Frameworks}"
 work="$(mktemp -d "${TMPDIR:-/tmp}/ext-swift-xcframework.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
@@ -36,7 +37,8 @@ cmake -S "$engine" -B "$work/gen" -DEXT_BUILD_HOST=OFF >/dev/null
 namespace="$work/gen/parser_namespace.h"
 # The guest core, then the package store and what it stands on. scripts/ext-darwin-wamr-xcframework.sh
 # leaves out of CExtWamr every object named here, so keep the two lists together.
-sources=(src/common.c src/wire.c src/progress.c src/reverse.c src/endpoint.c src/services.c src/guest.c src/sha256.c src/packages.c vendor/yyjson.c
+sources=(src/common.c src/wire.c src/progress.c src/reverse.c src/endpoint.c src/services.c src/guest.c src/plugin_sha256.c src/packages.c
+  ../../util/sha256/sha256.c ../../util/yyjson/yyjson.c
   src/fs_posix.c src/fs_write_posix.c src/random_posix.c src/integrity.c src/archive.c src/store.c)
 
 # slice name | sdk | clang target
@@ -54,7 +56,7 @@ for slice in "${slices[@]}"; do
   for source in "${sources[@]}"; do
     xcrun -sdk "$sdk" clang -target "$target" -std=c11 -O2 -Wall -Wextra -Werror \
       -DEXT_PLUGIN_HOST_BUILD -DEXT_PLUGIN_HOST_STATIC -fvisibility=hidden \
-      -I"$engine/include" -I"$engine/src" -I"$engine/vendor" -include "$namespace" \
+      -I"$engine/include" -I"$engine/src" -I"$engine/vendor" -I"$util/sha256" -I"$util/yyjson" -include "$namespace" \
       -c "$engine/$source" -o "$work/$name/$(basename "${source%.c}").o"
   done
   xcrun -sdk "$sdk" libtool -static -o "$work/$name/libext_plugin_guest.a" "$work/$name"/*.o
@@ -91,6 +93,6 @@ rm -rf "$out/CExtEngine.xcframework"
 mkdir -p "$out"
 xcodebuild -create-xcframework "${libraries[@]}" \
   -output "$out/CExtEngine.xcframework" >/dev/null
-cp "$engine/vendor/LICENSE" "$out/yyjson-LICENSE"
+cp "$util/yyjson/LICENSE" "$out/yyjson-LICENSE"
 cp "$engine/vendor/miniz/LICENSE" "$out/miniz-LICENSE"
 echo "wrote $out/CExtEngine.xcframework"

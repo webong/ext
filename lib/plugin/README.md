@@ -130,10 +130,11 @@ milliseconds are rounded up; Go also enforces their original precision.
 
 Prerequisites: C11 compiler, CMake, pthreads/POSIX, Go with cgo, Rust/Cargo, Zig
 0.17.0, Python 3, Node.js with matching Node-API headers. No network fetches are
-needed by the C build or its Rust example. Two pinned MIT-licensed sources are
-vendored: the JSON parser (yyjson) and the inflate decoder of miniz, which the
-package store uses to read zip and gzip-compressed tar archives; see
-[provenance](vendor/README.md).
+needed by the C build or its Rust example. Plugin builds a private copy of the
+[pinned yyjson parser](../../util/yyjson/README.md) and the shared SHA-256
+implementation from `util/`. The package store uses the vendored
+[miniz inflate decoder](vendor/README.md) to read zip and gzip-compressed tar
+archives.
 
 ```sh
 cmake -S lib/plugin -B /tmp/ext-cengine -DCMAKE_BUILD_TYPE=Release

@@ -44,6 +44,8 @@
         "c"
       ],
       "main_paths": [
+        "util/yyjson/**",
+        "util/sha256/**",
         "lib/plugin/**",
         "pkg/ext-go/**",
         "examples/plugins/go/**",
@@ -51,6 +53,8 @@
         "scripts/plugin-engine-test.sh"
       ],
       "pr_paths": [
+        "util/yyjson/**",
+        "util/sha256/**",
         "lib/plugin/**",
         "pkg/ext-go/**",
         "examples/plugins/go/**",
@@ -258,17 +262,15 @@
       ],
       "main_paths": [
         "lib/agenda/**",
-        "lib/plugin/vendor/**",
-        "lib/plugin/src/sha256.c",
-        "lib/plugin/src/sha256.h",
+        "util/yyjson/**",
+        "util/sha256/**",
         "scripts/ci/jobs/engine/agenda/**",
         "scripts/agenda-test.sh"
       ],
       "pr_paths": [
         "lib/agenda/**",
-        "lib/plugin/vendor/**",
-        "lib/plugin/src/sha256.c",
-        "lib/plugin/src/sha256.h",
+        "util/yyjson/**",
+        "util/sha256/**",
         "scripts/ci/jobs/engine/agenda/**",
         "scripts/agenda-test.sh"
       ],
@@ -336,12 +338,16 @@
         "c"
       ],
       "main_paths": [
+        "util/yyjson/**",
+        "util/sha256/**",
         "lib/plugin/**",
         "pkg/ext-go/c2goengine/**",
         "pkg/ext-go/engine/plugin/plugintest/enginetest/**",
         "scripts/ci/jobs/engine/c2go/**"
       ],
       "pr_paths": [
+        "util/yyjson/**",
+        "util/sha256/**",
         "lib/plugin/**",
         "pkg/ext-go/c2goengine/**",
         "pkg/ext-go/engine/plugin/plugintest/enginetest/**",
@@ -523,6 +529,8 @@
         "sdk": {
           "lib": true,
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "go.work*",
             "tests/crosslang/**",
@@ -550,6 +558,8 @@
         "native": {
           "lib": true,
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "lib/ledger/**",
             "pkg/ext-go/**",
@@ -602,6 +612,8 @@
         "hosts": {
           "lib": true,
           "main_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
@@ -626,6 +638,8 @@
             "scripts/ci/jobs/lib.sh"
           ],
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -698,6 +712,8 @@
         },
         "hosts-windows": {
           "main_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
@@ -722,6 +738,8 @@
             "scripts/ci/jobs/lib.sh"
           ],
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -772,6 +790,8 @@
         },
         "purego": {
           "main_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
@@ -794,6 +814,8 @@
             "scripts/ci/jobs/core/go/purego.sh"
           ],
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -898,6 +920,8 @@
         "rust": {
           "lib": true,
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "go.work*",
             "tests/crosslang/testdata/**",
@@ -991,6 +1015,8 @@
         "zig": {
           "lib": true,
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "go.work*",
             "tests/crosslang/testdata/**",
@@ -1071,6 +1097,8 @@
         "engine": {
           "lib": true,
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "go.work*",
             "tests/crosslang/testdata/**",
@@ -1149,6 +1177,8 @@
             "es"
           ],
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "go.work*",
             "tests/crosslang/**",
@@ -1187,6 +1217,8 @@
       "jobs": {
         "swift": {
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "go.work*",
             "tests/crosslang/testdata/**",
@@ -1225,6 +1257,8 @@
       "jobs": {
         "java": {
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "go.work*",
             "tests/crosslang/testdata/**",
@@ -1283,6 +1317,8 @@
             "python"
           ],
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "go.work*",
             "tests/crosslang/**",
@@ -1310,6 +1346,8 @@
         "hosts": {
           "lib": true,
           "main_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
@@ -1338,6 +1376,8 @@
             "c"
           ],
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -1419,6 +1459,8 @@
         },
         "hosts-windows": {
           "main_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
@@ -1447,6 +1489,8 @@
             "c"
           ],
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -1624,6 +1668,8 @@
         "hosts": {
           "lib": true,
           "main_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
@@ -1652,6 +1698,8 @@
             "c"
           ],
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -1735,6 +1783,8 @@
         },
         "hosts-windows": {
           "main_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
@@ -1763,6 +1813,8 @@
             "c"
           ],
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -1912,6 +1964,8 @@
         "hosts": {
           "lib": true,
           "main_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
@@ -1940,6 +1994,8 @@
             "c"
           ],
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -2030,6 +2086,8 @@
         },
         "hosts-windows": {
           "main_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
@@ -2058,6 +2116,8 @@
             "c"
           ],
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -2324,6 +2384,8 @@
         "hosts": {
           "lib": true,
           "main_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
@@ -2352,6 +2414,8 @@
             "c"
           ],
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -2439,6 +2503,8 @@
         },
         "hosts-windows": {
           "main_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
@@ -2467,6 +2533,8 @@
             "c"
           ],
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -2585,6 +2653,8 @@
         "hosts": {
           "lib": true,
           "main_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
@@ -2613,6 +2683,8 @@
             "c"
           ],
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -2690,6 +2762,8 @@
         },
         "hosts-windows": {
           "main_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
@@ -2718,6 +2792,8 @@
             "c"
           ],
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -2786,6 +2862,8 @@
         "go-engine": {
           "lib": true,
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "go.work*",
             "pkg/ext-go/**",
@@ -2847,6 +2925,8 @@
         "c-engine": {
           "lib": true,
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "go.work*",
             "pkg/ext-go/**",
@@ -2981,6 +3061,8 @@
             "zig"
           ],
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "go.work*",
             "cmd/ext/internal/bridgecmd/**",
@@ -3055,6 +3137,8 @@
             "scripts/test_check_go_test_results.py",
             "scripts/adapters.sh",
             "scripts/ci/jobs/base/ext.sh",
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "lib/ledger/**",
             "lib/agenda/**",
@@ -3123,6 +3207,8 @@
           "pr_paths": [
             "src/ctx/**",
             "examples/web/go/**",
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "lib/ledger/**",
             "pkg/ext-go/**",
@@ -3184,6 +3270,8 @@
           "lib": true,
           "pr_paths": [
             "src/ctn/**",
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "lib/ledger/**",
             "pkg/ext-go/**",
@@ -3245,6 +3333,8 @@
           "lib": true,
           "pr_paths": [
             "src/cto/**",
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "lib/ledger/**",
             "pkg/ext-go/**",
@@ -3311,6 +3401,8 @@
         "tests/fixtures/**",
         "src/ctn/contract/model/linux/**",
         "pkg/ext-windows/int/model/**",
+        "util/yyjson/**",
+        "util/sha256/**",
         "lib/plugin/**",
         "go.work*",
         "scripts/ci/jobs/runtime/native/native.sh",
@@ -3324,6 +3416,8 @@
             "java"
           ],
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**"
           ],
           "pr_platform_paths": [
@@ -3408,6 +3502,8 @@
             "swift"
           ],
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**"
           ],
           "pr_platform_paths": [
@@ -3591,6 +3687,8 @@
       ],
       "main_paths": [
         "examples/android-consumer/**",
+        "util/yyjson/**",
+        "util/sha256/**",
         "lib/plugin/**",
         "pkg/ext-android/**",
         "pkg/ext-go/core/**",
@@ -3609,6 +3707,8 @@
       ],
       "pr_paths": [
         "examples/android-consumer/**",
+        "util/yyjson/**",
+        "util/sha256/**",
         "lib/plugin/**",
         "pkg/ext-android/**",
         "pkg/ext-go/core/**",
@@ -3630,6 +3730,8 @@
           "platform": "ios",
           "on_request": true,
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-rust/**",
             "pkg/ext-go/core/**",
@@ -3664,6 +3766,8 @@
           "platform": "android",
           "on_request": true,
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-rust/**",
             "pkg/ext-go/core/**",
@@ -3702,6 +3806,8 @@
         },
         "jdk": {
           "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
             "lib/plugin/**",
             "pkg/ext-rust/**",
             "pkg/ext-go/core/**",

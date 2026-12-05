@@ -22,8 +22,7 @@ manifest="$sdk/build.zig.zon"
 declared="$(sed -n 's/^[[:space:]]*\.version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest")"
 [[ "$declared" == "$version" ]] || { echo "build.zig.zon is version '$declared', not $version" >&2; exit 1; }
 
-# The package builds the C engine from the copy it carries, so a copy that differs from lib/plugin
-# must not be released.
+# The package builds the C engine from the copy of lib/plugin and util it carries.
 scripts/ext-zig-sync.sh --check
 
 # What the package consists of is what its manifest says.

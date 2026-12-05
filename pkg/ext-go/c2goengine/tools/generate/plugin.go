@@ -7,9 +7,11 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strings"
 )
 
@@ -18,10 +20,10 @@ import (
 // not a silently different translation.
 var edits = []struct{ file, old, new string }{
 	// yyjson leaves compiler barriers as inline assembly for GCC; ccgo translates no assembly.
-	{"vendor/yyjson.h", "#   define YYJSON_IS_REAL_GCC 1", "#   define YYJSON_IS_REAL_GCC 0"},
+	{"util/yyjson/yyjson.h", "#   define YYJSON_IS_REAL_GCC 1", "#   define YYJSON_IS_REAL_GCC 0"},
 	// ... and 128-bit integers, which ccgo does not support everywhere (not on windows/arm64). -U on
 	// the compiler's own macro is not honored on every platform, so the switch is set in the source.
-	{"vendor/yyjson.c", "#    define YYJSON_HAS_INT128 1", "#    define YYJSON_HAS_INT128 0"},
+	{"util/yyjson/yyjson.c", "#    define YYJSON_HAS_INT128 1", "#    define YYJSON_HAS_INT128 0"},
 }
 
 // defines and flags passed to ccgo, besides the include directories and the sources. They give the
@@ -36,7 +38,10 @@ var flags = []string{
 // session, filesystem, instance and stream code with its POSIX parts. The channel layer
 // (channel_posix.c) is replaced by shim/channel_go.c and the Go code in plugin/internal/ccgo. Windows has the
 // core only.
-var hostSources = []string{"src/host.c", "src/fs_posix.c", "src/random_posix.c", "src/integrity.c", "src/instances.c", "src/streams.c"}
+var hostSources = []string{
+	"lib/plugin/src/host.c", "lib/plugin/src/fs_posix.c", "lib/plugin/src/random_posix.c",
+	"lib/plugin/src/integrity.c", "lib/plugin/src/instances.c", "lib/plugin/src/streams.c",
+}
 var hostShims = []string{"shim/channel_go.c", "shim/missing.c"}
 
 // windowsShims are translated on Windows only; see shim/windows.c.
@@ -57,17 +62,20 @@ func generatePlugin(ctx context.Context, log io.Writer, root, out string) (diges
 	if match == nil {
 		return "", fmt.Errorf("core_sources not found in lib/plugin/CMakeLists.txt")
 	}
-	sources := strings.Fields(string(match[1]))
-	if len(sources) == 0 {
+	core := strings.Fields(string(match[1]))
+	if len(core) == 0 {
 		return "", fmt.Errorf("core_sources is empty")
 	}
+	for i, source := range core {
+		core[i] = path.Join("lib/plugin", source)
+	}
+	sources := core
 	host := hasHost(runtime.GOOS)
 	if host {
-		sources = append(sources, hostSources...)
-		sources = append(sources, hostShims...)
+		sources = slices.Concat(core, hostSources, hostShims)
 	}
 	if runtime.GOOS == "windows" {
-		sources = append(sources, windowsShims...)
+		sources = slices.Concat(core, windowsShims)
 	}
 
 	work, err := os.MkdirTemp("", "c2goengine-*")
@@ -75,16 +83,17 @@ func generatePlugin(ctx context.Context, log io.Writer, root, out string) (diges
 		return "", err
 	}
 	defer os.RemoveAll(work)
-	for _, dir := range []string{"src", "include", "vendor"} {
-		if err := copyTree(filepath.Join(plugin, dir), filepath.Join(work, "csrc", dir)); err != nil {
+	csrc := filepath.Join(work, "csrc")
+	for _, dir := range []string{"lib/plugin/src", "lib/plugin/include", "lib/plugin/vendor", "util/sha256", "util/yyjson"} {
+		if err := copyTree(filepath.Join(root, dir), filepath.Join(csrc, dir)); err != nil {
 			return "", err
 		}
 	}
-	if err := copyFS(shims, "shim", filepath.Join(work, "csrc", "shim")); err != nil {
+	if err := copyFS(shims, "shim", filepath.Join(csrc, "shim")); err != nil {
 		return "", err
 	}
 	for _, e := range edits {
-		path := filepath.Join(work, "csrc", filepath.FromSlash(e.file))
+		path := filepath.Join(csrc, filepath.FromSlash(e.file))
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return "", err
@@ -102,8 +111,8 @@ func generatePlugin(ctx context.Context, log io.Writer, root, out string) (diges
 	// does not depend on the platform, so a stale translation is one made from another digest, whatever
 	// bytes the platform's headers happen to add to it.
 	// Hashed as the same list on every platform, whichever of it a platform translates.
-	everything := append(append(append(append([]string{}, strings.Fields(string(match[1]))...), hostSources...), hostShims...), windowsShims...)
-	digest, err = inputsDigest(filepath.Join(work, "csrc"), everything)
+	everything := slices.Concat(core, hostSources, hostShims, windowsShims)
+	digest, err = inputsDigest(csrc, everything)
 	if err != nil {
 		return "", err
 	}
@@ -120,7 +129,8 @@ func generatePlugin(ctx context.Context, log io.Writer, root, out string) (diges
 	// ccgo works from the directory it is given and writes that directory's relative paths into its
 	// output, so the same sources give the same bytes wherever the copy lives.
 	args := []string{"ccgo", "-o", "engine.go", "--package-name", "ccgo",
-		"-I", "csrc/shim", "-I", "csrc/src", "-I", "csrc/vendor", "-I", "csrc/include"}
+		"-I", "csrc/shim", "-I", "csrc/lib/plugin/src", "-I", "csrc/lib/plugin/vendor", "-I", "csrc/lib/plugin/include",
+		"-I", "csrc/util/sha256", "-I", "csrc/util/yyjson"}
 	args = append(args, flags...)
 	args = append(args, "-include", "csrc/shim/compat_core.h")
 	if host {

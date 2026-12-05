@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build lib/agenda and run its fixture runner. Works on Linux, macOS and Windows (MinGW-w64 from an
-# MSYS2 shell, or MSVC with CC=cl). lib/agenda compiles lib/plugin's pinned parser and hash.
+# MSYS2 shell, or MSVC with CC=cl). lib/agenda compiles the shared parser and hash in util/.
 # Usage: scripts/agenda-test.sh [build-dir]
 set -euo pipefail
 cd "$(dirname "$0")/.."

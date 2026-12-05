@@ -17,6 +17,8 @@
     boolean verify(byte[]);
     boolean authorize(byte[]);
     void diagnostic(byte[]);
+    boolean reverseAuthorize(byte[]);
+    byte[] reverseHandle(byte[]);
 }
 -keep class io.github.webong.ext.plugin.WamrException {
     <init>(int, java.lang.String);

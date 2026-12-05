@@ -252,6 +252,83 @@
         }
       }
     },
+    "engine/agenda": {
+      "tools": [
+        "c"
+      ],
+      "main_paths": [
+        "lib/agenda/**",
+        "lib/plugin/vendor/**",
+        "lib/plugin/src/sha256.c",
+        "lib/plugin/src/sha256.h",
+        "scripts/ci/jobs/engine/agenda/**",
+        "scripts/agenda-test.sh"
+      ],
+      "pr_paths": [
+        "lib/agenda/**",
+        "lib/plugin/vendor/**",
+        "lib/plugin/src/sha256.c",
+        "lib/plugin/src/sha256.h",
+        "scripts/ci/jobs/engine/agenda/**",
+        "scripts/agenda-test.sh"
+      ],
+      "jobs": {
+        "posix": {
+          "cells": [
+            {
+              "name": "engine/agenda (posix, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/engine/agenda/posix.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {}
+            },
+            {
+              "name": "engine/agenda (posix, macos-latest)",
+              "runner": "macos-latest",
+              "script": "scripts/ci/jobs/engine/agenda/posix.sh",
+              "vars": {
+                "OS": "macos-latest"
+              },
+              "setup": {}
+            }
+          ]
+        },
+        "windows": {
+          "cells": [
+            {
+              "name": "engine/agenda (windows, windows-latest)",
+              "runner": "windows-latest",
+              "script": "scripts/ci/jobs/engine/agenda/windows.sh",
+              "vars": {
+                "OS": "windows-latest"
+              },
+              "setup": {
+                "msys2_msystem": "MINGW64",
+                "msys2_install": "mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja"
+              }
+            }
+          ]
+        },
+        "windows-msvc": {
+          "cells": [
+            {
+              "name": "engine/agenda (windows-msvc, windows-latest)",
+              "runner": "windows-latest",
+              "script": "scripts/ci/jobs/engine/agenda/windows-msvc.sh",
+              "vars": {
+                "OS": "windows-latest"
+              },
+              "setup": {
+                "msvc": "true"
+              },
+              "continue_on_error": true
+            }
+          ]
+        }
+      }
+    },
     "engine/c2go": {
       "tools": [
         "go",

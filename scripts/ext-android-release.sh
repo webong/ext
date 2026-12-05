@@ -78,7 +78,7 @@ cp "$pkg/consumer-rules.pro" "$work/aar/proguard.txt"
 # libextjni carries the engine's vendored yyjson parser and miniz inflate decoder; their licenses
 # ship inside every AAR and beside it.
 mkdir -p "$work/aar/META-INF"
-for license in "yyjson-LICENSE lib/plugin/vendor/LICENSE" "miniz-LICENSE lib/plugin/vendor/miniz/LICENSE"; do
+for license in "yyjson-LICENSE util/yyjson/LICENSE" "miniz-LICENSE lib/plugin/vendor/miniz/LICENSE"; do
   set -- $license
   cp "$2" "$work/aar/META-INF/$1"
   cp "$2" "$out/$1"

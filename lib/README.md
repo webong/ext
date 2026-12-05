@@ -2,6 +2,8 @@
 
 `lib/` holds libext, the portable C libraries every binding in `pkg/` is built on.
 Nothing lives at this level: no source, no build file, no repository-wide policy.
+Agenda and Plugin share portable C sources in the repository's `util/`
+directory and compile each utility into their own binaries.
 
 | Library | Built with | Contents |
 | --- | --- | --- |

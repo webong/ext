@@ -72,8 +72,9 @@ cd .. && go test -tags ext_c2go ./...    # the translation with its binding, aga
 or `scripts/c2goengine-translate.sh`, which does both (and, given a version, stages the release's
 archive: the generator's `-publish dir` writes the files of the package that build for the platform,
 each named for it). The generator needs Go 1.26 or newer (ccgo's floor), a C compiler on the path for
-the preprocessor, and `gofmt`. It copies `lib/plugin`'s `core_sources` (read from `CMakeLists.txt`)
-into a temporary directory, applies the few edits ccgo needs (listed in `tools/main.go`, each checked
+the preprocessor, and `gofmt`. It copies `lib/plugin`'s `core_sources` from `CMakeLists.txt`,
+including the shared yyjson and SHA-256 sources under `util`, into a temporary directory. It
+applies the few edits ccgo needs (listed in `tools/generate/plugin.go`, each checked
 to match exactly once, none to the repository's files), and runs ccgo there with relative paths, so
 the output is the same bytes wherever it runs. Each generated file names a digest of what it was made
 from (the sources and every header without their comments, the flags, and the ccgo and libc

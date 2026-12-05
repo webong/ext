@@ -17,8 +17,8 @@ else()
 endif()
 
 # Build the existing pinned parser and hash as private implementation details.
-set(plugin_sources "${CMAKE_CURRENT_SOURCE_DIR}/../plugin")
-set(parser_header "${plugin_sources}/vendor/yyjson.h")
+set(util_sources "${CMAKE_CURRENT_SOURCE_DIR}/../../util")
+set(parser_header "${util_sources}/yyjson/yyjson.h")
 set(parser_namespace_header "${CMAKE_CURRENT_BINARY_DIR}/parser_namespace.h")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${parser_header}")
 file(STRINGS "${parser_header}" parser_declarations REGEX "^yyjson_api ")
@@ -49,7 +49,7 @@ agenda_json_source(interface.json ext_agenda_description description_source)
 agenda_json_source(testdata/v1/schema.json ext_agenda_schema schema_source)
 
 function(agenda_private_parser target)
-  target_include_directories(${target} PRIVATE "${plugin_sources}/vendor")
+  target_include_directories(${target} PRIVATE "${util_sources}/yyjson")
   target_compile_options(${target} PRIVATE ${agenda_warnings} ${agenda_force_include} "${parser_namespace_header}")
   if(MSVC)
     target_compile_definitions(${target} PRIVATE _CRT_SECURE_NO_WARNINGS)
@@ -58,14 +58,13 @@ endfunction()
 
 function(agenda_target target kind)
   add_library(${target} ${kind} src/agenda.c src/condition.c src/dataflow.c "${description_source}" "${schema_source}"
-    "${plugin_sources}/vendor/yyjson.c" "${plugin_sources}/src/sha256.c")
+    "${util_sources}/yyjson/yyjson.c" "${util_sources}/sha256/sha256.c")
   target_include_directories(${target} PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
-  target_include_directories(${target} PRIVATE "${plugin_sources}/include" "${plugin_sources}/src")
-  target_compile_definitions(${target} PRIVATE EXT_AGENDA_BUILD EXT_PLUGIN_HOST_STATIC
+  target_include_directories(${target} PRIVATE "${util_sources}/sha256")
+  target_compile_definitions(${target} PRIVATE EXT_AGENDA_BUILD
     ext_hash_init=ext_agenda_private_hash_init ext_hash_update=ext_agenda_private_hash_update
-    ext_hash_finish=ext_agenda_private_hash_finish ext_hash_hex=ext_agenda_private_hash_hex
-    ext_plugin_sha256=ext_agenda_private_sha256)
+    ext_hash_finish=ext_agenda_private_hash_finish ext_hash_hex=ext_agenda_private_hash_hex)
   set_target_properties(${target} PROPERTIES C_VISIBILITY_PRESET hidden POSITION_INDEPENDENT_CODE ON)
   agenda_private_parser(${target})
   if(NOT WIN32 AND NOT APPLE)
@@ -93,7 +92,7 @@ install(TARGETS ${agenda_targets} EXPORT ext_agenda_targets)
 install(EXPORT ext_agenda_targets NAMESPACE EXT:: FILE ext_agenda-config.cmake
   DESTINATION "${CMAKE_INSTALL_LIBDIR}/cmake/ext_agenda")
 install(FILES include/ext_agenda.h DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
-install(FILES "${plugin_sources}/vendor/LICENSE" RENAME yyjson.LICENSE
+install(FILES "${util_sources}/yyjson/LICENSE" RENAME yyjson.LICENSE
   DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/ext_agenda")
 install(FILES "../../LICENSE" RENAME EXT.LICENSE
   DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/ext_agenda")

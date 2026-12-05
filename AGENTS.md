@@ -135,15 +135,17 @@ clipboard, share, capture and input, and `net` for networking. `lib/ledger` owns
 host-resource collector; its Swift and Android Java bindings and wire models belong in
 `pkg/ext-darwin` and `pkg/ext-android`. The platform mechanisms do not depend on the
 capability contracts or the Ext guest SDK; their guest adapters depend on them and on the SDK for the
-implementation language. Nothing lives at the `lib/` root.
+implementation language. Nothing lives at the `lib/` root. The repository-root
+`util/` holds common portable C source. Agenda and Plugin compile private copies
+of the pinned yyjson parser and the SHA-256 implementation.
 `lib/plugin` is the portable C plugin
 engine, built with CMake; all its public names are in the `ext_plugin_` name space with the side next
 (`ext_plugin_host_*` for the host ABI, `ext_plugin_guest_*` for the guest ABI and the C guest API,
 `ext_plugin_store_*`, `ext_plugin_services_call`; see its README): it is not a Go module, has no `go.mod` and is not
-listed in `go.work`. Its only third-party code is in `lib/plugin/vendor`,
-pinned by version and SHA-256 with its licence beside it: the yyjson parser and
-the inflate decoder of miniz (`vendor/miniz`), which the package store's
-install from a zip or tar.gz archive uses. Vendored sources stay unmodified and
+listed in `go.work`. Its third-party code is pinned by version and SHA-256 with
+the licences beside it. The yyjson parser lives in `util/yyjson`. The inflate
+decoder in `lib/plugin/vendor/miniz` is used by the package store to install
+from zip or tar.gz archives. Vendored sources stay unmodified and
 their symbols are renamed at build time; adding one is a decision for the user. The language bindings (`pkg/ext-go`, `pkg/ext-rust`, `pkg/ext-zig`, `pkg/ext-ts`,
 `pkg/ext-python`) and the mobile SDKs (`pkg/ext-darwin`, `pkg/ext-android`) build on it.
 The JSON-line guest SDKs (`pkg/ext-python`, `pkg/ext-ruby`, `pkg/ext-php`, `pkg/ext-lua`, and

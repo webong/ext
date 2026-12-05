@@ -9,6 +9,10 @@ link independently.
 
 ## Build and test
 
+Agenda builds with `lib/agenda`, the shared C sources in `util/yyjson` and
+`util/sha256`, and the repository license for installation. The build compiles
+private copies of both utilities into each Agenda library.
+
 ```sh
 cmake -S lib/agenda -B build/agenda -DEXT_AGENDA_SHARED=ON
 cmake --build build/agenda

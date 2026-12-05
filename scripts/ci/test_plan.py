@@ -316,6 +316,16 @@ class CIPlanTests(unittest.TestCase):
                 self.assertEqual(self.jobs([path], workflow="engine"), {"engine/ledger/posix", "engine/ledger/sqlite"})
                 self.assertEqual(self.cells([path], workflow="runtime"), [])
 
+    def test_shared_utilities_run_agenda_and_plugin_consumers(self):
+        for event in ("pull_request", "push"):
+            labels = [f"platform:{platform}" for platform in self.areas["platforms"]]
+            expected = self.jobs(["lib/plugin/src/plugin_sha256.c", "lib/agenda/src/agenda.c"], labels, event)
+            self.assertLessEqual({"engine/agenda/posix", "engine/plugin/posix", "engine/c2go/translate",
+                                  "core/rust", "core/zig", "base/ext", "runtime/wamr/jdk"}, expected)
+            for path in ("util/yyjson/yyjson.c", "util/sha256/sha256.c"):
+                with self.subTest(path=path, event=event):
+                    self.assertEqual(self.jobs([path], labels, event), expected)
+
     def test_core_jobs_take_the_lib_build_of_their_runner(self):
         for event, labels, paths in [("push", [], [".github/ci/areas.json"]), ("pull_request", ["ci:full"], []),
                                      ("pull_request", [], ["lib/plugin/src/host.c"])]:

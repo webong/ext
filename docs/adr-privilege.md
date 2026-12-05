@@ -1,0 +1,104 @@
+# ADR: Privilege as a separate per-action grant
+
+Status: proposed on 2026-12-05. This turns decision 4 of the
+[product direction](adr-product-direction.md#decisions) into a contract. Nothing here is built
+yet. Installing under host approval (decision 5) depends on it.
+
+## Context
+
+The first milestone only reads, and it runs unprivileged
+([inventory ADR](adr-inventory.md#scanning)). The next verbs change a machine: install, update,
+remove. Some of them need more than the user has. A Homebrew formula usually installs as the
+user. An Xcode command-line tools install, a system Python package, a `.pkg` installer, or an
+Android SDK under `/opt` may need root, polkit or UAC.
+
+Decision 4 settled the principles on 2026-12-03:
+
+- An adapter declares which operations need elevation.
+- Elevation is approved separately from package trust and from permission to invoke.
+- The OS does the escalating (sudo, polkit, UAC), and ext never holds root.
+- Inventory runs unprivileged.
+- The ledger records every elevated action.
+
+Ext already has two separate approvals. **Package trust** (`EXT_HOME/packages/.package-trust.json`)
+says a reviewed package may run at all, and changes to the package undo it. **Selection and
+invocation** say which adapter a product calls for which work. Neither one says the package may
+run as another user. A manifest value never grants authority
+([plugin contract](adr-plugin-contract.md#manifest-license-and-metadata)), and neither can a
+declaration of elevation.
+
+## Decisions (proposed)
+
+1. **Elevation is declared per operation in the package manifest.** An operation of a contract
+   may set `"privilege": "elevated"`. That makes it a field of `ext.io/v1`, so it is decoded and
+   checked by both the C engine and Go, and the trust digest covers it. A declaration only
+   says the operation *may* run elevated. It grants nothing. An operation that does not declare
+   it is never elevated, and `inventory`, `observe`, `list` and `programs` may not declare it.
+   This is not product metadata (`ctx.adapter/v1`), because CTN and CTO packages need the same
+   rule and ext enforces it, not a product.
+
+2. **The grant is its own record, per package digest and operation.** `ext package grant
+   <package> <operation>` records an elevation grant beside trust, in its own file under
+   `EXT_HOME/packages`. It names the package's sealed digest, so a new version needs a new grant,
+   just as it needs new trust. `ext package revoke` removes it, and `ext package inspect` lists
+   the grants. Trust is required first. A product may ask the host to grant through its own
+   approval UI, but the record is the same, and no product can write it on its own.
+
+3. **The OS escalates, every time.** A grant lets ext *ask*; it never makes the OS skip asking.
+   Ext starts the elevated operation through the platform's mechanism, so the user sees the OS's
+   own prompt and ext never sees a password:
+   - macOS: `sudo` when there is a terminal; Authorization Services (in `pkg/ext-darwin`) for
+     an embedded host or a GUI;
+   - Linux: `pkexec` (polkit), or `sudo` when there is a terminal;
+   - Windows: UAC through `ShellExecute` with `runas` (in `pkg/ext-windows`).
+
+   Ext never reads a password, never uses `sudo -S` or `NOPASSWD` rules it wrote, installs no
+   setuid helper and runs no privileged daemon. With no terminal and no host mechanism, the call
+   fails as `permission-denied` with reason `permission`, without trying.
+
+4. **The elevated process is narrow.** It runs the artifact from the sealed package store,
+   checked against its digest just before escalation, with only the operation's arguments, an
+   allowlisted environment and the operation's time bound. It inherits no ext state, store
+   handle or open descriptor beyond the protocol's pipes. Output comes back through the same
+   adapter protocol and is checked as usual.
+
+5. **Every elevated call is written to the ledger, before and after.** The namespace
+   `ext.privilege` gets an intent record (package, digest, operation, a digest of the arguments,
+   the grant, the invoking user and product, and the time) before ext asks the OS, and an outcome
+   record (exit status, duration, result code) after it. If ext cannot write the intent, it does
+   not run the operation. A declined OS prompt is recorded as an outcome too.
+
+6. **An embedded host supplies the mechanism.** The engine takes an elevator from its caller,
+   just as `src/ctx/inventory` takes its runner and store. A host without one cannot elevate,
+   and elevated operations are `unsupported` there. The platform packages provide the native
+   elevators. No library picks one by adapter name.
+
+## Non-goals
+
+- Running anything privileged during a scan.
+- Caching OS credentials or keeping an elevated session alive between calls.
+- Deciding *whether* an install is wise. That is host policy, taken before ext is called.
+- Sandboxing the elevated process. [CTO](adr-sandboxing.md) may confine it later; this ADR does
+  not depend on that.
+
+## Open questions
+
+- **Expiry.** Should a grant expire after a time, or after one use, or only when the package
+  changes?
+- **Argument constraints.** Should a grant be able to limit arguments, for example "install, but
+  only these packages", or is that host policy outside ext?
+- **Tamper-evidence.** The ledger is writable by the user. Is a user-writable audit trail enough,
+  or should the intent also go to the OS log (unified logging, journald, the Windows event log)?
+- **Windows.** UAC elevates a new process without pipes to its parent. The protocol needs a
+  relay, such as a named pipe that only the parent and child can open.
+
+## Steps
+
+1. Accept this ADR.
+2. `privilege` in the `ext.io/v1` manifest, in C first and then in Go, with fixtures in
+   `lib/plugin/testdata`.
+3. The grant store and `ext package grant|revoke`.
+4. The `ext.privilege` ledger namespace and its fixtures.
+5. The elevators: `sudo` and `pkexec` first, then Authorization Services and UAC.
+6. The first elevated operation in a first-class installer, after install under approval
+   (decision 5) works unprivileged with Homebrew.

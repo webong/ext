@@ -77,7 +77,7 @@ func (o Options) Run(args []string, stdout, stderr io.Writer) int {
 			if trusted, err := store.IsTrusted(candidate); err == nil && trusted {
 				state = "trusted"
 			}
-			fmt.Fprintf(stdout, "%-16s %-10s %s\n", candidate.Manifest.Name, state, candidate.Manifest.Description)
+			fmt.Fprintf(stdout, "%-16s %-10s %-12s %s\n", candidate.Manifest.Name, state, candidate.Manifest.Stability, candidate.Manifest.Description)
 		}
 		return 0
 	case "inspect":
@@ -99,6 +99,7 @@ func (o Options) Run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stdout, "runtime:      %s\n", candidate.Manifest.Runtime)
 		fmt.Fprintf(stdout, "surfaces:     %s\n", strings.Join(candidate.Manifest.Surfaces, ","))
 		fmt.Fprintf(stdout, "state:        %s\n", state)
+		fmt.Fprintf(stdout, "stability:    %s\n", candidate.Manifest.Stability)
 		fmt.Fprintf(stdout, "selector:     %s\n", candidate.Manifest.SelectorKey)
 		fmt.Fprintf(stdout, "commands:     %s\n", strings.Join(candidate.Manifest.Commands, ","))
 		if candidate.Manifest.SelfContained {
@@ -166,6 +167,9 @@ func (o Options) Run(args []string, stdout, stderr io.Writer) int {
 				return o.reportError(stderr, err)
 			}
 			fmt.Fprintf(stdout, "installed adapter %s\n", name)
+			if candidate, err := store.Load(name); err == nil {
+				noteExperimental(stderr, candidate)
+			}
 		}
 		return 0
 	case "refresh":
@@ -191,6 +195,7 @@ func (o Options) Run(args []string, stdout, stderr io.Writer) int {
 			return o.reportError(stderr, err)
 		}
 		fmt.Fprintf(stdout, "installed adapter %s in %s (untrusted)\n", installed.Manifest.Name, installed.Directory)
+		noteExperimental(stderr, installed)
 		fmt.Fprintf(stdout, "review it, then run: %s "+o.Command+" trust %s\n", o.Name, installed.Manifest.Name)
 		return 0
 	case "build", "pack":
@@ -396,4 +401,11 @@ func currentDirectory() string {
 func (o Options) reportError(stderr io.Writer, err error) int {
 	fmt.Fprintf(stderr, "%s: %v\n", o.Name, err)
 	return 1
+}
+
+// noteExperimental tells the user when an installed adapter does not declare itself stable.
+func noteExperimental(stderr io.Writer, candidate *modpkg.Adapter) {
+	if !candidate.IsStable() {
+		fmt.Fprintf(stderr, "note: adapter %s is experimental; its behaviour may change without notice\n", candidate.Manifest.Name)
+	}
 }

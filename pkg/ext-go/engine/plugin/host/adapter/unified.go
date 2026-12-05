@@ -74,7 +74,7 @@ const (
 // earlier versions used, so one name means one thing.
 var metadataKinds = map[string]valueKind{
 	"display_name": kindText, "description": kindText, "runtime": kindText,
-	"selector_key": kindText, "computer_hook_settings_file": kindText,
+	"selector_key": kindText, "stability": kindText, "computer_hook_settings_file": kindText,
 	"computer_hook_template": kindText, "go_entry": kindText, "program_roots": kindText,
 	"surfaces": kindList, "supports": kindList, "engine": kindList, "role": kindList, "extra_keys": kindList,
 	"commands": kindList, "computer_commands": kindList,

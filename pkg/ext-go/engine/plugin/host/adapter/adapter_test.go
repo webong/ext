@@ -473,3 +473,36 @@ func readText(path string) ([]byte, error) {
 func writeText(path string, text []byte, _ os.FileMode) error {
 	return WriteKeyValueManifest(filepath.Dir(path), string(text))
 }
+
+func TestStability(t *testing.T) {
+	root := t.TempDir()
+	directory := fixtureAdapter(t, root, "kit", "computer")
+	manifestPath := filepath.Join(directory, "ext.json")
+	original, err := readText(manifestPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := LoadDirectory(directory)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if loaded.IsStable() || loaded.Manifest.Stability != StabilityExperimental {
+		t.Fatalf("an adapter that declares nothing must be experimental: %q", loaded.Manifest.Stability)
+	}
+	for value, want := range map[string]string{"stable": "", "experimental": "", "beta": "invalid stability"} {
+		text := strings.ReplaceAll(string(original), "description = \"Test adapter\"\n", "description = \"Test adapter\"\nstability = \""+value+"\"\n")
+		if err := writeText(manifestPath, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		loaded, err := LoadDirectory(directory)
+		if want != "" {
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Fatalf("stability %q: %v", value, err)
+			}
+			continue
+		}
+		if err != nil || loaded.Manifest.Stability != value || loaded.IsStable() != (value == "stable") {
+			t.Fatalf("stability %q: %v %#v", value, err, loaded)
+		}
+	}
+}

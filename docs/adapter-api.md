@@ -179,6 +179,7 @@ ext ctx and is closed: an unknown key is an error, so a typo is not ignored. Its
 | `surfaces` | list | `shell`, `web` |
 | `supports`, `engine`, `role`, `extra_keys`, `commands`, `share_spaces`, `override_env` | list | as described below |
 | `selector_key` | string | the key that selects this adapter |
+| `stability` | string | `stable` or `experimental` (the default) |
 | `selectable`, `self_contained`, `default_provider`, `browser_query_auto` | boolean | as described below |
 | `browser_query_priority` | integer | 0 to 1000 |
 | `computer_commands`, `computer_capabilities`, `computer_hook_events`, `computer_hook_default_events` | list | computer endpoint integrations |
@@ -208,6 +209,12 @@ permission dialogs. An adapter changing its manifest needs to be trusted again.
 without implementing URL launching.
 `selectable = "false"` omits the selector key and command shim for a share-only
 adapter. It defaults to `true` for existing adapters.
+
+`stability` says how far an adapter's behaviour is settled. An adapter that does not declare
+it is `experimental`. Only the first-class installers of the
+[product direction](adr-product-direction.md#decisions) (decision 6) declare `stable`.
+`ext package ls` and `inspect` show it, and installing an experimental adapter prints a note.
+It grants nothing: trust is still reviewed and given per adapter.
 
 New adapters declare dependencies in the package's `requires` list and map each
 share space to that required provider with `share_dependencies`. For example:
@@ -295,7 +302,7 @@ is built into the graph collector. Adapters without `observe` retain the
 line-oriented `list` behavior documented below.
 
 The public `github.com/webong/ext/src/ctx/system` package exposes
-`ObserveInventory`, `ResolveInventory`, and `Inventory.Find` for other Go
+`ObserveAdapters`, `ResolveContexts`, and `Contexts.Find` for other Go
 consumers. `ctx graph resolve [runtime|all] [capability...] [--supports <kind>] [--engine <name>] [--role <name>] [--share <resource.operation>] [--pick]`
 shows the same candidate view as JSON. `ctx graph vertices support` and
 `ctx graph edges supports-kind` expose declarations even for adapters that

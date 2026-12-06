@@ -29,6 +29,9 @@ on:
       - 'ext-plugin-v*'
       - 'ext-ledger-v*'
       - 'ext-python-v*'
+      - 'ext-ruby-v*'
+      - 'ext-php-v*'
+      - 'ext-lua-v*'
       - 'ext-rust-v*'
       - 'ext-ts-v*'
       - 'ext-web-v*'
@@ -48,6 +51,9 @@ on:
           - ext-plugin
           - ext-ledger
           - ext-python
+          - ext-ruby
+          - ext-php
+          - ext-lua
           - ext-rust
           - ext-ts
           - ext-web
@@ -275,7 +281,8 @@ jobs:
 
   crates:
     needs: [route, build, publish]
-    if: needs.route.outputs.registry == 'crates' && startsWith(needs.route.outputs.tag, 'ext-rust-v')
+    # Off until the registry is set up: the tag still makes its GitHub release.
+    if: needs.route.outputs.registry == 'crates' && startsWith(needs.route.outputs.tag, 'ext-rust-v') && vars.EXT_CRATES_PUBLISH == 'true'
     runs-on: ubuntu-latest
     environment:
       name: crates
@@ -301,7 +308,8 @@ jobs:
 
   npm:
     needs: [route, build, publish]
-    if: needs.route.outputs.registry == 'npm' && startsWith(needs.route.outputs.tag, 'ext-ts-v')
+    # Off until the registry is set up: the tag still makes its GitHub release.
+    if: needs.route.outputs.registry == 'npm' && startsWith(needs.route.outputs.tag, 'ext-ts-v') && vars.EXT_NPM_PUBLISH == 'true'
     runs-on: ubuntu-latest
     environment:
       name: npm
@@ -331,7 +339,8 @@ jobs:
 
   pypi:
     needs: [route, build, publish]
-    if: needs.route.outputs.registry == 'pypi' && startsWith(needs.route.outputs.tag, 'ext-python-v')
+    # Off until the registry is set up: the tag still makes its GitHub release.
+    if: needs.route.outputs.registry == 'pypi' && startsWith(needs.route.outputs.tag, 'ext-python-v') && vars.EXT_PYPI_PUBLISH == 'true'
     runs-on: ubuntu-latest
     environment:
       name: pypi

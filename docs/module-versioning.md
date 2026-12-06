@@ -256,12 +256,20 @@ are versioned separately and need not match: what lets a Rust host call a Python
 request or a manual run tests the package, builds what would be published and dry-runs the publish
 (`cargo publish --dry-run`, `npm publish --dry-run`, `twine check`); only a pushed tag publishes. The tagged
 run first attaches the tested files, their checksums and a provenance attestation to a GitHub release
-(`--latest=false`), then waits in the registry's environment (`crates`, `npm`, `pypi`) for a required
+(`--latest=false`), then, once the repository variable `EXT_CRATES_PUBLISH`, `EXT_NPM_PUBLISH` or
+`EXT_PYPI_PUBLISH` is `true`, waits in the registry's environment (`crates`, `npm`, `pypi`) for a required
 reviewer before it uploads. crates.io and npm take a token from that environment (`CARGO_REGISTRY_TOKEN`,
 `NPM_TOKEN`) for the first publish and trusted publishing after it; PyPI uses trusted publishing only, with
 a pending publisher for the first release. Tags cannot be moved or deleted, so a version is tagged only after
 a manual run of its workflow on main has passed. `ext-plugin-engine` (`pkg/ext-rust/engine`) is never
 published.
+
+The Ruby, PHP and Lua SDKs have no registry upload yet. Their tags, `ext-ruby-vX.Y.Z`, `ext-php-vX.Y.Z` and
+`ext-lua-vX.Y.Z` (`release.yml`, packages `ext-ruby`, `ext-php` and `ext-lua`), make a GitHub release
+only: the gems `ext-io` and `ext-io-host`; a Composer zip of `webong/ext-io` whose `composer.json` carries
+the tag's version, for an `artifact` repository; and the pure-Lua `ext-io` rock, both rockspecs and a
+source archive the `ext-io-host` rock builds from. The gem version (`lib/ext_io/plugin/version.rb`) and
+the rockspecs' version and `source.tag` must match the tag; `composer.json` names no version.
 
 ## WebAssembly host contract and Go runtime
 

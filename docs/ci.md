@@ -213,8 +213,10 @@ The jobs, the same for every package:
 | `distribute` | `distribute.sh`, which pushes the package's `dist/` branch (`ext-ios`, `ext-macos`, `ext-zig`) |
 
 `publish` and `distribute` require a tag with the package's own prefix, pushed or named by a
-manual publish. Each registry job also checks its package's literal tag prefix, and `nuget` needs
-`EXT_NUGET_SOURCE`. A tag that matches no package fails routing.
+manual publish. Each registry job also checks its package's literal tag prefix and runs only when
+the registry is set up: `crates`, `npm` and `pypi` need the repository variable `EXT_CRATES_PUBLISH`,
+`EXT_NPM_PUBLISH` or `EXT_PYPI_PUBLISH` set to `true`, and `nuget` needs `EXT_NUGET_SOURCE`. Without it the
+tag makes its GitHub release only. A tag that matches no package fails routing.
 
 A manual publish (`-f tag=<tag>`, with `version` empty) is for a tag whose push started no run.
 GitHub sends no push event when more than three tags arrive in one push, and the ruleset forbids

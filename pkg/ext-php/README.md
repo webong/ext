@@ -22,7 +22,9 @@ The example uses `plugin.json`; callers choose the manifest filename. `serveStdi
 structure.
 
 Install it with Composer (`composer require webong/ext-io`, PSR-4 `ExtIO\` → `src/`), or without
-Composer `require 'path/to/pkg/ext-php/autoload.php';`. [The echo example](../../examples/plugins/php/echo) is a complete guest.
+Composer `require 'path/to/pkg/ext-php/autoload.php';`. Until it is on Packagist, an `ext-php-vX.Y.Z` GitHub
+release carries `ext-io-php-X.Y.Z.zip`: put it in a directory and name that directory as a Composer
+repository of type `artifact`. [The echo example](../../examples/plugins/php/echo) is a complete guest.
 
 - `serveStdio($descriptor, $handler, $maxCallSeconds = 30.0, $redactErrors = false)`: serves
   until the input ends. `$descriptor` is an array or `stdClass`, or the path of an

@@ -24,7 +24,9 @@ The example uses `plugin.json`; callers choose the manifest filename. `serve_std
 structure.
 
 Put this directory on `package.path` (`?.lua` and `?/init.lua`), or `luarocks make` the rockspec
-here. [`examples/echo`](../../examples/plugins/lua/echo) is a complete guest.
+here. Until the rocks are on LuaRocks, an `ext-lua-vX.Y.Z` GitHub release carries the guest rock
+(`luarocks install ext-io-X.Y.Z-1.all.rock`) and `ext-lua-X.Y.Z.tar.gz`, from whose `pkg/ext-lua` the
+host rock builds (`luarocks make ext-io-host-X.Y.Z-1.rockspec`). [`examples/echo`](../../examples/plugins/lua/echo) is a complete guest.
 
 - `serve_stdio(descriptor, handler, opts)`: serves until the input ends. `descriptor` is a table or
   the path of an `ext.io/v1` `plugin.json` (its runtime descriptor is derived from identity and contracts) or a bare descriptor

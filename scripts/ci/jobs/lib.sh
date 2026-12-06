@@ -119,7 +119,12 @@ ci_powershell() { _ci_powershell powershell; }
 # Installs Zig 0.17.0, checked against its pinned digest, and exports ZIG_BIN.
 ci_install_zig() {
   (
-  if [[ "$(uname -s)-$(uname -m)" == Darwin-arm64 ]]; then
+  format=tar.xz
+  if [[ "$RUNNER_OS" == Windows ]]; then
+    archive=zig-x86_64-windows-0.17.0
+    digest=b5663f69581dcf391293fbf16c06cb80d81d806545ce618b4d0bab7f0eb8c428
+    format=zip
+  elif [[ "$(uname -s)-$(uname -m)" == Darwin-arm64 ]]; then
     archive=zig-aarch64-macos-0.17.0
     digest=b607e9b9234790a008116ae5bdb71c6243b84b9fb42a53a9e70fde41c06c536a
   elif [[ "$(uname -s)" == Darwin ]]; then
@@ -129,10 +134,14 @@ ci_install_zig() {
     archive=zig-x86_64-linux-0.17.0
     digest=1cbe9df9f27e6b78d14ccbca43b6703a404ef79ef1c463de901d7f088d4e2026
   fi
-  curl -fsSL "https://ziglang.org/download/0.17.0/$archive.tar.xz" -o "$RUNNER_TEMP/zig.tar.xz"
-  actual=$(shasum -a 256 "$RUNNER_TEMP/zig.tar.xz" | cut -d ' ' -f 1)
+  curl -fsSL "https://ziglang.org/download/0.17.0/$archive.$format" -o "$RUNNER_TEMP/zig.$format"
+  actual=$(shasum -a 256 "$RUNNER_TEMP/zig.$format" | cut -d ' ' -f 1)
   test "$actual" = "$digest"
-  tar -xf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
+  if [[ "$format" == zip ]]; then
+    unzip -q "$RUNNER_TEMP/zig.zip" -d "$RUNNER_TEMP"
+  else
+    tar -xf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
+  fi
   echo "ZIG_BIN=$RUNNER_TEMP/$archive/zig" >> "$GITHUB_ENV"
   )
   ci_import_env

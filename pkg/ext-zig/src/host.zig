@@ -1,4 +1,6 @@
 const std = @import("std");
+const builtin = @import("builtin");
+const windows = std.os.windows;
 const w = @import("wire.zig");
 const author = @import("author.zig");
 const jsonline = @import("jsonline.zig");
@@ -120,6 +122,29 @@ pub const JSONLine = struct {
         return bytes;
     }
 };
+// A loaded guest image. Zig's std.DynLib has no Windows implementation, so
+// Windows loads with LoadLibraryExW as lib/plugin's loader does: the UTF-8 path
+// converted strictly, and transitive DLLs resolved from the guest's directory
+// and the default directories, never the working directory.
+const Image = if (builtin.os.tag == .windows) struct {
+    module: windows.HMODULE,
+    const LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR: u32 = 0x00000100;
+    const LOAD_LIBRARY_SEARCH_DEFAULT_DIRS: u32 = 0x00001000;
+    extern "kernel32" fn LoadLibraryExW(name: windows.LPCWSTR, file: ?*anyopaque, flags: u32) callconv(.winapi) ?windows.HMODULE;
+    extern "kernel32" fn GetProcAddress(module: windows.HMODULE, name: [*:0]const u8) callconv(.winapi) ?windows.FARPROC;
+    fn open(path: []const u8) !@This() {
+        const wide = std.unicode.utf8ToUtf16LeAllocZ(std.heap.page_allocator, path) catch |err| switch (err) {
+            error.InvalidUtf8 => return error.Invalid,
+            error.OutOfMemory => return error.OutOfMemory,
+        };
+        defer std.heap.page_allocator.free(wide);
+        const module = LoadLibraryExW(wide.ptr, null, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS) orelse return error.FileNotFound;
+        return .{ .module = module };
+    }
+    fn lookup(self: *@This(), comptime T: type, name: [:0]const u8) ?T {
+        return @ptrCast(@alignCast(GetProcAddress(self.module, name.ptr) orelse return null));
+    }
+} else std.DynLib;
 // Trusted native code only. Loading and C execution are synchronous and must
 // honor deadlines; they cannot be forcibly interrupted. Images stay resident.
 pub const CShared = struct {
@@ -129,7 +154,7 @@ pub const CShared = struct {
     closed: bool = false,
     pub fn open(path: []const u8) !CShared {
         if (!std.fs.path.isAbsolute(path) or std.mem.indexOfScalar(u8, path, 0) != null) return error.Invalid;
-        var library = try std.DynLib.open(path); // Never close, even on ABI failure.
+        var library = try Image.open(path); // Never close, even on ABI failure.
         const version = library.lookup(*const fn () callconv(.c) u32, "ext_plugin_guest_abi_version") orelse return error.Unsupported;
         const create = library.lookup(*const fn () callconv(.c) u64, "ext_plugin_guest_open") orelse return error.Unsupported;
         const invoke = library.lookup(*const fn (u64, u32, [*]const u8, u32, [*]u8, u32, *u32) callconv(.c) u32, "ext_plugin_guest_call") orelse return error.Unsupported;

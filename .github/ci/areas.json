@@ -1071,6 +1071,15 @@
               }
             },
             {
+              "name": "core/zig (windows-latest)",
+              "runner": "windows-latest",
+              "script": "scripts/ci/jobs/core/zig.sh",
+              "vars": {
+                "OS": "windows-latest"
+              },
+              "setup": {}
+            },
+            {
               "name": "core/zig (dynamic, macos-latest)",
               "runner": "macos-latest",
               "script": "scripts/ci/jobs/core/zig.sh",

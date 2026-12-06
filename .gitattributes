@@ -12,3 +12,8 @@ examples/plugins/ruby/** text eol=lf
 # The generated binding is compared byte for byte with what bind.Generate writes
 # (TestPluginBindIsCurrent), so a Windows checkout keeps it LF.
 tests/crosslang/internal/pluginbind/** text eol=lf
+
+# The library descriptions are staged with ext's release and verified by SHA-256 against the
+# publishing runner's checkout, so a Windows checkout must hash the same bytes.
+lib/plugin/interface.json text eol=lf
+lib/ledger/interface.json text eol=lf

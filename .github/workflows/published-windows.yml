@@ -1,0 +1,47 @@
+# Checks a published ext-windows release on a Windows desktop, run by hand after a release:
+# the released .nupkg files, verified against checksums.txt, in a clean consumer
+# (scripts/published-consumer.sh), and the package's interactive surface/pointer fixture
+# from the release's tagged source (--require-interactive: fails without a desktop).
+# Not part of the four CI workflows; it runs on a pull request only when this check itself changes.
+name: Published Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (ext-windows-vX.Y.Z)
+        required: true
+        default: ext-windows-v0.2.0
+  pull_request:
+    paths:
+      - .github/workflows/published-windows.yml
+      - examples/published-consumer/dotnet/**
+      - scripts/published-consumer.sh
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      TAG: ${{ inputs.tag || 'ext-windows-v0.2.0' }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - name: Published consumer
+        shell: bash
+        run: scripts/published-consumer.sh "$TAG"
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ env.TAG }}
+          path: released
+      - name: Interactive fixture from the release's source
+        shell: pwsh
+        run: |
+          dotnet run --project released/pkg/ext-windows/act/capture/surface/Tests/Ext.System.Windows.Tests.csproj -- --require-interactive
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -14,6 +14,16 @@ import (
 )
 
 func TestHTTPSFetchPolicy(t *testing.T) {
+	// A release host answers from another host with a signed query, as GitHub's
+	// release downloads do.
+	assets := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "" || r.Header.Get("Cookie") != "" {
+			http.Error(w, "credentials forwarded", http.StatusBadRequest)
+			return
+		}
+		io.WriteString(w, "index")
+	}))
+	defer assets.Close()
 	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/ok":
@@ -21,7 +31,9 @@ func TestHTTPSFetchPolicy(t *testing.T) {
 		case "/redirect":
 			http.Redirect(w, r, "/ok", http.StatusFound)
 		case "/cross":
-			http.Redirect(w, r, "https://other.invalid/index", http.StatusFound)
+			http.Redirect(w, r, assets.URL+"/asset?sig=signed", http.StatusFound)
+		case "/userinfo":
+			http.Redirect(w, r, strings.Replace(assets.URL, "https://", "https://user:password@", 1)+"/asset", http.StatusFound)
 		case "/query":
 			http.Redirect(w, r, "/ok?token=secret", http.StatusFound)
 		case "/downgrade":
@@ -40,13 +52,13 @@ func TestHTTPSFetchPolicy(t *testing.T) {
 	}))
 	defer server.Close()
 	m := Manager{transport: server.Client().Transport}
-	for _, path := range []string{"/ok", "/redirect"} {
+	for _, path := range []string{"/ok", "/redirect", "/cross", "/query"} {
 		data, err := m.fetch(server.URL + path)
 		if err != nil || string(data) != "index" {
 			t.Fatalf("%s: %s %v", path, data, err)
 		}
 	}
-	for _, path := range []string{"/cross", "/query", "/downgrade", "/loop", "/large", "/chunked", "/failure"} {
+	for _, path := range []string{"/userinfo", "/downgrade", "/loop", "/large", "/chunked", "/failure"} {
 		if _, err := m.fetch(server.URL + path); err == nil {
 			t.Errorf("accepted %s", path)
 		}

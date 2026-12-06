@@ -29,8 +29,10 @@ signature. HTTPS transport authenticates the endpoint. Indexes and downloads
 are bounded, and redirects use the existing downloader's credential stripping.
 Source URLs cannot embed credentials, query strings or fragments. Private
 registry authentication is not implemented. Archive locations from remote
-indexes must resolve to the configured HTTPS origin without embedded
-credentials, query or fragment. Local indexes use relative archive paths that
+indexes must resolve to the configured HTTPS origin, under the directory of the
+configured index URL, without embedded credentials, query or fragment. One
+origin can serve many publishers (github.com serves every repository), so an
+index cannot point at another publisher's archives on the same host. Local indexes use relative archive paths that
 stay within their directory. A source is a location for artifacts, never a
 runtime provider choice or permission to invoke a plugin.
 
@@ -78,8 +80,12 @@ the adapter build/pack tools remain available for local development.
 
 ## HTTPS verification
 
-Source indexes use the system TLS roots. Redirects stay on the configured HTTPS
-origin and may not introduce credentials, query strings or fragments. Both
+Source indexes use the system TLS roots. An index follows redirects the way an
+archive download does: at most five, each to an HTTPS URL without user
+information or a fragment, with `Authorization`, `Cookie` and `Referer` removed.
+A redirect may change host and carry a query, as a release host's signed
+download URL does. Where the index's archives may come from is decided by the
+configured index URL, never by the host it was redirected to. Both
 declared-length and streamed responses are limited to 1 MiB. A failed download,
 invalid catalog or changed package identity leaves the accepted snapshot intact.
 
@@ -122,7 +128,10 @@ The script publishes versioned artifacts before updating the current index.
 python3 scripts/release-adapter.py registry 1.2.0 ./out/my_tool-*.ctxadapter
 ```
 
-Serve the registry directory over HTTPS on one origin. For `my_tool`, use
+Serve the registry directory over HTTPS on one origin, or attach the archives and
+the index to a release of a host that redirects its downloads, such as a GitHub
+release: `https://github.com/OWNER/REPO/releases/download/TAG/index.json`, with
+each archive beside it. For `my_tool`, use
 `my_tool/index.json` to track the current release or
 `my_tool/releases/1.2.0/index.json` to select a specific release. Keep versioned
 directories available so cached source indexes continue to resolve. A namespaced

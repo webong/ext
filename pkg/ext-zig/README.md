@@ -192,8 +192,11 @@ returns either `.value` or `.remote`, preserving structured public errors.
 Returned values live in the caller's arena. Close/deinit a session once; these
 are serial APIs requiring external synchronization if shared across threads.
 
-- `host.CShared.open(absolute_path)` supplies a native backend on platforms
-  supported by Zig's libc dynamic loader. Its image remains resident.
+- `host.CShared.open(absolute_path)` supplies a native backend: through Zig's
+  libc dynamic loader on Linux, macOS and the BSDs, and on Windows through
+  `LoadLibraryExW` (the UTF-8 path converted to UTF-16, dependent DLLs found
+  beside the guest and in the system directories, never the working directory),
+  as `lib/plugin` loads one. Its image remains resident.
 - `host.JSONLine` binds `jsonline.Connection` to the Session contract. Supply
   `jsonline.IO` callbacks for reads, writes, closure and enforced I/O deadlines.
 - A custom `host.Backend` receives ABI operation `1` (deadline-bearing hello)

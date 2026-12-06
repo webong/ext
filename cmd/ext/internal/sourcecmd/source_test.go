@@ -17,6 +17,15 @@ func TestArchiveLocationPolicy(t *testing.T) {
 	}{
 		{"https://example.org/catalog/index.json", "tool.zip", "https://example.org/catalog/tool.zip", false},
 		{"https://example.org/catalog/index.json", "https://other.org/tool.zip", "", true},
+		{"https://example.org/catalog/index.json", "releases/1.0.0/tool.zip", "https://example.org/catalog/releases/1.0.0/tool.zip", false},
+		{"https://example.org/catalog/index.json", "https://example.org/catalog/tool.zip", "https://example.org/catalog/tool.zip", false},
+		// One origin, another publisher: github.com holds every repository.
+		{"https://github.com/xallet/zip/releases/download/homebrew-v0.1.0/index.json", "homebrew.zip", "https://github.com/xallet/zip/releases/download/homebrew-v0.1.0/homebrew.zip", false},
+		{"https://github.com/xallet/zip/releases/download/homebrew-v0.1.0/index.json", "https://github.com/other/repo/releases/download/v1/tool.zip", "", true},
+		{"https://github.com/xallet/zip/releases/download/homebrew-v0.1.0/index.json", "../homebrew-v0.0.9/homebrew.zip", "", true},
+		{"https://github.com/xallet/zip/releases/download/homebrew-v0.1.0/index.json", "/xallet/zip/releases/download/other/tool.zip", "", true},
+		{"https://example.org/catalog/index.json", "sub%2F..%2F..%2Ftool.zip", "", true},
+		{"https://example.org/catalog/index.json", "/catalogue/tool.zip", "", true},
 		{"https://example.org/index.json", "http://example.org/tool.zip", "", true},
 		{"https://example.org/index.json", "https://user@example.org/tool.zip", "", true},
 		{"https://example.org/index.json", "tool.zip?secret=value", "", true},

@@ -145,22 +145,13 @@ func (m Manager) fetch(where string) ([]byte, error) {
 		path := filepath.Join(dir, "index.json")
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
+		// The index follows redirects as archives do: to HTTPS only, at most
+		// store.MaxDownloadRedirects of them, with credentials stripped. A release
+		// host such as GitHub answers from another host with a signed query. Where
+		// the index's archives may come from is decided by the configured URL, not
+		// by where the index was redirected (archiveLocation).
 		client := store.NewDownloadClient()
 		client.Transport = m.transport
-		redirect := client.CheckRedirect
-		origin, _ := url.Parse(where)
-		client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-			if err := redirect(req, via); err != nil {
-				return err
-			}
-			if _, err := location(req.URL.String()); err != nil {
-				return err
-			}
-			if req.URL.Host != origin.Host {
-				return fmt.Errorf("source redirect changes origin")
-			}
-			return nil
-		}
 		if err := store.Download(ctx, client, where, path, maxIndexBytes); err != nil {
 			return nil, err
 		}
@@ -338,6 +329,13 @@ func archiveLocation(source, archive string) (string, error) {
 		resolved := base.ResolveReference(ref)
 		if resolved.Scheme != "https" || resolved.Host != base.Host || resolved.User != nil || resolved.Fragment != "" || resolved.RawQuery != "" {
 			return "", errors.New("archive URL must remain on the source HTTPS origin without credentials, query or fragment")
+		}
+		// One origin can hold many publishers (github.com does), so an archive must
+		// also sit under the directory of the configured index.
+		directory := base.EscapedPath()
+		directory = directory[:strings.LastIndex(directory, "/")+1]
+		if !strings.HasPrefix(resolved.EscapedPath(), directory) || strings.Contains(strings.ToLower(resolved.EscapedPath()), "%2f") {
+			return "", errors.New("archive URL must stay under the directory of the source index")
 		}
 		path = resolved.String()
 	} else {

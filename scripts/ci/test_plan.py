@@ -129,7 +129,8 @@ class CIPlanTests(unittest.TestCase):
                 area = self.areas["areas"][name]
                 job = area["jobs"][{"core/es": "engine", "core/interop": "c-engine"}[name]] if name in ("core/es", "core/interop") \
                     else next(iter(area["jobs"].values()))
-                cells = {(cell["vars"]["LINKAGE"], cell["runner"]) for cell in job["cells"]}
+                # A Windows cell builds its own engine and has no linkage (core/zig (windows-latest)).
+                cells = {(cell["vars"]["LINKAGE"], cell["runner"]) for cell in job["cells"] if "LINKAGE" in cell["vars"]}
                 self.assertEqual(cells, {(linkage, runner) for linkage in ("static", "dynamic")
                                          for runner in ("ubuntu-latest", "macos-latest")})
 

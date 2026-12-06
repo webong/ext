@@ -74,5 +74,5 @@ adapter that holds it to the differential checks cgo and c2go pass.
 `cgoengine` and `c2goengine` keep their own APIs until they reach the same interface and register
 with `cengine`; there is no package that chooses between the engines.
 
-See [module versioning](../../docs/module-versioning.md) for the migration table from the
+See [module history](../../docs/module-history.md#migration) for the migration table from the
 earlier import paths.

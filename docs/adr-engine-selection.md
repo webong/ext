@@ -94,7 +94,7 @@ by name.
 
 ## The renames are new modules
 
-A module path and its tags are a pair (see `docs/module-versioning.md`, the sections on
+A module path and its tags are a pair (see `docs/module-history.md`, the sections on
 `cengine` and `contract`), so each rename is a new module, not a new version:
 
 - The tags of `pkg/ext-go/cengine` (v0.2.0 to v0.8.0) and of `pkg/ext-go/contract`

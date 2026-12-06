@@ -7,8 +7,10 @@
 
 # (action actions/setup-go@v6)
 
-# Test ext and the libraries it builds on
+# Test ext and the libraries it builds on, against the engine this release built for the runner.
 (
+native="$PWD/dist/native/$(go env GOOS)/$(go env GOARCH)"
+export EXT_PLUGIN_LIBRARY="$native/libext_plugin_host.so" EXT_LEDGER_LIBRARY="$native/libext_ledger.so"
 for module in cmd/ext src/ctx src/ctn src/cto src/ctx/system pkg/ext-go/engine pkg/ext-go/cgoengine src/ctx/web; do
   (cd "$module" && go test ./...) || exit 1
 done

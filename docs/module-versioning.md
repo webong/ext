@@ -1,35 +1,109 @@
-# Module versioning
+# Versioning and releases
 
-How this repository versions, tags and releases what it publishes, as it stands now. There are two kinds of
-published thing, and they never share a tag form:
+How this repository versions, tags and releases what it publishes, as it stands now. Everything published is a
+**package**: the `ext` binary, the C libraries, the platform SDKs, the language SDKs and the Go modules. They
+share one set of version rules and differ only in how each kind is released. How each old path and version
+came to be, and where it is now, is in [module history](module-history.md).
 
-- **Go modules**, which consumers resolve with the go command. A module's tags are named for its directory
-  (`pkg/ext-go/engine/v0.7.0`).
-- **Release packages**: the `ext` binary, the C libraries, the platform SDKs and the language SDKs. Each is a
-  GitHub release tagged `<package>-vX.Y.Z` (`ext-plugin-v0.5.0`); some also go to a registry or a
-  [distribution branch](#distribution-branches).
+## Versions
 
-How each old path and version came to be, and where it is now, is in [module history](module-history.md).
+All packages share one **MAJOR** version: they form one product with one compatibility promise, and consumers
+use several at once. A major bump is a coordinated release of every package. For Go it also changes every
+module path (the `/vN` suffix) and every `go.mod`, `require` and import with it, and bumping one path without
+the others breaks resolution for every consumer.
+
+**MINOR** and **PATCH** move per package, and only a package whose own content changed gets a new version.
+While MAJOR is 0:
+
+- a **patch** is a fix that keeps the API and behavior;
+- a **minor** version is new API, or a change of behavior at the same API (a 0.x break);
+- a package that only takes newer versions of its dependencies is a patch, unless that changes one of its own
+  types (an alias of a moved type changes identity, for example), which is a minor version.
+
+A package has one version, however many directories it is built from. `ext-ios` and `ext-macos` carry the
+native web, clipboard, network, share and capture libraries of `pkg/ext-darwin`, and `ext-android` those of
+`pkg/ext-android`, so a change to any of them is released with that SDK. Each package's build refuses a version
+that does not match its source (the last column of [the package table](#packages)).
+
+A Go module whose bytes did not change keeps its tag, even if its `go.mod` requires an older sibling: a build
+that also requires the newer one resolves to it. The umbrella `pkg/ext-go` is the exception: it is retagged
+whenever a module it requires is, so its consumers take a round as a whole.
 
 ## Tags
 
 | Tag | Names | Where it points | Written by |
 | --- | --- | --- | --- |
-| `<module dir>/vX.Y.Z` | a Go module version | a commit on `main` | [a release round](#releasing-a-round) |
-| `<package>-vX.Y.Z` | a release package | a commit on `main` | a maintainer; it starts `release.yml` |
-| `<package>-X.Y.Z` | the same version, as its ecosystem reads it | a commit on `dist/<package>` | `release.yml` only |
+| `<package>-vX.Y.Z` | a package release | a commit on `main` | a maintainer; it starts `release.yml` |
+| `<module dir>/vX.Y.Z` | a Go module version (`pkg/ext-go/engine/v0.7.0`) | a commit on `main` | [a Go release round](#releasing-a-round) |
+| `<package>-X.Y.Z` | the same version as its ecosystem reads it | a commit on `dist/<package>` | `release.yml` only |
 | `X.Y.Z` | an `ext-ios` version, for SwiftPM | a commit on `dist/ext-ios` | `release.yml` only |
 
 Bare `vX.Y.Z` tags are not used. The bare `X.Y.Z` form belongs to `dist/ext-ios` alone, because SwiftPM reads
 no other form and tags are repository-wide.
 
-**Tags are never moved or deleted.** Consumers may already have resolved them, and for Go the module proxy
-and checksum database keep a version for good even if its tag were gone. A mistake in a published version is fixed by a
-new version, never by moving a tag. Tag a version only after a dry run of it has passed on `main`.
+**Tags are never moved or deleted.** Consumers may already have resolved them, and the Go module proxy and
+checksum database keep a version for good even if its tag were gone. A mistake in a published version is fixed
+by a new version. Tag a version only after a dry run of it has passed on `main`.
 
-## Go modules
+## Packages
 
-### Which modules are published
+| Package | Tag | Sources | Ships | Registry | Version must equal |
+| --- | --- | --- | --- | --- | --- |
+| `ext` | `ext-vX.Y.Z` | `cmd/ext` and the products | the `ext` binary with the CTX, CTN and CTO packages installed, and the sealed Linux network resource guests | none | the tag |
+| `ext-plugin` | `ext-plugin-vX.Y.Z` | `lib/plugin` | the C plugin engine for Linux, macOS and Windows (shared and static libraries, headers, CMake package) and the ccgo translation, with the citation `ext bundle fetch` reads | none | `project()` `VERSION` in `lib/plugin/CMakeLists.txt` |
+| `ext-ledger` | `ext-ledger-vX.Y.Z` | `lib/ledger` | the C ledger for Linux, macOS and Windows, with its interface description and citation | none | `project()` `VERSION` in `lib/ledger/CMakeLists.txt` |
+| `ext-ios` | `ext-ios-vX.Y.Z` | `pkg/ext-darwin` | the Apple SDK for iOS and the iOS Simulator | SwiftPM, through `dist/ext-ios` | the tag |
+| `ext-macos` | `ext-macos-vX.Y.Z` | `pkg/ext-darwin` | the Apple SDK for macOS, and the sealed `system.surface.darwin` guest | SwiftPM by branch or revision, through `dist/ext-macos` | the tag |
+| `ext-android` | `ext-android-vX.Y.Z` | `pkg/ext-android` | the Android AARs `ext-android` and `ext-android-wamr` | none | the tag |
+| `ext-windows` | `ext-windows-vX.Y.Z` | `pkg/ext-windows` | the NuGet packages of the Windows platform libraries, and the sealed Windows clipboard, network and surface guests | NuGet, when configured | the tag |
+| `ext-dotnet` | `ext-dotnet-vX.Y.Z` | `pkg/ext-dotnet` | the NuGet packages `ExtIO` and `ExtIO.Host` | NuGet, when configured | the tag |
+| `ext-zig` | `ext-zig-vX.Y.Z` | `pkg/ext-zig` | the Zig package `ext_io` | none (Zig fetches `dist/ext-zig`) | `.version` in `build.zig.zon` |
+| `ext-web` | `ext-web-vX.Y.Z` | `pkg/ext-web` | the private npm tarball `ext-web`, installed from the release | none | `version` in `package.json` |
+| `ext-python` | `ext-python-vX.Y.Z` | `pkg/ext-python` | the `ext-io` wheel and sdist | PyPI, when enabled | `version` in `pyproject.toml` |
+| `ext-rust` | `ext-rust-vX.Y.Z` | `pkg/ext-rust` | the `ext-io` crate | crates.io, when enabled | `version` in `Cargo.toml` |
+| `ext-ts` | `ext-ts-vX.Y.Z` | `pkg/ext-ts` | the `ext-io` npm tarball | npm, when enabled | `version` in `package.json` |
+| `ext-ruby` | `ext-ruby-vX.Y.Z` | `pkg/ext-ruby` | the gems `ext-io` and `ext-io-host` | none yet | `VERSION` in `lib/ext_io/plugin/version.rb` |
+| `ext-php` | `ext-php-vX.Y.Z` | `pkg/ext-php` | a Composer zip of `webong/ext-io`, with the version set, for an `artifact` repository | none yet | the tag (`composer.json` names no version) |
+| `ext-lua` | `ext-lua-vX.Y.Z` | `pkg/ext-lua` | the pure-Lua `ext-io` rock, both rockspecs, and a source archive the `ext-io-host` rock builds from | none yet | the rockspecs' version and `source.tag` |
+| Go modules | `<module dir>/vX.Y.Z` | `pkg/ext-go/*`, `src/ctn`, `src/cto` | module versions the go command resolves; no GitHub release | the Go module proxy | the tag |
+
+Every language SDK, and `ext-ios`, `ext-macos` and `ext-zig`, also has a
+[distribution branch](#distribution-branches).
+
+Some tags keep a package's old name, because tags cannot be renamed: `ext-engine-v*` (now `ext-plugin`) and
+`ext-dotnet` up to `v0.2.0`, which also held the Windows packages. [Module history](module-history.md) has the
+rest.
+
+## Releasing
+
+### GitHub releases
+
+Every package except the Go modules is released by `.github/workflows/release.yml`, routed by
+`.github/ci/releases.json`. Pushing a `<package>-vX.Y.Z` tag builds and tests the package, then publishes a
+GitHub release of it with checksums and a provenance attestation. Every package except `ext` is published with
+`--latest=false`, so the repository's latest release stays the `ext` binary, which `install.sh` and
+`install.ps1` resolve by the newest `ext-v*` tag.
+
+**Registries.** A registry upload runs only after the GitHub release, waits in the registry's environment for
+a required reviewer, and is off until it is set up: crates.io, npm and PyPI each need the repository variable
+`EXT_CRATES_PUBLISH`, `EXT_NPM_PUBLISH` or `EXT_PYPI_PUBLISH` set to `true`, and NuGet needs
+`EXT_NUGET_SOURCE` with the secret `EXT_NUGET_API_KEY`. crates.io and npm take a token from the environment
+(`CARGO_REGISTRY_TOKEN`, `NPM_TOKEN`) for a first publish and trusted publishing after it; PyPI uses trusted
+publishing only, with a pending publisher for its first release. Without a registry, a tag makes the GitHub
+release (and the distribution branch) only.
+
+**Dry runs and recovery.** A pull request labelled `release:<package>`, or
+`gh workflow run release.yml -f package=<package>`, builds and tests a package without publishing. GitHub
+starts no run for a push of more than three tags, so push release tags one per `git push`; a tag whose push
+started no run is published with `gh workflow run release.yml -f package=<package> -f tag=<tag>`. See
+[CI](ci.md#releases).
+
+### Go modules
+
+Go modules have no GitHub release: a module version is its tag, and the go command resolves it from the
+module proxy.
+
+#### Which modules are published
 
 | Module | Holds | Requires |
 | --- | --- | --- |
@@ -52,26 +126,7 @@ Retired paths keep their tags for consumers that still require them: `res/system
 and `pkg/ext-go/inference`. Nothing new is tagged under them, and a published path is never reused by a
 different module.
 
-### Versions
-
-All published modules share one **MAJOR** version. They form one product with one compatibility promise, and
-consumers use several at once. A major bump is a coordinated, repository-wide release: every module path gains
-the new `/vN` suffix, and every `go.mod`, `require`, import and document changes with it. Bumping one path and
-not the others breaks resolution for every consumer.
-
-**MINOR** and **PATCH** move per module. Only a module whose own bytes changed gets a new version. While
-MAJOR is 0:
-
-- a **patch** is a fix that keeps the exported API and behavior;
-- a **minor** version is new API, or a change of behavior at the same API (a 0.x break);
-- a module that only requires newer versions of its siblings takes a patch, unless that changes one of its
-  own types (an alias of a moved type changes identity, for example), which takes a minor version.
-
-A module whose bytes did not change keeps its tag. Its `go.mod` may require an older sibling, which is fine:
-a build that also requires the newer one resolves to it. The umbrella `pkg/ext-go` is the exception that pins:
-it is retagged whenever a module it requires is, so a consumer of the umbrella takes the round as a whole.
-
-### Local development
+#### Local development
 
 The root `go.work` lists every module, so work in the repository resolves local edits without a tag. Library
 modules carry no `replace` directives: Go ignores `replace` outside the main module, so one in a library
@@ -82,7 +137,7 @@ So `GOWORK=off go build ./...` in a library fails until the versions it requires
 right signal: the module is not yet consumable on its own. `scripts/check-standalone-modules.sh` makes the
 same check for every module.
 
-### The Go version floor
+#### The Go version floor
 
 A module's `go` line is the oldest Go that builds it, and it is at least what its dependencies require
 (`go mod tidy` raises it when it is not). Today:
@@ -94,7 +149,7 @@ A module's `go` line is the oldest Go that builds it, and it is at least what it
 
 `go.work` declares the highest of them, and CI runs Go 1.26.x.
 
-### Releasing a round
+#### Releasing a round
 
 A round is one set of module versions, tagged together. Tags cannot be moved, and a `go.sum` that records a
 wrong hash for a sibling makes every checkout of the module that holds it unbuildable, so a round is rehearsed
@@ -105,7 +160,7 @@ checkout, and each opens with a comment saying what it checks. They take a **ver
 `module version` lines, where the module is its directory (`pkg/ext-go/engine v0.8.0`; `#` starts a comment).
 
 1. **Scope.** List only published Go modules whose own bytes changed, plus the umbrella. Choose each version
-   by [the rules above](#versions).
+   by [the version rules](#versions).
 2. **Layers.** `scripts/release-layers.sh VERSIONS` prints the dependency layers: a module sits one layer
    above the highest listed module it requires. It stops on a cycle.
 3. **Pins and checksums.** `scripts/release-pins.sh VERSIONS` raises every requirement on a listed module to
@@ -146,60 +201,6 @@ repository's root `LICENSE` to the zip of a module in a subdirectory that has no
 other way (`zip.CreateFromDir` over the directory, for example) lacks it, so its hash is one no proxy will
 ever serve. Recording such hashes made 28 tags of the first round unbuildable on their own. Use a fresh module
 cache whenever a version is rehearsed twice; the scripts do.
-
-## Release packages
-
-Everything that is not a Go module is released by `.github/workflows/release.yml`, routed by
-`.github/ci/releases.json`. Pushing a `<package>-vX.Y.Z` tag builds and tests the package, then publishes a
-GitHub release of it with checksums and a provenance attestation. Every package except `ext` is published with
-`--latest=false`, so the repository's latest release stays the `ext` binary, which `install.sh` and
-`install.ps1` resolve by the newest `ext-v*` tag.
-
-| Package | Tag | Sources | Ships | Registry | Version must equal |
-| --- | --- | --- | --- | --- | --- |
-| `ext` | `ext-vX.Y.Z` | `cmd/ext` and the products | the `ext` binary with the CTX, CTN and CTO packages installed, and the sealed Linux network resource guests | none | the tag |
-| `ext-plugin` | `ext-plugin-vX.Y.Z` | `lib/plugin` | the C plugin engine for Linux, macOS and Windows (shared and static libraries, headers, CMake package) and the ccgo translation, with the citation `ext bundle fetch` reads | none | `project()` `VERSION` in `lib/plugin/CMakeLists.txt` |
-| `ext-ledger` | `ext-ledger-vX.Y.Z` | `lib/ledger` | the C ledger for Linux, macOS and Windows, with its interface description and citation | none | `project()` `VERSION` in `lib/ledger/CMakeLists.txt` |
-| `ext-ios` | `ext-ios-vX.Y.Z` | `pkg/ext-darwin` | the Apple SDK for iOS and the iOS Simulator | SwiftPM, through `dist/ext-ios` | the tag |
-| `ext-macos` | `ext-macos-vX.Y.Z` | `pkg/ext-darwin` | the Apple SDK for macOS, and the sealed `system.surface.darwin` guest | SwiftPM by branch or revision, through `dist/ext-macos` | the tag |
-| `ext-android` | `ext-android-vX.Y.Z` | `pkg/ext-android` | the Android AARs `ext-android` and `ext-android-wamr` | none | the tag |
-| `ext-windows` | `ext-windows-vX.Y.Z` | `pkg/ext-windows` | the NuGet packages of the Windows platform libraries, and the sealed Windows clipboard, network and surface guests | NuGet, when configured | the tag |
-| `ext-dotnet` | `ext-dotnet-vX.Y.Z` | `pkg/ext-dotnet` | the NuGet packages `ExtIO` and `ExtIO.Host` | NuGet, when configured | the tag |
-| `ext-zig` | `ext-zig-vX.Y.Z` | `pkg/ext-zig` | the Zig package `ext_io` | none (Zig fetches `dist/ext-zig`) | `.version` in `build.zig.zon` |
-| `ext-web` | `ext-web-vX.Y.Z` | `pkg/ext-web` | the private npm tarball `ext-web`, installed from the release | none | `version` in `package.json` |
-| `ext-python` | `ext-python-vX.Y.Z` | `pkg/ext-python` | the `ext-io` wheel and sdist | PyPI, when enabled | `version` in `pyproject.toml` |
-| `ext-rust` | `ext-rust-vX.Y.Z` | `pkg/ext-rust` | the `ext-io` crate | crates.io, when enabled | `version` in `Cargo.toml` |
-| `ext-ts` | `ext-ts-vX.Y.Z` | `pkg/ext-ts` | the `ext-io` npm tarball | npm, when enabled | `version` in `package.json` |
-| `ext-ruby` | `ext-ruby-vX.Y.Z` | `pkg/ext-ruby` | the gems `ext-io` and `ext-io-host` | none yet | `VERSION` in `lib/ext_io/plugin/version.rb` |
-| `ext-php` | `ext-php-vX.Y.Z` | `pkg/ext-php` | a Composer zip of `webong/ext-io`, with the version set, for an `artifact` repository | none yet | the tag (`composer.json` names no version) |
-| `ext-lua` | `ext-lua-vX.Y.Z` | `pkg/ext-lua` | the pure-Lua `ext-io` rock, both rockspecs, and a source archive the `ext-io-host` rock builds from | none yet | the rockspecs' version and `source.tag` |
-
-Every language SDK, and `ext-ios`, `ext-macos` and `ext-zig`, also has a
-[distribution branch](#distribution-branches).
-
-**Versions.** Each package versions on its own; its MAJOR follows the repository-wide MAJOR. A package built
-from several directories still has one version: `ext-ios` and `ext-macos` carry the native web, clipboard,
-network, share and capture libraries of `pkg/ext-darwin`, and `ext-android` those of `pkg/ext-android`, so a
-change to any of them is released with that SDK. A version the build cannot match to its source (the last
-column) fails the build.
-
-**Registries.** A registry upload runs only after the GitHub release, waits in the registry's environment for
-a required reviewer, and is off until it is set up: crates.io, npm and PyPI each need the repository variable
-`EXT_CRATES_PUBLISH`, `EXT_NPM_PUBLISH` or `EXT_PYPI_PUBLISH` set to `true`, and NuGet needs
-`EXT_NUGET_SOURCE` with the secret `EXT_NUGET_API_KEY`. crates.io and npm take a token from the environment
-(`CARGO_REGISTRY_TOKEN`, `NPM_TOKEN`) for a first publish and trusted publishing after it; PyPI uses trusted
-publishing only, with a pending publisher for its first release. Without a registry, a tag makes the GitHub
-release (and the distribution branch) only.
-
-**Dry runs and recovery.** A pull request labelled `release:<package>`, or
-`gh workflow run release.yml -f package=<package>`, builds and tests a package without publishing. GitHub
-starts no run for a push of more than three tags, so push release tags one per `git push`; a tag whose push
-started no run is published with `gh workflow run release.yml -f package=<package> -f tag=<tag>`. See
-[CI](ci.md#releases).
-
-Some tags keep a package's old name, because tags cannot be renamed: `ext-engine-v*` (now `ext-plugin`) and
-`ext-dotnet` up to `v0.2.0`, which also held the Windows packages. [Module history](module-history.md) has the
-rest.
 
 ## Distribution branches
 

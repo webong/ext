@@ -44,7 +44,7 @@ static int unique(yyjson_val *v, unsigned depth) {
   return 1;
 }
 yyjson_doc *ext_parse(const uint8_t *data, size_t len) {
-  if (!data || !len || len > EXT_HOST_MAX_FRAME)
+  if (!data || !len || len > EXT_PLUGIN_HOST_MAX_FRAME)
     return NULL;
   /* Bound nesting before parsing/allocating. Full syntax and UTF-8 are checked
    * by yyjson. Retain number ext_text: payload precision must not depend on C
@@ -79,12 +79,12 @@ yyjson_doc *ext_parse(const uint8_t *data, size_t len) {
   }
   return d;
 }
-ext_status ext_host_validate_json(const uint8_t *data, size_t len) {
+ext_plugin_status ext_plugin_host_validate_json(const uint8_t *data, size_t len) {
   yyjson_doc *d = ext_parse(data, len);
   if (!d)
-    return EXT_INVALID;
+    return EXT_PLUGIN_INVALID;
   yyjson_doc_free(d);
-  return EXT_OK;
+  return EXT_PLUGIN_OK;
 }
 static yyjson_val *get(yyjson_val *o, const char *k) {
   return yyjson_obj_get(o, k);
@@ -195,7 +195,7 @@ static int contracts_valid(yyjson_val *cs, size_t min, size_t max,
         flag = NULL; /* null decodes as false in Go */
       if (!FIELDS(o, "name", "surface", "progress") ||
           !ext_text(get(o, "name"), 0, 0) ||
-          yyjson_equals_str(get(o, "name"), "plugin.hello") ||
+          yyjson_equals_str(get(o, "name"), "session.hello") ||
           !ext_text(get(o, "surface"), 0, 1) ||
           (flag && !yyjson_is_bool(flag)) ||
           (flag && yyjson_get_bool(flag) && !progress))
@@ -208,16 +208,14 @@ static int contracts_valid(yyjson_val *cs, size_t min, size_t max,
   }
   return 1;
 }
+int ext_descriptor_fields(yyjson_val *d) {
+  if (!ext_identity(get(d, "identity")) || !contracts_valid(get(d,"contracts"),1,64,1)) return 0;
+  yyjson_val *reverse=get(d,"reverse");
+  return !reverse || yyjson_is_null(reverse) || contracts_valid(reverse,0,64,0);
+}
 int ext_descriptor(yyjson_val *d) {
-  if (!FIELDS(d, "apiVersion", "identity", "contracts", "reverse") ||
-      !yyjson_equals_str(get(d, "apiVersion"), "ext.plugin/v1") ||
-      !ext_identity(get(d, "identity")) ||
-      !contracts_valid(get(d, "contracts"), 1, 64, 1))
-    return 0;
-  yyjson_val *reverse = get(d, "reverse");
-  /* An absent list and a null one (Go encodes none) both mean no reverse. */
-  return !reverse || yyjson_is_null(reverse) ||
-         contracts_valid(reverse, 0, 64, 0);
+  return FIELDS(d,"apiVersion","identity","contracts","reverse") &&
+    yyjson_equals_str(get(d,"apiVersion"),"ext.io.pc/v1") && ext_descriptor_fields(d);
 }
 /* "progress" absent and false are the same declaration. */
 static int progress_of(yyjson_val *op) {
@@ -449,27 +447,27 @@ int ext_descriptor_declares_progress(yyjson_val *d) {
   }
   return 0;
 }
-ext_status ext_request(yyjson_val *d, yyjson_val *r, int64_t *deadline) {
+ext_plugin_status ext_request(yyjson_val *d, yyjson_val *r, int64_t *deadline) {
   yyjson_val *parent = get(r, "parent");
   if (!FIELDS(r, "apiVersion", "id", "plugin", "contract", "operation",
               "surface", "deadline", "payload", "progress", "parent") ||
       !progress_limits_valid(get(r, "progress")) ||
       (parent && !yyjson_is_null(parent) && !yyjson_is_str(parent)) ||
-      !yyjson_equals_str(get(r, "apiVersion"), "ext.plugin/v1") ||
+      !yyjson_equals_str(get(r, "apiVersion"), "ext.io.pc/v1") ||
       !ext_text(get(r, "id"), 1, 0) || !ext_identity(get(r, "plugin")) ||
       !FIELDS(get(r, "contract"), "name", "version") ||
       !ext_ref(get(r, "contract")))
-    return EXT_INVALID;
+    return EXT_PLUGIN_INVALID;
   *deadline = timestamp(get(r, "deadline"));
   if (*deadline == -1)
-    return EXT_INVALID;
+    return EXT_PLUGIN_INVALID;
   if (!ext_same_identity(get(d, "identity"), get(r, "plugin")))
-    return EXT_MISMATCH;
+    return EXT_PLUGIN_MISMATCH;
   yyjson_val *op = ext_lookup(d, get(r, "contract"), get(r, "operation"));
   if (!op)
-    return EXT_UNSUPPORTED;
-  return ext_same(get(op, "surface"), get(r, "surface")) ? EXT_OK
-                                                         : EXT_MISMATCH;
+    return EXT_PLUGIN_UNSUPPORTED;
+  return ext_same(get(op, "surface"), get(r, "surface")) ? EXT_PLUGIN_OK
+                                                         : EXT_PLUGIN_MISMATCH;
 }
 /* A RemoteError as it travels in a response or a reverse response: a code, a
  * message of at most 4096 bytes and an optional retry hint of whole
@@ -501,17 +499,17 @@ yyjson_val *ext_lookup_in(yyjson_val *contracts, yyjson_val *r,
   }
   return NULL;
 }
-ext_status ext_response(yyjson_val *r, const char *id) {
+ext_plugin_status ext_response(yyjson_val *r, const char *id) {
   if (!FIELDS(r, "apiVersion", "id", "payload", "error"))
-    return EXT_INVALID;
-  if (!yyjson_equals_str(get(r, "apiVersion"), "ext.plugin/v1") ||
+    return EXT_PLUGIN_INVALID;
+  if (!yyjson_equals_str(get(r, "apiVersion"), "ext.io.pc/v1") ||
       !yyjson_equals_str(get(r, "id"), id))
-    return EXT_MISMATCH;
+    return EXT_PLUGIN_MISMATCH;
   yyjson_val *err = get(r, "error");
   int has_error = err && !yyjson_is_null(err);
   if (has_error == (get(r, "payload") != NULL))
-    return EXT_INVALID;
+    return EXT_PLUGIN_INVALID;
   if (has_error && !ext_error_valid(err))
-    return EXT_INVALID;
-  return EXT_OK;
+    return EXT_PLUGIN_INVALID;
+  return EXT_PLUGIN_OK;
 }

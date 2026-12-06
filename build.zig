@@ -4,22 +4,23 @@ const std = @import("std");
 /// what a guest needs, with no host, filesystem or process code. Zig compiles it for any target,
 /// WASI included, so the SDK needs neither CMake nor a prebuilt library.
 const core_sources = [_][]const u8{
-    "src/common.c",   "src/wire.c",  "src/progress.c", "src/reverse.c",  "src/endpoint.c",
-    "src/services.c", "src/guest.c", "src/sha256.c",   "src/packages.c", "vendor/yyjson.c",
+    "src/common.c",   "src/wire.c",  "src/progress.c",      "src/reverse.c",  "src/endpoint.c",
+    "src/services.c", "src/guest.c", "src/plugin_sha256.c", "src/packages.c",
 };
+const util_sources = [_][]const u8{ "sha256/sha256.c", "yyjson/yyjson.c" };
 
 /// The flags the engine is compiled with. Every function the vendored parser declares is renamed
 /// `ext_host_private_<name>`, declarations and definitions alike, so linking the engine into an
 /// application that has a parser of its own cannot collide: `lib/plugin/CMakeLists.txt` does the
 /// same with a generated header, and the vendored source stays unmodified.
-fn parserFlags(b: *std.Build, engine_dir: []const u8) []const []const u8 {
-    const sub = b.pathJoin(&.{ engine_dir, "vendor/yyjson.h" });
+fn parserFlags(b: *std.Build, util_dir: []const u8) []const []const u8 {
+    const sub = b.pathJoin(&.{ util_dir, "yyjson/yyjson.h" });
     // A relative directory is the build root's, wherever `zig build` was started from.
     const path = if (std.fs.path.isAbsolute(sub)) sub else b.root.joinString(b.allocator, sub) catch @panic("OOM");
     const source = std.Io.Dir.cwd().readFileAlloc(b.graph.io, path, b.allocator, .limited(16 << 20)) catch |err|
         std.debug.panic("cannot read {s}: {s}", .{ path, @errorName(err) });
     var flags: std.ArrayList([]const u8) = .empty;
-    flags.appendSlice(b.allocator, &.{ "-std=c11", "-Wall", "-Wextra", "-DEXT_HOST_STATIC", "-Dyyjson_api=" }) catch @panic("OOM");
+    flags.appendSlice(b.allocator, &.{ "-std=c11", "-Wall", "-Wextra", "-DEXT_PLUGIN_HOST_STATIC", "-Dyyjson_api=" }) catch @panic("OOM");
     var lines = std.mem.splitScalar(u8, source, '\n');
     while (lines.next()) |line| {
         if (!std.mem.startsWith(u8, line, "yyjson_api ")) continue;
@@ -43,9 +44,9 @@ fn enginePath(b: *std.Build, engine_dir: []const u8, sub: []const u8) std.Build.
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
-    // The package carries the sources it is built from (scripts/ext-zig-sync.sh makes csrc from
-    // lib/plugin), because a consumer fetches nothing outside the package.
-    const engine_dir = b.option([]const u8, "engine-src", "Directory of the C engine sources (default csrc, the copy this package carries)") orelse "csrc";
+    // The package carries the C engine and its utilities in the checkout's layout.
+    const engine_dir = b.option([]const u8, "engine-src", "Directory of the C engine sources (default csrc/lib/plugin)") orelse "csrc/lib/plugin";
+    const util_dir = b.pathJoin(&.{ engine_dir, "..", "..", "util" });
 
     const include = enginePath(b, engine_dir, "include");
     // The engine is built the way CMake builds it for release: optimized, without the undefined-behavior
@@ -54,15 +55,22 @@ pub fn build(b: *std.Build) void {
     const engine_optimize: std.builtin.Optimize = if (optimize == .debug) .debug else if (target.result.cpu.arch.isWasm()) .small else .fast;
     // Position independent, since a guest can be built as a shared library.
     const engine = b.createModule(.{ .target = target, .optimize = engine_optimize, .link_libc = true, .pic = true });
+    const flags = parserFlags(b, util_dir);
     engine.addCSourceFiles(.{
         .root = enginePath(b, engine_dir, ""),
         .files = &core_sources,
-        .flags = parserFlags(b, engine_dir),
+        .flags = flags,
+    });
+    engine.addCSourceFiles(.{
+        .root = enginePath(b, util_dir, ""),
+        .files = &util_sources,
+        .flags = flags,
     });
     engine.addIncludePath(include);
     engine.addIncludePath(enginePath(b, engine_dir, "src"));
-    engine.addIncludePath(enginePath(b, engine_dir, "vendor"));
-    const engine_lib = b.addLibrary(.{ .name = "ext_guest", .linkage = .static, .root_module = engine });
+    engine.addIncludePath(enginePath(b, util_dir, "sha256"));
+    engine.addIncludePath(enginePath(b, util_dir, "yyjson"));
+    const engine_lib = b.addLibrary(.{ .name = "ext_plugin_guest", .linkage = .static, .root_module = engine });
 
     b.step("engine", "Compile the C engine core for the target").dependOn(&engine_lib.step);
 

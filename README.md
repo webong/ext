@@ -2,7 +2,7 @@
 
 > **Why `ext_io`:** it matches the `ext-io` package of the other languages: one package for all of ext's APIs, one namespace per area. Only `plugin` is built; `system`, `web` and `int` are reserved names, added when someone needs them.
 
-This package implements typed guests and host sessions for `ext.plugin/v1`,
+This package implements typed guests and host sessions for `ext.io.pc/v1`,
 including JSON-line and C ABI bindings. It targets **Zig 0.17.0**, pinned because
 Zig's standard library and build APIs change between releases. It has no
 third-party dependencies and links libc for clocks and standalone stdio.
@@ -10,7 +10,7 @@ third-party dependencies and links libc for clocks and standalone stdio.
 Add the package to your `build.zig.zon` with `zig fetch`, then import its named module:
 
 ```sh
-zig fetch --save https://github.com/webong/ext/archive/refs/tags/ext-zig-0.2.0.tar.gz
+zig fetch --save https://github.com/webong/ext/archive/refs/tags/ext-zig-0.3.0.tar.gz
 ```
 
 ```zig
@@ -20,7 +20,7 @@ exe.root_module.addImport("ext_io", ext.module("ext_io"));
 
 Zig has no registry and `zig fetch` needs an archive whose root holds `build.zig.zon`, which this
 repository's root does not. So each release (`ext-zig-vX.Y.Z`, made by
-[`.github/workflows/ext-zig-release.yml`](../../.github/workflows/ext-zig-release.yml)) is also put at the
+[`.github/workflows/release.yml` (package `ext-zig`)](../../.github/workflows/release.yml)) is also put at the
 root of the `dist/ext-zig` branch and tagged `ext-zig-X.Y.Z`; that tag's archive is the URL above. The
 workflow tests the package on its own, then fetches that URL and checks that Zig computes the hash it
 recorded, which the release page carries as `ext-zig-X.Y.Z-package-hash.txt`. See
@@ -28,10 +28,10 @@ recorded, which the release page carries as `ext-zig-X.Y.Z-package-hash.txt`. Se
 checkout instead, point a path dependency at this directory.
 
 The package compiles the C engine's portable guest core (validation and dispatch) with Zig, so it
-needs no CMake and no prebuilt library. It carries the sources in [`csrc`](csrc), a generated copy of
-[`lib/plugin`](../../lib/plugin): after changing `lib/plugin`, run `scripts/ext-zig-sync.sh` and commit
-both (`scripts/ext-zig-release.sh` fails on a copy that differs). `-Dengine-src=<dir>` builds from
-another directory.
+needs no CMake and no prebuilt library. It carries a generated copy of the needed sources from
+[`lib/plugin`](../../lib/plugin) and [`util`](../../util) in [`csrc`](csrc). Run `scripts/ext-zig-sync.sh`
+after changing those sources. `scripts/ext-zig-release.sh` checks that the copy is current.
+`-Dengine-src=<checkout>/lib/plugin` builds directly from a checkout.
 
 ## Typed authoring
 
@@ -88,7 +88,7 @@ then independently deinitialized.
 - Return `ctx.fail(.{ .code = "busy", .message = "try later" })` for a deliberate
   public error. Other handler errors are sanitized to `operation_failed`.
 
-The [C ABI](../../lib/plugin/include/ext_plugin.h) passes only borrowed byte buffers. A foreign
+The [C ABI](../../lib/plugin/include/ext_plugin_guest.h) passes only borrowed byte buffers. A foreign
 caller owns them and supplies 24 MiB response capacity. Zig does not return
 allocator-owned memory or free caller memory. Valid non-overlapping pointers
 are required. Panics cannot be recovered by this helper and can terminate the
@@ -145,8 +145,8 @@ the Go session and the C engine, and as a WASI command through the Go session.
 ## Capability contracts
 
 `capability` defines the optional contracts `ext.health`, `ext.configuration` and `ext.stream`
-with the wire shapes and limits of the Go library (`engine/guest/capability` and
-`engine/guest/stream`), as typed `author.Method` values. A guest registers handlers for them like
+with the wire shapes and limits of the Go library (`engine/plugin/guest/capability` and
+`engine/plugin/guest/stream`), as typed `author.Method` values. A guest registers handlers for them like
 any other method, and a host calls them through the same values:
 
 ```zig
@@ -192,8 +192,11 @@ returns either `.value` or `.remote`, preserving structured public errors.
 Returned values live in the caller's arena. Close/deinit a session once; these
 are serial APIs requiring external synchronization if shared across threads.
 
-- `host.CShared.open(absolute_path)` supplies a native backend on platforms
-  supported by Zig's libc dynamic loader. Its image remains resident.
+- `host.CShared.open(absolute_path)` supplies a native backend: through Zig's
+  libc dynamic loader on Linux, macOS and the BSDs, and on Windows through
+  `LoadLibraryExW` (the UTF-8 path converted to UTF-16, dependent DLLs found
+  beside the guest and in the system directories, never the working directory),
+  as `lib/plugin` loads one. Its image remains resident.
 - `host.JSONLine` binds `jsonline.Connection` to the Session contract. Supply
   `jsonline.IO` callbacks for reads, writes, closure and enforced I/O deadlines.
 - A custom `host.Backend` receives ABI operation `1` (deadline-bearing hello)

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ext-ruby release, build: test the SDK and stage the two gems (ext-io, the guest, and ext-io-host, the
 # host with its native extension) for the GitHub release. No RubyGems upload yet.
-. "$(dirname "$0")/../../ci/jobs/lib.sh"
+. "$(dirname "$0")/../sdk-dist.sh"
 
 # Version
 (
@@ -47,10 +47,28 @@ ruby -e 'require "ext_io/plugin"; require "ext_io/host"; puts "loads ext_io/plug
 )
 ci_import_env
 
+# The dist/ branch's tree: pkg/ext-ruby without its tests, with the engine header in include/, so
+# Bundler can install both gems from the branch and the host's extension builds there
+(
+set -euo pipefail
+tree="$(mktemp -d)/ext-ruby"
+mkdir -p "$tree/include"
+git archive --format=tar HEAD:pkg/ext-ruby -- . ':!test' | tar -x -C "$tree"
+cp lib/plugin/include/ext_plugin_host.h "$tree/include/"
+# Built from the tree alone, the host gem carries the header and its extension finds it.
+home="$(mktemp -d)"
+(cd "$tree" && gem build ext-io.gemspec --output "$home/ext-io.gem" && gem build ext-io-host.gemspec --output "$home/ext-io-host.gem")
+(export GEM_HOME="$home/gems" GEM_PATH="$home/gems"; unset EXT_HOST_INCLUDE
+  gem install --local --no-document "$home/ext-io.gem" "$home/ext-io-host.gem" &&
+  cd "$home" && ruby -e 'require "ext_io/host"; puts "the dist tree builds ext-io-host on its own"')
+sdk_stage_package ext-ruby "$tree"
+)
+ci_import_env
+
 # Checksums
 (
 cd "dist/ext-ruby-$VERSION"
-sha256sum ./*.gem | tee checksums.txt
+sha256sum ./*.gem ./*.tar.gz | tee checksums.txt
 )
 ci_import_env
 

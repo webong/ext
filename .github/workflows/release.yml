@@ -354,7 +354,8 @@ jobs:
           merge-multiple: true
           path: dist
       - name: Verify checksums
-        run: (cd dist && sha256sum -c checksums.txt && rm checksums.txt)
+        # The dist/ branch's package archive is not a Python distribution.
+        run: (cd dist && sha256sum -c checksums.txt && rm checksums.txt ext-python-*-package.tar.gz)
       - uses: pypa/gh-action-pypi-publish@release/v1
         with:
           packages-dir: dist
@@ -386,7 +387,8 @@ jobs:
           KEY: ${{ secrets.EXT_NUGET_API_KEY }}
         run: dotnet nuget push 'dist/*.nupkg' --source "$SOURCE" --api-key "$KEY" --skip-duplicate
 
-  # The dist/ branch of a package that has one (SwiftPM for ext-ios and ext-macos, Zig for ext-zig).
+  # The dist/ branch of a package that has one (SwiftPM for ext-ios and ext-macos, Zig for ext-zig, and the
+  # language SDKs: ext-python, ext-rust, ext-ts, ext-ruby, ext-php and ext-lua).
   distribute:
     needs: [route, build, publish]
     if: needs.route.outputs.distribute == 'true' && startsWith(needs.route.outputs.tag, needs.route.outputs.prefix)

@@ -222,6 +222,27 @@ release with the hash Zig computed for it, puts it on `dist/ext-zig` tagged `ext
 `zig fetch --save https://github.com/webong/ext/archive/refs/tags/ext-zig-X.Y.Z.tar.gz`.
 `scripts/install-zig.sh` installs the pinned toolchain after checking its checksum.
 
+The language SDKs follow, one branch each, so that every SDK can be installed from git the same way whether
+or not its registry has it: `dist/ext-python`, `dist/ext-rust`, `dist/ext-ts`, `dist/ext-ruby`, `dist/ext-php` and
+`dist/ext-lua`, tagged `ext-python-X.Y.Z` and so on. Each holds the package as it ships, at the root: the
+unpacked sdist, crate or npm tarball for Python, Rust and TypeScript, the Composer zip's tree for PHP (its
+`composer.json` with the version set), and for Ruby and Lua the package directory without its tests, with
+the engine header `ext_plugin_host.h` in `include/` so that the host's native code builds from the branch
+alone (the `ext-io-host` extension looks there, and the Lua rockspecs on the branch fetch its tag and use
+that `include/`). The build stages it as `<name>-X.Y.Z-package.tar.gz`, an asset of the release, and tests it
+where the tree differs from what the registry would take (Ruby and Lua build their host from it);
+`scripts/release/sdk-dist.sh` puts it on the branch and then checks that GitHub's archive of the tag holds
+the same files. A consumer installs:
+
+| SDK | From the dist branch |
+| --- | --- |
+| Python | `pip install "ext-io @ git+https://github.com/webong/ext@ext-python-X.Y.Z"` |
+| Rust | `ext-io = { git = "https://github.com/webong/ext", tag = "ext-rust-X.Y.Z" }` |
+| TypeScript | `npm install github:webong/ext#ext-ts-X.Y.Z` |
+| Ruby | `gem "ext-io", git: "https://github.com/webong/ext", tag: "ext-ruby-X.Y.Z"` (and `ext-io-host` the same way) |
+| PHP | a `vcs` repository `https://github.com/webong/ext` and `"webong/ext-io": "dev-dist/ext-php"`, or `dev-dist/ext-php#<commit>` to pin one; Composer does not read a prefixed tag as a version |
+| Lua | `luarocks install https://raw.githubusercontent.com/webong/ext/ext-lua-X.Y.Z/ext-io-X.Y.Z-1.rockspec` (and `ext-io-host-X.Y.Z-1.rockspec`) |
+
 ## The `ext-io` language packages
 
 The Rust, TypeScript and Python SDKs are one package each, named `ext-io` (the bare `ext` is taken on

@@ -2,7 +2,7 @@
 # ext-lua release, build: test the SDK and stage for the GitHub release the guest as a rock (pure Lua,
 # for every platform), both rockspecs and a source archive the host rock builds from (pkg/ext-lua with
 # the engine header beside it, where its rockspec looks). No LuaRocks upload yet.
-. "$(dirname "$0")/../../ci/jobs/lib.sh"
+. "$(dirname "$0")/../sdk-dist.sh"
 
 # Version: the rockspecs name it, and their source.tag must be this release's tag
 (
@@ -56,6 +56,32 @@ set -euo pipefail
 out="$GITHUB_WORKSPACE/dist/ext-lua-$VERSION"
 git archive --format=tar.gz --prefix="ext-lua-$VERSION/" -o "$out/ext-lua-$VERSION.tar.gz" HEAD -- \
   pkg/ext-lua ':!pkg/ext-lua/tests' lib/plugin/include LICENSE
+)
+ci_import_env
+
+# The dist/ branch's tree: pkg/ext-lua without its tests, with the engine header in include/ and
+# rockspecs that fetch the branch's tag, so LuaRocks installs both rocks from it
+(
+set -euo pipefail
+tree="$(mktemp -d)/ext-lua"
+mkdir -p "$tree/include"
+git archive --format=tar HEAD:pkg/ext-lua -- . ':!tests' | tar -x -C "$tree"
+cp lib/plugin/include/ext_plugin_host.h "$tree/include/"
+for spec in "$tree"/*.rockspec; do
+  sed -e "s|tag = \"ext-lua-v$VERSION\"|tag = \"ext-lua-$VERSION\"|" \
+      -e '/^  dir = "ext\/pkg\/ext-lua",$/d' \
+      -e 's|incdirs = { "../../lib/plugin/include" }|incdirs = { "include" }|' "$spec" >"$spec.new"
+  mv "$spec.new" "$spec"
+  grep -q "tag = \"ext-lua-$VERSION\"" "$spec" && ! grep -qE '^ *(dir = "ext/pkg/ext-lua"|incdirs = \{ "\.\./\.\./)' "$spec" ||
+    { echo "$spec: could not point it at the dist/ext-lua tag" >&2; exit 1; }
+done
+work="$(mktemp -d)"
+(cd "$tree" && luarocks lint "ext-io-$VERSION-1.rockspec" && luarocks lint "ext-io-host-$VERSION-1.rockspec" &&
+  luarocks make --tree "$work/rocks" --deps-mode=none "ext-io-$VERSION-1.rockspec" &&
+  luarocks make --tree "$work/rocks" --deps-mode=none "ext-io-host-$VERSION-1.rockspec")
+rm -f "$tree"/ext_io/host/*.o "$tree"/ext_io/host/*.so "$tree"/ext_io/host/*.dll
+(eval "$(luarocks path --tree "$work/rocks")"; cd "$work" && lua -e 'require("ext_io.host"); print("the dist tree builds ext-io-host on its own")')
+sdk_stage_package ext-lua "$tree"
 )
 ci_import_env
 

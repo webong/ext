@@ -2,7 +2,7 @@
 # ext-php release, build: test the SDK and stage the package as a zip for the GitHub release. The zip's
 # composer.json carries the release's version, so Composer can install it from an "artifact"
 # repository. No Packagist yet.
-. "$(dirname "$0")/../../ci/jobs/lib.sh"
+. "$(dirname "$0")/../sdk-dist.sh"
 
 # Version: composer.json declares none (Packagist takes it from the tag), so a dry run takes the input
 (
@@ -39,6 +39,8 @@ php -r '
 # Not --strict: Composer warns about a version field, which an artifact repository needs.
 (cd "$stage" && composer validate --no-check-publish)
 (cd "$stage/.." && zip -qrX "$out/ext-io-php-$VERSION.zip" ext-io)
+# The dist/ branch's tree: what the zip holds
+sdk_stage_package ext-php "$stage"
 unzip -l "$out/ext-io-php-$VERSION.zip" | grep -E '/(tests|examples)/' && { echo 'unexpected files in the zip' >&2; exit 1; } || true
 )
 ci_import_env
@@ -62,7 +64,7 @@ ci_import_env
 # Checksums
 (
 cd "dist/ext-php-$VERSION"
-sha256sum ./*.zip | tee checksums.txt
+sha256sum ./*.zip ./*.tar.gz | tee checksums.txt
 )
 ci_import_env
 

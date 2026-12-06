@@ -24,7 +24,8 @@ structure.
 Install it with Composer (`composer require webong/ext-io`, PSR-4 `ExtIO\` → `src/`), or without
 Composer `require 'path/to/pkg/ext-php/autoload.php';`. Until it is on Packagist, an `ext-php-vX.Y.Z` GitHub
 release carries `ext-io-php-X.Y.Z.zip`: put it in a directory and name that directory as a Composer
-repository of type `artifact`. [The echo example](../../examples/plugins/php/echo) is a complete guest.
+repository of type `artifact`; or name `https://github.com/webong/ext` as a `vcs` repository and require
+`"webong/ext-io": "dev-dist/ext-php"`, the `dist/ext-php` branch. [The echo example](../../examples/plugins/php/echo) is a complete guest.
 
 - `serveStdio($descriptor, $handler, $maxCallSeconds = 30.0, $redactErrors = false)`: serves
   until the input ends. `$descriptor` is an array or `stdClass`, or the path of an

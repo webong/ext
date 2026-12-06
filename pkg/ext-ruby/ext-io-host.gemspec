@@ -26,7 +26,10 @@ Gem::Specification.new do |spec|
     "bug_tracker_uri" => "https://github.com/webong/ext/issues",
     "rubygems_mfa_required" => "true"
   }
-  spec.files = Dir.chdir(__dir__) { %w[lib/ext_io/host.rb ext/ext_io_host/extconf.rb ext/ext_io_host/native.c README.md LICENSE] }
+  # include/ holds the engine header only where the package stands alone (dist/ext-ruby).
+  spec.files = Dir.chdir(__dir__) do
+    %w[lib/ext_io/host.rb ext/ext_io_host/extconf.rb ext/ext_io_host/native.c README.md LICENSE] + Dir["include/*.h"]
+  end
   spec.extensions = ["ext/ext_io_host/extconf.rb"]
   spec.require_paths = ["lib"]
   spec.add_dependency "ext-io", "= #{ExtIO::Plugin::VERSION}"

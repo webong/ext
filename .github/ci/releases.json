@@ -433,7 +433,7 @@
       ],
       "publish_setup": {},
       "registry": "pypi",
-      "distribute": false
+      "distribute": true
     },
     "ext-ruby": {
       "tag_prefixes": [
@@ -457,7 +457,7 @@
       ],
       "publish_setup": {},
       "registry": null,
-      "distribute": false
+      "distribute": true
     },
     "ext-php": {
       "tag_prefixes": [
@@ -483,7 +483,7 @@
       ],
       "publish_setup": {},
       "registry": null,
-      "distribute": false
+      "distribute": true
     },
     "ext-lua": {
       "tag_prefixes": [
@@ -509,7 +509,7 @@
       ],
       "publish_setup": {},
       "registry": null,
-      "distribute": false
+      "distribute": true
     },
     "ext-rust": {
       "tag_prefixes": [
@@ -535,7 +535,7 @@
       ],
       "publish_setup": {},
       "registry": "crates",
-      "distribute": false
+      "distribute": true
     },
     "ext-ts": {
       "tag_prefixes": [
@@ -559,7 +559,7 @@
       ],
       "publish_setup": {},
       "registry": "npm",
-      "distribute": false
+      "distribute": true
     },
     "ext-web": {
       "tag_prefixes": [

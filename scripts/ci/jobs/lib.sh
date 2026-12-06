@@ -135,7 +135,12 @@ ci_install_zig() {
     digest=1cbe9df9f27e6b78d14ccbca43b6703a404ef79ef1c463de901d7f088d4e2026
   fi
   curl -fsSL "https://ziglang.org/download/0.17.0/$archive.$format" -o "$RUNNER_TEMP/zig.$format"
-  actual=$(shasum -a 256 "$RUNNER_TEMP/zig.$format" | cut -d ' ' -f 1)
+  # Git Bash on Windows has sha256sum but no shasum; macOS has shasum only.
+  if command -v sha256sum >/dev/null 2>&1; then
+    actual=$(sha256sum "$RUNNER_TEMP/zig.$format" | cut -d ' ' -f 1)
+  else
+    actual=$(shasum -a 256 "$RUNNER_TEMP/zig.$format" | cut -d ' ' -f 1)
+  fi
   test "$actual" = "$digest"
   if [[ "$format" == zip ]]; then
     unzip -q "$RUNNER_TEMP/zig.zip" -d "$RUNNER_TEMP"

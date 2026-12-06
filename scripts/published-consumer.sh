@@ -109,12 +109,15 @@ print(next(x["udid"] for k,v in d.items() if "iOS" in k for x in v if x["name"].
   ext-windows-v*)
     version="${tag#ext-windows-v}"
     cp -R "$templates/dotnet" "$work/app"
+    # dotnet is a native Windows program: give it Windows paths when run from Git Bash.
+    native="$work"
+    if command -v cygpath >/dev/null; then native="$(cygpath -m "$work")"; fi
     cat >"$work/app/nuget.config" <<EOF
 <?xml version="1.0" encoding="utf-8"?>
 <configuration>
   <packageSources>
     <clear />
-    <add key="release" value="$work/assets" />
+    <add key="release" value="$native/assets" />
     <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
   </packageSources>
   <packageSourceMapping>
@@ -123,10 +126,10 @@ print(next(x["udid"] for k,v in d.items() if "iOS" in k for x in v if x["name"].
   </packageSourceMapping>
 </configuration>
 EOF
-    export NUGET_PACKAGES="$work/nuget"
-    dotnet build "$work/app/PublishedConsumer.csproj" -c Release -p:ExtVersion="$version" -nologo -v q
+    export NUGET_PACKAGES="$native/nuget"
+    dotnet build "$native/app/PublishedConsumer.csproj" -c Release -p:ExtVersion="$version" -nologo -v q
     if [[ "$(uname -s)" == MINGW* || "$(uname -s)" == MSYS* || "${OS:-}" == Windows_NT ]]; then
-      dotnet run --project "$work/app/PublishedConsumer.csproj" -c Release --no-build -p:ExtVersion="$version"
+      dotnet run --project "$native/app/PublishedConsumer.csproj" -c Release --no-build -p:ExtVersion="$version"
     else
       echo 'not Windows: built against the published packages, did not run'
     fi

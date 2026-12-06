@@ -124,6 +124,10 @@ Two things keep this from turning `main` red:
   jobs were never picked up (`scripts/ci/rerun_unacquired.py` decides), it re-runs that run's failed
   and cancelled jobs once. A run with a real failure is left alone. Like every `workflow_run`
   workflow, it takes effect only from the default branch.
+- `published-windows.yml` checks a published `ext-windows` release on a Windows desktop: the released
+  packages in a clean consumer (`scripts/published-consumer.sh`) and the surface fixture from the tag's
+  source with `--require-interactive`. It is run by hand (`gh workflow run published-windows.yml -f
+  tag=ext-windows-vX.Y.Z`), and on a pull request only when that check itself changes.
 
 Adding or removing a label re-plans a pull request's run, and a newer run of the same pull request or
 branch cancels the older one. Pull request tests use Linux by default. Platform labels, `ci:full`,

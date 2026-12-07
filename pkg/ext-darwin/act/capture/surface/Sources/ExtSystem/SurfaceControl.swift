@@ -156,6 +156,9 @@ public final class SystemSurfaceController {
         return SurfaceCapture(format: "image/png", width: image.width, height: image.height, data: data)
     }
 
+    /// Moves the pointer over the selected window to a window-local point. The event names the
+    /// window and its window-local point, as `click` describes; when it cannot it throws
+    /// `unsupported`.
     public func move(window: WindowInfo, x: Int, y: Int) throws {
         let native = try requireFocusedWindow(window)
         let location = try point(native.info, x: x, y: y)
@@ -163,7 +166,7 @@ public final class SystemSurfaceController {
                                   mouseCursorPosition: location, mouseButton: .left) else {
             throw SurfaceControlError.nativeFailure
         }
-        event.postToPid(pid_t(native.info.pid))
+        try post([(event, CGPoint(x: x, y: y))], to: native)
     }
 
     /// Clicks the selected window at a window-local point. The window must be the focused window
@@ -188,11 +191,16 @@ public final class SystemSurfaceController {
                                mouseCursorPosition: location, mouseButton: resolved.0) else {
             throw SurfaceControlError.nativeFailure
         }
-        let events = try [down, up].map { event in
-            event.setIntegerValueField(.mouseEventClickState, value: 1)
-            return try Self.windowed(event, window: native.windowID, local: local)
-        }
-        for event in events {
+        down.setIntegerValueField(.mouseEventClickState, value: 1)
+        up.setIntegerValueField(.mouseEventClickState, value: 1)
+        try post([(down, local), (up, local)], to: native)
+    }
+
+    /// Addresses each event to the window at its window-local point and posts them to the
+    /// window's process. It builds them all before posting any, so a refusal sends nothing.
+    private func post(_ events: [(CGEvent, CGPoint)], to native: NativeWindow) throws {
+        let windowed = try events.map { try Self.windowed($0.0, window: native.windowID, local: $0.1) }
+        for event in windowed {
             event.postToPid(pid_t(native.info.pid))
         }
     }
@@ -238,8 +246,12 @@ public final class SystemSurfaceController {
         return windowed
     }
 
+    /// Drags with the left button between two window-local points of the selected window. Like
+    /// `click`, it needs the focused window of the frontmost application (`notFocused`) and
+    /// events that can name the window (`unsupported`).
     public func drag(window: WindowInfo, from: SurfacePoint, to: SurfacePoint) throws {
         let native = try requireFocusedWindow(window)
+        try requireFrontmost(native.info.pid)
         let start = try point(native.info, x: from.x, y: from.y)
         let end = try point(native.info, x: to.x, y: to.y)
         guard let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown,
@@ -250,11 +262,15 @@ public final class SystemSurfaceController {
                                mouseCursorPosition: end, mouseButton: .left) else {
             throw SurfaceControlError.nativeFailure
         }
-        down.postToPid(pid_t(native.info.pid))
-        dragged.postToPid(pid_t(native.info.pid))
-        up.postToPid(pid_t(native.info.pid))
+        down.setIntegerValueField(.mouseEventClickState, value: 1)
+        up.setIntegerValueField(.mouseEventClickState, value: 1)
+        let first = CGPoint(x: from.x, y: from.y)
+        let last = CGPoint(x: to.x, y: to.y)
+        try post([(down, first), (dragged, last), (up, last)], to: native)
     }
 
+    /// Scrolls the selected window at a window-local point. The event names the window and its
+    /// window-local point, as `click` describes; when it cannot it throws `unsupported`.
     public func scroll(window: WindowInfo, x: Int, y: Int, deltaX: Int = 0, deltaY: Int) throws {
         let native = try requireFocusedWindow(window)
         let location = try point(native.info, x: x, y: y)
@@ -265,7 +281,7 @@ public final class SystemSurfaceController {
             throw SurfaceControlError.invalidInput
         }
         event.location = location
-        event.postToPid(pid_t(native.info.pid))
+        try post([(event, CGPoint(x: x, y: y))], to: native)
     }
 
     public func type(window: WindowInfo, text: String) throws {

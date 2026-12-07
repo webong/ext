@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
-# The live check of selected-window clicks on macOS (issue 277): build the two-window AppKit app in
-# pkg/ext-darwin/act/capture/surface/Tests/LiveClick, sign it with the hardened runtime (with
-# EXT_SIGN_IDENTITY, or ad hoc), launch it through LaunchServices and run LiveClickTests against
-# it. It needs a logged-in session, and the process running it needs Accessibility and Screen
-# Recording; it brings the app to the front while it runs.
+# The live check of selected-window pointer input on macOS (issue 277): clicks, moves, drags and
+# scrolls. It builds the two-window AppKit app in pkg/ext-darwin/act/capture/surface/Tests/LiveClick,
+# signs it with the hardened runtime (with EXT_SIGN_IDENTITY, or ad hoc), launches it through
+# LaunchServices and runs LiveClickTests against it. It needs a logged-in session, and the process
+# running it needs Accessibility and Screen Recording. It brings the app to the front while it runs:
+# leave the session alone until it ends, since another app taking the front or the Space fails it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ "$(uname -s)" == Darwin ]] || { echo 'surface-click-darwin.sh needs macOS' >&2; exit 1; }

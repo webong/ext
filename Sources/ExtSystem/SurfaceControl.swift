@@ -14,6 +14,9 @@ public enum SurfaceControlError: Error, Equatable {
     case notFocused
     case captureTooLarge
     case nativeFailure
+    /// The system cannot deliver the input to the selected window itself (code `unsupported`).
+    /// The controller refuses rather than fall back to display-wide input.
+    case unsupported
     /// A capture ran past `SurfaceCaptureOptions.timeout` (code `timeout`).
     case timeout
     /// The task running a capture was canceled (code `canceled`).
@@ -153,6 +156,9 @@ public final class SystemSurfaceController {
         return SurfaceCapture(format: "image/png", width: image.width, height: image.height, data: data)
     }
 
+    /// Moves the pointer over the selected window to a window-local point. The event names the
+    /// window and its window-local point, as `click` describes; when it cannot it throws
+    /// `unsupported`.
     public func move(window: WindowInfo, x: Int, y: Int) throws {
         let native = try requireFocusedWindow(window)
         let location = try point(native.info, x: x, y: y)
@@ -160,12 +166,19 @@ public final class SystemSurfaceController {
                                   mouseCursorPosition: location, mouseButton: .left) else {
             throw SurfaceControlError.nativeFailure
         }
-        event.postToPid(pid_t(native.info.pid))
+        try post([(event, CGPoint(x: x, y: y))], to: native)
     }
 
+    /// Clicks the selected window at a window-local point. The window must be the focused window
+    /// of the frontmost application, so the click is never spent activating it; otherwise it
+    /// throws `notFocused`. Each event names the window and its window-local point, which AppKit
+    /// needs to route an event posted to a process to that window; when the event cannot carry
+    /// them it throws `unsupported`.
     public func click(window: WindowInfo, x: Int, y: Int, button: SurfacePointerButton = .left) throws {
         let native = try requireFocusedWindow(window)
+        try requireFrontmost(native.info.pid)
         let location = try point(native.info, x: x, y: y)
+        let local = CGPoint(x: x, y: y)
         let resolved: (CGMouseButton, CGEventType, CGEventType)
         switch button {
         case .left: resolved = (.left, .leftMouseDown, .leftMouseUp)
@@ -178,12 +191,67 @@ public final class SystemSurfaceController {
                                mouseCursorPosition: location, mouseButton: resolved.0) else {
             throw SurfaceControlError.nativeFailure
         }
-        down.postToPid(pid_t(native.info.pid))
-        up.postToPid(pid_t(native.info.pid))
+        down.setIntegerValueField(.mouseEventClickState, value: 1)
+        up.setIntegerValueField(.mouseEventClickState, value: 1)
+        try post([(down, local), (up, local)], to: native)
     }
 
+    /// Addresses each event to the window at its window-local point and posts them to the
+    /// window's process. It builds them all before posting any, so a refusal sends nothing.
+    private func post(_ events: [(CGEvent, CGPoint)], to native: NativeWindow) throws {
+        let windowed = try events.map { try Self.windowed($0.0, window: native.windowID, local: $0.1) }
+        for event in windowed {
+            event.postToPid(pid_t(native.info.pid))
+        }
+    }
+
+    /// The CGEvent field AppKit reads as `NSEvent.windowNumber`; CGEventField does not name it.
+    nonisolated static let windowNumberField = CGEventField(rawValue: 51)!
+
+    /// The tag of the window-local point in a serialized mouse event: the point AppKit reads as
+    /// `NSEvent.locationInWindow`, measured from the window's top-left corner in points. An event
+    /// posted to a process with neither is delivered to no window (`windowNumber` 0), and setting
+    /// `CGEvent.location` resets the point to (-1, -1).
+    private nonisolated static let windowPointTag: [UInt8] = [0x00, 0x02, 0xc0, 0x39]
+
+    /// Returns a copy of a mouse event addressed to a window at a window-local point. It throws
+    /// `unsupported` when the serialized event does not hold exactly one window point to set.
+    nonisolated static func windowed(_ event: CGEvent, window: CGWindowID, local: CGPoint) throws -> CGEvent {
+        event.setIntegerValueField(windowNumberField, value: Int64(window))
+        guard let data = event.data as Data? else { throw SurfaceControlError.unsupported }
+        var bytes = [UInt8](data)
+        let tag = windowPointTag
+        let width = tag.count + 8
+        var offsets: [Int] = []
+        if bytes.count >= width {
+            for offset in 0...(bytes.count - width) where bytes[offset..<offset + tag.count].elementsEqual(tag) {
+                offsets.append(offset)
+            }
+        }
+        guard offsets.count == 1 else { throw SurfaceControlError.unsupported }
+        var offset = offsets[0] + tag.count
+        for value in [Float(local.x), Float(local.y)] {
+            withUnsafeBytes(of: value.bitPattern.bigEndian) { raw in
+                for byte in raw {
+                    bytes[offset] = byte
+                    offset += 1
+                }
+            }
+        }
+        guard let windowed = CGEvent(withDataAllocator: nil, data: Data(bytes) as CFData),
+              windowed.getIntegerValueField(windowNumberField) == Int64(window),
+              windowed.location == event.location else {
+            throw SurfaceControlError.unsupported
+        }
+        return windowed
+    }
+
+    /// Drags with the left button between two window-local points of the selected window. Like
+    /// `click`, it needs the focused window of the frontmost application (`notFocused`) and
+    /// events that can name the window (`unsupported`).
     public func drag(window: WindowInfo, from: SurfacePoint, to: SurfacePoint) throws {
         let native = try requireFocusedWindow(window)
+        try requireFrontmost(native.info.pid)
         let start = try point(native.info, x: from.x, y: from.y)
         let end = try point(native.info, x: to.x, y: to.y)
         guard let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown,
@@ -194,11 +262,15 @@ public final class SystemSurfaceController {
                                mouseCursorPosition: end, mouseButton: .left) else {
             throw SurfaceControlError.nativeFailure
         }
-        down.postToPid(pid_t(native.info.pid))
-        dragged.postToPid(pid_t(native.info.pid))
-        up.postToPid(pid_t(native.info.pid))
+        down.setIntegerValueField(.mouseEventClickState, value: 1)
+        up.setIntegerValueField(.mouseEventClickState, value: 1)
+        let first = CGPoint(x: from.x, y: from.y)
+        let last = CGPoint(x: to.x, y: to.y)
+        try post([(down, first), (dragged, last), (up, last)], to: native)
     }
 
+    /// Scrolls the selected window at a window-local point. The event names the window and its
+    /// window-local point, as `click` describes; when it cannot it throws `unsupported`.
     public func scroll(window: WindowInfo, x: Int, y: Int, deltaX: Int = 0, deltaY: Int) throws {
         let native = try requireFocusedWindow(window)
         let location = try point(native.info, x: x, y: y)
@@ -209,7 +281,7 @@ public final class SystemSurfaceController {
             throw SurfaceControlError.invalidInput
         }
         event.location = location
-        event.postToPid(pid_t(native.info.pid))
+        try post([(event, CGPoint(x: x, y: y))], to: native)
     }
 
     public func type(window: WindowInfo, text: String) throws {
@@ -329,6 +401,19 @@ public final class SystemSurfaceController {
             throw SurfaceControlError.notFocused
         }
         return native
+    }
+
+    /// Requires the process to be the frontmost application. It asks the application's own
+    /// Accessibility element: NSWorkspace's `frontmostApplication` stays stale in a process whose
+    /// main run loop is not running, and the system-wide focused application can fail to answer.
+    private func requireFrontmost(_ pid: Int) throws {
+        let application = AXUIElementCreateApplication(pid_t(pid))
+        AXUIElementSetMessagingTimeout(application, 0.25)
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(application, kAXFrontmostAttribute as CFString, &value) == .success,
+              let frontmost = value as? Bool, frontmost else {
+            throw SurfaceControlError.notFocused
+        }
     }
 
     private func point(_ window: WindowInfo, x: Int, y: Int) throws -> CGPoint {

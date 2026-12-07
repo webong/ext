@@ -110,7 +110,8 @@ link work to a local vertex whose `attributes.reference` identifies the package
 in `ext.package`. After a lost response, the host reconciles the original
 work identity before it asks Agenda to record a recovered result. The graph
 records workflow progress and the plugin execution graph manages package sessions.
-See [the Agenda API](../lib/agenda/README.md).
+See [the Agenda ADR](adr-agenda.md) for the design and
+[the Agenda API](../lib/agenda/README.md) for the C interface.
 
 ## C execution lifecycle
 

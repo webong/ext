@@ -1,0 +1,34 @@
+[package]
+name = "ext-io"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+description = "ext for Rust: the typed plugin host and guest SDK for ext.io.pc/v1"
+license = "MIT"
+readme = "README.md"
+repository = "https://github.com/webong/ext"
+homepage = "https://github.com/webong/ext/tree/main/pkg/ext-rust"
+keywords = ["plugin", "sdk", "ext", "ffi", "wasi"]
+categories = ["development-tools"]
+
+[features]
+default = ["plugin"]
+# `ext_io::plugin`: the ext.io.pc/v1 host and guest SDK. An area added later (the names
+# system, web and int are reserved) gets a feature of its own, so a plugin-only build compiles none of it.
+plugin = ["dep:serde", "dep:serde_json", "dep:time", "dep:libloading"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
+time = { version = "0.3", features = ["formatting", "parsing"], optional = true }
+
+[target.'cfg(not(target_os = "wasi"))'.dependencies]
+libloading = { version = "0.8", optional = true }
+
+[[example]]
+name = "shared"
+crate-type = ["cdylib"]
+
+[[example]]
+name = "reactor_reverse"
+crate-type = ["cdylib"]

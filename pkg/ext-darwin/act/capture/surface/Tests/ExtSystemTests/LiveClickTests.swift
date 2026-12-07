@@ -3,8 +3,8 @@ import AppKit
 import XCTest
 @testable import ExtSystem
 
-/// The live regression test of issue 277: a selected-window click reaches that AppKit window and
-/// no other. It runs only under scripts/surface-click-darwin.sh, which launches the two-window app
+/// The live regression test of issue 277: selected-window clicks, moves, drags and scrolls reach
+/// that AppKit window and no other. It runs only under scripts/surface-click-darwin.sh, which launches the two-window app
 /// in Tests/LiveClick and sets EXT_SURFACE_LIVE_STATE; it needs a logged-in session with
 /// Accessibility and Screen Recording granted to the process running the tests.
 @MainActor
@@ -16,6 +16,9 @@ final class LiveClickTests: XCTestCase {
             let bounds: SurfaceBounds
             let downs: Int
             let hits: Int
+            let counts: [String: Int]
+            let points: [String: [Double]]
+            let moves: [[Double]]
         }
 
         let pid: Int
@@ -53,10 +56,48 @@ final class LiveClickTests: XCTestCase {
         }
     }
 
+    func testPointerInputReachesOnlyTheFocusedWindow() async throws {
+        for name in ["A", "B"] {
+            let other = name == "A" ? "B" : "A"
+            let target = try window(name, in: try await focus(name))
+            let controller = SystemSurfaceController()
+
+            try controller.move(window: target, x: 30, y: 60)
+            var state = try await wait { $0.windows[name]!.moves.contains([30, 60]) }
+            XCTAssertTrue(state.windows[name]!.moves.contains([30, 60]), "\(name) sees the move at its point")
+
+            try controller.scroll(window: target, x: 100, y: 120, deltaY: -5)
+            state = try await wait { $0.windows[name]!.counts["scroll", default: 0] > 0 }
+            XCTAssertEqual(state.windows[name]!.counts["scroll"], 1, "\(name) receives the scroll")
+            XCTAssertEqual(state.windows[name]!.points["scroll"], [100, 120])
+
+            try controller.drag(window: target, from: SurfacePoint(x: 40, y: 60), to: SurfacePoint(x: 80, y: 90))
+            state = try await wait { $0.windows[name]!.counts["up", default: 0] > 0 }
+            XCTAssertEqual(state.windows[name]!.counts["down"], 1, "\(name) receives the drag's press")
+            XCTAssertEqual(state.windows[name]!.points["down"], [40, 60])
+            XCTAssertEqual(state.windows[name]!.counts["dragged"], 1)
+            XCTAssertEqual(state.windows[name]!.points["dragged"], [80, 90])
+            XCTAssertEqual(state.windows[name]!.counts["up"], 1)
+            XCTAssertEqual(state.windows[name]!.points["up"], [80, 90])
+
+            for kind in ["down", "up", "dragged", "scroll"] {
+                XCTAssertEqual(state.windows[other]!.counts[kind, default: 0], 0, "\(other) receives no \(kind)")
+            }
+            XCTAssertEqual(state.unrouted, 0, "no event reaches the app without a window")
+        }
+    }
+
     func testClickRefusesAWindowThatIsNotFocused() async throws {
         let state = try await focus("A")
         let background = try window("B", in: state)
         XCTAssertThrowsError(try SystemSurfaceController().click(window: background, x: 10, y: 40)) { error in
+            XCTAssertEqual(error as? SurfaceControlError, .notFocused)
+        }
+        XCTAssertThrowsError(try SystemSurfaceController().drag(window: background, from: SurfacePoint(x: 10, y: 40),
+                                                                to: SurfacePoint(x: 20, y: 50))) { error in
+            XCTAssertEqual(error as? SurfaceControlError, .notFocused)
+        }
+        XCTAssertThrowsError(try SystemSurfaceController().scroll(window: background, x: 10, y: 40, deltaY: 3)) { error in
             XCTAssertEqual(error as? SurfaceControlError, .notFocused)
         }
         let moved = try window("A", in: state)
@@ -79,7 +120,7 @@ final class LiveClickTests: XCTestCase {
         let open = try Process.run(URL(fileURLWithPath: "/usr/bin/open"), arguments: [bundle.path])
         open.waitUntilExit()
         post("ext.surface.live.focus", name)
-        _ = try await wait { $0.active && $0.windows[name]!.key }
+        _ = try await wait { $0.active && $0.windows[name]!.key && frontmost($0.pid) }
         post("ext.surface.live.reset", nil)
         return try await wait { state in state.windows.values.allSatisfy { $0.downs == 0 } && state.unrouted == 0 && state.windows[name]!.key }
     }
@@ -109,6 +150,13 @@ final class LiveClickTests: XCTestCase {
         let scaleY = Double(capture.height) / Double(window.bounds.height)
         return SurfacePoint(x: Int((Double(minX + maxX) / 2 / scaleX).rounded()),
                             y: Int((Double(minY + maxY) / 2 / scaleY).rounded()))
+    }
+
+    /// Whether Accessibility reports the app frontmost, as the controller checks before a click.
+    private func frontmost(_ pid: Int) -> Bool {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid_t(pid)), kAXFrontmostAttribute as CFString,
+                                             &value) == .success && (value as? Bool) == true
     }
 
     private func post(_ name: String, _ object: String?) {

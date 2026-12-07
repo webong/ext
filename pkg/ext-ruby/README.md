@@ -20,8 +20,10 @@ The example uses `plugin.json` for an `ext.io/v1` manifest; callers choose the f
 manifest or a bare descriptor file by structure. [`examples/echo`](../../examples/plugins/ruby/echo) is a complete
 plugin: a manifest whose artifact is `main.rb`, served through `Capability::Router`.
 
-Add `lib` to the load path (`ruby -I pkg/ext-ruby/lib`), or build and install the gem
-(`gem build ext-io.gemspec`). Requiring `"ext_io"` alone loads no area.
+Add `lib` to the load path (`ruby -I pkg/ext-ruby/lib`), build and install the gem
+(`gem build ext-io.gemspec`), or install `ext-io-X.Y.Z.gem` from an `ext-ruby-vX.Y.Z` GitHub release
+(`gem install --local ext-io-X.Y.Z.gem`; the gems are not on RubyGems yet), or take it with Bundler from
+the `dist/ext-ruby` branch: `gem "ext-io", git: "https://github.com/webong/ext", tag: "ext-ruby-X.Y.Z"`. Requiring `"ext_io"` alone loads no area.
 
 - `ExtIO::Plugin.serve_stdio(descriptor, handler = nil, max_call_seconds: 30, redact_errors: false, &block)`:
   serves until EOF. `descriptor` is a Hash or the path of an `ext.io/v1` `plugin.json` (its

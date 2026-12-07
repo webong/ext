@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ext-rust release, build: build, test and stage what the release ships.
 # Moved from the package's own release workflow; the steps are unchanged.
-. "$(dirname "$0")/../../ci/jobs/lib.sh"
+. "$(dirname "$0")/../sdk-dist.sh"
 
 # (action actions/checkout@v5)
 
@@ -48,7 +48,11 @@ target=$(cargo metadata --no-deps --format-version 1 --manifest-path pkg/ext-rus
 crate=$(find "$target/package" -maxdepth 1 -name "ext-io-$VERSION.crate" -print -quit)
 [[ -n "$crate" ]] || { echo "no ext-io-$VERSION.crate under $target/package" >&2; ls -la "$target/package" >&2 || true; exit 1; }
 cp "$crate" "$out/"
-(cd "$out" && sha256sum ./*.crate | tee checksums.txt)
+# The dist/ branch's tree: the unpacked crate
+work="$(mktemp -d)"
+tar -xzf "$crate" -C "$work"
+sdk_stage_package ext-rust "$work/ext-io-$VERSION"
+(cd "$out" && sha256sum ./*.crate ./*.tar.gz | tee checksums.txt)
 )
 ci_import_env
 

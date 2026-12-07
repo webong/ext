@@ -433,7 +433,83 @@
       ],
       "publish_setup": {},
       "registry": "pypi",
-      "distribute": false
+      "distribute": true
+    },
+    "ext-ruby": {
+      "tag_prefixes": [
+        "ext-ruby-v"
+      ],
+      "workflow": "core",
+      "version_default": null,
+      "publishes": "ext-io and ext-io-host gems (GitHub release)",
+      "build": [
+        {
+          "name": "ext-ruby build (ubuntu-latest)",
+          "runner": "ubuntu-latest",
+          "script": "scripts/release/ext-ruby/build.sh",
+          "vars": {},
+          "setup": {
+            "ruby": "3.4"
+          },
+          "artifact": "release-ext-ruby-ubuntu-latest",
+          "timeout": 15
+        }
+      ],
+      "publish_setup": {},
+      "registry": null,
+      "distribute": true
+    },
+    "ext-php": {
+      "tag_prefixes": [
+        "ext-php-v"
+      ],
+      "workflow": "core",
+      "version_default": null,
+      "publishes": "webong/ext-io Composer zip (GitHub release)",
+      "build": [
+        {
+          "name": "ext-php build (ubuntu-latest)",
+          "runner": "ubuntu-latest",
+          "script": "scripts/release/ext-php/build.sh",
+          "vars": {},
+          "setup": {
+            "php": "8.3",
+            "php_extensions": "json",
+            "php_tools": "composer"
+          },
+          "artifact": "release-ext-php-ubuntu-latest",
+          "timeout": 15
+        }
+      ],
+      "publish_setup": {},
+      "registry": null,
+      "distribute": true
+    },
+    "ext-lua": {
+      "tag_prefixes": [
+        "ext-lua-v"
+      ],
+      "workflow": "core",
+      "version_default": null,
+      "publishes": "ext-io rock, rockspecs and host source (GitHub release)",
+      "build": [
+        {
+          "name": "ext-lua build (ubuntu-latest)",
+          "runner": "ubuntu-latest",
+          "script": "scripts/release/ext-lua/build.sh",
+          "vars": {},
+          "setup": {
+            "lua": "5.4.9",
+            "lua_build_cache": "true",
+            "luarocks": "true"
+          },
+          "artifact": "release-ext-lua-ubuntu-latest",
+          "timeout": 20
+        }
+      ],
+      "publish_setup": {},
+      "registry": null,
+      "distribute": true
     },
     "ext-rust": {
       "tag_prefixes": [
@@ -459,7 +535,7 @@
       ],
       "publish_setup": {},
       "registry": "crates",
-      "distribute": false
+      "distribute": true
     },
     "ext-ts": {
       "tag_prefixes": [
@@ -483,7 +559,7 @@
       ],
       "publish_setup": {},
       "registry": "npm",
-      "distribute": false
+      "distribute": true
     },
     "ext-web": {
       "tag_prefixes": [

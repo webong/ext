@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ext-python release, build: build, test and stage what the release ships.
 # Moved from the package's own release workflow; the steps are unchanged.
-. "$(dirname "$0")/../../ci/jobs/lib.sh"
+. "$(dirname "$0")/../sdk-dist.sh"
 
 # (action actions/checkout@v5)
 
@@ -45,6 +45,15 @@ venv="$(mktemp -d)"
 python3 -m venv "$venv"
 "$venv/bin/pip" install --quiet "dist/ext-python-$VERSION/ext_io-$VERSION-py3-none-any.whl"
 (cd "$venv" && "$venv/bin/python" -I -c 'import ext_io.plugin, ext_io.host; print("imports ext_io.plugin and ext_io.host")')
+)
+ci_import_env
+
+# The dist/ branch's tree: the unpacked sdist
+(
+set -euo pipefail
+work="$(mktemp -d)"
+tar -xzf "dist/ext-python-$VERSION/ext_io-$VERSION.tar.gz" -C "$work"
+sdk_stage_package ext-python "$work/ext_io-$VERSION"
 )
 ci_import_env
 

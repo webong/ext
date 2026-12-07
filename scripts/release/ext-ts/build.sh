@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ext-ts release, build: build, test and stage what the release ships.
 # Moved from the package's own release workflow; the steps are unchanged.
-. "$(dirname "$0")/../../ci/jobs/lib.sh"
+. "$(dirname "$0")/../sdk-dist.sh"
 
 # (action actions/checkout@v5)
 
@@ -61,10 +61,19 @@ done
 )
 ci_import_env
 
+# The dist/ branch's tree: the unpacked npm tarball
+(
+set -euo pipefail
+work="$(mktemp -d)"
+tar -xzf "dist/ext-ts-$VERSION/ext-io-$VERSION.tgz" -C "$work"
+sdk_stage_package ext-ts "$work/package"
+)
+ci_import_env
+
 # Checksums
 (
 export VERSION="${VERSION}"
-(cd "dist/ext-ts-$VERSION" && sha256sum ./*.tgz | tee checksums.txt)
+(cd "dist/ext-ts-$VERSION" && sha256sum ./*.tgz ./*.tar.gz | tee checksums.txt)
 )
 ci_import_env
 

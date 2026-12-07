@@ -67,7 +67,9 @@ The repository root is only the workspace: it holds `go.work` and no Go module o
 package. The public binary release uses `ext-vX.Y.Z`; it is not a Go
 module version. Bare `vX.Y.Z` tags are not used. The only bare tags are the `X.Y.Z` tags of one
 distribution branch, `dist/ext-ios`, for SwiftPM; the others are tagged `<name>-X.Y.Z` (`dist/ext-macos` tags
-`ext-macos-X.Y.Z`, so macOS consumers pin it by branch or revision, and `dist/ext-zig` tags `ext-zig-X.Y.Z`).
+`ext-macos-X.Y.Z`, so macOS consumers pin it by branch or revision, `dist/ext-zig` tags `ext-zig-X.Y.Z`, and every
+language SDK, `dist/ext-python`, `dist/ext-rust`, `dist/ext-ts`, `dist/ext-ruby`, `dist/ext-php` and `dist/ext-lua`,
+holds its package as it ships, tagged the same way).
 Only the release workflow writes them and they are never merged; see [distribution branches](docs/module-versioning.md#distribution-branches).
 `tests/` is a container for test-only Go modules that belong to no single library: `tests/crosslang` runs
 every language's guests and hosts against each other, with `pkg/ext-go` as the host side. Its modules are

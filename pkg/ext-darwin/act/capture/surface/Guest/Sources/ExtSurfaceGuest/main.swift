@@ -175,6 +175,7 @@ private func handle(_ call: Call) throws -> Data {
         case .timeout: code = "timeout"
         case .canceled: code = "canceled"
         case .nativeFailure: code = "unavailable"
+        case .unsupported: code = "unsupported"
         }
         throw RemoteError(code: code, message: "surface operation failed")
     } catch is DecodingError {

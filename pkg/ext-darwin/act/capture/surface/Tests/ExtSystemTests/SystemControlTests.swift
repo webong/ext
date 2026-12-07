@@ -25,6 +25,22 @@ final class SystemControlTests: XCTestCase {
         XCTAssertThrowsError(try SystemAppleEvent.fourCharacterCode("toolong"))
     }
 
+    /// A click names its window and window-local point and keeps its desktop location (issue 277).
+    func testWindowedClickCarriesWindowAndLocalPoint() throws {
+        let event = try XCTUnwrap(CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown,
+                                          mouseCursorPosition: CGPoint(x: 261, y: 470), mouseButton: .left))
+        let windowed = try SystemSurfaceController.windowed(event, window: 4242, local: CGPoint(x: 61, y: 77))
+        XCTAssertEqual(windowed.getIntegerValueField(SystemSurfaceController.windowNumberField), 4242)
+        XCTAssertEqual(windowed.location, CGPoint(x: 261, y: 470))
+        XCTAssertEqual(windowed.type, .leftMouseDown)
+        let ns = try XCTUnwrap(NSEvent(cgEvent: windowed))
+        XCTAssertEqual(ns.windowNumber, 4242)
+        let bytes = [UInt8](try XCTUnwrap(windowed.data as Data?))
+        let record: [UInt8] = [0x00, 0x02, 0xc0, 0x39, 0x42, 0x74, 0x00, 0x00, 0x42, 0x9a, 0x00, 0x00]
+        XCTAssertTrue((0...(bytes.count - record.count)).contains { bytes[$0..<$0 + record.count].elementsEqual(record) },
+                      "the window-local point (61, 77) is in the event")
+    }
+
     func testCaptureCarriesBytesInsteadOfRemoteEnvelope() throws {
         let capture = SurfaceCapture(format: "image/png", width: 1, height: 1, data: Data([0]))
         XCTAssertEqual(capture.data, Data([0]))

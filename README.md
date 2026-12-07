@@ -1,0 +1,219 @@
+# ext for PHP (`webong/ext-io`): plugin guest SDK
+
+> **Why `ext-io`:** the bare name `ext` is taken on the registries, so `ext-io` is the one package for all of ext's APIs, one namespace per area. Only `ExtIO\Plugin` is built so far; `ExtIO\System`, `ExtIO\Web` and `ExtIO\Int` are planned.
+
+A guest for `ext.io.pc/v1` over JSON lines that needs only `ext-json` (PHP 8.1+), with no
+Composer dependencies and no native build.
+Hosts use the Go `pkg/ext-go/engine/plugin/host/process` backend (or any JSON-line client) to run it.
+A PHP program can also host plugins itself with the opt-in [host SDK](#host-sdk-extiohost) on the C engine.
+
+```php
+use ExtIO\Plugin;
+
+Plugin\serveStdio('plugin.json', function (string $contract, string $operation, mixed $payload): mixed {
+    if ($operation === 'busy') {
+        throw new Plugin\RemoteError('busy', 'try later', 250);
+    }
+    return $payload;                    // any JSON-encodable value
+});
+```
+
+The example uses `plugin.json`; callers choose the manifest filename. `serveStdio` accepts the manifest or a bare descriptor file by
+structure.
+
+Install it with Composer (`composer require webong/ext-io`, PSR-4 `ExtIO\` → `src/`), or without
+Composer `require 'path/to/pkg/ext-php/autoload.php';`. Until it is on Packagist, an `ext-php-vX.Y.Z` GitHub
+release carries `ext-io-php-X.Y.Z.zip`: put it in a directory and name that directory as a Composer
+repository of type `artifact`; or name `https://github.com/webong/ext` as a `vcs` repository and require
+`"webong/ext-io": "dev-dist/ext-php"`, the `dist/ext-php` branch. [The echo example](../../examples/plugins/php/echo) is a complete guest.
+
+- `serveStdio($descriptor, $handler, $maxCallSeconds = 30.0, $redactErrors = false)`: serves
+  until the input ends. `$descriptor` is an array or `stdClass`, or the path of an
+  `ext.io/v1` `plugin.json` (its runtime descriptor is derived from identity and contracts) or a bare descriptor file.
+- `new Guest($descriptor, $handler, ...)`, `serve($guest, $in, $out)`: the same with
+  caller-supplied streams, for tests. `Guest::invoke($request)` answers one decoded request.
+- `new RemoteError($code, $message, $retryAfterMs = null)`: sent as the structured error.
+  `getCode()` is the string code (as `PDOException`'s is) and `$retryAfterMs` the retry hint.
+  Any other `Throwable` becomes `provider_error` with its message cut to 4096 bytes (bytes that
+  are not UTF-8 become U+FFFD); that text reaches the host, so pass `redactErrors: true` to send
+  a generic `operation_failed` instead.
+- `currentCall()`: request id, contract, operation, surface and absolute `deadline` (seconds since
+  the epoch) for the in-flight call. Calls are sequential and cannot be interrupted, so long
+  handlers should check `remaining()`.
+- `loadDescriptor($path)`, `validateDescriptor($d)` (both throw `InvalidArgumentException`).
+- `Capability\Router` dispatches `ext.health`, `ext.configuration` and `ext.stream` and checks
+  their payloads and results with `Capability\Shape`, as the Python and Go libraries do.
+
+## JSON values
+
+A request is decoded strictly, and its payload reaches the handler as JSON, not as PHP arrays:
+
+- a JSON object is a `stdClass` and a JSON array is a list, so `{}` and `[]` stay apart and a
+  guest that echoes its payload returns it unchanged. A handler can return arrays: a list
+  encodes as a JSON array and an associative array as an object, but an *empty* PHP array
+  encodes as `[]`, so return `new \stdClass()` for an empty object.
+- an integer literal is an `int`, or a `JsonInteger` (its exact digits) when it does not fit in
+  64 bits, which encodes back to the same digits; a number with a fraction or exponent is a
+  `float`, and `1.0` encodes as `1.0`.
+- results are encoded with `JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE |
+  JSON_PRESERVE_ZERO_FRACTION`. A result that is not JSON (a resource, `NAN`, `INF`, a string
+  that is not UTF-8) is a `provider_error`.
+
+## Report progress and call the host
+
+A guest served by `serve` can report progress while a call runs and call back into its host.
+An operation that reports declares `"progress": true` in the descriptor; the host operations a
+guest may call are the descriptor's `reverse` list. Both go through `currentCall()`:
+
+```php
+function handler(string $contract, string $operation, mixed $payload): mixed
+{
+    $call = Plugin\currentCall();
+    // Events reach the host in order, before the result. DROPPED is routine: the rate limit the
+    // host set dropped it and counts it for the next event.
+    $call->progress(Plugin\Progress::log('starting'));
+    $call->progress(Plugin\Progress::fraction(1, 3));
+    // The host's refusal or error throws RemoteError with its code (denied, busy, too_large,
+    // expired, ...).
+    return $call->reverse->call(['host.svc', 'v1'], 'sign', $payload);
+}
+```
+
+`$call->progress()` throws `FrameError` whose `getCode()` is `unsupported` (the operation did not
+declare progress, the host asked for no events, or there is no frame channel: stop reporting),
+`invalid` (the event breaks the rules; nothing is sent) or `closed` (the call is over).
+`$call->progressLimits` is the rate the host set, and `splitProgressText()` cuts a long line into
+events that each fit. This guest reads *inline*: PHP has no threads, so the handler that waits for
+the host's answer reads the connection itself. The host sends nothing but that answer during a
+call, so this suffices, with limits: one reverse call at a time (`$call->reverse->concurrent` is
+false); `$call->sessionReverse` is always `null`; and the wait ends with the answer or the end of
+the connection, since standard input cannot be read with a timeout (`timeout:` bounds the deadline
+the host is given). A frame the host may not send ends the session with `ProtocolError` and the
+call in flight is not answered; when the input ends during a call, the call is answered and the
+session ends. `Guest::invoke($request)` on its own has no frames: `$call->reverse` is `null`.
+
+Behavior matches the Go `jsonline` server and the Python guest: `session.hello` is required first
+and answered with the descriptor; frames are at most 24 MiB and read with a bound; envelopes with
+unknown fields, duplicate keys, trailing values, non-finite numbers, unpaired surrogates or
+nesting beyond 64 levels end the stream; each request is checked for API version, id, identity,
+contract, operation, surface and deadline, and a mismatch returns `invalid_request`.
+
+Standard output carries only protocol frames: `serveStdio` writes them to a private duplicate of
+file descriptor 1 and points descriptor 1 at standard error, so `echo`, `print`, warnings and
+child processes write there. The `STDOUT` constant is closed: write diagnostics to `STDERR`.
+`display_errors` goes to standard error, and a `memory_limit` below 512M is raised to 512M, since
+one 24 MiB frame is held several times over.
+
+On Windows PHP writes `echo` and `print` through the C runtime's stdout stream, which closing
+`STDOUT` closes, so descriptor 1 cannot be pointed at standard error for them: an output buffer
+forwards the output layer to standard error instead, and a handler must not end it. `php://stdout`
+and child processes still reach standard error through descriptor 1.
+
+## Differences from the Python guest
+
+- No threads: a reverse call is made from the handler, so there is no "other thread" refusal.
+- A JSON object key that starts with NUL cannot be a PHP property, so a frame that holds one ends
+  the stream (no shared fixture uses one).
+- `RemoteError` and `FrameError` carry their string code in `getCode()`; a `RemoteError` message
+  must be UTF-8.
+
+## Host SDK (`ExtIO\Host`)
+
+`ExtIO\Host` runs plugins from PHP through the C engine (`lib/plugin`), which does what a host must
+get right: admission, the handshake check against the descriptor, request and response validation,
+deadlines and the session's lifecycle. It is opt-in: it needs the FFI extension (`ext-ffi`, which
+the CLI may use with the default `ffi.enable=preload`; elsewhere set `ffi.enable=true`) and the
+engine's shared library (`libext_plugin_host`, from an `ext-plugin-vX.Y.Z` release or a CMake build of
+`lib/plugin`), and no compiled extension of its own. Autoloading `ExtIO\Plugin` never loads it.
+
+```php
+use ExtIO\Host\Engine;
+
+$engine = new Engine();                 // EXT_HOST_LIBRARY, or libext_plugin_host on the loader path
+$host = $engine->process($descriptor, '/opt/plugins/echo/1.0.0/echo');
+$host->start();
+$host->call(['name' => 'ext.echo', 'version' => 'v1'], 'echo', ['value' => 7]);  // {"value":7}
+$host->destroy();
+```
+
+- `new Engine(?string $path)`: the engine from `$path`, `EXT_HOST_LIBRARY`, or `libext_plugin_host` on the
+  loader path; it must have host ABI 2 (`FFI\Exception` otherwise). An engine is never unloaded.
+- `$engine->process($descriptor, $executable, $arguments, $environment, $workingDirectory, $stderrBytes, $verify, $authorize)`:
+  a JSON-line guest started as `$executable` (an absolute path, no shell); `$environment` entries
+  are `NAME=value`, added to a scrubbed base of `PATH`.
+- `$engine->sharedLibrary($descriptor, $path, $verify, $authorize)`: a guest library that exports
+  the C ABI of `ext_plugin_guest.h`, loaded when the host starts, after `$verify`, and never unloaded. Its
+  native code runs in this process with its full access.
+- `$verify` and `$authorize` are callables that receive the decoded JSON (as `Json::decode` gives
+  it) and return a truthy value to allow; `null` allows, and a throw denies. A policy may not use
+  the host it decides for: a call to it from inside the policy throws `HostError` `invalid`.
+- `start($timeout = 3.0)`, `call($contract, $operation, $payload = null, $timeout = 3.0)` (the
+  payload as `Json::decode` gives it), `invoke($envelope, $timeout)` (JSON strings in and out),
+  `drain($timeout)`, `close()`, `state()`, `stderr()`, `destroy()`, `destroyed()`. A host that goes
+  away is destroyed too.
+- A domain error throws `ExtIO\Plugin\RemoteError`; a host failure throws `ExtIO\Host\HostError`,
+  whose `status` is the engine's status by name (`denied`, `closed`, `timeout` ...).
+
+The engine runs policies on the thread making the call, which is PHP's own, inside the FFI call to
+`start()` or `call()`, so they are ordinary FFI callbacks. The declarations FFI needs are restated
+in `Engine` (FFI reads no headers); the ABI version check and the shared host cases hold them to
+`ext_plugin_host.h`. On Windows PHP loads the library with a plain `LoadLibrary`, which finds the library's
+dependencies (the MinGW runtime) on `PATH` and not in its own directory, so put that directory on
+`PATH`; `scripts/host-cases.sh` does.
+
+Reverse calls and the guest registry use the engine's caller-thread mode (`ext_plugin_host_set_reverse_mode`),
+so their hooks are FFI callbacks too, inside the FFI call of an engine call that waits on the host:
+
+- `$h->serve($authorize, $handle, $timeout, $maxPayloadBytes, $maxInFlight)`, before `start()`,
+  offers the plugin the operations its descriptor lists under `reverse`. The hooks get an
+  `ExtIO\Host\ReverseCall` (`request`, `remaining`); `$handle` returns a value, or throws
+  `RemoteError` for an error the plugin receives unchanged. A request made between calls waits for
+  the next call or `$h->serveReverse($timeout)`, which returns true once it served one.
+- `new ExtIO\Host\Registry($engine)` composes guests: `$h->attach($registry, $authorize)` (in place of
+  `serve()`) makes a host a source whose plugin's reverse calls are served by forward calls to the
+  hosts `$registry->register($contract, $h)` names, along the edges `$registry->route($from, $to)`
+  declares. Undeclared edges are `reverse_undeclared`, unregistered targets `reverse_unavailable`,
+  and a call that would re-enter a host on its call chain `denied`. A destroyed host leaves the
+  registry.
+
+## Tests
+
+`php tests/run.php` here (no dependencies; CI runs it on PHP 8.1 and the latest release on Linux, and on macOS and Windows).
+`tests/FixtureTest.php` reproduces the shared fixtures
+(`lib/plugin/testdata/v1/{frame-cases,progress-limiter-cases,model-cases,invalid}.json`, computed
+by the Go contract) with no exceptions, `tests/ServeFramesTest.php` covers the router as a host
+on pipes, and `tests/frames_guest.php` is the frames conformance guest of
+[docs/plugin-guest-frames.md](https://github.com/webong/ext/blob/main/docs/plugin-guest-frames.md).
+The Go suites run this guest through `process.Start`: `TestPHPGuest` in
+`pkg/ext-go/engine/plugin/plugintest` against the shared conformance cases, and `TestPHPFramesGuest` in
+`tests/crosslang` through the frames suite (and the C engine under
+`scripts/plugin-crosslang.sh`); both skip when `php` is not installed.
+
+`tests/HostTest.php` checks the host SDK: every case of `lib/plugin/testdata/v1/host-cases.json` on
+the reference guest as a process and as a C ABI library, then policies, envelopes, reentry and
+ownership. It needs FFI, `EXT_HOST_LIBRARY`, `EXT_GO_GUEST` and `EXT_GO_SHARED`; without them it
+says so and runs nothing (it fails instead with `EXT_HOST_REQUIRED=1`). `scripts/host-cases.sh`
+builds them all and runs it, on PHP 8.1 and 8.4 in CI (the `core/php/hosts` job of `.github/ci/areas.json`).
+
+### Coordinating package writes
+
+A C library exposing `package_writer` lets PHP participate in the same writer
+boundary as the CLI and CTX:
+
+```php
+$engine = new ExtIO\Host\Engine();
+$result = $engine->withPackageWriter('/path/to/ext-home', function () use ($engine) {
+    // Plan, publish and update approval within this workflow.
+    return 'done';
+});
+```
+
+Use the Ext home, not its `packages` subdirectory. The scoped helper releases
+the native handle in `finally` and returns your callback's result. For explicit
+lifetime control, use `packageWriter($home)` and `close()` in your own `finally`.
+Close is idempotent. The C engine rejects contention and stale locks with
+`HostError::$status === 'exists'`, and rejects release of a replacement directory
+with `mismatch`. It never steals locks or recursively removes their contents.
+An abrupt process exit leaves a stale lock; confirm the owner stopped before
+manual removal. Store/trust calls do not lock implicitly, and all writers must
+cooperate. `scripts/host-cases.sh` runs these checks with the PHP host suite.

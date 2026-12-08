@@ -71,6 +71,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	if args[0] == "graph" {
 		return graphCommand(args[1:], stdout, stderr)
 	}
+	if args[0] == "action" {
+		return actionCommand(args[1:], stdout, stderr)
+	}
 	if args[0] == "inventory" {
 		return inventoryCommand(args[1:], stdout, stderr)
 	}
@@ -190,6 +193,7 @@ function global:prompt {
 func usage(output io.Writer) {
 	fmt.Fprintln(output, `ctx — project-local contexts for development tools
 usage:
+  ctx action <plan|approve|execute|resume|status> [arguments...]
   ctx status [selector]
   ctx real <command>
   ctx completion powershell

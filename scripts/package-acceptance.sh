@@ -85,6 +85,11 @@ EXT_APPROVED_HOST="$approved_example/host$example_suffix" EXT_APPROVED_GUEST="$a
   go test ./examples/agenda/go/approved-action -run '^(TestApprovedArtifact|TestSnapshotInputs)$' -count=1 -timeout=5m -json | \
   python3 scripts/check-go-test-results.py TestApprovedArtifact TestSnapshotInputs
 
+# CTX adapter action contract and durable approval/recovery over the native ledger.
+EXT_AGENDA_LIBRARY="$agenda_path" EXT_LEDGER_LIBRARY="$ledger_path" \
+  go test ./src/ctx/action ./src/ctx/system/service/action -run '^(TestApprovedAction.*|TestFixtures|TestAmbiguousJSON)$' -count=1 -json | \
+  python3 scripts/check-go-test-results.py TestApprovedActionWorkflow TestApprovedActionRefusesChangedEvidence TestApprovedActionProcessRecovery TestFixtures TestAmbiguousJSON
+
 if [[ -n "${EXT_ACCEPTANCE_ENV_FILE:-}" ]]; then
   printf 'EXT_PLUGIN_LIBRARY=%s\nEXT_ACCEPTANCE_LIBRARY=%s\nEXT_LEDGER_LIBRARY=%s\n' "$library_path" "$library_path" "$ledger_path" >> "$EXT_ACCEPTANCE_ENV_FILE"
 fi

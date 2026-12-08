@@ -23,6 +23,20 @@ final class AccessibilityControlTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testScopedObservationValidatesProcessIdentityBeforeUsingAccessibility() {
+        let observer = SystemAccessibilityObserver()
+        for pid in [0, Int.max] {
+            XCTAssertThrowsError(try observer.observe(scope: AccessibilityScope(pid: pid, processStartID: "test"))) {
+                XCTAssertEqual($0 as? AccessibilityControlError, .invalidInput)
+            }
+        }
+        let nonexistent = AccessibilityScope(pid: Int(Int32.max), processStartID: "expired")
+        XCTAssertThrowsError(try observer.observe(scope: nonexistent)) {
+            XCTAssertEqual($0 as? AccessibilityControlError, .staleReference)
+        }
+    }
+
     func testPlainDataAttributeValuesAreDecoded() throws {
         XCTAssertEqual(try decodeAccessibilityAttribute("name" as CFString), .string("name"))
         XCTAssertEqual(try decodeAccessibilityAttribute(kCFBooleanTrue), .boolean(true))

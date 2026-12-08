@@ -2,7 +2,7 @@
 
 `ExtSystem` observes display geometry, visible windows, native UI structure, and
 permission state. On macOS it uses Core Graphics and the Accessibility API to
-observe the local desktop and focused application. On iOS it reports only the
+observe the local desktop and the focused or explicitly selected application. On iOS it reports only the
 screens, windows, and views visible to the calling application. Accessibility
 text is opt-in.
 
@@ -24,3 +24,35 @@ application identity.
 
 `ExtSystem` does not open settings, present approval UI, or provide remote
 access.
+
+## Scoped macOS Accessibility
+
+Pass the selected application's PID and process generation to
+`SystemAccessibilityObserver.observe(scope:)`. Use `AccessibilityScope.application(pid:)`
+to capture a generation during target selection, or use the identity carried by
+a `WindowInfo` from `SystemSurfaceObserver` to restrict the walk to that window.
+
+```swift
+let scope = AccessibilityScope(pid: window.pid, processStartID: window.processStartID, window: window)
+let options = try AccessibilityOptions(includeText: true)
+let observation = try SystemAccessibilityObserver(options: options).observe(scope: scope)
+if let field = observation.elements.first(where: { $0.attributes["AXIdentifier"] == .string("name") }) {
+    let value = try observation.read(element: field.handle, attribute: "AXValue")
+}
+```
+
+The observation reports typed attributes, actions and writable attribute names
+with a `complete` or `partial` status. `includeText` adds text-bearing attributes
+such as `AXTitle` and `AXValue`. Readback can request additional plain-data
+attributes by name. The observation retains native references for `read`, `set`
+and `perform`. Each operation revalidates the process generation and current
+tree membership. A handle from another observation throws `.outOfScope`, and a
+closed window or detached element throws `.staleReference`.
+
+Window scopes use the native `_AXUIElementGetWindow` bridge to match the exact
+Core Graphics window ID, including when two windows share a frame. This macOS
+symbol is undocumented and resolved at runtime. Window scope throws `.unsupported`
+if the symbol is unavailable.
+
+Run `scripts/surface-click-darwin.sh --accessibility` in a logged-in macOS session
+with Accessibility access to exercise the two-app fixture.

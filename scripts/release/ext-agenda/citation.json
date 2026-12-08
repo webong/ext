@@ -1,0 +1,20 @@
+{
+  "about": "Contents of the native Agenda release archives for ext bundle fetch. Windows archives include the MSVC static library and serve purego.",
+  "library": "ext_agenda",
+  "archive": "ext-agenda-{version}-{platform}.tar.gz",
+  "assets": [
+    {"platform": "linux-x86_64", "targets": ["linux/amd64"], "drivers": {
+      "cgo": {"include": "include", "static": "lib/libext_agenda.a", "cflags": ["-DEXT_AGENDA_STATIC"], "ldflags": ["-lm"]},
+      "purego": {"shared": "lib/libext_agenda.so.1"}}},
+    {"platform": "linux-aarch64", "targets": ["linux/arm64"], "drivers": {
+      "cgo": {"include": "include", "static": "lib/libext_agenda.a", "cflags": ["-DEXT_AGENDA_STATIC"], "ldflags": ["-lm"]},
+      "purego": {"shared": "lib/libext_agenda.so.1"}}},
+    {"platform": "macos-universal", "targets": ["darwin/amd64", "darwin/arm64"], "drivers": {
+      "cgo": {"include": "include", "static": "lib/libext_agenda.a", "cflags": ["-DEXT_AGENDA_STATIC"]},
+      "purego": {"shared": "lib/libext_agenda.1.dylib"}}},
+    {"platform": "windows-x86_64", "targets": ["windows/amd64"], "drivers": {
+      "purego": {"shared": "bin/ext_agenda.dll"}}},
+    {"platform": "windows-aarch64", "targets": ["windows/arm64"], "drivers": {
+      "purego": {"shared": "bin/ext_agenda.dll"}}}
+  ]
+}

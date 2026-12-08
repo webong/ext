@@ -52,6 +52,7 @@ by a new version. Tag a version only after a dry run of it has passed on `main`.
 | `ext` | `ext-vX.Y.Z` | `cmd/ext` and the products | the `ext` binary with the CTX, CTN and CTO packages installed, and the sealed Linux network resource guests | none | the tag |
 | `ext-plugin` | `ext-plugin-vX.Y.Z` | `lib/plugin` | the C plugin engine for Linux, macOS and Windows (shared and static libraries, headers, CMake package) and the ccgo translation, with the citation `ext bundle fetch` reads | none | `project()` `VERSION` in `lib/plugin/CMakeLists.txt` |
 | `ext-ledger` | `ext-ledger-vX.Y.Z` | `lib/ledger` | the C ledger for Linux, macOS and Windows, with its interface description and citation | none | `project()` `VERSION` in `lib/ledger/CMakeLists.txt` |
+| `ext-agenda` | `ext-agenda-vX.Y.Z` | `lib/agenda` | the C workflow library for Linux, macOS and Windows, with shared and static libraries, headers, a CMake package, an interface description, and a citation | none | `project()` `VERSION` in `lib/agenda/CMakeLists.txt` |
 | `ext-ios` | `ext-ios-vX.Y.Z` | `pkg/ext-darwin` | the Apple SDK for iOS and the iOS Simulator | SwiftPM, through `dist/ext-ios` | the tag |
 | `ext-macos` | `ext-macos-vX.Y.Z` | `pkg/ext-darwin` | the Apple SDK for macOS, and the sealed `system.surface.darwin` guest | SwiftPM by branch or revision, through `dist/ext-macos` | the tag |
 | `ext-android` | `ext-android-vX.Y.Z` | `pkg/ext-android` | the Android AARs `ext-android` and `ext-android-wamr` | none | the tag |

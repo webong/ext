@@ -3137,6 +3137,7 @@
           "pr_paths": [
             "cmd/**",
             "src/**",
+            "examples/agenda/go/**",
             "examples/plugins/go/**",
             "install.ps1",
             "tests/windows_native_test.ps1",

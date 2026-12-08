@@ -28,6 +28,7 @@ on:
       - 'ext-macos-v*'
       - 'ext-plugin-v*'
       - 'ext-ledger-v*'
+      - 'ext-agenda-v*'
       - 'ext-python-v*'
       - 'ext-ruby-v*'
       - 'ext-php-v*'
@@ -50,6 +51,7 @@ on:
           - ext-macos
           - ext-plugin
           - ext-ledger
+          - ext-agenda
           - ext-python
           - ext-ruby
           - ext-php

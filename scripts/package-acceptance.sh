@@ -51,7 +51,7 @@ recovery_cases=()
 graph_migration_cases=()
 cli_migration_cases=()
 for backend in "${ledger_backends[@]}"; do
-  recovery_cases+=("TestAgendaPluginRecovery/$backend")
+  recovery_cases+=("TestAgendaPluginRecovery/$backend" "TestAgendaWASIRecovery/$backend")
   graph_migration_cases+=(
     "TestExtGraphPackageNamespaceMigration/$backend/fresh"
     "TestExtGraphPackageNamespaceMigration/$backend/resume-copy"
@@ -59,7 +59,22 @@ for backend in "${ledger_backends[@]}"; do
   )
   cli_migration_cases+=("TestPackageGraphMigrationNative/$backend")
 done
-EXT_AGENDA_LIBRARY="$agenda_path" go test ./tests/crosslang -run '^TestAgendaPluginRecovery$' -count=1 -json | python3 scripts/check-go-test-results.py "${recovery_cases[@]}"
+EXT_AGENDA_LIBRARY="$agenda_path" go test ./tests/crosslang -run '^(TestAgendaPluginRecovery|TestAgendaWASIRecovery)$' -count=1 -json | python3 scripts/check-go-test-results.py "${recovery_cases[@]}"
+
+# Build with the workspace, then run the example as an application with only
+# its two executables and the supplied native libraries.
+agenda_example="$build_dir/agenda-example"
+mkdir -p "$agenda_example"
+example_suffix=""
+if [[ "$(go env GOOS)" == windows ]]; then example_suffix=.exe; fi
+CGO_ENABLED=0 go build -o "$agenda_example/host$example_suffix" ./examples/agenda/go/embedded-host
+CGO_ENABLED=0 go build -o "$agenda_example/guest$example_suffix" ./examples/agenda/go/guest
+(
+  cd "$agenda_example"
+  for backend in "${ledger_backends[@]}"; do
+    PATH="" GOWORK=off EXT_AGENDA_LIBRARY="$agenda_path" "./host$example_suffix" -guest "./guest$example_suffix" -backend "$backend"
+  done
+)
 if [[ -n "${EXT_ACCEPTANCE_ENV_FILE:-}" ]]; then
   printf 'EXT_PLUGIN_LIBRARY=%s\nEXT_ACCEPTANCE_LIBRARY=%s\nEXT_LEDGER_LIBRARY=%s\n' "$library_path" "$library_path" "$ledger_path" >> "$EXT_ACCEPTANCE_ENV_FILE"
 fi

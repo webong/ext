@@ -6,10 +6,12 @@
 // and of the last 64 moves: the real cursor moves the first responder sees arrive there too. The app writes its state as JSON to
 // the path in EXT_SURFACE_LIVE_STATE and answers two distributed notifications:
 // ext.surface.live.focus (object "A" or "B": activate the app and make that window key) and
-// ext.surface.live.reset (zero the counters).
+// ext.surface.live.reset (zero the counters). In Accessibility mode it also exposes editable
+// fields and buttons and accepts fixture-specific commands to focus, replace a button or close.
 import AppKit
 
 let statePath = ProcessInfo.processInfo.environment["EXT_SURFACE_LIVE_STATE"] ?? CommandLine.arguments.dropFirst().first ?? ""
+let accessibilityMode = ProcessInfo.processInfo.environment["EXT_SURFACE_LIVE_ACCESSIBILITY"] == "1"
 let markers = ["A": NSRect(x: 40, y: 30, width: 36, height: 36), "B": NSRect(x: 140, y: 100, width: 36, height: 36)]
 var views: [String: Marker] = [:]
 var windows: [String: NSWindow] = [:]
@@ -31,6 +33,7 @@ func write() {
             "counts": view.counts,
             "points": view.points,
             "moves": view.moves,
+            "buttonGeneration": view.buttonGeneration,
         ]
     }
     state["windows"] = entries
@@ -43,16 +46,44 @@ final class Marker: NSView {
     var counts: [String: Int] = [:]
     var points: [String: [Double]] = [:]
     var moves: [[Double]] = []
+    var buttonGeneration = 0
+    private var button: NSButton?
 
     init(_ name: String) {
         self.name = name
         super.init(frame: .zero)
+        if accessibilityMode {
+            let field = NSTextField(string: "Initial \(name)")
+            field.frame = NSRect(x: 14, y: 138, width: 150, height: 22)
+            field.isEditable = true
+            field.setAccessibilityIdentifier("fixture.field.\(name)")
+            addSubview(field)
+            replaceButton()
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("unused") }
 
     // AppKit sends mouseMoved to the window's first responder.
     override var acceptsFirstResponder: Bool { true }
+
+    func replaceButton() {
+        let replacement = NSButton(title: "Press \(name)", target: self, action: #selector(press))
+        replacement.frame = NSRect(x: 14, y: 105, width: 100, height: 26)
+        replacement.setAccessibilityIdentifier("fixture.button.\(name)")
+        if let button {
+            replaceSubview(button, with: replacement)
+        } else {
+            addSubview(replacement)
+        }
+        button = replacement
+        buttonGeneration += 1
+    }
+
+    @objc private func press() {
+        counts["press", default: 0] += 1
+        write()
+    }
 
     private func record(_ kind: String, _ event: NSEvent) {
         counts[kind, default: 0] += 1
@@ -80,9 +111,13 @@ final class Marker: NSView {
 }
 
 final class Delegate: NSObject, NSApplicationDelegate {
+    func applicationDidBecomeActive(_ notification: Notification) { write() }
+    func applicationDidResignActive(_ notification: Notification) { write() }
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         for (index, name) in ["A", "B"].enumerated() {
-            let window = NSWindow(contentRect: NSRect(x: 200 + index * 320, y: 300, width: 230, height: 179),
+            let x = accessibilityMode ? 200 : 200 + index * 320
+            let window = NSWindow(contentRect: NSRect(x: x, y: 300, width: 230, height: 179),
                                   styleMask: [.titled], backing: .buffered, defer: false)
             window.title = "Ext surface live \(name)"
             window.collectionBehavior = [.canJoinAllSpaces]
@@ -116,6 +151,26 @@ final class Delegate: NSObject, NSApplicationDelegate {
             }
             unrouted = 0
             write()
+        }
+        if accessibilityMode {
+            center.addObserver(forName: .init("ext.surface.live.accessibility.command"), object: statePath, queue: .main) { note in
+                guard let name = note.userInfo?["window"] as? String, let window = windows[name] else { return }
+                switch note.userInfo?["command"] as? String {
+                case "focus":
+                    window.makeKeyAndOrderFront(nil)
+                case "replace":
+                    views[name]?.replaceButton()
+                case "close":
+                    window.close()
+                    windows.removeValue(forKey: name)
+                    views.removeValue(forKey: name)
+                case "quit":
+                    NSApp.terminate(nil)
+                default:
+                    return
+                }
+                write()
+            }
         }
         NSApp.activate(ignoringOtherApps: true)
         write()

@@ -14,10 +14,17 @@
 # Needs gh (authenticated), plus Xcode for Apple, the Android SDK, JDK 17 and Gradle 8 for Android
 # (GRADLE=<path>, else gradle on PATH, else the newest 8.x in ~/.gradle/wrapper/dists), and the
 # .NET 8 SDK for Windows. Publishes nothing.
-# Usage: scripts/published-consumer.sh <tag>
+# Usage: scripts/published-consumer.sh <tag> [--scoped-accessibility]
+# The optional macOS check requires a release with the scoped ExtSystem API.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-tag="${1:?usage: scripts/published-consumer.sh <tag>}"
+usage='usage: scripts/published-consumer.sh <tag> [--scoped-accessibility]'
+tag="${1:?$usage}"
+scoped_accessibility="${2:-}"
+if [[ $# -gt 2 || ( $# -eq 2 && ( "$scoped_accessibility" != --scoped-accessibility || "$tag" != ext-macos-v* ) ) ]]; then
+  echo "$usage" >&2
+  exit 2
+fi
 repo="${EXT_REPO:-webong/ext}"
 templates="$PWD/examples/published-consumer"
 work="$(mktemp -d "${TMPDIR:-/tmp}/ext-published.XXXXXX")"
@@ -45,6 +52,11 @@ echo "verified $(($(wc -l <"$work/assets/checksums.txt"))) checksums of $tag"
 
 swift_package() { # <dependency line>
   cp -R "$templates/swift" "$work/app"
+  local accessibility_dependency=""
+  if [[ -n "$scoped_accessibility" ]]; then
+    mv "$work/app/ScopedAccessibilityTests.swift" "$work/app/Tests/PublishedCheckTests/"
+    accessibility_dependency='.product(name: "ExtSystem", package: "ext"),'
+  fi
   cat >"$work/app/Package.swift" <<EOF
 // swift-tools-version:5.10
 import PackageDescription
@@ -60,7 +72,10 @@ let package = Package(
             .product(name: "ExtWeb", package: "ext"),
             .product(name: "ExtWebKit", package: "ext"),
         ]),
-        .testTarget(name: "PublishedCheckTests", dependencies: ["PublishedCheck"]),
+        .testTarget(name: "PublishedCheckTests", dependencies: [
+            "PublishedCheck",
+            $accessibility_dependency
+        ]),
     ]
 )
 EOF

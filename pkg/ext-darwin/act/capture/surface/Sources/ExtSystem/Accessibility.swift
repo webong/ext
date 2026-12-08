@@ -162,6 +162,13 @@ public final class SystemAccessibilityObserver {
         return try observeIOS(bound)
 #endif
     }
+
+#if os(macOS)
+    /// Observes the caller's selected application or window independently of keyboard focus.
+    public func observe(scope: AccessibilityScope) throws -> ScopedAccessibilityObservation {
+        try ScopedAccessibilityObservation.observe(scope: scope, options: options)
+    }
+#endif
 }
 
 func accessibilityID(_ pid: Int, _ generation: String, _ path: String) -> String {

@@ -8,7 +8,6 @@ import (
 	"errors"
 
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	"github.com/webong/ext/pkg/ext-go/engine/ledger"
 )
 
 const (
@@ -58,9 +57,9 @@ func BindInterface(api *library.Interface) (*Library, error) {
 // Objects exposes the complete described C API.
 func (l *Library) Objects() *library.Described { return l.api }
 
-// Schema returns the workflow schema for registration with Ledger.
-func (l *Library) Schema() (ledger.Schema, error) {
-	return library.Call[ledger.Schema](l.api.Library(), "schema", nil)
+// Schema returns the workflow schema JSON for registration with Ledger.
+func (l *Library) Schema() (json.RawMessage, error) {
+	return library.Call[json.RawMessage](l.api.Library(), "schema", nil)
 }
 
 // TransitionResult preserves Agenda's graph transaction and invocation JSON.

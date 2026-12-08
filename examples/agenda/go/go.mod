@@ -4,6 +4,7 @@ go 1.26.0
 
 require (
 	github.com/webong/ext/pkg/ext-go/cengine v0.2.0
+	github.com/webong/ext/pkg/ext-go/cgoengine v0.6.0
 	github.com/webong/ext/pkg/ext-go/engine v0.7.0
 )
 

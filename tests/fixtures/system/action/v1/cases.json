@@ -1,0 +1,419 @@
+{
+  "apiVersion": "ext.action/v1",
+  "cases": [
+    {
+      "name": "prepare",
+      "kind": "prepare",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "install",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "path": "/fixtures/demo.pkg",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "plan",
+      "kind": "plan",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "install",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "path": "/fixtures/demo.pkg",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        "summary": "Install demo 1.0 into env/demo",
+        "precondition": "absent",
+        "expected": {
+          "id": "demo",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0"
+        },
+        "privilege": "none"
+      },
+      "valid": true
+    },
+    {
+      "name": "execute",
+      "kind": "invocation",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "plan": {
+          "apiVersion": "ext.action/v1",
+          "intent": {
+            "action": "install",
+            "scope": "env/demo",
+            "package": "demo",
+            "version": "1.0",
+            "source": {
+              "path": "/fixtures/demo.pkg",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          },
+          "summary": "Install demo 1.0 into env/demo",
+          "precondition": "absent",
+          "expected": {
+            "id": "demo",
+            "scope": "env/demo",
+            "package": "demo",
+            "version": "1.0"
+          },
+          "privilege": "none"
+        },
+        "claim": "run/execute-1",
+        "source": {
+          "path": "/fixtures/demo.pkg",
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "verify",
+      "kind": "invocation",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "plan": {
+          "apiVersion": "ext.action/v1",
+          "intent": {
+            "action": "install",
+            "scope": "env/demo",
+            "package": "demo",
+            "version": "1.0",
+            "source": {
+              "path": "/fixtures/demo.pkg",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          },
+          "summary": "Install demo 1.0 into env/demo",
+          "precondition": "absent",
+          "expected": {
+            "id": "demo",
+            "scope": "env/demo",
+            "package": "demo",
+            "version": "1.0"
+          },
+          "privilege": "none"
+        },
+        "claim": "run/execute-1"
+      },
+      "valid": true
+    },
+    {
+      "name": "applied is not verification",
+      "kind": "execution",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "outcome": "applied"
+      },
+      "valid": true
+    },
+    {
+      "name": "verification",
+      "kind": "verification",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "outcome": "satisfied",
+        "inventory": {
+          "version": 1,
+          "scopes": [
+            {
+              "id": "env/demo",
+              "kind": "environment",
+              "coverage": {
+                "state": "complete"
+              },
+              "observed_at": "2026-12-08T00:00:00Z"
+            }
+          ],
+          "installations": [
+            {
+              "id": "demo",
+              "scope": "env/demo",
+              "kind": "distribution",
+              "package": "demo",
+              "version": "1.0"
+            }
+          ]
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "wrong version",
+      "kind": "prepare",
+      "input": {
+        "apiVersion": "ext.action/v2",
+        "intent": {
+          "action": "install",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "path": "/fixtures/demo.pkg",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "unknown field",
+      "kind": "prepare",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "install",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "path": "/fixtures/demo.pkg",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        "approve": true
+      },
+      "valid": false
+    },
+    {
+      "name": "retargeted plan",
+      "kind": "plan",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "install",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "path": "/fixtures/demo.pkg",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        "summary": "Install demo 1.0 into env/demo",
+        "precondition": "absent",
+        "expected": {
+          "id": "demo",
+          "scope": "another",
+          "package": "demo",
+          "version": "1.0"
+        },
+        "privilege": "none"
+      },
+      "valid": false
+    },
+    {
+      "name": "unsupported privilege spelling",
+      "kind": "plan",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "install",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "path": "/fixtures/demo.pkg",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        "summary": "Install demo 1.0 into env/demo",
+        "precondition": "absent",
+        "expected": {
+          "id": "demo",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0"
+        },
+        "privilege": "root"
+      },
+      "valid": false
+    },
+    {
+      "name": "elevated plan structurally valid but requires host denial",
+      "kind": "plan",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "install",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "path": "/fixtures/demo.pkg",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        "summary": "Install demo 1.0 into env/demo",
+        "precondition": "absent",
+        "expected": {
+          "id": "demo",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0"
+        },
+        "privilege": "elevated"
+      },
+      "valid": true
+    },
+    {
+      "name": "missing receipt",
+      "kind": "invocation",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "plan": {
+          "apiVersion": "ext.action/v1",
+          "intent": {
+            "action": "install",
+            "scope": "env/demo",
+            "package": "demo",
+            "version": "1.0",
+            "source": {
+              "path": "/fixtures/demo.pkg",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          },
+          "summary": "Install demo 1.0 into env/demo",
+          "precondition": "absent",
+          "expected": {
+            "id": "demo",
+            "scope": "env/demo",
+            "package": "demo",
+            "version": "1.0"
+          },
+          "privilege": "none"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "changed source",
+      "kind": "invocation",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "plan": {
+          "apiVersion": "ext.action/v1",
+          "intent": {
+            "action": "install",
+            "scope": "env/demo",
+            "package": "demo",
+            "version": "1.0",
+            "source": {
+              "path": "/fixtures/demo.pkg",
+              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            }
+          },
+          "summary": "Install demo 1.0 into env/demo",
+          "precondition": "absent",
+          "expected": {
+            "id": "demo",
+            "scope": "env/demo",
+            "package": "demo",
+            "version": "1.0"
+          },
+          "privilege": "none"
+        },
+        "claim": "c1",
+        "source": {
+          "path": "/fixtures/demo.pkg",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "verifier may not remove other scopes",
+      "kind": "verification",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "outcome": "satisfied",
+        "inventory": {
+          "version": 1,
+          "scopes": [
+            {
+              "id": "env/demo",
+              "kind": "environment",
+              "coverage": {
+                "state": "complete"
+              },
+              "observed_at": "2026-12-08T00:00:00Z"
+            }
+          ],
+          "installations": [
+            {
+              "id": "demo",
+              "scope": "env/demo",
+              "kind": "distribution",
+              "package": "demo",
+              "version": "1.0"
+            }
+          ],
+          "all_scopes": true
+        }
+      },
+      "valid": false
+    }
+  ],
+  "plan": {
+    "apiVersion": "ext.action/v1",
+    "intent": {
+      "action": "install",
+      "scope": "env/demo",
+      "package": "demo",
+      "version": "1.0",
+      "source": {
+        "path": "/fixtures/demo.pkg",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    "summary": "Install demo 1.0 into env/demo",
+    "precondition": "absent",
+    "expected": {
+      "id": "demo",
+      "scope": "env/demo",
+      "package": "demo",
+      "version": "1.0"
+    },
+    "privilege": "none"
+  },
+  "verification": {
+    "apiVersion": "ext.action/v1",
+    "outcome": "satisfied",
+    "inventory": {
+      "version": 1,
+      "scopes": [
+        {
+          "id": "env/demo",
+          "kind": "environment",
+          "coverage": {
+            "state": "complete"
+          },
+          "observed_at": "2026-12-08T00:00:00Z"
+        }
+      ],
+      "installations": [
+        {
+          "id": "demo",
+          "scope": "env/demo",
+          "kind": "distribution",
+          "package": "demo",
+          "version": "1.0"
+        }
+      ]
+    }
+  }
+}

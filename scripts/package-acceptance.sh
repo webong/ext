@@ -75,6 +75,16 @@ CGO_ENABLED=0 go build -o "$agenda_example/guest$example_suffix" ./examples/agen
     PATH="" GOWORK=off EXT_AGENDA_LIBRARY="$agenda_path" "./host$example_suffix" -guest "./guest$example_suffix" -backend "$backend"
   done
 )
+# Exercise explicit approval and interrupted effects through the same public
+# libraries. Native installer recipes remain opt-in and adapter-owned.
+approved_example="$build_dir/approved-action-example"
+mkdir -p "$approved_example"
+CGO_ENABLED=0 go build -o "$approved_example/host$example_suffix" ./examples/agenda/go/approved-action
+CGO_ENABLED=0 go build -o "$approved_example/guest$example_suffix" ./examples/agenda/go/artifact-guest
+EXT_APPROVED_HOST="$approved_example/host$example_suffix" EXT_APPROVED_GUEST="$approved_example/guest$example_suffix" EXT_AGENDA_LIBRARY="$agenda_path" \
+  go test ./examples/agenda/go/approved-action -run '^(TestApprovedArtifact|TestSnapshotInputs)$' -count=1 -timeout=5m -json | \
+  python3 scripts/check-go-test-results.py TestApprovedArtifact TestSnapshotInputs
+
 if [[ -n "${EXT_ACCEPTANCE_ENV_FILE:-}" ]]; then
   printf 'EXT_PLUGIN_LIBRARY=%s\nEXT_ACCEPTANCE_LIBRARY=%s\nEXT_LEDGER_LIBRARY=%s\n' "$library_path" "$library_path" "$ledger_path" >> "$EXT_ACCEPTANCE_ENV_FILE"
 fi

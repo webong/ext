@@ -238,3 +238,51 @@ None. The three questions raised on 2026-12-03 were decided on 2026-12-05 (decis
    ledger store from its caller, so an embedded host uses it without the CLI;
    `examples/inventory` shows one.
 6. Release the adapters as sealed packages and an `ext` binary with `ext ctx inventory`.
+
+## Repeatable installed-adapter acceptance
+
+Run `scripts/inventory-acceptance.sh` with `EXT_ADAPTERS` pointing to caller-supplied
+adapter package sources. The default pair is Homebrew and Python; both must have
+real installations visible to the current user. For example, with a local checkout
+of the `xallet/zip` adapter repository:
+
+```sh
+EXT_ADAPTERS=/path/to/zip scripts/inventory-acceptance.sh
+```
+
+`EXT_INVENTORY_INSTALLERS="installer-a installer-b"` selects a different pair (or
+more). Each must declare `inventory` and have a usable packaged entrypoint; this
+script does not build adapter code or test native-manager-specific behavior.
+`EXT_INVENTORY_BUILD_DIR` optionally retains the Ext build for reuse. Without it,
+the temporary build is removed on exit. The runtime home, installed package store
+and ledgers are isolated from the user's Ext state. Native inventories are read
+with the current user's access; no native software is installed or removed.
+
+The gate builds the native libraries, CLI and private CTX command guest, then:
+
+- Seals and installs the supplied adapter packages using `ext package`, verifies
+  that installation did not grant trust, and explicitly trusts the test copies.
+- Dispatches the installed CTX package through the real `ext` executable, checks
+  that reading inventory does not initiate a scan, and runs the graph scan.
+- Requires a successful, nonempty inventory from **every** selected installer.
+- Uses the public `inventory.Scan` API with a caller-owned runner and separate C
+  file ledger, then reopens that store and compares installation identities,
+  versions, provenance and instance relationships with the CLI's records.
+- Replays an incomplete version of each real report at the embedded runner
+  boundary, omitting its installations and instances, then simulates a failed
+  invocation. Neither case may delete previous records. Fresh CLI processes read
+  the reopened ledger and must expose partial coverage and failure respectively.
+
+The incomplete-report replay is controlled fault injection, not a claim that a
+real native manager failed during the run. The adapter repositories own their
+native-tool failure tests. Ext's scripted CLI regression independently checks
+partial and failed adapter responses through its actual scan/invocation path.
+The publication fixtures additionally cover scope replacement and deletion on
+complete scans, including preservation of omitted scopes.
+
+The script uses the acceptance result checker: missing prerequisites, skipped
+required tests, empty inventories and failed scans cannot produce a passing gate.
+Ordinary Go tests skip the real-adapter case unless the script supplies its
+inputs. Ext CI never fetches adapters; run this gate explicitly with adapter
+sources and appropriate native tools available. This proves runtime use of staged
+packages, not independently published Go module resolution or every platform.

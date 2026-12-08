@@ -24,8 +24,10 @@ CMake installs `EXT::agenda_static`, optional `EXT::agenda_shared`, and
 with the CMake metadata, interface description, licenses, and a citation.
 Applications can load a supplied shared library through the
 [Go binding](../../pkg/ext-go/cengine/agenda/binding.go) or the C ABI. The
-[embedded Go example](../../examples/agenda/go/README.md) runs the host and
-guest executables directly.
+[signal workflow](../../examples/agenda/go/README.md#signal-workflow-from-releases)
+uses the published libraries in a standalone Go app. The
+[Plugin-backed recovery example](../../examples/agenda/go/README.md#plugin-backed-recovery-from-a-checkout)
+runs the host and guest executables directly.
 
 The [native fixtures](testdata/v1/cases.json) exercise the public C API,
 including definition validation, claims, deferred results, cancellation,

@@ -1,8 +1,11 @@
 package crosslang_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -16,6 +19,7 @@ import (
 	"github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
+	"github.com/webong/ext/pkg/ext-go/wasm"
 )
 
 const (
@@ -30,11 +34,22 @@ const (
 	agendaStoreBackend = "EXT_AGENDA_TEST_STORE_BACKEND"
 	agendaReviewDigest = "EXT_AGENDA_TEST_REVIEW_DIGEST"
 	agendaCrashExit    = 86
+	agendaWASIArtifact = "guest.wasm"
+	agendaMarkerName   = "installed"
 )
 
 var agendaRecoveryContract = plugin.ContractRef{Name: "agenda.recovery", Version: "v1"}
 
 func TestAgendaPluginRecovery(t *testing.T) {
+	testAgendaRecovery(t, false)
+}
+
+func TestAgendaWASIRecovery(t *testing.T) {
+	testAgendaRecovery(t, true)
+}
+
+func testAgendaRecovery(t *testing.T, wasi bool) {
+	t.Helper()
 	agenda := graphLibrary(t, "EXT_AGENDA_LIBRARY", "ext_agenda").Library()
 	pluginLib := graphLibrary(t, "EXT_PLUGIN_LIBRARY", "ext_plugin")
 	ledger := graphLibrary(t, "EXT_LEDGER_LIBRARY", "ext_ledger")
@@ -43,7 +58,7 @@ func TestAgendaPluginRecovery(t *testing.T) {
 		if backend != "file" && backend != "sqlite" {
 			t.Fatalf("invalid crash runner store backend %q", backend)
 		}
-		pilot := openAgendaPilot(t, agenda, pluginLib, ledger, root, backend, os.Getenv(agendaReviewDigest))
+		pilot := openAgendaPilot(t, agenda, pluginLib, ledger, root, backend, os.Getenv(agendaReviewDigest), wasi)
 		pilot.runUntilCrash(t, pluginLib, ledger)
 		// Simulate a lost caller after the external effect and before its result is durable.
 		// The process exits with native Plugin and Ledger handles still open.
@@ -51,12 +66,12 @@ func TestAgendaPluginRecovery(t *testing.T) {
 	}
 	for _, backend := range []string{"file", "sqlite"} {
 		t.Run(backend, func(t *testing.T) {
-			checkAgendaPluginRecovery(t, agenda, pluginLib, ledger, backend)
+			checkAgendaPluginRecovery(t, agenda, pluginLib, ledger, backend, wasi)
 		})
 	}
 }
 
-func checkAgendaPluginRecovery(t *testing.T, agenda *library.Object, pluginLib, ledger *library.Described, backend string) {
+func checkAgendaPluginRecovery(t *testing.T, agenda *library.Object, pluginLib, ledger *library.Described, backend string, wasi bool) {
 	t.Helper()
 	if backend == "sqlite" {
 		probe, err := openAgendaStore(ledger, t.TempDir(), backend)
@@ -79,24 +94,14 @@ func checkAgendaPluginRecovery(t *testing.T, agenda *library.Object, pluginLib, 
 			t.Fatal(err)
 		}
 	}
-	binary := filepath.Join(packageDir, "guest")
-	if runtime.GOOS == "windows" {
-		binary += ".exe"
+	if wasi {
+		// Precreate the single file exposed for writes by the WASI fixture mount.
+		// Its empty contents mean no install has happened.
+		if err := os.WriteFile(filepath.Join(root, agendaMarkerName), nil, 0600); err != nil {
+			t.Fatal(err)
+		}
 	}
-	build := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "./testdata/agenda-guest")
-	if output, err := build.CombinedOutput(); err != nil {
-		t.Fatalf("build recovery guest: %v\n%s", err, output)
-	}
-	manifest, err := packagekit.ExecutableManifest("agenda/fixture", "", []plugin.Contract{{
-		ContractRef: agendaRecoveryContract,
-		Operations:  []plugin.Operation{{Name: "detect"}, {Name: "install"}, {Name: "verify"}},
-	}}, binary)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := store.WriteManifest(packageDir, manifest); err != nil {
-		t.Fatal(err)
-	}
+	buildAgendaRecoveryGuest(t, packageDir, wasi)
 	var digest string
 	graphCall(t, pluginLib.Library(), "directory_digest", map[string]any{"root": packageDir}, &digest)
 
@@ -104,7 +109,8 @@ func checkAgendaPluginRecovery(t *testing.T, agenda *library.Object, pluginLib, 
 	if err != nil {
 		t.Fatal(err)
 	}
-	crash := exec.CommandContext(t.Context(), self, "-test.run=^TestAgendaPluginRecovery$")
+	testName, _, _ := strings.Cut(t.Name(), "/")
+	crash := exec.CommandContext(t.Context(), self, "-test.run=^"+testName+"$")
 	crash.Env = append(os.Environ(), agendaCrashDir+"="+root, agendaStoreBackend+"="+backend, agendaReviewDigest+"="+digest)
 	crash.WaitDelay = 5 * time.Second
 	output, err := crash.CombinedOutput()
@@ -113,7 +119,7 @@ func checkAgendaPluginRecovery(t *testing.T, agenda *library.Object, pluginLib, 
 		t.Fatalf("runner did not exit at the crash point: %v\n%s", err, output)
 	}
 
-	pilot := openAgendaPilot(t, agenda, pluginLib, ledger, root, backend, digest)
+	pilot := openAgendaPilot(t, agenda, pluginLib, ledger, root, backend, digest, wasi)
 	pilot.expectState(t, agendaInstallWork, "claimed")
 	beforeResume := pilot.checkSharedGraph(t, "running")
 	pilot.complete(t, agendaInstallWork, agendaInstallClaim, "unknown")
@@ -175,6 +181,43 @@ func checkAgendaPluginRecovery(t *testing.T, agenda *library.Object, pluginLib, 
 	graphCall(t, pilot.ledger, "get_vertex", provider, nil)
 }
 
+func buildAgendaRecoveryGuest(t *testing.T, packageDir string, wasi bool) {
+	t.Helper()
+	name := "guest"
+	switch {
+	case wasi:
+		name = agendaWASIArtifact
+	case runtime.GOOS == "windows":
+		name += ".exe"
+	}
+	binary := filepath.Join(packageDir, name)
+	build := exec.CommandContext(t.Context(), "go", "build", "-o", binary, "./testdata/agenda-guest")
+	if wasi {
+		build.Env = append(build.Environ(), "GOOS=wasip1", "GOARCH=wasm", "CGO_ENABLED=0")
+	}
+	if output, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build recovery guest: %v\n%s", err, output)
+	}
+	contracts := []plugin.Contract{{ContractRef: agendaRecoveryContract,
+		Operations: []plugin.Operation{{Name: "detect"}, {Name: "install"}, {Name: "verify"}}}}
+	var manifest packagekit.Manifest
+	var err error
+	if wasi {
+		manifest, err = packagekit.SourceManifest("agenda/fixture", "", contracts, packageDir, []string{name})
+		manifest.Entrypoints = []packagekit.Entrypoint{{
+			Name: "main", Runtime: wasm.Profile().Name, Artifact: name, Protocols: []string{plugin.APIVersion},
+		}}
+	} else {
+		manifest, err = packagekit.ExecutableManifest("agenda/fixture", "", contracts, binary)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := store.WriteManifest(packageDir, manifest); err != nil {
+		t.Fatal(err)
+	}
+}
+
 type agendaPilot struct {
 	agenda   *library.Object
 	ledger   *library.Object
@@ -191,7 +234,7 @@ func openAgendaStore(ledger *library.Described, root, backend string) (*library.
 	return ledger.Open("store", map[string]any{"backend": backend, "path": filepath.Join(root, name)}, nil)
 }
 
-func openAgendaPilot(t *testing.T, agenda *library.Object, pluginLib, ledger *library.Described, root, backend, digest string) agendaPilot {
+func openAgendaPilot(t *testing.T, agenda *library.Object, pluginLib, ledger *library.Described, root, backend, digest string, wasi bool) agendaPilot {
 	t.Helper()
 	db, err := openAgendaStore(ledger, root, backend)
 	if err != nil {
@@ -207,13 +250,23 @@ func openAgendaPilot(t *testing.T, agenda *library.Object, pluginLib, ledger *li
 	if err := json.Unmarshal(data, &manifest); err != nil {
 		t.Fatal(err)
 	}
+	row := map[string]any{"manifest": manifest}
+	marker := filepath.Join(root, agendaMarkerName)
+	var handlers library.Handlers
+	if wasi {
+		row["binding"] = map[string]string{"host": wasm.Profile().Name, "digest": digest}
+		handlers = openAgendaWASIGuest(t, pluginLib, manifest.Descriptor.Identity, root, digest)
+		marker = agendaMarkerName
+	} else {
+		row["directory"] = packageDir
+	}
 	graph, err := pluginLib.Open("execution_graph", map[string]any{
-		"packages":  []any{map[string]any{"manifest": manifest, "directory": packageDir}},
+		"packages":  []any{row},
 		"root":      map[string]any{"identity": manifest.Descriptor.Identity, "contract": agendaRecoveryContract},
 		"os":        runtime.GOOS,
 		"arch":      runtime.GOARCH,
 		"temp_root": filepath.Join(root, "scratch"),
-	}, nil)
+	}, handlers)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -222,7 +275,80 @@ func openAgendaPilot(t *testing.T, agenda *library.Object, pluginLib, ledger *li
 		"reviews":    []any{map[string]any{"identity": manifest.Descriptor.Identity, "digest": digest}},
 		"timeout_ms": 5000,
 	}, nil)
-	return agendaPilot{agenda: agenda, ledger: db, graph: graph, marker: filepath.Join(root, "installed"), manifest: manifest}
+	return agendaPilot{agenda: agenda, ledger: db, graph: graph, marker: marker, manifest: manifest}
+}
+
+// The fixture's WASI guest can read its manifest and write only its marker.
+// Open flushes marker writes on the host before reporting a successful install.
+type agendaWASIFS struct{ root *os.Root }
+
+func (f agendaWASIFS) Open(name string) (fs.File, error) {
+	switch name {
+	case agendaMarkerName:
+		return f.root.OpenFile(name, os.O_RDWR|os.O_APPEND|os.O_SYNC, 0)
+	case ".", "package/" + store.ManifestName:
+		return f.root.Open(name)
+	default:
+		return nil, fs.ErrNotExist
+	}
+}
+
+func openAgendaWASIGuest(t *testing.T, pluginLib *library.Described, identity plugin.Identity, root, review string) library.Handlers {
+	t.Helper()
+	packageDir := filepath.Join(root, "package")
+	var digest string
+	graphCall(t, pluginLib.Library(), "directory_digest", map[string]any{"root": packageDir}, &digest)
+	if digest != review {
+		t.Fatalf("WASI guest digest %q differs from reviewed digest %q", digest, review)
+	}
+	module, err := os.ReadFile(filepath.Join(packageDir, agendaWASIArtifact))
+	if err != nil {
+		t.Fatal(err)
+	}
+	mount, err := os.OpenRoot(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { mount.Close() })
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	guest, err := wasm.Open(ctx, module, wasm.Options{FS: agendaWASIFS{root: mount}, Stderr: os.Stderr})
+	if err != nil {
+		t.Fatal(err)
+	}
+	closeWASIWhenDone(t, guest)
+	decode := func(data json.RawMessage) (plugin.Request, error) {
+		var event struct {
+			Identity plugin.Identity
+			Request  plugin.Request
+		}
+		if err := json.Unmarshal(data, &event); err != nil {
+			return plugin.Request{}, err
+		}
+		if event.Identity != identity {
+			return plugin.Request{}, fmt.Errorf("unexpected WASI provider %v", event.Identity)
+		}
+		return event.Request, nil
+	}
+	return library.Handlers{
+		"backend_connect": func(data json.RawMessage) (any, error) {
+			if _, err := decode(data); err != nil {
+				return nil, err
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+			defer cancel()
+			return guest.Handshake(ctx)
+		},
+		"backend_invoke": func(data json.RawMessage) (any, error) {
+			request, err := decode(data)
+			if err != nil {
+				return nil, err
+			}
+			ctx, cancel := context.WithDeadline(t.Context(), request.Deadline)
+			defer cancel()
+			return guest.Invoke(ctx, request)
+		},
+	}
 }
 
 func (p agendaPilot) runUntilCrash(t *testing.T, pluginLib, ledger *library.Described) {

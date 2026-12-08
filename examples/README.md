@@ -9,6 +9,7 @@ with their owning packages or in `tests/crosslang`.
 | Plugins in Go | [Basic host/guest](plugins/go/plugin), [typed SDK](plugins/go/plugin-sdk), [HashiCorp](plugins/go/plugin-hashicorp), [dynamic runtimes](plugins/go/plugin-runtimes), [Go/TypeScript interoperability](plugins/go/plugin-typescript), [package metadata](plugins/go/plugin-package) |
 | Guest SDKs | [Ruby](plugins/ruby/echo), [PHP](plugins/php/echo), [Lua](plugins/lua/echo) |
 | Ledger | [Go consumer with its own graph vocabulary](ledger/go/consumer-shaped) |
+| Agenda | [Embedded Go host that recovers a workflow](agenda/go) |
 | Inventory | [Embedded host keeping an inventory across installers](inventory/go/embedded-host) |
 | Web | [Browser extension host and guest](web/extensions), [WASI guest in a WebView](web/go/plugin-webview) |
 | Adapters | [Shell](adapters/echo), [Go](plugins/go/adapters/go_echo) |
@@ -17,7 +18,7 @@ with their owning packages or in `tests/crosslang`.
 
 ## Go consumers
 
-`plugins/go`, `ledger/go`, `inventory/go` and `web/go` are separate, unpublished Go modules
+`plugins/go`, `ledger/go`, `agenda/go`, `inventory/go` and `web/go` are separate, unpublished Go modules
 listed in the repository's `go.work`. They use the bindings at their existing
 module paths. No library imports an example module, and examples are never
 version-tagged or published as libraries.

@@ -19,6 +19,14 @@ cmake --build build/agenda
 ctest --test-dir build/agenda --output-on-failure
 ```
 
+CMake installs `EXT::agenda_static`, optional `EXT::agenda_shared`, and
+`ext_agenda.h`. The `ext-agenda-vX.Y.Z` release workflow packages both libraries
+with the CMake metadata, interface description, licenses, and a citation.
+Applications can load a supplied shared library through the
+[Go binding](../../pkg/ext-go/cengine/agenda/binding.go) or the C ABI. The
+[embedded Go example](../../examples/agenda/go/README.md) runs the host and
+guest executables directly.
+
 The [native fixtures](testdata/v1/cases.json) exercise the public C API,
 including definition validation, claims, deferred results, cancellation,
 retries, and output bindings. The package acceptance script also builds Plugin
@@ -27,14 +35,14 @@ set `EXT_AGENDA_LIBRARY`, `EXT_PLUGIN_LIBRARY`, and `EXT_LEDGER_LIBRARY`
 to the shared library paths and run:
 
 ```sh
-go test ./tests/crosslang -run '^TestAgendaPluginRecovery$' -count=1
+go test ./tests/crosslang -run '^(TestAgendaPluginRecovery|TestAgendaWASIRecovery)$' -count=1
 ```
 
 Build Ledger with `-DEXT_LEDGER_SQLITE=ON` to run the `file` and `sqlite`
 subtests. For package acceptance, set `EXT_ACCEPTANCE_SQLITE=ON`. Ubuntu CI
 sets it and requires both backends.
 
-The fixture runs a reviewed process guest and uses a test file to record the
+The fixture runs a reviewed process or WASI guest and uses a test file to record the
 install effect. The first host exits after the guest changes the file and before
 it records the outcome. A fresh host reopens the same graph store, checks the
 effect with a read-only operation, and completes verification. The test checks

@@ -18,6 +18,12 @@ import (
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
 )
 
+// Snapshot preparation takes the fail-fast package writer lock. Coordinate
+// preparations in this process so parallel discovery does not contend with
+// itself. Execution remains concurrent after Prepare returns. Other processes
+// and stale writer locks still fail normally; no lock is stolen or expired.
+var prepareGate = make(chan struct{}, 1)
+
 // Prepare reviews and snapshots the complete dependency closure under the writer.
 // The returned broker owns those copies until every nested dispatch has joined.
 func Prepare(ctx context.Context, owner *adapter.Store, candidate *adapter.Adapter) (*adapter.Adapter, *commandscope.Scope, error) {
@@ -27,6 +33,12 @@ func Prepare(ctx context.Context, owner *adapter.Store, candidate *adapter.Adapt
 	}
 	if owner == nil || candidate == nil {
 		return fail(fmt.Errorf("adapter snapshot requires store and selection"))
+	}
+	select {
+	case prepareGate <- struct{}{}:
+		defer func() { <-prepareGate }()
+	case <-ctx.Done():
+		return fail(ctx.Err())
 	}
 	release, err := dirlock.Acquire(filepath.Join(filepath.Dir(owner.Home), ".package-write.lock"))
 	if err != nil {

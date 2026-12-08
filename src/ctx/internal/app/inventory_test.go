@@ -49,7 +49,7 @@ selectable = "false"
 }
 
 // TestInventoryScanAndView runs a scripted installer through scanInventory and reads it back
-// with `ctx inventory`: a complete scan, then a failed run that keeps the records.
+// with `ctx inventory`: a complete scan, then partial and failed scans that keep records.
 func TestInventoryScanAndView(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the scripted adapter is a POSIX shell script")
@@ -68,6 +68,7 @@ func TestInventoryScanAndView(t *testing.T) {
 		t.Fatal(err)
 	}
 	installInventoryAdapter(t, root, "fakebrew", report)
+	installInventoryAdapter(t, root, "secondinstaller", report)
 	resolver, err := config.NewResolver(root, root, filepath.Join(root, "config.toml"))
 	if err != nil {
 		t.Fatal(err)
@@ -79,13 +80,26 @@ func TestInventoryScanAndView(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer system.Close()
-		if _, err := scanInventory(resolver, system); err != nil {
+		results, err := scanInventory(resolver, system)
+		if err != nil {
 			t.Fatal(err)
+		}
+		if len(results) != 2 {
+			t.Fatalf("want two installers, got %+v", results)
+		}
+		for _, result := range results {
+			if result.Err != nil {
+				t.Fatal(result.Err)
+			}
+			if _, err := os.Stat(report); err == nil && result.Status != "ok" {
+				t.Fatalf("parallel installer scan failed: %+v", result)
+			}
 		}
 	}
 	view := func(args ...string) (string, int) {
 		t.Helper()
 		var out, errOut bytes.Buffer
+		args = append([]string{"--installer", "fakebrew"}, args...)
 		code := inventoryCommand(args, &out, &errOut)
 		return out.String() + errOut.String(), code
 	}
@@ -97,6 +111,18 @@ func TestInventoryScanAndView(t *testing.T) {
 	out, code := view()
 	if code != 0 || !strings.Contains(out, "fakebrew: last scanned") || !strings.Contains(out, "php@8.3") || !strings.Contains(out, "homebrew/core") {
 		t.Fatalf("after a scan: %d %s", code, out)
+	}
+	// An incomplete scope omits the installed package. Running the actual
+	// scanner must retain it while exposing the new coverage to the caller.
+	if err := os.WriteFile(report, []byte(`{"version":1,
+		"scopes":[{"id":"prefix","kind":"system","location":"/opt/homebrew","coverage":{"state":"partial"},"observed_at":"2026-12-03T11:00:00Z"}],
+		"installations":[]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	scan()
+	out, code = view("--json")
+	if code != 0 || !strings.Contains(out, `"state": "partial"`) || !strings.Contains(out, `"package": "php@8.3"`) || !strings.Contains(out, "homebrew/core") {
+		t.Fatalf("partial scan must preserve installation and provenance: %d %s", code, out)
 	}
 	if err := os.Remove(report); err != nil {
 		t.Fatal(err)

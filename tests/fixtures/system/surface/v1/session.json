@@ -1,0 +1,92 @@
+{
+  "protocol": "ext.system.surface.session/v1",
+  "requests": [
+    {"name": "discover-positive-pid", "operation": "discover", "request": {"pid": 123, "limit": 2}, "code": null},
+    {"name": "discover-requires-explicit-pid", "operation": "discover", "request": {"pid": 0, "limit": 2}, "code": "invalid"},
+    {"name": "discover-pid-must-fit-native-pid", "operation": "discover", "request": {"pid": 2147483648, "limit": 2}, "code": "invalid"},
+    {"name": "discover-window-limit", "operation": "discover", "request": {"pid": 123, "limit": 257}, "code": "invalid"},
+    {"name": "bind-candidate", "operation": "bind", "request": {"window": "00000000-0000-4000-8000-000000000001"}, "code": null},
+    {"name": "describe-requires-session-handle", "operation": "describe", "request": {"window": "window:observation"}, "code": "invalid"},
+    {"name": "close-uuid-is-lowercase", "operation": "close", "request": {"window": "00000000-0000-4000-8000-00000000000A"}, "code": "invalid"},
+    {"name": "capture-wire-ceilings", "operation": "capture", "request": {"window": "00000000-0000-4000-8000-000000000001", "max_pixels": 268435456, "max_bytes": 16777216, "timeout_ms": 30000}, "code": null},
+    {"name": "capture-png-cannot-fill-frame", "operation": "capture", "request": {"window": "00000000-0000-4000-8000-000000000001", "max_pixels": 20, "max_bytes": 16777217, "timeout_ms": 1000}, "code": "invalid"},
+    {"name": "capture-timeout-ceiling", "operation": "capture", "request": {"window": "00000000-0000-4000-8000-000000000001", "max_pixels": 20, "max_bytes": 1024, "timeout_ms": 30001}, "code": "invalid"},
+    {"name": "pointer-origin-is-a-point", "operation": "input", "request": {"window": "00000000-0000-4000-8000-000000000001", "capture": "00000000-0000-4000-8000-000000000002", "input": {"kind": "pointer-click", "point": {"x": 0, "y": 0}}, "max_text_runes": 10, "timeout_ms": 1000}, "code": null},
+    {"name": "missing-pointer-point", "operation": "input", "request": {"window": "00000000-0000-4000-8000-000000000001", "capture": "00000000-0000-4000-8000-000000000002", "input": {"kind": "pointer-click"}, "max_text_runes": 10, "timeout_ms": 1000}, "code": "invalid"},
+    {"name": "drag-requires-endpoint", "operation": "input", "request": {"window": "00000000-0000-4000-8000-000000000001", "capture": "00000000-0000-4000-8000-000000000002", "input": {"kind": "pointer-drag", "point": {"x": 1, "y": 2}}, "max_text_runes": 10, "timeout_ms": 1000}, "code": "invalid"},
+    {"name": "keyboard-requires-capture", "operation": "input", "request": {"window": "00000000-0000-4000-8000-000000000001", "input": {"kind": "keyboard-text", "text": "a"}, "max_text_runes": 1, "timeout_ms": 1000}, "code": "invalid"},
+    {"name": "keyboard-with-capture", "operation": "input", "request": {"window": "00000000-0000-4000-8000-000000000001", "capture": "00000000-0000-4000-8000-000000000002", "input": {"kind": "keyboard-key", "key": "enter"}, "max_text_runes": 10, "timeout_ms": 1000}, "code": null},
+    {"name": "ax-observe-bounded", "operation": "ax-observe", "request": {"window": "00000000-0000-4000-8000-000000000001", "max_elements": 512, "max_depth": 64, "include_text": false, "timeout_ms": 1000}, "code": null},
+    {"name": "ax-observe-element-ceiling", "operation": "ax-observe", "request": {"window": "00000000-0000-4000-8000-000000000001", "max_elements": 513, "max_depth": 64, "include_text": false, "timeout_ms": 1000}, "code": "invalid"},
+    {"name": "ax-read-from-live-handle", "operation": "ax-read", "request": {"window": "00000000-0000-4000-8000-000000000001", "element": "00000000-0000-4000-8000-000000000003", "attribute": "AXTitle"}, "code": null},
+    {"name": "ax-set-false-is-a-value", "operation": "ax-set", "request": {"window": "00000000-0000-4000-8000-000000000001", "element": "00000000-0000-4000-8000-000000000003", "attribute": "AXValue", "value": {"kind": "boolean", "value": false}}, "code": null},
+    {"name": "ax-set-null-is-not-a-value", "operation": "ax-set", "request": {"window": "00000000-0000-4000-8000-000000000001", "element": "00000000-0000-4000-8000-000000000003", "attribute": "AXValue", "value": {"kind": "boolean", "value": null}}, "code": "invalid"},
+    {"name": "ax-set-range-is-bounded", "operation": "ax-set", "request": {"window": "00000000-0000-4000-8000-000000000001", "element": "00000000-0000-4000-8000-000000000003", "attribute": "AXSelectedTextRange", "value": {"kind": "range", "location": 999999, "length": 2}}, "code": "invalid"},
+    {"name": "ax-perform-needs-an-ax-name", "operation": "ax-perform", "request": {"window": "00000000-0000-4000-8000-000000000001", "element": "00000000-0000-4000-8000-000000000003", "action": "Press"}, "code": "invalid"}
+  ],
+  "responses": [
+    {
+      "name": "discovery-is-pid-scoped",
+      "operation": "discover",
+      "request": {"pid": 123, "limit": 2},
+      "response": {"windows": [{"window": "00000000-0000-4000-8000-000000000001", "id": "window:target", "pid": 124, "bounds": {"x": -10, "y": 0, "width": 100, "height": 100}}]},
+      "code": "invalid"
+    },
+    {
+      "name": "feature-statuses",
+      "operation": "bind",
+      "response": {"window": "00000000-0000-4000-8000-000000000001", "id": "window:target", "pid": 123, "bounds": {"x": -10, "y": 0, "width": 100, "height": 100}, "features": {"capture": "available", "pointer": "denied", "keyboard": "unsupported", "accessibility": "available"}},
+      "code": null
+    },
+    {
+      "name": "retina-capture",
+      "operation": "capture",
+      "request": {"window": "00000000-0000-4000-8000-000000000001", "max_pixels": 4, "max_bytes": 1024, "timeout_ms": 1000},
+      "response": {"window": "00000000-0000-4000-8000-000000000001", "capture": "00000000-0000-4000-8000-000000000002", "geometry": {"bounds": {"x": -10, "y": 0, "width": 1, "height": 1}, "pixel_width": 2, "pixel_height": 2}, "image": {"format": "image/png", "width": 2, "height": 2, "data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAADElEQVR4nGNgQAYAAA4AAamRc7EAAAAASUVORK5CYII="}},
+      "code": null
+    },
+    {
+      "name": "image-dimensions-match-capture-geometry",
+      "operation": "capture",
+      "request": {"window": "00000000-0000-4000-8000-000000000001", "max_pixels": 4, "max_bytes": 1024, "timeout_ms": 1000},
+      "response": {"window": "00000000-0000-4000-8000-000000000001", "capture": "00000000-0000-4000-8000-000000000002", "geometry": {"bounds": {"x": -10, "y": 0, "width": 1, "height": 1}, "pixel_width": 2, "pixel_height": 1}, "image": {"format": "image/png", "width": 2, "height": 2, "data": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAADElEQVR4nGNgQAYAAA4AAamRc7EAAAAASUVORK5CYII="}},
+      "code": "invalid"
+    },
+    {
+      "name": "ax-tree-with-tagged-values",
+      "operation": "ax-observe",
+      "request": {"window": "00000000-0000-4000-8000-000000000001", "max_elements": 2, "max_depth": 1, "include_text": false, "timeout_ms": 1000},
+      "response": {"status": {"state": "complete"}, "elements": [
+        {"element": "00000000-0000-4000-8000-000000000003", "attributes": {"AXRole": {"kind": "string", "value": "AXWindow"}}, "actions": [], "writable_attributes": []},
+        {"element": "00000000-0000-4000-8000-000000000004", "parent": "00000000-0000-4000-8000-000000000003", "attributes": {"AXPosition": {"kind": "point", "x": 0, "y": 0}, "AXSize": {"kind": "size", "width": 1, "height": 1}}, "actions": ["AXPress"], "writable_attributes": ["AXValue"]}
+      ]},
+      "code": null
+    },
+    {
+      "name": "ax-null-attribute",
+      "operation": "ax-read",
+      "response": {"value": null},
+      "code": null
+    },
+    {
+      "name": "ax-number-zero",
+      "operation": "ax-read",
+      "response": {"value": {"kind": "number", "value": 0}},
+      "code": null
+    }
+  ],
+  "operation_errors": [
+    {"name": "capture-window-moved", "operation": "input", "code": "stale"},
+    {"name": "capture-from-another-session", "operation": "input", "code": "stale"},
+    {"name": "replaced-accessibility-element", "operation": "ax-set", "code": "stale"},
+    {"name": "scope-closed", "operation": "describe", "code": "stale"},
+    {"name": "different-window-focused", "operation": "input", "code": "not_focused"},
+    {"name": "capture-exceeds-limit", "operation": "capture", "code": "limit"},
+    {"name": "screen-recording-permission-absent", "operation": "capture", "code": "denied"},
+    {"name": "target-addressed-gesture-unavailable", "operation": "input", "code": "unsupported"},
+    {"name": "malformed-handle", "operation": "bind", "code": "invalid"},
+    {"name": "observation-deadline-spent", "operation": "ax-observe", "code": "timeout"},
+    {"name": "native-observation-failed", "operation": "ax-observe", "code": "unavailable"},
+    {"name": "capture-canceled", "operation": "capture", "code": "canceled"}
+  ]
+}

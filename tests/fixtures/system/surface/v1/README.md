@@ -36,3 +36,9 @@ come from the default constructor: Swift's and Java's, and Go's `DefaultSurfaceO
 Not covered, because it is each platform's own observation: which displays and windows exist, the
 coordinate space a platform chooses, the accessibility tree a platform walks, and native input and
 capture (the surface controller, pointer and media capture).
+
+`session.json` covers the request and response wire rules for the separate
+[`ext.system.surface.session/v1` contract](../../../../../src/ctx/system/capture/surface/session.md).
+The session cases exercise handle syntax, wire bounds, capture geometry, the scoped Accessibility
+result, and stable errors for stateful operations. Live tests supply the actual native windows,
+focus and element replacements.

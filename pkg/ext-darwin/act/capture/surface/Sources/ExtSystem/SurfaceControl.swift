@@ -100,7 +100,7 @@ public struct SurfacePoint: Codable, Equatable, Sendable {
     }
 }
 
-/// Local capture and atomic pointer input primitives for observed macOS
+/// Local capture and window-addressed pointer input primitives for observed macOS
 /// windows. It owns no allowlist, approval UI, remote protocol, or long-lived
 /// input session. Every call revalidates the opaque surface and process start.
 @MainActor
@@ -190,17 +190,12 @@ public final class SystemSurfaceController {
         return SurfaceCapture(format: "image/png", width: image.width, height: image.height, data: data)
     }
 
-    /// Moves the pointer over the selected window to a window-local point. The event names the
-    /// window and its window-local point, as `click` describes; when it cannot it throws
-    /// `unsupported`.
+    /// Validates the selected window and point. AppKit can forward one posted mouse move to
+    /// multiple windows in the process, so a standalone move returns `unsupported`.
     public func move(window: WindowInfo, x: Int, y: Int) throws {
         let native = try requireFocusedWindow(window)
-        let location = try point(native.info, x: x, y: y)
-        guard let event = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
-                                  mouseCursorPosition: location, mouseButton: .left) else {
-            throw SurfaceControlError.nativeFailure
-        }
-        try post([(event, CGPoint(x: x, y: y))], to: native)
+        _ = try point(native.info, x: x, y: y)
+        throw SurfaceControlError.unsupported
     }
 
     /// Clicks the selected window at a window-local point. The window must be the focused window

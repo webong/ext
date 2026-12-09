@@ -82,12 +82,18 @@ its permissions and identity. Capture needs macOS 14 or later and the guest's
 Screen Recording grant. Pointer and Accessibility operations require the guest's
 Accessibility grant. Pointer input also requires Core Graphics event-post access
 and the exact window to be focused.
+If this macOS runtime cannot resolve an Accessibility element to its exact
+native window, the guest reports both `pointer` and `accessibility` as
+`unsupported`. Capture availability uses the Screen Recording grant and macOS
+version.
 
 The portable input contract supports `pointer-move`, `pointer-click`,
-`pointer-drag`, `pointer-scroll`, `keyboard-text` and `keyboard-key`. The Darwin
-guest reports `keyboard: unsupported`. AppKit dispatches process-posted key
-events to the current key responder even when the event carries a window number,
-so those events cannot guarantee delivery to the approved window.
+`pointer-drag`, `pointer-scroll`, `keyboard-text` and `keyboard-key`. In the Darwin
+guest, the pointer feature covers click, drag, and scroll. `pointer-move` returns
+`unsupported` because AppKit can deliver a posted mouse move to multiple windows
+in the process. Darwin also reports `keyboard: unsupported`. AppKit routes posted key events to the
+current key responder at dispatch. A focus change after posting can send a key
+to another window even when the event carries the approved window's number.
 [Apple's AppKit key-event dispatch guide](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/EventOverview/HandlingKeyEvents/HandlingKeyEvents.html)
 
 The scoped Accessibility API can read and change supported attributes of observed
@@ -163,4 +169,4 @@ leaves room for base64 and envelope fields under the 24 MiB Ext frame limit.
 The [`session.json` fixtures](../../../../../tests/fixtures/system/surface/v1/session.json)
 exercise the wire rules. The `ext.system.surface/v1` guest keeps its stateless
 `WindowInfo`-based protocol for capture and pointer input. In Ext macOS `0.5.0`
-its controller also refuses keyboard events without exact window delivery.
+its controller returns `unsupported` for standalone moves and keyboard events.

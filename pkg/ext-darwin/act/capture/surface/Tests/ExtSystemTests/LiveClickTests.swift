@@ -3,13 +3,26 @@ import AppKit
 import XCTest
 @testable import ExtSystem
 
-/// The live regression test of issue 277: selected-window clicks, moves, drags and scrolls reach
+/// The live regression test of issue 277: selected-window clicks, drags and scrolls reach
 /// that AppKit window and no other. It runs only under scripts/surface-click-darwin.sh, which launches the two-window app
 /// in Tests/LiveClick and sets EXT_SURFACE_LIVE_STATE; it needs a logged-in session with
 /// Accessibility and Screen Recording granted to the process running the tests.
 @MainActor
 final class LiveClickTests: XCTestCase {
+    private enum FixtureError: Error {
+        case focusSwitchTimedOut
+        case focusSwitchWasNotArmed
+    }
+
     private struct State: Decodable {
+        struct PointerEvent: Decodable {
+            let kind: UInt
+            let window: Int
+            let source: Int
+            let responder: Int?
+            let keyWindow: Int
+        }
+
         struct Window: Decodable {
             let number: Int
             let key: Bool
@@ -25,8 +38,33 @@ final class LiveClickTests: XCTestCase {
         let pid: Int
         let active: Bool
         let unrouted: Int
+        let pointerEvents: [PointerEvent]
+        let focusAfterDownArmed: Bool
+        let focusAfterDownWindow: Int?
         let windows: [String: Window]
     }
+
+    private struct PointerProbe {
+        let name: String
+        let kinds: [NSEvent.EventType]
+        let send: @MainActor (SystemSurfaceController, WindowInfo) throws -> Void
+    }
+
+    private let clicks = [
+        PointerProbe(name: "left click", kinds: [.leftMouseDown, .leftMouseUp], send: {
+            try $0.click(window: $1, x: 57, y: 135, button: .left)
+        }),
+        PointerProbe(name: "right click", kinds: [.rightMouseDown, .rightMouseUp], send: {
+            try $0.click(window: $1, x: 57, y: 135, button: .right)
+        }),
+        PointerProbe(name: "middle click", kinds: [.otherMouseDown, .otherMouseUp], send: {
+            try $0.click(window: $1, x: 57, y: 135, button: .middle)
+        }),
+    ]
+
+    private let drag = PointerProbe(name: "drag", kinds: [.leftMouseDown, .leftMouseDragged, .leftMouseUp], send: {
+        try $0.drag(window: $1, from: SurfacePoint(x: 40, y: 60), to: SurfacePoint(x: 80, y: 90))
+    })
 
     private var statePath: String!
 
@@ -64,12 +102,8 @@ final class LiveClickTests: XCTestCase {
             let target = try window(name, in: try await focus(name))
             let controller = SystemSurfaceController()
 
-            try controller.move(window: target, x: 30, y: 60)
-            var state = try await wait { $0.windows[name]!.moves.contains([30, 60]) }
-            XCTAssertTrue(state.windows[name]!.moves.contains([30, 60]), "\(name) sees the move at its point")
-
             try controller.scroll(window: target, x: 100, y: 120, deltaY: -5)
-            state = try await wait { $0.windows[name]!.counts["scroll", default: 0] > 0 }
+            var state = try await wait { $0.windows[name]!.counts["scroll", default: 0] > 0 }
             XCTAssertEqual(state.windows[name]!.counts["scroll"], 1, "\(name) receives the scroll")
             XCTAssertEqual(state.windows[name]!.points["scroll"], [100, 120])
 
@@ -86,6 +120,112 @@ final class LiveClickTests: XCTestCase {
                 XCTAssertEqual(state.windows[other]!.counts[kind, default: 0], 0, "\(other) receives no \(kind)")
             }
             XCTAssertEqual(state.unrouted, 0, "no event reaches the app without a window")
+        }
+    }
+
+    func testPointerDoesNotRedirectWhenFocusChangesImmediatelyBeforePosting() async throws {
+        let scroll = PointerProbe(name: "scroll", kinds: [.scrollWheel], send: {
+            try $0.scroll(window: $1, x: 100, y: 120, deltaY: -5)
+        })
+
+        for testCase in clicks + [scroll, drag] {
+            let focused = try await focus("A")
+            let target = try window("A", in: focused)
+            let selectedNumber = try XCTUnwrap(focused.windows["A"]?.number)
+            let controlNumber = try XCTUnwrap(focused.windows["B"]?.number)
+            let expectedKinds = testCase.kinds.map(\.rawValue)
+            func matchingEvents(_ state: State) -> [State.PointerEvent] {
+                state.pointerEvents.filter { $0.source == Int(getpid()) && expectedKinds.contains($0.kind) }
+            }
+
+            try testCase.send(SystemSurfaceController(), target)
+            let baseline = try await wait { matchingEvents($0).count >= expectedKinds.count * 2 }
+            let baselineEvents = matchingEvents(baseline)
+            XCTAssertEqual(baselineEvents.filter { $0.responder == nil }.map(\.kind), expectedKinds,
+                           "the monitor identified the focused \(testCase.name) by sender PID")
+            XCTAssertEqual(baselineEvents.filter { $0.responder == selectedNumber }.map(\.kind), expectedKinds,
+                           "the selected responder received the focused \(testCase.name)")
+            _ = try await focus("A")
+
+            var confirmedSwitch = false
+            let controller = SystemSurfaceController(beforeDelivery: {
+                // The SDK has validated A. Change the fixture's key window before it posts.
+                try self.switchFocusBeforePosting(to: controlNumber)
+                confirmedSwitch = true
+            })
+            let submitted: Bool
+            do {
+                try testCase.send(controller, target)
+                submitted = true
+            } catch SurfaceControlError.notFocused {
+                submitted = false
+            }
+            XCTAssertTrue(confirmedSwitch, "focus switched after the SDK validated A for \(testCase.name)")
+            try await Task.sleep(nanoseconds: 300_000_000)
+            let after = try read()
+            let destinations = matchingEvents(after).map { $0.responder ?? $0.window }
+            XCTAssertTrue(destinations.allSatisfy { $0 == selectedNumber },
+                          "\(testCase.name) went to \(destinations), selected \(selectedNumber)")
+            if !submitted {
+                XCTAssertTrue(destinations.isEmpty, "refusing \(testCase.name) must not post an event")
+            }
+            let received = matchingEvents(after).compactMap(\.responder)
+            print("Focus changed before \(testCase.name) posting. Selected window \(selectedNumber), responders \(received).")
+        }
+    }
+
+    func testStandaloneMoveIsRefusedWithoutExactNativeRouting() async throws {
+        let state = try await focus("A")
+        let target = try window("A", in: state)
+        let background = try window("B", in: state)
+        let controller = SystemSurfaceController()
+        XCTAssertThrowsError(try controller.move(window: target, x: 31, y: 61)) { error in
+            XCTAssertEqual(error as? SurfaceControlError, .unsupported)
+        }
+        XCTAssertThrowsError(try controller.move(window: background, x: 31, y: 61)) { error in
+            XCTAssertEqual(error as? SurfaceControlError, .notFocused)
+        }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        let after = try read()
+        XCTAssertFalse(after.pointerEvents.contains { $0.source == Int(getpid()) }, "move posted a pointer event")
+    }
+
+    func testClickAndDragDoNotRedirectWhenDownChangesFocus() async throws {
+        for testCase in clicks + [drag] {
+            let focused = try await focus("A")
+            let target = try window("A", in: focused)
+            let selectedNumber = try XCTUnwrap(focused.windows["A"]?.number)
+            let controlNumber = try XCTUnwrap(focused.windows["B"]?.number)
+            DistributedNotificationCenter.default().postNotificationName(.init("ext.surface.live.focusAfterDown"),
+                object: statePath, userInfo: ["sender": Int(getpid())], deliverImmediately: true)
+            guard try await wait({ $0.focusAfterDownArmed }).focusAfterDownArmed else {
+                throw FixtureError.focusSwitchWasNotArmed
+            }
+
+            try testCase.send(SystemSurfaceController(), target)
+            let rawKinds = testCase.kinds.map(\.rawValue)
+            let down = try XCTUnwrap(rawKinds.first)
+            let up = try XCTUnwrap(rawKinds.last)
+            func gestureEvents(_ state: State) -> [State.PointerEvent] {
+                state.pointerEvents.filter { $0.source == Int(getpid()) && rawKinds.contains($0.kind) }
+            }
+            _ = try await wait { state in
+                state.focusAfterDownWindow != nil && gestureEvents(state).contains { $0.kind == up }
+            }
+            try await Task.sleep(nanoseconds: 100_000_000)
+            let after = try read()
+            let events = gestureEvents(after)
+            XCTAssertEqual(after.focusAfterDownWindow, controlNumber, "A's \(testCase.name) down made B key")
+            XCTAssertTrue(events.contains { $0.kind == down &&
+                $0.responder == selectedNumber && $0.keyWindow == selectedNumber }, "A received down before switching focus")
+            let laterEvents = events.filter { $0.kind != down }
+            if let firstLaterEvent = laterEvents.first {
+                XCTAssertEqual(firstLaterEvent.keyWindow, controlNumber, "B was key when AppKit began the rest of \(testCase.name)")
+            }
+            let destinations = after.pointerEvents.filter { rawKinds.contains($0.kind) }.map { $0.responder ?? $0.window }
+            XCTAssertTrue(destinations.allSatisfy { $0 == selectedNumber },
+                          "\(testCase.name) events went to \(destinations), selected \(selectedNumber)")
+            print("Focus switched to \(controlNumber) after \(testCase.name) down. Later responders \(laterEvents.compactMap(\.responder)).")
         }
     }
 
@@ -145,7 +285,8 @@ final class LiveClickTests: XCTestCase {
         _ = try await wait { $0.active && $0.windows[name]!.key && frontmost($0.pid) }
         post("ext.surface.live.reset", nil)
         return try await wait { state in
-            state.windows.values.allSatisfy { $0.downs == 0 && $0.keys.isEmpty } && state.unrouted == 0 && state.windows[name]!.key
+            state.windows.values.allSatisfy { $0.downs == 0 && $0.keys.isEmpty } &&
+                state.unrouted == 0 && state.pointerEvents.allSatisfy { $0.source != Int(getpid()) } && state.windows[name]!.key
         }
     }
 
@@ -181,6 +322,33 @@ final class LiveClickTests: XCTestCase {
         var value: CFTypeRef?
         return AXUIElementCopyAttributeValue(AXUIElementCreateApplication(pid_t(pid)), kAXFrontmostAttribute as CFString,
                                              &value) == .success && (value as? Bool) == true
+    }
+
+    private func accessibilityFocus(_ pid: Int) -> Int? {
+        let app = AXUIElementCreateApplication(pid_t(pid))
+        AXUIElementSetMessagingTimeout(app, 0.25)
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(app, kAXFocusedWindowAttribute as CFString, &value) == .success,
+              let value, CFGetTypeID(value) == AXUIElementGetTypeID(),
+              let lookup = ScopedAXTarget.windowLookup else { return nil }
+        var number = CGWindowID(0)
+        guard lookup(unsafeBitCast(value, to: AXUIElement.self), &number) == .success else { return nil }
+        return Int(number)
+    }
+
+    private func switchFocusBeforePosting(to controlNumber: Int) throws {
+        post("ext.surface.live.focus", "B")
+        let deadline = Date().addingTimeInterval(3)
+        while Date() < deadline {
+            let state = try read()
+            if state.active && state.windows["B"]?.key == true && state.windows["A"]?.key == false &&
+                accessibilityFocus(state.pid) == controlNumber {
+                return
+            }
+            // The signed fixture responds in its own AppKit process.
+            Thread.sleep(forTimeInterval: 0.025)
+        }
+        throw FixtureError.focusSwitchTimedOut
     }
 
     private func post(_ name: String, _ object: String?) {

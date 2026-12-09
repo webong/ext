@@ -10,8 +10,8 @@ The same target also provides bounded PCM playback on Apple platforms. On iOS,
 it exposes ReplayKit app capture and a Broadcast Upload Extension base class;
 the application supplies the sink and owns the capture consent flow. On macOS
 it provides ScreenCaptureKit display capture, microphone and system-audio
-capture, window screenshots, atomic pointer input against a
-revalidated opaque `WindowInfo`, Accessibility actions against revalidated
+capture, window screenshots, pointer input addressed to a revalidated opaque
+`WindowInfo`, Accessibility actions against revalidated
 elements, and typed Apple Event dispatch. The caller chooses targets and event
 mappings and owns grants, permission prompting, encoding, transport and policy.
 `ExtSystem` also provides mobile extension helpers: `ShareExtensionLoader`
@@ -27,9 +27,13 @@ access.
 
 `SystemSurfaceController.windows(pid:limit:)` discovers on-screen windows for a
 selected process. `currentWindow(_:)` refreshes the same window's geometry. Input
-checks the window's identity and original geometry, and returns `.unsupported`
-for keyboard requests because AppKit can send an addressed key event to the
-current responder in another window.
+checks the window's identity and original geometry. Click, drag, and scroll
+use the selected window. Standalone moves return `.unsupported` because AppKit
+can deliver one posted mouse move to multiple windows in the process.
+A focus change after a key
+has been posted can deliver it to another window's responder while the event
+still carries the selected window's number. The controller returns `.unsupported`
+for keyboard requests.
 
 ## Scoped macOS Accessibility
 
@@ -57,8 +61,9 @@ closed window or detached element throws `.staleReference`.
 
 Window scopes use the native `_AXUIElementGetWindow` bridge to match the exact
 Core Graphics window ID, including when two windows share a frame. This macOS
-symbol is undocumented and resolved at runtime. Window scope throws `.unsupported`
-if the symbol is unavailable.
+symbol is undocumented and resolved at runtime. Use
+`SystemAccessibilityObserver.supportsWindowScope` to check bridge availability
+before attachment. Window scope throws `.unsupported` if the symbol is unavailable.
 
 Run `scripts/surface-click-darwin.sh --accessibility` in a logged-in macOS session
 with Accessibility access to exercise the two-app fixture.

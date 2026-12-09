@@ -16,10 +16,23 @@ let markers = ["A": NSRect(x: 40, y: 30, width: 36, height: 36), "B": NSRect(x: 
 var views: [String: Marker] = [:]
 var windows: [String: NSWindow] = [:]
 var unrouted = 0
+var pointerEvents: [[String: Int]] = []
+var focusAfterDownSender: Int?
+var focusAfterDownWindow: Int?
+
+func recordPointer(_ event: NSEvent, responder: NSWindow? = nil) {
+    let source = event.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID) ?? 0
+    var record = ["kind": Int(event.type.rawValue), "window": event.windowNumber, "source": Int(source),
+                  "keyWindow": NSApp.keyWindow?.windowNumber ?? 0]
+    if let responder { record["responder"] = responder.windowNumber }
+    pointerEvents = Array((pointerEvents + [record]).suffix(64))
+}
 
 func write() {
     let height = NSScreen.screens.first?.frame.maxY ?? 0
-    var state: [String: Any] = ["pid": Int(getpid()), "active": NSApp.isActive, "unrouted": unrouted]
+    var state: [String: Any] = ["pid": Int(getpid()), "active": NSApp.isActive, "unrouted": unrouted, "pointerEvents": pointerEvents]
+    state["focusAfterDownArmed"] = focusAfterDownSender != nil
+    state["focusAfterDownWindow"] = focusAfterDownWindow
     var entries: [String: Any] = [:]
     for (name, window) in windows {
         let frame = window.frame
@@ -95,10 +108,27 @@ final class Marker: NSView {
         let height = window?.frame.height ?? 0
         points[kind] = [event.locationInWindow.x, height - event.locationInWindow.y]
         if kind == "moved" { moves = Array((moves + [points[kind]!]).suffix(64)) }
+        recordPointer(event, responder: window)
         write()
     }
 
-    override func mouseDown(with event: NSEvent) { record("down", event) }
+    override func mouseDown(with event: NSEvent) { buttonDown("down", event) }
+    override func rightMouseDown(with event: NSEvent) { buttonDown("rightDown", event) }
+    override func otherMouseDown(with event: NSEvent) { buttonDown("otherDown", event) }
+    override func rightMouseUp(with event: NSEvent) { record("rightUp", event) }
+    override func otherMouseUp(with event: NSEvent) { record("otherUp", event) }
+
+    private func buttonDown(_ kind: String, _ event: NSEvent) {
+        record(kind, event)
+        guard name == "A", let sender = focusAfterDownSender,
+              event.cgEvent?.getIntegerValueField(.eventSourceUnixProcessID) == Int64(sender),
+              let control = windows["B"] else { return }
+        focusAfterDownSender = nil
+        // The selected view has received down. Switch focus before AppKit consumes the rest of the gesture.
+        control.makeKey()
+        focusAfterDownWindow = NSApp.keyWindow?.windowNumber
+        write()
+    }
     override func mouseUp(with event: NSEvent) { record("up", event) }
     override func mouseDragged(with event: NSEvent) { record("dragged", event) }
     override func mouseMoved(with event: NSEvent) { record("moved", event) }
@@ -136,9 +166,13 @@ final class Delegate: NSObject, NSApplicationDelegate {
             windows[name] = window
             window.makeKeyAndOrderFront(nil)
         }
-        NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .leftMouseUp,
+        NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown,
+                                                  .leftMouseUp, .rightMouseUp, .otherMouseUp,
                                                   .leftMouseDragged, .mouseMoved, .scrollWheel, .keyDown, .keyUp]) { event in
             if event.windowNumber == 0 { unrouted += 1 }
+            if event.type != .keyDown && event.type != .keyUp {
+                recordPointer(event)
+            }
             write()
             return event
         }
@@ -157,6 +191,13 @@ final class Delegate: NSObject, NSApplicationDelegate {
                 view.keys = []
             }
             unrouted = 0
+            pointerEvents = []
+            focusAfterDownSender = nil
+            focusAfterDownWindow = nil
+            write()
+        }
+        center.addObserver(forName: .init("ext.surface.live.focusAfterDown"), object: statePath, queue: .main) { note in
+            focusAfterDownSender = note.userInfo?["sender"] as? Int
             write()
         }
         if accessibilityMode {

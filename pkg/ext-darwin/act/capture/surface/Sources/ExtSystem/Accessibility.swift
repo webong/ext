@@ -164,6 +164,10 @@ public final class SystemAccessibilityObserver {
     }
 
 #if os(macOS)
+    /// Whether macOS provides the bridge used to match Accessibility elements
+    /// to Core Graphics windows. The check does not request Accessibility access.
+    public static var supportsWindowScope: Bool { ScopedAXTarget.windowLookup != nil }
+
     /// Observes the caller's selected application or window independently of keyboard focus.
     public func observe(scope: AccessibilityScope) throws -> ScopedAccessibilityObservation {
         try ScopedAccessibilityObservation.observe(scope: scope, options: options)

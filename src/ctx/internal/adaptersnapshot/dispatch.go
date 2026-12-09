@@ -4,11 +4,10 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/processgraph"
 	"github.com/webong/ext/src/ctx/internal/launch"
-	"os/exec"
 	"slices"
 	"strings"
-	"time"
 
 	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/commandscope"
@@ -78,7 +77,7 @@ func dispatch(ctx context.Context, s *commandscope.Scope, consumer plugin.Identi
 	if err := adapter.ValidateDependency(dep, target); err != nil {
 		return commandscope.Result{}, err
 	}
-	command, err := target.CommandContext(ctx, adapter.Invocation{Operation: "share", Arguments: []string{"credential", "get", item}})
+	command, err := target.Command(adapter.Invocation{Operation: "share", Arguments: []string{"credential", "get", item}})
 	if err != nil {
 		return commandscope.Result{}, err
 	}
@@ -92,13 +91,12 @@ func dispatch(ctx context.Context, s *commandscope.Scope, consumer plugin.Identi
 		}
 		command.Env = append(command.Env, key+"="+value)
 	}
-	command.WaitDelay = 2 * time.Second
 	output, stderr := &bounded{}, &bounded{}
 	command.Stdout, command.Stderr = output, stderr
-	err = command.Run()
+	err = s.Run(ctx, target.ExecutablePath(), command)
 	result := commandscope.Result{Output: output.Bytes(), Error: stderr.Bytes()}
 	if err != nil {
-		var exit *exec.ExitError
+		var exit *processgraph.ExitError
 		if errors.As(err, &exit) {
 			result.Exit = exit.ExitCode()
 			if result.Exit < 0 {

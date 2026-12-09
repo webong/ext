@@ -11,9 +11,9 @@ import (
 	"strings"
 
 	modpkg "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
-	browser "github.com/webong/ext/src/ctx/web/manage/cookie"
 	"github.com/webong/ext/src/ctx/internal/adapterenv"
 	"github.com/webong/ext/src/ctx/internal/adaptersnapshot"
+	browser "github.com/webong/ext/src/ctx/web/manage/cookie"
 )
 
 type Provider struct{ AdapterHome string }
@@ -193,7 +193,7 @@ func invoke(ctx context.Context, store *modpkg.Store, adapter *modpkg.Adapter, o
 	}
 	defer scope.Close()
 	adapter = copied
-	command, err := adapter.CommandContext(ctx, modpkg.Invocation{Operation: operation, Selection: profile, Arguments: args})
+	command, err := adapter.Command(modpkg.Invocation{Operation: operation, Selection: profile, Arguments: args})
 	if err != nil {
 		return nil, err
 	}
@@ -203,7 +203,7 @@ func invoke(ctx context.Context, store *modpkg.Store, adapter *modpkg.Adapter, o
 	stderr := &boundedBuffer{limit: 4 << 10}
 	command.Stdout = stdout
 	command.Stderr = stderr
-	err = command.Run()
+	err = scope.Run(ctx, adapter.ExecutablePath(), command)
 	if stdout.exceeded || stderr.exceeded {
 		return nil, errors.New("browser adapter output exceeds limit")
 	}

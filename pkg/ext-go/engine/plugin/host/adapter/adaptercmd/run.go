@@ -25,6 +25,9 @@ type Options struct {
 	// Doctor optionally invokes diagnostics with the consumer's selection policy.
 	// Run checks package trust before calling it.
 	Doctor func(*modpkg.Adapter, io.Writer, io.Writer) int
+	// RunCommand lets the host supply its execution engine for source diagnostics.
+	// Streams are assigned before it is called. The reference host uses os/exec.
+	RunCommand func(*exec.Cmd) error
 }
 
 // Run executes management with the default ext presentation.
@@ -383,8 +386,12 @@ func (o Options) runPreparedIO(command *exec.Cmd, stdin io.Reader, stdout, stder
 	command.Stdin = stdin
 	command.Stdout = stdout
 	command.Stderr = stderr
-	if err := command.Run(); err != nil {
-		if exitError, ok := err.(*exec.ExitError); ok {
+	run := command.Run
+	if o.RunCommand != nil {
+		run = func() error { return o.RunCommand(command) }
+	}
+	if err := run(); err != nil {
+		if exitError, ok := err.(interface{ ExitCode() int }); ok {
 			return exitError.ExitCode()
 		}
 		fmt.Fprintf(stderr, "%s: %v\n", o.Name, err)

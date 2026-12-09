@@ -79,11 +79,11 @@ func macOSProcessStartID(_ pid: pid_t) -> String? {
 
 @MainActor
 struct ScopedAXTarget {
-    private typealias WindowLookup = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
+    typealias WindowLookup = @convention(c) (AXUIElement, UnsafeMutablePointer<CGWindowID>) -> AXError
 
     // The AX API has no public AXUIElement-to-CGWindowID conversion. Resolve the native bridge
     // at runtime so app scope remains usable on systems without it.
-    private static let windowLookup: WindowLookup? = {
+    static let windowLookup: WindowLookup? = {
         guard let process = dlopen(nil, RTLD_LAZY) else { return nil }
         defer { dlclose(process) }
         return dlsym(process, "_AXUIElementGetWindow").map { unsafeBitCast($0, to: WindowLookup.self) }

@@ -34,8 +34,8 @@ let package = Package(
         .library(name: "ExtNetwork", targets: ["ExtNetwork"]),
     ],
     targets: [
-        .binaryTarget(name: "CExtEngine", url: "https://github.com/webong/ext/releases/download/ext-macos-v0.4.0/CExtEngine.xcframework.zip", checksum: "be90078de4af85e9306f120a957076ab97b257bc68a1a3ced4e687690fc8b8ab"),
-        .binaryTarget(name: "CExtLedger", url: "https://github.com/webong/ext/releases/download/ext-macos-v0.4.0/CExtLedger.xcframework.zip", checksum: "7403410b35ddf1e6ca142501874c3856b44b650f0e063d3bc53b96c119cc473b"),
+        .binaryTarget(name: "CExtEngine", url: "https://github.com/webong/ext/releases/download/ext-macos-v0.5.0/CExtEngine.xcframework.zip", checksum: "77f41ea2f7292d6d83f79cd854ef9d802a7af1fdc6f776bac00cc508ab2ebc49"),
+        .binaryTarget(name: "CExtLedger", url: "https://github.com/webong/ext/releases/download/ext-macos-v0.5.0/CExtLedger.xcframework.zip", checksum: "7eae11b53c8ee93e6ee3acd542ab470d9bbd12e55c4ce434b1af6a7526cfeda8"),
         .target(name: "ExtPluginGuest", dependencies: ["CExtEngine"]),
         .target(name: "CExtPluginShim", dependencies: ["CExtEngine"]),
         .target(name: "ExtPluginExports", dependencies: ["ExtPluginGuest", "CExtPluginShim", "CExtEngine"]),
@@ -62,7 +62,7 @@ let package = Package(
 do {
     package.products.append(.library(name: "ExtPluginWamr", targets: ["ExtPluginWamr"]))
     package.targets.append(contentsOf: [
-        .binaryTarget(name: "CExtWamr", url: "https://github.com/webong/ext/releases/download/ext-macos-v0.4.0/CExtWamr.xcframework.zip", checksum: "d5d98b8af55add8107684fd0a1c0f5541661ae138213b777b4c5cd8f18306a98"),
+        .binaryTarget(name: "CExtWamr", url: "https://github.com/webong/ext/releases/download/ext-macos-v0.5.0/CExtWamr.xcframework.zip", checksum: "cc8256b3ad5848c4294502d5f05bf82c892bbd45c841f42dc517c22e1003fd85"),
         // CExtEngine supplies the engine core that CExtWamr's host objects use.
         .target(name: "ExtPluginWamr", dependencies: ["CExtWamr", "CExtEngine"]),
     ])

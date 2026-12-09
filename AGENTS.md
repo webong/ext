@@ -83,7 +83,7 @@ retains only the reusable transport libraries. A product
 never imports another product module, and products talk to each other only through Ext.
 CTO is one module; its sandbox contract `src/cto/sandbox` is a package of it, and CTN reaches it
 only through Ext: it calls CTO's `cto.admission/v1`, which ext routes to the CTO package by the
-package plan (`cmd/ext/internal/pkgcmd/route.go`). Reusable native OS mechanisms go in their platform package
+package plan (`lib/plugin/src/interface_graph.c`). Reusable native OS mechanisms go in their platform package
 (`pkg/ext-darwin`, `pkg/ext-android`, `pkg/ext-windows` or `pkg/ext-linux`), with the
 resource guests that serve them beside the library they serve. A capability's Go contract
 belongs to the product that owns it: `src/ctx/system` and `src/ctx/web` (ctx) and

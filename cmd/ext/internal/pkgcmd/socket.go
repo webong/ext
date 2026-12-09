@@ -2,228 +2,293 @@ package pkgcmd
 
 import (
 	"context"
-	"crypto/rand"
-	"crypto/subtle"
-	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
-	"net"
 	"os"
-	"os/exec"
 	"os/signal"
+	"path/filepath"
+	"reflect"
+	"runtime"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/webong/ext/cmd/ext/internal/nativelib"
 	"github.com/webong/ext/cmd/ext/internal/nativeplugin"
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
-
+	"github.com/webong/ext/cmd/ext/internal/packagelock"
+	"github.com/webong/ext/pkg/ext-go/cengine/library"
+	"github.com/webong/ext/pkg/ext-go/cengine/plugin/host"
+	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
+	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 )
 
-// A command package can use the plugin protocol over a private local connection.
-// Its standard streams then retain their ordinary CLI meaning, including binary
-// input. This is an ext command transport, not a new plugin engine backend.
-func runSocket(installed store.Installed, declared Declared, reverse *plugin.ReverseOptions, args []string, stdout, stderr io.Writer) int {
-	name := declared.Name
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	dir, _ := os.Getwd()
-	guest, err := openSocket(ctx, installed, socketLaunch{
-		dir: dir, stdin: os.Stdin, stdout: stdout, stderr: stderr, args: args, fdFlags: declared.FDFlags, reverse: reverse,
-	})
-	if err != nil {
-		fmt.Fprintf(stderr, "ext: %s: %v\n", name, err)
-		return 1
+type commandWriter struct {
+	mu  *sync.Mutex
+	out io.Writer
+}
+
+func (w commandWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.out.Write(p)
+}
+
+// commandOutput adapts embedding callers' writers to OS handles. The CLI's
+// actual streams pass straight through: no buffering or protocol on stdout.
+func commandOutput(w io.Writer) (*os.File, func(), error) {
+	if f, ok := w.(*os.File); ok {
+		return f, func() {}, nil
 	}
-	defer guest.close()
-	payload, err := json.Marshal(request{Command: name, Args: args, Dir: dir})
+	r, p, err := os.Pipe()
 	if err != nil {
-		fmt.Fprintf(stderr, "ext: %s: %v\n", name, err)
-		return 1
+		return nil, nil, err
 	}
-	ref := plugin.ContractRef{Name: Contract, Version: Version}
-	raw, err := guest.session.Call(ctx, ref, Operation, payload)
-	if err != nil {
-		// A downstream command such as `grep -q` may close stdout as soon as
-		// it finds a match. The product guest then receives SIGPIPE, just as a
-		// direct CLI would; avoid turning that expected pipeline exit into a
-		// misleading plugin protocol diagnostic.
-		if errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-			finished := make(chan error, 1)
-			go func() { finished <- guest.cmd.Wait() }()
-			select {
-			case exit := <-finished:
-				guest.waited = true
-				if brokenPipeExit(exit) {
-					return 141
-				}
-			case <-time.After(200 * time.Millisecond):
-				_ = guest.cmd.Process.Kill()
-				<-finished
-				guest.waited = true
-			}
+	done := make(chan struct{})
+	go func() { defer close(done); defer r.Close(); _, _ = io.Copy(struct{ io.Writer }{w}, r) }()
+	return p, func() { _ = p.Close(); <-done }, nil
+}
+
+func commandEnvironment(installed store.Installed, enginePath string, extra []string) []string {
+	env := map[string]string{}
+	for _, item := range append(os.Environ(), extra...) {
+		key, value, ok := strings.Cut(item, "=")
+		if ok && !strings.HasPrefix(key, "EXT_COMMAND_") {
+			env[key] = value
 		}
-		fmt.Fprintf(stderr, "ext: %s: %v\n", name, err)
-		return 1
 	}
-	var result response
-	if err := json.Unmarshal(raw, &result); err != nil {
-		fmt.Fprintf(stderr, "ext: %s: %v\n", name, err)
-		return 1
+	env["EXT_PLUGIN_LIBRARY"] = enginePath
+	if env[nativelib.Ledger.Env] == "" {
+		if p, err := nativelib.Resolve(nativelib.Ledger); err == nil {
+			env[nativelib.Ledger.Env] = p
+		}
 	}
-	return result.Exit
+	env["EXT_COMMAND_ID"] = installed.Name()
+	env["EXT_COMMAND_REVISION"] = installed.Manifest.Descriptor.Identity.Revision
+	env["EXT_COMMAND_VERSION"] = installed.Version()
+	if installed.Name() == "ext/ctx" {
+		env["EXT_HOST_EXECUTABLE"], _ = os.Executable()
+		env["EXT_PRODUCT_PREFIX"] = "ctx"
+	}
+	out := make([]string, 0, len(env))
+	for k, v := range env {
+		out = append(out, k+"="+v)
+	}
+	return out
 }
 
-// socketLaunch is how one guest process of a package is started.
-type socketLaunch struct {
-	dir            string
-	stdin          io.Reader
-	stdout, stderr io.Writer
-	args, fdFlags  []string
-	reverse        *plugin.ReverseOptions
-}
-
-// socketGuest is a started guest process and its open session.
-type socketGuest struct {
-	cmd      *exec.Cmd
-	listener net.Listener
-	conn     net.Conn
-	session  *plugin.Session
-	files    []*os.File
-	waited   bool
-}
-
-// openSocket verifies installed, starts its executable and opens a session over a
-// private loopback connection authenticated by a per-launch token. The caller
-// closes the guest.
-func openSocket(ctx context.Context, installed store.Installed, launch socketLaunch) (*socketGuest, error) {
-	if err := installed.Verify(); err != nil {
-		return nil, err
+// prepareCommandGraph holds the package writer only through review and C-owned
+// snapshot/start. The returned graph owns the entire dependency closure.
+func prepareCommandGraph(ctx context.Context, installed store.Installed, declared Declared, options host.Options, s *store.Store, trust *Trust, args []string, stdout, stderr io.Writer) (*nativeplugin.Graph, func(), error) {
+	if options.Launch != nil || options.Reverse != nil || options.Registry != nil {
+		return nil, nil, fmt.Errorf("command graphs require package entrypoints and declared routes")
 	}
-	path, err := installed.Executable()
+	if s == nil {
+		var err error
+		s, err = store.NewWithLayout(filepath.Dir(installed.Directory), store.Limits{}, storelayout.Ext())
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	release, err := packagelock.Acquire(filepath.Dir(s.Root()))
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	defer release()
+	if options.Verify != nil {
+		if err = options.Verify(ctx); err != nil {
+			return nil, nil, err
+		}
+	}
+	current, err := s.Load(installed.Name())
+	if err != nil {
+		return nil, nil, err
+	}
+	if !reflect.DeepEqual(current.Manifest, installed.Manifest) {
+		return nil, nil, fmt.Errorf("package changed after command discovery")
+	}
+	out, closeOut, err := commandOutput(stdout)
+	if err != nil {
+		return nil, nil, err
+	}
+	errs, closeErr, err := commandOutput(stderr)
+	if err != nil {
+		closeOut()
+		return nil, nil, err
+	}
+	null, err := os.Open(os.DevNull)
+	if err != nil {
+		closeOut()
+		closeErr()
+		return nil, nil, err
+	}
+	cleanup := func() { null.Close(); closeOut(); closeErr() }
+	fail := func(err error) (*nativeplugin.Graph, func(), error) { cleanup(); return nil, nil, err }
+	fds, err := commandFDs(args, declared.FDFlags)
+	if err != nil {
+		return fail(err)
+	}
+	lib, err := nativeplugin.Open()
+	if err != nil {
+		return fail(err)
+	}
+	packages, err := lib.Open("store", map[string]any{"root": s.Root(), "layout": s.Layout()}, nil)
+	if err != nil {
+		return fail(err)
+	}
+	defer packages.Close()
 	enginePath, err := nativeplugin.Path()
 	if err != nil {
-		return nil, err
-	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return nil, err
-	}
-	guest := &socketGuest{listener: listener}
-	fail := func(err error) (*socketGuest, error) {
-		guest.close()
-		return nil, err
-	}
-	var secret [32]byte
-	if _, err = rand.Read(secret[:]); err != nil {
 		return fail(err)
 	}
-	token := hex.EncodeToString(secret[:])
-	cmd := exec.Command(path)
-	cmd.Dir = launch.dir
-	cmd.Stdin, cmd.Stdout, cmd.Stderr = launch.stdin, launch.stdout, launch.stderr
-	cmd.Env = commandEnvironment(listener.Addr().String(), token, installed, enginePath)
-	guest.files, err = attachFDs(cmd, launch.args, launch.fdFlags)
+	cwd, err := os.Getwd()
 	if err != nil {
 		return fail(err)
 	}
-	if err = cmd.Start(); err != nil {
-		return fail(err)
-	}
-	guest.cmd = cmd
-	connectCtx, cancel := context.WithTimeout(ctx, 10*time.Second)
-	defer cancel()
-	guest.conn, err = acceptGuest(connectCtx, listener, token)
-	if err != nil {
-		return fail(err)
-	}
-	guest.session, err = plugin.Open(connectCtx, installed.Manifest.Descriptor, plugin.Options{
-		Verify: func(context.Context, plugin.Descriptor) error { return installed.Verify() },
-		Connect: func(context.Context, plugin.Descriptor) (plugin.Backend, error) {
-			return jsonline.NewClient(guest.conn), nil
+	graph, err := nativeplugin.OpenGraph(ctx, lib, packages, nativeplugin.GraphOptions{
+		RootID: installed.Name(), Contract: plugin.ContractRef{Name: Contract, Version: Version}, OS: runtime.GOOS, Arch: runtime.GOARCH, Layout: s.Layout(),
+		Review: func(pm packagekit.Manifest) (string, error) {
+			p, e := s.Load(pm.Name())
+			if e != nil {
+				return "", e
+			}
+			if trust != nil {
+				scopeName := packageScope(p)
+				if p.Name() == installed.Name() {
+					scopeName = scope
+				}
+				ok, e := trust.trustedIn(p, scopeName)
+				if e != nil {
+					return "", e
+				}
+				if !ok {
+					return "", fmt.Errorf("package %s is not approved", p.Name())
+				}
+			}
+			return p.Digest()
 		},
-		Authorize: func(context.Context, plugin.Request) error { return nil },
-		Reverse:   launch.reverse,
+		Launch: func(pm packagekit.Manifest) (map[string]any, error) {
+			p := store.Installed{Manifest: pm}
+			declarations, e := Declare(p)
+			if e != nil {
+				return nil, e
+			}
+			socket := false
+			for _, d := range declarations {
+				if d.Transport == "socket" {
+					socket = true
+				}
+			}
+			if pm.Name() == installed.Name() {
+				socket = declared.Transport == "socket"
+			}
+			launch := map[string]any{"kind": "process", "working_directory": cwd}
+			if len(options.Env) > 0 {
+				launch["environment"] = options.Env
+			}
+			if socket {
+				launch["kind"] = "command"
+				launch["environment"] = commandEnvironment(p, enginePath, options.Env)
+				launch["standard"] = []uintptr{null.Fd(), errs.Fd(), errs.Fd()}
+				if pm.Name() == installed.Name() {
+					launch["standard"] = []uintptr{os.Stdin.Fd(), out.Fd(), errs.Fd()}
+					if len(fds) > 0 {
+						launch["extra_fds"] = fds
+					}
+				}
+			}
+			return launch, nil
+		},
+		Authorize: func(_ context.Context, _ plugin.Identity, _ plugin.Identity, req plugin.Request) error {
+			if req.Parent == "" {
+				return plugin.ErrDenied
+			}
+			return nil // C enforces the reviewed graph's declared route.
+		},
 	})
 	if err != nil {
 		return fail(err)
 	}
-	return guest, nil
+	return graph, cleanup, nil
 }
 
-func (g *socketGuest) close() {
-	if g.session != nil {
-		g.session.Abort()
+func runCommandGraph(installed store.Installed, declared Declared, options host.Options, s *store.Store, trust *Trust, args []string, stdout, stderr io.Writer) int {
+	var streams sync.Mutex
+	if _, ok := stdout.(*os.File); !ok {
+		stdout = commandWriter{&streams, stdout}
 	}
-	if g.conn != nil {
-		_ = g.conn.Close()
+	if _, ok := stderr.(*os.File); !ok {
+		stderr = commandWriter{&streams, stderr}
 	}
-	if g.cmd != nil && !g.waited {
-		_ = g.cmd.Process.Kill()
-		_ = g.cmd.Wait()
-		g.waited = true
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	graph, cleanup, err := prepareCommandGraph(ctx, installed, declared, options, s, trust, args, stdout, stderr)
+	if err != nil {
+		fmt.Fprintf(stderr, "ext: %s: %v\n", declared.Name, err)
+		return 1
 	}
-	_ = g.listener.Close()
-	for _, file := range g.files {
-		_ = file.Close()
-	}
-	g.files = nil
-}
-
-func commandEnvironment(address, token string, installed store.Installed, enginePath string) []string {
-	env := make([]string, 0, len(os.Environ())+4)
-	for _, item := range os.Environ() {
-		if !strings.HasPrefix(item, "EXT_COMMAND_") && !strings.HasPrefix(item, "EXT_PLUGIN_LIBRARY=") {
-			env = append(env, item)
+	defer cleanup()
+	defer graph.Close()
+	cwd, _ := os.Getwd()
+	payload := request{Command: declared.Name, Args: args, Dir: cwd}
+	if options.Authorize != nil {
+		raw, _ := json.Marshal(payload)
+		if err := options.Authorize(ctx, plugin.Request{Contract: plugin.ContractRef{Name: Contract, Version: Version}, Operation: Operation, Payload: raw}); err != nil {
+			fmt.Fprintln(stderr, err)
+			return 1
 		}
 	}
-	if os.Getenv(nativelib.Ledger.Env) == "" {
-		if path, err := nativelib.Resolve(nativelib.Ledger); err == nil {
-			env = append(env, nativelib.Ledger.Env+"="+path)
-		}
+	timeout := options.Timeout
+	if timeout <= 0 {
+		timeout = host.DefaultTimeout
 	}
-	hostExecutable, _ := os.Executable()
-	env = append(env,
-		"EXT_PLUGIN_LIBRARY="+enginePath,
-		"EXT_COMMAND_ADDR="+address,
-		"EXT_COMMAND_TOKEN="+token,
-		"EXT_COMMAND_ID="+installed.Name(),
-		"EXT_COMMAND_REVISION="+installed.Manifest.Descriptor.Identity.Revision,
-		"EXT_COMMAND_VERSION="+installed.Version(),
-	)
-	if installed.Name() == "ext/ctx" {
-		env = append(env, "EXT_HOST_EXECUTABLE="+hostExecutable, "EXT_PRODUCT_PREFIX=ctx")
-	}
-	return env
-}
-
-func acceptGuest(ctx context.Context, listener net.Listener, token string) (net.Conn, error) {
-	go func() { <-ctx.Done(); _ = listener.Close() }()
-	for {
-		conn, err := listener.Accept()
-		if err != nil {
-			if ctx.Err() != nil {
-				return nil, ctx.Err()
+	input := map[string]any{"call": map[string]any{"contract": plugin.ContractRef{Name: Contract, Version: Version}, "operation": Operation, "payload": payload}, "timeout_ms": timeout.Milliseconds()}
+	var result plugin.Response
+	var handlers library.Handlers
+	var output *writer
+	if declared.Transport != "socket" {
+		output = newWriter(stdout, stderr)
+		defer output.finish()
+		input["progress"] = map[string]any{"events_per_second": OutputLimits.EventsPerSecond, "bytes_per_second": OutputLimits.BytesPerSecond}
+		handlers = library.Handlers{"progress": func(raw json.RawMessage) (any, error) {
+			var p plugin.Progress
+			e := json.Unmarshal(raw, &p)
+			if e == nil {
+				output.event(p)
 			}
-			return nil, err
-		}
-		_ = conn.SetReadDeadline(time.Now().Add(time.Second))
-		var supplied [65]byte
-		_, err = io.ReadFull(conn, supplied[:])
-		_ = conn.SetReadDeadline(time.Time{})
-		if err == nil && supplied[64] == '\n' && subtle.ConstantTimeCompare(supplied[:64], []byte(token)) == 1 {
-			return conn, nil
-		}
-		_ = conn.Close()
-		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return nil, ctx.Err()
-		}
+			return nil, e
+		}}
 	}
+	err = graph.Root.CallWith("call", input, &result, handlers)
+	if err != nil {
+		// C retains the child and reaps at most once. Preserve pipeline exit status
+		// before closing the graph, which tears down every provider and snapshot.
+		for until := time.Now().Add(200 * time.Millisecond); ctx.Err() == nil && time.Now().Before(until); {
+			code := -1
+			if e := graph.Root.Call("process_exit", nil, &code); e != nil {
+				break
+			}
+			if code >= 0 {
+				if code == 141 {
+					return code
+				}
+				break
+			}
+			time.Sleep(5 * time.Millisecond)
+		}
+		fmt.Fprintf(stderr, "ext: %s: %v\n", declared.Name, err)
+		return 1
+	}
+	if result.Error != nil {
+		fmt.Fprintln(stderr, result.Error)
+		return 1
+	}
+	var response response
+	if err = json.Unmarshal(result.Payload, &response); err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	return response.Exit
 }

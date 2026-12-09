@@ -366,5 +366,6 @@ rmdir "$EXT_HOME/.package-write.lock"
 	if err := os.RemoveAll(filepath.Join(bin, "ext-packages", "ext%2fcto")); err != nil {
 		t.Fatal(err)
 	}
-	run(ext, 3, "cto.admission.run: unresolved package dependencies", "ctn", "verify", file)
+	// The C graph rejects the missing dependency before launching CTN.
+	run(ext, 1, "ext_plugin open: not_found", "ctn", "verify", file)
 }

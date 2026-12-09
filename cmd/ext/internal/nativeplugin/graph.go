@@ -26,8 +26,10 @@ type GraphOptions struct {
 	// LedgerPath enables durable observations in a caller-owned ledger.
 	LedgerPath string
 	Peers      []Peer
-	Review     func(packagekit.Manifest) (string, error)
-	Authorize  func(context.Context, plugin.Identity, plugin.Identity, plugin.Request) error
+	// Launch supplies explicit process environment and command stream handles.
+	Launch    func(packagekit.Manifest) (map[string]any, error)
+	Review    func(packagekit.Manifest) (string, error)
+	Authorize func(context.Context, plugin.Identity, plugin.Identity, plugin.Request) error
 }
 
 // Graph exposes the C graph's root call interface. Closing it closes the whole
@@ -83,10 +85,20 @@ func OpenGraph(ctx context.Context, lib *library.Described, store *library.Objec
 		Manifest  packagekit.Manifest `json:"manifest"`
 		Directory string              `json:"directory,omitempty"`
 		Binding   map[string]string   `json:"binding,omitempty"`
+		Launch    map[string]any      `json:"launch,omitempty"`
 	}
 	var rows []providerRow
 	if err := store.Call("list", nil, &rows); err != nil {
 		return nil, err
+	}
+	if options.Launch != nil {
+		for i := range rows {
+			var err error
+			rows[i].Launch, err = options.Launch(rows[i].Manifest)
+			if err != nil {
+				return nil, err
+			}
+		}
 	}
 	byID := map[string]packagekit.Manifest{}
 	for _, row := range rows {

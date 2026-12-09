@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/webong/ext/cmd/ext/internal/registry"
+	"github.com/webong/ext/pkg/ext-go/cengine/library"
 	"github.com/webong/ext/pkg/ext-go/cengine/plugin/host"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
@@ -297,7 +298,7 @@ func TestSocketTransportTreatsClosedPipelineAsSIGPIPE(t *testing.T) {
 	_ = reader.Close()
 	defer writer.Close()
 	var stderr bytes.Buffer
-	code := runSocket(installed, Declared{Name: "pipe", Transport: "socket"}, nil, nil, writer, &stderr)
+	code := Command(installed, Declared{Name: "pipe", Transport: "socket"}, host.Options{}).Run(nil, writer, &stderr)
 	if code != 141 || stderr.Len() != 0 {
 		t.Fatalf("closed pipeline = exit %d, stderr %q", code, stderr.String())
 	}
@@ -581,7 +582,7 @@ func TestDiscoveredCommandsRunFromPrivateSnapshots(t *testing.T) {
 			if path == "" || strings.HasPrefix(path, installed.Directory+string(os.PathSeparator)) {
 				t.Fatalf("executed original package: %q", path)
 			}
-			if !strings.Contains(path, "ext-command-snapshot-") {
+			if !strings.Contains(path, "ext-graph-snapshot-") {
 				t.Fatalf("not private snapshot: %q", path)
 			}
 			if _, err := os.Stat(filepath.Dir(path)); !os.IsNotExist(err) {
@@ -612,16 +613,24 @@ func TestCommandSnapshotSurvivesSourceRemoval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	copied, cleanup, err := prepareCommandSnapshot(installed, childEnv, s, trust)
+	var out, diagnostics bytes.Buffer
+	graph, cleanup, err := prepareCommandGraph(context.Background(), installed, Declared{Name: "echo"}, childEnv, s, trust, nil, &out, &diagnostics)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer cleanup()
+	defer graph.Close()
 	if err := os.RemoveAll(installed.Directory); err != nil {
 		t.Fatal(err)
 	}
-	var out, diagnostics bytes.Buffer
-	if code := Command(copied, Declared{Name: "echo"}, childEnv).Run([]string{"copied"}, &out, &diagnostics); code != 0 || out.String() != "copied\n" {
-		t.Fatalf("isolated invocation: %d %s %s", code, out.String(), diagnostics.String())
+	var result plugin.Response
+	err = graph.Root.CallWith("call", map[string]any{"call": map[string]any{"contract": plugin.ContractRef{Name: Contract, Version: Version}, "operation": Operation, "payload": request{Command: "echo", Args: []string{"copied"}}}, "progress": map[string]any{}}, &result, library.Handlers{"progress": func(raw json.RawMessage) (any, error) {
+		var p plugin.Progress
+		e := json.Unmarshal(raw, &p)
+		out.WriteString(p.Text)
+		return nil, e
+	}})
+	if err != nil || result.Error != nil || out.String() != "copied\n" {
+		t.Fatalf("isolated invocation: %v %v %q", err, result.Error, out.String())
 	}
 }

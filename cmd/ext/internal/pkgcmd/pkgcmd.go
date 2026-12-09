@@ -5,12 +5,9 @@
 package pkgcmd
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
-	"os"
-	"os/signal"
 	"regexp"
 	"strings"
 	"sync"
@@ -109,40 +106,9 @@ func Command(installed store.Installed, declared Declared, options host.Options)
 		Source:  registry.Package,
 		Version: installed.Version(),
 		Run: func(args []string, stdout, stderr io.Writer) int {
-			if declared.Transport == "socket" {
-				if options.Verify != nil {
-					if err := options.Verify(context.Background()); err != nil {
-						fmt.Fprintf(stderr, "ext: %s: %v\n", declared.Name, err)
-						return 1
-					}
-				}
-				return runSocket(installed, declared, options.Reverse, args, stdout, stderr)
-			}
-			return run(installed, options, declared.Name, args, stdout, stderr)
+			return runCommandGraph(installed, declared, options, nil, nil, args, stdout, stderr)
 		},
 	}
-}
-
-func run(installed store.Installed, options host.Options, name string, args []string, stdout, stderr io.Writer) int {
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer stop()
-	dir, _ := os.Getwd()
-	proc, err := host.Open(ctx, installed, options)
-	if err != nil {
-		fmt.Fprintf(stderr, "ext: %s: %v\n", name, err)
-		return 1
-	}
-	defer proc.Close()
-
-	out := newWriter(stdout, stderr)
-	var resp response
-	err = proc.CallProgress(ctx, Contract+"."+Operation, request{Command: name, Args: args, Dir: dir}, &resp, out.event, plugin.CallOptions{Progress: OutputLimits})
-	out.finish()
-	if err != nil {
-		fmt.Fprintf(stderr, "ext: %s: %v\n", name, err)
-		return 1
-	}
-	return resp.Exit
 }
 
 // writer moves the command's output to the terminal off the connection's reader,

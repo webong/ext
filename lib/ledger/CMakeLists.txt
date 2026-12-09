@@ -20,11 +20,11 @@ if(EXT_LEDGER_SANITIZE)
   add_link_options(-fsanitize=address,undefined)
 endif()
 
-set(ledger_sources src/json.c src/hash.c src/model.c src/rules.c src/state.c src/store.c src/migrate.c src/file.c src/recorder.c src/record_shell.c src/record_host.c src/record_process.c src/record_adapters.c src/volume_interface.c
+set(ledger_sources src/inventory.c src/json.c src/hash.c src/model.c src/rules.c src/state.c src/store.c src/migrate.c src/file.c src/recorder.c src/record_shell.c src/record_host.c src/record_process.c src/record_adapters.c src/volume_interface.c
     src/collect.c src/collect_host.c src/collect_host_posix.c src/collect_programs.c src/collect_resources.c src/collect_webviews.c src/collect_surfaces.c src/collect_desktop.c src/collect_accessibility.c src/collect_posix.c src/collect_win32.c src/collect_process_linux.c src/collect_process_darwin.c src/collect_process_windows.c src/collect_process_none.c
     src/supervisor.c src/process_posix.c src/process_win32.c src/service_definition.c src/service_store.c src/interface.c)
 # This profile is also the source set translated by c2goengine/tools.
-set(ledger_portable_sources src/json.c src/hash.c src/model.c src/rules.c src/state.c src/store.c src/migrate.c src/file.c src/volume_interface.c
+set(ledger_portable_sources src/inventory.c src/json.c src/hash.c src/model.c src/rules.c src/state.c src/store.c src/migrate.c src/file.c src/volume_interface.c
     src/recorder.c src/record_shell.c src/record_host.c src/record_process.c src/record_adapters.c src/service_definition.c src/interface.c src/portable.c src/volume_none.c)
 if(EXT_LEDGER_PORTABLE)
   if(WIN32)
@@ -185,6 +185,11 @@ if(EXT_LEDGER_TESTS)
   target_link_libraries(ledger_supervisor PRIVATE ext_ledger_static Threads::Threads)
   add_test(NAME ledger_supervisor COMMAND ledger_supervisor)
   endif()
+  add_executable(ledger_inventory tests/inventory.c)
+  target_include_directories(ledger_inventory PRIVATE src)
+  target_compile_options(ledger_inventory PRIVATE ${LEDGER_WARN})
+  target_link_libraries(ledger_inventory PRIVATE ext_ledger_static Threads::Threads)
+  add_test(NAME ledger_inventory COMMAND ledger_inventory "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/fixtures/system/inventory/v1/cases.json")
   add_executable(ledger_behaviour tests/behaviour.c)
   target_include_directories(ledger_behaviour PRIVATE src)
   target_compile_options(ledger_behaviour PRIVATE ${LEDGER_WARN})

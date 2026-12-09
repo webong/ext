@@ -85,6 +85,10 @@ EXT_APPROVED_HOST="$approved_example/host$example_suffix" EXT_APPROVED_GUEST="$a
   go test ./examples/agenda/go/approved-action -run '^(TestApprovedArtifact|TestSnapshotInputs)$' -count=1 -timeout=5m -json | \
   python3 scripts/check-go-test-results.py TestApprovedArtifact TestSnapshotInputs
 
+# Inventory publication executes the C profile, including coverage-preserving scans.
+EXT_LEDGER_LIBRARY="$ledger_path" go test ./src/ctx/inventory -run '^(TestPublicationFixturesOnTheLedger|TestGraphShape|TestRunFailures)$' -count=1 -json | \
+  python3 scripts/check-go-test-results.py TestPublicationFixturesOnTheLedger TestGraphShape TestRunFailures
+
 # CTX adapter action contract and durable approval/recovery over the native ledger.
 EXT_AGENDA_LIBRARY="$agenda_path" EXT_LEDGER_LIBRARY="$ledger_path" \
   go test ./src/ctx/action ./src/ctx/system/service/action -run '^(TestApprovedAction.*|TestFixtures|TestAmbiguousJSON)$' -count=1 -json | \

@@ -28,6 +28,32 @@ For the package migration, see [Migrating package facts](../../docs/adr-ext-grap
 | Supervisor | Done: `ext_ledger_supervisor_*`, checked by the native supervisor suite |
 | Library interface | Done: `ext_ledger_open`, `ext_ledger_call`, `ext_ledger_close` and `ext_ledger_abi_version`, every object behind four functions, described by `interface.json` (`describe`) |
 
+## Inventory reconciliation
+
+The described library operations `inventory_validate`, `inventory_key` and
+`inventory_plan` implement the version-1 inventory profile. They are available
+through `ext_ledger_call(0, ...)` to C++, Go, and other hosts, including the
+portable build. They invoke no adapters and choose no installer or namespace.
+
+`inventory_plan` takes `{namespace, installer, snapshot, report, run}`. `run`
+is `{status: "ok", at: "<RFC3339>"}` for a report, or
+`{status: "failed", code: "<error code>", at: "<RFC3339>"}` with a null/omitted
+report. It returns a desired snapshot retaining the input revision. Register the
+inventory schema in the selected namespace, read its snapshot, call the planner,
+then commit with `store.reconcile`. On `changed`, read again and recompute; never
+apply a stale plan over newer observations.
+
+A complete scope replaces its records. Partial coverage only adds/updates;
+missing scopes survive unless `all_scopes` explicitly closes the set. Failed runs
+record their outcome without deleting observations. Identity, coverage validation,
+and graph relationships execute in C. CTX supplies its schema/namespace and owns
+scan scheduling and presentation. Portable Go report validation remains available
+to adapter authors; it does not replace C validation at publication.
+
+`ledger_inventory` runs the shared report, identity and publication fixtures from
+`tests/fixtures/system/inventory/v1` directly through the C ABI. Go's publication
+suite additionally applies those plans to memory and file stores.
+
 ## Platforms
 
 | OS | Tested |

@@ -215,3 +215,51 @@ func subset(want, got any) bool {
 		return reflect.DeepEqual(want, got)
 	}
 }
+
+func TestTranslatedInventoryPlan(t *testing.T) {
+	lib, err := native.Bind()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	store, err := lib.OpenStore(ctx, "memory", "", model.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer store.Close()
+	const ns = "test.inventory"
+	if err = store.Register(ctx, model.Schema{Namespace: ns, Version: "1", Kinds: []string{ns + "/installer", ns + "/scope"}}); err != nil {
+		t.Fatal(err)
+	}
+	prior, err := store.Snapshot(ctx, ns)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := json.RawMessage(`{"version":1,"scopes":[{"id":"one","kind":"user","coverage":{"state":"complete"},"observed_at":"2026-12-03T12:00:00Z"}]}`)
+	run := json.RawMessage(`{"status":"ok","at":"2026-12-03T12:00:00Z"}`)
+	next, err := store.InventoryPlan(ctx, ns, "fixture", prior, report, run)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(next.Vertices) != 2 || next.Revision != prior.Revision {
+		t.Fatalf("bad plan: %+v", next)
+	}
+	if _, err = store.Reconcile(ctx, next); err != nil {
+		t.Fatal(err)
+	}
+	stale := next
+	prior, err = store.Snapshot(ctx, ns)
+	if err != nil {
+		t.Fatal(err)
+	}
+	next, err = store.InventoryPlan(ctx, ns, "fixture", prior, json.RawMessage(`null`), json.RawMessage(`{"status":"failed","code":"timeout","at":"2026-12-03T12:01:00Z"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(next.Vertices) != 2 {
+		t.Fatal("failed run removed scope")
+	}
+	if _, err = store.Reconcile(ctx, stale); model.Code(err) != "changed" {
+		t.Fatalf("stale plan accepted: %v", err)
+	}
+}

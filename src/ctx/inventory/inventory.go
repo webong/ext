@@ -25,7 +25,8 @@ import (
 	contract "github.com/webong/ext/src/ctx/system/service/inventory"
 )
 
-// Store is the part of a ledger store the inventory uses. The C ledger binding's store
+// Store is the read/reconcile surface. Publication also requires Planner.
+// The C ledger binding's store
 // (pkg/ext-go/cengine/ledger) satisfies it.
 type Store interface {
 	Register(context.Context, ledger.Schema) error
@@ -179,14 +180,14 @@ func Publish(ctx context.Context, store Store, installer string, report contract
 		return err
 	}
 	return update(ctx, store, installer, func(prior ledger.Snapshot) (ledger.Snapshot, error) {
-		return desired(installer, prior, &report, Run{Status: StatusOK, At: at.UTC().Format(time.RFC3339)})
+		return desired(ctx, store, installer, prior, &report, Run{Status: StatusOK, At: at.UTC().Format(time.RFC3339)})
 	})
 }
 
 // RecordFailure records a failed run and changes no record.
 func RecordFailure(ctx context.Context, store Store, installer, code string, at time.Time) error {
 	return update(ctx, store, installer, func(prior ledger.Snapshot) (ledger.Snapshot, error) {
-		return desired(installer, prior, nil, Run{Status: StatusFailed, Code: code, At: at.UTC().Format(time.RFC3339)})
+		return desired(ctx, store, installer, prior, nil, Run{Status: StatusFailed, Code: code, At: at.UTC().Format(time.RFC3339)})
 	})
 }
 
@@ -214,117 +215,28 @@ func update(ctx context.Context, store Store, installer string, build func(ledge
 	return err
 }
 
-// desired is the whole namespace after a report (or, with a nil report, after a failed run).
-func desired(installer string, prior ledger.Snapshot, report *contract.Report, run Run) (ledger.Snapshot, error) {
-	ns := Namespace(installer)
-	kind := func(name string) string { return ns + "/" + name }
-	vertices := map[string]ledger.Vertex{}
-	for _, vertex := range prior.Vertices {
-		vertex.Namespace, vertex.Revision, vertex.CreatedAt, vertex.UpdatedAt = "", 0, time.Time{}, time.Time{}
-		vertices[vertex.ID] = vertex
-	}
-	vertices[installerVertex] = ledger.Vertex{ID: installerVertex, Kind: kind(kindInstaller), Attributes: map[string]any{
-		"installer": installer, "last_run": run,
-	}}
-	if report != nil {
-		if report.AllScopes {
-			listed := map[string]bool{}
-			for _, scope := range report.Scopes {
-				listed[scope.ID] = true
-			}
-			for id, vertex := range vertices {
-				var scope any
-				switch vertex.Kind {
-				case kind(kindScope):
-					scope = vertex.Attributes["id"]
-				case kind(kindInstallation), kind(kindInstance):
-					scope = vertex.Attributes["scope"]
-				default:
-					continue
-				}
-				if name, _ := scope.(string); !listed[name] {
-					delete(vertices, id)
-				}
-			}
-		}
-		for _, scope := range report.Scopes {
-			if scope.Coverage.State == "complete" {
-				for id, vertex := range vertices {
-					if (vertex.Kind == kind(kindInstallation) || vertex.Kind == kind(kindInstance)) && vertex.Attributes["scope"] == scope.ID {
-						delete(vertices, id)
-					}
-				}
-			}
-			attributes, err := record(scope)
-			if err != nil {
-				return ledger.Snapshot{}, err
-			}
-			vertices[contract.ScopeKey(installer, scope.ID)] = ledger.Vertex{ID: contract.ScopeKey(installer, scope.ID), Kind: kind(kindScope), Attributes: attributes}
-		}
-		for _, installation := range report.Installations {
-			attributes, err := record(installation)
-			if err != nil {
-				return ledger.Snapshot{}, err
-			}
-			attributes["observed_at"] = observedAt(report, installation.Scope)
-			id := contract.InstallationKey(installer, installation.Scope, installation.ID)
-			vertices[id] = ledger.Vertex{ID: id, Kind: kind(kindInstallation), Attributes: attributes}
-		}
-		for _, instance := range report.Instances {
-			attributes, err := record(instance)
-			if err != nil {
-				return ledger.Snapshot{}, err
-			}
-			attributes["observed_at"] = observedAt(report, instance.Scope)
-			id := contract.InstanceKey(installer, instance.Scope, instance.ID)
-			vertices[id] = ledger.Vertex{ID: id, Kind: kind(kindInstance), Attributes: attributes}
-		}
-	}
-	next := ledger.Snapshot{Namespace: ns, Revision: prior.Revision, Vertices: []ledger.Vertex{}, Edges: []ledger.Edge{}}
-	for _, vertex := range vertices {
-		next.Vertices = append(next.Vertices, vertex)
-	}
-	sort.Slice(next.Vertices, func(i, j int) bool { return next.Vertices[i].ID < next.Vertices[j].ID })
-	for _, vertex := range next.Vertices {
-		if vertex.Kind != kind(kindInstallation) && vertex.Kind != kind(kindInstance) {
-			continue
-		}
-		scope, _ := vertex.Attributes["scope"].(string)
-		scopeID := contract.ScopeKey(installer, scope)
-		if _, ok := vertices[scopeID]; ok {
-			next.Edges = append(next.Edges, ledger.Edge{ID: edgeInScope + ":" + vertex.ID, From: vertex.ID, To: scopeID, Type: kind(edgeInScope)})
-		}
-		if vertex.Kind == kind(kindInstance) {
-			if of, _ := vertex.Attributes["installation"].(string); of != "" {
-				target := contract.InstallationKey(installer, scope, of)
-				if _, ok := vertices[target]; ok {
-					next.Edges = append(next.Edges, ledger.Edge{ID: edgeInstanceOf + ":" + vertex.ID, From: vertex.ID, To: target, Type: kind(edgeInstanceOf)})
-				}
-			}
-		}
-	}
-	return next, nil
+// Planner is the native inventory operation, independent of CTX's Go contract types.
+// Store decorators used for publication must forward it to their C ledger store.
+type Planner interface {
+	InventoryPlan(context.Context, string, string, ledger.Snapshot, json.RawMessage, json.RawMessage) (ledger.Snapshot, error)
 }
 
-func observedAt(report *contract.Report, scope string) string {
-	for _, candidate := range report.Scopes {
-		if candidate.ID == scope {
-			return candidate.ObservedAt
-		}
+// desired asks C for the namespace after a report or a failed run.
+func desired(ctx context.Context, store Store, installer string, prior ledger.Snapshot, report *contract.Report, run Run) (ledger.Snapshot, error) {
+	planner, ok := store.(Planner)
+	if !ok {
+		return ledger.Snapshot{}, fmt.Errorf("inventory publication requires the C ledger inventory planner")
 	}
-	return ""
-}
 
-func record(value any) (map[string]any, error) {
-	data, err := json.Marshal(value)
+	evidence, err := json.Marshal(report)
 	if err != nil {
-		return nil, err
+		return ledger.Snapshot{}, err
 	}
-	var out map[string]any
-	if err := json.Unmarshal(data, &out); err != nil {
-		return nil, err
+	metadata, err := json.Marshal(run)
+	if err != nil {
+		return ledger.Snapshot{}, err
 	}
-	return out, nil
+	return planner.InventoryPlan(ctx, Namespace(installer), installer, prior, evidence, metadata)
 }
 
 // View is what the ledger holds for one installer.

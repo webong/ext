@@ -5,7 +5,10 @@ Status: proposed on 2026-12-03, accepted on 2026-12-05. This is the contract for
 inventory of what the six first-class installers have put on a machine, published into the
 ledger and shown from the shell and from an embedded host. Its fixtures are
 `tests/fixtures/system/inventory/v1`, and the Go reference is
-`src/ctx/system/service/inventory`.
+`src/ctx/system/service/inventory`. Ledger's described C API now owns publication
+validation, identities and coverage-aware graph planning (`inventory_validate`,
+`inventory_key`, `inventory_plan`). CTX supplies its namespace/schema and commits
+with revision-checked reconciliation.
 
 ## Context
 
@@ -286,3 +289,17 @@ Ordinary Go tests skip the real-adapter case unless the script supplies its
 inputs. Ext CI never fetches adapters; run this gate explicitly with adapter
 sources and appropriate native tools available. This proves runtime use of staged
 packages, not independently published Go module resolution or every platform.
+
+## Native publication boundary (2026-12-09)
+
+`src/ctx/inventory` delegates desired-snapshot construction to the C ledger through
+`cengine/ledger.NativeStore.InventoryPlan`. There is no Go publication fallback.
+The `Store` read interface is unchanged; decorators used for publication must
+forward the exported `inventory.Planner` interface to their native store. Existing
+native stores satisfy both interfaces. Older C libraries without `inventory_plan`
+return unsupported and must be upgraded alongside this host change.
+
+The Go contract's types, author-side validation, key helpers and compact fixture
+merge model stay portable for guest authors. Native publication independently
+validates the evidence and executes the graph reconciliation rules. The shared
+fixtures hold both to the same contract. No published module paths change.

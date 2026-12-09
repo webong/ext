@@ -300,3 +300,24 @@ func TestActionCrashChild(t *testing.T) {
 	}
 	t.Fatal("did not interrupt execution")
 }
+
+// Existing approvals remain valid across the move to C, including Go's JSON
+// escaping, optional identity version, map ordering and exact uint64 values.
+func TestNativeProposalDigestCompatibility(t *testing.T) {
+	h, s, _ := fixture(t)
+	for _, value := range []string{"plain", "<>&\u2028\u2029é", "quote\" slash\\ tab\t\x1b"} {
+		for _, version := range []string{"", "1.2.3"} {
+			p := Proposal{Run: strings.Repeat("a", 32), Adapter: s.selection, InventoryRevision: ^uint64(0), Plan: s.plan}
+			p.Plan.Summary = value
+			p.Adapter.Identity.Version = version
+			p.Adapter.Digests = map[string]string{"z": strings.Repeat("b", 64), "a<é": strings.Repeat("a", 64)}
+			got, err := h.Agenda.Action("action_proposal", map[string]any{"proposal": p})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got.Digest != Digest(p) {
+				t.Fatalf("digest mismatch for %q / %q: C %s Go %s", value, version, got.Digest, Digest(p))
+			}
+		}
+	}
+}

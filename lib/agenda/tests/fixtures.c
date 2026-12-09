@@ -280,6 +280,14 @@ int main(int argc, char **argv) {
     }
     yyjson_mut_doc_free(snapshot);
   }
+  yyjson_doc *actions = read_fixture(argv[1], "action-cases.json");
+  yyjson_val *action_checks = yyjson_obj_get(yyjson_doc_get_root(actions), "checks");
+  require(yyjson_arr_size(action_checks), "action-cases.json", "empty fixture set");
+  yyjson_arr_foreach(action_checks, i, count, test) {
+    yyjson_doc_free(call_case(test, NULL));
+    checked++;
+  }
+  yyjson_doc_free(actions);
   yyjson_doc_free(interface);
   yyjson_doc_free(schema);
   yyjson_doc_free(fixtures);

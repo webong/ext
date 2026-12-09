@@ -17,6 +17,224 @@
           "input": {"type": "object"},
           "output": {"type": "object"}
         },
+        "action_proposal": {
+          "about": "Validate and digest an ext.action/v1 proposal with the stable initial proposal encoding. Optional intent must match.",
+          "input": {
+            "type": "object",
+            "required": [
+              "proposal"
+            ],
+            "properties": {
+              "proposal": {
+                "type": "object"
+              },
+              "intent": {
+                "type": "object"
+              }
+            }
+          },
+          "output": {
+            "type": "object",
+            "properties": {
+              "digest": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "digest"
+            ]
+          }
+        },
+        "action_approve": {
+          "about": "Check approval against the exact proposal digest.",
+          "input": {
+            "type": "object",
+            "required": [
+              "proposal",
+              "digest"
+            ],
+            "properties": {
+              "proposal": {
+                "type": "object"
+              },
+              "digest": {
+                "type": "string"
+              }
+            }
+          },
+          "output": {
+            "type": "object",
+            "properties": {}
+          }
+        },
+        "action_admit": {
+          "about": "Validate approval, live selection and execution state. Return prepare, recover or verify; never authorize replayed mutation.",
+          "input": {
+            "type": "object",
+            "required": [
+              "proposal",
+              "approval",
+              "selection",
+              "work",
+              "resume"
+            ],
+            "properties": {
+              "proposal": {
+                "type": "object"
+              },
+              "approval": {
+                "type": "object",
+                "description": "Attributes of the approval work vertex read from Ledger."
+              },
+              "selection": {
+                "type": "object",
+                "description": "Current trusted adapter identity and dependency digests obtained from Plugin."
+              },
+              "work": {
+                "type": "object",
+                "description": "Attributes of the execution work vertex read from Ledger."
+              },
+              "resume": {
+                "type": "boolean"
+              }
+            }
+          },
+          "output": {
+            "type": "object",
+            "properties": {
+              "next": {
+                "type": "string",
+                "enum": [
+                  "prepare",
+                  "recover",
+                  "verify"
+                ]
+              },
+              "resolve_execution": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "next",
+              "resolve_execution"
+            ]
+          }
+        },
+        "action_recheck": {
+          "about": "Require live prepared plan to equal the approved plan.",
+          "input": {
+            "type": "object",
+            "required": [
+              "proposal",
+              "plan"
+            ],
+            "properties": {
+              "proposal": {
+                "type": "object"
+              },
+              "plan": {
+                "type": "object"
+              }
+            }
+          },
+          "output": {
+            "type": "object",
+            "properties": {}
+          }
+        },
+        "action_verify": {
+          "about": "Check expected installation evidence after the host validates the report with Ledger inventory_validate. Return publish only for a matching complete target scope.",
+          "input": {
+            "type": "object",
+            "required": [
+              "proposal",
+              "evidence"
+            ],
+            "properties": {
+              "proposal": {
+                "type": "object"
+              },
+              "evidence": {
+                "type": "object",
+                "description": "Verification with inventory already validated by Ledger inventory_validate."
+              }
+            }
+          },
+          "output": {
+            "type": "object",
+            "properties": {
+              "next": {
+                "type": "string",
+                "enum": [
+                  "publish"
+                ]
+              },
+              "resolve_execution": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "next",
+              "resolve_execution"
+            ]
+          }
+        },
+        "claim_dispatch": {
+          "about": "Require a non-replayed commit and a matching claimed work item in the proposed transaction before dispatch.",
+          "input": {
+            "type": "object",
+            "required": [
+              "transaction",
+              "commit",
+              "work_id",
+              "claim_id",
+              "attempt"
+            ],
+            "properties": {
+              "transaction": {
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "commit": {
+                "type": "object",
+                "required": [
+                  "namespace",
+                  "revision",
+                  "replayed"
+                ],
+                "properties": {
+                  "namespace": {
+                    "type": "string"
+                  },
+                  "revision": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "replayed": {
+                    "type": "boolean",
+                    "description": "Must be explicitly false for dispatch."
+                  }
+                }
+              },
+              "work_id": {
+                "type": "string"
+              },
+              "claim_id": {
+                "type": "string"
+              },
+              "attempt": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          },
+          "output": {
+            "type": "object",
+            "properties": {}
+          }
+        },
         "validate": {
           "about": "Validate a versioned definition and return a stable diagnostic code if invalid.",
           "input": {

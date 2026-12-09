@@ -80,3 +80,17 @@ func (l *Library) Transition(snapshot json.RawMessage, event any) (TransitionRes
 	}{Snapshot: snapshot, Event: event}
 	return library.Call[TransitionResult](l.api.Library(), "transition", input)
 }
+
+// ActionDecision is the result of an approved-action profile decision.
+type ActionDecision struct {
+	Digest           string `json:"digest,omitempty"`
+	Next             string `json:"next,omitempty"`
+	ResolveExecution bool   `json:"resolve_execution"`
+}
+
+// Action evaluates a stateless action_* or claim_dispatch operation in C.
+// The host authenticates approval, supplies trusted snapshots, commits Ledger
+// transactions, and invokes Plugin only after dispatch is admitted.
+func (l *Library) Action(operation string, input any) (ActionDecision, error) {
+	return library.Call[ActionDecision](l.api.Library(), operation, input)
+}

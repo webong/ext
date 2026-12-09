@@ -128,3 +128,35 @@ Successful results can carry a JSON `output` or an application-owned
 or a direct prerequisite’s output using a JSON Pointer. Context and resolved
 inputs used during a claim are ephemeral. Persisted definitions and outputs
 follow [Ext graph attribute rules](../ledger/testdata/store/v1/rules.json).
+
+## Approved-action decisions
+
+The `ext.action/v1` profile is evaluated in C through `ext_agenda_call` on
+handle zero. It does not execute an installer or commit a transaction:
+
+| Operation | Input | Result |
+| --- | --- | --- |
+| `action_proposal` | `proposal`, optional requested `intent` | Stable proposal `digest`; changed intent is rejected |
+| `action_approve` | `proposal`, approved `digest` | Reject a nonmatching digest |
+| `action_admit` | `proposal`, approval work attributes, current `selection`, execution `work` attributes, `resume` | `next`: prepare, recover or verify; `resolve_execution` indicates whether the original claim needs completion |
+| `action_recheck` | `proposal`, fresh `plan` | Reject a changed live plan |
+| `action_verify` | `proposal`, verification `evidence` | `next: publish` only for the expected installation in one completely observed target scope |
+| `claim_dispatch` | Proposed `transaction`, durable `commit`, `work_id`, `claim_id`, `attempt` | Reject acknowledgments, replayed commits, stale revisions or mismatched claims |
+
+These operations evaluate host-supplied facts. The host must authenticate its
+approver, obtain the current trusted Plugin selection, and pass the actual Ledger
+commit. Before `action_verify`, validate the full inventory report using Ledger's
+`inventory_validate`; Agenda checks the expected effect, not Ledger's inventory
+schema. This keeps the libraries independent. The initial action profile admits
+only privilege `none`. An uncertain mutation can be verified on resume but is
+never dispatched again. Recovery assumes one controller and a stopped original
+executor; this is not a distributed lease or an exactly-once effect guarantee.
+
+Proposal digests retain the original encoding: ordered proposal/selection/plan
+fields, sorted digest-map keys, omitted empty identity version, exact unsigned
+inventory revision, UTF-8 JSON with Go-compatible HTML and Unicode separator
+escaping, and SHA-256. `src/action.c` defines that ordering; shared
+`testdata/v1/action-cases.json` and the Go digest compatibility test pin it.
+Existing approvals remain valid. Hosts using these operations need an Agenda
+build that exposes them; they must fail closed on an older library, not emulate
+the decisions locally.

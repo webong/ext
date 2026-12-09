@@ -8,6 +8,7 @@
 
 #include "ext_ledger.h"
 #include "collect.h"
+#include "inventory.h"
 #include "json.h"
 #include "ledger_internal.h"
 
@@ -352,6 +353,8 @@ static int call_library(const char *op, const lj_value *in, char **out, size_t *
   const ext_ledger_context *ctx;
   int rc = context(in, &c, &ctx);
   if (rc) return rc;
+  if (!strcmp(op, "inventory_validate") || !strcmp(op, "inventory_key") || !strcmp(op, "inventory_plan"))
+    return ll_inventory_operation(ctx, op, in, out, out_len);
   if (!strcmp(op, "service_render")) return ll_service_render(ctx, in, out, out_len);
   if (!strcmp(op, "volume_create") || !strcmp(op, "volume_inspect") || !strcmp(op, "volume_remove"))
     return ll_volume_operation(ctx, op, in, out, out_len);

@@ -84,3 +84,19 @@ may create a new inspected proposal; this contract promises neither exactly-once
 external effects nor automatic rollback. Callers must not run recovery while the
 original executor is still live; process ownership and distributed leases are
 outside this initial single-controller workflow.
+
+## Native decision ownership
+
+Agenda now owns the approved-action profile's proposal digest, matching approval,
+selection and precondition comparisons, execute-versus-recover decision,
+expected-effect check, and fresh-commit dispatch guard. CTX calls those C
+operations through `cengine/agenda`; it keeps user policy, the workflow definition,
+trusted Plugin sessions, private source copies, Ledger commits and command output.
+Ledger validates inventory reports and plans their reconciliation. Installer
+mechanics remain in the external adapter. A C++ host can use the same described C
+operations without importing CTX's Go coordinator.
+
+The exported Go `Digest` helper remains for existing callers and is tested against
+C, including escaping and large revisions. Runtime approval and status use C.
+No persisted proposal or approval format changes. Deploy this coordinator with
+the matching Agenda and Ledger libraries: missing native operations are errors.

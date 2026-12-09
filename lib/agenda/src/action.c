@@ -1,0 +1,393 @@
+/* Stateless approved-action decisions. Hosts authenticate approvers, commit
+ * Ledger transactions, validate inventory through Ledger and invoke Plugin.
+ * Nothing in this module runs processes or owns native installer policy. */
+#include "action.h"
+#include "ext_agenda.h"
+#include "sha256.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define GET(v, k) yyjson_obj_get((v), (k))
+#define EQ(v, k, s) yyjson_equals_str(GET(v, k), (s))
+#define API "ext.action/v1"
+
+typedef struct field {
+  const char *name;
+  char kind;
+  const struct field *children;
+  bool optional;
+} field;
+static const field source_fields[] = {{"path", 's', NULL, false},
+                                      {"sha256", 's', NULL, false},
+                                      {NULL, 0, NULL, false}};
+static const field intent_fields[] = {
+    {"action", 's', NULL, false},          {"scope", 's', NULL, false},
+    {"package", 's', NULL, false},         {"version", 's', NULL, false},
+    {"source", 'o', source_fields, false}, {NULL, 0, NULL, false}};
+static const field expected_fields[] = {{"id", 's', NULL, false},
+                                        {"scope", 's', NULL, false},
+                                        {"package", 's', NULL, false},
+                                        {"version", 's', NULL, false},
+                                        {NULL, 0, NULL, false}};
+static const field plan_fields[] = {{"apiVersion", 's', NULL, false},
+                                    {"intent", 'o', intent_fields, false},
+                                    {"summary", 's', NULL, false},
+                                    {"precondition", 's', NULL, false},
+                                    {"expected", 'o', expected_fields, false},
+                                    {"privilege", 's', NULL, false},
+                                    {NULL, 0, NULL, false}};
+static const field identity_fields[] = {{"id", 's', NULL, false},
+                                        {"revision", 's', NULL, false},
+                                        {"version", 's', NULL, true},
+                                        {NULL, 0, NULL, false}};
+static const field selection_fields[] = {
+    {"installer", 's', NULL, false},
+    {"identity", 'o', identity_fields, false},
+    {"digests", 'm', NULL, false},
+    {NULL, 0, NULL, false}};
+static const field proposal_fields[] = {
+    {"run", 's', NULL, false},
+    {"adapter", 'o', selection_fields, false},
+    {"inventory_revision", 'u', NULL, false},
+    {"plan", 'o', plan_fields, false},
+    {NULL, 0, NULL, false}};
+
+static bool text(yyjson_val *v, bool empty) {
+  const char *s = yyjson_get_str(v);
+  size_t n = yyjson_get_len(v);
+  if (!s || (!empty && !n) || n > 4096)
+    return false;
+  for (size_t i = 0; i < n; i++)
+    if (!s[i] || s[i] == '\r' || s[i] == '\n')
+      return false;
+  return true;
+}
+static bool hex_string(yyjson_val *v, size_t n) {
+  const char *s = yyjson_get_str(v);
+  if (!s || yyjson_get_len(v) != n)
+    return false;
+  for (size_t i = 0; i < n; i++)
+    if (!((s[i] >= '0' && s[i] <= '9') || (s[i] >= 'a' && s[i] <= 'f')))
+      return false;
+  return true;
+}
+static int key_compare(const void *a, const void *b) {
+  return strcmp(yyjson_get_str(*(yyjson_val *const *)a),
+                yyjson_get_str(*(yyjson_val *const *)b));
+}
+/* The field order and escaping preserve the digest produced by the original
+ * Go Proposal wire type. This encoding is now defined by this C profile. */
+static yyjson_mut_val *ordered(yyjson_mut_doc *doc, yyjson_val *value,
+                               const field *fields, int *rc) {
+  if (!yyjson_is_obj(value)) {
+    *rc = EXT_AGENDA_INVALID;
+    return NULL;
+  }
+  size_t i, n;
+  yyjson_val *k, *v;
+  yyjson_obj_foreach(value, i, n, k, v) {
+    size_t j = 0;
+    while (fields[j].name && !yyjson_equals_str(k, fields[j].name))
+      j++;
+    if (!fields[j].name) {
+      *rc = EXT_AGENDA_INVALID;
+      return NULL;
+    }
+  }
+  yyjson_mut_val *out = yyjson_mut_obj(doc);
+  if (!out) {
+    *rc = EXT_AGENDA_IO;
+    return NULL;
+  }
+  for (size_t j = 0; fields[j].name; j++) {
+    const field *f = &fields[j];
+    v = GET(value, f->name);
+    if (f->optional && (!v || yyjson_equals_str(v, "")))
+      continue;
+    yyjson_mut_val *child = NULL;
+    if (f->kind == 'o')
+      child = ordered(doc, v, f->children, rc);
+    else if (f->kind == 's') {
+      if (!text(v, true))
+        *rc = EXT_AGENDA_INVALID;
+      else
+        child = yyjson_val_mut_copy(doc, v);
+    } else if (f->kind == 'u') {
+      if (!yyjson_is_uint(v))
+        *rc = EXT_AGENDA_INVALID;
+      else
+        child = yyjson_val_mut_copy(doc, v);
+    } else {
+      if (!yyjson_is_obj(v) || !yyjson_obj_size(v) ||
+          yyjson_obj_size(v) > 256) {
+        *rc = EXT_AGENDA_INVALID;
+        return NULL;
+      }
+      yyjson_val *keys[256], *mk, *mv;
+      size_t q, count;
+      yyjson_obj_foreach(v, q, count, mk, mv) {
+        if (!text(mk, false) || !hex_string(mv, 64)) {
+          *rc = EXT_AGENDA_INVALID;
+          return NULL;
+        }
+        keys[q] = mk;
+      }
+      qsort(keys, yyjson_obj_size(v), sizeof(keys[0]), key_compare);
+      child = yyjson_mut_obj(doc);
+      if (!child) {
+        *rc = EXT_AGENDA_IO;
+        return NULL;
+      }
+      for (q = 0; q < yyjson_obj_size(v); q++)
+        if (!yyjson_mut_obj_add(
+                child, yyjson_val_mut_copy(doc, keys[q]),
+                yyjson_val_mut_copy(doc, GET(v, yyjson_get_str(keys[q]))))) {
+          *rc = EXT_AGENDA_IO;
+          return NULL;
+        }
+    }
+    if (*rc)
+      return NULL;
+    if (!child || !yyjson_mut_obj_add_val(doc, out, f->name, child)) {
+      *rc = EXT_AGENDA_IO;
+      return NULL;
+    }
+  }
+  return out;
+}
+static int proposal_digest(yyjson_val *p, char digest[65]) {
+  yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+  if (!doc)
+    return EXT_AGENDA_IO;
+  int rc = 0;
+  yyjson_mut_val *root = ordered(doc, p, proposal_fields, &rc);
+  if (rc) {
+    yyjson_mut_doc_free(doc);
+    return rc;
+  }
+  yyjson_mut_doc_set_root(doc, root);
+  size_t len;
+  char *bytes = yyjson_mut_write(doc, 0, &len);
+  yyjson_mut_doc_free(doc);
+  if (!bytes)
+    return EXT_AGENDA_IO;
+  ext_hash h;
+  ext_hash_init(&h);
+  for (size_t i = 0; i < len; i++) {
+    /* Normalize actual JSON escapes, not literal backslash-u text. */
+    if (bytes[i] == '\\' && i + 1 < len) {
+      size_t width = bytes[i + 1] == 'u' ? 6 : 2;
+      if (i + width > len) {
+        free(bytes);
+        return EXT_AGENDA_INVALID;
+      }
+      char encoded[6];
+      memcpy(encoded, bytes + i, width);
+      if (width == 6)
+        for (size_t j = 2; j < 6; j++)
+          if (encoded[j] >= 'A' && encoded[j] <= 'F')
+            encoded[j] += 'a' - 'A';
+      ext_hash_update(&h, (const uint8_t *)encoded, width);
+      i += width - 1;
+      continue;
+    }
+    const char *escape = NULL;
+    switch (bytes[i]) {
+    case '<':
+      escape = "\\u003c";
+      break;
+    case '>':
+      escape = "\\u003e";
+      break;
+    case '&':
+      escape = "\\u0026";
+      break;
+    default:
+      break;
+    }
+    if (i + 2 < len && (unsigned char)bytes[i] == 0xe2 &&
+        (unsigned char)bytes[i + 1] == 0x80 &&
+        ((unsigned char)bytes[i + 2] == 0xa8 ||
+         (unsigned char)bytes[i + 2] == 0xa9)) {
+      escape = (unsigned char)bytes[i + 2] == 0xa8 ? "\\u2028" : "\\u2029";
+      i += 2;
+    }
+    if (escape)
+      ext_hash_update(&h, (const uint8_t *)escape, 6);
+    else
+      ext_hash_update(&h, (const uint8_t *)&bytes[i], 1);
+  }
+  uint8_t raw[32];
+  ext_hash_finish(&h, raw);
+  ext_hash_hex(raw, digest);
+  free(bytes);
+  return 0;
+}
+static bool plan_valid(yyjson_val *plan) {
+  yyjson_val *intent = GET(plan, "intent"), *expected = GET(plan, "expected"),
+             *source = GET(intent, "source");
+  if (!EQ(plan, "apiVersion", API) || !EQ(intent, "action", "install") ||
+      !text(GET(intent, "scope"), false) ||
+      !text(GET(intent, "package"), false) ||
+      !text(GET(intent, "version"), false) ||
+      !text(GET(plan, "summary"), false) ||
+      !text(GET(plan, "precondition"), false) ||
+      !text(GET(expected, "id"), false) ||
+      !hex_string(GET(source, "sha256"), 64))
+    return false;
+  const char *names_bounded[] = {"summary", "precondition"};
+  for (size_t i = 0; i < 2; i++)
+    if (yyjson_get_len(GET(plan, names_bounded[i])) > 1024)
+      return false;
+  const char *intent_bounded[] = {"scope", "package", "version"};
+  for (size_t i = 0; i < 3; i++)
+    if (yyjson_get_len(GET(intent, intent_bounded[i])) > 1024)
+      return false;
+  if (yyjson_get_len(GET(expected, "id")) > 1024 ||
+      yyjson_get_len(GET(source, "path")) > 1024)
+    return false;
+  const char *path = yyjson_get_str(GET(source, "path"));
+  size_t n = yyjson_get_len(GET(source, "path"));
+  if (!path || !n ||
+      !(path[0] == '/' || (n >= 2 && path[0] == '\\' && path[1] == '\\') ||
+        (n >= 3 && (path[0] | 32) >= 'a' && (path[0] | 32) <= 'z' &&
+         path[1] == ':' && (path[2] == '/' || path[2] == '\\'))))
+    return false;
+  if (!EQ(plan, "privilege", "none") && !EQ(plan, "privilege", "elevated"))
+    return false;
+  const char *names[] = {"scope", "package", "version"};
+  for (size_t i = 0; i < 3; i++)
+    if (!yyjson_equals(GET(intent, names[i]), GET(expected, names[i])))
+      return false;
+  return true;
+}
+static int proposal(yyjson_val *p, char digest[65]) {
+  int rc = proposal_digest(p, digest);
+  if (rc)
+    return rc;
+  yyjson_val *adapter = GET(p, "adapter");
+  if (!hex_string(GET(p, "run"), 32) || !plan_valid(GET(p, "plan")) ||
+      !text(GET(adapter, "installer"), false) ||
+      !text(GET(GET(adapter, "identity"), "id"), false))
+    return EXT_AGENDA_INVALID;
+  return 0;
+}
+static int next(yyjson_mut_doc *doc, yyjson_mut_val *out, const char *value,
+                bool resolve) {
+  return yyjson_mut_obj_add_str(doc, out, "next", value) &&
+                 yyjson_mut_obj_add_bool(doc, out, "resolve_execution", resolve)
+             ? 0
+             : EXT_AGENDA_IO;
+}
+static int claim_guard(yyjson_val *input) {
+  yyjson_val *tx = GET(input, "transaction"), *commit = GET(input, "commit");
+  if (!yyjson_is_obj(tx) || !yyjson_is_obj(commit) ||
+      !yyjson_is_false(GET(commit, "replayed")))
+    return EXT_AGENDA_BUSY;
+  if (!text(GET(tx, "namespace"), false) ||
+      !yyjson_equals(GET(tx, "namespace"), GET(commit, "namespace")) ||
+      !yyjson_is_uint(GET(commit, "revision")) ||
+      !yyjson_is_uint(GET(tx, "expected_revision")) ||
+      yyjson_get_uint(GET(commit, "revision")) <=
+          yyjson_get_uint(GET(tx, "expected_revision")))
+    return EXT_AGENDA_CHANGED;
+  yyjson_val *workid = GET(input, "work_id"), *claim = GET(input, "claim_id"),
+             *attempt = GET(input, "attempt");
+  if (!text(workid, false) || !text(claim, false) || !yyjson_is_uint(attempt) ||
+      !yyjson_get_uint(attempt))
+    return EXT_AGENDA_INVALID;
+  size_t i, n;
+  yyjson_val *v;
+  yyjson_arr_foreach(GET(tx, "vertices"), i, n, v) {
+    yyjson_val *a = GET(v, "attributes");
+    if (yyjson_equals(GET(v, "id"), workid) && EQ(a, "state", "claimed") &&
+        yyjson_equals(GET(a, "claim_id"), claim) &&
+        yyjson_equals(GET(a, "attempt"), attempt))
+      return 0;
+  }
+  return EXT_AGENDA_DENIED;
+}
+int agenda_action(const char *op, yyjson_val *input, yyjson_mut_doc *doc,
+                  yyjson_mut_val *out) {
+  if (!strcmp(op, "claim_dispatch"))
+    return claim_guard(input);
+  if (strcmp(op, "action_proposal") && strcmp(op, "action_approve") &&
+      strcmp(op, "action_recheck") && strcmp(op, "action_admit") &&
+      strcmp(op, "action_verify"))
+    return EXT_AGENDA_UNSUPPORTED;
+  yyjson_val *p = GET(input, "proposal"), *plan = GET(p, "plan");
+  char digest[65];
+  int rc = proposal(p, digest);
+  if (rc)
+    return rc;
+  if (!strcmp(op, "action_proposal")) {
+    yyjson_val *intent = GET(input, "intent");
+    if (intent && !yyjson_equals(intent, GET(plan, "intent")))
+      return EXT_AGENDA_CHANGED;
+    return yyjson_mut_obj_add_strcpy(doc, out, "digest", digest)
+               ? 0
+               : EXT_AGENDA_IO;
+  }
+  if (!strcmp(op, "action_approve"))
+    return yyjson_equals_str(GET(input, "digest"), digest) ? 0
+                                                           : EXT_AGENDA_DENIED;
+  if (!strcmp(op, "action_recheck"))
+    return yyjson_equals(GET(input, "plan"), plan) ? 0 : EXT_AGENDA_CHANGED;
+  if (!strcmp(op, "action_admit")) {
+    yyjson_val *approval = GET(input, "approval"), *work = GET(input, "work"),
+               *resume = GET(input, "resume");
+    if (!yyjson_is_bool(resume))
+      return EXT_AGENDA_INVALID;
+    if (!EQ(approval, "state", "succeeded") ||
+        !yyjson_equals_str(GET(approval, "output"), digest) ||
+        !EQ(plan, "privilege", "none"))
+      return EXT_AGENDA_DENIED;
+    if (!yyjson_equals(GET(input, "selection"), GET(p, "adapter")))
+      return EXT_AGENDA_CHANGED;
+    if (EQ(work, "state", "pending"))
+      return yyjson_get_bool(resume) ? EXT_AGENDA_BUSY
+                                     : next(doc, out, "prepare", true);
+    if (EQ(work, "state", "succeeded"))
+      return next(doc, out, "verify", false);
+    if (!EQ(work, "state", "claimed") && !EQ(work, "state", "unknown"))
+      return EXT_AGENDA_INVALID;
+    if (!yyjson_get_bool(resume))
+      return EXT_AGENDA_BUSY;
+    char claim[64];
+    snprintf(claim, sizeof claim, "%s-execute-1",
+             yyjson_get_str(GET(p, "run")));
+    if (!yyjson_equals_str(GET(work, "claim_id"), claim) ||
+        !yyjson_is_uint(GET(work, "attempt")) ||
+        yyjson_get_uint(GET(work, "attempt")) != 1)
+      return EXT_AGENDA_CHANGED;
+    return next(doc, out, EQ(work, "state", "claimed") ? "recover" : "verify",
+                true);
+  }
+  if (!strcmp(op, "action_verify")) {
+    yyjson_val *e = GET(input, "evidence"), *r = GET(e, "inventory"),
+               *expected = GET(plan, "expected");
+    if (!EQ(e, "apiVersion", API) || !EQ(e, "outcome", "satisfied") ||
+        (!yyjson_is_uint(GET(r, "version")) ||
+         yyjson_get_uint(GET(r, "version")) != 1) ||
+        yyjson_is_true(GET(r, "all_scopes")) ||
+        !yyjson_is_arr(GET(r, "scopes")) ||
+        yyjson_arr_size(GET(r, "scopes")) != 1)
+      return EXT_AGENDA_BUSY;
+    yyjson_val *scope = yyjson_arr_get_first(GET(r, "scopes"));
+    if (!yyjson_equals(GET(scope, "id"), GET(expected, "scope")) ||
+        !EQ(GET(scope, "coverage"), "state", "complete"))
+      return EXT_AGENDA_BUSY;
+    size_t i, n;
+    yyjson_val *v;
+    yyjson_arr_foreach(GET(r, "installations"), i, n, v) {
+      if (yyjson_equals(GET(v, "id"), GET(expected, "id")) &&
+          yyjson_equals(GET(v, "scope"), GET(expected, "scope")) &&
+          yyjson_equals(GET(v, "package"), GET(expected, "package")) &&
+          yyjson_equals(GET(v, "version"), GET(expected, "version")))
+        return next(doc, out, "publish", false);
+    }
+    return EXT_AGENDA_BUSY;
+  }
+  return EXT_AGENDA_UNSUPPORTED;
+}

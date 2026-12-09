@@ -13,7 +13,6 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"reflect"
 	"regexp"
 	"time"
 
@@ -59,6 +58,8 @@ type Planned struct {
 	Digest   string   `json:"approval_digest"`
 }
 
+// Digest preserves the proposal wire digest for callers. Runtime decisions use
+// Agenda; TestNativeProposalDigestCompatibility pins this helper to its C profile.
 func Digest(p Proposal) string {
 	data, _ := json.Marshal(p)
 	sum := sha256.Sum256(data)
@@ -95,9 +96,6 @@ func (h Host) Plan(ctx context.Context, installer string, request contract.Prepa
 	if err = h.call(ctx, s, "prepare", request, &plan); err != nil {
 		return fail(err)
 	}
-	if plan.Intent != request.Intent {
-		return fail(errors.New("adapter changed the requested intent"))
-	}
 	if plan.Privilege != "none" {
 		return fail(errors.New("denied: elevated actions require a separate grant; this host supports none"))
 	}
@@ -116,6 +114,10 @@ func (h Host) Plan(ctx context.Context, installer string, request contract.Prepa
 	if p.Adapter.Installer != installer || p.Adapter.Identity.ID == "" || len(p.Adapter.Digests) == 0 {
 		return fail(errors.New("invalid adapter selection"))
 	}
+	decision, err := h.Agenda.Action("action_proposal", map[string]any{"proposal": p, "intent": request.Intent})
+	if err != nil {
+		return fail(err)
+	}
 	definition := json.RawMessage(`{"id":"ctx-action","version":"1","steps":[
  {"id":"prepare","kind":"invoke","contract":"ext.action/v1","operation":"prepare"},
  {"id":"approve","kind":"wait","signal":"approval","requires":["prepare"]},
@@ -131,7 +133,7 @@ func (h Host) Plan(ctx context.Context, installer string, request contract.Prepa
 	if err = h.complete(ctx, p.Run, "prepare", "succeeded", p); err != nil {
 		return fail(err)
 	}
-	return Planned{p, Digest(p)}, nil
+	return Planned{p, decision.Digest}, nil
 }
 func (h Host) Proposal(ctx context.Context, run string) (Proposal, error) {
 	if !runPattern.MatchString(run) {
@@ -162,8 +164,8 @@ func (h Host) Approve(ctx context.Context, run, digest string) error {
 	if err != nil {
 		return err
 	}
-	if digest != Digest(p) {
-		return errors.New("denied: approval must match the exact proposal digest")
+	if _, err = h.Agenda.Action("action_approve", map[string]any{"proposal": p, "digest": digest}); err != nil {
+		return err
 	}
 	_, err = h.apply(ctx, run, "signal", "approval", map[string]any{"work_id": workID(run, "approve"), "signal": "approval", "outcome": "succeeded", "output": digest})
 	return err
@@ -180,37 +182,28 @@ func (h Host) Execute(ctx context.Context, run string, resume bool) error {
 	if err != nil {
 		return err
 	}
-	if approved.Attributes["state"] != "succeeded" || approved.Attributes["output"] != Digest(p) {
-		return errors.New("denied: matching approval required")
-	}
-	if p.Plan.Privilege != "none" {
-		return errors.New("denied: unsupported privilege")
-	}
 	s, err := h.Open(ctx, p.Adapter.Installer)
 	if err != nil {
 		return err
 	}
 	defer s.Close()
-	if !reflect.DeepEqual(s.Selection(), p.Adapter) {
-		return errors.New("changed: adapter or dependency closure differs from approval")
-	}
 	work, err := h.work(ctx, run, "execute")
 	if err != nil {
 		return err
 	}
-	state, _ := work.Attributes["state"].(string)
+	decision, err := h.Agenda.Action("action_admit", map[string]any{"proposal": p, "approval": approved.Attributes, "selection": s.Selection(), "work": work.Attributes, "resume": resume})
+	if err != nil {
+		return fmt.Errorf("%w: %w", ErrBlocked, err)
+	}
 	invocation := contract.Invocation{APIVersion: contract.APIVersion, Plan: p.Plan, Claim: run + "-execute-1"}
-	switch state {
-	case "pending":
-		if resume {
-			return errors.New("action has not been dispatched; use execute")
-		}
+	switch decision.Next {
+	case "prepare":
 		var fresh contract.Plan
 		if err = h.call(ctx, s, "prepare", contract.Prepare{APIVersion: contract.APIVersion, Intent: p.Plan.Intent}, &fresh); err != nil {
 			return err
 		}
-		if !reflect.DeepEqual(fresh, p.Plan) {
-			return errors.New("changed: live precondition differs; create a new proposal")
+		if _, err = h.Agenda.Action("action_recheck", map[string]any{"proposal": p, "plan": fresh}); err != nil {
+			return err
 		}
 		copied, cleanup, err := snapshotSource(h.Scratch, p.Plan.Intent.Source)
 		if err != nil {
@@ -229,28 +222,30 @@ func (h Host) Execute(ctx context.Context, run string, resume bool) error {
 		if invokeErr != nil {
 			return fmt.Errorf("%w: %v; use resume to verify", ErrBlocked, invokeErr)
 		}
-	case "claimed", "unknown":
-		if !resume {
-			return fmt.Errorf("%w; use resume", ErrBlocked)
+	case "recover":
+		if err = h.complete(ctx, run, "execute", "unknown", nil); err != nil {
+			return err
 		}
-		if state == "claimed" {
-			if err = h.complete(ctx, run, "execute", "unknown", nil); err != nil {
-				return err
-			}
-		}
-	case "succeeded":
+	case "verify":
 	default:
-		return fmt.Errorf("unsupported execution state %q", state)
+		return fmt.Errorf("unsupported action decision %q", decision.Next)
 	}
 	invocation.Source = nil
 	var evidence contract.Verification
 	if err = h.call(ctx, s, "verify", invocation, &evidence); err != nil {
 		return fmt.Errorf("%w: %v", ErrBlocked, err)
 	}
-	if !evidence.Satisfied(p.Plan) {
-		return ErrBlocked
+	report, err := json.Marshal(evidence.Inventory)
+	if err != nil {
+		return err
 	}
-	if state != "succeeded" {
+	if err = h.Store.ValidateInventory(ctx, report); err != nil {
+		return fmt.Errorf("%w: %w", ErrBlocked, err)
+	}
+	if _, err = h.Agenda.Action("action_verify", map[string]any{"proposal": p, "evidence": evidence}); err != nil {
+		return fmt.Errorf("%w: %w", ErrBlocked, err)
+	}
+	if decision.ResolveExecution {
 		if err = h.complete(ctx, run, "execute", "succeeded", evidence.Outcome); err != nil {
 			return err
 		}
@@ -305,17 +300,18 @@ func (h Host) Status(ctx context.Context, run string) (map[string]any, error) {
 			steps[step] = w.Attributes
 		}
 	}
-	return map[string]any{"proposal": p, "approval_digest": Digest(p), "state": v.Attributes["state"], "steps": steps}, nil
+	decision, err := h.Agenda.Action("action_proposal", map[string]any{"proposal": p})
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"proposal": p, "approval_digest": decision.Digest, "state": v.Attributes["state"], "steps": steps}, nil
 }
 func workID(run, step string) string { return "work/" + run + "/" + step }
 func (h Host) work(ctx context.Context, run, step string) (ledger.Vertex, error) {
 	return h.Store.GetVertex(ctx, Namespace, workID(run, step))
 }
 func (h Host) claim(ctx context.Context, run, step string) error {
-	p, err := h.apply(ctx, run, "claim", "claim-"+step, map[string]any{"work_id": workID(run, step), "claim_id": run + "-" + step + "-1", "attempt": 1})
-	if err == nil && string(p.Transaction) == "null" {
-		return errors.New("replayed claim is not new dispatch authority")
-	}
+	_, err := h.apply(ctx, run, "claim", "claim-"+step, map[string]any{"work_id": workID(run, step), "claim_id": run + "-" + step + "-1", "attempt": 1})
 	return err
 }
 func (h Host) complete(ctx context.Context, run, step, outcome string, output any) error {
@@ -341,15 +337,18 @@ func (h Host) apply(ctx context.Context, run, kind, id string, fields map[string
 		return result, fmt.Errorf("%s %s: %w", kind, id, err)
 	}
 	if string(result.Transaction) == "null" {
-		return result, nil
+		if kind == "claim" {
+			_, err = h.Agenda.Action("claim_dispatch", map[string]any{"transaction": result.Transaction})
+		}
+		return result, err
 	}
 	var tx ledger.Transaction
 	if err = json.Unmarshal(result.Transaction, &tx); err != nil {
 		return result, err
 	}
 	commit, err := h.Store.Apply(ctx, tx)
-	if err == nil && commit.Replayed {
-		return result, errors.New("replayed commit is not dispatch authority")
+	if err == nil && kind == "claim" {
+		_, err = h.Agenda.Action("claim_dispatch", map[string]any{"transaction": result.Transaction, "commit": map[string]any{"namespace": commit.Namespace, "revision": commit.Revision, "replayed": commit.Replayed}, "work_id": fields["work_id"], "claim_id": fields["claim_id"], "attempt": fields["attempt"]})
 	}
 	return result, err
 }

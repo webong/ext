@@ -57,7 +57,7 @@ function(agenda_private_parser target)
 endfunction()
 
 function(agenda_target target kind)
-  add_library(${target} ${kind} src/agenda.c src/condition.c src/dataflow.c "${description_source}" "${schema_source}"
+  add_library(${target} ${kind} src/agenda.c src/action.c src/condition.c src/dataflow.c "${description_source}" "${schema_source}"
     "${util_sources}/yyjson/yyjson.c" "${util_sources}/sha256/sha256.c")
   target_include_directories(${target} PUBLIC
     $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)

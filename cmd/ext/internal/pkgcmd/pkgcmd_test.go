@@ -35,6 +35,9 @@ func descriptor() plugin.Descriptor {
 // TestMain turns the test binary into the guest when PKGCMD_CHILD is set, the same
 // way the host package's own tests do.
 func TestMain(m *testing.M) {
+	if strings.HasPrefix(os.Getenv("EXT_COMMAND_ID"), "test/") && os.Getenv("EXT_TEST_COMMAND_RECORD") != "" {
+		os.Exit(commandAcceptanceGuest())
+	}
 	if os.Getenv("PKGCMD_CHILD") == "1" || os.Getenv("EXT_COMMAND_ADDR") != "" {
 		fn := func(ctx context.Context, method string, payload json.RawMessage) (any, error) {
 			var req request

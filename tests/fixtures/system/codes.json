@@ -14,6 +14,9 @@
     "too_large",
     "changed",
     "unavailable",
-    "io"
+    "io",
+    "stale",
+    "not_focused",
+    "limit"
   ]
 }

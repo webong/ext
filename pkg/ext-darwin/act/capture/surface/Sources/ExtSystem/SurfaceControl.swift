@@ -100,7 +100,7 @@ public struct SurfacePoint: Codable, Equatable, Sendable {
     }
 }
 
-/// Local capture and atomic pointer/keyboard primitives for observed macOS
+/// Local capture and atomic pointer input primitives for observed macOS
 /// windows. It owns no allowlist, approval UI, remote protocol, or long-lived
 /// input session. Every call revalidates the opaque surface and process start.
 @MainActor
@@ -111,12 +111,33 @@ public final class SystemSurfaceController {
     }
 
     private let options: SurfaceControlOptions
+    private let beforeDelivery: (() throws -> Void)?
     private let processStart: ((Int) -> String?)?
 
+    /// `beforeDelivery` can enforce a caller deadline immediately before input submission.
     public init(options: SurfaceControlOptions = try! SurfaceControlOptions(),
+                beforeDelivery: (() throws -> Void)? = nil,
                 processStart: ((Int) -> String?)? = nil) {
         self.options = options
+        self.beforeDelivery = beforeDelivery
         self.processStart = processStart
+    }
+
+    /// Lists up to `limit` on-screen windows owned by the specified running process.
+    public func windows(pid: Int, limit: Int = 256) throws -> [WindowInfo] {
+        guard let nativePID = pid_t(exactly: pid), nativePID > 0 else { throw SurfaceControlError.invalidInput }
+        guard (1...65_536).contains(limit) else { throw SurfaceControlError.invalidLimit }
+        guard let startID = generation(nativePID) else { throw SurfaceControlError.staleReference }
+        let windows = try windowRecords().lazy.compactMap { self.window($0, pid: nativePID, startID: startID) }
+        let result = Array(windows.prefix(limit).map(\.info))
+        guard generation(nativePID) == startID else { throw SurfaceControlError.staleReference }
+        return result
+    }
+
+    /// Refreshes the geometry of the same window and process generation. Capture and input
+    /// require matching geometry, so callers can keep the original `WindowInfo` for those calls.
+    public func currentWindow(_ target: WindowInfo) throws -> WindowInfo {
+        try resolveWindow(target).info
     }
 
     @available(macOS 14.0, *)
@@ -131,27 +152,40 @@ public final class SystemSurfaceController {
         let content = try await SurfaceControlError.race(bound) {
             try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
         }
-        guard let captureWindow = content.windows.first(where: { $0.windowID == native.windowID }) else {
+        guard let captureWindow = content.windows.first(where: { $0.windowID == native.windowID }),
+              captureWindow.owningApplication?.processID == pid_t(native.info.pid),
+              surfaceBounds(captureWindow.frame) == native.info.bounds else {
             throw SurfaceControlError.staleReference
         }
+        _ = try requireWindow(window)
         let filter = SCContentFilter(desktopIndependentWindow: captureWindow)
         let scale = Double(filter.pointPixelScale)
-        let width = max(1, Int(ceil(filter.contentRect.width * scale)))
-        let height = max(1, Int(ceil(filter.contentRect.height * scale)))
-        guard width <= options.maxPixels / height else { throw SurfaceControlError.captureTooLarge }
+        let pixelWidth = ceil(filter.contentRect.width * scale)
+        let pixelHeight = ceil(filter.contentRect.height * scale)
+        guard pixelWidth.isFinite, pixelHeight.isFinite, pixelWidth > 0, pixelHeight > 0 else {
+            throw SurfaceControlError.nativeFailure
+        }
+        guard pixelWidth * pixelHeight <= Double(options.maxPixels) else { throw SurfaceControlError.captureTooLarge }
+        let width = Int(pixelWidth)
+        let height = Int(pixelHeight)
         let configuration = SCStreamConfiguration()
         configuration.width = width
         configuration.height = height
         configuration.captureResolution = .best
+        configuration.ignoreShadowsSingleWindow = true
         let image = try await SurfaceControlError.race(bound) {
             try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
         }
         try SurfaceControlError.check(bound)
         _ = try requireWindow(window)
+        guard image.width > 0, image.height > 0, image.width <= options.maxPixels / image.height else {
+            throw SurfaceControlError.captureTooLarge
+        }
         let bitmap = NSBitmapImageRep(cgImage: image)
         guard let data = bitmap.representation(using: .png, properties: [:]) else {
             throw SurfaceControlError.nativeFailure
         }
+        try SurfaceControlError.check(bound)
         guard data.count <= options.maxBytes else { throw SurfaceControlError.captureTooLarge }
         return SurfaceCapture(format: "image/png", width: image.width, height: image.height, data: data)
     }
@@ -176,7 +210,6 @@ public final class SystemSurfaceController {
     /// them it throws `unsupported`.
     public func click(window: WindowInfo, x: Int, y: Int, button: SurfacePointerButton = .left) throws {
         let native = try requireFocusedWindow(window)
-        try requireFrontmost(native.info.pid)
         let location = try point(native.info, x: x, y: y)
         let local = CGPoint(x: x, y: y)
         let resolved: (CGMouseButton, CGEventType, CGEventType)
@@ -193,13 +226,18 @@ public final class SystemSurfaceController {
         }
         down.setIntegerValueField(.mouseEventClickState, value: 1)
         up.setIntegerValueField(.mouseEventClickState, value: 1)
-        try post([(down, local), (up, local)], to: native)
+        try post([(down, local), (up, local)], to: native, frontmost: true)
     }
 
     /// Addresses each event to the window at its window-local point and posts them to the
     /// window's process. It builds them all before posting any, so a refusal sends nothing.
-    private func post(_ events: [(CGEvent, CGPoint)], to native: NativeWindow) throws {
+    private func post(_ events: [(CGEvent, CGPoint)], to native: NativeWindow, frontmost: Bool = false) throws {
         let windowed = try events.map { try Self.windowed($0.0, window: native.windowID, local: $0.1) }
+        guard CGPreflightPostEventAccess() else { throw SurfaceControlError.permissionDenied }
+        if frontmost { try requireFrontmost(native.info.pid) }
+        _ = try requireFocusedWindow(native.info)
+        _ = try requireWindow(native.info)
+        try beforeDelivery?()
         for event in windowed {
             event.postToPid(pid_t(native.info.pid))
         }
@@ -251,7 +289,6 @@ public final class SystemSurfaceController {
     /// events that can name the window (`unsupported`).
     public func drag(window: WindowInfo, from: SurfacePoint, to: SurfacePoint) throws {
         let native = try requireFocusedWindow(window)
-        try requireFrontmost(native.info.pid)
         let start = try point(native.info, x: from.x, y: from.y)
         let end = try point(native.info, x: to.x, y: to.y)
         guard let down = CGEvent(mouseEventSource: nil, mouseType: .leftMouseDown,
@@ -266,7 +303,7 @@ public final class SystemSurfaceController {
         up.setIntegerValueField(.mouseEventClickState, value: 1)
         let first = CGPoint(x: from.x, y: from.y)
         let last = CGPoint(x: to.x, y: to.y)
-        try post([(down, first), (dragged, last), (up, last)], to: native)
+        try post([(down, first), (dragged, last), (up, last)], to: native, frontmost: true)
     }
 
     /// Scrolls the selected window at a window-local point. The event names the window and its
@@ -284,96 +321,83 @@ public final class SystemSurfaceController {
         try post([(event, CGPoint(x: x, y: y))], to: native)
     }
 
+    /// Validates the selected window. macOS does not guarantee exact-window key delivery.
     public func type(window: WindowInfo, text: String) throws {
-        let native = try requireFocusedWindow(window)
+        _ = try requireFocusedWindow(window)
         guard !text.isEmpty, text.count <= options.maxTextLength else {
             throw SurfaceControlError.invalidInput
         }
-        guard let down = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true),
-              let up = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false) else {
-            throw SurfaceControlError.nativeFailure
-        }
-        let characters = Array(text.utf16)
-        down.keyboardSetUnicodeString(stringLength: characters.count, unicodeString: characters)
-        up.keyboardSetUnicodeString(stringLength: characters.count, unicodeString: characters)
-        down.postToPid(pid_t(native.info.pid))
-        up.postToPid(pid_t(native.info.pid))
+        try refuseUnaddressableKeyboardInput()
     }
 
+    /// Validates the selected window. macOS does not guarantee exact-window key delivery.
     public func press(window: WindowInfo, key: String, modifiers: Set<String> = []) throws {
-        let native = try requireFocusedWindow(window)
-        let keys: [String: CGKeyCode] = [
-            "enter": 36, "tab": 48, "escape": 53, "space": 49,
-            "left": 123, "right": 124, "down": 125, "up": 126,
-            "backspace": 51, "delete": 117,
-        ]
-        guard let code = keys[key.lowercased()] else { throw SurfaceControlError.invalidInput }
-        var flags: CGEventFlags = []
-        for modifier in modifiers {
-            switch modifier.lowercased() {
-            case "command": flags.insert(.maskCommand)
-            case "control": flags.insert(.maskControl)
-            case "alt": flags.insert(.maskAlternate)
-            case "shift": flags.insert(.maskShift)
-            default: throw SurfaceControlError.invalidInput
-            }
-        }
-        guard let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true),
-              let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false) else {
-            throw SurfaceControlError.nativeFailure
-        }
-        down.flags = flags
-        up.flags = flags
-        down.postToPid(pid_t(native.info.pid))
-        up.postToPid(pid_t(native.info.pid))
-    }
-
-    private func requireWindow(_ target: WindowInfo) throws -> NativeWindow {
-        guard target.id.hasPrefix("window:"), target.pid > 0, !target.processStartID.isEmpty else {
+        _ = try requireFocusedWindow(window)
+        let keys = ["enter", "tab", "escape", "space", "left", "right", "down", "up", "backspace", "delete"]
+        let allowedModifiers = ["command", "control", "alt", "shift"]
+        guard keys.contains(key.lowercased()), modifiers.allSatisfy({ allowedModifiers.contains($0.lowercased()) }) else {
             throw SurfaceControlError.invalidInput
         }
+        try refuseUnaddressableKeyboardInput()
+    }
+
+    private func refuseUnaddressableKeyboardInput() throws -> Never {
+        guard CGPreflightPostEventAccess() else { throw SurfaceControlError.permissionDenied }
+        // AppKit sends key events to the current responder even when they carry a window number.
+        throw SurfaceControlError.unsupported
+    }
+
+    private func generation(_ pid: pid_t) -> String? {
+        if let processStart { return processStart(Int(pid)) }
+        return macOSProcessStartID(pid)
+    }
+
+    private func windowRecords() throws -> [[String: Any]] {
         guard let values = CGWindowListCopyWindowInfo(
             [.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID
         ) as? [[String: Any]] else {
             throw SurfaceControlError.nativeFailure
         }
-        for value in values {
-            guard let pidValue = value[kCGWindowOwnerPID as String] as? NSNumber,
-                  let windowValue = value[kCGWindowNumber as String] as? NSNumber,
-                  let boundsValue = value[kCGWindowBounds as String] as? [String: Any],
-                  let rectangle = CGRect(dictionaryRepresentation: boundsValue as CFDictionary),
-                  rectangle.width > 0, rectangle.height > 0 else { continue }
-            let pid = pidValue.intValue
-            guard pid == target.pid else { continue }
-            let startID: String
-            if let processStart {
-                guard let observed = processStart(pid) else { continue }
-                startID = observed
-            } else {
-                guard let application = NSRunningApplication(processIdentifier: pid_t(pid)),
-                      let launched = application.launchDate else { continue }
-                startID = "\(pid):\(String(format: "%.6f", launched.timeIntervalSince1970))"
-            }
-            let id = opaqueSurfaceID("window", String(pid), startID, String(windowValue.uint32Value))
-            guard id == target.id else { continue }
-            guard pid == target.pid, startID == target.processStartID else {
-                throw SurfaceControlError.staleReference
-            }
-            let currentBounds = surfaceBounds(rectangle)
-            guard currentBounds == target.bounds else { throw SurfaceControlError.staleReference }
-            return NativeWindow(
-                info: WindowInfo(id: id, pid: pid, processStartID: startID,
-                                 bounds: currentBounds, onScreen: true),
-                windowID: windowValue.uint32Value
-            )
+        return values
+    }
+
+    private func window(_ value: [String: Any], pid: pid_t, startID: String) -> NativeWindow? {
+        guard (value[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == pid,
+              let number = (value[kCGWindowNumber as String] as? NSNumber)?.uint32Value,
+              number != kCGNullWindowID,
+              let bounds = value[kCGWindowBounds as String] as? [String: Any],
+              let rectangle = CGRect(dictionaryRepresentation: bounds as CFDictionary),
+              rectangle.width >= 1, rectangle.height >= 1 else { return nil }
+        let id = opaqueSurfaceID("window", String(pid), startID, String(number))
+        let info = WindowInfo(id: id, pid: Int(pid), processStartID: startID, bounds: surfaceBounds(rectangle), onScreen: true)
+        return NativeWindow(info: info, windowID: number)
+    }
+
+    private func resolveWindow(_ target: WindowInfo) throws -> NativeWindow {
+        guard target.id.hasPrefix("window:"), let pid = pid_t(exactly: target.pid), pid > 0,
+              !target.processStartID.isEmpty else { throw SurfaceControlError.invalidInput }
+        let startID = target.processStartID
+        guard generation(pid) == startID,
+              let current = try windowRecords().lazy.compactMap({ self.window($0, pid: pid, startID: startID) })
+                  .first(where: { $0.info.id == target.id }),
+              generation(pid) == startID else {
+            throw SurfaceControlError.staleReference
         }
-        throw SurfaceControlError.staleReference
+        return current
+    }
+
+    private func requireWindow(_ target: WindowInfo) throws -> NativeWindow {
+        let current = try resolveWindow(target)
+        guard current.info.bounds == target.bounds else { throw SurfaceControlError.staleReference }
+        return current
     }
 
     private func requireFocusedWindow(_ target: WindowInfo) throws -> NativeWindow {
         guard AXIsProcessTrusted() else { throw SurfaceControlError.permissionDenied }
         let native = try requireWindow(target)
-        let root = AXUIElementCreateApplication(pid_t(native.info.pid))
+        guard let lookup = ScopedAXTarget.windowLookup else { throw SurfaceControlError.unsupported }
+        let pid = pid_t(native.info.pid)
+        let root = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(root, 0.25)
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(root, kAXFocusedWindowAttribute as CFString, &value) == .success,
@@ -381,25 +405,14 @@ public final class SystemSurfaceController {
             throw SurfaceControlError.notFocused
         }
         let focused = unsafeBitCast(value, to: AXUIElement.self)
-        var positionValue: CFTypeRef?
-        var sizeValue: CFTypeRef?
-        guard AXUIElementCopyAttributeValue(focused, kAXPositionAttribute as CFString, &positionValue) == .success,
-              AXUIElementCopyAttributeValue(focused, kAXSizeAttribute as CFString, &sizeValue) == .success,
-              let positionValue, let sizeValue,
-              CFGetTypeID(positionValue) == AXValueGetTypeID(),
-              CFGetTypeID(sizeValue) == AXValueGetTypeID() else {
-            throw SurfaceControlError.notFocused
-        }
-        var position = CGPoint.zero
-        var size = CGSize.zero
-        guard AXValueGetValue(unsafeBitCast(positionValue, to: AXValue.self), .cgPoint, &position),
-              AXValueGetValue(unsafeBitCast(sizeValue, to: AXValue.self), .cgSize, &size),
-              abs(position.x - Double(native.info.bounds.x)) < 1,
-              abs(position.y - Double(native.info.bounds.y)) < 1,
-              abs(size.width - Double(native.info.bounds.width)) < 1,
-              abs(size.height - Double(native.info.bounds.height)) < 1 else {
-            throw SurfaceControlError.notFocused
-        }
+        AXUIElementSetMessagingTimeout(focused, 0.25)
+        var owner: pid_t = 0
+        guard AXUIElementGetPid(focused, &owner) == .success, owner == pid else { throw SurfaceControlError.notFocused }
+        var number = kCGNullWindowID
+        let result = lookup(focused, &number)
+        if result == .apiDisabled { throw SurfaceControlError.permissionDenied }
+        guard result == .success, number != kCGNullWindowID else { throw SurfaceControlError.unsupported }
+        guard number == native.windowID else { throw SurfaceControlError.notFocused }
         return native
     }
 

@@ -19,6 +19,7 @@ final class LiveClickTests: XCTestCase {
             let counts: [String: Int]
             let points: [String: [Double]]
             let moves: [[Double]]
+            let keys: [String]
         }
 
         let pid: Int
@@ -46,6 +47,7 @@ final class LiveClickTests: XCTestCase {
             let controller = SystemSurfaceController()
             let capture = try await controller.capture(window: target)
             let marker = try markerCenter(capture, window: target)
+            _ = try await focus(name)
             try controller.click(window: target, x: marker.x, y: marker.y)
 
             let after = try await wait { $0.windows[name]!.downs > 0 || $0.windows[other]!.downs > 0 || $0.unrouted > 0 }
@@ -87,6 +89,26 @@ final class LiveClickTests: XCTestCase {
         }
     }
 
+    func testKeyboardInputIsRefusedWithoutExactNativeRouting() async throws {
+        let controller = SystemSurfaceController()
+        let state = try await focus("A")
+        let target = try window("A", in: state)
+        let control = try window("B", in: state)
+        XCTAssertThrowsError(try controller.type(window: control, text: "wrong window")) { error in
+            XCTAssertEqual(error as? SurfaceControlError, .notFocused)
+        }
+        XCTAssertThrowsError(try controller.type(window: target, text: "hello")) { error in
+            XCTAssertEqual(error as? SurfaceControlError, .unsupported)
+        }
+        XCTAssertThrowsError(try controller.press(window: target, key: "space")) { error in
+            XCTAssertEqual(error as? SurfaceControlError, .unsupported)
+        }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        let after = try read()
+        XCTAssertTrue(after.windows.values.allSatisfy { $0.keys.isEmpty })
+        XCTAssertEqual(after.unrouted, 0)
+    }
+
     func testClickRefusesAWindowThatIsNotFocused() async throws {
         let state = try await focus("A")
         let background = try window("B", in: state)
@@ -122,7 +144,9 @@ final class LiveClickTests: XCTestCase {
         post("ext.surface.live.focus", name)
         _ = try await wait { $0.active && $0.windows[name]!.key && frontmost($0.pid) }
         post("ext.surface.live.reset", nil)
-        return try await wait { state in state.windows.values.allSatisfy { $0.downs == 0 } && state.unrouted == 0 && state.windows[name]!.key }
+        return try await wait { state in
+            state.windows.values.allSatisfy { $0.downs == 0 && $0.keys.isEmpty } && state.unrouted == 0 && state.windows[name]!.key
+        }
     }
 
     private func window(_ name: String, in state: State) throws -> WindowInfo {

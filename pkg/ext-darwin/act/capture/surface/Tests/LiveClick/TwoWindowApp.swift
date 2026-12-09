@@ -34,6 +34,7 @@ func write() {
             "points": view.points,
             "moves": view.moves,
             "buttonGeneration": view.buttonGeneration,
+            "keys": view.keys,
         ]
     }
     state["windows"] = entries
@@ -46,6 +47,7 @@ final class Marker: NSView {
     var counts: [String: Int] = [:]
     var points: [String: [Double]] = [:]
     var moves: [[Double]] = []
+    var keys: [String] = []
     var buttonGeneration = 0
     private var button: NSButton?
 
@@ -101,6 +103,10 @@ final class Marker: NSView {
     override func mouseDragged(with event: NSEvent) { record("dragged", event) }
     override func mouseMoved(with event: NSEvent) { record("moved", event) }
     override func scrollWheel(with event: NSEvent) { record("scroll", event) }
+    override func keyDown(with event: NSEvent) {
+        keys.append(event.characters ?? "")
+        write()
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         NSColor.white.setFill()
@@ -131,7 +137,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
             window.makeKeyAndOrderFront(nil)
         }
         NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown, .leftMouseUp,
-                                                  .leftMouseDragged, .mouseMoved, .scrollWheel]) { event in
+                                                  .leftMouseDragged, .mouseMoved, .scrollWheel, .keyDown, .keyUp]) { event in
             if event.windowNumber == 0 { unrouted += 1 }
             write()
             return event
@@ -148,6 +154,7 @@ final class Delegate: NSObject, NSApplicationDelegate {
                 view.counts = [:]
                 view.points = [:]
                 view.moves = []
+                view.keys = []
             }
             unrouted = 0
             write()

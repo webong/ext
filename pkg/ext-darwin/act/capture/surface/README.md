@@ -10,7 +10,7 @@ The same target also provides bounded PCM playback on Apple platforms. On iOS,
 it exposes ReplayKit app capture and a Broadcast Upload Extension base class;
 the application supplies the sink and owns the capture consent flow. On macOS
 it provides ScreenCaptureKit display capture, microphone and system-audio
-capture, window screenshots, atomic pointer/keyboard input against a
+capture, window screenshots, atomic pointer input against a
 revalidated opaque `WindowInfo`, Accessibility actions against revalidated
 elements, and typed Apple Event dispatch. The caller chooses targets and event
 mappings and owns grants, permission prompting, encoding, transport and policy.
@@ -24,6 +24,12 @@ application identity.
 
 `ExtSystem` does not open settings, present approval UI, or provide remote
 access.
+
+`SystemSurfaceController.windows(pid:limit:)` discovers on-screen windows for a
+selected process. `currentWindow(_:)` refreshes the same window's geometry. Input
+checks the window's identity and original geometry, and returns `.unsupported`
+for keyboard requests because AppKit can send an addressed key event to the
+current responder in another window.
 
 ## Scoped macOS Accessibility
 

@@ -123,8 +123,14 @@ public final class ScopedAccessibilityObservation {
 
     /// Reads a plain-data attribute from the observed element. Absent attributes return nil.
     public func read(element: AccessibilityElementHandle, attribute: String) throws -> AccessibilityAttributeValue? {
+        try read(element: element, attribute: attribute, timeout: options.timeout)
+    }
+
+    /// Reads an attribute within the caller's bound for this operation.
+    public func read(element: AccessibilityElementHandle, attribute: String, timeout: TimeInterval) throws
+        -> AccessibilityAttributeValue? {
         guard Self.validName(attribute) else { throw AccessibilityControlError.invalidInput }
-        let ax = ScopedAX(bound: ObservationBound(timeout: options.timeout))
+        let ax = try control(timeout: timeout)
         let native = try resolve(element, using: ax)
         let value = try ax.attribute(attribute, of: native)
         try AccessibilityObservationError.check(ax.bound)
@@ -134,9 +140,15 @@ public final class ScopedAccessibilityObservation {
 
     /// Writes an attribute reported writable by the observation and still writable on the element.
     public func set(element: AccessibilityElementHandle, attribute: String, value: AccessibilityAttributeValue) throws {
+        try set(element: element, attribute: attribute, value: value, timeout: options.timeout)
+    }
+
+    /// Writes an attribute within the caller's bound for this operation.
+    public func set(element: AccessibilityElementHandle, attribute: String, value: AccessibilityAttributeValue,
+                    timeout: TimeInterval) throws {
         guard Self.validName(attribute) else { throw AccessibilityControlError.invalidInput }
+        let ax = try control(timeout: timeout)
         let encoded = try encodeAccessibilityAttribute(value)
-        let ax = ScopedAX(bound: ObservationBound(timeout: options.timeout))
         let native = try resolve(element, using: ax)
         guard elements[element.index].writableAttributes.contains(attribute), try ax.isSettable(attribute, on: native) else {
             throw AccessibilityControlError.unsupported
@@ -147,14 +159,24 @@ public final class ScopedAccessibilityObservation {
 
     /// Performs an action reported by the observation and still supported on the element.
     public func perform(element: AccessibilityElementHandle, action: String) throws {
+        try perform(element: element, action: action, timeout: options.timeout)
+    }
+
+    /// Performs an action within the caller's bound for this operation.
+    public func perform(element: AccessibilityElementHandle, action: String, timeout: TimeInterval) throws {
         guard Self.validName(action) else { throw AccessibilityControlError.invalidInput }
-        let ax = ScopedAX(bound: ObservationBound(timeout: options.timeout))
+        let ax = try control(timeout: timeout)
         let native = try resolve(element, using: ax)
         guard elements[element.index].actions.contains(action), try ax.names(of: native, actions: true).contains(action) else {
             throw AccessibilityControlError.unsupported
         }
         try target.requireGeneration()
         try ax.requireSuccess(try ax.call(native) { AXUIElementPerformAction(native, action as CFString) })
+    }
+
+    private func control(timeout: TimeInterval) throws -> ScopedAX {
+        guard ObservationBound.valid(timeout) else { throw AccessibilityObservationError.invalidLimit }
+        return ScopedAX(bound: ObservationBound(timeout: timeout))
     }
 
     private func resolve(_ handle: AccessibilityElementHandle, using ax: ScopedAX) throws -> AXUIElement {

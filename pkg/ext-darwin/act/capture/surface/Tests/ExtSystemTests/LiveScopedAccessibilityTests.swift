@@ -43,6 +43,14 @@ final class LiveScopedAccessibilityTests: XCTestCase {
         let bWindow = try window("B", in: primary)
         XCTAssertEqual(aWindow.bounds, bWindow.bounds)
         XCTAssertNotEqual(aWindow.id, bWindow.id)
+        let controller = SystemSurfaceController()
+        let discovered = try controller.windows(pid: primary.pid)
+        XCTAssertTrue(discovered.contains(aWindow))
+        XCTAssertTrue(discovered.contains(bWindow))
+        XCTAssertEqual(try controller.currentWindow(aWindow), aWindow)
+        XCTAssertThrowsError(try controller.click(window: aWindow, x: 10, y: 40)) { error in
+            XCTAssertEqual(error as? SurfaceControlError, .notFocused)
+        }
         let aScope = AccessibilityScope(pid: primary.pid, processStartID: aWindow.processStartID, window: aWindow)
         let bScope = AccessibilityScope(pid: primary.pid, processStartID: bWindow.processStartID, window: bWindow)
         let appScope = AccessibilityScope(pid: primary.pid, processStartID: aWindow.processStartID)
@@ -114,6 +122,9 @@ final class LiveScopedAccessibilityTests: XCTestCase {
 
         command("close", window: "A", path: path)
         _ = try await wait(path, "A closes") { $0.windows["A"] == nil }
+        XCTAssertThrowsError(try controller.currentWindow(aWindow)) { error in
+            XCTAssertEqual(error as? SurfaceControlError, .staleReference)
+        }
         assertError(.staleReference) { try updated.perform(element: replacement.handle, action: kAXPressAction) }
         assertError(.staleReference) { try a.set(element: field.handle, attribute: kAXValueAttribute, value: .string("Too late")) }
         assertError(.staleReference) { try observer.observe(scope: aScope) }

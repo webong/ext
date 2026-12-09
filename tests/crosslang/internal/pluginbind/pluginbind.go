@@ -398,6 +398,8 @@ type ExecutionGraphHandlers struct {
 	// BackendInvoke answers backend_invoke with a payload, or an error passed on as the public error
 	// when it marshals to an object with a code.
 	BackendInvoke func(data json.RawMessage) (any, error)
+	// Progress is told of progress. A progress or log event of the call whose tag it carries.
+	Progress func(data json.RawMessage)
 	// ReverseAuthorize answers reverse_authorize: nil allows. An active reverse request with its exact
 	// consumer and provider identities. Denied unless the application answers allow.
 	ReverseAuthorize func(data json.RawMessage) error
@@ -410,6 +412,9 @@ func (h ExecutionGraphHandlers) handlers() library.Handlers {
 	}
 	if f := h.BackendInvoke; f != nil {
 		m["backend_invoke"] = f
+	}
+	if f := h.Progress; f != nil {
+		m["progress"] = func(d json.RawMessage) (any, error) { f(d); return nil, nil }
 	}
 	if f := h.ReverseAuthorize; f != nil {
 		m["reverse_authorize"] = func(d json.RawMessage) (any, error) { return nil, f(d) }
@@ -445,6 +450,27 @@ func (x *ExecutionGraph) Call(in json.RawMessage) (json.RawMessage, error) {
 	return out, err
 }
 
+// ExecutionGraphCallHandlers serve the events call raises for one call. A nil one is no handler.
+type ExecutionGraphCallHandlers struct {
+	// Progress is told of progress. A progress or log event of the call whose tag it carries.
+	Progress func(data json.RawMessage)
+}
+
+func (h ExecutionGraphCallHandlers) handlers() library.Handlers {
+	m := library.Handlers{}
+	if f := h.Progress; f != nil {
+		m["progress"] = func(d json.RawMessage) (any, error) { f(d); return nil, nil }
+	}
+	return m
+}
+
+// CallWith is Call with handlers for the events this call raises, delivered before it returns.
+func (x *ExecutionGraph) CallWith(in json.RawMessage, handlers ExecutionGraphCallHandlers) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("call", raw(in), &out, handlers.handlers())
+	return out, err
+}
+
 // Events runs events on the execution_graph.
 func (x *ExecutionGraph) Events(in ExecutionGraphEventsInput) ([]json.RawMessage, error) {
 	var out []json.RawMessage
@@ -465,6 +491,14 @@ func (x *ExecutionGraph) Observe(in json.RawMessage) ([]json.RawMessage, error) 
 func (x *ExecutionGraph) Plan(in json.RawMessage) (json.RawMessage, error) {
 	var out json.RawMessage
 	err := x.o.CallWith("plan", raw(in), &out, nil)
+	return out, err
+}
+
+// ProcessExit runs process_exit on the execution_graph. Root child exit code, -1 while running;
+// POSIX signals use 128+signal. Observation does not close the graph.
+func (x *ExecutionGraph) ProcessExit(in json.RawMessage) (int64, error) {
+	var out int64
+	err := x.o.CallWith("process_exit", raw(in), &out, nil)
 	return out, err
 }
 
@@ -671,6 +705,14 @@ func (x *Host) Events(in HostEventsInput) ([]json.RawMessage, error) {
 func (x *Host) Invoke(in HostInvokeInput) (json.RawMessage, error) {
 	var out json.RawMessage
 	err := x.o.CallWith("invoke", in, &out, nil)
+	return out, err
+}
+
+// ProcessExit runs process_exit on the host. Child exit code, -1 while running; POSIX signals use
+// 128+signal.
+func (x *Host) ProcessExit(in json.RawMessage) (int64, error) {
+	var out int64
+	err := x.o.CallWith("process_exit", raw(in), &out, nil)
 	return out, err
 }
 
@@ -1025,13 +1067,15 @@ type ExecutionGraphStartInput struct {
 
 // HostConfigBackend is the JSON object the description gives for it.
 type HostConfigBackend struct {
-	Arguments        []string `json:"arguments,omitempty"`
-	Environment      []string `json:"environment,omitempty"`
-	Executable       string   `json:"executable,omitempty"`
-	Kind             string   `json:"kind"`
-	Path             string   `json:"path,omitempty"`
-	StderrBytes      int64    `json:"stderr_bytes,omitempty"`
-	WorkingDirectory string   `json:"working_directory,omitempty"`
+	Arguments        []string          `json:"arguments,omitempty"`
+	Environment      []string          `json:"environment,omitempty"`
+	Executable       string            `json:"executable,omitempty"`
+	ExtraFds         []json.RawMessage `json:"extra_fds,omitempty"`
+	Kind             string            `json:"kind"`
+	Path             string            `json:"path,omitempty"`
+	Standard         []json.RawMessage `json:"standard,omitempty"`
+	StderrBytes      int64             `json:"stderr_bytes,omitempty"`
+	WorkingDirectory string            `json:"working_directory,omitempty"`
 }
 
 // HostConfigServices is the JSON object the description gives for it.

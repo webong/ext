@@ -105,14 +105,32 @@ ext_plugin_status ext_interface_graph_open(yyjson_val *config, ext_interface_gra
   ext_plugin_status s = EXT_PLUGIN_OK;
   yyjson_arr_foreach(get(config,"packages"),i,n,row) {
     yyjson_val *binding=get(row,"binding");
-    if (!EXT_FIELDS(row,"manifest","directory","binding","layout") ||
-        (binding && get(row,"directory")) ||
-        (!binding && (!path_ok(get(row,"directory")) || !path_ok(get(config,"temp_root")))) ||
-        (binding && (!EXT_FIELDS(binding,"host","digest") || !ext_text(get(binding,"host"),0,0) || !path_ok(get(binding,"digest")) || yyjson_get_len(get(binding,"digest"))!=64))) { s=EXT_PLUGIN_INVALID;break; }
+    if (!EXT_FIELDS(row, "manifest", "directory", "binding", "layout",
+                    "launch") ||
+        (binding && get(row, "directory")) ||
+        (!binding && (!path_ok(get(row, "directory")) ||
+                      !path_ok(get(config, "temp_root")))) ||
+        (binding && (!EXT_FIELDS(binding, "host", "digest") ||
+                     !ext_text(get(binding, "host"), 0, 0) ||
+                     !path_ok(get(binding, "digest")) ||
+                     yyjson_get_len(get(binding, "digest")) != 64))) {
+      s = EXT_PLUGIN_INVALID;
+      break;
+    }
     if(binding) {
       const char *digest=text(binding,"digest");
       for(size_t z=0;z<64;z++) if(!((digest[z]>='0'&&digest[z]<='9')||(digest[z]>='a'&&digest[z]<='f'))) s=EXT_PLUGIN_INVALID;
       if(s) break;
+    }
+    yyjson_val *launch = get(row, "launch");
+    if (launch && (!EXT_FIELDS(launch, "kind", "standard", "extra_fds",
+                               "environment", "working_directory") ||
+                   !text(launch, "kind") ||
+                   (strcmp(text(launch, "kind"), "process") &&
+                    strcmp(text(launch, "kind"), "command")) ||
+                   binding)) {
+      s = EXT_PLUGIN_INVALID;
+      break;
     }
     ext_plugin_store_layout row_layout;
     if(ext_interface_store_layout(row,&row_layout)) {s=EXT_PLUGIN_INVALID;break;}
@@ -256,6 +274,16 @@ static ext_plugin_status start_graph(ext_interface_graph *g, yyjson_val *in) {
       yyjson_mut_obj_add_str(d,v,"authorize","allow") && yyjson_mut_obj_add_val(d,v,"backend",backend) &&
       yyjson_mut_obj_add_str(d,backend,"kind",get(row,"binding")?"events":"process");
       if(ok && !get(row,"binding")) ok=yyjson_mut_obj_add_strcpy(d,backend,"executable",paths[index]); }
+    yyjson_val *launch = get(row, "launch");
+    if (ok && launch) {
+      yyjson_mut_obj_remove_str(backend, "kind");
+      size_t li, ln;
+      yyjson_val *key, *value;
+      yyjson_obj_foreach(launch, li, ln, key, value) {
+        if (ok)
+          ok = copy(d, backend, yyjson_get_str(key), value);
+      }
+    }
     yyjson_val *route; size_t a,b;
     yyjson_arr_foreach(get(node,"routes"),a,b,route) {
       uint64_t target=0;
@@ -455,13 +483,17 @@ ext_plugin_status ext_interface_graph_call(ext_interface_graph *g,const char *op
     if(!s) { *out=strdup("null"); *len=4; if(!*out) s=EXT_PLUGIN_NOMEM; }
     return s;
   }
-  if(strcmp(op,"call")) return EXT_PLUGIN_UNSUPPORTED;
-  if(!EXT_FIELDS(in,"call","timeout_ms")) return EXT_PLUGIN_INVALID;
+  if (strcmp(op, "call") && strcmp(op, "process_exit"))
+    return EXT_PLUGIN_UNSUPPORTED;
+  if (!EXT_FIELDS(in, "call", "timeout_ms", "progress", "tag"))
+    return EXT_PLUGIN_INVALID;
   pthread_mutex_lock(&g->mu);
   uint64_t root=g->ready&&!g->closing?g->hosts[g->root]:0;
   pthread_mutex_unlock(&g->mu);
   if(!root) return EXT_PLUGIN_CLOSED;
   size_t n=0; char *json=yyjson_val_write(in,0,&n);
   if(!json) return EXT_PLUGIN_NOMEM;
-  ext_plugin_status s=ext_plugin_call(root,"call",json,n,out,len); free(json); return s;
+  ext_plugin_status s = ext_plugin_call(root, op, json, n, out, len);
+  free(json);
+  return s;
 }

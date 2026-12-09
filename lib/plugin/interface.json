@@ -58,9 +58,10 @@
           "os",
           "arch"
         ],
-        "properties": {"temp_root": {"type": "string", "description": "Required only for local directory packages."}, "packages": {"type": "array", "items": {"type": "object", "required": ["manifest"], "properties": {"manifest": {"type": "object"}, "directory": {"type": "string"}, "binding": {"type": "object", "required": ["host", "digest"]}, "layout": {"type": "object"}}}}, "layout": {"type": "object", "required": ["manifest_path"], "properties": {"manifest_path": {"type": "string"}, "fallback_path": {"type": "string"}}}}
+        "properties": {"temp_root": {"type": "string", "description": "Required only for local directory packages."}, "packages": {"type": "array", "items": {"type": "object", "required": ["manifest"], "properties": {"manifest": {"type": "object"}, "directory": {"type": "string"}, "binding": {"type": "object", "required": ["host", "digest"]}, "layout": {"type": "object"}, "launch": {"type": "object", "description": "Optional host-owned launch: kind process or command; environment, working_directory; command standard is three POSIX fd or Windows HANDLE values, extra_fds is a POSIX list (3..64). The graph always supplies the verified executable."}}}}, "layout": {"type": "object", "required": ["manifest_path"], "properties": {"manifest_path": {"type": "string"}, "fallback_path": {"type": "string"}}}}
       },
       "operations": {
+        "process_exit": {"input": {"type": "object"}, "output": {"type": "integer"}, "about": "Root child exit code, -1 while running; POSIX signals use 128+signal. Observation does not close the graph."},
         "observe": {"about": "Complete live session observations, with random instance-qualified session IDs, selected identity/contract/routes and child PID locators (null with binding for externally supplied nodes). Closed unless every host is ready.","input": {"type": "object"},"output": {"type": "array"}},
         "snapshot": {"about": "Project sessions, process references and routes into a complete dedicated namespace. processes must match observe order and session/PID and contain ledger process_identity references for local nodes, null for externally supplied nodes. Caller owns correlation and namespace; facts grant no authority.","input": {"type": "object","required": ["namespace","processes"],"properties": {"namespace": {"type": "string"},"processes": {"type": "array"}}},"output": {"type": "object"}},
         "plan": {
@@ -89,6 +90,7 @@
           "output": {}
         },
         "call": {
+          "raises": ["progress"],
           "input": {
             "type": "object",
             "required": [
@@ -134,6 +136,7 @@
         }
       },
       "events": {
+        "progress": {"about": "A progress or log event of the call whose tag it carries.", "answer": "none", "call": true, "data": {"type": "object"}},
         "backend_connect": {
           "answer": "result",
           "data": {"type": "object", "required": ["identity", "request"]},
@@ -205,7 +208,7 @@
       "config": {"type": "object", "required": ["object", "descriptor", "backend", "verify", "authorize"], "properties": {
         "object": {"const": "host"},
         "descriptor": {"type": "object"},
-        "backend": {"type": "object", "required": ["kind"], "properties": {"kind": {"enum": ["process", "shared_library", "events"]}, "executable": {"type": "string"}, "arguments": {"type": "array", "items": {"type": "string"}}, "environment": {"type": "array", "items": {"type": "string"}}, "working_directory": {"type": "string"}, "stderr_bytes": {"type": "integer"}, "path": {"type": "string"}}},
+        "backend": {"type": "object", "required": ["kind"], "properties": {"kind": {"enum": ["process", "command", "shared_library", "events"]}, "executable": {"type": "string"}, "arguments": {"type": "array", "items": {"type": "string"}}, "environment": {"type": "array", "items": {"type": "string"}}, "working_directory": {"type": "string"}, "stderr_bytes": {"type": "integer"}, "standard": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "integer", "minimum": 0}, "description": "Borrowed stdin, stdout and stderr POSIX fds or Windows HANDLEs for command launches."}, "extra_fds": {"type": "array", "items": {"type": "integer", "minimum": 3, "maximum": 64}, "description": "Explicit POSIX descriptors inherited by command guests."}, "path": {"type": "string"}}},
         "requirements": {"type": "array"},
         "registry": {"type":"integer"},
         "routes": {"type": "array", "items": {"type": "object", "required": ["contract", "operation", "target"]}},
@@ -217,6 +220,7 @@
       "operations": {
         "backend_progress": {"input": {"type": "object", "required": ["frame"]}, "output": {"type": "boolean"}},
         "backend_reverse": {"input": {"type": "object", "required": ["frame"]}, "output": {"type": "object"}},
+        "process_exit": {"input": {"type": "object"}, "output": {"type": "integer"}, "about": "Child exit code, -1 while running; POSIX signals use 128+signal."},
         "process_id": {"about": "Live child PID locator; closed unless ready, unsupported for non-process backends. Not a durable process identity.","input": {"type": "object"},"output": {"type": "integer"}},
         "start": {"input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}}}, "output": {}},
         "call": {"about": "A call the engine fills in (identity, deadline, id). With progress, its progress events carry the call's tag.", "input": {"type": "object", "required": ["call"], "properties": {"call": {"type": "object", "required": ["contract", "operation"]}, "timeout_ms": {"type": "integer"}, "tag": {"type": "string"}, "progress": {"type": "object", "properties": {"events_per_second": {"type": "integer"}, "bytes_per_second": {"type": "integer"}}}}}, "output": {"type": "object"}, "raises": ["progress", "authorize", "observe", "backend_invoke", "reverse_authorize", "reverse"]},

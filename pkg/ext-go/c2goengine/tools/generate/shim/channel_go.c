@@ -21,6 +21,7 @@ const ext_channel_ops *ext_channel_ops_table;
 
 int ext_path_is_absolute(const char *path) { return ops.is_absolute(path); }
 ext_plugin_status ext_channel_open(const ext_launch *launch, ext_channel **out) {
+  if (launch->command) return EXT_PLUGIN_UNSUPPORTED;
   return ops.open(launch, out);
 }
 ext_plugin_status ext_channel_wait(ext_channel *c, int write, int timeout_ms) {
@@ -40,3 +41,5 @@ size_t ext_channel_stderr(ext_channel *c, uint8_t *buffer, size_t capacity) {
 }
 
 uint64_t ext_channel_process_id(ext_channel *c) { return ops.process_id(c); }
+
+int ext_channel_exit_code(ext_channel *c) { (void)c; return -1; }

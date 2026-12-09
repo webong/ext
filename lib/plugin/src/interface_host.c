@@ -9,6 +9,7 @@
  * carries seq, counting from 1, and "sequence" is the seq of the last one queued, so a binding that
  * has handled every event up to it has seen all a finished call caused. */
 #include "interface_host.h"
+#include "host_command.h"
 #include "progress.h"
 #include "registry.h"
 #include "sync.h"
@@ -272,7 +273,7 @@ typedef struct {
  * whose progress it is; past it, the event is dropped and counted as before. */
 static void progress_cb(void *user, const uint8_t *json, size_t len) {
   call_progress *c = user;
-  ext_interface_host *h = c->h;
+  ext_interface_host *h = c->h->event_sink ? c->h->event_sink : c->h;
   int64_t deadline = mono_ms() + h->event_timeout_ms;
   pthread_mutex_lock(&h->m);
   while (h->queued >= MAX_QUEUE && !h->closing) {
@@ -488,7 +489,7 @@ ext_plugin_status ext_interface_host_open(yyjson_val *config, ext_interface_host
   }
   ext_plugin_host_options options = {EXT_PLUGIN_HOST_ABI_VERSION, sizeof options, (const uint8_t *)descriptor,
                                      descriptor_len, verify_cb, authorize_cb, h};
-  if (!strcmp(kind, "process")) {
+  if (!strcmp(kind, "process") || !strcmp(kind, "command")) {
     ext_plugin_jsonline_process_launch launch = {sizeof launch, yyjson_get_str(yyjson_obj_get(backend, "executable")),
                                                  NULL, 0, NULL, 0,
                                                  yyjson_get_str(yyjson_obj_get(backend, "working_directory")), 0};
@@ -500,6 +501,36 @@ ext_plugin_status ext_interface_host_open(yyjson_val *config, ext_interface_host
     launch.environment = environment, launch.environment_count = environment_count;
     ext_plugin_backend_options b = {sizeof b, EXT_PLUGIN_BACKEND_JSONLINE_PROCESS_LAUNCH, &launch, sizeof launch};
     s = ext_plugin_host_create(&options, &b, &h->host);
+    if (!s && !strcmp(kind, "command")) {
+      yyjson_val *std = yyjson_obj_get(backend, "standard"),
+                 *extra = yyjson_obj_get(backend, "extra_fds");
+      intptr_t handles[3];
+      int fds[62];
+      size_t count = yyjson_arr_size(extra);
+      if (!yyjson_is_arr(std) || yyjson_arr_size(std) != 3 ||
+          (extra && !yyjson_is_arr(extra)) || count > 62) {
+        s = EXT_PLUGIN_INVALID;
+        goto fail;
+      }
+      for (size_t i = 0; i < 3; i++) {
+        int64_t n;
+        if (!ext_int64(yyjson_arr_get(std, i), &n) || n < 0 ||
+            (uint64_t)n > INTPTR_MAX) {
+          s = EXT_PLUGIN_INVALID;
+          goto fail;
+        }
+        handles[i] = (intptr_t)n;
+      }
+      for (size_t i = 0; i < count; i++) {
+        int64_t n;
+        if (!ext_int64(yyjson_arr_get(extra, i), &n) || n < 3 || n > 64) {
+          s = EXT_PLUGIN_INVALID;
+          goto fail;
+        }
+        fds[i] = (int)n;
+      }
+      s = ext_host_command_config(h->host, handles, fds, count);
+    }
   } else if (!strcmp(kind, "events")) {
     ext_plugin_backend_extension_context ext = {sizeof ext, EXT_PLUGIN_BACKEND_CONCURRENT | EXT_PLUGIN_BACKEND_FRAMES,
       h, event_connect, event_invoke, event_close, event_release};
@@ -767,6 +798,17 @@ ext_plugin_status ext_interface_host_call(ext_interface_host *h, const char *op,
     static const char *names[] = {"\"created\"", "\"ready\"", "\"draining\"", "\"closed\"", "\"failed\""};
     ext_plugin_host_state st = ext_plugin_host_get_state(h->host);
     return literal((size_t)st < 5 ? names[st] : "\"unknown\"", out, out_len);
+  }
+  if (!strcmp(op, "process_exit")) {
+    int code = -1;
+    ext_plugin_status s = ext_host_command_exit(h->host, &code);
+    if (s)
+      return s;
+    char value[32];
+    int n = snprintf(value, sizeof value, "%d", code);
+    *out = strdup(value);
+    *out_len = (size_t)n;
+    return *out ? EXT_PLUGIN_OK : EXT_PLUGIN_NOMEM;
   }
   if (!strcmp(op, "process_id")) {
     uint64_t pid = 0;

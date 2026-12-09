@@ -19,3 +19,14 @@ func (s *NativeStore) InventoryPlan(ctx context.Context, namespace, installer st
 	err := call(ctx, s.library.api.Library(), "inventory_plan", map[string]any{"namespace": namespace, "installer": installer, "snapshot": prior, "report": report, "run": run}, &result)
 	return result, err
 }
+
+// ValidateInventory checks inventory evidence against Ledger's canonical rules.
+func (s *NativeStore) ValidateInventory(ctx context.Context, report json.RawMessage) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return ErrClosed
+	}
+	var result json.RawMessage
+	return call(ctx, s.library.api.Library(), "inventory_validate", map[string]any{"report": report}, &result)
+}

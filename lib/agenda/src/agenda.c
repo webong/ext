@@ -1,5 +1,6 @@
 #include "ext_agenda.h"
 #include "condition.h"
+#include "action.h"
 #include "dataflow.h"
 #include "sha256.h"
 #include "yyjson.h"
@@ -1435,6 +1436,7 @@ int ext_agenda_call(uint64_t handle, const char *op, const char *input, size_t l
       if (!strcmp(op, "validate")) rc = validate(value, root, &o);
       else if (!strcmp(op, "resolve_inputs")) rc = agenda_resolve_inputs(value, o.doc, root);
       else if (!strcmp(op, "evaluate_condition")) rc = agenda_evaluate_condition(value, o.doc, root);
+      else if (!strncmp(op, "action_", 7) || !strcmp(op, "claim_dispatch")) rc = agenda_action(op, value, o.doc, root);
       else if (!strcmp(op, "ready")) rc = ready(value, root, &o);
       else if (!strcmp(op, "transition")) rc = transition(value, root, &o);
       else rc = EXT_AGENDA_UNSUPPORTED;

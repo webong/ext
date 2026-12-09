@@ -5,8 +5,11 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -35,7 +38,7 @@ func TestNativeCommandScope(t *testing.T) {
 	}
 	source := t.TempDir()
 	executable := filepath.Join(source, "guest")
-	if err := os.WriteFile(executable, []byte("fixture"), 0700); err != nil {
+	if err := os.WriteFile(executable, []byte("#!/bin/sh\nif [ \"${1:-}\" = wait ]; then printf ready; exec /bin/sleep 60; fi\nprintf scoped\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
 	manifest, err := packagekit.ExecutableManifest("scope-fixture", "1.0.0", []plugin.Contract{{ContractRef: plugin.ContractRef{Name: "scope.test", Version: "v1"}, Operations: []plugin.Operation{{Name: "read"}}}}, executable)
@@ -80,6 +83,18 @@ func TestNativeCommandScope(t *testing.T) {
 	if pinned.Directory == source {
 		t.Fatal("scope uses original package")
 	}
+	if runtime.GOOS != "windows" {
+		artifact := filepath.Join(pinned.Directory, "guest")
+		command := exec.Command(artifact)
+		var output bytes.Buffer
+		command.Stdout = &output
+		if err := scope.Run(context.Background(), artifact, command); err != nil || output.String() != "scoped" {
+			t.Fatalf("scoped run: %v %q", err, output.String())
+		}
+		if err := scope.Run(context.Background(), executable, exec.Command(executable)); err == nil {
+			t.Fatal("executed artifact outside reviewed snapshot")
+		}
+	}
 	for _, env := range scope.Environment(manifest.Descriptor.Identity) {
 		key, value, _ := strings.Cut(env, "=")
 		t.Setenv(key, value)
@@ -110,8 +125,32 @@ func TestNativeCommandScope(t *testing.T) {
 	case <-ctx.Done():
 		t.Fatal("dispatch did not start")
 	}
+	var running chan error
+	if runtime.GOOS != "windows" {
+		artifact := filepath.Join(pinned.Directory, "guest")
+		command := exec.Command(artifact, "wait")
+		ready := &scopeReady{ready: make(chan struct{})}
+		command.Stdout = ready
+		running = make(chan error, 1)
+		go func() { running <- scope.Run(context.Background(), artifact, command) }()
+		select {
+		case <-ready.ready:
+		case <-ctx.Done():
+			t.Fatal("scoped process did not start")
+		}
+	}
 	if err := scope.Close(); err != nil {
 		t.Fatal(err)
+	}
+	if running != nil {
+		select {
+		case err := <-running:
+			if !errors.Is(err, context.Canceled) {
+				t.Fatalf("scope close: %v", err)
+			}
+		case <-ctx.Done():
+			t.Fatal("scope close did not join process")
+		}
 	}
 	select {
 	case <-done:
@@ -121,4 +160,14 @@ func TestNativeCommandScope(t *testing.T) {
 	if _, err := os.Stat(pinned.Directory); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("snapshot survived close: %v", err)
 	}
+}
+
+type scopeReady struct {
+	once  sync.Once
+	ready chan struct{}
+}
+
+func (w *scopeReady) Write(p []byte) (int, error) {
+	w.once.Do(func() { close(w.ready) })
+	return len(p), nil
 }

@@ -1785,7 +1785,7 @@ static ext_plugin_status spawn_child(ext_plugin_host *h) {
       h->environment, h->directory,
       h->capture,     h->stderr_limit,
       h->command,     {h->standard[0], h->standard[1], h->standard[2]},
-      h->extra_fds,   h->extra_count};
+      h->extra_fds,   h->extra_count, 0, 0};
   ext_channel *channel = NULL;
   pthread_mutex_lock(&h->mu);
   if (h->closed) {

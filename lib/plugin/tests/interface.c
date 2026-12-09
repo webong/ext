@@ -356,6 +356,31 @@ static void execution_graph(void) {
   open_json("{\"object\":\"execution_graph\"}", EXT_PLUGIN_INVALID);
 }
 
+static void command_nodes(void) {
+  uint64_t graph=open_json("{\"object\":\"execution_graph\",\"mode\":\"commands\"}",EXT_PLUGIN_OK);
+  ext_plugin_free(call(graph,"process_start","{}",EXT_PLUGIN_INVALID));
+  ext_plugin_free(call(graph,"process_start","{\"executable\":\"relative\",\"arguments\":[],\"environment\":[],\"standard\":[0,1,2]}",EXT_PLUGIN_INVALID));
+  ext_plugin_free(call(graph,"process_poll","{\"id\":0}",EXT_PLUGIN_INVALID));
+  ext_plugin_free(call(graph,"process_poll","{\"id\":1}",EXT_PLUGIN_NOT_FOUND));
+  ext_plugin_free(call(graph,"process_close","{\"id\":1}",EXT_PLUGIN_NOT_FOUND));
+#ifndef _WIN32
+  expect(graph,"process_start","{\"executable\":\"/bin/sh\",\"arguments\":[\"-c\",\"exit 7\"],\"environment\":[],\"standard\":[0,1,2]}","1");
+  int exited=0;
+  for(int i=0;i<100&&!exited;i++) {
+    char *state=call(graph,"process_poll","{\"id\":1}",EXT_PLUGIN_OK);
+    exited=state&&strstr(state,"\"exit\":7");ext_plugin_free(state);
+    if(!exited){struct timespec pause={0,10000000};nanosleep(&pause,NULL);}
+  }
+  CHECK(exited,"native command exit status");
+  expect(graph,"process_close","{\"id\":1}","null");
+  ext_plugin_free(call(graph,"process_poll","{\"id\":1}",EXT_PLUGIN_NOT_FOUND));
+  expect(graph,"process_start","{\"executable\":\"/bin/sleep\",\"arguments\":[\"60\"],\"environment\":[],\"standard\":[0,1,2]}","2");
+#endif
+  CHECK(ext_plugin_close(graph)==EXT_PLUGIN_OK,"close command nodes");
+  ext_plugin_free(call(graph,"process_start","{}",EXT_PLUGIN_NOT_FOUND));
+  open_json("{\"object\":\"execution_graph\",\"mode\":\"commands\",\"packages\":[]}",EXT_PLUGIN_INVALID);
+}
+
 int main(int argc, char **argv) {
   if (argc < 2) {
     fprintf(stderr, "usage: %s <work-dir>\n", argv[0]);
@@ -475,6 +500,7 @@ int main(int argc, char **argv) {
   routing_lifetime();
   execution_graph();
   contributed_graph();
+  command_nodes();
 
   if (failures) {
     fprintf(stderr, "%d failures\n", failures);

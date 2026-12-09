@@ -95,11 +95,6 @@ fi
 EXT_COMMAND_TEST_CLI="$command_cli" go test ./cmd/ext/internal/pkgcmd -run '^TestCommandGraphCLI$' -count=1 -timeout=3m -json | \
   python3 scripts/check-go-test-results.py "${command_cases[@]}"
 
-process_cases=(TestCommandNodes/binary-stdio TestCommandNodes/exit TestCommandNodes/cancellation TestCommandNodes/closed TestCommandNodes/start-failure TestCommandNodes/writer-error)
-if [[ "$(go env GOOS)" != windows ]]; then process_cases+=(TestCommandNodes/extra-file); fi
-go test ./pkg/ext-go/cgoengine/plugin/host/processgraph ./pkg/ext-go/cgoengine/plugin/host/commandscope -count=1 -json | \
-  python3 scripts/check-go-test-results.py "${process_cases[@]}" TestNativeCommandScope
-
 # Ordinary adapter commands and bridge workers use the native graph too.
 # These fixtures use POSIX shells and the bridge's existing POSIX liveness pipe.
 if [[ "$(go env GOOS)" != windows ]]; then

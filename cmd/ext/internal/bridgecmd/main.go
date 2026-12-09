@@ -8,11 +8,13 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/processgraph"
 	"io"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"time"
 
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/bridge"
@@ -169,7 +171,7 @@ func serve(ctx context.Context, c config) error {
 			if c.JSONLine != nil {
 				return c.JSONLine.Connect(ctx)
 			}
-			return hashicorp.ConnectProcess(ctx, c.Process)
+			return connectNativeHashicorp(ctx, c.Process)
 		},
 	})
 	if err != nil {
@@ -194,7 +196,16 @@ func launchWorker(ctx context.Context, self string, c config) error {
 	command.Stdout = os.Stdout
 	command.Stderr = os.Stderr
 	command.ExtraFiles = []*os.File{lifeRead, configRead}
-	if err = command.Start(); err != nil {
+	graph, err := openProcessGraph()
+	if err != nil {
+		lifeRead.Close()
+		configRead.Close()
+		configWrite.Close()
+		return err
+	}
+	defer graph.Close()
+	process, err := processgraph.StartSupervised(graph, command)
+	if err != nil {
 		_ = lifeRead.Close()
 		_ = configRead.Close()
 		_ = configWrite.Close()
@@ -208,17 +219,24 @@ func launchWorker(ctx context.Context, self string, c config) error {
 	_ = configWrite.Close()
 	if writeErr != nil {
 		_ = lifeWrite.Close()
-		_ = command.Wait()
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		_ = process.Wait(ctx)
+		cancel()
 		return writeErr
 	}
 	exited := make(chan error, 1)
-	go func() { exited <- command.Wait() }()
+	go func() { exited <- process.Wait(context.Background()) }()
 	select {
 	case err := <-exited:
 		return err
 	case <-ctx.Done():
 		_ = lifeWrite.Close()
-		<-exited
+		select {
+		case <-exited:
+		case <-time.After(2 * time.Second):
+			_ = process.Close()
+			<-exited
+		}
 		return ctx.Err()
 	}
 }
@@ -274,7 +292,7 @@ func connectWorker(ctx context.Context, self string, c config) (plugin.Backend, 
 	cmd.Env = []string{}
 	cmd.Stderr = os.Stderr
 	cmd.ExtraFiles = []*os.File{lifeRead, configRead}
-	conn, err := startPiped(cmd)
+	conn, err := startPiped(cmd, true)
 	_ = lifeRead.Close()
 	_ = configRead.Close()
 	if err != nil {

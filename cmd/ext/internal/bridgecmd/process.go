@@ -4,7 +4,9 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"errors"
+	"github.com/webong/ext/cmd/ext/internal/nativeplugin"
+	"github.com/webong/ext/pkg/ext-go/cengine/library"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/processgraph"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 	"io"
@@ -13,6 +15,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 	"unicode/utf8"
 )
 
@@ -72,7 +75,8 @@ func (p jsonlineProcess) Verify() error {
 type ownedProcess struct {
 	read    io.ReadCloser
 	write   io.WriteCloser
-	command *exec.Cmd
+	process *processgraph.Process
+	graph   *library.Object
 	life    *os.File
 	once    sync.Once
 	err     error
@@ -86,14 +90,13 @@ func (c *ownedProcess) Close() error {
 		_ = c.read.Close()
 		if c.life != nil {
 			_ = c.life.Close()
-		} else {
-			_ = c.command.Process.Kill()
+			// Let the worker close its transport before killing its process group.
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+			_ = c.process.Wait(ctx)
+			cancel()
 		}
-		err := c.command.Wait()
-		var exit *exec.ExitError
-		if err != nil && !errors.As(err, &exit) {
-			c.err = err
-		}
+		_ = c.process.Close()
+		c.err = c.graph.Close()
 	})
 	return c.err
 }
@@ -106,7 +109,7 @@ func (p jsonlineProcess) Connect(ctx context.Context) (plugin.Backend, error) {
 	}
 	cmd := exec.Command(p.Executable, append([]string(nil), p.Arguments...)...)
 	cmd.Env = append([]string{}, p.Environment...)
-	conn, err := startPiped(cmd)
+	conn, err := startPiped(cmd, false)
 	if err != nil {
 		return nil, err
 	}
@@ -116,20 +119,43 @@ func (p jsonlineProcess) Connect(ctx context.Context) (plugin.Backend, error) {
 	}
 	return jsonline.NewClient(conn), nil
 }
-func startPiped(cmd *exec.Cmd) (*ownedProcess, error) {
-	read, err := cmd.StdoutPipe()
+func openProcessGraph() (*library.Object, error) {
+	lib, err := nativeplugin.Open()
 	if err != nil {
 		return nil, err
 	}
-	write, err := cmd.StdinPipe()
+	return lib.Open("execution_graph", map[string]any{"mode": "commands"}, nil)
+}
+func startPiped(cmd *exec.Cmd, supervised bool) (*ownedProcess, error) {
+	graph, err := openProcessGraph()
 	if err != nil {
-		_ = read.Close()
 		return nil, err
 	}
-	if err = cmd.Start(); err != nil {
-		_ = read.Close()
-		_ = write.Close()
+	read, out, err := os.Pipe()
+	if err != nil {
+		graph.Close()
 		return nil, err
 	}
-	return &ownedProcess{read: read, write: write, command: cmd}, nil
+	in, write, err := os.Pipe()
+	if err != nil {
+		read.Close()
+		out.Close()
+		graph.Close()
+		return nil, err
+	}
+	cmd.Stdin, cmd.Stdout = in, out
+	start := processgraph.Start
+	if supervised {
+		start = processgraph.StartSupervised
+	}
+	process, err := start(graph, cmd)
+	in.Close()
+	out.Close()
+	if err != nil {
+		read.Close()
+		write.Close()
+		graph.Close()
+		return nil, err
+	}
+	return &ownedProcess{read: read, write: write, process: process, graph: graph}, nil
 }

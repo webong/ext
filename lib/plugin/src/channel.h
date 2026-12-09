@@ -17,6 +17,10 @@ typedef struct {
   const char *directory;      /* working directory, NULL inherits */
   int capture_stderr;         /* retain the first stderr_limit bytes */
   size_t stderr_limit;
+  int command;
+  intptr_t standard[3]; /* OS descriptors on POSIX, HANDLE values on Windows */
+  const int *extra_fds;
+  size_t extra_count;
 } ext_launch;
 
 /* Whether path is absolute on this platform: begins with "/" on POSIX; a drive
@@ -44,4 +48,6 @@ uint64_t ext_channel_process_id(ext_channel *c);
 /* Copies up to capacity bytes of the retained stderr; returns the retained
  * size. */
 size_t ext_channel_stderr(ext_channel *c, uint8_t *buffer, size_t capacity);
+/* Nonblocking exit observation: -1 while running, otherwise shell exit status. */
+int ext_channel_exit_code(ext_channel *c);
 #endif

@@ -2,18 +2,17 @@ package pkgcmd
 
 import (
 	"fmt"
-	"os"
-	"os/exec"
+
 	"runtime"
 	"strconv"
 	"strings"
 )
 
-// attachFDs preserves explicitly named command descriptors at their original
-// numbers in a child. The caller closes the returned filler files after Start.
+// commandFDs selects only the inherited descriptors named by declared flags.
+// C duplicates them during graph start; the host retains ownership.
 // A package cannot request arbitrary descriptors; ext supplies the allowed
 // flag names from its verified command declaration.
-func attachFDs(cmd *exec.Cmd, args, flags []string) ([]*os.File, error) {
+func commandFDs(args, flags []string) ([]int, error) {
 	if len(flags) == 0 {
 		return nil, nil
 	}
@@ -46,37 +45,9 @@ func attachFDs(cmd *exec.Cmd, args, flags []string) ([]*os.File, error) {
 	if runtime.GOOS == "windows" {
 		return nil, fmt.Errorf("inherited numeric descriptors are unavailable on Windows")
 	}
-	max := 0
+	out := make([]int, 0, len(requested))
 	for n := range requested {
-		if n > max {
-			max = n
-		}
+		out = append(out, n)
 	}
-	var fillers []*os.File
-	for n := 3; n <= max; n++ {
-		if requested[n] {
-			f, err := duplicateFile(n)
-			if err != nil {
-				closeFiles(fillers)
-				return nil, fmt.Errorf("descriptor %d: %w", n, err)
-			}
-			fillers = append(fillers, f)
-			cmd.ExtraFiles = append(cmd.ExtraFiles, f)
-			continue
-		}
-		f, err := os.Open(os.DevNull)
-		if err != nil {
-			closeFiles(fillers)
-			return nil, err
-		}
-		fillers = append(fillers, f)
-		cmd.ExtraFiles = append(cmd.ExtraFiles, f)
-	}
-	return fillers, nil
-}
-
-func closeFiles(files []*os.File) {
-	for _, f := range files {
-		_ = f.Close()
-	}
+	return out, nil
 }

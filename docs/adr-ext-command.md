@@ -38,13 +38,32 @@ each product owns its private guest entrypoint under `src/<product>/plugin/`.
 The plugin engine has reverse calls and a route registry for guest-to-guest
 communication. Product-to-product calls use declared plugin capabilities and
 routes through Ext; one product must not import or launch another by name.
-A command guest that declares a reverse call and a matching `requires` entry has
-it answered by ext: ext resolves the package plan of the guest's own store, opens
-the provider bound to that requirement as a short-lived guest, and forwards the
-call (`cmd/ext/internal/pkgcmd/route.go`). In the user store the consumer's
-providers must be approved when the call is made; bundled packages route only to
-bundled packages. A provider's own reverse calls are routed the same way. CTN's
-`cto.admission/v1` calls to CTO are the first such route.
+A command guest that declares a reverse call and a matching `requires` entry
+runs inside `lib/plugin`'s execution graph. Before startup, the Go host reviews
+the complete reachable closure under the package writer lock. C snapshots the
+reviewed bytes, starts providers before consumers, and routes nested calls only
+to those pinned providers. The writer lock is released before command execution;
+replacement or revocation applies to subsequent invocations, not to bytes already
+reviewed and running. Bundled commands use their bundled store and release trust
+boundary. CTN's `cto.admission/v1` calls to CTO use this same graph.
+
+The graph's `command` launch keeps the existing authenticated loopback handshake
+and inherits explicitly supplied standard handles. POSIX descriptor flags retain
+their original numbers; Windows continues to reject numeric extra descriptors.
+C owns spawning, transport authentication, cancellation, child reaping and graph
+snapshot deletion. POSIX command processes have their own process groups;
+Windows command processes remain in kill-on-close Job Objects. On close, consumers
+stop before providers and snapshots are removed last. Go keeps command selection,
+review policy, signal notification, terminal output and exit-code presentation.
+Progress-based commands also run on the graph; their tagged progress is delivered
+before the call returns. This replaces the Go socket launcher, recursive provider
+launcher and separate single-package snapshot lifecycle.
+
+`TestCommandGraphCLI` executes the real Go CLI against installed sealed fixture
+packages. `scripts/package-acceptance.sh` requires its binary-pipeline, nested-call,
+exit-code, deadline and revoked-provider cases, plus POSIX SIGPIPE, interrupt and
+inherited-descriptor cases. Cleanup checks cover snapshots and, on POSIX, root and
+provider processes. A C++ host is not part of this migration.
 
 ## Releases
 

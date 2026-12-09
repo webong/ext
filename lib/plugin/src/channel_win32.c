@@ -10,8 +10,9 @@
 #define _WIN32_WINNT 0x0A00
 #endif
 #include "channel.h"
-#include <errno.h>
+#include "command_socket.h"
 #include "sync.h"
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -22,6 +23,7 @@
 
 struct ext_channel {
   HANDLE process, job;
+  ext_command_socket *command;
   HANDLE in_write, out_read, err_read;
   pthread_mutex_t mu; /* guards everything below */
   pthread_cond_t cv;
@@ -349,13 +351,32 @@ ext_plugin_status ext_channel_open(const ext_launch *launch, ext_channel **out) 
       goto fail;
     }
   }
-  if (!make_pipe(&c->in_write, &in_child, 0) ||
-      !make_pipe(&c->out_read, &out_child, 1))
+  if (launch->command) {
+    if (launch->extra_count) {
+      status = EXT_PLUGIN_UNSUPPORTED;
+      goto fail;
+    }
+    status = ext_command_socket_open(launch->environment, &c->command);
+    if (status)
+      goto fail;
+    status = EXT_PLUGIN_IO;
+    free(block);
+    block = environment_block(ext_command_socket_environment(c->command));
+    if (!block)
+      goto fail;
+    HANDLE *stds[] = {&in_child, &out_child, &err_child};
+    for (size_t i = 0; i < 3; i++)
+      if (!DuplicateHandle(GetCurrentProcess(), (HANDLE)launch->standard[i],
+                           GetCurrentProcess(), stds[i], 0, TRUE,
+                           DUPLICATE_SAME_ACCESS))
+        goto fail;
+  } else if (!make_pipe(&c->in_write, &in_child, 0) ||
+             !make_pipe(&c->out_read, &out_child, 1))
     goto fail;
   if (launch->capture_stderr) {
     if (!make_pipe(&c->err_read, &err_child, 1))
       goto fail;
-  } else {
+  } else if (!launch->command) {
     /* Like the POSIX channel, inherit the host's stderr. */
     HANDLE own = GetStdHandle(STD_ERROR_HANDLE);
     if (own && own != INVALID_HANDLE_VALUE &&
@@ -416,12 +437,12 @@ ext_plugin_status ext_channel_open(const ext_launch *launch, ext_channel **out) 
   close_handle(&in_child);
   close_handle(&out_child);
   close_handle(&err_child);
-  if (pthread_create(&c->reader, NULL, reader_main, c))
+  if (!launch->command && pthread_create(&c->reader, NULL, reader_main, c))
     goto fail;
-  c->reader_started = 1;
-  if (pthread_create(&c->writer, NULL, writer_main, c))
+  c->reader_started = !launch->command;
+  if (!launch->command && pthread_create(&c->writer, NULL, writer_main, c))
     goto fail;
-  c->writer_started = 1;
+  c->writer_started = !launch->command;
   if (launch->capture_stderr) {
     if (pthread_create(&c->stderr_thread, NULL, stderr_main, c))
       goto fail;
@@ -456,6 +477,8 @@ done:
 }
 
 ext_plugin_status ext_channel_wait(ext_channel *c, int write, int timeout_ms) {
+  if (c->command)
+    return ext_command_socket_wait(c->command, write, timeout_ms);
   struct timespec until;
   deadline_after(timeout_ms < 0 ? 0 : timeout_ms, &until);
   ext_plugin_status result = EXT_PLUGIN_OK;
@@ -475,6 +498,8 @@ ext_plugin_status ext_channel_wait(ext_channel *c, int write, int timeout_ms) {
 }
 
 ptrdiff_t ext_channel_read(ext_channel *c, uint8_t *buffer, size_t length) {
+  if (c->command)
+    return ext_command_socket_read(c->command, buffer, length);
   pthread_mutex_lock(&c->mu);
   ptrdiff_t result;
   if (c->in_off == c->in_len) {
@@ -493,6 +518,8 @@ ptrdiff_t ext_channel_read(ext_channel *c, uint8_t *buffer, size_t length) {
 
 ptrdiff_t ext_channel_write(ext_channel *c, const uint8_t *buffer,
                             size_t length) {
+  if (c->command)
+    return ext_command_socket_write(c->command, buffer, length);
   pthread_mutex_lock(&c->mu);
   ptrdiff_t result;
   if (c->closing || c->out_error) {
@@ -524,6 +551,7 @@ ptrdiff_t ext_channel_write(ext_channel *c, const uint8_t *buffer,
 }
 
 void ext_channel_kill(ext_channel *c) {
+  ext_command_socket_kill(c->command);
   if (c->job)
     TerminateJobObject(c->job, 1);
   pthread_mutex_lock(&c->mu);
@@ -551,6 +579,7 @@ void ext_channel_destroy(ext_channel *c) {
   close_handle(&c->err_read);
   close_handle(&c->process);
   close_handle(&c->job);
+  ext_command_socket_destroy(c->command);
   free(c->in);
   free(c->out);
   free(c->stderr_data);
@@ -569,3 +598,10 @@ size_t ext_channel_stderr(ext_channel *c, uint8_t *buffer, size_t capacity) {
 }
 
 uint64_t ext_channel_process_id(ext_channel *c) { return (uint64_t)GetProcessId(c->process); }
+
+int ext_channel_exit_code(ext_channel *c) {
+  DWORD code = STILL_ACTIVE;
+  if (!c->process || !GetExitCodeProcess(c->process, &code))
+    return -1;
+  return code == STILL_ACTIVE ? -1 : (int)code;
+}

@@ -330,7 +330,7 @@ consumer (decision 7).
 - **How CTN reaches it.** CTN's package declares the reverse call and a `requires` entry for
   `cto.admission/v1`; the CTO package serves it. ext answers CTN's reverse call by opening the
   provider that the store's package plan binds to that requirement
-  (`cmd/ext/internal/pkgcmd/route.go`, [the ext command ADR](adr-ext-command.md)). No product
+  (`lib/plugin/src/interface_graph.c`, [the ext command ADR](adr-ext-command.md)). No product
   imports or launches another by name. Run outside ext, CTN has no route and reports content
   as unverified.
 - **What CTN keeps.** Selecting the evaluator, its trust, the policy it asks for (the

@@ -85,6 +85,16 @@ EXT_APPROVED_HOST="$approved_example/host$example_suffix" EXT_APPROVED_GUEST="$a
   go test ./examples/agenda/go/approved-action -run '^(TestApprovedArtifact|TestSnapshotInputs)$' -count=1 -timeout=5m -json | \
   python3 scripts/check-go-test-results.py TestApprovedArtifact TestSnapshotInputs
 
+# Command guests use C-owned graphs with separate protocol and standard streams.
+command_cli="$build_dir/command-ext$example_suffix"
+CGO_ENABLED=0 go build -o "$command_cli" ./cmd/ext
+command_cases=(TestCommandGraphCLI/binary-pipeline TestCommandGraphCLI/nested TestCommandGraphCLI/authentication TestCommandGraphCLI/exit-code TestCommandGraphCLI/deadline TestCommandGraphCLI/revoked-provider)
+if [[ "$(go env GOOS)" != windows ]]; then
+  command_cases+=(TestCommandGraphCLI/closed-pipeline TestCommandGraphCLI/cancellation TestCommandGraphCLI/inherited-fd)
+fi
+EXT_COMMAND_TEST_CLI="$command_cli" go test ./cmd/ext/internal/pkgcmd -run '^TestCommandGraphCLI$' -count=1 -timeout=3m -json | \
+  python3 scripts/check-go-test-results.py "${command_cases[@]}"
+
 # Inventory publication executes the C profile, including coverage-preserving scans.
 EXT_LEDGER_LIBRARY="$ledger_path" go test ./src/ctx/inventory -run '^(TestPublicationFixturesOnTheLedger|TestGraphShape|TestRunFailures)$' -count=1 -json | \
   python3 scripts/check-go-test-results.py TestPublicationFixturesOnTheLedger TestGraphShape TestRunFailures

@@ -350,3 +350,28 @@ The parser and output copy allocate native memory; the frame limit is not a
 whole-process memory limit. The measured Go allocation count excludes that C
 memory. Production hardening would require allocation-failure testing, longer
 fuzzing campaigns, resource accounting, API compatibility review and broader platform/workload checks.
+
+### Command guests in execution graphs
+
+A local package row can supply a host-owned `launch` object. Its `kind` is
+`process` (stdio protocol) or `command` (private authenticated loopback protocol).
+The graph always resolves the executable from its reviewed snapshot; `launch`
+cannot override that path. `environment` is an explicit array of `NAME=value`
+strings and `working_directory` is optional and absolute. For `command`,
+`standard` holds three borrowed POSIX descriptors or Windows HANDLE values for
+stdin, stdout and stderr. Keep them valid until `start` returns. `extra_fds`
+optionally lists POSIX descriptors 3–64 to preserve at the same numbers; Windows
+rejects this feature explicitly. The engine duplicates the required handles.
+
+The engine generates fresh `EXT_COMMAND_ADDR` and `EXT_COMMAND_TOKEN` values;
+it does not accept these credentials from the supplied environment. The host
+supplies `EXT_COMMAND_ID`, `EXT_COMMAND_REVISION` and `EXT_COMMAND_VERSION` from
+the selected identity for existing command guests. The command transport does
+not use stdin/stdout for protocol frames. No guest protocol change is required.
+
+Graph `call` supports `progress` limits and tagged progress notifications.
+`process_exit` returns the root process's observed shell exit code, or -1 while
+it is running. Closing the graph remains mandatory: it cancels the whole graph,
+reaps owned children and removes snapshots after calls have joined. The native
+POSIX and Windows channels implement command launch; the translated channel
+shim returns `unsupported` instead of treating command streams as protocol pipes.

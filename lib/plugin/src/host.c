@@ -1,13 +1,14 @@
 #define _GNU_SOURCE
 #include "channel.h"
+#include "host_command.h"
 #include "platform.h"
 #include "progress.h"
 #include "registry.h"
 #include "reverse.h"
+#include "sync.h"
 #include "wire.h"
 #include <errno.h>
 #include <limits.h>
-#include "sync.h"
 #include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -39,7 +40,10 @@ struct ext_plugin_host {
   char *path;
   char **arguments, **environment;
   char *directory;
-  int capture;
+  int capture, command;
+  intptr_t standard[3];
+  int extra_fds[62];
+  size_t extra_count;
   size_t stderr_limit;
   yyjson_doc *selection;
   uint8_t *descriptor;
@@ -350,6 +354,33 @@ ext_plugin_status ext_plugin_host_create(const ext_plugin_host_options *o,
     h->extension_context = *extension_context;
   *out = h;
   return EXT_PLUGIN_OK;
+}
+ext_plugin_status ext_host_command_config(ext_plugin_host *h,
+                                          const intptr_t standard[3],
+                                          const int *fds, size_t count) {
+  if (!h || count > 62)
+    return EXT_PLUGIN_INVALID;
+  for (size_t i = 0; i < 3; i++)
+    if (standard[i] < 0)
+      return EXT_PLUGIN_INVALID;
+  for (size_t i = 0; i < count; i++)
+    if (fds[i] < 3 || fds[i] > 64)
+      return EXT_PLUGIN_INVALID;
+  h->command = 1;
+  h->capture = 0;
+  memcpy(h->standard, standard, sizeof h->standard);
+  if (count)
+    memcpy(h->extra_fds, fds, count * sizeof(int));
+  h->extra_count = count;
+  return EXT_PLUGIN_OK;
+}
+ext_plugin_status ext_host_command_exit(ext_plugin_host *h, int *code) {
+  pthread_mutex_lock(&h->mu);
+  ext_plugin_status s = h->channel ? EXT_PLUGIN_OK : EXT_PLUGIN_CLOSED;
+  if (!s)
+    *code = ext_channel_exit_code(h->channel);
+  pthread_mutex_unlock(&h->mu);
+  return s;
 }
 ext_plugin_status ext_plugin_host_set_hooks(ext_plugin_host *h, const ext_plugin_host_hooks *hooks) {
   if (!h || !hooks || hooks->struct_size != sizeof(*hooks))
@@ -1749,8 +1780,12 @@ ext_plugin_status ext_plugin_host_process_stderr(ext_plugin_host *h, uint8_t *bu
   return EXT_PLUGIN_OK;
 }
 static ext_plugin_status spawn_child(ext_plugin_host *h) {
-  ext_launch launch = {h->path,     h->arguments,    h->environment,
-                       h->directory, h->capture,      h->stderr_limit};
+  ext_launch launch = {
+      h->path,        h->arguments,
+      h->environment, h->directory,
+      h->capture,     h->stderr_limit,
+      h->command,     {h->standard[0], h->standard[1], h->standard[2]},
+      h->extra_fds,   h->extra_count};
   ext_channel *channel = NULL;
   pthread_mutex_lock(&h->mu);
   if (h->closed) {

@@ -10,10 +10,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"os/exec"
 	"strings"
 	"time"
 
+	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/processgraph"
+	"github.com/webong/ext/src/cto/internal/processowner"
 	"github.com/webong/ext/src/cto/sandbox"
 )
 
@@ -63,35 +66,38 @@ func Run(ctx context.Context, request sandbox.AdmissionRequest) (sandbox.Admissi
 	command := exec.Command(request.Path, request.Args...)
 	command.Env = append([]string{}, request.Env...)
 	command.Dir = request.Dir
-	command.WaitDelay = time.Second
-	stdin, err := command.StdinPipe()
+	graph, err := processowner.Open()
 	if err != nil {
 		return sandbox.AdmissionResult{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
+	defer graph.Close()
+	input, stdin, err := os.Pipe()
+	if err != nil {
+		return sandbox.AdmissionResult{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
+	}
+	defer input.Close()
 	defer stdin.Close()
-	stdout, err := command.StdoutPipe()
+	stdout, outputPipe, err := os.Pipe()
 	if err != nil {
 		return sandbox.AdmissionResult{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
 	defer stdout.Close()
+	defer outputPipe.Close()
 	stderr := &bounded{limit: limit}
-	command.Stderr = stderr
-	if err := command.Start(); err != nil {
+	command.Stdin, command.Stdout, command.Stderr = input, outputPipe, stderr
+	process, err := processgraph.Start(graph, command)
+	if err != nil {
 		return sandbox.AdmissionResult{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
-	waited := false
-	defer func() {
-		if !waited {
-			_ = command.Process.Kill()
-			_ = command.Wait()
-		}
-	}()
-	// A descendant could inherit stdout. Cancellation closes the pipes and kills the runner
-	// independently of how long it takes for its stdout to reach EOF.
+	input.Close()
+	outputPipe.Close()
+	defer process.Close()
+	// Wait concurrently: C closes descendants even when they inherit stdout.
+	waited := make(chan error, 1)
+	go func() { waited <- process.Wait(runCtx) }()
 	stop := context.AfterFunc(runCtx, func() {
 		stdin.Close()
 		stdout.Close()
-		_ = command.Process.Kill()
 	})
 	defer stop()
 
@@ -117,9 +123,8 @@ func Run(ctx context.Context, request sandbox.AdmissionRequest) (sandbox.Admissi
 	stdin.Close()
 	if err != nil {
 		stdout.Close()
-		_ = command.Process.Kill()
-		_ = command.Wait()
-		waited = true
+		_ = process.Close()
+		<-waited
 		if detail := strings.TrimSpace(string(stderr.data)); detail != "" {
 			return sandbox.AdmissionResult{}, fmt.Errorf("%w: %s", err, detail)
 		}
@@ -128,8 +133,7 @@ func Run(ctx context.Context, request sandbox.AdmissionRequest) (sandbox.Admissi
 
 	output := &bounded{limit: limit}
 	_, _ = io.Copy(output, reader)
-	waitErr := command.Wait()
-	waited = true
+	waitErr := <-waited
 	result := sandbox.AdmissionResult{Report: report, Stdout: output.data, Stderr: stderr.data}
 	if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
 		result.ExitCode, result.TimedOut = -1, true
@@ -139,12 +143,12 @@ func Run(ctx context.Context, request sandbox.AdmissionRequest) (sandbox.Admissi
 		return sandbox.AdmissionResult{}, fmt.Errorf("%w after admission", ErrCanceled)
 	}
 	if waitErr != nil {
-		var exit *exec.ExitError
+		var exit *processgraph.ExitError
 		if !errors.As(waitErr, &exit) {
 			return sandbox.AdmissionResult{}, fmt.Errorf("%w: %v", ErrUnavailable, waitErr)
 		}
+		result.ExitCode = exit.ExitCode()
 	}
-	result.ExitCode = command.ProcessState.ExitCode()
 	return result, nil
 }
 

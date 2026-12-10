@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -21,10 +23,40 @@ func TestMain(m *testing.M) {
 	if mode := os.Getenv("CTO_TEST_RUNNER"); mode != "" {
 		os.Exit(runner(mode))
 	}
+	if os.Getenv("EXT_COMMAND_ID") == "test/admission" {
+		os.Exit(cliFixture())
+	}
 	os.Exit(m.Run())
 }
 
 func runner(mode string) int {
+	if mode == "heartbeat" {
+		for {
+			if err := os.WriteFile(os.Getenv("CTO_HEARTBEAT"), []byte(time.Now().String()), 0600); err != nil {
+				return 91
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	if strings.HasSuffix(mode, "-child") {
+		child := exec.Command(os.Args[0])
+		child.Env = []string{"CTO_TEST_RUNNER=heartbeat", "CTO_HEARTBEAT=" + os.Getenv("CTO_HEARTBEAT")}
+		child.Stdout, child.Stderr = os.Stdout, os.Stderr
+		if err := child.Start(); err != nil {
+			return 92
+		}
+		deadline := time.Now().Add(5 * time.Second)
+		for {
+			if _, err := os.Stat(os.Getenv("CTO_HEARTBEAT")); err == nil {
+				break
+			}
+			if time.Now().After(deadline) {
+				return 93
+			}
+			time.Sleep(time.Millisecond)
+		}
+		mode = strings.TrimSuffix(mode, "-child")
+	}
 	report := evidence
 	switch mode {
 	case "no-evidence":
@@ -44,6 +76,11 @@ func runner(mode string) int {
 	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
 	if err != nil || line != sandbox.AdmissionApproval {
 		return 99 // refused: no guest code runs
+	}
+	if marker := os.Getenv("CTO_EXECUTED"); marker != "" {
+		if err := os.WriteFile(marker, []byte("executed"), 0600); err != nil {
+			return 94
+		}
 	}
 	switch mode {
 	case "slow":
@@ -148,4 +185,33 @@ func TestInvalidRequest(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 	var _ io.Writer = &bounded{}
+}
+
+// The child keeps inherited output open. C must reap the runner and stop the
+// entire process group/job, including after an ordinary successful exit.
+func TestDescendantCleanup(t *testing.T) {
+	for _, mode := range []string{"ok-child", "process-child", "slow-child"} {
+		t.Run(mode, func(t *testing.T) {
+			heartbeat := filepath.Join(t.TempDir(), "heartbeat")
+			r := request(t, mode)
+			r.Env = append(r.Env, "CTO_HEARTBEAT="+heartbeat)
+			r.TimeoutMs = 1500
+			result, err := Run(context.Background(), r)
+			switch mode {
+			case "ok-child":
+				if err != nil || result.ExitCode != 0 || result.TimedOut {
+					t.Fatalf("%+v: %v", result, err)
+				}
+			case "process-child":
+				if Code(err) != "denied" {
+					t.Fatal(err)
+				}
+			case "slow-child":
+				if err != nil || !result.TimedOut {
+					t.Fatalf("%+v: %v", result, err)
+				}
+			}
+			assertHeartbeatStopped(t, heartbeat)
+		})
+	}
 }

@@ -1,0 +1,238 @@
+package admission
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
+	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
+	"github.com/webong/ext/src/cto/sandbox"
+)
+
+var commandContract = plugin.Contract{ContractRef: plugin.ContractRef{Name: "ext.command", Version: "v1"}, Operations: []plugin.Operation{{Name: "run", Progress: true}}}
+var admissionContract = plugin.Contract{ContractRef: plugin.ContractRef{Name: "cto.admission", Version: "v1"}, Operations: []plugin.Operation{{Name: "run"}}}
+
+func cliFixture() int {
+	d := plugin.Descriptor{APIVersion: plugin.APIVersion, Identity: plugin.Identity{ID: os.Getenv("EXT_COMMAND_ID"), Revision: os.Getenv("EXT_COMMAND_REVISION"), Version: os.Getenv("EXT_COMMAND_VERSION")}, Contracts: []plugin.Contract{commandContract}, Reverse: []plugin.Contract{admissionContract}}
+	guest, err := jsonline.NewFuncGuest(d, func(ctx context.Context, _ string, body json.RawMessage) (any, error) {
+		var r struct{ Args []string }
+		if err := json.Unmarshal(body, &r); err != nil {
+			return nil, err
+		}
+		if len(r.Args) != 1 {
+			return nil, fmt.Errorf("one admission request required")
+		}
+		output, err := plugin.ReverseFrom(ctx).Call(ctx, admissionContract.ContractRef, "run", json.RawMessage(r.Args[0]))
+		if err != nil {
+			return nil, err
+		}
+		fmt.Fprintln(os.Stdout, string(output))
+		return map[string]int{"exit": 0}, nil
+	}, jsonline.FuncOptions{})
+	if err != nil {
+		return 90
+	}
+	conn, err := net.Dial("tcp", os.Getenv("EXT_COMMAND_ADDR"))
+	if err != nil {
+		return 91
+	}
+	defer conn.Close()
+	if _, err = fmt.Fprintln(conn, os.Getenv("EXT_COMMAND_TOKEN")); err != nil {
+		return 92
+	}
+	if err = jsonline.ServeGuest(context.Background(), conn, guest); err != nil {
+		return 93
+	}
+	return 0
+}
+
+// Real installed CTO and a consumer command exercise reverse-call admission
+// through the public CLI, outside the repository. The test binary is the runner.
+func TestAdmissionCLI(t *testing.T) {
+	cli, cto := os.Getenv("EXT_CTO_TEST_CLI"), os.Getenv("EXT_CTO_TEST_GUEST")
+	if cli == "" || cto == "" {
+		t.Skip("requires package acceptance CLI and CTO guest")
+	}
+	home, outside := t.TempDir(), t.TempDir()
+	env := append(os.Environ(), "EXT_HOME="+home)
+	command := func(args ...string) *exec.Cmd { c := exec.Command(cli, args...); c.Dir, c.Env = outside, env; return c }
+	run := func(args ...string) {
+		t.Helper()
+		if out, err := command(args...).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+	}
+	for _, id := range []string{"test/cto", "test/admission"} {
+		dir := t.TempDir()
+		path := filepath.Join(dir, "guest")
+		if runtime.GOOS == "windows" {
+			path += ".exe"
+		}
+		binary := cto
+		if id == "test/admission" {
+			binary = os.Args[0]
+		}
+		data, err := os.ReadFile(binary)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err = os.WriteFile(path, data, 0700); err != nil {
+			t.Fatal(err)
+		}
+		contracts := []plugin.Contract{commandContract}
+		if id == "test/cto" {
+			contracts = append(contracts, admissionContract)
+		}
+		m, err := packagekit.ExecutableManifest(id, "1.0.0", contracts, path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := "sandbox"
+		if id == "test/admission" {
+			name = "admission-fixture"
+			m.Descriptor.Reverse = []plugin.Contract{admissionContract}
+			m.Requires = []packagekit.Dependency{{Contract: admissionContract.ContractRef, Operation: "run", Provider: "test/cto"}}
+		}
+		m.Metadata = map[string]json.RawMessage{"ext.command/v1": json.RawMessage(fmt.Sprintf(`{"commands":[{"name":%q,"transport":"socket","fdFlags":["--launch-fd","--status-fd"]}]}`, name))}
+		if err = store.WriteManifest(dir, m); err != nil {
+			t.Fatal(err)
+		}
+		run("package", "install", dir)
+		run("package", "trust", id)
+	}
+	for _, mode := range []string{"ok-child", "process-child", "slow-child", "fail", "silent"} {
+		t.Run(mode, func(t *testing.T) {
+			heartbeat := filepath.Join(t.TempDir(), "heartbeat")
+			r := request(t, mode)
+			r.TimeoutMs = 2000
+			r.Env = append(r.Env, "CTO_HEARTBEAT="+heartbeat, "CTO_EXECUTED="+heartbeat+".executed")
+			body, err := json.Marshal(r)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := command("admission-fixture", string(body)).CombinedOutput()
+			if mode == "process-child" || mode == "silent" {
+				if err == nil {
+					t.Fatalf("expected refusal: %s", out)
+				}
+				want := "denied"
+				if mode == "silent" {
+					want = "timeout"
+				}
+				if !strings.Contains(string(out), want) {
+					t.Fatalf("wrong refusal: %s", out)
+				}
+				if _, e := os.Stat(heartbeat + ".executed"); !os.IsNotExist(e) {
+					t.Fatalf("guest ran before approval: %v", e)
+				}
+			} else {
+				if err != nil {
+					t.Fatalf("%v: %s", err, out)
+				}
+				var result sandbox.AdmissionResult
+				if err = json.Unmarshal(out, &result); err != nil {
+					t.Fatalf("%v: %s", err, out)
+				}
+				want := 0
+				if mode == "fail" {
+					want = 7
+				}
+				if mode == "slow-child" {
+					want = -1
+				}
+				if result.ExitCode != want || result.TimedOut != (mode == "slow-child") {
+					t.Fatalf("%+v", result)
+				}
+			}
+			if mode == "ok-child" || mode == "process-child" || mode == "slow-child" {
+				assertHeartbeatStopped(t, heartbeat)
+			}
+		})
+	}
+	if runtime.GOOS != "windows" {
+		t.Run("cancellation", func(t *testing.T) {
+			heartbeat := filepath.Join(t.TempDir(), "heartbeat")
+			r := request(t, "slow-child")
+			r.Env = append(r.Env, "CTO_HEARTBEAT="+heartbeat, "CTO_EXECUTED="+heartbeat+".executed")
+			body, _ := json.Marshal(r)
+			c := command("admission-fixture", string(body))
+			if err := c.Start(); err != nil {
+				t.Fatal(err)
+			}
+			done := make(chan error, 1)
+			go func() { done <- c.Wait() }()
+			defer c.Process.Kill()
+			deadline := time.Now().Add(10 * time.Second)
+			for {
+				if _, err := os.Stat(heartbeat + ".executed"); err == nil {
+					break
+				}
+				if time.Now().After(deadline) {
+					t.Fatal("runner never executed")
+				}
+				time.Sleep(10 * time.Millisecond)
+			}
+			if err := c.Process.Signal(os.Interrupt); err != nil {
+				t.Fatal(err)
+			}
+			select {
+			case <-done:
+			case <-time.After(5 * time.Second):
+				t.Fatal("CLI did not cancel")
+			}
+			// Native parent-death supervision is asynchronous when the owning guest is stopped.
+			time.Sleep(100 * time.Millisecond)
+			assertHeartbeatStopped(t, heartbeat)
+		})
+		t.Run("wrapper-fd", func(t *testing.T) {
+			rd, wr, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer rd.Close()
+			if _, err = wr.WriteString("not-json"); err != nil {
+				t.Fatal(err)
+			}
+			wr.Close()
+			c := command("sandbox", "exec", "--launch-fd", "3")
+			c.ExtraFiles = []*os.File{rd}
+			out, err := c.CombinedOutput()
+			if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 2 || !strings.Contains(string(out), "not valid JSON") {
+				t.Fatalf("descriptor forwarding: %v: %s", err, out)
+			}
+		})
+	}
+
+	// The command wrapper must preserve the confinement frontend's exit code.
+	out, err := command("sandbox", "exec").CombinedOutput()
+	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 2 {
+		t.Fatalf("wrapper: %v: %s", err, out)
+	}
+}
+
+func assertHeartbeatStopped(t *testing.T, path string) {
+	t.Helper()
+	before, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(100 * time.Millisecond)
+	after, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(before) != string(after) {
+		t.Fatal("descendant survived completion")
+	}
+}

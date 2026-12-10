@@ -95,6 +95,14 @@ fi
 EXT_COMMAND_TEST_CLI="$command_cli" go test ./cmd/ext/internal/pkgcmd -run '^TestCommandGraphCLI$' -count=1 -timeout=3m -json | \
   python3 scripts/check-go-test-results.py "${command_cases[@]}"
 
+# CTO keeps admission policy, while C owns admitted runners and the exec wrapper.
+cto_guest="$build_dir/cto-process-guest$example_suffix"
+CGO_ENABLED=0 go build -o "$cto_guest" ./src/cto/plugin
+cto_cases=(TestAdmissionCLI/ok-child TestAdmissionCLI/process-child TestAdmissionCLI/slow-child TestAdmissionCLI/fail TestAdmissionCLI/silent)
+if [[ "$(go env GOOS)" != windows ]]; then cto_cases+=(TestAdmissionCLI/cancellation TestAdmissionCLI/wrapper-fd); fi
+EXT_CTO_TEST_CLI="$command_cli" EXT_CTO_TEST_GUEST="$cto_guest" go test ./src/cto/internal/admission -run '^TestAdmissionCLI$' -count=1 -timeout=3m -json | \
+  python3 scripts/check-go-test-results.py "${cto_cases[@]}"
+
 # Ordinary adapter commands and bridge workers use the native graph too.
 # These fixtures use POSIX shells and the bridge's existing POSIX liveness pipe.
 if [[ "$(go env GOOS)" != windows ]]; then

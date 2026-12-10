@@ -4,6 +4,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	adapter "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
@@ -193,4 +194,123 @@ esac
 		}
 		clean()
 	})
+}
+
+func TestCTXCommandExecutionCLI(t *testing.T) {
+	cli, product := os.Getenv("EXT_COMMAND_TEST_CLI"), os.Getenv("EXT_CTX_TEST_PACKAGE")
+	if cli == "" || product == "" {
+		t.Skip("requires staged Go CLI and CTX package")
+	}
+	t.Setenv("EXT_HOME", t.TempDir())
+	t.Setenv("EXT_LEDGER_PATH", filepath.Join(t.TempDir(), "ledger"))
+	for _, args := range [][]string{{"package", "install", product}, {"package", "trust", "ext/ctx"}} {
+		if out, err := exec.Command(cli, args...).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %v %s", args, err, out)
+		}
+	}
+	t.Run("binary", func(t *testing.T) {
+		data := bytes.Repeat([]byte{0, 1, 255, 10}, 32768)
+		c := exec.Command(cli, "ctx", "run", "--", "/bin/cat")
+		c.Stdin = bytes.NewReader(data)
+		out, err := c.Output()
+		if err != nil || !bytes.Equal(out, data) {
+			t.Fatalf("pipeline: %v (%d bytes)", err, len(out))
+		}
+	})
+	t.Run("shell-exit", func(t *testing.T) {
+		c := exec.Command(cli, "ctx", "shell", "--", "/bin/sh", "-c", "exit 17")
+		var exit *exec.ExitError
+		if err := c.Run(); !errors.As(err, &exit) || exit.ExitCode() != 17 {
+			t.Fatalf("exit: %v", err)
+		}
+	})
+	t.Run("cancellation", func(t *testing.T) {
+		pidfile := filepath.Join(t.TempDir(), "pid")
+		c := exec.Command(cli, "ctx", "run", "--", "/bin/sh", "-c", `sleep 60 & child=$!; echo "$child" > "$1"; wait "$child"`, "fixture", pidfile)
+		if err := c.Start(); err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan error, 1)
+		go func() { done <- c.Wait() }()
+		defer c.Process.Kill()
+		deadline := time.Now().Add(10 * time.Second)
+		child := 0
+		for time.Now().Before(deadline) {
+			if b, err := os.ReadFile(pidfile); err == nil {
+				child, _ = strconv.Atoi(strings.TrimSpace(string(b)))
+				if child > 0 {
+					break
+				}
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		if child == 0 {
+			t.Fatal("command never started")
+		}
+		c.Process.Signal(os.Interrupt)
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("CLI did not cancel")
+		}
+		deadline = time.Now().Add(3 * time.Second)
+		for time.Now().Before(deadline) {
+			if syscall.Kill(child, 0) == syscall.ESRCH {
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		syscall.Kill(child, syscall.SIGKILL)
+		t.Fatal("command descendant survived")
+	})
+	t.Run("terminal", func(t *testing.T) {
+		// Python creates a controlling PTY. Two nested C graphs must hand it down
+		// to cat and restore the outer host's foreground group after completion.
+		script := `import os,pty,select,subprocess,sys,time
+pid,fd=pty.fork()
+if pid==0:
+ status=subprocess.call([sys.argv[1],"ctx","shell","--","/bin/cat"])
+ if os.tcgetpgrp(0)!=os.getpgrp(): os._exit(92)
+ os._exit(status)
+os.write(fd,b"terminal-roundtrip\\n".replace(b"\\n",b"\n"))
+buf=b""; end=time.monotonic()+12
+while time.monotonic()<end:
+ if select.select([fd],[],[],0.2)[0]:
+  buf+=os.read(fd,4096)
+  if buf.count(b"terminal-roundtrip")>=2: break
+else:
+ os.kill(pid,9); raise SystemExit("terminal input never reached child: "+repr(buf))
+os.write(fd,b"\x04")
+while time.monotonic()<end:
+ got,status=os.waitpid(pid,os.WNOHANG)
+ if got:
+  if os.waitstatus_to_exitcode(status)!=0: raise SystemExit("terminal command failed")
+  break
+ time.sleep(.02)
+else:
+ os.kill(pid,9); raise SystemExit("terminal command did not exit")
+os.close(fd)
+`
+		if out, err := exec.Command("python3", "-c", script, cli).CombinedOutput(); err != nil {
+			t.Fatalf("PTY: %v: %s", err, out)
+		}
+	})
+}
+
+func TestCTXCommandContext(t *testing.T) {
+	if os.Getenv("EXT_PLUGIN_LIBRARY") == "" {
+		t.Skip("requires EXT_PLUGIN_LIBRARY")
+	}
+	t.Setenv("EXT_HOME", t.TempDir())
+	t.Setenv("EXT_LEDGER_PATH", filepath.Join(t.TempDir(), "ledger"))
+	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+	defer cancel()
+	var out, stderr bytes.Buffer
+	start := time.Now()
+	if code := RunContext(ctx, []string{"run", "--", "/bin/sleep", "60"}, &out, &stderr); code == 0 {
+		t.Fatal("canceled command succeeded")
+	}
+	if time.Since(start) > 3*time.Second {
+		t.Fatal("embedded command ignored cancellation")
+	}
 }

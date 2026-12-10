@@ -139,3 +139,34 @@ var errWriter = errors.New("writer failed")
 type failedWriter struct{}
 
 func (failedWriter) Write([]byte) (int, error) { return 0, errWriter }
+
+func TestCommandPipe(t *testing.T) {
+	g := nativeGraph(t)
+	p, err := StartPipe(g, helper("cat"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer p.Close()
+	payload := bytes.Repeat([]byte{0, 255, 10, 1}, 4096)
+	written := make(chan error, 1)
+	go func() { _, err := p.Write(payload); written <- err }()
+	got := make([]byte, len(payload))
+	if _, err = io.ReadFull(p, got); err != nil {
+		t.Fatal(err)
+	}
+	if err = <-written; err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, payload) {
+		t.Fatal("pipe changed bytes")
+	}
+	if err = p.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err = p.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = StartPipe(g, nil); err == nil {
+		t.Fatal("accepted nil launch")
+	}
+}

@@ -10,6 +10,9 @@ import (
 // Commands under test record observations in the system graph, so a test that
 // does not set EXT_HOME itself would otherwise write to ~/.config/ctx.
 func TestMain(m *testing.M) {
+	if os.Getenv("EXT_CTX_RESOURCE_FIXTURE") != "" {
+		os.Exit(resourceFixture())
+	}
 	home, err := os.MkdirTemp("", "ctx-test-home-")
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "create test config home:", err)

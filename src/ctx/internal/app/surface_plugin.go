@@ -5,16 +5,17 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"time"
 
 	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/trust"
+	"github.com/webong/ext/src/ctx/internal/nativeprocess"
 	"github.com/webong/ext/src/ctx/system/capture/surface"
 )
 
@@ -37,26 +38,34 @@ func openSurfaceBackend(ctx context.Context) (surfaceGuestBackend, func(), error
 		return surfaceGuestBackend{}, nil, err
 	}
 	descriptor := selected.Package.Manifest.Descriptor
+	verify := func(current plugin.Descriptor) error {
+		fresh, err := store.NewWithLayout(home.Packages(), store.Limits{}, storelayout.Ext())
+		if err != nil {
+			return err
+		}
+		again, err := trustedSurfaceEntrypoint(fresh)
+		if err != nil || again.Digest != selected.Digest ||
+			again.Artifact != selected.Artifact ||
+			filepath.Clean(again.Path) != filepath.Clean(selected.Path) ||
+			again.Package.Manifest.Descriptor.Identity != current.Identity {
+			return plugin.ErrDenied
+		}
+		return nil
+	}
 	session, err := plugin.Open(ctx, descriptor, plugin.Options{
-		Verify: func(_ context.Context, current plugin.Descriptor) error {
-			fresh, err := store.NewWithLayout(home.Packages(), store.Limits{}, storelayout.Ext())
-			if err != nil {
+		Verify: func(_ context.Context, current plugin.Descriptor) error { return verify(current) },
+		Connect: func(ctx context.Context, _ plugin.Descriptor) (plugin.Backend, error) {
+			command := exec.Command(selected.Path, "run")
+			command.Env = os.Environ()
+			return nativeprocess.Connect(ctx, command)
+		},
+		Authorize: func(ctx context.Context, _ plugin.Request) error {
+			if err := ctx.Err(); err != nil {
 				return err
 			}
-			again, err := trustedSurfaceEntrypoint(fresh)
-			if err != nil || again.Digest != selected.Digest ||
-				again.Artifact != selected.Artifact ||
-				filepath.Clean(again.Path) != filepath.Clean(selected.Path) ||
-				again.Package.Manifest.Descriptor.Identity != current.Identity {
-				return plugin.ErrDenied
-			}
-			return nil
+			return verify(descriptor)
 		},
-		Connect: func(ctx context.Context, _ plugin.Descriptor) (plugin.Backend, error) {
-			return process.Start(ctx, process.Command{Path: selected.Path, Args: []string{"run"}, Env: os.Environ()})
-		},
-		Authorize: func(ctx context.Context, _ plugin.Request) error { return ctx.Err() },
-		Timeout:   time.Hour,
+		Timeout: time.Hour,
 	})
 	if err != nil {
 		return surfaceGuestBackend{}, nil, err

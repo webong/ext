@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -10,16 +11,22 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/processgraph"
 	modpkg "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
 	"github.com/webong/ext/src/ctx/internal/config"
 	systemgraph "github.com/webong/ext/src/ctx/internal/graphapi"
 	"github.com/webong/ext/src/ctx/internal/launch"
+	"github.com/webong/ext/src/ctx/internal/nativeprocess"
 	"github.com/webong/ext/src/ctx/internal/platform"
 )
 
 var Version = "0.9.0-dev"
 
 func Run(args []string, stdout, stderr io.Writer) int {
+	return RunContext(context.Background(), args, stdout, stderr)
+}
+
+func RunContext(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] == "help" || args[0] == "--help" || args[0] == "-h" {
 		usage(stdout)
 		return 0
@@ -151,9 +158,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 	case "build":
 		return buildImage(resolver, args[1:], stdout, stderr)
 	case "run":
-		return runCommand(resolver, args[1:], stdout, stderr)
+		return runCommand(ctx, resolver, args[1:], stdout, stderr)
 	case "shell":
-		return shell(resolver, args[1:], stdout, stderr)
+		return shell(ctx, resolver, args[1:], stdout, stderr)
 	default:
 		fmt.Fprintf(stderr, "ctx: unknown command %s\n", args[0])
 		return 2
@@ -443,7 +450,7 @@ func showEnvironment(resolver *config.Resolver, stdout, stderr io.Writer) int {
 	return 0
 }
 
-func runCommand(resolver *config.Resolver, args []string, stdout, stderr io.Writer) int {
+func runCommand(ctx context.Context, resolver *config.Resolver, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprintln(stderr, "ctx: run needs a tool or -- followed by a command")
 		return 2
@@ -453,12 +460,12 @@ func runCommand(resolver *config.Resolver, args []string, stdout, stderr io.Writ
 			fmt.Fprintln(stderr, "ctx: run -- needs a command")
 			return 2
 		}
-		return execute(resolver, args[1], args[2:], stdout, stderr)
+		return execute(ctx, resolver, args[1], args[2:], stdout, stderr)
 	}
 	return runAdapterTool(resolver, args[0], args[1:], stdout, stderr)
 }
 
-func shell(resolver *config.Resolver, args []string, stdout, stderr io.Writer) int {
+func shell(ctx context.Context, resolver *config.Resolver, args []string, stdout, stderr io.Writer) int {
 	shellName := ""
 	if len(args) > 0 && args[0] == "--shell" {
 		if len(args) < 2 || args[1] == "" {
@@ -478,7 +485,7 @@ func shell(resolver *config.Resolver, args []string, stdout, stderr io.Writer) i
 			fmt.Fprintln(stderr, "ctx: shell -- needs a command")
 			return 2
 		}
-		return execute(resolver, args[1], args[2:], stdout, stderr)
+		return execute(ctx, resolver, args[1], args[2:], stdout, stderr)
 	}
 	if len(args) != 0 {
 		fmt.Fprintln(stderr, "ctx: shell only accepts --shell followed by an executable or -- followed by a command")
@@ -505,10 +512,10 @@ func shell(resolver *config.Resolver, args []string, stdout, stderr io.Writer) i
 	if err != nil {
 		return reportError(stderr, err)
 	}
-	return execute(resolver, prepared.Shell.Path, nil, stdout, stderr)
+	return execute(ctx, resolver, prepared.Shell.Path, nil, stdout, stderr)
 }
 
-func execute(resolver *config.Resolver, name string, args []string, stdout, stderr io.Writer) int {
+func execute(ctx context.Context, resolver *config.Resolver, name string, args []string, stdout, stderr io.Writer) int {
 	command := exec.Command(name, args...)
 	command.Stdin = os.Stdin
 	command.Stdout = stdout
@@ -522,8 +529,9 @@ func execute(resolver *config.Resolver, name string, args []string, stdout, stde
 	for key, value := range values {
 		command.Env = setEnvironment(command.Env, key, value)
 	}
-	if err := command.Run(); err != nil {
-		if exitError, ok := err.(*exec.ExitError); ok {
+	if err := nativeprocess.Run(ctx, command); err != nil {
+		var exitError *processgraph.ExitError
+		if errors.As(err, &exitError) {
 			return exitError.ExitCode()
 		}
 		fmt.Fprintf(stderr, "ctx: %v\n", err)

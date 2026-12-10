@@ -112,14 +112,21 @@ if [[ "$(go env GOOS)" != windows ]]; then
   CGO_ENABLED=0 go build -o "$ctx_package/guest" ./src/ctx/plugin
   go run ./cmd/ext/tools/package-product ctx acceptance "$(go env GOOS)" "$(go env GOARCH)" "$ctx_package/guest"
   EXT_COMMAND_TEST_CLI="$command_cli" EXT_CTX_TEST_PACKAGE="$ctx_package" \
-    go test ./src/ctx/internal/app -run '^TestAdapterExecutionCLI$' -count=1 -timeout=3m -json | \
-    python3 scripts/check-go-test-results.py TestAdapterExecutionCLI/binary TestAdapterExecutionCLI/nested TestAdapterExecutionCLI/exit TestAdapterExecutionCLI/cancellation TestAdapterExecutionCLI/diagnostic TestAdapterExecutionCLI/revoked-provider
+    go test ./src/ctx/internal/app -run '^(TestAdapterExecutionCLI|TestCTXCommandExecutionCLI)$' -count=1 -timeout=3m -json | \
+    python3 scripts/check-go-test-results.py TestAdapterExecutionCLI/binary TestAdapterExecutionCLI/nested TestAdapterExecutionCLI/exit TestAdapterExecutionCLI/cancellation TestAdapterExecutionCLI/diagnostic TestAdapterExecutionCLI/revoked-provider TestCTXCommandExecutionCLI/binary TestCTXCommandExecutionCLI/shell-exit TestCTXCommandExecutionCLI/cancellation TestCTXCommandExecutionCLI/terminal
   go build -o "$build_dir/process-hashicorp" ./pkg/ext-go/hashicorp/testdata/hashicorp-guest
   go build -o "$build_dir/process-jsonline" ./tests/crosslang/testdata/go-guest
   EXT_BRIDGE_REQUIRED=1 EXT_BRIDGE_EXECUTABLE="$command_cli" EXT_BRIDGE_GUEST="$build_dir/process-hashicorp" EXT_BRIDGE_JSONLINE_GUEST="$build_dir/process-jsonline" \
     go test ./cmd/ext/internal/bridgecmd -count=1 -timeout=3m -json | \
     python3 scripts/check-go-test-results.py TestBridgeConformance TestBridgeDenialAndPin TestReverseHashicorpFrontend TestAbruptBridgeDeathCleansGuest/grpc TestAbruptBridgeDeathCleansGuest/netrpc TestNormalAndStartupFailureCleanup/disconnect TestNormalAndStartupFailureCleanup/handshake-mismatch
 fi
+
+# Resource fixtures use no platform APIs; selection still follows supported targets.
+case "$(go env GOOS)" in
+  darwin|windows)
+    go test ./src/ctx/internal/app -run '^TestResourceProcessGraph$' -count=1 -json | python3 scripts/check-go-test-results.py TestResourceProcessGraph
+    ;;
+esac
 
 # Inventory publication executes the C profile, including coverage-preserving scans.
 EXT_LEDGER_LIBRARY="$ledger_path" go test ./src/ctx/inventory -run '^(TestPublicationFixturesOnTheLedger|TestGraphShape|TestRunFailures)$' -count=1 -json | \

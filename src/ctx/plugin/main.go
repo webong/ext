@@ -11,7 +11,7 @@ import (
 
 	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
-	"github.com/webong/ext/src/ctx"
+	ctxapp "github.com/webong/ext/src/ctx"
 )
 
 func main() {
@@ -33,7 +33,7 @@ func serve() error {
 		},
 		Contracts: []plugin.Contract{{ContractRef: plugin.ContractRef{Name: "ext.command", Version: "v1"}, Operations: []plugin.Operation{{Name: "run", Progress: true}}}},
 	}
-	guest, err := jsonline.NewFuncGuest(d, func(_ context.Context, method string, payload json.RawMessage) (any, error) {
+	guest, err := jsonline.NewFuncGuest(d, func(ctx context.Context, method string, payload json.RawMessage) (any, error) {
 		if method != "ext.command.run" {
 			return nil, fmt.Errorf("unknown command method")
 		}
@@ -49,7 +49,7 @@ func serve() error {
 		}
 		return struct {
 			Exit int `json:"exit"`
-		}{ctx.Run(request.Args, os.Stdout, os.Stderr)}, nil
+		}{ctxapp.RunContext(ctx, request.Args, os.Stdout, os.Stderr)}, nil
 	}, jsonline.FuncOptions{})
 	if err != nil {
 		return err

@@ -95,6 +95,24 @@ fi
 EXT_COMMAND_TEST_CLI="$command_cli" go test ./cmd/ext/internal/pkgcmd -run '^TestCommandGraphCLI$' -count=1 -timeout=3m -json | \
   python3 scripts/check-go-test-results.py "${command_cases[@]}"
 
+# Ordinary adapter commands and bridge workers use the native graph too.
+# These fixtures use POSIX shells and the bridge's existing POSIX liveness pipe.
+if [[ "$(go env GOOS)" != windows ]]; then
+  ctx_package="$build_dir/process-ctx"
+  mkdir -p "$ctx_package" "$build_dir/ext-lib"
+  cp "$library_path" "$build_dir/ext-lib/"
+  CGO_ENABLED=0 go build -o "$ctx_package/guest" ./src/ctx/plugin
+  go run ./cmd/ext/tools/package-product ctx acceptance "$(go env GOOS)" "$(go env GOARCH)" "$ctx_package/guest"
+  EXT_COMMAND_TEST_CLI="$command_cli" EXT_CTX_TEST_PACKAGE="$ctx_package" \
+    go test ./src/ctx/internal/app -run '^TestAdapterExecutionCLI$' -count=1 -timeout=3m -json | \
+    python3 scripts/check-go-test-results.py TestAdapterExecutionCLI/binary TestAdapterExecutionCLI/nested TestAdapterExecutionCLI/exit TestAdapterExecutionCLI/cancellation TestAdapterExecutionCLI/diagnostic TestAdapterExecutionCLI/revoked-provider
+  go build -o "$build_dir/process-hashicorp" ./pkg/ext-go/hashicorp/testdata/hashicorp-guest
+  go build -o "$build_dir/process-jsonline" ./tests/crosslang/testdata/go-guest
+  EXT_BRIDGE_REQUIRED=1 EXT_BRIDGE_EXECUTABLE="$command_cli" EXT_BRIDGE_GUEST="$build_dir/process-hashicorp" EXT_BRIDGE_JSONLINE_GUEST="$build_dir/process-jsonline" \
+    go test ./cmd/ext/internal/bridgecmd -count=1 -timeout=3m -json | \
+    python3 scripts/check-go-test-results.py TestBridgeConformance TestBridgeDenialAndPin TestReverseHashicorpFrontend TestAbruptBridgeDeathCleansGuest/grpc TestAbruptBridgeDeathCleansGuest/netrpc TestNormalAndStartupFailureCleanup/disconnect TestNormalAndStartupFailureCleanup/handshake-mismatch
+fi
+
 # Inventory publication executes the C profile, including coverage-preserving scans.
 EXT_LEDGER_LIBRARY="$ledger_path" go test ./src/ctx/inventory -run '^(TestPublicationFixturesOnTheLedger|TestGraphShape|TestRunFailures)$' -count=1 -json | \
   python3 scripts/check-go-test-results.py TestPublicationFixturesOnTheLedger TestGraphShape TestRunFailures

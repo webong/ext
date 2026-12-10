@@ -3,6 +3,7 @@
  * supplies approval: only this in-memory object holds the private copies and
  * consumer tokens. The application maps command arguments to product policy. */
 #include "interface_scope.h"
+#include "execution_processes.h"
 #include "interface_store.h"
 #include "services.h"
 #include "fs.h"
@@ -14,6 +15,7 @@
 #define get yyjson_obj_get
 struct ext_interface_scope {
   ext_interface_host *events;
+  ext_execution_processes *processes;
   ext_fs *temporary;
   char *relative, *directory;
   yyjson_doc *config, *plan;
@@ -28,10 +30,11 @@ static yyjson_val *identity(yyjson_val *r) { return get(get(r,"manifest"),"ident
 static int copy(yyjson_mut_doc *d,yyjson_mut_val *v,const char *k,yyjson_val *x) {
  yyjson_mut_val *c=yyjson_val_mut_copy(d,x); return c&&yyjson_mut_obj_add_val(d,v,k,c);
 }
-void ext_interface_scope_shutdown(ext_interface_scope *s) { ext_interface_host_shutdown(s->events); }
+void ext_interface_scope_shutdown(ext_interface_scope *s) { ext_interface_host_shutdown(s->events); ext_execution_processes_shutdown(s->processes); }
 void ext_interface_scope_free(ext_interface_scope *s) {
  if(!s) return;
  if(s->events) { ext_interface_scope_shutdown(s); ext_interface_host_free(s->events); }
+ ext_execution_processes_free(s->processes);
  if(s->temporary&&s->relative) ext_fs_remove_all(s->temporary,s->relative);
  ext_fs_close(s->temporary); free(s->relative); free(s->directory);
  yyjson_doc_free(s->config); yyjson_doc_free(s->plan);
@@ -45,9 +48,10 @@ ext_plugin_status ext_interface_scope_open(yyjson_val *in,ext_interface_scope **
  ext_interface_scope *s=calloc(1,sizeof *s); if(!s) return EXT_PLUGIN_NOMEM;
  size_t n=0; char *json=yyjson_val_write(in,0,&n);
  s->config=json?ext_parse((uint8_t*)json,n):NULL; free(json);
+ s->processes=ext_execution_processes_new();
  s->events=ext_interface_events_new(); s->count=yyjson_arr_size(get(in,"packages"));
  s->needed=calloc(s->count,1); s->tokens=calloc(s->count,sizeof *s->tokens);
- if(!s->config||!s->events||!s->needed||!s->tokens) { ext_interface_scope_free(s); return EXT_PLUGIN_NOMEM; }
+ if(!s->processes||!s->config||!s->events||!s->needed||!s->tokens) { ext_interface_scope_free(s); return EXT_PLUGIN_NOMEM; }
  yyjson_mut_doc *d=yyjson_mut_doc_new(NULL);
  yyjson_mut_val *v=d?yyjson_mut_obj(d):NULL,*ms=d?yyjson_mut_arr(d):NULL;
  int ok=v&&ms; if(ok) { yyjson_mut_doc_set_root(d,v); ok=yyjson_mut_obj_add_val(d,v,"packages",ms)&&copy(d,v,"os",get(in,"os"))&&copy(d,v,"arch",get(in,"arch")); }
@@ -111,6 +115,26 @@ ext_plugin_status ext_interface_scope_open(yyjson_val *in,ext_interface_scope **
  *out=s;return EXT_PLUGIN_OK;
 }
 ext_plugin_status ext_interface_scope_call(ext_interface_scope *s,const char *op,yyjson_val *in,char **out,size_t *len) {
+ if(!strncmp(op,"process_",8)) {
+  if(!strcmp(op,"process_start")) {
+   const char *supplied=text(in,"artifact");
+   if(!supplied||!path_ok(get(in,"artifact")))return EXT_PLUGIN_DENIED;
+   char *path=strdup(supplied),*root=strdup(s->directory);
+   if(!path||!root){free(path);free(root);return EXT_PLUGIN_NOMEM;}
+#ifdef _WIN32
+   for(char *c=path;*c;c++)if(*c=='\\')*c='/';
+   for(char *c=root;*c;c++)if(*c=='\\')*c='/';
+#endif
+   size_t prefix=strlen(root);
+   int valid=!strncmp(path,root,prefix)&&path[prefix]=='/'&&!strstr(path,"/../")&&!strstr(path,"/./")&&!strchr(path,'\\');
+   ext_fs *fs=NULL;uint8_t sum[32];
+   ext_plugin_status checked=valid?ext_fs_open(s->directory,&fs):EXT_PLUGIN_DENIED;
+   if(!checked)checked=ext_fs_hash_file(fs,path+prefix+1,sum);
+   ext_fs_close(fs);free(path);free(root);
+   if(checked)return checked;
+  }
+  return ext_execution_processes_call(s->processes,op,in,out,len);
+ }
  if(!strcmp(op,"events")||!strcmp(op,"answer")||!strcmp(op,"sequence")) return ext_interface_host_call(s->events,op,in,out,len);
  if(!strcmp(op,"view")) {
   yyjson_mut_doc *d=yyjson_mut_doc_new(NULL); yyjson_mut_val *v=d?yyjson_mut_obj(d):NULL,*a=d?yyjson_mut_arr(d):NULL;

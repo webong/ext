@@ -12,13 +12,16 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#ifdef __linux__
+#include <sys/syscall.h>
+#endif
 #include <sys/wait.h>
 #include <unistd.h>
 
 /* A child's working directory needs posix_spawn_file_actions_addchdir_np: macOS
  * has it, iOS and the other Apple device SDKs mark it unavailable (apps cannot
- * start processes there anyway), and glibc has it from 2.29. Without it a launch
- * that names a directory is EXT_PLUGIN_UNSUPPORTED. */
+ * start processes there anyway), and glibc has it from 2.29. Without it a
+ * launch that names a directory is EXT_PLUGIN_UNSUPPORTED. */
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
 #if TARGET_OS_OSX
@@ -32,7 +35,9 @@
 struct ext_channel {
   pid_t pid;
   ext_command_socket *command;
-  int reaped, exit_code;
+  int observed, exit_code, group;
+  int life_fd;
+  pid_t guardian;
   int fd, stderr_fd;
   pthread_mutex_t mu; /* guards the retained stderr */
   int stderr_started, stderr_stop;
@@ -94,7 +99,82 @@ static int keep_high(int fd) {
 
 int ext_path_is_absolute(const char *path) { return path && path[0] == '/'; }
 
-ext_plugin_status ext_channel_open(const ext_launch *launch, ext_channel **out) {
+/* The graph's owner may itself be a command guest killed by its parent.
+ * A private EOF guard keeps that from orphaning an ordinary command group.
+ * After fork this child uses only async-signal-safe operations and never enters
+ * the host runtime. It closes inherited streams and broker sockets and never
+ * touches inherited runtime or library locks.
+ * The leader is not reaped until the guard has stopped, preventing PID reuse.
+ */
+static int guard_group(ext_channel *c) {
+  int life[2];
+  if (pipe(life))
+    return -1;
+  if (fcntl(life[0], F_SETFD, FD_CLOEXEC) < 0 ||
+      fcntl(life[1], F_SETFD, FD_CLOEXEC) < 0) {
+    close(life[0]);
+    close(life[1]);
+    return -1;
+  }
+  long limit = sysconf(_SC_OPEN_MAX);
+  if (limit < 0) {
+    close(life[0]);
+    close(life[1]);
+    return -1;
+  }
+  pid_t owner = getpid(), pid = c->pid;
+  pid_t guardian = fork();
+  if (!guardian) {
+    if (setpgid(0, 0) < 0)
+      _exit(1);
+    if (dup2(life[0], 3) < 0)
+      _exit(1);
+    close(0);
+    close(1);
+    close(2);
+#if defined(__linux__) && defined(SYS_close_range)
+    if (syscall(SYS_close_range, 4u, ~0u, 0u) < 0)
+#endif
+      for (int fd = 4; fd < limit; fd++)
+        close(fd);
+
+    char byte;
+    /* Do not wait on a descriptor inherited by an unrelated concurrent fork. */
+    struct pollfd input = {3, POLLIN | POLLHUP, 0};
+    while (getppid() == owner) {
+      int ready = poll(&input, 1, 100);
+      if (ready > 0) {
+        ssize_t n = read(3, &byte, 1);
+        if (n == 0)
+          break;
+        if (n < 0 && errno != EINTR)
+          break;
+      } else if (ready < 0 && errno != EINTR)
+        break;
+    }
+    kill(-pid, SIGKILL);
+    close(3);
+    _exit(0);
+  }
+  close(life[0]);
+  if (guardian < 0) {
+    close(life[1]);
+    return -1;
+  }
+  if (setpgid(guardian, guardian) < 0) {
+    kill(guardian, SIGKILL);
+    while (waitpid(guardian, NULL, 0) < 0 && errno == EINTR) {
+    }
+    close(life[1]);
+    return -1;
+  }
+  c->guardian = guardian;
+  c->life_fd = life[1];
+  return 0;
+}
+
+ext_plugin_status ext_channel_open(const ext_launch *launch,
+                                   ext_channel **out) {
   struct stat st;
   if (stat(launch->path, &st))
     return EXT_PLUGIN_IO;
@@ -107,7 +187,7 @@ ext_plugin_status ext_channel_open(const ext_launch *launch, ext_channel **out) 
   ext_channel *c = calloc(1, sizeof(*c));
   if (!c)
     return EXT_PLUGIN_NOMEM;
-  c->fd = c->stderr_fd = -1;
+  c->fd = c->stderr_fd = c->life_fd = -1;
   if (pthread_mutex_init(&c->mu, NULL)) {
     free(c);
     return EXT_PLUGIN_IO;
@@ -121,7 +201,8 @@ ext_plugin_status ext_channel_open(const ext_launch *launch, ext_channel **out) 
       return EXT_PLUGIN_NOMEM;
     }
   }
-  if (launch->command &&
+  c->group = launch->command != 0;
+  if (launch->command == 1 &&
       ext_command_socket_open(launch->environment, &c->command))
     goto fail;
   int fds[2], errfds[2] = {-1, -1};
@@ -133,6 +214,18 @@ ext_plugin_status ext_channel_open(const ext_launch *launch, ext_channel **out) 
     if (fds[1] >= 0)
       close(fds[1]);
     goto fail;
+  }
+  if (launch->map_extra) {
+    for (size_t i = 0; i < 2; i++) {
+      int high = fcntl(fds[i], F_DUPFD_CLOEXEC, 65);
+      if (high < 0) {
+        close(fds[0]);
+        close(fds[1]);
+        goto fail;
+      }
+      close(fds[i]);
+      fds[i] = high;
+    }
   }
 #ifdef SO_NOSIGPIPE
   int yes = 1;
@@ -171,7 +264,7 @@ ext_plugin_status ext_channel_open(const ext_launch *launch, ext_channel **out) 
   if (launch->command) {
     for (size_t i = 0; i < 3 + launch->extra_count && !err; i++) {
       int source = i < 3 ? (int)launch->standard[i] : launch->extra_fds[i - 3];
-      int target = i < 3 ? (int)i : source;
+      int target = i < 3 ? (int)i : launch->map_extra ? (int)i : source;
       int duplicate = fcntl(source, F_DUPFD_CLOEXEC, 65);
       if (duplicate < 0) {
         err = errno;
@@ -197,7 +290,8 @@ ext_plugin_status ext_channel_open(const ext_launch *launch, ext_channel **out) 
       err = posix_spawn_file_actions_addclose(&actions, errfds[1]);
   }
 #ifdef EXT_HAVE_SPAWN_CHDIR
-  /* Newer macOS SDKs deprecate the _np name in favor of one older systems lack. */
+  /* Newer macOS SDKs deprecate the _np name in favor of one older systems lack.
+   */
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
   if (!err && launch->directory)
@@ -209,7 +303,7 @@ ext_plugin_status ext_channel_open(const ext_launch *launch, ext_channel **out) 
     for (int fd = 3; fd < 65 && !err; fd++) {
       int keep = 0;
       for (size_t i = 0; i < launch->extra_count; i++)
-        if (launch->extra_fds[i] == fd)
+        if ((launch->map_extra ? (int)i + 3 : launch->extra_fds[i]) == fd)
           keep = 1;
       if (!keep && fd != fds[0] && fd != fds[1] && fd != errfds[0] &&
           fd != errfds[1] && fcntl(fd, F_GETFD) >= 0)
@@ -290,6 +384,10 @@ ext_plugin_status ext_channel_open(const ext_launch *launch, ext_channel **out) 
     ext_channel_destroy(c);
     return EXT_PLUGIN_IO;
   }
+  if (launch->command == 2 && !launch->external_liveness && guard_group(c)) {
+    ext_channel_destroy(c);
+    return EXT_PLUGIN_IO;
+  }
   *out = c;
   return EXT_PLUGIN_OK;
 fail:
@@ -343,9 +441,23 @@ void ext_channel_kill(ext_channel *c) {
     shutdown(c->fd, SHUT_RDWR);
   ext_command_socket_kill(c->command);
   pthread_mutex_lock(&c->mu);
-  if (c->pid > 0 && c->command)
+  /* A command guest may own nested graphs and snapshot scopes. Give its
+   * interrupt handler a bounded opportunity to join them before forced kill. */
+  if (c->pid > 0 && c->command && !c->observed) {
+    kill(c->pid, SIGINT);
+    for (int i = 0; i < 100; i++) {
+      siginfo_t info;
+      memset(&info, 0, sizeof info);
+      if (!waitid(P_PID, (id_t)c->pid, &info, WEXITED | WNOHANG | WNOWAIT) &&
+          info.si_pid == c->pid)
+        break;
+      struct timespec pause = {0, 10000000};
+      nanosleep(&pause, NULL);
+    }
+  }
+  if (c->pid > 0 && c->group)
     kill(-c->pid, SIGKILL);
-  if (c->pid > 0 && !c->reaped)
+  if (c->pid > 0 && !c->observed)
     kill(c->pid, SIGKILL);
   pthread_mutex_unlock(&c->mu);
 }
@@ -354,7 +466,15 @@ void ext_channel_destroy(ext_channel *c) {
   if (!c)
     return;
   ext_channel_kill(c);
-  if (c->pid > 0 && !c->reaped) {
+  if (c->life_fd >= 0) {
+    close(c->life_fd);
+    c->life_fd = -1;
+  }
+  if (c->guardian > 0) {
+    while (waitpid(c->guardian, NULL, 0) < 0 && errno == EINTR) {
+    }
+  }
+  if (c->pid > 0) {
     int status;
     while (waitpid(c->pid, &status, 0) < 0 && errno == EINTR) {
     }
@@ -388,17 +508,17 @@ uint64_t ext_channel_process_id(ext_channel *c) { return (uint64_t)c->pid; }
 
 int ext_channel_exit_code(ext_channel *c) {
   pthread_mutex_lock(&c->mu);
-  if (!c->reaped && c->pid > 0) {
-    int status;
-    pid_t got = waitpid(c->pid, &status, WNOHANG);
-    if (got == c->pid) {
-      c->reaped = 1;
-      c->exit_code = WIFEXITED(status)     ? WEXITSTATUS(status)
-                     : WIFSIGNALED(status) ? 128 + WTERMSIG(status)
-                                           : 1;
+  if (!c->observed && c->pid > 0) {
+    siginfo_t info;
+    memset(&info, 0, sizeof info);
+    if (!waitid(P_PID, (id_t)c->pid, &info, WEXITED | WNOHANG | WNOWAIT) &&
+        info.si_pid == c->pid) {
+      c->observed = 1;
+      c->exit_code =
+          info.si_code == CLD_EXITED ? info.si_status : 128 + info.si_status;
     }
   }
-  int result = c->reaped ? c->exit_code : -1;
+  int result = c->observed ? c->exit_code : -1;
   pthread_mutex_unlock(&c->mu);
   return result;
 }

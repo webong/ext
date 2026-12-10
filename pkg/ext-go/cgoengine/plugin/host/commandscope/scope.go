@@ -7,9 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/processgraph"
 	"io"
 	"net"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"sync"
@@ -61,6 +64,7 @@ type Scope struct {
 	closed      bool
 	handlers    sync.WaitGroup
 	connections sync.WaitGroup
+	runs        sync.WaitGroup
 	once        sync.Once
 	closeErr    error
 }
@@ -105,7 +109,12 @@ func Open(ctx context.Context, lib *library.Described, options Options) (*Scope,
 	}
 	child, cancel := context.WithCancel(ctx)
 	s := &Scope{ctx: child, cancel: cancel, tokens: map[plugin.Identity]string{}, Plan: plan}
-	config := map[string]any{"root": options.Root, "packages": rows, "os": runtime.GOOS, "arch": runtime.GOARCH, "temp_root": os.TempDir()}
+	temporary, err := filepath.EvalSymlinks(os.TempDir())
+	if err != nil {
+		cancel()
+		return nil, err
+	}
+	config := map[string]any{"root": options.Root, "packages": rows, "os": runtime.GOOS, "arch": runtime.GOARCH, "temp_root": temporary}
 	if options.Layout != (storelayout.Layout{}) {
 		config["layout"] = options.Layout
 	}
@@ -203,6 +212,7 @@ func (s *Scope) Close() error {
 		}
 		// Join product dispatch before C can remove any snapshot it still executes.
 		s.handlers.Wait()
+		s.runs.Wait()
 		if s.object != nil {
 			s.closeErr = s.object.Close()
 		}
@@ -314,4 +324,23 @@ func (s *Scope) WithEnvironment(values []string, id plugin.Identity) []string {
 		}
 	}
 	return append(out, s.Environment(id)...)
+}
+
+// Run executes an ordinary adapter command inside the C-owned reviewed scope.
+// CTX supplies the launcher policy; C validates the artifact in the snapshot and owns
+// process lifetime. Scope close cancels and joins runs before removing copies.
+func (s *Scope) Run(ctx context.Context, artifact string, cmd *exec.Cmd) error {
+	s.mu.Lock()
+	if s.closed {
+		s.mu.Unlock()
+		return plugin.ErrClosed
+	}
+	s.runs.Add(1)
+	s.mu.Unlock()
+	defer s.runs.Done()
+	child, cancel := context.WithCancel(ctx)
+	defer cancel()
+	stop := context.AfterFunc(s.ctx, cancel)
+	defer stop()
+	return processgraph.RunArtifact(child, s.object, artifact, cmd)
 }

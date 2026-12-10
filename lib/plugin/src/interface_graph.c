@@ -2,6 +2,7 @@
 /* C-owned execution lifetime. Applications supply reviewed digests and answer
  * reverse policy events; neither those facts nor a plan are persistent grants. */
 #include "interface_graph.h"
+#include "execution_processes.h"
 #include "interface_store.h"
 #include "fs.h"
 #include "services.h"
@@ -13,6 +14,7 @@
 #include <string.h>
 #define get yyjson_obj_get
 struct ext_interface_graph {
+  ext_execution_processes *processes;
   pthread_mutex_t mu, shutdown_mu;
   int starting, ready, closing;
   char instance[49];
@@ -66,6 +68,7 @@ static void cleanup(ext_interface_graph *g) {
   ext_fs_close(g->temporary); g->temporary = NULL;
 }
 void ext_interface_graph_shutdown(ext_interface_graph *g) {
+  if(g->processes) {ext_interface_host_shutdown(g->events);ext_execution_processes_shutdown(g->processes);return;}
   pthread_mutex_lock(&g->mu); g->closing = 1; pthread_mutex_unlock(&g->mu);
   pthread_mutex_lock(&g->shutdown_mu);
   ext_interface_host_shutdown(g->events); /* wake denied/unanswered policy calls first */
@@ -82,6 +85,7 @@ void ext_interface_graph_shutdown(ext_interface_graph *g) {
 }
 void ext_interface_graph_free(ext_interface_graph *g) {
   if (!g) return;
+  if(g->processes) {ext_execution_processes_free(g->processes);ext_interface_host_free(g->events);free(g);return;}
   ext_interface_graph_shutdown(g);
   cleanup(g); /* table references ensure no start/call still uses the copies */
   ext_interface_host_free(g->events);
@@ -90,6 +94,16 @@ void ext_interface_graph_free(ext_interface_graph *g) {
 }
 ext_plugin_status ext_interface_graph_open(yyjson_val *config, ext_interface_graph **out) {
   *out = NULL;
+  if(text(config,"mode")&&!strcmp(text(config,"mode"),"commands")) {
+    if(!EXT_FIELDS(config,"object","mode"))return EXT_PLUGIN_INVALID;
+    ext_interface_graph *g=calloc(1,sizeof *g);
+    if(!g)return EXT_PLUGIN_NOMEM;
+    g->processes=ext_execution_processes_new();
+    if(!g->processes){free(g);return EXT_PLUGIN_NOMEM;}
+    g->events=ext_interface_events_new();
+    if(!g->events){ext_execution_processes_free(g->processes);free(g);return EXT_PLUGIN_NOMEM;}
+    *out=g;return EXT_PLUGIN_OK;
+  }
   ext_plugin_store_layout layout;
   if (!EXT_FIELDS(config,"object","packages","root","os","arch","max_hosts","temp_root","layout") ||
       ext_interface_store_layout(config,&layout) ||
@@ -469,6 +483,7 @@ static ext_plugin_status graph_snapshot(ext_interface_graph *g,yyjson_val *in,ch
 ext_plugin_status ext_interface_graph_call(ext_interface_graph *g,const char *op,yyjson_val *in,char **out,size_t *len) {
   if(!strcmp(op,"events") || !strcmp(op,"answer") || !strcmp(op,"sequence"))
     return ext_interface_host_call(g->events,op,in,out,len);
+  if(g->processes)return ext_execution_processes_call(g->processes,op,in,out,len);
   if(!strcmp(op,"observe")) {
     if(!yyjson_is_obj(in) || yyjson_obj_size(in)) return EXT_PLUGIN_INVALID;
     yyjson_doc *observation=NULL;

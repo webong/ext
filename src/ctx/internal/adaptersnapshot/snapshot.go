@@ -5,8 +5,10 @@ import (
 	"context"
 	"fmt"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/commandscope"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/processgraph"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"runtime"
@@ -52,23 +54,7 @@ func Prepare(ctx context.Context, owner *adapter.Store, candidate *adapter.Adapt
 	if !reflect.DeepEqual(current.Package, candidate.Package) {
 		return fail(fmt.Errorf("adapter changed after selection"))
 	}
-	path := os.Getenv("EXT_PLUGIN_LIBRARY")
-	var native *library.Library
-	if path != "" {
-		native, err = library.Open(path)
-	} else if _, ok := library.Provided("ext_plugin"); ok {
-		native, err = library.OpenProvided("ext_plugin", "")
-	} else {
-		return fail(fmt.Errorf("adapter snapshots require the ext host's EXT_PLUGIN_LIBRARY or a provided ext_plugin library"))
-	}
-	if err != nil {
-		return fail(err)
-	}
-	api, err := library.BindInterface(native, "ext_plugin", 1)
-	if err != nil {
-		return fail(err)
-	}
-	lib, err := library.Describe(api)
+	lib, err := openLibrary()
 	if err != nil {
 		return fail(err)
 	}
@@ -132,4 +118,41 @@ func Prepare(ctx context.Context, owner *adapter.Store, candidate *adapter.Adapt
 		return fail(err)
 	}
 	return copied, scope, nil
+}
+
+func openLibrary() (*library.Described, error) {
+	var err error
+	path := os.Getenv("EXT_PLUGIN_LIBRARY")
+	var native *library.Library
+	if path != "" {
+		native, err = library.Open(path)
+	} else if _, ok := library.Provided("ext_plugin"); ok {
+		native, err = library.OpenProvided("ext_plugin", "")
+	} else {
+		return nil, fmt.Errorf("adapter snapshots require the ext host's EXT_PLUGIN_LIBRARY or a provided ext_plugin library")
+	}
+	if err != nil {
+		return nil, err
+	}
+	api, err := library.BindInterface(native, "ext_plugin", 1)
+	if err != nil {
+		return nil, err
+	}
+	return library.Describe(api)
+}
+
+// RunSource is the explicitly requested local authoring diagnostic. It preserves
+// the caller's source selection; unlike installed invocations it grants no trust
+// or dependency admission and does not create a reviewed package scope.
+func RunSource(ctx context.Context, command *exec.Cmd) error {
+	lib, err := openLibrary()
+	if err != nil {
+		return err
+	}
+	graph, err := lib.Open("execution_graph", map[string]any{"mode": "commands"}, nil)
+	if err != nil {
+		return err
+	}
+	defer graph.Close()
+	return processgraph.Run(ctx, graph, command)
 }

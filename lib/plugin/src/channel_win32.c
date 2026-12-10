@@ -42,9 +42,11 @@ struct ext_channel {
 int ext_path_is_absolute(const char *path) {
   if (!path)
     return 0;
-  if ((path[0] == '\\' && path[1] == '\\') || (path[0] == '/' && path[1] == '/'))
+  if ((path[0] == '\\' && path[1] == '\\') ||
+      (path[0] == '/' && path[1] == '/'))
     return 1;
-  return ((path[0] >= 'a' && path[0] <= 'z') || (path[0] >= 'A' && path[0] <= 'Z')) &&
+  return ((path[0] >= 'a' && path[0] <= 'z') ||
+          (path[0] >= 'A' && path[0] <= 'Z')) &&
          path[1] == ':' && (path[2] == '\\' || path[2] == '/');
 }
 
@@ -63,7 +65,8 @@ static wchar_t *widen(const char *s) {
   if (n <= 0)
     return NULL;
   wchar_t *w = malloc((size_t)n * sizeof(*w));
-  if (w && MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s, -1, w, n) <= 0) {
+  if (w &&
+      MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s, -1, w, n) <= 0) {
     free(w);
     return NULL;
   }
@@ -278,7 +281,8 @@ static void close_handle(HANDLE *h) {
   *h = NULL;
 }
 
-ext_plugin_status ext_channel_open(const ext_launch *launch, ext_channel **out) {
+ext_plugin_status ext_channel_open(const ext_launch *launch,
+                                   ext_channel **out) {
   wchar_t *path = widen(launch->path), *directory = NULL, *command = NULL,
           *block = NULL;
   size_t command_length = 0, command_capacity = 0;
@@ -356,14 +360,16 @@ ext_plugin_status ext_channel_open(const ext_launch *launch, ext_channel **out) 
       status = EXT_PLUGIN_UNSUPPORTED;
       goto fail;
     }
-    status = ext_command_socket_open(launch->environment, &c->command);
-    if (status)
-      goto fail;
-    status = EXT_PLUGIN_IO;
-    free(block);
-    block = environment_block(ext_command_socket_environment(c->command));
-    if (!block)
-      goto fail;
+    if (launch->command == 1) {
+      status = ext_command_socket_open(launch->environment, &c->command);
+      if (status)
+        goto fail;
+      status = EXT_PLUGIN_IO;
+      free(block);
+      block = environment_block(ext_command_socket_environment(c->command));
+      if (!block)
+        goto fail;
+    }
     HANDLE *stds[] = {&in_child, &out_child, &err_child};
     for (size_t i = 0; i < 3; i++)
       if (!DuplicateHandle(GetCurrentProcess(), (HANDLE)launch->standard[i],
@@ -419,7 +425,8 @@ ext_plugin_status ext_channel_open(const ext_launch *launch, ext_channel **out) 
   startup.StartupInfo.hStdOutput = out_child;
   startup.StartupInfo.hStdError = err_child;
   startup.lpAttributeList = attributes;
-  /* Created suspended so it joins the job before running a single instruction. */
+  /* Created suspended so it joins the job before running a single instruction.
+   */
   if (!CreateProcessW(path, command, NULL, NULL, TRUE,
                       CREATE_SUSPENDED | CREATE_NO_WINDOW |
                           CREATE_UNICODE_ENVIRONMENT |
@@ -597,7 +604,9 @@ size_t ext_channel_stderr(ext_channel *c, uint8_t *buffer, size_t capacity) {
   return n;
 }
 
-uint64_t ext_channel_process_id(ext_channel *c) { return (uint64_t)GetProcessId(c->process); }
+uint64_t ext_channel_process_id(ext_channel *c) {
+  return (uint64_t)GetProcessId(c->process);
+}
 
 int ext_channel_exit_code(ext_channel *c) {
   DWORD code = STILL_ACTIVE;

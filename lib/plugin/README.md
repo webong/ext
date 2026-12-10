@@ -375,3 +375,36 @@ it is running. Closing the graph remains mandatory: it cancels the whole graph,
 reaps owned children and removes snapshots after calls have joined. The native
 POSIX and Windows channels implement command launch; the translated channel
 shim returns `unsupported` instead of treating command streams as protocol pipes.
+
+### Ordinary command nodes
+
+`execution_graph` with `mode: "commands"` owns ordinary subprocesses without
+requiring an Ext guest handshake. Host-only `process_start` accepts the selected
+executable, arguments, environment, working directory and borrowed OS handles;
+`process_poll` reports PID and exit status; `process_close` stops its process
+group (POSIX) or job (Windows) and reaps the leader. Graph close releases all
+remaining nodes in reverse creation order. Exit observation retains the POSIX
+leader until close, preventing PID reuse during group cleanup.
+
+`command_scope` exposes the same operations and owns them alongside its reviewed
+dependency snapshots. Starts also name an `artifact`: a regular file in that
+snapshot, checked without following links. A host may select an interpreter for
+that artifact. Interpreter selection, invocation arguments and authorization
+remain host policy; these operations are not available through the shell broker.
+Scope close stops processes before removing their private copies.
+
+POSIX ordinary nodes have a native parent-death guard; Windows uses its existing
+kill-on-close job. A worker with its own private liveness channel may explicitly
+set `external_liveness` so the guard does not preempt its shutdown sequence.
+POSIX command guests receive a bounded interrupt opportunity before forced
+termination, allowing nested graphs and scopes to close. This is lifecycle
+ownership, not a sandbox: a deliberately detached process can escape a POSIX
+process group, and an uncatchable host kill cannot run snapshot cleanup.
+
+The Go CLI bridge uses these nodes for JSON-line guests, its liveness worker,
+and HashiCorp's runner hook. Go retains transport negotiation and mTLS, while C
+owns starting, exit observation, termination and reaping. CTX retains adapter
+selection, trust review, discovery deadlines and action/credential policy.
+`scripts/package-acceptance.sh` requires process-node tests, installed-CTX CLI
+adapter checks and bridge conformance/cleanup checks; the shell and bridge
+liveness fixtures run on POSIX. No external adapter repository is fetched.

@@ -228,7 +228,7 @@ class CIPlanTests(unittest.TestCase):
         native = Path("scripts/ci/jobs/runtime/native/native.sh").read_text()
         # Each required binding test runs in exactly one place: ext-go-native.sh, not package acceptance.
         for test in ("TestNativeSession ", "TestSharedLibrarySessionServesReverseCallsAndProgress", "TestRegistryCases",
-                     "TestCommandScopeDescription", "TestNativeCommandScope", "TestDescribedPackageWriter",
+                     "TestCommandScopeDescription", "TestNativeCommandScope", "TestCommandNodes", "TestDescribedPackageWriter",
                      "TestNativeSupervisor", "TestNativeStoreConformance", "TestLinkedLedgerConformance"):
             with self.subTest(test=test):
                 self.assertIn(test, script)

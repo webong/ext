@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/commandscope"
@@ -73,7 +72,7 @@ func (s *actionSession) Call(ctx context.Context, phase string, input []byte) ([
 	if phase != "prepare" && phase != "execute" && phase != "verify" {
 		return nil, contract.ErrInvalid
 	}
-	command, err := s.candidate.CommandContext(ctx, adapter.Invocation{Operation: "action", Arguments: []string{phase}, Project: s.project})
+	command, err := s.candidate.Command(adapter.Invocation{Operation: "action", Arguments: []string{phase}, Project: s.project})
 	if err != nil {
 		return nil, err
 	}
@@ -83,8 +82,7 @@ func (s *actionSession) Call(ctx context.Context, phase string, input []byte) ([
 	command.Stdin = bytes.NewReader(input)
 	command.Stdout = output
 	command.Stderr = failure
-	command.WaitDelay = 2 * time.Second
-	if err = command.Run(); err != nil {
+	if err = s.scope.Run(ctx, s.candidate.ExecutablePath(), command); err != nil {
 		return nil, fmt.Errorf("adapter action %s: %w: %s", phase, err, failure.data)
 	}
 	if output.overflow {

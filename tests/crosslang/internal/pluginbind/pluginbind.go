@@ -369,6 +369,33 @@ func (x *CommandScope) Events(in json.RawMessage) ([]json.RawMessage, error) {
 	return out, err
 }
 
+// ProcessClose runs process_close on the command_scope. Kill the command process group/job and
+// reap its leader, then release this node. Graph close does this for all remaining nodes before
+// snapshots are removed.
+func (x *CommandScope) ProcessClose(in CommandScopeProcessCloseInput) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("process_close", in, &out, nil)
+	return out, err
+}
+
+// ProcessPoll runs process_poll on the command_scope. Observe a command node. exit is -1 while
+// running or the shell exit code. C owns reaping.
+func (x *CommandScope) ProcessPoll(in CommandScopeProcessPollInput) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("process_poll", in, &out, nil)
+	return out, err
+}
+
+// ProcessStart runs process_start on the command_scope. Start an ordinary command node (no guest
+// handshake). Host-only policy; command_scope restricts artifact to its reviewed snapshot.
+// Borrowed standard handles are duplicated at start. extra_fds map to child descriptors 3 onward
+// (POSIX only).
+func (x *CommandScope) ProcessStart(in CommandScopeProcessStartInput) (int64, error) {
+	var out int64
+	err := x.o.CallWith("process_start", in, &out, nil)
+	return out, err
+}
+
 // Sequence runs sequence on the command_scope.
 func (x *CommandScope) Sequence(in json.RawMessage) (int64, error) {
 	var out int64
@@ -494,11 +521,38 @@ func (x *ExecutionGraph) Plan(in json.RawMessage) (json.RawMessage, error) {
 	return out, err
 }
 
+// ProcessClose runs process_close on the execution_graph. Kill the command process group/job and
+// reap its leader, then release this node. Graph close does this for all remaining nodes before
+// snapshots are removed.
+func (x *ExecutionGraph) ProcessClose(in ExecutionGraphProcessCloseInput) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("process_close", in, &out, nil)
+	return out, err
+}
+
 // ProcessExit runs process_exit on the execution_graph. Root child exit code, -1 while running;
 // POSIX signals use 128+signal. Observation does not close the graph.
 func (x *ExecutionGraph) ProcessExit(in json.RawMessage) (int64, error) {
 	var out int64
 	err := x.o.CallWith("process_exit", raw(in), &out, nil)
+	return out, err
+}
+
+// ProcessPoll runs process_poll on the execution_graph. Observe a command node. exit is -1 while
+// running or the shell exit code. C owns reaping.
+func (x *ExecutionGraph) ProcessPoll(in ExecutionGraphProcessPollInput) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("process_poll", in, &out, nil)
+	return out, err
+}
+
+// ProcessStart runs process_start on the execution_graph. Start an ordinary command node (no guest
+// handshake). Host-only policy; command_scope restricts artifact to its reviewed snapshot.
+// Borrowed standard handles are duplicated at start. extra_fds map to child descriptors 3 onward
+// (POSIX only).
+func (x *ExecutionGraph) ProcessStart(in ExecutionGraphProcessStartInput) (int64, error) {
+	var out int64
+	err := x.o.CallWith("process_start", in, &out, nil)
 	return out, err
 }
 
@@ -1034,6 +1088,28 @@ type CommandScopeConfig struct {
 	Layout *CommandScopeConfigLayout `json:"layout,omitempty"`
 }
 
+// CommandScopeProcessCloseInput is the JSON object the description gives for it.
+type CommandScopeProcessCloseInput struct {
+	ID int64 `json:"id"`
+}
+
+// CommandScopeProcessPollInput is the JSON object the description gives for it.
+type CommandScopeProcessPollInput struct {
+	ID int64 `json:"id"`
+}
+
+// CommandScopeProcessStartInput is the JSON object the description gives for it.
+type CommandScopeProcessStartInput struct {
+	Arguments        []string          `json:"arguments"`
+	Artifact         string            `json:"artifact,omitempty"`
+	Directory        string            `json:"directory,omitempty"`
+	Environment      []string          `json:"environment"`
+	Executable       string            `json:"executable"`
+	ExternalLiveness bool              `json:"external_liveness,omitempty"`
+	ExtraFds         []json.RawMessage `json:"extra_fds,omitempty"`
+	Standard         []json.RawMessage `json:"standard"`
+}
+
 // ExecutionGraphConfigLayout is the JSON object the description gives for it.
 type ExecutionGraphConfigLayout struct {
 	FallbackPath string `json:"fallback_path,omitempty"`
@@ -1043,7 +1119,8 @@ type ExecutionGraphConfigLayout struct {
 // ExecutionGraphConfig is the JSON object the description gives for it.
 type ExecutionGraphConfig struct {
 	Layout   *ExecutionGraphConfigLayout `json:"layout,omitempty"`
-	Packages []json.RawMessage           `json:"packages"`
+	Mode     string                      `json:"mode,omitempty"`
+	Packages []json.RawMessage           `json:"packages,omitempty"`
 	TempRoot string                      `json:"temp_root,omitempty"`
 }
 
@@ -1051,6 +1128,28 @@ type ExecutionGraphConfig struct {
 type ExecutionGraphEventsInput struct {
 	Max       int64 `json:"max,omitempty"`
 	TimeoutMS int64 `json:"timeout_ms,omitempty"`
+}
+
+// ExecutionGraphProcessCloseInput is the JSON object the description gives for it.
+type ExecutionGraphProcessCloseInput struct {
+	ID int64 `json:"id"`
+}
+
+// ExecutionGraphProcessPollInput is the JSON object the description gives for it.
+type ExecutionGraphProcessPollInput struct {
+	ID int64 `json:"id"`
+}
+
+// ExecutionGraphProcessStartInput is the JSON object the description gives for it.
+type ExecutionGraphProcessStartInput struct {
+	Arguments        []string          `json:"arguments"`
+	Artifact         string            `json:"artifact,omitempty"`
+	Directory        string            `json:"directory,omitempty"`
+	Environment      []string          `json:"environment"`
+	Executable       string            `json:"executable"`
+	ExternalLiveness bool              `json:"external_liveness,omitempty"`
+	ExtraFds         []json.RawMessage `json:"extra_fds,omitempty"`
+	Standard         []json.RawMessage `json:"standard"`
 }
 
 // ExecutionGraphSnapshotInput is the JSON object the description gives for it.
@@ -1068,8 +1167,10 @@ type ExecutionGraphStartInput struct {
 // HostConfigBackend is the JSON object the description gives for it.
 type HostConfigBackend struct {
 	Arguments        []string          `json:"arguments,omitempty"`
+	Artifact         string            `json:"artifact,omitempty"`
 	Environment      []string          `json:"environment,omitempty"`
 	Executable       string            `json:"executable,omitempty"`
+	ExternalLiveness bool              `json:"external_liveness,omitempty"`
 	ExtraFds         []json.RawMessage `json:"extra_fds,omitempty"`
 	Kind             string            `json:"kind"`
 	Path             string            `json:"path,omitempty"`

@@ -3,17 +3,20 @@ package app
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/commandscope"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/processgraph"
 	"github.com/webong/ext/src/ctx/internal/adapterenv"
 	"github.com/webong/ext/src/ctx/internal/adaptersnapshot"
 	contract "github.com/webong/ext/src/ctx/system/service/inventory"
 	"io"
 	"os"
 	"os/exec"
+	"os/signal"
 	"path/filepath"
 	"sort"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"github.com/webong/ext/pkg/ext-go/core/dirlock"
@@ -46,7 +49,11 @@ func adapterCommand(resolver *config.Resolver, args []string, stdout, stderr io.
 			defer func() { _ = release() }()
 		}
 	}
-	return (adaptercmd.Options{Name: "ctx", Doctor: func(candidate *modpkg.Adapter, stdout, stderr io.Writer) int {
+	return (adaptercmd.Options{Name: "ctx", RunCommand: func(command *exec.Cmd) error {
+		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+		defer cancel()
+		return adaptersnapshot.RunSource(ctx, command)
+	}, Doctor: func(candidate *modpkg.Adapter, stdout, stderr io.Writer) int {
 		selection, err := adapterSelection(resolver, candidate)
 		if err != nil {
 			return reportError(stderr, err)
@@ -325,7 +332,9 @@ func invokeAdapterIO(resolver *config.Resolver, candidate *modpkg.Adapter, opera
 }
 
 func invokeAdapterIOWithEnv(resolver *config.Resolver, candidate *modpkg.Adapter, operation, selection string, args []string, requestedCommand string, stdin io.Reader, stdout, stderr io.Writer, extraEnv map[string]string) int {
-	copied, scope, err := adaptersnapshot.Prepare(context.Background(), adapterStore(), candidate)
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	copied, scope, err := adaptersnapshot.Prepare(ctx, adapterStore(), candidate)
 	if err != nil {
 		return reportError(stderr, err)
 	}
@@ -438,61 +447,31 @@ func invokeAdapterIOWithEnv(resolver *config.Resolver, candidate *modpkg.Adapter
 	}
 	command.Env = scope.WithEnvironment(adapterenv.Dependencies(command.Env, candidate.Manifest.Dependencies), candidate.Package.Descriptor.Identity)
 	if operation == "inventory" {
-		return runPreparedDiscoveryWithin(command, stdout, stderr, contract.Timeout)
+		return runAdapterCommand(ctx, scope, candidate.ExecutablePath(), command, nil, stdout, stderr, contract.Timeout)
 	}
 	if operation == "list" || operation == "observe" || operation == "programs" || (candidate.IsRuntime("browser") && operation == "share" && len(args) == 2 && args[0] == "status" && args[1] == "probe") {
-		return runPreparedDiscovery(command, stdout, stderr)
+		return runAdapterCommand(ctx, scope, candidate.ExecutablePath(), command, nil, stdout, stderr, 10*time.Second)
 	}
-	return runPreparedIO(command, stdin, stdout, stderr)
+	return runAdapterCommand(ctx, scope, candidate.ExecutablePath(), command, stdin, stdout, stderr, 0)
 }
 
-func runPreparedDiscovery(command *exec.Cmd, stdout, stderr io.Writer) int {
-	return runPreparedDiscoveryWithin(command, stdout, stderr, 10*time.Second)
-}
-
-// runPreparedDiscoveryWithin runs a discovery operation with no input and kills it after
-// limit, returning 124.
-func runPreparedDiscoveryWithin(command *exec.Cmd, stdout, stderr io.Writer, limit time.Duration) int {
-	command.Stdin = nil
-	command.Stdout = stdout
-	command.Stderr = stderr
-	command.WaitDelay = 2 * time.Second
-	if err := command.Start(); err != nil {
-		fmt.Fprintf(stderr, "ctx: %v\n", err)
-		return 1
+// Product policy selects the discovery deadline; C owns launch and cleanup.
+func runAdapterCommand(ctx context.Context, scope *commandscope.Scope, artifact string, command *exec.Cmd, stdin io.Reader, stdout, stderr io.Writer, limit time.Duration) int {
+	if limit > 0 {
+		var cancel context.CancelFunc
+		ctx, cancel = context.WithTimeout(ctx, limit)
+		defer cancel()
 	}
-	var expired atomic.Bool
-	timer := time.AfterFunc(limit, func() {
-		expired.Store(true)
-		_ = command.Process.Kill()
-	})
-	err := command.Wait()
-	timer.Stop()
-	if expired.Load() {
+	command.Stdin, command.Stdout, command.Stderr = stdin, stdout, stderr
+	err := scope.Run(ctx, artifact, command)
+	if errors.Is(err, context.DeadlineExceeded) {
 		fmt.Fprintf(stderr, "ctx: adapter discovery timed out after %s\n", limit)
 		return 124
 	}
 	if err != nil {
-		if exitError, ok := err.(*exec.ExitError); ok {
-			return exitError.ExitCode()
-		}
-		fmt.Fprintf(stderr, "ctx: %v\n", err)
-		return 1
-	}
-	return 0
-}
-
-func runPrepared(command *exec.Cmd, stdout, stderr io.Writer) int {
-	return runPreparedIO(command, os.Stdin, stdout, stderr)
-}
-
-func runPreparedIO(command *exec.Cmd, stdin io.Reader, stdout, stderr io.Writer) int {
-	command.Stdin = stdin
-	command.Stdout = stdout
-	command.Stderr = stderr
-	if err := command.Run(); err != nil {
-		if exitError, ok := err.(*exec.ExitError); ok {
-			return exitError.ExitCode()
+		var exit *processgraph.ExitError
+		if errors.As(err, &exit) {
+			return exit.ExitCode()
 		}
 		fmt.Fprintf(stderr, "ctx: %v\n", err)
 		return 1

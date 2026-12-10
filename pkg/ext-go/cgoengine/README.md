@@ -23,6 +23,11 @@ re-exported so a program imports this package alone. The common API is `Open`,
 `GuestFromRegistry`, `ResolveRoute`, `ValidateSchema`, `CheckSchema`,
 `DirectoryDigest`, `ArtifactDigest` and `SHA256`. Subpackages:
 
+- [`host/processgraph`](host/processgraph): ordinary commands on the C execution graph.
+  `exec.Cmd` is a launch specification only; C owns process lifetime.
+- [`host/commandscope`](host/commandscope): reviewed dependency snapshots and an
+  authenticated shell-call broker. `Run` executes a reviewed artifact through the
+  same native process nodes; consumers supply selection and authorization policy.
 - [`packages`](packages): validate, resolve and verify `ext.io/v1` manifests.
 - [`host`](host): open an installed package as a running plugin; the same API as
   [`cengine/plugin/host`](../cengine/plugin/host), over the engine's process runtime and sessions.

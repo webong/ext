@@ -320,13 +320,18 @@ consumer (decision 7).
   boundaries it accepts, its `Policy` and a timeout. The types, `Admit` and the fixtures
   (`admit`, `admissionRequest`, `admissionResult` in `src/cto/sandbox/testdata/v1`) are in
   `src/cto/sandbox`.
-- **What CTO does.** `src/cto/internal/admission` starts the command (the runner's
+- **What CTO does.** `src/cto/internal/admission` starts a C execution-graph command node (the runner's
   `run-verified`), reads its one-line report, and calls `Admit`: the report is valid, its
   boundary is accepted, it is sandboxed, and its grant stays within the policy. Only then does
   it write the approval. A refusal is an error with a stable code (`invalid`, `denied`,
   `unavailable`, `timeout`, `canceled`) and nothing runs. After approval the result carries the
   admitted report, the exit status and bounded output; the content's own failure is a result,
-  not an error.
+  not an error. C owns process groups/jobs, exit observation, cancellation and reaping,
+  including descendants that retain output handles. CTO retains report validation and
+  the approval handshake. The private CTO command guest also runs its confinement
+  wrapper through this process graph; confinement is still applied inside the wrapper
+  before it becomes the guest. Embedded CTO hosts supply `EXT_PLUGIN_LIBRARY` or
+  register a provided `ext_plugin` library.
 - **How CTN reaches it.** CTN's package declares the reverse call and a `requires` entry for
   `cto.admission/v1`; the CTO package serves it. ext answers CTN's reverse call by opening the
   provider that the store's package plan binds to that requirement

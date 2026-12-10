@@ -14,9 +14,11 @@ import (
 	"time"
 
 	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/processgraph"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 	"github.com/webong/ext/src/cto"
 	"github.com/webong/ext/src/cto/internal/admission"
+	"github.com/webong/ext/src/cto/internal/processowner"
 	"github.com/webong/ext/src/cto/sandbox"
 )
 
@@ -69,7 +71,7 @@ func serve() error {
 		}
 		return struct {
 			Exit int `json:"exit"`
-		}{run(name, request.Args, os.Stdout, os.Stderr)}, nil
+		}{run(ctx, name, request.Args, os.Stdout, os.Stderr)}, nil
 	}, jsonline.FuncOptions{MaxCallDuration: time.Duration(sandbox.MaxAdmissionTimeoutMs) * time.Millisecond})
 	if err != nil {
 		return err
@@ -105,7 +107,7 @@ func admit(ctx context.Context, payload json.RawMessage) (any, error) {
 	return result, nil
 }
 
-func run(name string, args []string, stdout, stderr io.Writer) int {
+func run(ctx context.Context, name string, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] != "exec" {
 		return cto.RunAs(name, args, stdout, stderr)
 	}
@@ -127,11 +129,17 @@ func run(name string, args []string, stdout, stderr io.Writer) int {
 			_ = file.Close()
 		}
 	}()
-	err = child.Run()
+	graph, err := processowner.Open()
+	if err != nil {
+		fmt.Fprintln(stderr, "cto:", err)
+		return 1
+	}
+	defer graph.Close()
+	err = processgraph.Run(ctx, graph, child)
 	if err == nil {
 		return 0
 	}
-	var exit *exec.ExitError
+	var exit *processgraph.ExitError
 	if errors.As(err, &exit) {
 		return exit.ExitCode()
 	}

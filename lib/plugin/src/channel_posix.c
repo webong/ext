@@ -37,6 +37,8 @@ struct ext_channel {
   ext_command_socket *command;
   int observed, exit_code, group;
   int life_fd;
+  int tty_fd;
+  pid_t tty_previous;
   pid_t guardian;
   int fd, stderr_fd;
   pthread_mutex_t mu; /* guards the retained stderr */
@@ -173,6 +175,41 @@ static int guard_group(ext_channel *c) {
   return 0;
 }
 
+/* Foreground ownership follows nested command graphs. Block SIGTTOU only on
+ * this thread while restoring a terminal from a background process group. */
+static int terminal_group(int fd, pid_t group) {
+  sigset_t block, prior;
+  sigemptyset(&block);
+  sigaddset(&block, SIGTTOU);
+  if (pthread_sigmask(SIG_BLOCK, &block, &prior))
+    return -1;
+  int result = tcsetpgrp(fd, group);
+  pthread_sigmask(SIG_SETMASK, &prior, NULL);
+  return result;
+}
+
+static int terminal_acquire(ext_channel *c, const ext_launch *launch) {
+  if (!launch->command)
+    return 0;
+  int input = (int)launch->standard[0];
+  pid_t foreground = tcgetpgrp(input);
+  /* Pipes, non-controlling terminals and background launches need no handoff. */
+  if (foreground < 0 || foreground != getpgrp())
+    return 0;
+  int fd = fcntl(input, F_DUPFD_CLOEXEC, 65);
+  if (fd < 0)
+    return -1;
+  if (terminal_group(fd, c->pid)) {
+    close(fd);
+    return -1;
+  }
+  c->tty_fd = fd;
+  c->tty_previous = foreground;
+  /* The child may have read before the handoff and stopped on SIGTTIN. */
+  kill(-c->pid, SIGCONT);
+  return 0;
+}
+
 ext_plugin_status ext_channel_open(const ext_launch *launch,
                                    ext_channel **out) {
   struct stat st;
@@ -187,7 +224,7 @@ ext_plugin_status ext_channel_open(const ext_launch *launch,
   ext_channel *c = calloc(1, sizeof(*c));
   if (!c)
     return EXT_PLUGIN_NOMEM;
-  c->fd = c->stderr_fd = c->life_fd = -1;
+  c->fd = c->stderr_fd = c->life_fd = c->tty_fd = -1;
   if (pthread_mutex_init(&c->mu, NULL)) {
     free(c);
     return EXT_PLUGIN_IO;
@@ -388,6 +425,10 @@ ext_plugin_status ext_channel_open(const ext_launch *launch,
     ext_channel_destroy(c);
     return EXT_PLUGIN_IO;
   }
+  if (terminal_acquire(c, launch)) {
+    ext_channel_destroy(c);
+    return EXT_PLUGIN_IO;
+  }
   *out = c;
   return EXT_PLUGIN_OK;
 fail:
@@ -466,6 +507,12 @@ void ext_channel_destroy(ext_channel *c) {
   if (!c)
     return;
   ext_channel_kill(c);
+  if (c->tty_fd >= 0) {
+    if (tcgetpgrp(c->tty_fd) == c->pid)
+      terminal_group(c->tty_fd, c->tty_previous);
+    close(c->tty_fd);
+    c->tty_fd = -1;
+  }
   if (c->life_fd >= 0) {
     close(c->life_fd);
     c->life_fd = -1;

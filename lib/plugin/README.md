@@ -401,6 +401,11 @@ termination, allowing nested graphs and scopes to close. This is lifecycle
 ownership, not a sandbox: a deliberately detached process can escape a POSIX
 process group, and an uncatchable host kill cannot run snapshot cleanup.
 
+On POSIX, a command launched with its host's foreground controlling terminal
+receives that terminal for its process group. Closing the command restores the
+previous foreground group when the command still owns it; background launches
+never take foreground ownership. This also applies to nested command graphs.
+
 The Go CLI bridge uses these nodes for JSON-line guests, its liveness worker,
 and HashiCorp's runner hook. Go retains transport negotiation and mTLS, while C
 owns starting, exit observation, termination and reaping. CTX retains adapter

@@ -318,6 +318,131 @@
           }
         }
       }
+    },
+    "peer": {
+      "about": "Same-user local peers. C owns transport, authentication, leases and cancellation; runtime-thread events supply host policy. macOS/Linux only.",
+      "config": {
+        "type": "object",
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "session_id": {
+            "type": "string"
+          },
+          "descriptor": {
+            "type": "object"
+          },
+          "advertisement": {
+            "type": "object"
+          },
+          "binding_digest": {
+            "type": "string"
+          },
+          "ledger_library": {
+            "type": "string"
+          },
+          "ledger_path": {
+            "type": "string"
+          }
+        }
+      },
+      "operations": {
+        "start": {
+          "input": {
+            "type": "object"
+          },
+          "output": {
+            "type": "object"
+          }
+        },
+        "status": {
+          "input": {
+            "type": "object"
+          },
+          "output": {
+            "type": "object"
+          }
+        },
+        "stop": {
+          "input": {
+            "type": "object"
+          },
+          "output": {
+            "type": "object"
+          }
+        },
+        "events": {
+          "input": {
+            "type": "object"
+          },
+          "output": {
+            "type": "array"
+          }
+        },
+        "answer": {
+          "input": {
+            "type": "object"
+          },
+          "output": {}
+        },
+        "sequence": {
+          "input": {
+            "type": "object"
+          },
+          "output": {
+            "type": "integer"
+          }
+        }
+      },
+      "events": {
+        "peer_directory": {
+          "answer": "result",
+          "data": {
+            "type": "object"
+          },
+          "default_error": {
+            "code": "denied",
+            "message": "peer host did not approve"
+          }
+        },
+        "peer_review": {
+          "answer": "result",
+          "data": {
+            "type": "object"
+          },
+          "default_error": {
+            "code": "denied",
+            "message": "peer host did not approve"
+          }
+        },
+        "peer_invoke": {
+          "answer": "result",
+          "data": {
+            "type": "object"
+          },
+          "default_error": {
+            "code": "denied",
+            "message": "peer host did not approve"
+          }
+        },
+        "peer_renew": {
+          "answer": "result",
+          "data": {
+            "type": "object"
+          },
+          "default_error": {
+            "code": "denied",
+            "message": "peer host did not approve"
+          }
+        }
+      }
     }
   },
   "events": {

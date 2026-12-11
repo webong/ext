@@ -413,3 +413,12 @@ selection, trust review, discovery deadlines and action/credential policy.
 `scripts/package-acceptance.sh` requires process-node tests, installed-CTX CLI
 adapter checks and bridge conformance/cleanup checks; the shell and bridge
 liveness fixtures run on POSIX. No external adapter repository is fetched.
+### Live peer transport
+
+The described `peer` object owns same-user Unix socket publication and calls
+on macOS and Linux. It authenticates both endpoints, pins the leased ledger
+registration, and handles descriptor validation, renewal, bounded connections,
+and shutdown. The host supplies policy through the caller-thread
+`peer_review`, `peer_invoke`, and `peer_renew` events. The host can select a
+ledger library and path or forward `peer_directory` events to its bound ledger.
+See the [native peer interface](../../docs/live-peer-native-interface.md).

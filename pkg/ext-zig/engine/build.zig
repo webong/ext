@@ -20,6 +20,14 @@ pub fn build(b: *std.Build) void {
     const run = b.addRunArtifact(tests);
     const step = b.step("test", "Check the C engine binding");
     step.dependOn(&run.step);
+    const peer_driver = b.createModule(.{
+        .root_source_file = b.path("testdata/peer-driver.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    peer_driver.addImport("ext_plugin_engine", module);
+    const peer_driver_exe = b.addExecutable(.{ .name = "ext-zig-peer-driver", .root_module = peer_driver });
+    b.step("peer-driver", "Build the shared peer conformance adapter").dependOn(&b.addInstallArtifact(peer_driver_exe, .{}).step);
     // The archive and download fixtures every binding runs. They are outside this
     // package, so the tests skip when the directory is not there.
     const fixtures = b.option([]const u8, "fixtures", "Directory of lib/plugin/testdata/v1") orelse (b.root.joinString(b.allocator, "../../../lib/plugin/testdata/v1") catch @panic("OOM"));

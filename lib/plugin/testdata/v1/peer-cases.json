@@ -1,0 +1,99 @@
+{
+  "descriptor": {
+    "apiVersion": "ext.io.pc/v1",
+    "identity": {"id": "fixture/peer", "revision": "fixture-1", "version": "1.0.0"},
+    "contracts": [
+      {
+        "name": "fixture.peer", "version": "v1",
+        "operations": [{"name": "echo"}, {"name": "blocked"}, {"name": "restricted"}]
+      }
+    ]
+  },
+  "cases": [
+    {
+      "name": "verified-echo-and-two-sided-admission",
+      "steps": [
+        {"actor": "owner", "request": {"action": "publish", "name": "first"}, "expect": {"status": "ok"}},
+        {"actor": "consumer", "request": {"action": "discover"}, "expect": {"status": "ok"}},
+        {"actor": "consumer", "request": {"action": "connect", "name": "first", "allowedOperations": ["echo", "blocked"]}, "expect": {"status": "ok"}},
+        {"actor": "consumer", "request": {"action": "call", "name": "first", "operation": "blocked", "payload": {"before": true}}, "expect": {"status": "denied"}},
+        {"actor": "consumer", "request": {"action": "call", "name": "first", "operation": "restricted", "payload": {"before": true}}, "expect": {"status": "denied"}},
+        {"actor": "consumer", "request": {"action": "call", "name": "first", "operation": "echo", "payload": {"nested": [1, 2.5, "text", true, null]}}, "expect": {"status": "ok", "result": {"nested": [1, 2.5, "text", true, null]}}}
+      ]
+    },
+    {
+      "name": "exact-selection-and-descriptor-review",
+      "steps": [
+        {"actor": "owner", "request": {"action": "publish", "name": "first"}, "expect": {"status": "ok"}},
+        {"actor": "consumer", "request": {"action": "discover", "identity": {"id": "fixture/peer", "revision": "wrong", "version": "1.0.0"}}, "expect": {"status": "not_found"}},
+        {"actor": "consumer", "request": {"action": "discover", "contract": {"name": "fixture.peer", "version": "v2"}}, "expect": {"status": "not_found"}},
+        {"actor": "consumer", "request": {"action": "discover", "operation": "missing"}, "expect": {"status": "not_found"}},
+        {"actor": "consumer", "request": {"action": "discover", "review": "deny"}, "expect": {"status": "denied"}},
+        {"actor": "consumer", "request": {"action": "discover", "review": "mismatched"}, "expect": {"status": "mismatch"}}
+      ]
+    },
+    {
+      "name": "publisher-review-can-deny-a-descriptor-handshake",
+      "steps": [
+        {"actor": "owner", "request": {"action": "publish", "name": "first", "review": "deny"}, "expect": {"status": "ok"}},
+        {"actor": "consumer", "request": {"action": "discover"}, "expect": {"status": "denied"}}
+      ]
+    },
+    {
+      "name": "ambiguity-requires-explicit-generation",
+      "steps": [
+        {"actor": "owner", "request": {"action": "publish", "name": "first"}, "expect": {"status": "ok"}},
+        {"actor": "owner", "request": {"action": "publish", "name": "second"}, "expect": {"status": "ok"}},
+        {"actor": "consumer", "request": {"action": "discover"}, "expect": {"status": "ambiguous"}},
+        {"actor": "consumer", "request": {"action": "connect", "name": "first", "sessionFrom": "owner.first", "allowedOperations": ["echo"]}, "expect": {"status": "ok"}},
+        {"actor": "consumer", "request": {"action": "call", "name": "first", "operation": "echo", "payload": "first"}, "expect": {"status": "ok", "result": "first"}}
+      ]
+    },
+    {
+      "name": "detach-keeps-independently-owned-publication-live",
+      "steps": [
+        {"actor": "owner", "request": {"action": "publish", "name": "first"}, "expect": {"status": "ok"}},
+        {"actor": "consumer", "request": {"action": "connect", "name": "first", "allowedOperations": ["echo"]}, "expect": {"status": "ok"}},
+        {"actor": "consumer", "request": {"action": "detach", "name": "first"}, "expect": {"status": "ok"}},
+        {"actor": "consumer", "request": {"action": "call", "name": "first", "operation": "echo", "payload": null}, "expect": {"status": "closed"}},
+        {"actor": "consumer", "request": {"action": "connect", "name": "fresh", "allowedOperations": ["echo"]}, "expect": {"status": "ok"}},
+        {"actor": "consumer", "request": {"action": "call", "name": "fresh", "operation": "echo", "payload": 42}, "expect": {"status": "ok", "result": 42}}
+      ]
+    },
+    {
+      "name": "withdrawn-session-cannot-call-a-replacement",
+      "steps": [
+        {"actor": "owner", "request": {"action": "publish", "name": "first"}, "expect": {"status": "ok"}},
+        {"actor": "consumer", "request": {"action": "connect", "name": "first", "allowedOperations": ["echo"]}, "expect": {"status": "ok"}},
+        {"actor": "owner", "request": {"action": "withdraw", "name": "first"}, "expect": {"status": "ok"}},
+        {"actor": "consumer", "request": {"action": "discover"}, "expect": {"status": "not_found"}},
+        {"actor": "owner", "request": {"action": "publish", "name": "second"}, "expect": {"status": "ok"}},
+        {"actor": "consumer", "request": {"action": "call", "name": "first", "operation": "echo", "payload": "stale"}, "expect": {"status": ["not_found", "closed"]}},
+        {"actor": "consumer", "request": {"action": "connect", "name": "fresh", "allowedOperations": ["echo"]}, "expect": {"status": "ok"}},
+        {"actor": "consumer", "request": {"action": "call", "name": "fresh", "operation": "echo", "payload": "fresh"}, "expect": {"status": "ok", "result": "fresh"}}
+      ]
+    },
+    {
+      "name": "crashed-publisher-expires",
+      "steps": [
+        {"actor": "owner", "request": {"action": "publish", "name": "first"}, "expect": {"status": "ok"}},
+        {"actor": "consumer", "request": {"action": "connect", "name": "first", "allowedOperations": ["echo"]}, "expect": {"status": "ok"}},
+        {"actor": "owner", "request": {"action": "crash"}, "expect": {"status": "ok"}},
+        {"actor": "consumer", "request": {"action": "wait", "milliseconds": 3500}, "expect": {"status": "ok"}},
+        {"actor": "consumer", "request": {"action": "discover"}, "expect": {"status": "not_found"}},
+        {"actor": "consumer", "request": {"action": "call", "name": "first", "operation": "echo", "payload": null}, "expect": {"status": ["not_found", "closed"]}}
+      ]
+    },
+    {
+      "name": "a-publisher-can-consume-at-the-same-time",
+      "steps": [
+        {"actor": "owner", "request": {"action": "publish", "name": "first"}, "expect": {"status": "ok"}},
+        {"actor": "consumer", "request": {"action": "publish", "name": "second"}, "expect": {"status": "ok"}},
+        {"actor": "consumer", "request": {"action": "connect", "name": "first", "sessionFrom": "owner.first", "allowedOperations": ["echo"]}, "expect": {"status": "ok"}},
+        {"actor": "owner", "request": {"action": "connect", "name": "second", "sessionFrom": "consumer.second", "allowedOperations": ["echo"]}, "expect": {"status": "ok"}},
+        {"actor": "consumer", "request": {"action": "call", "name": "first", "operation": "echo", "payload": "owner"}, "expect": {"status": "ok", "result": "owner"}},
+        {"actor": "owner", "request": {"action": "call", "name": "second", "operation": "echo", "payload": "consumer"}, "expect": {"status": "ok", "result": "consumer"}}
+      ]
+    }
+  ]
+}

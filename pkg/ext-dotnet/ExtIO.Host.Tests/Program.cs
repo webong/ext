@@ -8,6 +8,11 @@ using System.Text;
 using System.Text.Json.Nodes;
 using ExtIO.Host;
 
+if (args is ["--peer-driver"])
+{
+    return PeerDriver.Run();
+}
+
 if (args.Length == 2 && args[0] == "--writer-child")
 {
     try

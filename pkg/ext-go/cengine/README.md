@@ -37,3 +37,17 @@ A driver determines how Go accesses a canonical C library (`purego`, linked
 The independent `yaegi`, `wasm`, and `hashicorp` modules consume shared
 `engine/plugin` contracts and retain their existing paths; none needs to import
 this module for its backend contract.
+
+### Live peer hosts
+
+`plugin/peer` publishes a host-owned capability or connects to an exact live
+provider. It delegates transport, same-user authentication, directory filtering,
+descriptor pinning, leases and cleanup to lib/plugin's described `peer` object.
+The application supplies the ledger, reviews providers and authorizes calls.
+It can coexist with installed package hosting; detaching a caller does not stop
+the provider. macOS and Linux are supported; other platforms return unsupported.
+
+See [the embedded example](../../../examples/plugins/go/plugin-peer) and
+[the native interface](../../../docs/live-peer-native-interface.md). Run
+`scripts/live-peer-acceptance.sh` from the repository root to validate both the
+Go CLI and an independently running embedded Go host.

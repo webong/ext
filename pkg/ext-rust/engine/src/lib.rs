@@ -6,6 +6,8 @@ pub mod download;
 pub mod endpoint;
 pub mod ffi;
 #[cfg(not(feature = "guest-only"))]
+pub mod peer;
+#[cfg(not(feature = "guest-only"))]
 pub mod resources;
 #[cfg(not(feature = "guest-only"))]
 pub mod store;

@@ -179,6 +179,9 @@ go test ./cmd/ext -run '^(TestEndToEnd|TestAdapterAcrossProducts|TestAdapterRegi
   TestPackagePlan TestBundleLifecycle TestResourceDiscovery TestResourceDependencyGraph TestResourceDependencyGraph/startup-failure ${resource_cases[@]+"${resource_cases[@]}"}
 case "$(go env GOOS)" in
   darwin|linux)
+    go test ./pkg/ext-go/cengine/plugin/peer -count=1 -timeout=1m -json | python3 scripts/check-go-test-results.py \
+      TestPeerPublishConnectAndDetach TestPeerHandshakeAndExpiredLease TestPeerNativeLifecycle TestPeerNativeWireAdmission TestPeerNativeLedgerForwarding TestPeerPublicationCollisionPreservesOwner
+    go test ./examples/plugins/go/plugin-peer -count=1 -timeout=1m -json | python3 scripts/check-go-test-results.py TestEmbeddedPeer
     go test ./cmd/ext -run '^TestSameMachinePeers$' -count=1 -json -timeout=2m | python3 scripts/check-go-test-results.py TestSameMachinePeers
     ;;
 esac

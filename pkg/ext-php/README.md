@@ -176,6 +176,26 @@ so their hooks are FFI callbacks too, inside the FFI call of an engine call that
   and a call that would re-enter a host on its call chain `denied`. A destroyed host leaves the
   registry.
 
+### Embedded peers
+
+Use `Engine::peer($mode, $ledgerLibrary, $ledgerPath, $options)` with a C
+engine that provides the `peer` object and an explicit shared file ledger.
+The server takes `namespace` and `descriptor` options. The client takes the
+selected `advertisement` and `binding_digest`. Multiple peer handles can
+share one engine so an application can publish and consume at the same time.
+For discovery, open `directory` mode and start `list` or `select`. For
+selection pass a `selection` object with exact identity and contract, plus an
+operation or session if needed.
+
+`start()` starts publication or one client exchange. Poll `status()` for
+readiness or the result. Read `events($timeoutMs, $max)` and answer each
+ticket on the PHP thread with a `payload` or structured `error`. Answer an
+approved review or renewal with `answer(['ticket' => $ticket, 'payload' => null])`.
+For graceful withdrawal call `stop()` and drain events until the
+server reports `closed` before calling `close()`. Closing a client releases
+its own handle. The transport uses same-user Unix sockets on macOS and Linux.
+[Ext peer protocol](https://github.com/webong/ext/blob/main/docs/plugin-interoperability.md#embedded-hosts)
+
 ## Tests
 
 `php tests/run.php` here (no dependencies; CI runs it on PHP 8.1 and the latest release on Linux, and on macOS and Windows).

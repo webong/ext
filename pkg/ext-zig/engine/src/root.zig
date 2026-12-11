@@ -5,6 +5,8 @@ const std = @import("std");
 pub const ffi = @import("ffi");
 /// Downloading an HTTPS archive for `Store.installArchive`.
 pub const download = @import("download.zig");
+/// Directory, server and client ownership for the described native live-peer object.
+pub const Peer = @import("peer.zig").Peer;
 pub const Error = error{ Invalid, Denied, Mismatch, Unsupported, Closed, Timeout, IO, OutOfMemory, Draining, NotFound, Ambiguous, Canceled, Updating, Capacity, Sequence, Protocol, Expired, Exists, Missing, UnknownStatus };
 pub fn check(status: ffi.ext_plugin_status) Error!void {
     return switch (status) {

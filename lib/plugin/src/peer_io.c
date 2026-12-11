@@ -1,0 +1,318 @@
+#define _GNU_SOURCE
+#include "peer_io.h"
+#include "platform.h"
+#include "progress.h"
+#include <stdlib.h>
+#include <string.h>
+#if (defined(__linux__) || defined(__APPLE__)) && !defined(EXT_PEER_UNSUPPORTED)
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <stdio.h>
+#include <strings.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
+#include <unistd.h>
+
+static ext_plugin_status wait_io(int fd, short event, int64_t until,
+                                 ext_peer_canceled cancel, void *ctx) {
+  for (;;) {
+    if (cancel && cancel(ctx))
+      return EXT_PLUGIN_CANCELED;
+    int64_t left = until - ext_mono_ns() / 1000000;
+    if (left <= 0)
+      return EXT_PLUGIN_TIMEOUT;
+    struct pollfd p = {fd, event, 0};
+    int n = poll(&p, 1, left > 25 ? 25 : (int)left);
+    if (n > 0)
+      return (p.revents & (event | POLLHUP)) ? EXT_PLUGIN_OK : EXT_PLUGIN_IO;
+    if (n < 0 && errno != EINTR)
+      return EXT_PLUGIN_IO;
+  }
+}
+static int prepare(int fd) {
+#ifdef SO_NOSIGPIPE
+  int one = 1;
+  if (setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one))
+    return -1;
+#endif
+  return fcntl(fd, F_SETFD, FD_CLOEXEC) < 0 ||
+                 fcntl(fd, F_SETFL, O_NONBLOCK) < 0
+             ? -1
+             : 0;
+}
+static ext_plugin_status authenticate(int fd) {
+#ifdef __linux__
+  struct ucred c;
+  socklen_t n = sizeof c;
+  if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &c, &n) || n != sizeof c)
+    return EXT_PLUGIN_IO;
+  return c.uid == geteuid() ? EXT_PLUGIN_OK : EXT_PLUGIN_DENIED;
+#else
+  uid_t uid;
+  gid_t gid;
+  if (getpeereid(fd, &uid, &gid))
+    return EXT_PLUGIN_IO;
+  return uid == geteuid() ? EXT_PLUGIN_OK : EXT_PLUGIN_DENIED;
+#endif
+}
+static ext_plugin_status endpoint(const char *path) {
+  if (!path || path[0] != '/' ||
+      strlen(path) >= sizeof(((struct sockaddr_un *)0)->sun_path))
+    return EXT_PLUGIN_INVALID;
+  char *dir = strdup(path);
+  if (!dir)
+    return EXT_PLUGIN_NOMEM;
+  char *slash = strrchr(dir, '/');
+  *slash = 0;
+  struct stat d, s;
+  int bad = lstat(*dir ? dir : "/", &d) || lstat(path, &s);
+  free(dir);
+  if (bad)
+    return EXT_PLUGIN_NOT_FOUND;
+  if (!S_ISDIR(d.st_mode) || (d.st_mode & 0077) || d.st_uid != geteuid() ||
+      !S_ISSOCK(s.st_mode) || s.st_uid != geteuid())
+    return EXT_PLUGIN_DENIED;
+  return EXT_PLUGIN_OK;
+}
+ext_plugin_status ext_peer_listen(char **directory, char **path, int *out) {
+  *directory = NULL;
+  *path = NULL;
+  *out = -1;
+  const char *tmp = getenv("TMPDIR");
+  if (!tmp || tmp[0] != '/')
+    tmp = "/tmp";
+  size_t n = strlen(tmp) + 32;
+  char *dir = malloc(n), *socket_path = malloc(n + 8);
+  if (!dir || !socket_path) {
+    free(dir);
+    free(socket_path);
+    return EXT_PLUGIN_NOMEM;
+  }
+  snprintf(dir, n, "%s/ext-p-XXXXXX", tmp);
+  if (!mkdtemp(dir)) {
+    free(dir);
+    free(socket_path);
+    return EXT_PLUGIN_IO;
+  }
+  snprintf(socket_path, n + 8, "%s/socket", dir);
+  struct sockaddr_un address;
+  memset(&address, 0, sizeof address);
+  address.sun_family = AF_UNIX;
+  if (strlen(socket_path) >= sizeof address.sun_path) {
+    rmdir(dir);
+    free(dir);
+    free(socket_path);
+    return EXT_PLUGIN_INVALID;
+  }
+  strcpy(address.sun_path, socket_path);
+  int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+  if (fd < 0 || prepare(fd) ||
+      bind(fd, (struct sockaddr *)&address, sizeof address) || listen(fd, 16)) {
+    if (fd >= 0)
+      close(fd);
+    unlink(socket_path);
+    rmdir(dir);
+    free(dir);
+    free(socket_path);
+    return EXT_PLUGIN_IO;
+  }
+  *directory = dir;
+  *path = socket_path;
+  *out = fd;
+  return EXT_PLUGIN_OK;
+}
+ext_plugin_status ext_peer_accept(int listener, int *out) {
+  *out = accept(listener, NULL, NULL);
+  if (*out < 0)
+    return (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
+               ? EXT_PLUGIN_TIMEOUT
+               : EXT_PLUGIN_IO;
+  ext_plugin_status s = prepare(*out) ? EXT_PLUGIN_IO : authenticate(*out);
+  if (s) {
+    close(*out);
+    *out = -1;
+  }
+  return s;
+}
+ext_plugin_status ext_peer_connect(const char *path, int64_t until,
+                                   ext_peer_canceled cancel, void *ctx,
+                                   int *out) {
+  *out = -1;
+  ext_plugin_status s = endpoint(path);
+  if (s)
+    return s;
+  struct sockaddr_un a;
+  memset(&a, 0, sizeof a);
+  a.sun_family = AF_UNIX;
+  strcpy(a.sun_path, path);
+  int fd = socket(AF_UNIX, SOCK_STREAM, 0);
+  if (fd < 0)
+    return EXT_PLUGIN_IO;
+  if (prepare(fd)) {
+    close(fd);
+    return EXT_PLUGIN_IO;
+  }
+  if (connect(fd, (struct sockaddr *)&a, sizeof a)) {
+    if (errno != EINPROGRESS) {
+      close(fd);
+      return EXT_PLUGIN_IO;
+    }
+    s = wait_io(fd, POLLOUT, until, cancel, ctx);
+    int e = 0;
+    socklen_t len = sizeof e;
+    if (!s && (getsockopt(fd, SOL_SOCKET, SO_ERROR, &e, &len) || e))
+      s = EXT_PLUGIN_IO;
+  }
+  if (!s)
+    s = authenticate(fd);
+  if (s) {
+    close(fd);
+    return s;
+  }
+  *out = fd;
+  return EXT_PLUGIN_OK;
+}
+static ext_plugin_status transfer(int fd, char *data, size_t len, int write,
+                                  int64_t until, ext_peer_canceled cancel,
+                                  void *ctx) {
+  while (len) {
+    ext_plugin_status s =
+        wait_io(fd, write ? POLLOUT : POLLIN, until, cancel, ctx);
+    if (s)
+      return s;
+    ssize_t n;
+    if (write) {
+#ifdef MSG_NOSIGNAL
+      n = send(fd, data, len, MSG_NOSIGNAL);
+#else
+      n = send(fd, data, len, 0);
+#endif
+    } else
+      n = recv(fd, data, len, 0);
+    if (n < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK))
+      continue;
+    if (n <= 0)
+      return EXT_PLUGIN_IO;
+    data += n;
+    len -= (size_t)n;
+  }
+  return EXT_PLUGIN_OK;
+}
+ext_plugin_status ext_peer_receive(int fd, int response, int64_t until,
+                                   ext_peer_canceled cancel, void *ctx,
+                                   ext_peer_message *out) {
+  memset(out, 0, sizeof *out);
+  char headers[4097];
+  size_t len = 0;
+  while (len < 4096) {
+    ext_plugin_status s = transfer(fd, headers + len, 1, 0, until, cancel, ctx);
+    if (s)
+      return s;
+    if (headers[len] == 0)
+      return EXT_PLUGIN_INVALID;
+    len++;
+    if (len >= 4 && !memcmp(headers + len - 4, "\r\n\r\n", 4))
+      break;
+  }
+  if (len < 4 || memcmp(headers + len - 4, "\r\n\r\n", 4))
+    return EXT_PLUGIN_CAPACITY;
+  headers[len] = 0;
+  char *save = NULL, *line = strtok_r(headers, "\r\n", &save);
+  if (!line)
+    return EXT_PLUGIN_INVALID;
+  if (response) {
+    if (strncmp(line, "HTTP/1.1 ", 9) && strncmp(line, "HTTP/1.0 ", 9))
+      return EXT_PLUGIN_INVALID;
+    if (strlen(line) < 12 || line[9] < '1' || line[9] > '5' || line[10] < '0' ||
+        line[10] > '9' || line[11] < '0' || line[11] > '9')
+      return EXT_PLUGIN_INVALID;
+    out->status =
+        (line[9] - '0') * 100 + (line[10] - '0') * 10 + line[11] - '0';
+  } else {
+    if (!strcmp(line, "POST /descriptor HTTP/1.1") ||
+        !strcmp(line, "POST /descriptor HTTP/1.0"))
+      strcpy(out->path, "/descriptor");
+    else if (!strcmp(line, "POST /call HTTP/1.1") ||
+             !strcmp(line, "POST /call HTTP/1.0"))
+      strcpy(out->path, "/call");
+    else
+      return EXT_PLUGIN_INVALID;
+  }
+  int have_length = 0, have_session = 0;
+  while ((line = strtok_r(NULL, "\r\n", &save))) {
+    char *colon = strchr(line, ':');
+    if (!colon || colon == line || line[0] == ' ' || line[0] == '\t')
+      return EXT_PLUGIN_INVALID;
+    *colon++ = 0;
+    while (*colon == ' ' || *colon == '\t')
+      colon++;
+    if (!strcasecmp(line, "Content-Length")) {
+      if (have_length++ || !*colon)
+        return EXT_PLUGIN_INVALID;
+      size_t size = 0;
+      for (const char *p = colon; *p; p++) {
+        if (*p < '0' || *p > '9' || size > EXT_PLUGIN_HOST_MAX_FRAME / 10)
+          return EXT_PLUGIN_CAPACITY;
+        size = size * 10 + (size_t)(*p - '0');
+      }
+      if (size > EXT_PLUGIN_HOST_MAX_FRAME)
+        return EXT_PLUGIN_CAPACITY;
+      out->length = size;
+    } else if (!strcasecmp(line, "Ext-Peer-Session")) {
+      if (have_session++ || strlen(colon) > 256)
+        return EXT_PLUGIN_INVALID;
+      strcpy(out->session, colon);
+    } else if (!strcasecmp(line, "Transfer-Encoding") ||
+               (!strcasecmp(line, "Content-Encoding") &&
+                strcmp(colon, "identity")))
+      return EXT_PLUGIN_INVALID;
+  }
+  if (!have_length && (response || !strcmp(out->path, "/call")))
+    return EXT_PLUGIN_INVALID;
+  if (!response && !have_session)
+    return EXT_PLUGIN_DENIED;
+  out->body = malloc(out->length + 1);
+  if (!out->body)
+    return EXT_PLUGIN_NOMEM;
+  ext_plugin_status s =
+      transfer(fd, out->body, out->length, 0, until, cancel, ctx);
+  if (s) {
+    free(out->body);
+    out->body = NULL;
+    return s;
+  }
+  out->body[out->length] = 0;
+  return EXT_PLUGIN_OK;
+}
+ext_plugin_status ext_peer_send(int fd, const char *path, const char *session,
+                                int status, const char *body, size_t length,
+                                int64_t until, ext_peer_canceled cancel,
+                                void *ctx) {
+  if (length > EXT_PLUGIN_HOST_MAX_FRAME)
+    return EXT_PLUGIN_CAPACITY;
+  char header[1024];
+  int n;
+  if (path)
+    n = snprintf(header, sizeof header,
+                 "POST %s HTTP/1.1\r\nHost: ext-peer\r\nExt-Peer-Session: "
+                 "%s\r\nContent-Type: application/json\r\nContent-Length: "
+                 "%zu\r\nConnection: close\r\n\r\n",
+                 path, session, length);
+  else
+    n = snprintf(
+        header, sizeof header,
+        "HTTP/1.1 %d Ext\r\nContent-Type: application/json\r\nContent-Length: "
+        "%zu\r\nConnection: close\r\n\r\n",
+        status, length);
+  if (n < 0 || (size_t)n >= sizeof header)
+    return EXT_PLUGIN_INVALID;
+  ext_plugin_status s = transfer(fd, header, (size_t)n, 1, until, cancel, ctx);
+  if (!s)
+    s = transfer(fd, (char *)(body ? body : ""), length, 1, until, cancel, ctx);
+  return s;
+}
+#else
+/* Peer objects reject unsupported platforms before reaching these helpers. */
+#endif

@@ -16,6 +16,14 @@ common ownership operations. Call `deinit` exactly once after concurrent uses
 have joined; owned values must not be copied. Callbacks and their user data must
 outlive handles and must not reenter the same host.
 
+`Peer.init` takes the described peer object's JSON configuration, including
+`"object":"peer"` and the mode. Use `start` and `status` to select a live
+registration, publish a descriptor, or exchange one request with a provider.
+Poll `events` and answer on the application's thread. The app chooses its
+ledger and policies. Release each owned `Peer.Reply` with `deinit`. Stop and
+answer outstanding events for graceful withdrawal, then release the `Peer`.
+See the [native peer contract](../../../docs/live-peer-native-interface.md).
+
 `Host.callProgress` is `call` for an operation that declares progress: the
 callback in `Progress.deliver` receives the JSON of each event, in order, before the
 call returns. `Host.setServices` offers the plugin's `reverse` operations to it:

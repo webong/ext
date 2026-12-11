@@ -228,6 +228,24 @@ export function loadEngine(addonPath){
    const writer=new PackageWriter(home);
    try{return await operation();}finally{writer.close();}
  }
+ class Peer{
+   #handle;#closing;
+   constructor(config){
+     this.#handle=native.openPeer(json({...config,object:'peer'}));
+   }
+   async #request(operation,input={}){
+     return JSON.parse(await native.peerRequest(this.#handle,operation,json(input)));
+   }
+   async start(input={}){await this.#request('start',input);}
+   status(){return this.#request('status');}
+   events(options={}){return this.#request('events',options);}
+   async answer(reply){await this.#request('answer',reply);}
+   async stop(){await this.#request('stop');}
+   async close(){
+     this.#closing??=native.closePeer(this.#handle);
+     await this.#closing;
+   }
+ }
  class PackageStore{
    withWriter(home,operation){
      if(typeof operation!=='function')return Promise.reject(new TypeError('writer callback required'));
@@ -320,7 +338,7 @@ export function loadEngine(addonPath){
    check:value=>{native.service('endpoint.check',json(value));},
    validate:(value,policy)=>{native.service('endpoint.validate',json({endpoint:value,policy}));},
  };
- return {Host,Guest,Registry,Instances,Streams,PackageWriter,withPackageWriter,PackageStore,LayeredPackageStore,endpoint,service:(operation,input)=>JSON.parse(native.service(operation,json(input))),
+ return {Host,Guest,Registry,Instances,Streams,Peer,PackageWriter,withPackageWriter,PackageStore,LayeredPackageStore,endpoint,service:(operation,input)=>JSON.parse(native.service(operation,json(input))),
    directoryDigest:async root=>JSON.parse(await native.integrity('digest',root,'null')),
    verifyArtifacts:async(manifest,root)=>{await native.integrity('verify',root,json(manifest));}};
 }

@@ -80,6 +80,29 @@ try (Guest guest = new Guest(descriptor, call -> {
 - Long-running handlers call `Call.checkDeadline()`. Native code cannot be
   interrupted from outside.
 
+## Desktop JVM live peers
+
+`LivePeer` exposes the C engine's same-user Unix socket transport when using
+the desktop JNI library on macOS or Linux. The Android AAR returns
+`GuestException` status 4 (`unsupported`) for this API. Android apps can
+serve `Guest.invoke` over an app-owned transport such as a bound service.
+
+Create a `LivePeer.server`, `.directory`, or `.client` in a
+try-with-resources block. The server publishes one app-owned contract after
+`startServer()` and reaches `ready` once its lease and listener are usable.
+Drain `events()` on an application thread, apply owner policy with
+`answerPolicy`, and answer admitted invocations with the full Ext response
+envelope in `answerResult`. If both absolute ledger paths are supplied, the
+engine calls the selected ledger library. Otherwise the app answers
+`peer_directory` with the ledger operation's result.
+
+The directory's `startSelect` resolves an exact identity and contract, with
+optional session and operation selectors. Pass the selected advertisement
+fields and its `binding_digest` separately to the client. Each client starts
+one exchange with `startDescriptor` or `startCall` and reports its result
+through `status()`. To withdraw a server gracefully, call `stop()` and drain
+events until the engine reports it closed.
+
 ## Web rules
 
 `io.github.webong.ext.web` is the Android module of [`src/ctx/web`](../../src/ctx/web/docs/OVERVIEW.md): the cookie,

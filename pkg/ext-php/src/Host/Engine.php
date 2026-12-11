@@ -65,7 +65,9 @@ final class Engine
         typedef struct { uint32_t struct_size; const char *path; } ext_plugin_shared_library_options;
         uint32_t ext_plugin_host_abi_version(void);
         ext_plugin_status ext_plugin_open(const char *, size_t, uint64_t *);
+        ext_plugin_status ext_plugin_call(uint64_t, const char *, const char *, size_t, char **, size_t *);
         ext_plugin_status ext_plugin_close(uint64_t);
+        void ext_plugin_free(void *);
         ext_plugin_status ext_plugin_host_create(const ext_plugin_host_options *, const ext_plugin_backend_options *, ext_plugin_host **out);
         ext_plugin_status ext_plugin_host_start_with_options(ext_plugin_host *, const ext_plugin_call_options *);
         ext_plugin_status ext_plugin_host_call(ext_plugin_host *, const char *, size_t, const ext_plugin_call_options *, ext_plugin_buffer *);
@@ -139,6 +141,12 @@ final class Engine
     public function packageWriter(string $root): PackageWriter
     {
         return new PackageWriter($this, $root);
+    }
+
+    /** Open a publishing, consuming, or discovery handle using the selected ledger. */
+    public function peer(string $mode, string $ledgerLibrary, string $ledgerPath, array $options = []): Peer
+    {
+        return new Peer($this, ['mode' => $mode, 'ledger_library' => $ledgerLibrary, 'ledger_path' => $ledgerPath] + $options);
     }
 
     /** Hold the native writer across a workflow, releasing even when it throws. */

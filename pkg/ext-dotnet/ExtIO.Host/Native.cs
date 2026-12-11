@@ -109,7 +109,9 @@ internal sealed unsafe class NativeApi
     public const uint BackendProcessLaunch = 5;
 
     public readonly delegate* unmanaged<byte*, nuint, ulong*, int> ObjectOpen;
+    public readonly delegate* unmanaged<ulong, byte*, byte*, nuint, byte**, nuint*, int> ObjectCall;
     public readonly delegate* unmanaged<ulong, int> ObjectClose;
+    public readonly delegate* unmanaged<void*, void> ObjectFree;
     public readonly delegate* unmanaged<uint> AbiVersionOf;
     public readonly delegate* unmanaged<ExtHostOptions*, ExtBackendOptions*, nint*, int> Create;
     public readonly delegate* unmanaged<nint, ExtCallOptions*, int> Start;
@@ -142,9 +144,13 @@ internal sealed unsafe class NativeApi
 
         // Optional for compatibility with engines predating the described object API.
         NativeLibrary.TryGetExport(library, "ext_plugin_open", out var objectOpen);
+        NativeLibrary.TryGetExport(library, "ext_plugin_call", out var objectCall);
         NativeLibrary.TryGetExport(library, "ext_plugin_close", out var objectClose);
+        NativeLibrary.TryGetExport(library, "ext_plugin_free", out var objectFree);
         ObjectOpen = (delegate* unmanaged<byte*, nuint, ulong*, int>)objectOpen;
+        ObjectCall = (delegate* unmanaged<ulong, byte*, byte*, nuint, byte**, nuint*, int>)objectCall;
         ObjectClose = (delegate* unmanaged<ulong, int>)objectClose;
+        ObjectFree = (delegate* unmanaged<void*, void>)objectFree;
         AbiVersionOf = (delegate* unmanaged<uint>)Export("ext_plugin_host_abi_version");
         var abi = AbiVersionOf();
         if (abi != AbiVersion)

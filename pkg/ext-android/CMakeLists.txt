@@ -5,9 +5,9 @@ project(ext_plugin_java C)
 # (ext_store_* and ext_layered_*, which live in the host half). The same files build on
 # a desktop JDK and, unchanged, with the Android NDK toolchain file.
 #
-# libextjni links the host half as a static archive, so it carries only the objects the
-# guest core and the store reference (the file layer, integrity checks and SHA-256); the
-# process and WebAssembly hosting code is never linked into it.
+# libextjni links the host half as a static archive. Android references only the guest
+# and package store objects. Desktop macOS/Linux JNI also binds the described object
+# interface for live peers. The default library carries no WebAssembly interpreter.
 #
 # EXT_WAMR_ROOT (a WAMR checkout, see scripts/plugin-wamr-source.sh) also builds
 # libextwamrjni: the host half of the engine with the WAMR reactor backend, a separate

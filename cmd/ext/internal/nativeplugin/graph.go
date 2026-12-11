@@ -117,12 +117,12 @@ func OpenGraph(ctx context.Context, lib *library.Described, store *library.Objec
 			}
 			continue // The installed package has precedence.
 		}
-		if !peer.valid() {
+		if peer.BindingDigest() == "" {
 			return nil, fmt.Errorf("invalid peer advertisement for %s", identity.ID)
 		}
 		manifest := peer.Manifest()
 		rows = append(rows, providerRow{Manifest: manifest,
-			Binding: map[string]string{"host": peer.Session.Namespace, "digest": peer.digest}})
+			Binding: map[string]string{"host": peer.Session.Namespace, "digest": peer.BindingDigest()}})
 		byID[identity.ID] = manifest
 		external[identity] = peer
 	}
@@ -150,8 +150,12 @@ func OpenGraph(ctx context.Context, lib *library.Described, store *library.Objec
 		return nil, options.Authorize(ctx, event.Consumer, event.Provider, event.Request)
 	}}
 	if len(external) > 0 {
-		handlers["backend_connect"] = peerHandler(ctx, external, false)
-		handlers["backend_invoke"] = peerHandler(ctx, external, true)
+		directory, err := peerDirectory(options.LedgerPath)
+		if err != nil {
+			return nil, err
+		}
+		handlers["backend_connect"] = peerHandler(ctx, directory, external, false)
+		handlers["backend_invoke"] = peerHandler(ctx, directory, external, true)
 	}
 	owned, err := lib.Open("execution_graph", config, handlers)
 	if err != nil {
@@ -185,7 +189,7 @@ func OpenGraph(ctx context.Context, lib *library.Described, store *library.Objec
 		}
 		var digest string
 		if peer, ok := external[node.Identity]; ok {
-			digest = peer.digest
+			digest = peer.BindingDigest()
 		} else {
 			digest, err = options.Review(manifest)
 			if err != nil {

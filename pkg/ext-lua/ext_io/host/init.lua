@@ -109,6 +109,52 @@ function Engine:with_package_writer(root, fn)
   return (table.unpack or unpack)(result, 2, result.n)
 end
 
+local Peer = {}
+local Peer_mt = { __index = Peer, __name = "ext_io.host.Peer" }
+
+--- Open a publishing, consuming, or discovery handle using the selected ledger.
+--- Supply mode, ledger_library, ledger_path, and the mode's native options.
+function Engine:peer(config)
+  local input = { object = "peer" }
+  for key, value in pairs(config) do
+    if key ~= "object" then input[key] = value end
+  end
+  return setmetatable({ _peer = guard(self._engine.peer, self._engine, json.encode(input)) }, Peer_mt)
+end
+
+local function peer_call(self, operation, input)
+  return json.decode(guard(self._peer.call, self._peer, operation, json.encode(input or json.object({}))))
+end
+
+function Peer:start(options)
+  return peer_call(self, "start", options)
+end
+
+function Peer:status()
+  return peer_call(self, "status")
+end
+
+--- Read events on the caller's Lua thread. Zero timeout polls without waiting.
+function Peer:events(timeout_ms, max)
+  return peer_call(self, "events", { timeout_ms = timeout_ms or 0, max = max or 64 })
+end
+
+--- Answer a ticket with a payload or structured error. Use json.null to
+--- approve a review or renewal.
+function Peer:answer(reply)
+  return peer_call(self, "answer", reply)
+end
+
+--- Begin graceful shutdown. Wait for the closed state before close.
+function Peer:stop()
+  return peer_call(self, "stop")
+end
+
+function Peer:close()
+  return guard(self._peer.close, self._peer)
+end
+Peer_mt.__close = Peer.close
+
 local function encode(value)
   if type(value) == "string" then return value end
   return json.encode(value)

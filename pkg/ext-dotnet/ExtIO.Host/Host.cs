@@ -148,6 +148,39 @@ public sealed unsafe class Engine
     /// </summary>
     public PackageWriter PackageWriter(string root) => new(Api, root);
 
+    /// <summary>Opens a server for one app-owned contract. Publish it with <see cref="LivePeer.StartServer"/>.</summary>
+    public LivePeer LivePeerServer(JsonNode descriptor, string @namespace, string? sessionId = null,
+        string? ledgerPath = null, string? ledgerLibrary = null)
+    {
+        var config = new JsonObject
+        {
+            ["object"] = "peer",
+            ["mode"] = "server",
+            ["namespace"] = @namespace,
+            ["descriptor"] = descriptor.DeepClone(),
+        };
+        if (sessionId is not null)
+        {
+            config["session_id"] = sessionId;
+        }
+        return new LivePeer(Api, config, ledgerPath, ledgerLibrary);
+    }
+
+    /// <summary>Opens a client pinned to one caller-selected ledger advertisement and digest.</summary>
+    public LivePeer LivePeerClient(JsonNode advertisement, string bindingDigest,
+        string? ledgerPath = null, string? ledgerLibrary = null) =>
+        new(Api, new JsonObject
+        {
+            ["object"] = "peer",
+            ["mode"] = "client",
+            ["advertisement"] = advertisement.DeepClone(),
+            ["binding_digest"] = bindingDigest,
+        }, ledgerPath, ledgerLibrary);
+
+    /// <summary>Opens a directory for listing or selecting active native peer advertisements.</summary>
+    public LivePeer LivePeerDirectory(string? ledgerPath = null, string? ledgerLibrary = null) =>
+        new(Api, new JsonObject { ["object"] = "peer", ["mode"] = "directory" }, ledgerPath, ledgerLibrary);
+
     private static byte[] Encode(JsonNode descriptor) => Encoding.UTF8.GetBytes(descriptor.ToJsonString());
 
     /// <summary>NUL-terminated UTF-8 copies in native memory, freed together.</summary>

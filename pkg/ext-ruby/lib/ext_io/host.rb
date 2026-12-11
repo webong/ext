@@ -98,6 +98,21 @@ module ExtIO
         end
       end
 
+      # Open a publishing, consuming, or discovery handle using the selected ledger.
+      # Native peer option keys follow the described interface. With a block,
+      # always release the handle when the block exits.
+      def peer(mode:, ledger_library:, ledger_path:, **options)
+        config = options.merge(object: "peer", mode: mode, ledger_library: ledger_library, ledger_path: ledger_path)
+        peer = Peer.new(@engine.peer(JSON.generate(config)))
+        return peer unless block_given?
+
+        begin
+          yield peer
+        ensure
+          peer.close
+        end
+      end
+
       # A host for a JSON-line guest started as +executable+ (an absolute path, no shell).
       # +environment+ is a list of NAME=value entries added to a scrubbed base of PATH; the
       # child's stderr is kept up to +stderr_bytes+ (Host#stderr). +verify+ sees the descriptor
@@ -123,6 +138,47 @@ module ExtIO
       # @private
       def native_registry
         @engine.registry
+      end
+    end
+
+    # A live peer handle. Drain events on the Ruby thread and answer policy and
+    # invocation tickets there. Stop a publisher and wait for its closed state
+    # before releasing it to guarantee withdrawal from the shared ledger.
+    class Peer
+      def initialize(native)
+        @native = native
+      end
+
+      def start(**options)
+        call("start", options)
+      end
+
+      def status
+        call("status")
+      end
+
+      def events(timeout_ms: 0, max: 64)
+        call("events", {timeout_ms: timeout_ms, max: max})
+      end
+
+      # Supply payload (nil for an approved review or renewal) or a structured
+      # error. An invocation's payload is the complete response envelope.
+      def answer(ticket:, **answer)
+        call("answer", answer.merge(ticket: ticket))
+      end
+
+      def stop
+        call("stop")
+      end
+
+      def close
+        @native.close
+      end
+
+      private
+
+      def call(operation, input = {})
+        JSON.parse(@native.call(operation, JSON.generate(input)))
       end
     end
 

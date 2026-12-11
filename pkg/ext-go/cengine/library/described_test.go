@@ -139,6 +139,14 @@ func TestEveryDescribedOperationIsAnswered(t *testing.T) {
 		switch kind {
 		case "library":
 			o = d.Library()
+		case "peer":
+			// Native peers are exercised through CLI and embedded-host acceptance.
+			_, err := d.Open(kind, nil, nil)
+			var code *library.CodeError
+			if !errors.As(err, &code) || (code.Name != "invalid" && code.Name != "unsupported") {
+				t.Fatalf("%s invalid config: %v", kind, err)
+			}
+			continue
 		case "execution_graph", "command_scope":
 			// Valid dependency graphs are exercised by the native graph and broker
 			// acceptance tests. Empty config must reach C and be rejected there.

@@ -20,6 +20,15 @@ Callbacks must cooperate and must not recursively wait on the same host.
 The shared libuv pool limits simultaneously blocked native calls; applications
 must account for that when choosing their worker concurrency.
 
+`new engine.Peer(config)` opens a native directory, server, or client. Use
+`start` and `status` to select a live registration, publish a descriptor, or
+exchange one request with a provider. Poll `events` and answer on the JS thread
+using the application's review and invocation policy. Status and event
+queries run on libuv workers. When running several peer pumps, use short,
+bounded event polls so other native work can share the worker pool. Call
+`stop`, answer outstanding events for graceful withdrawal, and await `close`.
+See the [native peer contract](../../../docs/live-peer-native-interface.md).
+
 `call(contract, operation, payload, {onProgress, progress})` hands each progress
 event of an operation that declares progress to `onProgress`, in order, after the
 engine has validated it and applied the rate limit and before the promise settles;

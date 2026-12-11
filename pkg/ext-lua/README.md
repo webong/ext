@@ -217,6 +217,27 @@ so their hooks run there too, on the Lua thread of the engine call that waits:
   that would re-enter a host on its call chain `denied`. A registry holds its targets until they
   leave, by `unregister` or their own `destroy`.
 
+### Embedded peers
+
+Use `engine:peer(config)` with a C engine that provides the `peer` object.
+Set `mode`, `ledger_library`, and `ledger_path`. A server takes `namespace`
+and `descriptor`. A client takes the selected `advertisement` and
+`binding_digest`. Multiple handles can share one engine so an application can
+publish and consume at the same time.
+For discovery, set `mode = "directory"` and start `operation = "list"` or
+`operation = "select"`. For selection pass a `selection` table with exact
+identity and contract, plus an operation or session if needed.
+
+`peer:start(options)` starts publication or one client exchange. Poll
+`peer:status()` for readiness or the result. Read `peer:events(timeout_ms, max)`
+on the Lua thread and pass a table to `peer:answer` with the `ticket` and one
+of `payload` or a structured `error`. Set `payload` to `require("ext_io.json").null`
+to approve a review or renewal. For graceful
+withdrawal, call `peer:stop()` and drain events until the server reports
+`closed` before calling `peer:close()`. Closing a client releases its own
+handle. The transport uses same-user Unix sockets on macOS and Linux.
+[Ext peer protocol](https://github.com/webong/ext/blob/main/docs/plugin-interoperability.md#embedded-hosts)
+
 ## Behavior
 
 Behavior matches the Go `jsonline` server: `session.hello` is required first and answered with the

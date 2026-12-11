@@ -889,14 +889,17 @@ invalid:
   return failure(env, "invalid call or allocation failure");
 }
 /* An error with the engine's status as .status, as a rejected call has. */
-static napi_value failure_status(napi_env env, ext_plugin_status status) {
+static napi_value status_error(napi_env env, ext_plugin_status status) {
   napi_value message, error, code;
   napi_create_string_utf8(env, ext_plugin_host_status_string(status), NAPI_AUTO_LENGTH,
                           &message);
   napi_create_error(env, NULL, message, &error);
   napi_create_int32(env, status, &code);
   napi_set_named_property(env, error, "status", code);
-  napi_throw(env, error);
+  return error;
+}
+static napi_value failure_status(napi_env env, ext_plugin_status status) {
+  napi_throw(env, status_error(env, status));
   return NULL;
 }
 static napi_value service(napi_env env, napi_callback_info info) {
@@ -1750,10 +1753,155 @@ static napi_value close_writer(napi_env env, napi_callback_info info) {
   return s ? failure_status(env, s) : undefined(env);
 }
 
+static const napi_type_tag peer_tag = {0xd2659abebee33bb4ULL,
+                                       0x9882671665046271ULL};
+typedef struct {
+  uint64_t handle;
+} peer_box;
+typedef struct {
+  napi_async_work work;
+  napi_deferred deferred;
+  napi_ref owner;
+  uint64_t handle;
+  char *operation, *input, *output;
+  size_t input_len, output_len;
+  ext_plugin_status status;
+  bool close;
+} peer_job;
+
+static napi_value peer_status_error(napi_env env, ext_plugin_status status) {
+  napi_value error = status_error(env, status), code;
+  if (napi_create_string_utf8(env, ext_plugin_code_name(status), NAPI_AUTO_LENGTH,
+                             &code) == napi_ok)
+    napi_set_named_property(env, error, "code", code);
+  return error;
+}
+
+static void destroy_peer(napi_env env, void *data, void *hint) {
+  (void)env;
+  (void)hint;
+  peer_box *box = data;
+  if (box->handle)
+    ext_plugin_close(box->handle);
+  free(box);
+}
+
+static napi_value open_peer(napi_env env, napi_callback_info info) {
+  size_t count = 1, len = 0;
+  napi_value arg, result;
+  if (napi_get_cb_info(env, info, &count, &arg, NULL, NULL) != napi_ok ||
+      count != 1)
+    return failure(env, "invalid peer config");
+  char *config = string(env, arg, &len);
+  if (!config)
+    return failure(env, "invalid peer config");
+  peer_box *box = calloc(1, sizeof(*box));
+  ext_plugin_status status =
+      box ? ext_plugin_open(config, len, &box->handle) : EXT_PLUGIN_NOMEM;
+  free(config);
+  if (status) {
+    free(box);
+    napi_throw(env, peer_status_error(env, status));
+    return NULL;
+  }
+  if (napi_create_external(env, box, destroy_peer, NULL, &result) != napi_ok) {
+    destroy_peer(env, box, NULL);
+    return failure(env, "allocation failed");
+  }
+  if (napi_type_tag_object(env, result, &peer_tag) != napi_ok)
+    return failure(env, "allocation failed");
+  return result;
+}
+
+static void free_peer_job(napi_env env, peer_job *job) {
+  if (job->owner)
+    napi_delete_reference(env, job->owner);
+  if (job->work)
+    napi_delete_async_work(env, job->work);
+  free(job->operation);
+  free(job->input);
+  ext_plugin_free(job->output);
+  free(job);
+}
+
+static void execute_peer(napi_env env, void *data) {
+  (void)env;
+  peer_job *job = data;
+  if (job->close) {
+    job->status = ext_plugin_close(job->handle);
+  } else {
+    job->status =
+        ext_plugin_call(job->handle, job->operation, job->input, job->input_len,
+                        &job->output, &job->output_len);
+  }
+}
+
+static void complete_peer(napi_env env, napi_status code, void *data) {
+  peer_job *job = data;
+  napi_value reply = NULL;
+  if (code != napi_ok && !job->status)
+    job->status = EXT_PLUGIN_IO;
+  if (!job->status && !job->close &&
+      napi_create_string_utf8(env, job->output ? job->output : "null",
+                              job->output ? job->output_len : 4, &reply) != napi_ok)
+    job->status = EXT_PLUGIN_IO;
+  if (job->status) {
+    napi_reject_deferred(env, job->deferred, peer_status_error(env, job->status));
+  } else {
+    napi_resolve_deferred(env, job->deferred,
+                          job->close ? undefined(env) : reply);
+  }
+  free_peer_job(env, job);
+}
+
+/* The native handle table pins calls already in flight during close. Keep the
+ * JS external alive until each job returns so its finalizer cannot race close. */
+static napi_value request_peer(napi_env env, napi_callback_info info) {
+  size_t count = 3, len = 0;
+  napi_value args[3], promise, name;
+  void *data = NULL;
+  peer_box *box = NULL;
+  if (napi_get_cb_info(env, info, &count, args, NULL, &data) != napi_ok ||
+      count != (data ? 1u : 3u) ||
+      !external(env, args[0], &peer_tag, (void **)&box))
+    return failure(env, "invalid peer call");
+  if (!box->handle) {
+    napi_throw(env, peer_status_error(env, EXT_PLUGIN_CLOSED));
+    return NULL;
+  }
+  peer_job *job = calloc(1, sizeof(*job));
+  if (!job)
+    return failure_status(env, EXT_PLUGIN_NOMEM);
+  job->handle = box->handle;
+  job->close = data != NULL;
+  if (!job->close &&
+      (!(job->operation = string(env, args[1], &len)) ||
+       strlen(job->operation) != len ||
+       !(job->input = string(env, args[2], &job->input_len))))
+    goto invalid;
+  if (napi_create_reference(env, args[0], 1, &job->owner) != napi_ok ||
+      napi_create_promise(env, &job->deferred, &promise) != napi_ok ||
+      napi_create_string_utf8(env, "ext-engine-peer", NAPI_AUTO_LENGTH, &name) !=
+          napi_ok ||
+      napi_create_async_work(env, NULL, name, execute_peer, complete_peer, job,
+                             &job->work) != napi_ok ||
+      napi_queue_async_work(env, job->work) != napi_ok)
+    goto invalid;
+  if (job->close)
+    box->handle = 0;
+  return promise;
+invalid:
+  free_peer_job(env, job);
+  return failure(env, "invalid peer call or allocation failure");
+}
+
 static napi_value init(napi_env env, napi_value exports) {
   const napi_property_descriptor properties[] = {
       {"openWriter", NULL, open_writer, NULL, NULL, NULL, napi_default, NULL},
       {"closeWriter", NULL, close_writer, NULL, NULL, NULL, napi_default, NULL},
+      {"openPeer", NULL, open_peer, NULL, NULL, NULL, napi_default, NULL},
+      {"peerRequest", NULL, request_peer, NULL, NULL, NULL, napi_default, NULL},
+      {"closePeer", NULL, request_peer, NULL, NULL, NULL, napi_default, (void *)1},
       {"createHost", NULL, create_host, NULL, NULL, NULL, napi_default, NULL},
       {"createGuest", NULL, create_guest, NULL, NULL, NULL, napi_default, NULL},
       {"createRegistry", NULL, create_registry, NULL, NULL, NULL, napi_default,

@@ -71,6 +71,29 @@ final class Json {
         return payload == null ? new byte[0] : payload;
     }
 
+    /** Returns the original JSON text of each item of an already validated array. */
+    static List<byte[]> items(byte[] json) {
+        Parser parser = new Parser(json);
+        parser.space();
+        parser.expect('[');
+        parser.space();
+        List<byte[]> result = new ArrayList<>();
+        if (parser.i < json.length && json[parser.i] == ']') {
+            return result;
+        }
+        while (true) {
+            int start = parser.i;
+            parser.skip();
+            result.add(java.util.Arrays.copyOfRange(json, start, parser.i));
+            parser.space();
+            if (parser.i < json.length && json[parser.i] == ']') {
+                return result;
+            }
+            parser.expect(',');
+            parser.space();
+        }
+    }
+
     /**
      * The bytes of a top-level member of an object, without re-encoding them, or null when
      * the member is absent or the text is not an object. It skips the other members without

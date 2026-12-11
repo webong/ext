@@ -204,12 +204,56 @@ export interface LayeredPackageStore {
  listUnverified(): Promise<UnverifiedListing>;
  close(): void;
 }
+export interface PeerSessionRef { namespace: string; id: string }
+export interface PeerAdvertisement { session: PeerSessionRef; socket: string; descriptor: unknown }
+export interface PeerRegistration extends PeerAdvertisement { binding_digest: string }
+/** An explicitly selected ledger and the file ledger path shared by the hosts. */
+export interface PeerLedgerOptions { ledger_library?: string; ledger_path?: string }
+export type PeerConfig = PeerLedgerOptions & (
+ {mode: 'directory'} |
+ {mode: 'server'; namespace: string; session_id?: string; descriptor: unknown} |
+ {mode: 'client'; advertisement: PeerAdvertisement; binding_digest: string}
+);
+export interface PeerSelection {
+ identity: {id: string; revision: string; version?: string};
+ contract: ContractRef;
+ operation?: string;
+ session?: PeerSessionRef;
+}
+export interface PeerStatus {
+ state: 'idle' | 'starting' | 'ready' | 'running' | 'done' | 'stopping' | 'closed' | 'failed';
+ advertisement?: PeerAdvertisement;
+ code: string;
+ result?: unknown;
+}
+export interface PeerEvent { seq: number; ticket: number; kind: string; tag?: string; data: unknown }
+/** Approve a review or renewal with a null payload. A public error denies it. */
+export type PeerAnswer = {ticket: number} & ({payload: unknown} | {error: NonNullable<GuestReply['error']>});
+export type PeerStartOptions =
+ {operation: 'descriptor'; timeout_ms?: number} |
+ {operation: 'call'; request: unknown; timeout_ms?: number} |
+ {operation: 'list'; timeout_ms?: number} |
+ {operation: 'select'; selection: PeerSelection; timeout_ms?: number};
+/** An owned native live-peer object. Event polling runs off the JS thread. */
+export interface Peer {
+ /** Start one client or directory operation and poll status for its result.
+  * A server starts with the default empty options. */
+ start(options?: PeerStartOptions): Promise<void>;
+ status(): Promise<PeerStatus>;
+ events(options?: {timeout_ms?: number; max?: number}): Promise<PeerEvent[]>;
+ answer(reply: PeerAnswer): Promise<void>;
+ /** Request graceful stop, answering pending events until closed. */
+ stop(): Promise<void>;
+ /** Releases the handle and joins native workers. Await before dropping a peer. */
+ close(): Promise<void>;
+}
 export function loadEngine(addonPath: string): {
  Host: { new(options: HostOptions): Host; open(options: HostOptions, callOptions?: CallOptions): Promise<Host> };
  Guest: { new(options: GuestOptions): Guest };
  Registry: { new(): Registry };
  Instances: { new<T>(options: InstanceOptions<T>): Instances<T> };
  Streams: { new(options: StreamOptions): Streams };
+ Peer: { new(config: PeerConfig): Peer };
  PackageWriter: { new(home: string): PackageWriter };
  withPackageWriter<T>(home: string, operation: () => T | PromiseLike<T>): Promise<T>;
  PackageStore: { new(root: string, limits?: PackageStoreLimits): PackageStore };

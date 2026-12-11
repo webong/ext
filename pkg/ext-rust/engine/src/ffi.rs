@@ -195,7 +195,17 @@ pub struct StreamOptions {
 }
 extern "C" {
     pub fn ext_plugin_open(config: *const c_char, len: usize, handle: *mut u64) -> Status;
+    pub fn ext_plugin_call(
+        handle: u64,
+        operation: *const c_char,
+        input: *const c_char,
+        len: usize,
+        output: *mut *mut c_char,
+        output_len: *mut usize,
+    ) -> Status;
     pub fn ext_plugin_close(handle: u64) -> Status;
+    pub fn ext_plugin_free(output: *mut c_void);
+    pub fn ext_plugin_code_name(status: Status) -> *const c_char;
     pub fn ext_plugin_host_abi_version() -> u32;
     pub fn ext_plugin_host_create(
         o: *const HostOptions,

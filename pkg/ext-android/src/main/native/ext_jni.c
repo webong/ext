@@ -1,10 +1,17 @@
 /* JNI binding for the guest half of the shared C engine. The engine validates the
  * ext.io.pc/v1 envelope and serves the descriptor; Java supplies the handler. */
 #include <jni.h>
+#include <limits.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "ext_plugin_author.h"
+
+/* The Android AAR keeps its existing guest and store footprint. Only desktop
+ * JNI on the platforms with same-user native peers references the object API. */
+#if !defined(__ANDROID__) && (defined(__APPLE__) || defined(__linux__))
+#define EXT_JNI_PEERS 1
+#endif
 
 #define CLASS "io/github/webong/ext/plugin/"
 
@@ -201,4 +208,89 @@ JNIEXPORT void JNICALL Java_io_github_webong_ext_plugin_NativeEngine_destroy(
   ext_plugin_guest_destroy(s->guest);
   (*env)->DeleteGlobalRef(env, s->b.self);
   free(s);
+}
+
+#ifdef EXT_JNI_PEERS
+static char *peer_input(JNIEnv *env, jbyteArray input, jsize *size) {
+  *size = (*env)->GetArrayLength(env, input);
+  char *copy = malloc(*size ? (size_t)*size : 1);
+  if (!copy) {
+    throw_status(env, EXT_PLUGIN_NOMEM);
+    return NULL;
+  }
+  (*env)->GetByteArrayRegion(env, input, 0, *size, (jbyte *)copy);
+  if ((*env)->ExceptionCheck(env)) {
+    free(copy);
+    return NULL;
+  }
+  return copy;
+}
+#endif
+
+JNIEXPORT jlong JNICALL Java_io_github_webong_ext_plugin_NativeEngine_peerOpen(
+    JNIEnv *env, jclass cls, jbyteArray configuration) {
+  (void)cls;
+#ifdef EXT_JNI_PEERS
+  jsize size;
+  char *input = peer_input(env, configuration, &size);
+  if (!input) return 0;
+  uint64_t handle = 0;
+  ext_plugin_status status = ext_plugin_open(input, (size_t)size, &handle);
+  free(input);
+  if (status != EXT_PLUGIN_OK) throw_status(env, status);
+  return (jlong)handle;
+#else
+  (void)configuration;
+  throw_status(env, EXT_PLUGIN_UNSUPPORTED);
+  return 0;
+#endif
+}
+
+JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_plugin_NativeEngine_peerCall(
+    JNIEnv *env, jclass cls, jlong handle, jstring operation, jbyteArray args) {
+  (void)cls;
+#ifdef EXT_JNI_PEERS
+  const char *op = (*env)->GetStringUTFChars(env, operation, NULL);
+  if (!op) return NULL;
+  jsize size;
+  char *input = peer_input(env, args, &size);
+  if (!input) {
+    (*env)->ReleaseStringUTFChars(env, operation, op);
+    return NULL;
+  }
+  char *output = NULL;
+  size_t output_size = 0;
+  ext_plugin_status status = ext_plugin_call((uint64_t)handle, op, input, (size_t)size, &output, &output_size);
+  free(input);
+  (*env)->ReleaseStringUTFChars(env, operation, op);
+  jbyteArray result = NULL;
+  if (status == EXT_PLUGIN_OK && output_size <= INT_MAX) {
+    result = (*env)->NewByteArray(env, (jsize)output_size);
+    if (result && output_size) {
+      (*env)->SetByteArrayRegion(env, result, 0, (jsize)output_size, (const jbyte *)output);
+    }
+  } else {
+    throw_status(env, status == EXT_PLUGIN_OK ? EXT_PLUGIN_NOMEM : status);
+  }
+  ext_plugin_free(output);
+  return result;
+#else
+  (void)handle;
+  (void)operation;
+  (void)args;
+  throw_status(env, EXT_PLUGIN_UNSUPPORTED);
+  return NULL;
+#endif
+}
+
+JNIEXPORT void JNICALL Java_io_github_webong_ext_plugin_NativeEngine_peerClose(
+    JNIEnv *env, jclass cls, jlong handle) {
+  (void)cls;
+#ifdef EXT_JNI_PEERS
+  ext_plugin_status status = ext_plugin_close((uint64_t)handle);
+  if (status != EXT_PLUGIN_OK && status != EXT_PLUGIN_NOT_FOUND) throw_status(env, status);
+#else
+  (void)handle;
+  throw_status(env, EXT_PLUGIN_UNSUPPORTED);
+#endif
 }

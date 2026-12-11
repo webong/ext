@@ -181,3 +181,22 @@ imports remain independent of the native engine.
 
 `scripts/host-cases.sh` includes the Python writer regressions alongside the
 shared host/session cases when Python is selected.
+
+### Embedded peers
+
+Use `engine.peer(mode, **options)` with a C engine that exposes the described
+`peer` object. Supply the absolute `ledger_library` and `ledger_path` when
+sharing a file ledger. The native transport supports macOS and Linux.
+
+The peer object exposes `start()`, `status()`, `events()`, `answer()`,
+`stop()`, and `close()`. Drain events on a thread that can apply the app's
+policy. A publisher answers each review and invokes only the requests it
+authorizes. For review and renewal, return `answer(ticket, payload=None)`
+on approval or `answer(ticket, error={"code": "denied", "message": ...})`
+on denial. Check the invocation's `deadline_ms` before dispatching and keep
+the work within that deadline. For orderly withdrawal, call `stop()` and continue draining
+until the state is `closed` before releasing the handle. The context manager
+releases the handle, including when the application raises an exception.
+
+See the [shared peer cases](../../lib/plugin/testdata/v1/peer-cases.md) to run
+the Python SDK against an independent publisher or consumer.

@@ -156,6 +156,27 @@ never on an engine thread.
   and a call that would re-enter a host on its call chain `denied`. A registry keeps its targets
   alive, and a destroyed host leaves it.
 
+### Embedded peers
+
+Use `Engine#peer(mode:, ledger_library:, ledger_path:, **options)` with a C
+engine that provides the `peer` object and an explicit shared file ledger.
+Pass `namespace:` and `descriptor:` for a server, or the selected
+`advertisement:` and `binding_digest:` for a client. Multiple handles can
+share one engine so an application can publish and consume at the same time.
+For discovery, open `mode: "directory"` and start `operation: "list"` or
+`operation: "select"`. For selection supply `selection:` with exact identity
+and contract, plus an operation or session if needed.
+
+`Peer#start` starts publication or one client exchange. Poll `status` for
+readiness or the result, and use `events(timeout_ms:, max:)` and
+`answer(ticket:, payload: ...)` or `answer(ticket:, error: ...)` on the Ruby
+thread. Answer an approved review or renewal with `payload: nil`. The
+application reviews the provider and decides which operations to run.
+For graceful withdrawal call `stop` and drain events until the server reports
+`closed` before calling `close`. Closing a client releases only its own handle.
+The transport uses same-user Unix sockets on macOS and Linux.
+[Ext peer protocol](https://github.com/webong/ext/blob/main/docs/plugin-interoperability.md#embedded-hosts)
+
 ## Tests
 
 `ruby test/all.rb` here (Minitest, bundled with Ruby) runs:

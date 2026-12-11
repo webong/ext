@@ -35,6 +35,8 @@ typedef struct {
   uint32_t (*abi_version)(void);
   ext_plugin_status (*object_open)(const char *, size_t, uint64_t *);
   ext_plugin_status (*object_close)(uint64_t);
+  ext_plugin_status (*object_call)(uint64_t, const char *, const char *, size_t, char **, size_t *);
+  void (*object_free)(void *);
   ext_plugin_status (*create)(const ext_plugin_host_options *, const ext_plugin_backend_options *, ext_plugin_host **);
   ext_plugin_status (*start)(ext_plugin_host *, const ext_plugin_call_options *);
   ext_plugin_status (*call)(ext_plugin_host *, const uint8_t *, size_t, const ext_plugin_call_options *, ext_plugin_buffer *);
@@ -60,7 +62,7 @@ typedef struct {
   void (*registry_destroy)(ext_plugin_registry *);
 } engine_api;
 
-static VALUE mNative, cEngine, cHost, cRegistry, cWriter, eHostError;
+static VALUE mNative, cEngine, cHost, cRegistry, cWriter, cPeer, eHostError;
 static ID id_new, id_call, id_policy_key;
 
 static const char *const status_names[] = {
@@ -182,9 +184,11 @@ static VALUE engine_open(VALUE klass, VALUE rpath) {
   RESOLVE(registry_attach, "ext_plugin_registry_attach");
   RESOLVE(registry_destroy, "ext_plugin_registry_destroy");
 #undef RESOLVE
-  /* Optional on older host libraries; only package_writer needs these. */
+  /* Described-object operations are optional on older host libraries. */
   *(void **)(&api->object_open) = library_symbol(lib, "ext_plugin_open");
   *(void **)(&api->object_close) = library_symbol(lib, "ext_plugin_close");
+  *(void **)(&api->object_call) = library_symbol(lib, "ext_plugin_call");
+  *(void **)(&api->object_free) = library_symbol(lib, "ext_plugin_free");
   obj = TypedData_Make_Struct(klass, engine_t, &engine_type, e);
   e->api = api;
   return obj;
@@ -227,6 +231,103 @@ static VALUE writer_close(VALUE self) {
   ext_plugin_status status = w->api->object_close(handle);
   if (status) raise_status(status, "package writer release");
   return Qnil;
+}
+
+typedef struct { const engine_api *api; uint64_t handle; int busy; } peer_t;
+static void peer_free(void *ptr) {
+  peer_t *p = ptr;
+  if (p->handle) p->api->object_close(p->handle);
+  xfree(p);
+}
+static const rb_data_type_t peer_type = {
+  "ExtIO::Host::Native::Peer",
+  {NULL, peer_free, NULL, NULL, {0}},
+  0, 0, RUBY_TYPED_FREE_IMMEDIATELY,
+};
+static VALUE engine_peer(VALUE self, VALUE config) {
+  engine_t *e;
+  TypedData_Get_Struct(self, engine_t, &engine_type, e);
+  if (!e->api->object_open || !e->api->object_close || !e->api->object_call || !e->api->object_free)
+    raise_status(EXT_PLUGIN_UNSUPPORTED, "peer interface");
+  StringValue(config);
+  peer_t *p;
+  VALUE obj = TypedData_Make_Struct(cPeer, peer_t, &peer_type, p);
+  p->api = e->api;
+  p->handle = 0;
+  p->busy = 0;
+  ext_plugin_status status = p->api->object_open(RSTRING_PTR(config), (size_t)RSTRING_LEN(config), &p->handle);
+  if (status) raise_status(status, "peer open");
+  return obj;
+}
+
+/* The engine does not call Ruby. Events are answered by the Ruby caller after
+ * each exchange. Copy inputs before releasing the GVL, and ensure ownership
+ * is restored when a Ruby thread is interrupted while waiting. */
+typedef struct {
+  peer_t *peer;
+  char *operation, *input, *output;
+  size_t input_len, output_len;
+  int close;
+  ext_plugin_status status;
+} peer_exchange;
+static void *peer_exchange_native(void *data) {
+  peer_exchange *call = data;
+  peer_t *p = call->peer;
+  if (call->close) {
+    call->status = p->api->object_close(p->handle);
+    p->handle = 0;
+  } else {
+    call->status = p->api->object_call(p->handle, call->operation, call->input, call->input_len,
+                                      &call->output, &call->output_len);
+  }
+  return NULL;
+}
+static VALUE peer_exchange_run(VALUE value) {
+  peer_exchange *call = (peer_exchange *)value;
+  rb_thread_call_without_gvl(peer_exchange_native, call, NULL, NULL);
+  if (call->status) raise_status(call->status, call->close ? "peer close" : call->operation);
+  if (call->close) return Qnil;
+  return rb_utf8_str_new(call->output ? call->output : "null", call->output ? (long)call->output_len : 4);
+}
+static VALUE peer_exchange_cleanup(VALUE value) {
+  peer_exchange *call = (peer_exchange *)value;
+  free(call->operation);
+  free(call->input);
+  if (call->output) call->peer->api->object_free(call->output);
+  call->peer->busy = 0;
+  return Qnil;
+}
+static VALUE peer_call(VALUE self, VALUE operation, VALUE input) {
+  peer_t *p;
+  TypedData_Get_Struct(self, peer_t, &peer_type, p);
+  if (p->busy) raise_status(EXT_PLUGIN_DRAINING, "peer busy");
+  if (!p->handle) raise_status(EXT_PLUGIN_CLOSED, "peer call");
+  StringValue(input);
+  const char *op = StringValueCStr(operation);
+  peer_exchange call = {.peer = p, .input_len = (size_t)RSTRING_LEN(input)};
+  call.operation = strdup(op);
+  call.input = malloc(call.input_len ? call.input_len : 1);
+  if (!call.operation || !call.input) {
+    free(call.operation);
+    free(call.input);
+    rb_raise(rb_eNoMemError, "out of memory");
+  }
+  memcpy(call.input, RSTRING_PTR(input), call.input_len);
+  p->busy = 1;
+  VALUE result = rb_ensure(peer_exchange_run, (VALUE)&call, peer_exchange_cleanup, (VALUE)&call);
+  RB_GC_GUARD(self);
+  return result;
+}
+static VALUE peer_close(VALUE self) {
+  peer_t *p;
+  TypedData_Get_Struct(self, peer_t, &peer_type, p);
+  if (p->busy) raise_status(EXT_PLUGIN_DRAINING, "peer busy");
+  if (!p->handle) return Qnil;
+  peer_exchange call = {.peer = p, .close = 1};
+  p->busy = 1;
+  VALUE result = rb_ensure(peer_exchange_run, (VALUE)&call, peer_exchange_cleanup, (VALUE)&call);
+  RB_GC_GUARD(self);
+  return result;
 }
 
 /* ---- hosts ---- */
@@ -1116,6 +1217,11 @@ RUBY_FUNC_EXPORTED void Init_native(void) {
   rb_define_method(cEngine, "process", engine_process, 8);
   rb_define_method(cEngine, "shared_library", engine_shared_library, 4);
   rb_define_method(cEngine, "package_writer", engine_package_writer, 1);
+  rb_define_method(cEngine, "peer", engine_peer, 1);
+  cPeer = rb_define_class_under(mNative, "Peer", rb_cObject);
+  rb_undef_alloc_func(cPeer);
+  rb_define_method(cPeer, "call", peer_call, 2);
+  rb_define_method(cPeer, "close", peer_close, 0);
   cWriter = rb_define_class_under(mNative, "PackageWriter", rb_cObject);
   rb_undef_alloc_func(cWriter);
   rb_define_method(cWriter, "close", writer_close, 0);

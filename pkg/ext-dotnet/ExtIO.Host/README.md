@@ -65,6 +65,33 @@ is only a fallback, and abrupt process termination leaves the lock in place.
 The engine must expose the described `package_writer` object (older engines report
 `unsupported` when opening a writer).
 
+## Live peers
+
+`Engine.LivePeerServer`, `LivePeerDirectory`, and `LivePeerClient` use the
+native same-user Unix socket transport on macOS and Linux. Both hosts use the
+same file ledger. Supply absolute `ledgerPath` and `ledgerLibrary` together
+when the engine should call the ledger directly. When the app supplies the
+ledger, it answers `peer_directory` events with the ledger's JSON result.
+Opening a peer on other platforms or against an earlier engine raises
+`HostException` with status `unsupported`.
+
+Keep the server in a `using` scope after `StartServer()`, drain `Events()`
+on an application thread, and wait for `Status().State` to become `ready`.
+Use `AnswerPolicy` for `peer_review` and `peer_renew`. Authorize each
+`peer_invoke` in application code and use `AnswerResult` with the complete
+Ext response envelope. `AnswerError` can reject an event without dispatch.
+
+Use `StartList` or `StartSelect` on a directory and read the terminal result.
+A selection carries `binding_digest` alongside its advertisement fields.
+Pass the digest and the original advertisement fields to `LivePeerClient`.
+A client starts one exchange with `StartDescriptor` or `StartCall`, then
+reads its terminal `Status()`. The engine verifies the selected binding
+and descriptor. The calling application chooses its trusted identities,
+contracts, and operations.
+
+On shutdown, call `Stop()`, continue draining events until the server closes,
+then dispose the handle. Disposing a client releases its own exchange.
+
 Calls may come from several threads; the engine serializes a host's calls for a process or a
 shared library. The engine runs policies on the thread making the call, so they are
 `UnmanagedCallersOnly` callbacks on that thread. `Dispose` closes the session, waits for the calls

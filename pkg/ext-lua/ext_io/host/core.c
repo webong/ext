@@ -38,6 +38,7 @@ static void compat_setfuncs(lua_State *L, const luaL_Reg *l) {
 #endif
 
 #define WRITER_MT "ext_io.host.PackageWriter"
+#define PEER_MT "ext_io.host.Peer"
 #define ENGINE_MT "ext_io.host.Engine"
 #define HOST_MT "ext_io.host.Host"
 #define REGISTRY_MT "ext_io.host.Registry"
@@ -48,6 +49,8 @@ static void compat_setfuncs(lua_State *L, const luaL_Reg *l) {
 typedef struct {
   ext_plugin_status (*object_open)(const char *, size_t, uint64_t *);
   ext_plugin_status (*object_close)(uint64_t);
+  ext_plugin_status (*object_call)(uint64_t, const char *, const char *, size_t, char **, size_t *);
+  void (*object_free)(void *);
   uint32_t (*abi_version)(void);
   ext_plugin_status (*create)(const ext_plugin_host_options *, const ext_plugin_backend_options *, ext_plugin_host **);
   ext_plugin_status (*start)(ext_plugin_host *, const ext_plugin_call_options *);
@@ -235,6 +238,8 @@ static int core_open(lua_State *L) {
 #undef RESOLVE
   *(void **)(&api->object_open) = library_symbol(lib, "ext_plugin_open");
   *(void **)(&api->object_close) = library_symbol(lib, "ext_plugin_close");
+  *(void **)(&api->object_call) = library_symbol(lib, "ext_plugin_call");
+  *(void **)(&api->object_free) = library_symbol(lib, "ext_plugin_free");
   ud = (engine_ud *)lua_newuserdata(L, sizeof *ud);
   ud->api = api; /* never freed: the library stays loaded, and so does its table */
   luaL_getmetatable(L, ENGINE_MT);
@@ -794,31 +799,31 @@ static int host_destroyed(lua_State *L) {
 typedef struct {
   const engine_api *api;
   uint64_t handle;
-} writer_ud;
+} object_ud;
 
-static ext_plugin_status writer_release(writer_ud *w) {
-  uint64_t handle = w->handle;
-  w->handle = 0;
-  return handle ? w->api->object_close(handle) : EXT_PLUGIN_OK;
+static ext_plugin_status object_release(object_ud *obj) {
+  uint64_t handle = obj->handle;
+  obj->handle = 0;
+  return handle ? obj->api->object_close(handle) : EXT_PLUGIN_OK;
 }
 static int writer_close(lua_State *L) {
-  ext_plugin_status s = writer_release((writer_ud *)luaL_checkudata(L, 1, WRITER_MT));
+  ext_plugin_status s = object_release((object_ud *)luaL_checkudata(L, 1, WRITER_MT));
   return s ? raise_status(L, s, "package writer close") : 0;
 }
 static int writer_gc(lua_State *L) {
-  writer_release((writer_ud *)luaL_checkudata(L, 1, WRITER_MT));
+  object_release((object_ud *)luaL_checkudata(L, 1, WRITER_MT));
   return 0;
 }
 static int engine_package_writer(lua_State *L) {
   const engine_api *api = check_engine(L)->api;
   size_t len;
   const char *config = luaL_checklstring(L, 2, &len);
-  writer_ud *w;
+  object_ud *w;
   ext_plugin_status s;
   if (!api->object_open || !api->object_close)
     return raise_status(L, EXT_PLUGIN_UNSUPPORTED, "package writer");
   /* Allocate and attach finalization before acquiring a native resource. */
-  w = (writer_ud *)lua_newuserdata(L, sizeof *w);
+  w = (object_ud *)lua_newuserdata(L, sizeof *w);
   w->api = api;
   w->handle = 0;
   luaL_getmetatable(L, WRITER_MT);
@@ -828,8 +833,58 @@ static int engine_package_writer(lua_State *L) {
 }
 static const luaL_Reg writer_methods[] = {{"close", writer_close}, {NULL, NULL}};
 
+/* A peer speaks the described ABI only. Its native worker never runs Lua. */
+static int peer_close(lua_State *L) {
+  ext_plugin_status s = object_release((object_ud *)luaL_checkudata(L, 1, PEER_MT));
+  return s ? raise_status(L, s, "peer close") : 0;
+}
+static int peer_gc(lua_State *L) {
+  object_release((object_ud *)luaL_checkudata(L, 1, PEER_MT));
+  return 0;
+}
+static int engine_peer(lua_State *L) {
+  const engine_api *api = check_engine(L)->api;
+  size_t len;
+  const char *config = luaL_checklstring(L, 2, &len);
+  if (!api->object_open || !api->object_close || !api->object_call || !api->object_free)
+    return raise_status(L, EXT_PLUGIN_UNSUPPORTED, "peer interface");
+  object_ud *p = (object_ud *)lua_newuserdata(L, sizeof *p);
+  p->api = api;
+  p->handle = 0;
+  luaL_getmetatable(L, PEER_MT);
+  lua_setmetatable(L, -2);
+  ext_plugin_status s = api->object_open(config, len, &p->handle);
+  return s ? raise_status(L, s, "peer open") : 1;
+}
+static int peer_copy_output(lua_State *L) {
+  lua_pushlstring(L, (const char *)lua_touserdata(L, 1), (size_t)lua_tointeger(L, 2));
+  return 1;
+}
+static int peer_call(lua_State *L) {
+  object_ud *p = (object_ud *)luaL_checkudata(L, 1, PEER_MT);
+  size_t op_len, len, output_len = 0;
+  const char *operation = luaL_checklstring(L, 2, &op_len);
+  const char *input = luaL_checklstring(L, 3, &len);
+  if (!p->handle) return raise_status(L, EXT_PLUGIN_CLOSED, "peer call");
+  if (memchr(operation, '\0', op_len)) return raise_status(L, EXT_PLUGIN_INVALID, "peer operation");
+  lua_pushcfunction(L, peer_copy_output);
+  char *output = NULL;
+  ext_plugin_status s = p->api->object_call(p->handle, operation, input, len, &output, &output_len);
+  if (s) {
+    if (output) p->api->object_free(output);
+    return raise_status(L, s, operation);
+  }
+  lua_pushlightuserdata(L, output ? output : (void *)"null");
+  lua_pushinteger(L, output ? (lua_Integer)output_len : 4);
+  int copy = lua_pcall(L, 2, 1, 0);
+  if (output) p->api->object_free(output);
+  return copy ? lua_error(L) : 1;
+}
+static const luaL_Reg peer_methods[] = {{"close", peer_close}, {"call", peer_call}, {NULL, NULL}};
+
 static const luaL_Reg engine_methods[] = {
     {"package_writer", engine_package_writer},
+    {"peer", engine_peer},
     {"process", engine_process},
     {"shared_library", engine_shared_library},
     {"registry", engine_registry},
@@ -881,6 +936,13 @@ EXPORT int luaopen_ext_io_host_core(lua_State *L) {
   lua_pushcfunction(L, writer_gc);
   lua_setfield(L, -2, "__gc");
   lua_pushcfunction(L, writer_close);
+  lua_setfield(L, -2, "__close");
+  lua_pop(L, 1);
+  metatable(L, PEER_MT, peer_methods, 0);
+  luaL_getmetatable(L, PEER_MT);
+  lua_pushcfunction(L, peer_gc);
+  lua_setfield(L, -2, "__gc");
+  lua_pushcfunction(L, peer_close);
   lua_setfield(L, -2, "__close");
   lua_pop(L, 1);
   metatable(L, ENGINE_MT, engine_methods, 0);

@@ -13,6 +13,15 @@ wire request. Both return full response JSON, including public domain errors.
 work; `close` aborts it. Rust ownership keeps handles alive during borrowed calls.
 Policy callbacks must not reenter the same host.
 
+`peer::Peer` opens the native live-peer object from a JSON configuration with
+`"object":"peer"`. A directory selects a registration, a server publishes its
+descriptor, and a client exchanges a descriptor or invocation with the selected
+peer. Use `start` and `status` for each operation. Poll `events` and use `answer`
+to apply the app's review and invocation policy on its own thread. With the
+optional absolute `ledger_library` and `ledger_path` fields, the engine uses
+the selected C ledger directly. Stop and service remaining events for graceful
+withdrawal, then call `close`. See the [native peer contract](../../../docs/live-peer-native-interface.md).
+
 `Host::call_progress` is `call` for an operation that declares progress: the
 callback in `Progress::on_event` receives the JSON of each event, in order, before
 the call returns, after the engine has validated it and applied the rate limit.

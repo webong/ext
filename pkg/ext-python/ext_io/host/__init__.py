@@ -27,7 +27,10 @@ import weakref
 
 from ..plugin import RemoteError
 
-__all__ = ["Engine", "Host", "HostError", "Registry", "RemoteError", "ReverseCall", "STATUS_NAMES", "PackageWriter"]
+__all__ = [
+    "Engine", "Host", "HostError", "PackageWriter", "Peer", "Registry", "RemoteError",
+    "ReverseCall", "STATUS_NAMES",
+]
 
 _ABI_VERSION = 2
 _BACKEND_EXTENSION_CONTEXT = 3
@@ -195,6 +198,14 @@ class Engine:
         This requires a C library exposing the described package_writer object.
         """
         return PackageWriter(self, root)
+
+    def peer(self, mode, **options):
+        """Open a native peer directory, publisher, or client.
+
+        Options follow the C peer interface. Pass ``ledger_path`` and
+        ``ledger_library`` to use a shared file ledger from the native worker.
+        """
+        return Peer(self, mode, **options)
 
     def __init__(self, path=None):
         lib = ctypes.CDLL(_library_path(path))
@@ -560,6 +571,86 @@ class PackageWriter:
     def __enter__(self):
         if not self._release.alive:
             raise HostError(5, "package writer already closed")
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+        return False
+
+
+class Peer:
+    """A native peer handle. The caller drains events and supplies its policy."""
+
+    def __init__(self, engine, mode, **options):
+        lib = engine._lib
+        P, S, I = ctypes.POINTER, ctypes.c_size_t, ctypes.c_int32
+        lib.ext_plugin_open.argtypes = [ctypes.c_char_p, S, P(ctypes.c_uint64)]
+        lib.ext_plugin_open.restype = I
+        lib.ext_plugin_call.argtypes = [
+            ctypes.c_uint64, ctypes.c_char_p, ctypes.c_char_p, S, P(ctypes.c_void_p), P(S),
+        ]
+        lib.ext_plugin_call.restype = I
+        lib.ext_plugin_close.argtypes = [ctypes.c_uint64]
+        lib.ext_plugin_close.restype = I
+        lib.ext_plugin_free.argtypes = [ctypes.c_void_p]
+        lib.ext_plugin_free.restype = None
+        for key in ("ledger_library", "ledger_path"):
+            if key in options:
+                options[key] = os.fspath(options[key])
+        config = _encode(dict(options, object="peer", mode=mode))
+        handle = ctypes.c_uint64()
+        status = lib.ext_plugin_open(config, len(config), ctypes.byref(handle))
+        if status:
+            raise HostError(status, "peer open")
+        self._lib, self._handle = lib, handle.value
+        self._release = weakref.finalize(self, lib.ext_plugin_close, self._handle)
+
+    def _call(self, operation, /, **fields):
+        if not self._release.alive:
+            raise HostError(5, "peer already closed")
+        data = _encode(fields)
+        out, size = ctypes.c_void_p(), ctypes.c_size_t()
+        status = self._lib.ext_plugin_call(
+            self._handle, operation.encode("ascii"), data, len(data), ctypes.byref(out), ctypes.byref(size),
+        )
+        try:
+            if status:
+                raise HostError(status, "peer " + operation)
+            return json.loads(ctypes.string_at(out, size.value))
+        finally:
+            self._lib.ext_plugin_free(out)
+
+    def start(self, **options):
+        """Start a native publication, directory query, or client exchange."""
+        return self._call("start", **options)
+
+    def status(self):
+        """Read the worker's state and any terminal result."""
+        return self._call("status")
+
+    def events(self, *, timeout_ms=0, max_events=16):
+        """Poll a bounded batch of events on the caller's thread."""
+        return self._call("events", timeout_ms=timeout_ms, max=max_events)
+
+    def answer(self, ticket, **decision):
+        """Answer with a payload or an error. Use a null payload for approval."""
+        if len(decision) != 1 or not decision.keys() <= {"payload", "error"}:
+            raise ValueError("a peer event needs exactly one payload or error")
+        return self._call("answer", ticket=ticket, **decision)
+
+    def stop(self):
+        """Begin orderly shutdown. Drain events until the worker is closed."""
+        return self._call("stop")
+
+    def close(self):
+        """Release this handle once. Stop and drain first for orderly withdrawal."""
+        status = self._release()
+        if status:
+            raise HostError(status, "peer close")
+
+    def __enter__(self):
+        if not self._release.alive:
+            raise HostError(5, "peer already closed")
         return self
 
     def __exit__(self, *exc):

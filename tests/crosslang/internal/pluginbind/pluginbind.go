@@ -871,6 +871,99 @@ func (x *PackageWriter) Close() error { return x.o.Close() }
 // Handle is the package_writer's handle, as another object's config names it.
 func (x *PackageWriter) Handle() uint64 { return x.o.Handle() }
 
+// Peer is a peer object of ext_plugin. Same-user local peers. C owns transport, authentication,
+// leases and cancellation; runtime-thread events supply host policy. macOS/Linux only.
+type Peer struct{ o *library.Object }
+
+// PeerHandlers serve the events of a peer. A nil one is no handler.
+type PeerHandlers struct {
+	// PeerDirectory answers peer_directory with a payload, or an error passed on as the public error
+	// when it marshals to an object with a code.
+	PeerDirectory func(data json.RawMessage) (any, error)
+	// PeerInvoke answers peer_invoke with a payload, or an error passed on as the public error when it
+	// marshals to an object with a code.
+	PeerInvoke func(data json.RawMessage) (any, error)
+	// PeerRenew answers peer_renew with a payload, or an error passed on as the public error when it
+	// marshals to an object with a code.
+	PeerRenew func(data json.RawMessage) (any, error)
+	// PeerReview answers peer_review with a payload, or an error passed on as the public error when it
+	// marshals to an object with a code.
+	PeerReview func(data json.RawMessage) (any, error)
+}
+
+func (h PeerHandlers) handlers() library.Handlers {
+	m := library.Handlers{}
+	if f := h.PeerDirectory; f != nil {
+		m["peer_directory"] = f
+	}
+	if f := h.PeerInvoke; f != nil {
+		m["peer_invoke"] = f
+	}
+	if f := h.PeerRenew; f != nil {
+		m["peer_renew"] = f
+	}
+	if f := h.PeerReview; f != nil {
+		m["peer_review"] = f
+	}
+	return m
+}
+
+// OpenPeer opens a peer, with handlers for its events; an event without one is denied (or, when
+// it asks nothing, dropped).
+func (x *Library) OpenPeer(config PeerConfig, handlers PeerHandlers) (*Peer, error) {
+	o, err := x.d.Open("peer", config, handlers.handlers())
+	if err != nil {
+		return nil, err
+	}
+	return &Peer{o}, nil
+}
+
+// Close closes the peer.
+func (x *Peer) Close() error { return x.o.Close() }
+
+// Handle is the peer's handle, as another object's config names it.
+func (x *Peer) Handle() uint64 { return x.o.Handle() }
+
+// Answer runs answer on the peer.
+func (x *Peer) Answer(in json.RawMessage) error {
+	return x.o.CallWith("answer", raw(in), nil, nil)
+}
+
+// Events runs events on the peer.
+func (x *Peer) Events(in json.RawMessage) ([]json.RawMessage, error) {
+	var out []json.RawMessage
+	err := x.o.CallWith("events", raw(in), &out, nil)
+	return out, err
+}
+
+// Sequence runs sequence on the peer.
+func (x *Peer) Sequence(in json.RawMessage) (int64, error) {
+	var out int64
+	err := x.o.CallWith("sequence", raw(in), &out, nil)
+	return out, err
+}
+
+// Start runs start on the peer.
+func (x *Peer) Start(in json.RawMessage) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("start", raw(in), &out, nil)
+	return out, err
+}
+
+// Status runs status on the peer.
+func (x *Peer) Status(in json.RawMessage) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("status", raw(in), &out, nil)
+	return out, err
+}
+
+// Stop runs stop on the peer.
+func (x *Peer) Stop(in json.RawMessage) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("stop", raw(in), &out, nil)
+	return out, err
+}
+
 // Registry is a registry object of ext_plugin.
 type Registry struct{ o *library.Object }
 
@@ -1263,6 +1356,18 @@ type LayeredLoadOutput struct {
 // PackageWriterConfig is the JSON object the description gives for it.
 type PackageWriterConfig struct {
 	Root string `json:"root"`
+}
+
+// PeerConfig is the JSON object the description gives for it.
+type PeerConfig struct {
+	Advertisement json.RawMessage `json:"advertisement,omitempty"`
+	BindingDigest string          `json:"binding_digest,omitempty"`
+	Descriptor    json.RawMessage `json:"descriptor,omitempty"`
+	LedgerLibrary string          `json:"ledger_library,omitempty"`
+	LedgerPath    string          `json:"ledger_path,omitempty"`
+	Mode          string          `json:"mode"`
+	Namespace     string          `json:"namespace,omitempty"`
+	SessionID     string          `json:"session_id,omitempty"`
 }
 
 // RegistryConfig is the JSON object the description gives for it.

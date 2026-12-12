@@ -34,6 +34,24 @@ For a native failure, reply with its status name and an optional diagnostic.
 The Python SDK uses the same controller directly by supplying
 `tests/crosslang/testdata/peer-sdk/driver.py` as a `--driver`.
 
+## Swift on macOS
+
+Build the two Apple frameworks from the checkout. The macOS runner builds
+the Go driver, the [Swift bridge](../../../../tests/crosslang/testdata/peer-swift)
+and the shared libraries, then runs all four ordered Swift and Go pairings.
+
+```sh
+scripts/ext-darwin-xcframework.sh --platform macos
+scripts/ext-darwin-ledger-xcframework.sh --platform macos
+scripts/peer-cases-macos.sh --jobs 4
+```
+
+The `core/swift` CI job runs the same 32 checks. Append more `--sdk` or
+`--driver` arguments to expand the matrix. Swift uses the C engine linked
+into `ExtPluginPeer`. The bridge forwards the controller's operations to
+`LivePeer`, including the shared ledger library and file path. The Swift
+package tests also exercise `PeerHost` with its statically linked ledger.
+
 ## Driver protocol
 
 Each driver takes the ledger's absolute path as its only argument. It reads
@@ -64,9 +82,10 @@ drivers need no special process-loss behavior.
 
 ## Verification
 
-The full macOS matrix passed all 800 checks. It ran eight cases for each
-ordered pairing of the Go reference and nine C-backed SDKs: Rust, Zig,
-Node.js, Python, Ruby, PHP, Lua, .NET, and desktop Java. The cases cover
+The full macOS matrix passed all 968 checks. It ran eight cases for each
+of 121 ordered pairings across Go, Swift, Rust, Zig, Node.js, Python,
+Ruby, PHP, Lua, .NET, and desktop Java. Swift participated in 168 checks,
+including both roles against each of the other ten SDKs. The cases cover
 exact identity and descriptor review, publisher and consumer admission,
 ambiguous selection, detach, withdrawal, process-loss expiry, and a host
 publishing and consuming at the same time.

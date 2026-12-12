@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
-# Build the optional WAMR host (the engine's host half, the WAMR reactor backend and
-# WAMR's interpreter) as an Apple xcframework for pkg/ext-darwin: macOS, iOS and iOS
-# Simulator. It carries the host half only; the guest core and the package store stay in
-# CExtEngine, so the two do not define the same symbols. It ships no headers: CExtEngine
+# Build the optional WAMR reactor backend and interpreter as an Apple xcframework.
+# CExtEngine supplies the full engine on macOS and the guest core and package
+# store on iOS, so only iOS needs extra host objects here. CExtEngine
 # declares the CExtWamr module and header, because two xcframeworks must not ship the same
 # header or module map. WAMR is fetched at the pinned commit by plugin-wamr-source.sh. Its license goes
 # beside the framework and must ship with any binary that links it.
@@ -25,8 +24,7 @@ wamr="$(scripts/plugin-wamr-source.sh)"
 out="${EXT_SWIFT_FRAMEWORKS:-pkg/ext-darwin/Frameworks}"
 work="$(mktemp -d "${TMPDIR:-/tmp}/ext-wamr-xcframework.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
-# Objects CExtEngine already carries (scripts/ext-darwin-xcframework.sh: the guest core and the
-# package store with the file layer under it), so the two frameworks never define a symbol twice.
+# Objects the iOS slices of CExtEngine already carry (scripts/ext-darwin-xcframework.sh).
 core=(common.c.o wire.c.o progress.c.o reverse.c.o endpoint.c.o services.c.o guest.c.o plugin_sha256.c.o packages.c.o sha256.c.o yyjson.c.o
   fs_posix.c.o fs_write_posix.c.o random_posix.c.o integrity.c.o archive.c.o store.c.o)
 
@@ -48,12 +46,18 @@ for slice in "${slices[@]}"; do
   cmake -S lib/plugin -B "$work/$name" "${args[@]}" >/dev/null
   cmake --build "$work/$name" --target ext_wamr -j 4 >/dev/null
   mkdir -p "$work/$name/objs"
-  for lib in "$work/$name/libext_plugin_host_static.a" "$work/$name/wamr/libext_wamr.a" "$work/$name/wamr/libext_wamr_vm.a"; do
+  archives=("$work/$name/wamr/libext_wamr.a" "$work/$name/wamr/libext_wamr_vm.a")
+  if [[ "$system" == iOS ]]; then
+    archives+=("$work/$name/libext_plugin_host_static.a")
+  fi
+  for lib in "${archives[@]}"; do
     [[ -f "$lib" ]] || lib="$(find "$work/$name" -name "$(basename "$lib")" | head -1)"
     sub="$work/$name/objs/$(basename "$lib" .a)"
     mkdir -p "$sub" && (cd "$sub" && ar x "$lib")
   done
-  for object in "${core[@]}"; do find "$work/$name/objs" -name "$object" -delete; done
+  if [[ "$system" == iOS ]]; then
+    for object in "${core[@]}"; do rm -f "$work/$name/objs/libext_plugin_host_static/$object"; done
+  fi
   # Same-named objects from different libraries would overwrite each other in one directory.
   xcrun --sdk "$sdk" libtool -static -o "$work/$name/libext_wamr_host.a" $(find "$work/$name/objs" -name '*.o') 2>/dev/null
 done

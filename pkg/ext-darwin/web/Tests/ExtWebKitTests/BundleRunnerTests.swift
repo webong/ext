@@ -114,14 +114,19 @@ final class BundleRunnerTests: XCTestCase {
     }
     func testStartupAndHeartbeat() async throws {
         let directory = try root(["index.html": "<head></head>"])
-        var options = BundleRunner.Options(root: directory); options.startupTimeout = 0.2
-        let server = try BundleServer(options: options)
+        var startupOptions = BundleRunner.Options(root: directory)
+        startupOptions.startupTimeout = 0.2
+        let server = try BundleServer(options: startupOptions)
         let result: BundleRunner.Result = await withCheckedContinuation { c in
             server.start(open: { _ in }, ready: {}, console: { _ in }, message: { _ in }, finished: { c.resume(returning: $0) })
         }
         XCTAssertEqual(result.status, "failed")
-        options.heartbeatTimeout = 0.2
-        let heartbeat = try BundleServer(options: options)
+        // Allow the page request and first heartbeat to reach a fresh listener.
+        // The short heartbeat deadline applies after the first heartbeat.
+        var heartbeatOptions = BundleRunner.Options(root: directory)
+        heartbeatOptions.heartbeatTimeout = 0.2
+        let heartbeat = try BundleServer(options: heartbeatOptions)
+        defer { heartbeat.stop() }
         let ended = expectation(description: "heartbeat ended")
         var status = ""
         let url: URL = await withCheckedContinuation { c in

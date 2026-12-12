@@ -14,7 +14,7 @@ LANGUAGES = ["go", "rust", "zig", "es", "swift", "java", "python", "ruby", "php"
 # The host-case language name of each JSON-line area.
 HOSTS = {"go": "go", "python": "python", "ruby": "ruby", "php": "php", "lua": "lua", "dotnet": "csharp"}
 # The Core jobs that use lib/plugin or lib/ledger builds: they take them from the build stage.
-LIB_JOBS = {"core/go/sdk", "core/go/native", "core/go/hosts", "core/rust", "core/zig", "core/es/engine", "core/es/sdk",
+LIB_JOBS = {"core/go/sdk", "core/go/native", "core/go/hosts", "core/rust", "core/zig", "core/swift", "core/es/engine", "core/es/sdk",
             "core/interop/go-engine", "core/interop/c-engine", "core/interop/bridge"} | {f"core/{language}/hosts" for language in ("python", "ruby", "php", "lua", "dotnet")}
 
 
@@ -242,6 +242,27 @@ class CIPlanTests(unittest.TestCase):
         # ExtHost's tests run in core/swift with the whole pkg/ext-darwin package.
         self.assertNotIn("ExtHostTests", Path("scripts/ci/jobs/runtime/native/swift.sh").read_text())
         self.assertIn("swift test --package-path pkg/ext-darwin --scratch-path", Path("scripts/plugin-crosslang.sh").read_text())
+
+    def test_swift_runs_shared_peer_cases(self):
+        for path in ("lib/plugin/testdata/v1/peer-cases.json", "scripts/check-peer-cases.py",
+                     "scripts/peer-cases-macos.sh", "tests/crosslang/testdata/peer-swift/Package.swift",
+                     "pkg/ext-go/cengine/plugin/peer/native.go"):
+            with self.subTest(path=path):
+                self.assertIn("core/swift", self.jobs([path], ["platform:macos"], workflow="core"))
+        self.assertIn("scripts/peer-cases-macos.sh", Path("scripts/ci/jobs/core/swift.sh").read_text())
+
+    def test_app_owned_webview_changes_select_macos_swift(self):
+        for path in ("examples/plugins/go/plugin-peer/main.go",
+                     "examples/web/swift/peer-webview/Package.swift",
+                     "pkg/ext-darwin/Sources/ExtWebViewPeer/AppWebViewHost.swift",
+                     "pkg/ext-darwin/web/Sources/ExtWebKit/AttachedWebView.swift",
+                     "scripts/webview-peer-macos.sh", "src/ctx/web/contract/webview_peer.go",
+                     "tests/crosslang/webview_peer_test.go", "tests/fixtures/web/app-view/v1/wire.json"):
+            with self.subTest(path=path):
+                cells = self.cells([path], workflow="core")
+                swift = [cell for cell in cells if job_of(cell) == "core/swift"]
+                self.assertEqual([cell["runner"] for cell in swift], ["macos-latest"])
+        self.assertIn("scripts/webview-peer-macos.sh", Path("scripts/ci/jobs/core/swift.sh").read_text())
 
     def test_mobile_web_modules_run_in_their_platform_build(self):
         jobs = self.jobs(["pkg/ext-darwin/web/Sources/ExtWeb/Cookie.swift"])

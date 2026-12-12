@@ -24,6 +24,7 @@ let package = Package(
         // ext.io/v1 packages under a root the app supplies, and read several roots as one.
         // Host side, but it spawns nothing, so it ships in CExtEngine.
         .library(name: "ExtPluginStore", targets: ["ExtPluginStore"]),
+        .library(name: "ExtPluginPeer", targets: ["ExtPluginPeer"]),
         // Host a WebAssembly reactor in a hidden web view (docs/plugin-reactor-abi.md).
         .library(name: "ExtPluginWebView", targets: ["ExtPluginWebView"]),
         // Test fixture for the cross-language conformance suite.
@@ -35,6 +36,7 @@ let package = Package(
         // where the code and its tests live.
         .library(name: "ExtWeb", targets: ["ExtWeb"]),
         .library(name: "ExtWebKit", targets: ["ExtWebKit"]),
+        .library(name: "ExtWebViewPeer", targets: ["ExtWebViewPeer"]),
         .library(name: "ExtClipboard", targets: ["ExtClipboard"]),
         .library(name: "ExtSystem", targets: ["ExtSystem"]),
         .library(name: "ExtHost", targets: ["ExtHost"]),
@@ -52,11 +54,19 @@ let package = Package(
         .target(name: "ExtConformancePlugin", dependencies: ["ExtPluginGuest", "ExtPluginExports"]),
         .executableTarget(name: "ExtFramesGuest", dependencies: ["ExtPluginGuest"]),
         .target(name: "ExtPluginStore", dependencies: ["CExtEngine"]),
+        .target(name: "ExtPluginPeer", dependencies: ["CExtEngine", "CExtLedger", "ExtPluginGuest"], linkerSettings: [
+            .linkedFramework("CoreFoundation"),
+            .linkedFramework("ApplicationServices", .when(platforms: [.macOS])),
+            .linkedFramework("UIKit", .when(platforms: [.iOS])),
+        ]),
+        .testTarget(name: "ExtPluginPeerTests", dependencies: ["ExtPluginPeer", "ExtPluginGuest"]),
         .testTarget(name: "ExtPluginStoreTests", dependencies: ["ExtPluginStore", "CExtEngine"]),
         .target(name: "ExtPluginWebView"),
         .testTarget(name: "ExtPluginWebViewTests", dependencies: ["ExtPluginWebView"]),
         .target(name: "ExtWeb"),
         .target(name: "ExtWebKit", dependencies: ["ExtWeb"]),
+        .target(name: "ExtWebViewPeer", dependencies: ["ExtPluginGuest", "ExtPluginPeer", "ExtWeb", "ExtWebKit"]),
+        .testTarget(name: "ExtWebViewPeerTests", dependencies: ["ExtPluginGuest", "ExtPluginPeer", "ExtWeb", "ExtWebViewPeer"]),
         .target(name: "ExtClipboard"),
         .target(name: "ExtSystem"),
         .target(name: "ExtHost", dependencies: ["CExtLedger"], linkerSettings: [

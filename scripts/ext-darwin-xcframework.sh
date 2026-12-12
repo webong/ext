@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
-# Build the guest core of the shared C engine, and the package store beside it, as an
-# Apple xcframework for pkg/ext-darwin: macOS (arm64, x86_64), iOS (arm64) and iOS
-# Simulator (arm64, x86_64). The store (store.c over the POSIX file layer and the
-# integrity checks) spawns nothing and needs only a mutex, so it ships here. The rest of
-# the host half (sessions, processes, trust files, instances, streams) is not built,
-# because iOS cannot spawn processes; the optional CExtWamr framework carries it.
+# Build the shared C engine as an Apple xcframework for pkg/ext-darwin.
+# macOS (arm64, x86_64) includes the host and its described live-peer ABI.
+# iOS (arm64) and Simulator (arm64, x86_64) include the guest core and store.
+# The optional CExtWamr framework supplies the remaining host objects on iOS.
 # The engine compiles in the shared yyjson parser and miniz's inflate decoder.
 # Their licenses go beside the framework as yyjson-LICENSE and
 # miniz-LICENSE, the names lib/plugin's CMake install gives them, and must ship with any
@@ -32,8 +30,21 @@ out="${EXT_SWIFT_FRAMEWORKS:-pkg/ext-darwin/Frameworks}"
 work="$(mktemp -d "${TMPDIR:-/tmp}/ext-swift-xcframework.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 
-# The engine renames its vendored parser symbols through a header CMake generates.
-cmake -S "$engine" -B "$work/gen" -DEXT_BUILD_HOST=OFF >/dev/null
+# Build the canonical macOS host, including the generated interface description.
+# Its archive also provides the guest and store. Keep the existing library name
+# for SwiftPM and consumers that link the xcframework's archive directly.
+if [[ "$platform" == ios ]]; then
+  cmake -S "$engine" -B "$work/gen" -DEXT_BUILD_HOST=OFF >/dev/null
+else
+  cmake -S "$engine" -B "$work/gen" -G 'Unix Makefiles' -DEXT_BUILD_HOST=ON \
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
+    -DCMAKE_OSX_SYSROOT="$(xcrun --sdk macosx --show-sdk-path)" \
+    -DCMAKE_OSX_ARCHITECTURES='arm64;x86_64' >/dev/null
+  cmake --build "$work/gen" --target ext_plugin_host_static -j 4 >/dev/null
+  mkdir -p "$work/macos"
+  cp "$work/gen/libext_plugin_host_static.a" "$work/macos/libext_plugin_guest.a"
+fi
+# The iOS subset uses CMake's generated parser namespace too.
 namespace="$work/gen/parser_namespace.h"
 # The guest core, then the package store and what it stands on. scripts/ext-darwin-wamr-xcframework.sh
 # leaves out of CExtWamr every object named here, so keep the two lists together.
@@ -43,8 +54,6 @@ sources=(src/common.c src/wire.c src/progress.c src/reverse.c src/endpoint.c src
 
 # slice name | sdk | clang target
 slices=(
-  "macos-arm64|macosx|arm64-apple-macos12.0"
-  "macos-x86_64|macosx|x86_64-apple-macos12.0"
   "ios-arm64|iphoneos|arm64-apple-ios13.0"
   "iossim-arm64|iphonesimulator|arm64-apple-ios13.0-simulator"
   "iossim-x86_64|iphonesimulator|x86_64-apple-ios13.0-simulator"
@@ -65,8 +74,10 @@ done
 # One (universal) library per platform group.
 libraries=()
 for group in "${groups[@]}"; do
-  mkdir -p "$work/$group"
-  lipo -create "$work/$group"-*/libext_plugin_guest.a -output "$work/$group/libext_plugin_guest.a"
+  if [[ "$group" != macos ]]; then
+    mkdir -p "$work/$group"
+    lipo -create "$work/$group"-*/libext_plugin_guest.a -output "$work/$group/libext_plugin_guest.a"
+  fi
   libraries+=(-library "$work/$group/libext_plugin_guest.a" -headers "$work/Headers")
 done
 

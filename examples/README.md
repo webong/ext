@@ -6,12 +6,12 @@ with their owning packages or in `tests/crosslang`.
 
 | Area | Examples |
 | --- | --- |
-| Plugins in Go | [Basic host/guest](plugins/go/plugin), [typed SDK](plugins/go/plugin-sdk), [HashiCorp](plugins/go/plugin-hashicorp), [dynamic runtimes](plugins/go/plugin-runtimes), [Go/TypeScript interoperability](plugins/go/plugin-typescript), [package metadata](plugins/go/plugin-package) |
+| Plugins in Go | [Basic host/guest](plugins/go/plugin), [typed SDK](plugins/go/plugin-sdk), [HashiCorp](plugins/go/plugin-hashicorp), [dynamic runtimes](plugins/go/plugin-runtimes), [Go/TypeScript interoperability](plugins/go/plugin-typescript), [package metadata](plugins/go/plugin-package), [embedded peer publisher](plugins/go/plugin-peer) |
 | Guest SDKs | [Ruby](plugins/ruby/echo), [PHP](plugins/php/echo), [Lua](plugins/lua/echo) |
 | Ledger | [Go consumer with its own graph vocabulary](ledger/go/consumer-shaped) |
 | Agenda | [Embedded Go host that recovers a workflow](agenda/go) |
 | Inventory | [Embedded host keeping an inventory across installers](inventory/go/embedded-host) |
-| Web | [Browser extension host and guest](web/extensions), [WASI guest in a WebView](web/go/plugin-webview) |
+| Web | [Browser extension host and guest](web/extensions), [WASI guest in a WebView](web/go/plugin-webview), [Swift app-owned WebView peer](web/swift/peer-webview) |
 | Adapters | [Shell](adapters/echo), [Go](plugins/go/adapters/go_echo) |
 | Android | [Consumer application](android-consumer) |
 | Released SDKs | [Clean consumers of a published release](published-consumer) (SwiftPM, AAR, NuGet), run by `scripts/published-consumer.sh <tag>` |

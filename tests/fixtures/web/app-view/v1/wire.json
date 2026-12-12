@@ -1,0 +1,28 @@
+{
+  "contract": { "name": "web.view", "version": "v1" },
+  "describe": {
+    "operation": "view.describe",
+    "input": { "target": "checkout" },
+    "result": {
+      "handle": "fixture-document-handle",
+      "scriptIds": ["set-marker"],
+      "profiles": [{ "timing": "now", "frames": "main", "world": "isolated" }],
+      "futureProfiles": [
+        { "timing": "document-start", "frames": "main", "world": "page" },
+        { "timing": "document-start", "frames": "all", "world": "page" },
+        { "timing": "document-end", "frames": "main", "world": "page" },
+        { "timing": "document-end", "frames": "all", "world": "page" }
+      ]
+    }
+  },
+  "request": {
+    "operation": "script.request",
+    "input": { "handle": "fixture-document-handle", "scriptId": "set-marker" },
+    "result": { "grant": "fixture-approval-token" }
+  },
+  "run": {
+    "operation": "script.run",
+    "input": { "handle": "fixture-document-handle", "scriptId": "set-marker", "grant": "fixture-approval-token" },
+    "result": { "result": { "marker": "approved" } }
+  }
+}

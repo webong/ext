@@ -279,8 +279,58 @@ renewal.
 
 ### Embedded hosts
 
-Any host binding can open the same file ledger and use
-[`lib/ledger`'s described store operations](../lib/ledger/interface.json).
+Use the Go [`cengine/plugin/peer`](../pkg/ext-go/cengine/plugin/peer) package on macOS or
+Linux, or Swift's `ExtPluginPeer` product on macOS. All participants supply
+the same absolute path to a per-user **file** ledger. The transport uses a
+private Unix socket and verifies the other end's OS user. The file ledger
+and sockets must be reachable by participating processes. Swift apps on iOS
+can serve a `PeerService` over a transport the embedding app supplies and
+authenticates.
+
+In Go, a `peer.Directory` can `Publish`, `Discover`, and `Connect` at the
+same time. Provide the complete identity and contract version, pin the
+reviewed descriptor in `ConnectOptions.Verify`, and grant only the
+operations allowed by `ConnectOptions.Authorize`. The consumer session uses
+the C plugin engine. The publisher supplies its own authorization policy
+and handler. Open installed local plugins in the same process using the
+existing [`cengine/plugin/host`](../pkg/ext-go/cengine/plugin/host) APIs.
+
+In Swift, create a `PeerHost` for the ledger. It forwards the C peer's directory
+events to the statically linked C ledger. Publish a `PeerService` with
+an explicit descriptor and authorization closure. Pass the complete peer
+identity, contract version, allowed operations, and reviewed descriptor
+to `connect`. Continue using `ExtPluginStore` and the app's local Ext
+runtime for installed plugins. `PackageStore.resolveEntrypoint` verifies
+the selected installed artifact, which a supported local runtime such as
+`ExtPluginWebView` can load for its declared WebAssembly profile.
+
+Discovery rejects ambiguous matches. Use the published session reference
+to select a specific live generation when more than one matches. The
+consumer rechecks that the verified registration is live before each call.
+Close a consumer session to detach. Withdraw a publication to remove it
+while the publishing application keeps running.
+
+A descriptor and binding digest establish consistency with the selected
+registration. The socket authenticates a local OS user, so any stronger
+application identity or operator approval comes from the embedding host.
+Keep the ledger private to the user and grant narrowly scoped operations.
+The [macOS reference example](../examples/web/swift/peer-webview) uses a
+Swift publisher, a Go publisher, and a Go consumer with both a local
+installed plugin and a peer session. The Swift app exposes one explicit
+WebView registration using `ExtWebViewPeer`.
+
+#### C-backed language bindings
+
+The C engine exposes `peer` through its described object interface. Go,
+Swift on macOS, Rust, Zig, Node.js, Python, Ruby, PHP, Lua, .NET, and desktop
+Java use that object for the Unix socket, same-user authentication, ledger lease,
+and verified exchange. Each host supplies review and invocation decisions on
+its own runtime thread. See the [native peer interface](live-peer-native-interface.md)
+and the [shared conformance cases](../lib/plugin/testdata/v1/peer-cases.md).
+
+#### Registration and wire format
+
+Hosts use [`lib/ledger`'s described store operations](../lib/ledger/interface.json).
 `peer_publish` takes a unique session ID, an immutable registration object and
 a lease duration in milliseconds. Renew by publishing the same ID and
 registration before expiry. `peer_list` returns active `ext.peer/provider`
@@ -288,7 +338,7 @@ vertices with `attributes.registration`, `attributes.binding_digest` and
 `attributes.expires_at_ms`. The ledger hashes the canonical registration JSON
 and owns expiry and concurrent updates. Use `peer_withdraw` during shutdown.
 
-The CLI writes registrations with `session` (a vertex reference containing
+The same-user transport writes registrations with `session` (a vertex reference containing
 `namespace` and `id`), `socket` (an absolute Unix socket path) and
 `descriptor` (an `ext.io.pc/v1` descriptor for the exported contract).
 A host using this transport authenticates the socket's OS user, sends the

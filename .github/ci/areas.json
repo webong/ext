@@ -1225,6 +1225,7 @@
       "main_paths": null,
       "jobs": {
         "swift": {
+          "lib": true,
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
@@ -1232,6 +1233,9 @@
             "go.work*",
             "tests/crosslang/testdata/**",
             "pkg/ext-go/cgoengine/**",
+            "pkg/ext-go/cengine/plugin/peer/**",
+            "scripts/check-peer-cases.py",
+            "scripts/peer-cases-macos.sh",
             "scripts/plugin-cengine.sh",
             "scripts/plugin-crosslang.sh",
             "scripts/ci/jobs/lib.sh",
@@ -1240,6 +1244,19 @@
             "scripts/plugin-mobile-assets.sh",
             "scripts/ci/jobs/core/swift.sh",
             "lib/ledger/**"
+          ],
+          "pr_platform_paths": [
+            "examples/plugins/go/plugin-peer/**",
+            "examples/web/swift/peer-webview/**",
+            "pkg/ext-darwin/Sources/ExtPluginPeer/**",
+            "pkg/ext-darwin/Sources/ExtWebViewPeer/**",
+            "pkg/ext-darwin/Tests/ExtPluginPeerTests/**",
+            "pkg/ext-darwin/Tests/ExtWebViewPeerTests/**",
+            "pkg/ext-darwin/web/Sources/ExtWebKit/AttachedWebView.swift",
+            "scripts/webview-peer-macos.sh",
+            "src/ctx/web/contract/webview_peer*.go",
+            "tests/crosslang/webview_peer_test.go",
+            "tests/fixtures/web/app-view/**"
           ],
           "cells": [
             {

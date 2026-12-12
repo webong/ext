@@ -62,9 +62,9 @@ Hosts own ledger location, provider selection, trust review and action policy.
 
 ## Wire and bounds
 
-Preserve the existing local HTTP POST `/descriptor` and `/call` wire with the
-`Ext-Peer-Session` header so existing Go and Swift peers can interoperate during
-migration. No redirects, compression, keepalive or remote-network fallback.
+The C runtime implements local HTTP POST `/descriptor` and `/call` with the
+`Ext-Peer-Session` header. There are no redirects, compression, keepalive or
+remote-network fallback.
 Headers and bodies are bounded; bodies use Ext's frame limit. Publication lease
 is three seconds, renewed once per second. Calls retain the existing five-second
 execution bound and bounded transport margin. Registry pinning and same-user
@@ -80,6 +80,11 @@ Run `scripts/live-peer-acceptance.sh` on macOS or Linux. It builds the two C
 libraries and requires the peer binding, separately running embedded Go host,
 and Go CLI acceptance tests to pass; a skipped required test fails the check.
 The package acceptance gate runs these cases too. No adapters are downloaded.
+
+On macOS, [build the Apple frameworks and run the shared cases](../lib/plugin/testdata/v1/peer-cases.md#swift-on-macos)
+to exercise Swift as both publisher and consumer. `ExtPluginPeer.LivePeer`
+binds the described object in the macOS engine archive. `PeerHost` uses that
+same binding with the statically linked ledger and Swift authorization closures.
 
 Every event uses `answer: "result"`: successful review/renewal is
 `{ticket, payload: null}`; rejection is `{ticket, error: {code: "denied",

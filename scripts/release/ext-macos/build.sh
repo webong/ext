@@ -58,4 +58,21 @@ rm -rf "$out"
 )
 ci_import_env
 
+# The native clipboard mechanism ships as a private Ext resource guest.
+(
+set -euo pipefail
+guest="pkg/ext-darwin/act/clipboard/Guest"
+swift build --disable-sandbox --package-path "$guest" -c release --product ExtClipboardGuest
+binary="$(swift build --disable-sandbox --package-path "$guest" -c release --product ExtClipboardGuest --show-bin-path)/ExtClipboardGuest"
+out="dist/ext-macos-$VERSION/system.clipboard.macos"
+case "$(uname -m)" in
+  arm64) guest_arch=arm64 ;;
+  x86_64) guest_arch=amd64 ;;
+  *) echo 'unsupported macOS guest architecture' >&2; exit 1 ;;
+esac
+python3 scripts/release/pack-resource-guest.py "$guest/ext.json" "$binary" "$out" darwin "$guest_arch"
+rm -rf "$out"
+)
+ci_import_env
+
 apple_ship ext-macos

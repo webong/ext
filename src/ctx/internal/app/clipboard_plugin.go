@@ -19,7 +19,6 @@ import (
 	"github.com/webong/ext/src/ctx/system/capture/clipboard"
 )
 
-const clipboardGuestID = "system.clipboard.windows"
 const clipboardProtocol = "ext.system.clipboard/v1"
 const clipboardTrustScope = "ext.command/v1"
 
@@ -30,14 +29,15 @@ var clipboardContract = plugin.ContractRef{Name: "ext.system.clipboard", Version
 type clipboardGuestBackend struct{ session *plugin.Session }
 
 func openClipboardBackend(ctx context.Context) (clipboard.Backend, func(), error) {
-	if runtime.GOOS != "windows" {
+	guestID := clipboardGuestID(runtime.GOOS)
+	if guestID == "" {
 		return nil, nil, fmt.Errorf("%w: no clipboard resource guest is available for %s", plugin.ErrUnsupported, runtime.GOOS)
 	}
 	s, err := store.NewWithLayout(home.Packages(), store.Limits{}, storelayout.Ext())
 	if err != nil {
 		return nil, nil, err
 	}
-	selected, err := trustedClipboardEntrypoint(s)
+	selected, err := trustedClipboardEntrypoint(s, guestID)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -49,7 +49,7 @@ func openClipboardBackend(ctx context.Context) (clipboard.Backend, func(), error
 		if err != nil {
 			return err
 		}
-		again, err := trustedClipboardEntrypoint(fresh)
+		again, err := trustedClipboardEntrypoint(fresh, guestID)
 		if err != nil || again.Digest != selected.Digest ||
 			again.Artifact != selected.Artifact ||
 			filepath.Clean(again.Path) != filepath.Clean(selected.Path) ||
@@ -79,10 +79,21 @@ func openClipboardBackend(ctx context.Context) (clipboard.Backend, func(), error
 	return clipboardGuestBackend{session: session}, func() { _ = session.Abort() }, nil
 }
 
-func trustedClipboardEntrypoint(s *store.Store) (store.Entrypoint, error) {
-	installed, err := s.Load(clipboardGuestID)
+func clipboardGuestID(goos string) string {
+	switch goos {
+	case "darwin":
+		return "system.clipboard.macos"
+	case "windows":
+		return "system.clipboard.windows"
+	default:
+		return ""
+	}
+}
+
+func trustedClipboardEntrypoint(s *store.Store, guestID string) (store.Entrypoint, error) {
+	installed, err := s.Load(guestID)
 	if err != nil {
-		return store.Entrypoint{}, fmt.Errorf("clipboard resource guest is not installed: %w", err)
+		return store.Entrypoint{}, fmt.Errorf("clipboard resource guest %s is not installed: %w", guestID, err)
 	}
 	digest, err := installed.Digest()
 	if err != nil {
@@ -92,14 +103,14 @@ func trustedClipboardEntrypoint(s *store.Store) (store.Entrypoint, error) {
 	if err != nil {
 		return store.Entrypoint{}, err
 	}
-	state, err := file.StateOf(clipboardTrustScope, clipboardGuestID, digest)
+	state, err := file.StateOf(clipboardTrustScope, guestID, digest)
 	if err != nil {
 		return store.Entrypoint{}, err
 	}
 	if state != trust.Trusted {
-		return store.Entrypoint{}, fmt.Errorf("%w: clipboard resource guest requires ext package trust %s", plugin.ErrDenied, clipboardGuestID)
+		return store.Entrypoint{}, fmt.Errorf("%w: clipboard resource guest requires ext package trust %s", plugin.ErrDenied, guestID)
 	}
-	return s.ResolveEntrypoint(clipboardGuestID, clipboardContract.Name, clipboardContract.Version, clipboardProtocol, digest)
+	return s.ResolveEntrypoint(guestID, clipboardContract.Name, clipboardContract.Version, clipboardProtocol, digest)
 }
 
 func (b clipboardGuestBackend) call(ctx context.Context, operation string, input any, output any) error {

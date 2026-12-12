@@ -50,6 +50,7 @@ for package in act/share act/capture/audio; do
   swift test --package-path "pkg/ext-darwin/$package"
 done
 swift test --package-path pkg/ext-darwin/act/clipboard
+scripts/clipboard-macos.sh
 )
 ci_import_env
 fi

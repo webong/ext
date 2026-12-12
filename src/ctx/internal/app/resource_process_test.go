@@ -51,7 +51,7 @@ func TestResourceProcessGraph(t *testing.T) {
 		return b.session, close, err
 	}
 	if runtime.GOOS == "windows" {
-		id, protocol, ref = clipboardGuestID, clipboardProtocol, clipboardContract
+		id, protocol, ref = clipboardGuestID("windows"), clipboardProtocol, clipboardContract
 		open = func(ctx context.Context) (*plugin.Session, func(), error) {
 			b, close, err := openClipboardBackend(ctx)
 			if err != nil {

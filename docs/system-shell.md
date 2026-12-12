@@ -59,7 +59,7 @@ without maintaining another copy of the native implementation.
 | bounded image crop, annotation and contact sheets | yes | yes | through Go consumers | — | — |
 | bounded volume snapshot/restore | yes | yes | through Go consumers | — | — |
 | bounded private-directory create/remove | yes | yes | through Go consumers | — | — |
-| bounded clipboard contracts and native access | contract | Win32 backend | macOS and iOS | Win32 | yes |
+| bounded clipboard contracts and native access | contract | macOS and Windows Ext guests | macOS and iOS | Win32 | yes |
 | credential framing/client contract | yes | yes | — | — | — |
 | local interface/address/route/resolver observation | native routes; DNS with cgo | yes | interfaces and addresses; macOS native routes and partial DNS state | — | yes |
 | share and keyboard-extension normalization | contract | — | iOS | — | yes |
@@ -139,8 +139,9 @@ lifecycle is intentionally not linked into `ctx`: the `systemctl --user` backend
 is `xallet.app/tip/systemd`, and a product may depend on it without ctx core choosing
 a native tool. `ctx desktop` uses window-scoped native capture and input where
 `src/ctx/system` implements them; Linux desktop tools are the X11 and Wayland
-adapters. `ctx clipboard` currently has only the Windows Go backend; the Apple
-and Android bindings ship in the SDKs.
+adapters. `ctx clipboard` invokes the installed `system.clipboard.macos` or
+`system.clipboard.windows` Ext guest, according to the host platform. Apple
+and Android apps can also use the native clipboard bindings in their SDKs.
 
 ## On-device models
 

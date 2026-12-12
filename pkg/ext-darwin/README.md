@@ -91,6 +91,8 @@ scripts/web-ios.sh            # swift test of pkg/ext-darwin/web; needs Swift, n
 binding from [`act/clipboard`](act/clipboard). It supports macOS
 and iOS, requires an explicit format and byte policy, and performs no remote
 routing or approval UI.
+The macOS release also publishes the sealed `system.clipboard.macos` Ext
+resource guest so an Ext host can authorize and invoke those operations.
 
 ## System observation
 

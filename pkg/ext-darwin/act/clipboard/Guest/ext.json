@@ -1,0 +1,39 @@
+{
+  "apiVersion": "ext.io/v1",
+  "artifacts": [
+    {
+      "name": "main",
+      "path": "ExtClipboardGuest",
+      "sha256": ""
+    }
+  ],
+  "entrypoints": [
+    {
+      "name": "main",
+      "runtime": "argv",
+      "artifact": "main",
+      "protocols": [
+        "ext.system.clipboard/v1"
+      ]
+    }
+  ],
+  "kind": "package",
+  "identity": {
+    "id": "system.clipboard.macos",
+    "revision": "",
+    "version": "1.0.0"
+  },
+  "contracts": [
+    {
+      "name": "ext.system.clipboard",
+      "version": "v1",
+      "operations": [
+        { "name": "status", "surface": "observation" },
+        { "name": "generation", "surface": "observation" },
+        { "name": "read", "surface": "observation" },
+        { "name": "write", "surface": "action" },
+        { "name": "clear", "surface": "action" }
+      ]
+    }
+  ]
+}

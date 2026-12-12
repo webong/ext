@@ -54,7 +54,7 @@ by a new version. Tag a version only after a dry run of it has passed on `main`.
 | `ext-ledger` | `ext-ledger-vX.Y.Z` | `lib/ledger` | the C ledger for Linux, macOS and Windows, with its interface description and citation | none | `project()` `VERSION` in `lib/ledger/CMakeLists.txt` |
 | `ext-agenda` | `ext-agenda-vX.Y.Z` | `lib/agenda` | the C workflow library for Linux, macOS and Windows, with shared and static libraries, headers, a CMake package, an interface description, and a citation | none | `project()` `VERSION` in `lib/agenda/CMakeLists.txt` |
 | `ext-ios` | `ext-ios-vX.Y.Z` | `pkg/ext-darwin` | the Apple SDK for iOS and the iOS Simulator | SwiftPM, through `dist/ext-ios` | the tag |
-| `ext-macos` | `ext-macos-vX.Y.Z` | `pkg/ext-darwin` | the Apple SDK for macOS, and the sealed `system.surface.darwin` guest | SwiftPM by branch or revision, through `dist/ext-macos` | the tag |
+| `ext-macos` | `ext-macos-vX.Y.Z` | `pkg/ext-darwin` | the Apple SDK for macOS, and the sealed `system.surface.darwin` and `system.clipboard.macos` guests | SwiftPM by branch or revision, through `dist/ext-macos` | the tag |
 | `ext-android` | `ext-android-vX.Y.Z` | `pkg/ext-android` | the Android AARs `ext-android` and `ext-android-wamr` | none | the tag |
 | `ext-windows` | `ext-windows-vX.Y.Z` | `pkg/ext-windows` | the NuGet packages of the Windows platform libraries, and the sealed Windows clipboard, network and surface guests | NuGet, when configured | the tag |
 | `ext-dotnet` | `ext-dotnet-vX.Y.Z` | `pkg/ext-dotnet` | the NuGet packages `ExtIO` and `ExtIO.Host` | NuGet, when configured | the tag |

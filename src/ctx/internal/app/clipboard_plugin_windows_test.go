@@ -25,7 +25,7 @@ func TestWindowsClipboardGuestHandshake(t *testing.T) {
 	_, err := store.SealExecutable(store.ExecutablePackage{
 		Descriptor: plugin.Descriptor{
 			APIVersion: plugin.APIVersion,
-			Identity:   plugin.Identity{ID: clipboardGuestID, Version: "1.0.0"},
+			Identity:   plugin.Identity{ID: clipboardGuestID("windows"), Version: "1.0.0"},
 			Contracts: []plugin.Contract{{
 				ContractRef: clipboardContract,
 				Operations: []plugin.Operation{

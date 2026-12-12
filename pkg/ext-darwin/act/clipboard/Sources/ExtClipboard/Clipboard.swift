@@ -149,10 +149,21 @@ public final class SystemClipboard {
         self.timeout = timeout
     }
 #else
-    public init(policy: ClipboardPolicy, timeout: TimeInterval = 5) throws {
+    private let board: NSPasteboard
+
+    /// Binds one explicit pasteboard resource. Apps normally use `.general`;
+    /// tests and hosts that own a named resource can bind that pasteboard instead.
+    public convenience init(policy: ClipboardPolicy, timeout: TimeInterval = 5) throws {
+        let pasteboard: NSPasteboard? = .general
+        guard let pasteboard else { throw ClipboardError.nativeFailure }
+        try self.init(policy: policy, pasteboard: pasteboard, timeout: timeout)
+    }
+
+    public init(policy: ClipboardPolicy, pasteboard: NSPasteboard, timeout: TimeInterval = 5) throws {
         try policy.validate()
         guard ObservationBound.valid(timeout) else { throw ClipboardError.invalidValue }
         self.policy = policy
+        self.board = pasteboard
         self.timeout = timeout
     }
 #endif
@@ -161,7 +172,7 @@ public final class SystemClipboard {
     /// available to write-only policies so they can make a conditional write.
     public func currentGeneration() throws -> String {
 #if os(macOS)
-        return generation(NSPasteboard.general)
+        return generation(board)
 #elseif os(iOS)
         return generation(board)
 #else
@@ -174,7 +185,7 @@ public final class SystemClipboard {
         let bound = ObservationBound(timeout: timeout)
         try ClipboardError.check(bound)
 #if os(macOS)
-        return try readMacOS(bound)
+        return try readMacOS(board, bound)
 #elseif os(iOS)
         return try readIOS(bound)
 #else
@@ -189,7 +200,7 @@ public final class SystemClipboard {
         let bound = ObservationBound(timeout: timeout)
         try ClipboardError.check(bound)
 #if os(macOS)
-        return try writeMacOS(expectedGeneration: expectedGeneration, items: items, bound: bound)
+        return try writeMacOS(board, expectedGeneration: expectedGeneration, items: items, bound: bound)
 #elseif os(iOS)
         return try writeIOS(expectedGeneration: expectedGeneration, items: items, bound: bound)
 #else
@@ -202,10 +213,9 @@ public final class SystemClipboard {
     }
 
 #if os(macOS)
-    private func generation(_ board: NSPasteboard) -> String { "\(producerID):\(board.changeCount)" }
+    private func generation(_ board: NSPasteboard) -> String { "\(board.name.rawValue):\(board.changeCount)" }
 
-    private func readMacOS(_ bound: ObservationBound) throws -> ClipboardSnapshot {
-        let board = NSPasteboard.general
+    private func readMacOS(_ board: NSPasteboard, _ bound: ObservationBound) throws -> ClipboardSnapshot {
         let before = generation(board)
         let nativeItems = board.pasteboardItems ?? []
         guard nativeItems.count <= clipboardMaximumItems else { throw ClipboardError.limitExceeded }
@@ -228,8 +238,7 @@ public final class SystemClipboard {
         return ClipboardSnapshot(generation: before, items: items)
     }
 
-    private func writeMacOS(expectedGeneration: String, items: [ClipboardItem], bound: ObservationBound) throws -> ClipboardReceipt {
-        let board = NSPasteboard.general
+    private func writeMacOS(_ board: NSPasteboard, expectedGeneration: String, items: [ClipboardItem], bound: ObservationBound) throws -> ClipboardReceipt {
         guard generation(board) == expectedGeneration else { throw ClipboardError.changed }
         var nativeItems: [NSPasteboardItem] = []
         for item in items {

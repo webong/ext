@@ -10,8 +10,8 @@ import (
 )
 
 func TestClipboardCommandExplainsMissingGuest(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the Windows guest depends on the installed package store")
+	if runtime.GOOS == "windows" || runtime.GOOS == "darwin" {
+		t.Skip("desktop clipboard access uses an installed native Ext guest")
 	}
 	var stdout, stderr bytes.Buffer
 	if code := clipboardCommand([]string{"generation"}, &stdout, &stderr); code != 1 {
@@ -19,6 +19,19 @@ func TestClipboardCommandExplainsMissingGuest(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "no clipboard resource guest") {
 		t.Fatalf("stderr = %q", stderr.String())
+	}
+}
+
+func TestClipboardGuestIDUsesOnlySupportedDesktopPlatforms(t *testing.T) {
+	for goos, want := range map[string]string{
+		"darwin":  "system.clipboard.macos",
+		"windows": "system.clipboard.windows",
+		"linux":   "",
+		"android": "",
+	} {
+		if got := clipboardGuestID(goos); got != want {
+			t.Errorf("clipboardGuestID(%q) = %q, want %q", goos, got, want)
+		}
 	}
 }
 

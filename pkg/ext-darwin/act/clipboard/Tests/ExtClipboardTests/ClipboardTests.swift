@@ -2,6 +2,8 @@ import XCTest
 @testable import ExtClipboard
 #if os(iOS)
 import UIKit
+#elseif os(macOS)
+import AppKit
 #endif
 
 final class ClipboardTests: XCTestCase {
@@ -101,6 +103,51 @@ final class ClipboardTests: XCTestCase {
         }
         _ = try clipboard.clear(expectedGeneration: snapshot.generation)
         XCTAssertTrue(try clipboard.read().items.isEmpty)
+    }
+#elseif os(macOS)
+    @MainActor
+    func testDefaultClipboardReportsMissingPasteboardWithoutTrapping() throws {
+        let pasteboard: NSPasteboard? = .general
+        guard pasteboard == nil else { return }
+
+        let policy = ClipboardPolicy(maxBytes: 1, allowedFormats: ["public.utf8-plain-text"])
+        XCTAssertThrowsError(try SystemClipboard(policy: policy)) { error in
+            XCTAssertEqual(error as? ClipboardError, .nativeFailure)
+        }
+    }
+
+    /// A generation belongs to the selected OS pasteboard, not one Swift
+    /// wrapper instance. This is what lets an Ext host read a generation in
+    /// one process session and conditionally write in another.
+    @MainActor
+    func testNamedPasteboardGenerationIsSharedAcrossInstances() throws {
+        let boardName = NSPasteboard.Name(rawValue: "io.github.webong.ext.clipboard.tests.\(UUID().uuidString)")
+        let board = NSPasteboard(name: boardName)
+        defer { board.releaseGlobally() }
+        let format = "public.utf8-plain-text"
+        let policy = ClipboardPolicy(maxBytes: 1024, allowedFormats: [format], allowRead: true, allowWrite: true)
+        let first = try SystemClipboard(policy: policy, pasteboard: board)
+        let second = try SystemClipboard(policy: policy, pasteboard: NSPasteboard(name: boardName))
+        let initial = try first.currentGeneration()
+        XCTAssertEqual(try second.currentGeneration(), initial)
+
+        let one = [ClipboardItem(representations: [
+            ClipboardRepresentation(format: format, data: Data("one".utf8))
+        ])]
+        let receipt = try first.write(expectedGeneration: initial, items: one)
+        XCTAssertThrowsError(try second.write(expectedGeneration: initial, items: one)) { error in
+            XCTAssertEqual(error as? ClipboardError, .changed)
+        }
+
+        let newer = try second.currentGeneration()
+        let two = [ClipboardItem(representations: [
+            ClipboardRepresentation(format: format, data: Data("two".utf8))
+        ])]
+        _ = try second.write(expectedGeneration: newer, items: two)
+        XCTAssertThrowsError(try first.write(expectedGeneration: receipt.generation, items: one)) { error in
+            XCTAssertEqual(error as? ClipboardError, .changed)
+        }
+        XCTAssertEqual(try first.read().items, two)
     }
 #endif
 }

@@ -14,6 +14,9 @@ verification because operating-system clipboard APIs do not provide a cross-proc
 
 The native Apple, Android and .NET implementations live in
 `act/clipboard` of [`pkg/ext-darwin`](../../../../../pkg/ext-darwin/act/clipboard), [`pkg/ext-android`](../../../../../pkg/ext-android/act/clipboard/README.md) and [`pkg/ext-windows`](../../../../../pkg/ext-windows/act/clipboard/README.md).
-This Go package retains the portable contract. On Windows, CTX invokes the
-installed `system.clipboard.windows` Ext resource guest; it does not implement
-Win32 clipboard calls in Go.
+This Go package retains the portable contract. CTX invokes the installed
+`system.clipboard.windows` Ext resource guest on Windows and
+`system.clipboard.macos` on macOS. The native clipboard calls remain in the
+Windows .NET and Apple Swift libraries. CTX selects the platform package and
+applies its Ext package verification and trust policy; it does not implement
+native clipboard calls in Go.

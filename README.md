@@ -1,12 +1,13 @@
 # Apple SDK
 
-`pkg/ext-darwin` is the ext SDK for Apple platforms. Its plugin, web, clipboard,
-system-observation, and network-observation libraries do not depend on each other.
+`pkg/ext-darwin` is the Ext SDK for Apple platforms. Its plugin, web, clipboard,
+system observation, and network observation libraries are SwiftPM products.
 
-- **Plugin** (`ExtPluginGuest`, `ExtPluginExports`, `ExtPluginWebView`, `ExtPluginWamr`, `ExtPluginStore`): author an
+- **Plugin** (`ExtPluginGuest`, `ExtPluginExports`, `ExtPluginWebView`, `ExtPluginWamr`, `ExtPluginStore`, `ExtPluginPeer`): author an
   `ext.io.pc/v1` plugin in Swift, and Objective-C through the C headers, on the guest half of the
   shared [C engine](../../lib/plugin/README.md); host a WebAssembly reactor in a web view or in WAMR;
-  keep installed `ext.io/v1` packages in the engine's package store.
+  keep installed `ext.io/v1` packages in the engine's package store and
+  [publish or consume peer capabilities](#embedded-peer-hosts).
 - **Web** (`ExtWeb`): the cookie, userscript and bookmarklet rules of [`src/ctx/web`](../../src/ctx/web/docs/OVERVIEW.md),
   in Swift, run against the same fixtures as Go. The code is `pkg/ext-darwin/web`; this package ships it. See Web rules.
 
@@ -190,7 +191,9 @@ host.close()
   undeclared edges are `reverse_undeclared`, unregistered targets `reverse_unavailable`, and a
   call that would re-enter a host on its call chain `denied`. A host keeps the registries it
   uses alive and leaves them when it is released.
-- `scripts/ext-darwin-wamr-xcframework.sh` fetches WAMR at the pinned commit
+- On macOS, WAMR shares the host engine already linked by `CExtEngine`.
+  On iOS, `CExtWamr` supplies the additional host objects it needs.
+  `scripts/ext-darwin-wamr-xcframework.sh` fetches WAMR at the pinned commit
   (`scripts/plugin-wamr-source.sh`) and builds the macOS, iOS and Simulator slices, or one
   platform's with `--platform ios|macos`
   (about 0.5 to 0.9 MB each). `CExtEngine.xcframework` declares the `CExtWamr` module and
@@ -202,15 +205,17 @@ host.close()
 
 ```sh
 scripts/ext-darwin-xcframework.sh     # macOS, iOS and iOS Simulator slices (--platform ios|macos: one platform's)
+scripts/ext-darwin-ledger-xcframework.sh
 swift test --package-path pkg/ext-darwin
+scripts/peer-cases-macos.sh --jobs 4  # shared Swift and Go peer cases
 xcodebuild test -scheme Ext-Package \
   -destination 'platform=iOS Simulator,name=iPhone 16 Pro'   # in pkg/ext-darwin
 scripts/web-ios.sh                    # just ExtWeb (pkg/ext-darwin/web), without the xcframework
 ```
 
-`scripts/ext-darwin-xcframework.sh` compiles the engine's guest core and the package store (a mutex and
-POSIX file calls; no `posix_spawn`) with the repository's strict flags and writes
-`Frameworks/CExtEngine.xcframework`, which is not committed, with `yyjson-LICENSE` and `miniz-LICENSE` beside it. `ExtConformancePlugin`
+`scripts/ext-darwin-xcframework.sh` builds the canonical C host, guest and store
+on macOS and the guest core and store on iOS. It writes the untracked
+`Frameworks/CExtEngine.xcframework` with `yyjson-LICENSE` and `miniz-LICENSE` beside it. `ExtConformancePlugin`
 is the shared `ext.conformance/v1` fixture. `scripts/plugin-crosslang.sh` loads
 its dynamic library through the Go `cshared` host, with the same suite that checks
 Rust and Zig, and requires it on macOS.
@@ -334,8 +339,8 @@ let served = try view.load("com.example/greeter")             // ServedPackage(m
   mutating one root coordinate through `withWriter(home:)` or `PackageWriter`.
 - Archive install: see below.
 - The store verifies bytes, never who published them (trust is separate, `ext_trust_*`), and the app must
-  keep the root out of reach of other writers. It is host-side code, but it spawns nothing and takes only a
-  mutex, so it ships in `CExtEngine`; the rest of the host (sessions, processes) does not. The tests run
+  keep the root out of reach of other writers. The store spawns nothing and
+  ships in every slice of `CExtEngine`. The tests run
   on macOS and in the iOS Simulator, not on a physical device. What an app may run from a package is
   still the policy below.
 
@@ -414,8 +419,8 @@ and `ext-macos`), which stages a release with `scripts/ext-darwin-release.sh --p
 tests the platform it ships (ext-ios in an iOS Simulator; ext-macos with the web checks and the Swift
 tests on the macOS host), and only then publishes. Each release carries:
 
-- `CExtEngine.xcframework.zip`, the engine's guest core and package store, with only that package's
-  slices (iOS and the iOS Simulator, or macOS). It compiles in the engine's vendored yyjson parser and miniz
+- `CExtEngine.xcframework.zip`, the guest core and package store on all platforms
+  plus the host engine on macOS. It compiles in the engine's vendored yyjson parser and miniz
   inflate decoder (both MIT); their licenses are staged as `yyjson-LICENSE` and `miniz-LICENSE` beside the
   archive and the package carries them in `LICENSES/`;
 - `CExtWamr.xcframework.zip` and `WAMR-LICENSE`, the optional WAMR host, with the same slices. WAMR is
@@ -517,3 +522,34 @@ The `ExtWebKit` product exposes the native browser workspace owned by
 userscript validation and document-start replay, with navigation/state callbacks
 and caller-selected WebKit storage. It has no dependency on the plugin engine.
 Its source link is materialized by the existing release staging step.
+
+## Embedded peer hosts
+
+On macOS, create `ExtPluginPeer.PeerHost(ledgerPath:)` with the absolute path
+of the shared file ledger. The C engine owns discovery, same-user socket
+authentication, leases, handshake verification and exchange deadlines.
+Swift forwards directory events to the packaged C ledger. Apps need no
+separate shared library or background process.
+
+Publish a `PeerService` with its descriptor, authorization closure and handler.
+Keep the returned `PeerPublication` alive while serving. A consumer passes the
+exact identity, contract, allowed operations and reviewed descriptor to
+`connect`. Close a consumer session to detach, or call `withdraw()` on a
+publication to release its lease. Cancellation of one call leaves other calls
+and the publication live. Async handlers should honor task cancellation and
+`Call.checkDeadline()` across suspension points.
+
+Hosts that manage their own event loop can use `LivePeer` directly. Its
+`start`, `status`, `events`, `answer`, `stop` and `close` methods expose the
+[native peer interface](../../docs/live-peer-native-interface.md). The
+[shared cases](../../lib/plugin/testdata/v1/peer-cases.md) exercise this API
+in both roles.
+
+`ExtWebViewPeer.AppWebViewHost` exposes the reviewed script IDs for a specific
+view the app registers. The app keeps its `WKWebView` and delegate, supplies the
+approval policy, and forwards navigation and renderer invalidation. The peer
+uses one-use, document-bound grants. For iOS 14 and later, connect
+`PeerService.descriptorJSON()` and `invoke(_:)` to an app-authenticated transport.
+
+See the [peer guide](../../docs/plugin-interoperability.md#embedded-hosts) and
+the [macOS fixture](../../examples/web/swift/peer-webview).

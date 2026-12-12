@@ -10,12 +10,23 @@ public final class AttachedWebView {
         case closed, documentStartUnavailable, injectionFailed, staleNavigation
     }
 
+    /// A specific loaded main-frame document in this attachment.
+    public struct ScriptDocument: Equatable, Sendable {
+        public let url: URL
+        fileprivate let epoch: UUID
+        fileprivate let token: String
+    }
+
     public let target: String
     private weak var view: WKWebView?
     private weak var scriptController: WKUserContentController?
     private var scripts: [WKUserScript] = []
+    // Keep the world alive across the binding check and subsequent execution.
+    // The enclosing workspace also supports iOS 13, before WKContentWorld.
+    private let scriptWorld: AnyObject?
+    private var documentEpoch = UUID()
     private struct Injection {
-        let continuation: CheckedContinuation<Void, Error>
+        let continuation: CheckedContinuation<String?, Error>
         let timeout: Task<Void, Never>
     }
     private var injections: [UUID: Injection] = [:]
@@ -27,6 +38,11 @@ public final class AttachedWebView {
         self.view = view
         self.target = target
         self.scriptController = exclusiveScriptController
+        if #available(iOS 14, *) {
+            self.scriptWorld = WKContentWorld.world(name: "ext.view." + UUID().uuidString)
+        } else {
+            self.scriptWorld = nil
+        }
     }
 
     public var scriptCapabilities: WebViewCapabilities {
@@ -128,22 +144,107 @@ public final class AttachedWebView {
     /// Completion covers synchronous evaluation. Promises are not awaited.
     public func inject(_ source: String) async throws {
         let view = try requireView()
-        guard !source.isEmpty, source.utf8.count <= 1 << 20, injections.count < 64 else {
+        guard !source.isEmpty, source.utf8.count <= 1 << 20 else {
             throw AttachmentError.injectionFailed
         }
+        _ = try await evaluate(on: view, timeoutMilliseconds: 30_000) { complete in
+            view.evaluateJavaScript(source + "\n;void 0;") { _, error in complete(nil, error) }
+        }
+    }
+
+    /// Takes a document identity from a private WebKit content world. It is
+    /// stable for the current document and inaccessible to page JavaScript.
+    @available(iOS 14, *)
+    public func bindScriptDocument(timeoutMilliseconds: UInt32) async throws -> ScriptDocument {
+        let view = try requireView()
+        guard !view.isLoading, let url = view.url else { throw AttachmentError.staleNavigation }
+        let epoch = documentEpoch
+        let result = try await evaluateBound(on: view, timeoutMilliseconds: timeoutMilliseconds, body: """
+            if (!globalThis.extBinding || globalThis.extBinding.epoch !== epoch || globalThis.extBinding.document !== document) {
+                globalThis.extBinding = { epoch, token, document };
+            }
+            return globalThis.extBinding.token;
+            """, arguments: ["epoch": epoch.uuidString, "token": UUID().uuidString])
+        guard let token = result, !view.isLoading, epoch == documentEpoch else { throw AttachmentError.staleNavigation }
+        return ScriptDocument(url: url, epoch: epoch, token: token)
+    }
+
+    /// Confirms the document is still current without evaluating app source.
+    @available(iOS 14, *)
+    public func checkScriptDocument(_ document: ScriptDocument, timeoutMilliseconds: UInt32) async throws {
+        _ = try await evaluateDocument(document, timeoutMilliseconds: timeoutMilliseconds, body: "return 'current';")
+    }
+
+    /// Evaluates an app-reviewed synchronous function body with the main
+    /// frame's DOM in the private content world and returns its JSON result.
+    @available(iOS 14, *)
+    public func evaluateScriptDocument(_ document: ScriptDocument, source: String, timeoutMilliseconds: UInt32) async throws -> Data {
+        guard !source.isEmpty, source.utf8.count <= 1 << 20 else { throw AttachmentError.injectionFailed }
+        let result = try await evaluateDocument(document, timeoutMilliseconds: timeoutMilliseconds, body: """
+            const value = (() => {
+            \(source)
+            })();
+            if (value instanceof Promise) throw new Error("script must be synchronous");
+            const json = JSON.stringify({ result: value === undefined ? null : value });
+            if (json.length > 65536) throw new Error("script result is too large");
+            return json;
+            """)
+        let bytes = Data(result.utf8)
+        guard bytes.count <= 65_536,
+              let object = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+              object["result"] != nil else {
+            throw AttachmentError.injectionFailed
+        }
+        return bytes
+    }
+
+    @available(iOS 14, *)
+    private func evaluateDocument(_ document: ScriptDocument, timeoutMilliseconds: UInt32, body: String) async throws -> String {
+        let view = try requireView()
+        guard !view.isLoading, view.url == document.url, documentEpoch == document.epoch else {
+            throw AttachmentError.staleNavigation
+        }
+        // Guard inside the same evaluation as the reviewed function. A
+        // navigation can happen after WebKit accepts the message.
+        let result = try await evaluateBound(on: view, timeoutMilliseconds: timeoutMilliseconds, body: """
+            const binding = globalThis.extBinding;
+            if (!binding || binding.token !== expected || binding.document !== document) return null;
+            \(body)
+            """, arguments: ["expected": document.token])
+        guard let result, !view.isLoading, documentEpoch == document.epoch else { throw AttachmentError.staleNavigation }
+        return result
+    }
+
+    @available(iOS 14, *)
+    private func evaluateBound(on view: WKWebView, timeoutMilliseconds: UInt32,
+                               body: String, arguments: [String: Any]) async throws -> String? {
+        guard let world = scriptWorld as? WKContentWorld else { throw AttachmentError.injectionFailed }
+        return try await evaluate(on: view, timeoutMilliseconds: timeoutMilliseconds) { complete in
+            view.callAsyncJavaScript(body, arguments: arguments, in: nil, in: world) { result in
+                switch result {
+                case .success(let value): complete(value as? String, nil)
+                case .failure(let error): complete(nil, error)
+                }
+            }
+        }
+    }
+
+    private func evaluate(on view: WKWebView, timeoutMilliseconds: UInt32,
+                          submit: (@escaping (String?, Error?) -> Void) -> Void) async throws -> String? {
+        guard injections.count < 64, timeoutMilliseconds > 0 else { throw AttachmentError.injectionFailed }
         let url = view.url
         let id = UUID()
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+        return try await withCheckedThrowingContinuation { continuation in
             let timeout = Task { @MainActor [weak self] in
-                do { try await Task.sleep(nanoseconds: 30_000_000_000) } catch { return }
+                do { try await Task.sleep(nanoseconds: UInt64(timeoutMilliseconds) * 1_000_000) } catch { return }
                 self?.finish(id, error: .injectionFailed)
             }
             injections[id] = Injection(continuation: continuation, timeout: timeout)
-            view.evaluateJavaScript(source + "\n;void 0;") { [weak self] _, error in
+            submit { [weak self] result, error in
                 guard let self else { return }
                 guard let current = self.view else { self.finish(id, error: .closed); return }
                 if current.url != url { self.finish(id, error: .staleNavigation) }
-                else { self.finish(id, error: error == nil ? nil : .injectionFailed) }
+                else { self.finish(id, result: result, error: error == nil ? nil : .injectionFailed) }
             }
         }
     }
@@ -151,6 +252,7 @@ public final class AttachedWebView {
     /// Forward main-frame navigation starts and renderer invalidation from the
     /// host, including same-URL reloads. Submitted JavaScript cannot be recalled.
     public func invalidateNavigation() {
+        documentEpoch = UUID()
         for id in Array(injections.keys) { finish(id, error: .staleNavigation) }
     }
 
@@ -167,10 +269,10 @@ public final class AttachedWebView {
         return view
     }
 
-    private func finish(_ id: UUID, error: AttachmentError?) {
+    private func finish(_ id: UUID, result: String? = nil, error: AttachmentError?) {
         guard let pending = injections.removeValue(forKey: id) else { return }
         pending.timeout.cancel()
         if let error { pending.continuation.resume(throwing: error) }
-        else { pending.continuation.resume() }
+        else { pending.continuation.resume(returning: result) }
     }
 }

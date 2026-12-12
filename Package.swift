@@ -16,6 +16,7 @@ let package = Package(
         // ext.io/v1 packages under a root the app supplies, and read several roots as one.
         // Host side, but it spawns nothing, so it ships in CExtEngine.
         .library(name: "ExtPluginStore", targets: ["ExtPluginStore"]),
+        .library(name: "ExtPluginPeer", targets: ["ExtPluginPeer"]),
         // Host a WebAssembly reactor in a hidden web view (docs/plugin-reactor-abi.md).
         .library(name: "ExtPluginWebView", targets: ["ExtPluginWebView"]),
         // The portable web rules of src/ctx/web: cookies, userscripts and bookmarklets. It has no
@@ -23,6 +24,7 @@ let package = Package(
         // where the code and its tests live.
         .library(name: "ExtWeb", targets: ["ExtWeb"]),
         .library(name: "ExtWebKit", targets: ["ExtWebKit"]),
+        .library(name: "ExtWebViewPeer", targets: ["ExtWebViewPeer"]),
         .library(name: "ExtClipboard", targets: ["ExtClipboard"]),
         .library(name: "ExtSystem", targets: ["ExtSystem"]),
         .library(name: "ExtHost", targets: ["ExtHost"]),
@@ -32,15 +34,21 @@ let package = Package(
         .library(name: "ExtNetwork", targets: ["ExtNetwork"]),
     ],
     targets: [
-        .binaryTarget(name: "CExtEngine", url: "https://github.com/webong/ext/releases/download/ext-ios-v0.4.0/CExtEngine.xcframework.zip", checksum: "c3a7ee53302b1c86e9a1b80b5633e6e782ec401f7c1c63e317416b6a8b41acfc"),
-        .binaryTarget(name: "CExtLedger", url: "https://github.com/webong/ext/releases/download/ext-ios-v0.4.0/CExtLedger.xcframework.zip", checksum: "55b9b6ec1c4fd13749002f8ed4b0f94677918b3419051881a245df5cd18d9567"),
+        .binaryTarget(name: "CExtEngine", url: "https://github.com/webong/ext/releases/download/ext-ios-v0.5.0/CExtEngine.xcframework.zip", checksum: "bd9d896c8c93868a670c3f6f4c48f994105fba8528a67a0fa586e5dbad9127db"),
+        .binaryTarget(name: "CExtLedger", url: "https://github.com/webong/ext/releases/download/ext-ios-v0.5.0/CExtLedger.xcframework.zip", checksum: "4e8012d4f1d894c7b3ed9a6b54a7b87104d7d97fb08ad41cfb0281938ec014b7"),
         .target(name: "ExtPluginGuest", dependencies: ["CExtEngine"]),
         .target(name: "CExtPluginShim", dependencies: ["CExtEngine"]),
         .target(name: "ExtPluginExports", dependencies: ["ExtPluginGuest", "CExtPluginShim", "CExtEngine"]),
         .target(name: "ExtPluginStore", dependencies: ["CExtEngine"]),
+        .target(name: "ExtPluginPeer", dependencies: ["CExtEngine", "CExtLedger", "ExtPluginGuest"], linkerSettings: [
+            .linkedFramework("CoreFoundation"),
+            .linkedFramework("ApplicationServices", .when(platforms: [.macOS])),
+            .linkedFramework("UIKit", .when(platforms: [.iOS])),
+        ]),
         .target(name: "ExtPluginWebView"),
         .target(name: "ExtWeb"),
         .target(name: "ExtWebKit", dependencies: ["ExtWeb"]),
+        .target(name: "ExtWebViewPeer", dependencies: ["ExtPluginGuest", "ExtPluginPeer", "ExtWeb", "ExtWebKit"]),
         .target(name: "ExtClipboard"),
         .target(name: "ExtSystem"),
         .target(name: "ExtHost", dependencies: ["CExtLedger"], linkerSettings: [
@@ -59,7 +67,7 @@ let package = Package(
 do {
     package.products.append(.library(name: "ExtPluginWamr", targets: ["ExtPluginWamr"]))
     package.targets.append(contentsOf: [
-        .binaryTarget(name: "CExtWamr", url: "https://github.com/webong/ext/releases/download/ext-ios-v0.4.0/CExtWamr.xcframework.zip", checksum: "ae63e1578ae69fb1891748c97a3e3e848039226b90bc41d161619ad42f384138"),
+        .binaryTarget(name: "CExtWamr", url: "https://github.com/webong/ext/releases/download/ext-ios-v0.5.0/CExtWamr.xcframework.zip", checksum: "aa08660b5a49a0bd5febfafcceb48d39172706bc41e792dfe0f1a3713442acec"),
         // CExtEngine supplies the engine core that CExtWamr's host objects use.
         .target(name: "ExtPluginWamr", dependencies: ["CExtWamr", "CExtEngine"]),
     ])

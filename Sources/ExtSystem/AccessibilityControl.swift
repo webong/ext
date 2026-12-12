@@ -8,6 +8,7 @@ public enum AccessibilityControlError: Error, Equatable {
     case invalidInput
     case permissionDenied
     case staleReference
+    case outOfScope
     case unsupported
     case nativeFailure
 }
@@ -69,7 +70,7 @@ public final class SystemAccessibilityController {
               settable.boolValue else {
             throw AccessibilityControlError.unsupported
         }
-        let encoded = try encode(value)
+        let encoded = try encodeAccessibilityAttribute(value)
         guard AXUIElementSetAttributeValue(native, attribute as CFString, encoded) == .success else {
             throw AccessibilityControlError.nativeFailure
         }
@@ -144,46 +145,46 @@ public final class SystemAccessibilityController {
         }
         return true
     }
+}
 
-    private func encode(_ value: AccessibilityAttributeValue) throws -> CFTypeRef {
-        switch value {
-        case .string(let text):
-            guard text.utf8.count <= 1_048_576 else { throw AccessibilityControlError.invalidInput }
-            return text as CFString
-        case .boolean(let boolean):
-            return boolean as CFBoolean
-        case .number(let number):
-            guard number.isFinite else { throw AccessibilityControlError.invalidInput }
-            return number as CFNumber
-        case .point(let x, let y):
-            guard x.isFinite, y.isFinite, abs(x) <= 1_000_000, abs(y) <= 1_000_000 else {
-                throw AccessibilityControlError.invalidInput
-            }
-            var point = CGPoint(x: x, y: y)
-            guard let encoded = AXValueCreate(.cgPoint, &point) else {
-                throw AccessibilityControlError.invalidInput
-            }
-            return encoded
-        case .size(let width, let height):
-            guard width.isFinite, height.isFinite, width > 0, height > 0,
-                  width <= 100_000, height <= 100_000 else {
-                throw AccessibilityControlError.invalidInput
-            }
-            var size = CGSize(width: width, height: height)
-            guard let encoded = AXValueCreate(.cgSize, &size) else {
-                throw AccessibilityControlError.invalidInput
-            }
-            return encoded
-        case .range(let location, let length):
-            guard location >= 0, length >= 0, location <= 1_000_000 - length else {
-                throw AccessibilityControlError.invalidInput
-            }
-            var range = CFRange(location: location, length: length)
-            guard let encoded = AXValueCreate(.cfRange, &range) else {
-                throw AccessibilityControlError.invalidInput
-            }
-            return encoded
+func encodeAccessibilityAttribute(_ value: AccessibilityAttributeValue) throws -> CFTypeRef {
+    switch value {
+    case .string(let text):
+        guard text.utf8.count <= 1_048_576 else { throw AccessibilityControlError.invalidInput }
+        return text as CFString
+    case .boolean(let boolean):
+        return boolean as CFBoolean
+    case .number(let number):
+        guard number.isFinite else { throw AccessibilityControlError.invalidInput }
+        return number as CFNumber
+    case .point(let x, let y):
+        guard x.isFinite, y.isFinite, abs(x) <= 1_000_000, abs(y) <= 1_000_000 else {
+            throw AccessibilityControlError.invalidInput
         }
+        var point = CGPoint(x: x, y: y)
+        guard let encoded = AXValueCreate(.cgPoint, &point) else {
+            throw AccessibilityControlError.invalidInput
+        }
+        return encoded
+    case .size(let width, let height):
+        guard width.isFinite, height.isFinite, width > 0, height > 0,
+              width <= 100_000, height <= 100_000 else {
+            throw AccessibilityControlError.invalidInput
+        }
+        var size = CGSize(width: width, height: height)
+        guard let encoded = AXValueCreate(.cgSize, &size) else {
+            throw AccessibilityControlError.invalidInput
+        }
+        return encoded
+    case .range(let location, let length):
+        guard location >= 0, length >= 0, location <= 1_000_000 - length else {
+            throw AccessibilityControlError.invalidInput
+        }
+        var range = CFRange(location: location, length: length)
+        guard let encoded = AXValueCreate(.cfRange, &range) else {
+            throw AccessibilityControlError.invalidInput
+        }
+        return encoded
     }
 }
 

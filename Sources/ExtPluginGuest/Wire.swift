@@ -173,7 +173,7 @@ func rawPayload(in request: [UInt8]) -> [UInt8] {
 /// The bytes of a top-level member of a JSON object, without re-encoding them, or nil when
 /// the member is absent or the text is not an object. It skips the other members without
 /// building them, so it also finds out what kind of frame has just arrived.
-func rawMember(in request: [UInt8], key wanted: String) -> [UInt8]? {
+package func rawMember(in request: [UInt8], key wanted: String) -> [UInt8]? {
     var i = 0
     func skipSpace() { while i < request.count, [0x20, 0x09, 0x0A, 0x0D].contains(request[i]) { i += 1 } }
     func skipString() { // at the opening quote
@@ -220,7 +220,10 @@ func rawMember(in request: [UInt8], key wanted: String) -> [UInt8]? {
         skipSpace()
         let valueStart = i
         skipValue()
-        if key == Array("\"\(wanted)\"".utf8) { return Array(request[valueStart..<i]) }
+        if key == Array("\"\(wanted)\"".utf8) ||
+            (key.contains(0x5C) && (try? JSONDecoder().decode(String.self, from: Data(key))) == wanted) {
+            return Array(request[valueStart..<i])
+        }
         skipSpace()
         guard i < request.count, request[i] == 0x2C else { return nil }
         i += 1

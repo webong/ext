@@ -2,6 +2,8 @@ github.com/ebitengine/purego v0.11.3 h1:OB+JLpdm7ioymhyA+6s5kbb/uOuYycAgL8NNTFc5
 github.com/ebitengine/purego v0.11.3/go.mod h1:DCHPP08djqhNSoTfImcnHYQRZmd0qhakvrozqaEYhGQ=
 github.com/webong/ext/pkg/ext-go/cengine v0.2.0 h1:AjJYRs05Pvq3WYbgPYlBD70wLfcS2J96MjrAiq8vx70=
 github.com/webong/ext/pkg/ext-go/cengine v0.2.0/go.mod h1:goX6idSLgvqIS68cswApSA2V/ulsga/tLIWL6864qt0=
+github.com/webong/ext/pkg/ext-go/cengine v0.4.0 h1:YgkqjKlaz6O9IUhDdBOFDzS6VjR/P4Xtm94sspB+B2w=
+github.com/webong/ext/pkg/ext-go/cengine v0.4.0/go.mod h1:goX6idSLgvqIS68cswApSA2V/ulsga/tLIWL6864qt0=
 github.com/webong/ext/pkg/ext-go/cgoengine v0.5.0 h1:RB+V16qBu3tTO69VofbOUILiRMB4+uGRbYWLRPnx6no=
 github.com/webong/ext/pkg/ext-go/cgoengine v0.5.0/go.mod h1:9914h7o3HUyn7p11s4COHliU/boYkNdLTF0cTnhz64g=
 github.com/webong/ext/pkg/ext-go/core v0.1.0 h1:Zvs/6TDM5qyyuYavyd3enJsI8zY0BJ2/Z3HBtyTUzSs=

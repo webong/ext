@@ -206,8 +206,8 @@ public final class WebViewTimingRoundtrip {
         }
 
         void verifySelected(boolean endMain, boolean endAll, boolean idleMain, boolean idleAll) throws Exception {
-            String main = "window.extEndMain === " + endMain + " && window.extEndAll === " + endAll
-                + " && window.extIdleMain === " + idleMain + " && window.extIdleAll === " + idleAll
+            String main = "(window.extEndMain === true) === " + endMain + " && (window.extEndAll === true) === " + endAll
+                + " && (window.extIdleMain === true) === " + idleMain + " && (window.extIdleAll === true) === " + idleAll
                 + " && (!" + endMain + " || window.extEndMainReady === true)"
                 + " && (!" + endAll + " || window.extEndAllReady === true)"
                 + " && (!" + idleMain + " || window.extIdleMainAfterLoad === true)"
@@ -216,9 +216,9 @@ public final class WebViewTimingRoundtrip {
                 + " && window.pageListenerOverridden !== true";
             String mainResult = evaluate(selected, main);
             String mainObserved = evaluate(selected,
-                "JSON.stringify({readyState:document.readyState,endMain:window.extEndMain,endAll:window.extEndAll,"
+                "JSON.stringify({readyState:document.readyState,endMain:window.extEndMain===true,endAll:window.extEndAll===true,"
                     + "endMainReady:window.extEndMainReady,endAllReady:window.extEndAllReady,"
-                    + "idleMain:window.extIdleMain,idleAll:window.extIdleAll,"
+                    + "idleMain:window.extIdleMain===true,idleAll:window.extIdleAll===true,"
                     + "idleMainAfterLoad:window.extIdleMainAfterLoad,idleAllAfterLoad:window.extIdleAllAfterLoad,"
                     + "pageEvalOverridden:window.pageEvalOverridden,pageTimerOverridden:window.pageTimerOverridden,"
                     + "pageListenerOverridden:window.pageListenerOverridden})");

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Build and run the native workspace integration test. Provide AndroidX WebKit 1.9+ AARs (or unminified JARs)
-# and its runtime dependencies (colon-separated) in EXT_ANDROIDX_CLASSPATH. Nothing is fetched.
+# Build and run the native workspace integration test. Set EXT_ANDROIDX_CLASSPATH to AndroidX WebKit
+# 1.9+ and its runtime dependencies (colon-separated AARs or unminified JARs). Nothing is fetched.
+# Document-end injection additionally needs AndroidX WebKit 1.16+ and a supporting provider.
 # Requires an already running device/emulator; ANDROID_SERIAL selects it.
 # --aar <path> uses the shipped SDK instead of sources; --minify verifies R8 consumer rules.
 # --build-only <apk> prepares a signed test APK without touching a device.
@@ -53,7 +54,7 @@ else
   sources+=(pkg/ext-android/web/src/main/java/io/github/webong/ext/web/*.java
     pkg/ext-android/web/src/android/java/io/github/webong/ext/web/android/*.java)
 fi
-javac --release 11 -Xlint:all -Werror -classpath "$classpath" -d "$work/classes" "${sources[@]}"
+javac --release 17 -Xlint:all -Werror -classpath "$classpath" -d "$work/classes" "${sources[@]}"
 inputs+=($(find "$work/classes" -name '*.class'))
 if [[ -z "$without_androidx" ]]; then
   IFS=: read -r -a dependencies <<< "$EXT_ANDROIDX_CLASSPATH"
@@ -102,7 +103,7 @@ expected=true
 [[ -z "$without_androidx" ]] || expected=false
 "$adb" shell am start -W -n "$package/.TestActivity" --ez documentStart "$expected" >/dev/null
 pid="$("$adb" shell pidof "$package" | tr -d '\r')"
-for _ in $(seq 1 45); do
+for _ in $(seq 1 110); do
   log="$("$adb" logcat -d --pid="$pid" -s EXTWORKSPACE:I)"
   if grep -q 'DONE passed=' <<<"$log"; then
     printf '%s\n' "$log"

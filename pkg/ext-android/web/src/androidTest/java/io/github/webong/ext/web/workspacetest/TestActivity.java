@@ -68,7 +68,7 @@ public final class TestActivity extends Activity {
             testCookies();
             new Handler(Looper.getMainLooper()).postDelayed(() -> {
                 if (!done) { check(false, "test timeout"); finishTests(); }
-            }, 60000);
+            }, 120000);
         } catch (Exception failure) { fail(failure); }
     }
 

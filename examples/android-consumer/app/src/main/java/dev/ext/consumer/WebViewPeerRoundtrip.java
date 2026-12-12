@@ -69,10 +69,16 @@ public final class WebViewPeerRoundtrip {
             require(selection.getJSONArray("scriptIds").length() == 1
                     && SCRIPT.equals(selection.getJSONArray("scriptIds").getString(0)), "unexpected script IDs");
             JSONArray futureProfiles = selection.getJSONArray("futureProfiles");
+            java.util.Set<String> advertisedProfiles = new java.util.HashSet<>();
             for (int i = 0; i < futureProfiles.length(); i++) {
                 JSONObject future = futureProfiles.getJSONObject(i);
-                require("document-start".equals(future.getString("timing"))
+                String timing = future.getString("timing");
+                String frames = future.getString("frames");
+                require(("document-start".equals(timing) || "document-end".equals(timing)
+                        || "document-idle".equals(timing))
+                        && ("main".equals(frames) || "all".equals(frames))
                         && "page".equals(future.getString("world")), "unexpected future script profile " + future);
+                require(advertisedProfiles.add(timing + "/" + frames), "duplicate future script profile " + future);
             }
 
             JSONObject request = object("handle", firstHandle).put("scriptId", SCRIPT);

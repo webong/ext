@@ -179,11 +179,14 @@ native registrations. A missing hook returns `unsupported_profile`.
 | Native attachment | Supported timing and frames |
 | --- | --- |
 | WebKit with a controller dedicated to the view | Document start or document end, each in the main frame or all frames |
-| Android with JavaScript enabled and AndroidX document-start support | Document start in all frames or main-frame payload only. A guard runs before the payload in subframes. |
+| Android with JavaScript enabled and AndroidX document-start support | Document start or document idle, each in the main frame or all frames. The idle hook captures each frame's `load` listener at document start and queues the payload in a later task. |
+| Android with JavaScript enabled and AndroidX WebKit 1.16+ provider support for `JS_INJECTION_IN_FRAME_AND_WORLD` | Document end in the main frame or all frames. The hook corresponds to `DOMContentLoaded`. |
 
-Ext's current attachments report no document-idle profile. Android currently
-uses the AndroidX document-start API. Page-load callbacks would give different
-timing, so the attachment reports document-end as unavailable. [WebKit timing](https://developer.apple.com/documentation/webkit/wkuserscriptinjectiontime) · [AndroidX document-start API](https://developer.android.com/reference/androidx/webkit/WebViewCompat)
+Android reports each supported timing/frame pair independently. Main-frame
+profiles use an early frame guard before the reviewed payload runs. If a provider
+does not expose the needed native hook, registration fails with
+`unsupported_profile` before Ext changes any existing registrations. AndroidX
+remains optional and is loaded reflectively. [WebKit timing](https://developer.apple.com/documentation/webkit/wkuserscriptinjectiontime) · [AndroidX WebViewCompat API](https://developer.android.com/reference/androidx/webkit/WebViewCompat) · [AndroidX WebView features](https://developer.android.com/reference/androidx/webkit/WebViewFeature)
 
 A v1 record uses the existing `UserscriptRecord` fields and a revision from
 `WebViewUserscripts.revision`. The digest includes a v1 domain, target,

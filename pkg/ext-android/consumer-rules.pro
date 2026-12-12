@@ -38,9 +38,10 @@
     public static *** removeWebMessageListener(...);
     public static *** addJavaScriptOnEvent(...);
     public static int INJECTION_EVENT_DOCUMENT_START;
+    public static int INJECTION_EVENT_DOCUMENT_END;
 }
 -keep interface androidx.webkit.WebViewCompat$WebMessageListener { public void onPostMessage(...); }
--keep class androidx.webkit.JavaScriptExecutionWorld
+-keep class androidx.webkit.JavaScriptExecutionWorld { public static java.lang.String PAGE_WORLD_NAME; }
 -keep class androidx.webkit.WebMessageCompat { public java.lang.String getData(); }
 -keep class androidx.webkit.JavaScriptReplyProxy { public void executeJavaScript(...); }
 -keep class androidx.webkit.JavaScriptExecutionException {

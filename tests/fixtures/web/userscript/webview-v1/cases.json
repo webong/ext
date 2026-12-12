@@ -1,7 +1,7 @@
 {
   "cases": [
     {
-      "name": "Android start all",
+      "name": "document-start all-frame profile",
       "record": {
         "target": "viewer",
         "id": "sample",
@@ -26,7 +26,7 @@
       }
     },
     {
-      "name": "WebKit end main with URL globs",
+      "name": "document-end main-frame profile with URL globs",
       "record": {
         "target": "viewer",
         "id": "sample",
@@ -119,6 +119,29 @@
         }
       ],
       "error": "unsupported_profile"
+    },
+    {
+      "name": "document-idle all-frame profile",
+      "record": {
+        "target": "viewer",
+        "id": "sample",
+        "name": "Sample",
+        "matches": null,
+        "excludeMatches": [],
+        "source": "// ==UserScript==\n// @run-at document-idle\n// @include https://example.com/*\n// ==/UserScript==\nwindow.fixture = true;\n",
+        "revision": "sha256:d3b090b8436bf5106da19db2f131a93d6462ec9cb69c61070a5054540b6df6a4",
+        "enabled": true
+      },
+      "supported": [
+        {
+          "timing": "document-idle",
+          "frames": "all"
+        }
+      ],
+      "profile": {
+        "timing": "document-idle",
+        "frames": "all"
+      }
     },
     {
       "name": "start hook unavailable",

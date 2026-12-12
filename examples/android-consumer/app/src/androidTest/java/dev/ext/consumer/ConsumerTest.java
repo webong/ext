@@ -44,6 +44,17 @@ public class ConsumerTest {
     }
 
     @Test
+    public void appOwnedWebViewTimingFromTheAar() throws Exception {
+        boolean requireTiming = Boolean.parseBoolean(
+                InstrumentationRegistry.getArguments().getString("requireWebViewTiming", "false"));
+        AtomicReference<WebViewTimingActivity> activity = new AtomicReference<>();
+        try (ActivityScenario<WebViewTimingActivity> scenario = ActivityScenario.launch(WebViewTimingActivity.class)) {
+            scenario.onActivity(activity::set);
+            WebViewTimingRoundtrip.check(activity.get(), requireTiming);
+        }
+    }
+
+    @Test
     public void nativeClipboardRoundTrip() { withActivity(ShellRoundtrips::clipboard); }
 
     @Test

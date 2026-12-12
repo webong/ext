@@ -3,6 +3,7 @@
 -keep class dev.ext.consumer.Roundtrips { *; }
 -keep class dev.ext.consumer.WebRoundtrips { *; }
 -keep class dev.ext.consumer.WebViewPeerRoundtrip { *; }
+-keep class dev.ext.consumer.WebViewTimingRoundtrip { *; }
 -keep class dev.ext.consumer.ShellRoundtrips { *; }
 -keep class dev.ext.consumer.WamrRoundtrip { *; }
 

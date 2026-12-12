@@ -29,7 +29,26 @@
     private static native java.lang.String collectNative();
 }
 
-# Optional AndroidX document-start bridge uses these public APIs reflectively.
+# Optional AndroidX WebView bridges use these public APIs reflectively.
 -keep class androidx.webkit.WebViewFeature { public static boolean isFeatureSupported(java.lang.String); }
--keep class androidx.webkit.WebViewCompat { public static *** addDocumentStartJavaScript(...); }
+-keep class androidx.webkit.WebViewCompat {
+    public static *** addDocumentStartJavaScript(...);
+    public static *** getExecutionWorld(...);
+    public static *** addWebMessageListener(...);
+    public static *** removeWebMessageListener(...);
+    public static *** addJavaScriptOnEvent(...);
+    public static int INJECTION_EVENT_DOCUMENT_START;
+}
+-keep interface androidx.webkit.WebViewCompat$WebMessageListener { public void onPostMessage(...); }
+-keep class androidx.webkit.JavaScriptExecutionWorld
+-keep class androidx.webkit.WebMessageCompat { public java.lang.String getData(); }
+-keep class androidx.webkit.JavaScriptReplyProxy { public void executeJavaScript(...); }
+-keep class androidx.webkit.JavaScriptExecutionException {
+    public int getErrorType();
+    public static int ERROR_FRAME_DESTROYED;
+}
+-keep interface androidx.webkit.WebViewOutcomeReceiver {
+    public void onResult(...);
+    public void onError(...);
+}
 -keep interface androidx.webkit.ScriptHandler { public void remove(); }

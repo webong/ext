@@ -33,6 +33,17 @@ public class ConsumerTest {
     }
 
     @Test
+    public void appOwnedWebViewPeerFromTheAar() throws Exception {
+        boolean requireIsolated = Boolean.parseBoolean(
+                InstrumentationRegistry.getArguments().getString("requireWebViewPeer", "false"));
+        AtomicReference<WebViewPeerActivity> activity = new AtomicReference<>();
+        try (ActivityScenario<WebViewPeerActivity> scenario = ActivityScenario.launch(WebViewPeerActivity.class)) {
+            scenario.onActivity(activity::set);
+            WebViewPeerRoundtrip.check(activity.get(), requireIsolated);
+        }
+    }
+
+    @Test
     public void nativeClipboardRoundTrip() { withActivity(ShellRoundtrips::clipboard); }
 
     @Test

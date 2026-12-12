@@ -9,15 +9,18 @@
 # Downloads the Android Gradle Plugin and androidx.test from Google/Maven on first use.
 # --aar <path> tests that exact file instead of building one, so a release gates what it ships;
 # its name must be ext-android[-wamr]-<version>.aar.
-# Usage: scripts/ext-android-consumer.sh [--with-wamr] [--aar <path>]
+# --require-webview-peer requires the positive isolated-world check on a capable provider.
+# Usage: scripts/ext-android-consumer.sh [--with-wamr] [--aar <path>] [--require-webview-peer]
 set -euo pipefail
 cd "$(dirname "$0")/.."
 with_wamr=""
 given_aar=""
+require_webview_peer=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --with-wamr) with_wamr=1; shift ;;
     --aar) given_aar="${2:?--aar needs a path}"; shift 2 ;;
+    --require-webview-peer) require_webview_peer=1; shift ;;
     *) echo "unknown argument $1" >&2; exit 2 ;;
   esac
 done
@@ -76,6 +79,7 @@ fi
 
 args=(-p "$work/app" -PaarDir="$work/aar" -PaarName="$aar_name" --no-daemon --console=plain)
 [[ -z "$with_wamr" ]] || args+=(-PwithWamr)
+[[ -z "$require_webview_peer" ]] || args+=(-PrequireWebViewPeer=true)
 "$adb" logcat -c || true
 if ! "$gradle" "${args[@]}" connectedReleaseAndroidTest; then
   # The work directory is removed on exit, so print what explains a failure: the failing

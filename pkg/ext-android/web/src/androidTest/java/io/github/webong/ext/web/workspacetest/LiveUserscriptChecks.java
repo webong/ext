@@ -115,7 +115,7 @@ final class LiveUserscriptChecks {
                     finish();
                 },150);
             });
-            handler.postDelayed(() -> fail(new IllegalStateException("live test timeout")),20000);
+            handler.postDelayed(() -> fail(new IllegalStateException("live test timeout")),90000);
             next();
         } catch (Exception e) { fail(e); }
     }

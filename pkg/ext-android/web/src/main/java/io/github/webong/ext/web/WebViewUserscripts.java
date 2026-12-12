@@ -121,7 +121,28 @@ public final class WebViewUserscripts {
         GoText.jsonArray(out, record.excludeMatches == null ? Collections.emptyList() : record.excludeMatches).append(',');
         GoText.jsonArray(out, metadata.includes).append(',');
         GoText.jsonArray(out, metadata.excludes).append(',').append(!metadata.allFrames).append("];\n");
-        return out.append(SCOPE).append(Userscript.REPLAY_BODY).toString();
+        if (metadata.runAt.equals("document-idle")) {
+            out.append(" const id = args[0], revision = args[1], source = args[2];\n")
+                .append(" const eligible = () => {\n").append(SCOPE).append("  return true;\n }\n")
+                .append(" if (!eligible()) return;\n")
+                .append(" const evaluator = eval;\n")
+                .append(" const apply = Reflect.apply;\n")
+                .append(" const addListener = EventTarget.prototype.addEventListener;\n")
+                .append(" const timer = window.setTimeout;\n")
+                .append(" const run = () => {\n").append(Userscript.REPLAY_EXECUTION_BODY).append(" };\n")
+                .append(" const afterLoad = () => apply(timer, window, [run, 0]);\n")
+                .append(" if (document.readyState === 'complete') afterLoad();\n")
+                .append(" else apply(addListener, window, ['load', afterLoad, {once:true}]);\n")
+                .append("})();");
+            return out.toString();
+        }
+        return out.append(SCOPE)
+            .append(" const id = args[0], revision = args[1], source = args[2];\n")
+            .append(metadata.runAt.equals("document-end")
+                ? " const evaluator = globalThis.__extWebViewUserscriptEvaluator;\n"
+                    + " if (typeof evaluator !== 'function') return;\n"
+                : " const evaluator = eval;\n")
+            .append(Userscript.REPLAY_EXECUTION_BODY).append("})();").toString();
     }
 
     // Use native Location fields and literal matching before touching page-overridable builtins.
@@ -168,6 +189,5 @@ public final class WebViewUserscripts {
         + "  return false;\n"
         + " };\n"
         + " const urlGlob = pattern => glob(pattern, address, 0);\n"
-        + " if (!(any(args[3], match) || any(args[5], urlGlob)) || any(args[4], match) || any(args[6], urlGlob)) return;\n"
-        + " const id = args[0], revision = args[1], source = args[2];\n";
+        + " if (!(any(args[3], match) || any(args[5], urlGlob)) || any(args[4], match) || any(args[6], urlGlob)) return;\n";
 }

@@ -422,6 +422,11 @@ public final class Userscript {
             + " };\n";
 
     private static final String REPLAY_SCOPE = " if (!matches.some(allowed) || (excludes || []).some(allowed)) return;\n";
+    static final String REPLAY_EXECUTION_BODY =
+            " const applied = globalThis[Symbol.for('ctx.userscripts.applied')] ||= new Map();\n"
+            + " if (applied.get(id) === revision) return;\n"
+            + " applied.set(id, revision);\n"
+            + " evaluator(source);\n";
     static final String REPLAY_BODY =
             " const applied = globalThis[Symbol.for('ctx.userscripts.applied')] ||= new Map();\n"
             + " if (applied.get(id) === revision) return;\n"

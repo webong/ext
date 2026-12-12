@@ -19,7 +19,6 @@ import io.github.webong.ext.web.WorkspaceInput;
 import io.github.webong.ext.web.WorkspaceScripts;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -33,6 +32,7 @@ public final class AttachedWebView implements AutoCloseable {
     private final WeakReference<WebView> view;
     private final String target;
     private final DocumentStart documentStart = new DocumentStart();
+    private final DocumentEvents documentEvents = new DocumentEvents();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Map<Long, Injection> injections = new LinkedHashMap<>();
     private List<Object> scripts = new ArrayList<>();
@@ -161,10 +161,27 @@ public final class AttachedWebView implements AutoCloseable {
 
     /** Exact v1 profiles supported by the installed native hook. */
     public List<WebViewUserscripts.Profile> userscriptProfiles() {
-        if (!supportsDocumentStartScripts()) return Collections.emptyList();
-        return Collections.unmodifiableList(Arrays.asList(
-            new WebViewUserscripts.Profile(WebViewUserscripts.Timing.DOCUMENT_START, WebViewUserscripts.Frames.MAIN),
-            new WebViewUserscripts.Profile(WebViewUserscripts.Timing.DOCUMENT_START, WebViewUserscripts.Frames.ALL)));
+        if (!requireView().getSettings().getJavaScriptEnabled()) return Collections.emptyList();
+        List<WebViewUserscripts.Profile> profiles = new ArrayList<>();
+        if (documentStart.available()) {
+            profiles.add(new WebViewUserscripts.Profile(WebViewUserscripts.Timing.DOCUMENT_START,
+                WebViewUserscripts.Frames.MAIN));
+            profiles.add(new WebViewUserscripts.Profile(WebViewUserscripts.Timing.DOCUMENT_START,
+                WebViewUserscripts.Frames.ALL));
+            // The native document-start hook can capture each frame's load event and queue
+            // the reviewed source in a later task without relying on owner callbacks.
+            profiles.add(new WebViewUserscripts.Profile(WebViewUserscripts.Timing.DOCUMENT_IDLE,
+                WebViewUserscripts.Frames.MAIN));
+            profiles.add(new WebViewUserscripts.Profile(WebViewUserscripts.Timing.DOCUMENT_IDLE,
+                WebViewUserscripts.Frames.ALL));
+        }
+        if (documentEvents.documentEndAvailable()) {
+            profiles.add(new WebViewUserscripts.Profile(WebViewUserscripts.Timing.DOCUMENT_END,
+                WebViewUserscripts.Frames.MAIN));
+            profiles.add(new WebViewUserscripts.Profile(WebViewUserscripts.Timing.DOCUMENT_END,
+                WebViewUserscripts.Frames.ALL));
+        }
+        return Collections.unmodifiableList(profiles);
     }
 
     private static ScriptExecutionCapability capability(boolean supported, String frame, String timing, boolean stale) {
@@ -188,16 +205,54 @@ public final class AttachedWebView implements AutoCloseable {
     /** Replaces this attachment's future scripts with reviewed v1 records. */
     public void replaceProfiledUserscripts(List<UserscriptRecord> records) throws UserscriptException {
         List<WebViewUserscripts.Registration> registrations = WebViewUserscripts.prepare(records, target, userscriptProfiles());
-        List<String> sources = new ArrayList<>();
-        for (WebViewUserscripts.Registration registration : registrations) sources.add(registration.source);
-        replaceSources(sources);
-    }
-
-    private void replaceSources(List<String> sources) {
         WebView selected = requireView();
         List<Object> next = new ArrayList<>();
         try {
+            boolean needsDocumentEnd = false;
+            for (WebViewUserscripts.Registration registration : registrations) {
+                needsDocumentEnd |= registration.profile.timing == WebViewUserscripts.Timing.DOCUMENT_END;
+            }
+            if (needsDocumentEnd) next.add(documentEvents.addDocumentStart(selected,
+                documentEvents.evaluatorBootstrapSource()));
+            for (WebViewUserscripts.Registration registration : registrations) {
+                if (registration.profile.timing == WebViewUserscripts.Timing.DOCUMENT_END) {
+                    next.add(documentEvents.addDocumentEnd(selected, registration.source));
+                } else {
+                    // Document-start and document-idle both install before page code runs.
+                    next.add(documentStart.add(selected, registration.source));
+                }
+            }
+        } catch (RuntimeException failure) {
+            try {
+                removeScripts(next);
+            } catch (RuntimeException cleanup) {
+                failure.addSuppressed(cleanup);
+                scripts.addAll(next);
+            }
+            throw failure;
+        }
+        replaceHandles(next);
+    }
+
+    private void replaceSources(List<String> sources) {
+        List<Object> next = new ArrayList<>();
+        try {
+            WebView selected = requireView();
             for (String source : sources) next.add(documentStart.add(selected, source));
+        } catch (RuntimeException failure) {
+            try {
+                removeScripts(next);
+            } catch (RuntimeException cleanup) {
+                failure.addSuppressed(cleanup);
+                scripts.addAll(next);
+            }
+            throw failure;
+        }
+        replaceHandles(next);
+    }
+
+    private void replaceHandles(List<Object> next) {
+        try {
             removeScripts(scripts);
         } catch (RuntimeException failure) {
             try {

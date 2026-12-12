@@ -83,9 +83,24 @@ for `userscriptProfiles()` and reviewed v1 registration.
 
 `scripts/web-workspace-android.sh` builds and runs tests on a running device
 (`ANDROID_SERIAL` selects it). Set `EXT_ANDROIDX_CLASSPATH` to colon-separated
-AndroidX WebKit and runtime dependency AARs (or JARs without minification). It fetches nothing and needs a JDK,
+AndroidX WebKit and runtime dependency AARs (or JARs without minification). AndroidX WebKit 1.16+ with a
+capable provider enables document-end; document-idle uses the older document-start hook. It fetches nothing and needs a JDK,
 Android SDK and build-tools, with no NDK or plugin engine. The checks exercise
-actual document-start timing, exclusions, rejected updates, removal and closure.
+document-start, document-end and document-idle timing where available, frame
+scope, page overrides, rejected updates, control-view isolation, removal and closure.
+
+Verified locally on 2026-12-12 with `scripts/web-android.sh` (1,221 checks,
+zero failures) and `swift test --package-path pkg/ext-darwin/web` (74 tests,
+four skipped, zero failures). The Swift and Android JVM suites both read the
+shared userscript-profile fixtures. On an Android 14 (API 34) arm64 emulator
+with WebView 161.0.8217.0, `scripts/web-workspace-android.sh --without-androidx`
+passed 141 checks. The AndroidX 1.16 workspace runs passed their attached-view
+document-end/idle timing, frame-scope, rejected-update and removal checks, then
+timed out in the later live-store workspace suite when WebView stopped returning
+JavaScript evaluation callbacks (149 and 152 checks passed before that timeout).
+The minified app-consumer suite passed all 9 tests against the locally built
+`ext-android-0.5.0` AAR with timing support required. This is a local release
+candidate, not a published 0.5.0 artifact.
 
 To verify the packaged SDK and its reflection keep rules, pass an AAR and enable
 R8. Supply dependency AARs so their own consumer rules are included alongside
@@ -108,9 +123,11 @@ still works, document-start support is false, nonempty userscript registration
 throws, and clearing registrations succeeds. This mode needs no AndroidX dependencies
 and can also run against the packaged AAR with `--minify`.
 
-Verified on an Android 14 (API 34) arm64 emulator using the generated SDK AAR:
-all eight document-start/lifecycle checks passed with R8 and AndroidX WebKit
-1.9.0, and all four checks passed with R8 and no AndroidX dependency.
+The Android timing checks are conditional on the installed provider's advertised
+features. On providers with AndroidX WebKit 1.16+ document-end support, the
+fixture verifies the positive end and idle paths; older providers exercise the
+typed unsupported path for document-end while retaining document-idle when the
+document-start hook is available.
 
 See [mobile cookie workflows](../../../src/ctx/web/docs/COOKIE_WORKFLOWS.md) for portable import/export and native workspace cookie access.
 

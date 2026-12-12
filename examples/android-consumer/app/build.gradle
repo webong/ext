@@ -15,7 +15,8 @@ android {
         targetSdk 34
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
         testInstrumentationRunnerArguments = [
-            requireWebViewPeer: providers.gradleProperty('requireWebViewPeer').getOrElse('false')
+            requireWebViewPeer: providers.gradleProperty('requireWebViewPeer').getOrElse('false'),
+            requireWebViewTiming: providers.gradleProperty('requireWebViewTiming').getOrElse('false')
         ]
         // The test APK is minified too, so androidx.test needs its own warning rule.
         testProguardFiles 'proguard-test.pro'

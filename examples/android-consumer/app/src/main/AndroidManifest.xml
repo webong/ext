@@ -4,5 +4,6 @@
     <application android:label="ext consumer" android:allowBackup="false">
         <activity android:name=".ClipboardActivity" android:exported="false" />
         <activity android:name=".WebViewPeerActivity" android:exported="false" />
+        <activity android:name=".WebViewTimingActivity" android:exported="false" />
     </application>
 </manifest>

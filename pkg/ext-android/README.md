@@ -487,3 +487,34 @@ a native page and navigation/state callbacks, using `src/ctx/web` for reviewed
 userscript preparation. Document-start scripts require the consuming app to add
 AndroidX WebKit 1.9+ and an installed WebView supporting that feature; navigation
 itself has no AndroidX dependency. The SDK ships the necessary R8 consumer rules.
+
+## Serving an app-owned WebView
+
+`io.github.webong.ext.plugin.webview.AppWebViewHost` serves the shared
+[`web.view/v1` contract](../../tests/fixtures/web/app-view/v1/README.md) for an
+explicitly registered view. Add `androidx.webkit:webkit:1.16.0` or later and use
+an installed WebView provider that reports `JS_INJECTION_IN_FRAME_AND_WORLD`.
+The host exposes the `now/main/isolated` profile with JavaScript enabled and
+returns `unsupported` when isolated evaluation is unavailable.
+
+On the UI thread, create the host with the app's asynchronous owner approval
+function. Enable JavaScript on the selected WebView and register it before
+loading its document. Map stable IDs to reviewed, synchronous JavaScript function bodies. Their return
+values must be JSON-serializable. Registering a target again replaces the old
+registration. Each view keeps the app's own clients, settings and profile.
+
+Make a service with `makeService(identity, authorization)`. Serve its
+`descriptorJson()` and pass admitted Ext request frames to `invoke()` on a
+worker thread through the app's authenticated connection. Authorization runs
+for every invocation. The owner approval function runs on the UI thread and
+receives the target, script ID and current document URL. Remote callers can
+request a grant for a reviewed ID. A grant is short-lived, single-use, and
+bound to that script and document.
+
+Forward main-frame navigation starts, including same-URL reloads, and renderer
+termination from the app's WebView callbacks to `invalidateNavigation(target)`.
+Use `revokeGrants(target)` to invalidate unused grants and pending approvals.
+Call `unregister(target)` or close the host on the UI thread before destroying
+the view. Close the returned guest on a worker thread. Future-document script
+registration is a separate app API, `replaceFutureScripts(target, records)`.
+The service reports the installed provider's exact future-document profiles.

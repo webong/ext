@@ -26,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.CompletableFuture;
 
 /** Script and cookie operations on a caller-owned view. All access uses the UI thread. */
 public final class AttachedWebView implements AutoCloseable {
@@ -37,6 +38,46 @@ public final class AttachedWebView implements AutoCloseable {
     private List<Object> scripts = new ArrayList<>();
     private CookieManager cookieStore;
     private long injectionID;
+    private IsolatedScriptWorld isolated;
+
+    /** An opaque reference to one main-frame document on this attachment. */
+    public static final class ScriptDocument {
+        private final String url;
+        final String token;
+        final Object reply;
+
+        ScriptDocument(String url, String token, Object reply) {
+            this.url = url;
+            this.token = token;
+            this.reply = reply;
+        }
+
+        public String url() {
+            return url;
+        }
+    }
+
+    public static final class ScriptFailure extends Exception {
+        private static final long serialVersionUID = 1L;
+        private final String code;
+
+        ScriptFailure(String code) {
+            super(code);
+            this.code = code;
+        }
+
+        public String code() {
+            return code;
+        }
+
+        static ScriptFailure stale() {
+            return new ScriptFailure("stale_handle");
+        }
+
+        static ScriptFailure timeout() {
+            return new ScriptFailure("timeout");
+        }
+    }
 
     private static final class Injection {
         final ValueCallback<Boolean> completion;
@@ -67,6 +108,44 @@ public final class AttachedWebView implements AutoCloseable {
         this.view = new WeakReference<>(view);
         this.target = Objects.requireNonNull(target, "target");
         this.cookieStore = cookieStore;
+    }
+
+    /** Requires enabled JavaScript and a provider that supports an isolated execution world. */
+    public static boolean supportsIsolatedScripts(WebView view) {
+        requireUI();
+        return IsolatedScriptWorld.supported(Objects.requireNonNull(view, "view"));
+    }
+
+    /** Installs the private-world hook for subsequent documents. Call before loading a page. */
+    public void enableIsolatedScripts() {
+        WebView selected = requireView();
+        if (isolated == null) isolated = new IsolatedScriptWorld(selected);
+    }
+
+    /** Binds the current document, if it has loaded with the private-world hook. */
+    public CompletableFuture<ScriptDocument> bindScriptDocument(long timeoutMilliseconds) {
+        return isolatedAvailable() ? isolated.bind(timeoutMilliseconds) : unavailable();
+    }
+
+    public CompletableFuture<Void> checkScriptDocument(ScriptDocument document, long timeoutMilliseconds) {
+        return isolatedAvailable() ? isolated.check(document, timeoutMilliseconds) : unavailable();
+    }
+
+    /** Runs the approved synchronous source on the bound document and returns its JSON result. */
+    public CompletableFuture<String> evaluateScriptDocument(ScriptDocument document, String source,
+            long timeoutMilliseconds) {
+        return isolatedAvailable() ? isolated.run(document, source, timeoutMilliseconds) : unavailable();
+    }
+
+    private boolean isolatedAvailable() {
+        WebView selected = requireView();
+        return isolated != null && IsolatedScriptWorld.supported(selected);
+    }
+
+    private static <T> CompletableFuture<T> unavailable() {
+        CompletableFuture<T> failed = new CompletableFuture<>();
+        failed.completeExceptionally(new ScriptFailure("unsupported"));
+        return failed;
     }
 
     public boolean supportsDocumentStartScripts() {
@@ -212,6 +291,7 @@ public final class AttachedWebView implements AutoCloseable {
      */
     public void invalidateNavigation() {
         requireUI();
+        if (isolated != null) isolated.invalidate();
         List<Injection> pending = new ArrayList<>(injections.values());
         injections.clear();
         handler.removeCallbacksAndMessages(null);
@@ -221,12 +301,18 @@ public final class AttachedWebView implements AutoCloseable {
     /** Call before destroying the view. Leaves the view, clients and settings in place. */
     @Override public void close() {
         requireUI();
+        IsolatedScriptWorld bridge = isolated;
+        isolated = null;
         view.clear();
         cookieStore = null;
         try {
-            removeScripts(scripts);
+            if (bridge != null) bridge.close();
         } finally {
-            invalidateNavigation();
+            try {
+                removeScripts(scripts);
+            } finally {
+                invalidateNavigation();
+            }
         }
     }
 

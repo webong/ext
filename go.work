@@ -26,3 +26,5 @@ use (
 // CTX has no published module tag; the workspace resolves its packages from the tree.
 replace github.com/webong/ext/src/ctx v0.1.0 => ./src/ctx
 
+// Use the workspace module until the peer SDK's v0.4.0 tag is published.
+replace github.com/webong/ext/pkg/ext-go/cengine v0.4.0 => ./pkg/ext-go/cengine

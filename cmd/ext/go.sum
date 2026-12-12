@@ -4,5 +4,9 @@ github.com/hashicorp/go-hclog v0.14.1 h1:nQcJDQwIAGnmoUWp8ubocEX40cCml/17YkF6csQ
 github.com/hashicorp/go-hclog v0.14.1/go.mod h1:whpDNt7SSdeAju8AWKIWsul05p54N/39EeqMAyrmvFQ=
 github.com/hashicorp/go-plugin v1.6.3 h1:xgHB+ZUSYeuJi96WtxEjzi23uh7YQpznjGh0U0UUrwg=
 github.com/hashicorp/go-plugin v1.6.3/go.mod h1:MRobyh+Wc/nYy1V4KAXUiYfzxoYhs7V1mlH1Z7iY2h0=
+github.com/webong/ext/pkg/ext-go/cengine v0.4.0 h1:YgkqjKlaz6O9IUhDdBOFDzS6VjR/P4Xtm94sspB+B2w=
+github.com/webong/ext/pkg/ext-go/cengine v0.4.0/go.mod h1:goX6idSLgvqIS68cswApSA2V/ulsga/tLIWL6864qt0=
+github.com/webong/ext/pkg/ext-go/engine v0.7.0 h1:yIRinsi1aT8y5KO9ar9C85IcghQX1UO24QFQC9DIHzc=
+github.com/webong/ext/pkg/ext-go/engine v0.7.0/go.mod h1:nm++Jd/5xiYieZhffwE00zQuSerYE7MWobugYpouNns=
 golang.org/x/sys v0.29.0 h1:TPYlXGxvx1MGTn2GiZDhnjPA9wZzZeGKHHmKhHYvgaU=
 golang.org/x/sys v0.29.0/go.mod h1:/VUhepiaJMQUp4+oa/7Zr1D23ma6VTLIYjOOTFZPUcA=

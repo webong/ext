@@ -215,7 +215,15 @@ public final class WebViewTimingRoundtrip {
                 + " && window.pageEvalOverridden !== true && window.pageTimerOverridden !== true"
                 + " && window.pageListenerOverridden !== true";
             String mainResult = evaluate(selected, main);
-            require("true".equals(mainResult), "selected view timing result failed: " + mainResult);
+            String mainObserved = evaluate(selected,
+                "JSON.stringify({readyState:document.readyState,endMain:window.extEndMain,endAll:window.extEndAll,"
+                    + "endMainReady:window.extEndMainReady,endAllReady:window.extEndAllReady,"
+                    + "idleMain:window.extIdleMain,idleAll:window.extIdleAll,"
+                    + "idleMainAfterLoad:window.extIdleMainAfterLoad,idleAllAfterLoad:window.extIdleAllAfterLoad,"
+                    + "pageEvalOverridden:window.pageEvalOverridden,pageTimerOverridden:window.pageTimerOverridden,"
+                    + "pageListenerOverridden:window.pageListenerOverridden})");
+            require("true".equals(mainResult), "selected view timing result failed: " + mainResult
+                + " provider=" + providerVersion() + " observed=" + mainObserved);
             String child = "(window.frames[0].extEndMain === true) === false"
                 + " && (window.frames[0].extEndAll === true) === " + endAll
                 + " && (window.frames[0].extIdleMain === true) === false"

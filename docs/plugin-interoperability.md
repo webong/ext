@@ -252,7 +252,7 @@ for packaging, ABI migration and ownership rules.
 
 ## Same-machine peers
 
-On macOS and Linux, Ext processes running as the same OS user share the
+On macOS, Linux and Windows, Ext processes running as the same OS user share the
 file ledger at `$EXT_HOME/ledger`. To use separate package homes, give both
 processes the same absolute `EXT_LEDGER_PATH`. CTX reads that same path.
 
@@ -279,13 +279,13 @@ renewal.
 
 ### Embedded hosts
 
-Use the Go [`cengine/plugin/peer`](../pkg/ext-go/cengine/plugin/peer) package on macOS or
-Linux, or Swift's `ExtPluginPeer` product on macOS. All participants supply
-the same absolute path to a per-user **file** ledger. The transport uses a
-private Unix socket and verifies the other end's OS user. The file ledger
-and sockets must be reachable by participating processes. Swift apps on iOS
-can serve a `PeerService` over a transport the embedding app supplies and
-authenticates.
+The Go [`cengine/plugin/peer`](../pkg/ext-go/cengine/plugin/peer) package and
+[.NET `ExtIO.Host`](../pkg/ext-dotnet/ExtIO.Host) support macOS, Linux and
+Windows. Swift's `ExtPluginPeer` product supports macOS. Participants supply
+the same absolute path to a per-user **file** ledger. The transport verifies
+the other end's OS user over a private Unix socket on macOS and Linux or
+a private named pipe on Windows. Swift apps on iOS can serve a `PeerService`
+over a transport the embedding app supplies and authenticates.
 
 In Go, a `peer.Directory` can `Publish`, `Discover`, and `Connect` at the
 same time. Provide the complete identity and contract version, pin the
@@ -311,7 +311,7 @@ Close a consumer session to detach. Withdraw a publication to remove it
 while the publishing application keeps running.
 
 A descriptor and binding digest establish consistency with the selected
-registration. The socket authenticates a local OS user, so any stronger
+registration. The transport authenticates a local OS user, so any stronger
 application identity or operator approval comes from the embedding host.
 Keep the ledger private to the user and grant narrowly scoped operations.
 The [macOS reference example](../examples/web/swift/peer-webview) uses a
@@ -323,7 +323,7 @@ WebView registration using `ExtWebViewPeer`.
 
 The C engine exposes `peer` through its described object interface. Go,
 Swift on macOS, Rust, Zig, Node.js, Python, Ruby, PHP, Lua, .NET, and desktop
-Java use that object for the Unix socket, same-user authentication, ledger lease,
+Java use that object for the local transport, same-user authentication, ledger lease,
 and verified exchange. Each host supplies review and invocation decisions on
 its own runtime thread. See the [native peer interface](live-peer-native-interface.md)
 and the [shared conformance cases](../lib/plugin/testdata/v1/peer-cases.md).
@@ -339,11 +339,10 @@ vertices with `attributes.registration`, `attributes.binding_digest` and
 and owns expiry and concurrent updates. Use `peer_withdraw` during shutdown.
 
 The same-user transport writes registrations with `session` (a vertex reference containing
-`namespace` and `id`), `socket` (an absolute Unix socket path) and
-`descriptor` (an `ext.io.pc/v1` descriptor for the exported contract).
-A host using this transport authenticates the socket's OS user, sends the
-session ID in the `Ext-Peer-Session` header, and uses HTTP POST over the Unix
-socket. `/descriptor` returns the descriptor. `/call` takes an
+`namespace` and `id`), `socket` (an absolute Unix socket path or a local Windows
+named pipe) and `descriptor` (an `ext.io.pc/v1` descriptor for the exported
+contract). The C peer engine authenticates the local OS user and exchanges HTTP
+POST messages on that endpoint with the session ID in the `Ext-Peer-Session` header. `/descriptor` returns the descriptor. `/call` takes an
 `ext.io.pc/v1` request and returns its response envelope. Publishing the
 registration supplies discovery metadata. The consuming host applies its
 own policy and verifies the handshake before use.

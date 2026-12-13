@@ -116,8 +116,12 @@ using (var timed = surface.OpenPointerSession(target, TimeSpan.FromMilliseconds(
 Check(native.Events is [_, { IsRelease: true }], "expiry releases held input");
 Console.WriteLine("PASS window scope, Go identity, capture bounds and denial, and input cleanup");
 
+SessionFixture.Run();
+
 if (OperatingSystem.IsWindows())
-    await NativeFixture.Run(args.Contains("--require-interactive"));
+    await NativeFixture.Run(args.Contains("--require-interactive"), args.Contains("--require-package-peer"));
+else if (args.Contains("--require-interactive") || args.Contains("--require-package-peer"))
+    throw new PlatformNotSupportedException("This fixture requires an interactive Windows desktop.");
 else
     Console.WriteLine("SKIP native window fixture requires Windows");
 
@@ -172,11 +176,35 @@ internal sealed class FakeWindow : IWindowNative
     internal bool DenyCapture;
     internal int CaptureCount;
     internal int? NextAccepted;
-    internal Action? OnCapture, AfterSend;
+    internal Action? OnCapture, AfterSend, AfterWindowPress;
+    internal bool Gone;
+    internal SurfaceError? PressError;
+    internal List<(nint Window, SurfacePoint Point, PointerButton Button, bool Down)> ButtonMessages { get; } = [];
     internal List<NativeInput> Events { get; } = [];
 
-    public NativeWindow Observe(nint handle) => Window with { Handle = handle };
-    public void Enumerate(Func<nint, bool> visit) { if (visit(42)) visit(43); }
+    public NativeWindow Observe(nint handle)
+    {
+        if (Gone && handle == 42) throw WindowSurface.Failure(SurfaceError.Stale, "Fixture window closed.");
+        return Window with { Handle = handle, ProcessId = handle == 99 ? 102u : Window.ProcessId };
+    }
+    public void Enumerate(uint? processId, Func<nint, bool> visit)
+    {
+        foreach (var handle in new nint[] { 42, 43, 99 })
+            if ((processId is null || processId == (handle == 99 ? 102u : Window.ProcessId)) && !visit(handle)) break;
+    }
+    public bool MatchesIdentity(NativeWindow window) =>
+        !(Gone && window.Handle == 42) && Observe(window.Handle) with { Bounds = window.Bounds } == window;
+    public bool CaptureAllowed(nint window) => !DenyCapture;
+    public SurfacePoint WindowClientPoint(nint window, SurfacePoint screen) => Hit
+        ? new(screen.X - Window.Bounds.X, screen.Y - Window.Bounds.Y)
+        : throw WindowSurface.Failure(SurfaceError.NotFocused, "Fixture point missed the target.");
+    public void SendWindowButton(nint window, SurfacePoint point, PointerButton button, bool down, uint timeoutMS)
+    {
+        ButtonMessages.Add((window, point, button, down));
+        if (!down) return;
+        AfterWindowPress?.Invoke();
+        if (PressError is { } error) throw WindowSurface.Failure(error, "Fixture click failure.");
+    }
     public nint Foreground() => Focus;
     public bool KeyboardTargets(nint window) => Focus == window;
     public bool PointerTargets(nint window, SurfacePoint screen) => Hit;

@@ -13,7 +13,8 @@
       "runtime": "argv",
       "artifact": "main",
       "protocols": [
-        "ext.system.surface/v1"
+        "ext.system.surface/v1",
+        "ext.system.surface.session/v1"
       ]
     }
   ],
@@ -21,7 +22,7 @@
   "identity": {
     "id": "system.surface.windows",
     "revision": "",
-    "version": "1.0.0"
+    "version": "1.1.0"
   },
   "contracts": [
     {
@@ -34,6 +35,52 @@
         },
         {
           "name": "input",
+          "surface": "action"
+        }
+      ]
+    },
+    {
+      "name": "ext.system.surface.session",
+      "version": "v1",
+      "operations": [
+        {
+          "name": "discover",
+          "surface": "observation"
+        },
+        {
+          "name": "bind",
+          "surface": "observation"
+        },
+        {
+          "name": "describe",
+          "surface": "observation"
+        },
+        {
+          "name": "capture",
+          "surface": "observation"
+        },
+        {
+          "name": "input",
+          "surface": "action"
+        },
+        {
+          "name": "close",
+          "surface": "action"
+        },
+        {
+          "name": "ax-observe",
+          "surface": "observation"
+        },
+        {
+          "name": "ax-read",
+          "surface": "observation"
+        },
+        {
+          "name": "ax-set",
+          "surface": "action"
+        },
+        {
+          "name": "ax-perform",
           "surface": "action"
         }
       ]

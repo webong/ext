@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using ExtIO.Plugin;
@@ -11,25 +12,22 @@ string revision;
 using (var executable = File.OpenRead(binary))
     revision = Convert.ToHexString(SHA256.HashData(executable)).ToLowerInvariant();
 
+using var template = Assembly.GetExecutingAssembly().GetManifestResourceStream("ext.json")
+    ?? throw new InvalidOperationException("The package descriptor is missing.");
+var manifest = JsonNode.Parse(template)!.AsObject();
+var identity = manifest["identity"]!.AsObject();
+identity["revision"] = revision;
 var descriptor = new JsonObject
 {
     ["apiVersion"] = "ext.io.pc/v1",
-    ["identity"] = new JsonObject { ["id"] = "system.surface.windows", ["revision"] = revision, ["version"] = "1.0.0" },
-    ["contracts"] = new JsonArray
-    {
-        new JsonObject
-        {
-            ["name"] = "ext.system.surface", ["version"] = "v1",
-            ["operations"] = new JsonArray
-            {
-                new JsonObject { ["name"] = "capture", ["surface"] = "observation" },
-                new JsonObject { ["name"] = "input", ["surface"] = "action" },
-            },
-        },
-    },
+    ["identity"] = identity.DeepClone(),
+    ["contracts"] = manifest["contracts"]!.DeepClone(),
 };
 
-new Guest(descriptor, Handle, maxCall: TimeSpan.FromHours(1), redactErrors: true).ServeStdio();
+var session = new WindowSession(new WindowSurface());
+new Guest(descriptor, (contract, operation, payload) => contract == WindowSession.Contract
+    ? session.Call(operation, payload, Guest.CurrentCall!.Remaining)
+    : Handle(contract, operation, payload), maxCall: TimeSpan.FromHours(1), redactErrors: true).ServeStdio();
 return 0;
 
 static JsonNode? Handle(string contract, string operation, JsonNode? payload)

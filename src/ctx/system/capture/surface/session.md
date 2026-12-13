@@ -36,6 +36,23 @@ programmatic host can also open the installed package directly using the same
 digest, contract and platform entry point and keep the guest connection open
 across calls. Send one call at a time through either path.
 
+Windows ships `system.surface.windows` in the Ext Windows SDK release. Install
+and review the sealed archive, then use the same contract and lifecycle.
+
+```powershell
+ext package install .\system.surface.windows.zip
+ext package inspect system.surface.windows
+ext package trust system.surface.windows
+ext package serve system.surface.windows ext.system.surface.session@v1
+```
+
+On Windows, the C peer engine serves the verified descriptor and calls over
+a local named pipe. The engine checks the Windows user on both ends. A caller
+opens the Ext peer directory against the same ledger, selects the package
+identity and contract, pins the advertisement digest, and verifies its
+descriptor before calling. The [Windows guest guide](../../../../../pkg/ext-windows/act/capture/surface/Guest/README.md)
+has the transport and native input details.
+
 ## Attach and use
 
 1. Discover on-screen windows of the approved, running process using its numeric PID.
@@ -78,7 +95,9 @@ A window candidate has `window`, `id`, `pid` and `bounds`. A window description
 adds `features`, an object with `capture`, `pointer`, `keyboard` and
 `accessibility` fields. Each field is `available`, `denied` or `unsupported`.
 These statuses describe current capability. Every native operation rechecks
-its permissions and identity. Capture needs macOS 14 or later and the guest's
+its permissions and identity. An optional `input_kinds` array lists the wire
+`kind` values supported by this backend when the corresponding feature is
+available. Capture needs macOS 14 or later and the guest's
 Screen Recording grant. Pointer and Accessibility operations require the guest's
 Accessibility grant. Pointer input also requires Core Graphics event-post access
 and the exact window to be focused.

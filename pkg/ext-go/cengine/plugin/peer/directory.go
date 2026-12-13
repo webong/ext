@@ -1,5 +1,5 @@
 // Package peer publishes and consumes bounded Ext capability contracts over
-// same-user Unix sockets on macOS and Linux. It uses the canonical C ledger
+// same-user endpoints on macOS, Linux and Windows. It uses the canonical C ledger
 // for leased discovery and the canonical C plugin engine for client sessions.
 // A registration and its digest identify a provider generation; application
 // policy supplies trust and authorizes each call.
@@ -17,8 +17,10 @@ import (
 	"github.com/webong/ext/pkg/ext-go/engine/plugin"
 )
 
-// Supported reports whether this build implements the same-user Unix transport.
-func Supported() bool { return runtime.GOOS == "darwin" || runtime.GOOS == "linux" }
+// Supported reports whether this platform implements the same-user peer transport.
+func Supported() bool {
+	return runtime.GOOS == "darwin" || runtime.GOOS == "linux" || runtime.GOOS == "windows"
+}
 
 // Directory uses a caller-selected file ledger. It does not own plugin
 // installations, the application, or the lifetime of peers found there.

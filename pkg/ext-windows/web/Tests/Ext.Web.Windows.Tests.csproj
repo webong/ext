@@ -9,6 +9,10 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../WebView2Workspace.cs" Link="WebView2Workspace.cs" />
+    <Compile Include="../AppWebViewHost.cs" Link="AppWebViewHost.cs" />
+    <Compile Include="../WebView2Document.cs" Link="WebView2Document.cs" />
+    <Compile Include="AppWebViewHostTests.cs" />
+    <None Include="../../../../tests/fixtures/web/app-view/v1/wire.json" Link="wire.json" CopyToOutputDirectory="PreserveNewest" />
     <Compile Include="WebView2SdkFakes.cs" />
     <Compile Include="WebView2WorkspaceTests.cs" />
   </ItemGroup>

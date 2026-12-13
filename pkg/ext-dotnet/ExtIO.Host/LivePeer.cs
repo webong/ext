@@ -26,7 +26,8 @@ public sealed unsafe class LivePeer : IDisposable
     internal LivePeer(NativeApi api, JsonObject config, string? ledgerPath, string? ledgerLibrary)
     {
         this.api = api;
-        if ((!OperatingSystem.IsMacOS() && !OperatingSystem.IsLinux()) || api.ObjectOpen == null
+        if ((!OperatingSystem.IsMacOS() && !OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())
+            || api.ObjectOpen == null
             || api.ObjectCall == null || api.ObjectClose == null || api.ObjectFree == null
             || Call(api, 0, "describe", new JsonObject())?["objects"]?["peer"] is null)
         {

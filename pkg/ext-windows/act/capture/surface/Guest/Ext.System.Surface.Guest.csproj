@@ -7,7 +7,10 @@
     <AssemblyName>Ext.System.Surface.Guest</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="ext.json" LogicalName="ext.json" />
+    <InternalsVisibleTo Include="Ext.System.Windows.Tests" />
     <ProjectReference Include="../Ext.System.Windows.csproj" />
+    <InternalsVisibleTo Include="Ext.System.Windows.Tests" />
     <ProjectReference Include="../../../../../ext-dotnet/ExtIO/ExtIO.csproj" />
   </ItemGroup>
 </Project>

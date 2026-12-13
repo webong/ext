@@ -8,6 +8,7 @@ internal static class WebView2WorkspaceTests
         try
         {
             await Run();
+            AppWebViewHostTests.Run();
             Console.WriteLine("WebView2 workspace tests passed");
             return 0;
         }

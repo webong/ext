@@ -68,7 +68,8 @@ The engine must expose the described `package_writer` object (older engines repo
 ## Live peers
 
 `Engine.LivePeerServer`, `LivePeerDirectory`, and `LivePeerClient` use the
-native same-user Unix socket transport on macOS and Linux. Both hosts use the
+native same-user Unix sockets on macOS and Linux and local named pipes on
+Windows. Both hosts use the
 same file ledger. Supply absolute `ledgerPath` and `ledgerLibrary` together
 when the engine should call the ledger directly. When the app supplies the
 ledger, it answers `peer_directory` events with the ledger's JSON result.

@@ -21,6 +21,12 @@ internal sealed class Win32Surface : IWindowNative
         if (thread == 0 || pid == 0 || width is <= 0 or > int.MaxValue || height is <= 0 or > int.MaxValue)
             throw Failure(SurfaceError.Stale, "The selected window has no valid process or bounds.");
 
+        var creation = WindowProcessCreation(handle, thread, pid);
+        return new(handle, thread, pid, creation, new(rect.Left, rect.Top, (int)width, (int)height));
+    }
+
+    private static ulong WindowProcessCreation(nint handle, uint thread, uint pid)
+    {
         using var process = OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
         if (process.IsInvalid) throw Win32Failure("OpenProcess", SurfaceError.Stale);
         if (!GetProcessTimes(process, out var created, out var exited, out _, out _))
@@ -28,15 +34,21 @@ internal sealed class Win32Surface : IWindowNative
         if (created.Value == 0 || exited.Value != 0 || GetWindowThreadProcessId(handle, out var currentPid) != thread
             || currentPid != pid)
             throw Failure(SurfaceError.Stale, "The selected window's process changed.");
-        return new(handle, thread, pid, created.Value, new(rect.Left, rect.Top, (int)width, (int)height));
+        return created.Value;
     }
 
-    public void Enumerate(Func<nint, bool> visit)
+    public bool MatchesIdentity(NativeWindow window) =>
+        GetWindowThreadProcessId(window.Handle, out var pid) == window.ThreadId && pid == window.ProcessId
+        && WindowProcessCreation(window.Handle, window.ThreadId, pid) == window.ProcessStart;
+
+    public void Enumerate(uint? processId, Func<nint, bool> visit)
     {
         var stopped = false;
         ExceptionDispatchInfo? error = null;
         bool complete = EnumWindows((handle, _) =>
         {
+            if (processId is { } pid && (GetWindowThreadProcessId(handle, out var owner) == 0 || owner != pid))
+                return true;
             try { return !(stopped = !visit(handle)); }
             catch (Exception ex) { error = ExceptionDispatchInfo.Capture(ex); return false; }
         }, 0);
@@ -89,11 +101,54 @@ internal sealed class Win32Surface : IWindowNative
         finally { DeleteDC(dc); }
     }
 
-    private static void CheckCapturePermission(nint window)
+    public bool CaptureAllowed(nint window) => GetWindowDisplayAffinity(window, out var affinity)
+        ? affinity == 0
+        : Marshal.GetLastPInvokeError() != 5;
+
+    private void CheckCapturePermission(nint window)
     {
-        var allowed = GetWindowDisplayAffinity(window, out var affinity);
-        if (allowed ? affinity != 0 : Marshal.GetLastPInvokeError() == 5)
+        if (!CaptureAllowed(window))
             throw Failure(SurfaceError.Permission, "Windows restricts capture of the selected window.");
+    }
+
+    public SurfacePoint WindowClientPoint(nint window, SurfacePoint screen)
+    {
+        using var dpi = new PhysicalCoordinates();
+        var hit = WindowFromPoint(screen);
+        if (hit == 0 || GetAncestor(hit, 2) != window)
+            throw Failure(SurfaceError.NotFocused, "The selected window is obscured at this point.");
+        if (hit != window)
+            throw Failure(SurfaceError.Unsupported, "The point addresses a child window.");
+        if (!GetClientRect(window, out var bounds) || !ScreenToClient(window, ref screen))
+            throw Win32Failure("ScreenToClient");
+        if (screen.X < 0 || screen.Y < 0 || screen.X >= bounds.Right || screen.Y >= bounds.Bottom
+            || screen.X > short.MaxValue || screen.Y > short.MaxValue)
+            throw Failure(SurfaceError.Unsupported, "The point is outside the addressable window client area.");
+        return screen;
+    }
+
+    public void SendWindowButton(nint window, SurfacePoint point, PointerButton button, bool down, uint timeoutMS)
+    {
+        // These messages are addressed to one HWND. They do not inject OS-wide input.
+        var (press, flag) = button switch
+        {
+            PointerButton.Left => (0x0201u, 0x0001u),
+            PointerButton.Right => (0x0204u, 0x0002u),
+            PointerButton.Middle => (0x0207u, 0x0010u),
+            _ => throw new ArgumentOutOfRangeException(nameof(button))
+        };
+        var coordinates = (nint)((uint)point.Y << 16 | (uint)point.X);
+        const uint block = 1, abortIfHung = 2, errorOnExit = 0x20;
+        if (SendMessageTimeoutW(window, down ? press : press + 1, down ? flag : 0, coordinates,
+                block | abortIfHung | errorOnExit, timeoutMS, out _) != 0) return;
+        var code = Marshal.GetLastPInvokeError() switch
+        {
+            5 => SurfaceError.Permission,
+            1400 => SurfaceError.Stale,
+            1460 => SurfaceError.Timeout,
+            _ => SurfaceError.Unavailable
+        };
+        throw Failure(code, "Windows did not deliver the selected-window button message.");
     }
 
     public nint Foreground() => GetForegroundWindow();
@@ -180,6 +235,11 @@ internal sealed class Win32Surface : IWindowNative
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint window);
     [DllImport("user32.dll")] private static extern bool IsIconic(nint window);
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(nint window, int attribute, out int value, int size);
+    [DllImport("user32.dll")] private static extern bool GetClientRect(nint window, out Rect rect);
+    [DllImport("user32.dll", SetLastError = true)] private static extern bool ScreenToClient(nint window, ref SurfacePoint point);
+    [DllImport("user32.dll", SetLastError = true, ExactSpelling = true)]
+    private static extern nint SendMessageTimeoutW(nint window, uint message, nuint wParam, nint lParam,
+        uint flags, uint timeoutMS, out nuint result);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(nint window, out Rect rect);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out uint process);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern SafeProcessHandle OpenProcess(uint access, bool inherit, uint process);

@@ -139,6 +139,8 @@ type SessionFeatures struct {
 	Pointer       SessionFeatureStatus `json:"pointer"`
 	Keyboard      SessionFeatureStatus `json:"keyboard"`
 	Accessibility SessionFeatureStatus `json:"accessibility"`
+	// InputKinds, when reported, lists the input mechanisms this backend supports.
+	InputKinds []SurfaceInputKind `json:"input_kinds,omitempty"`
 }
 
 // SessionWindowDescription is returned by bind and describe. Feature statuses
@@ -157,6 +159,25 @@ func (d SessionWindowDescription) Validate() error {
 		case SessionFeatureAvailable, SessionFeatureDenied, SessionFeatureUnsupported:
 		default:
 			return invalid("window feature status is unknown")
+		}
+	}
+	seen := make(map[SurfaceInputKind]bool, len(d.Features.InputKinds))
+	for _, kind := range d.Features.InputKinds {
+		if seen[kind] {
+			return invalid("duplicate supported input kind")
+		}
+		seen[kind] = true
+		switch kind {
+		case SurfaceInputMove, SurfaceInputClick, SurfaceInputDrag, SurfaceInputScroll:
+			if d.Features.Pointer == SessionFeatureUnsupported {
+				return invalid("pointer input kinds require a pointer mechanism")
+			}
+		case SurfaceInputText, SurfaceInputKey:
+			if d.Features.Keyboard == SessionFeatureUnsupported {
+				return invalid("keyboard input kinds require a keyboard mechanism")
+			}
+		default:
+			return invalid("unknown supported input kind")
 		}
 	}
 	return nil

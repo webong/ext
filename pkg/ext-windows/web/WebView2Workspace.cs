@@ -16,6 +16,7 @@ public sealed class WebView2Workspace : IAsyncDisposable
     private sealed record InstalledScript(string Source, string NativeId);
 
     private readonly CoreWebView2 webView;
+    private readonly CoreWebView2Profile? selectedProfile;
     private readonly Dictionary<string, InstalledScript> scripts = new(StringComparer.Ordinal);
     private readonly HashSet<string> pendingScripts = new(StringComparer.Ordinal);
     private bool closed;
@@ -25,8 +26,18 @@ public sealed class WebView2Workspace : IAsyncDisposable
         this.webView = webView ?? throw new ArgumentNullException(nameof(webView));
     }
 
-    public string ProfileName => webView.Profile.ProfileName;
-    public string ProfilePath => webView.Profile.ProfilePath;
+    internal WebView2Workspace(CoreWebView2 webView, CoreWebView2Profile profile) : this(webView)
+    {
+        selectedProfile = profile;
+    }
+
+    internal bool IsClosed => closed;
+    internal event Action? Disposed;
+
+    private CoreWebView2Profile Profile => selectedProfile ?? webView.Profile;
+
+    public string ProfileName => Profile.ProfileName;
+    public string ProfilePath => Profile.ProfilePath;
 
     public IReadOnlyList<DocumentScriptInfo> DocumentScripts => scripts
         .Select(value => new DocumentScriptInfo(value.Key, value.Value.NativeId))
@@ -46,6 +57,11 @@ public sealed class WebView2Workspace : IAsyncDisposable
         try
         {
             var nativeId = await webView.AddScriptToExecuteOnDocumentCreatedAsync(preparedSource);
+            if (closed)
+            {
+                webView.RemoveScriptToExecuteOnDocumentCreated(nativeId);
+                ThrowIfClosed();
+            }
             scripts.Add(id, new InstalledScript(preparedSource, nativeId));
             return new DocumentScriptInfo(id, nativeId);
         }
@@ -81,14 +97,15 @@ public sealed class WebView2Workspace : IAsyncDisposable
     {
         ThrowIfClosed();
         var fullPath = ValidateExtensionDirectory(unpackedDirectory);
-        var extension = await webView.Profile.AddBrowserExtensionAsync(fullPath);
+        var extension = await Profile.AddBrowserExtensionAsync(fullPath);
         return Describe(extension);
     }
 
     public async Task<IReadOnlyList<BrowserExtensionInfo>> ListExtensionsAsync()
     {
         ThrowIfClosed();
-        var installed = await webView.Profile.GetBrowserExtensionsAsync();
+        var installed = await Profile.GetBrowserExtensionsAsync();
+        ThrowIfClosed();
         return installed.Select(Describe)
             .OrderBy(value => value.Name, StringComparer.Ordinal)
             .ThenBy(value => value.Id, StringComparer.Ordinal)
@@ -113,10 +130,17 @@ public sealed class WebView2Workspace : IAsyncDisposable
     {
         if (closed) return ValueTask.CompletedTask;
         closed = true;
-        foreach (var script in scripts.Values)
-            webView.RemoveScriptToExecuteOnDocumentCreated(script.NativeId);
-        scripts.Clear();
-        pendingScripts.Clear();
+        try
+        {
+            foreach (var script in scripts.Values)
+                webView.RemoveScriptToExecuteOnDocumentCreated(script.NativeId);
+        }
+        finally
+        {
+            scripts.Clear();
+            pendingScripts.Clear();
+            Disposed?.Invoke();
+        }
         return ValueTask.CompletedTask;
     }
 
@@ -124,7 +148,8 @@ public sealed class WebView2Workspace : IAsyncDisposable
     {
         if (string.IsNullOrWhiteSpace(id))
             throw new ArgumentException("Extension ID is required", nameof(id));
-        var installed = await webView.Profile.GetBrowserExtensionsAsync();
+        var installed = await Profile.GetBrowserExtensionsAsync();
+        ThrowIfClosed();
         return installed.FirstOrDefault(item => item.Id == id)
             ?? throw new KeyNotFoundException("Extension is not installed in this WebView2 profile");
     }

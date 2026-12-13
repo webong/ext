@@ -43,7 +43,9 @@ public enum SurfaceError
     Stale,
     NotFocused,
     LimitExceeded,
-    InputBusy
+    InputBusy,
+    Unsupported,
+    Timeout
 }
 
 public sealed class SurfaceException : Exception
@@ -79,17 +81,29 @@ public sealed partial class WindowSurface
 
     /// <summary>Enumerate visible, identifiable top-level windows for the caller to select.</summary>
     public WindowSnapshot ObserveWindows(int maxWindows = 4096, CancellationToken cancellationToken = default)
+        => ObserveWindows(null, maxWindows, cancellationToken);
+
+    /// <summary>Enumerate top-level windows belonging to the selected process.</summary>
+    public WindowSnapshot ObserveProcessWindows(int processId, int maxWindows = 256,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(processId);
+        return ObserveWindows((uint)processId, maxWindows, cancellationToken);
+    }
+
+    private WindowSnapshot ObserveWindows(uint? processId, int maxWindows, CancellationToken cancellationToken)
     {
         if (maxWindows is < 1 or > 65_536) throw new ArgumentOutOfRangeException(nameof(maxWindows));
         var windows = new List<WindowReference>();
         var truncated = false;
         using var deadline = Deadline(cancellationToken, default);
-        native.Enumerate(window =>
+        native.Enumerate(processId, window =>
         {
             if (deadline.IsCancellationRequested) return false;
             NativeWindow current;
             try { current = native.Observe(window); }
             catch (SurfaceException e) when (e.Code is SurfaceError.Stale or SurfaceError.Permission) { return true; }
+            if (processId is { } pid && current.ProcessId != pid) return true;
             if (windows.Count == maxWindows)
             {
                 truncated = true;
@@ -173,7 +187,11 @@ internal readonly record struct NativeWindow(nint Handle, uint ThreadId, uint Pr
 internal interface IWindowNative
 {
     NativeWindow Observe(nint handle);
-    void Enumerate(Func<nint, bool> visit);
+    void Enumerate(uint? processId, Func<nint, bool> visit);
+    bool MatchesIdentity(NativeWindow window);
+    bool CaptureAllowed(nint window);
+    SurfacePoint WindowClientPoint(nint window, SurfacePoint screen);
+    void SendWindowButton(nint window, SurfacePoint point, PointerButton button, bool down, uint timeoutMS);
     byte[] Capture(NativeWindow window, int maxBytes, CancellationToken token);
     nint Foreground();
     bool KeyboardTargets(nint window);

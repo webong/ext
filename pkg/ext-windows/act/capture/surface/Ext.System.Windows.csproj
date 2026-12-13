@@ -11,6 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Ext.System.Windows.Tests" />
+    <InternalsVisibleTo Include="Ext.System.Surface.Guest" />
     <Compile Remove="Tests/**/*.cs" />
     <Compile Remove="Guest/**/*.cs" />
   </ItemGroup>

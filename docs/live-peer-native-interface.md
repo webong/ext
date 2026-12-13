@@ -7,13 +7,12 @@ callback runs on a native worker thread: bindings drain `events` and supply
 
 ## Object
 
-`peer` has `mode: "server"`, `mode: "client"`, or `mode: "directory"`. Transport support initially
-matches the existing transport: same-user Unix-domain sockets on macOS and
-Linux. Other platforms return `unsupported`, without a network fallback.
+`peer` has `mode: "server"`, `mode: "client"`, or `mode: "directory"`. Transport uses same-user Unix-domain sockets on macOS and Linux and local named
+pipes on Windows. Other platforms return `unsupported`.
 
 A server configuration contains `namespace`, optional `session_id`, and
 `descriptor`. The descriptor declares exactly one contract and no reverse
-contracts. C creates a private directory/socket and generates a session ID
+contracts. C creates a private local endpoint and generates a session ID
 when absent. A client configuration contains `advertisement` (session, socket,
 descriptor) and its ledger `binding_digest`.
 
@@ -55,7 +54,7 @@ Operations:
 - `peer_renew`: publication health check before renewal. The host may deny when
   its application/execution graph can no longer serve.
 
-C owns socket creation/removal, same-user credentials on both ends, endpoint
+C owns endpoint creation/removal, same-user credentials on both ends, endpoint
 permissions, bounded framing, request/response validation, deadlines, connection
 cancellation, lease renewal, stale-binding rejection and graceful withdrawal.
 Hosts own ledger location, provider selection, trust review and action policy.
@@ -68,7 +67,11 @@ remote-network fallback.
 Headers and bodies are bounded; bodies use Ext's frame limit. Publication lease
 is three seconds, renewed once per second. Calls retain the existing five-second
 execution bound and bounded transport margin. Registry pinning and same-user
-credentials are required independently of host authorization.
+credentials are required independently of host authorization. On Windows the
+advertisement's `socket` field holds a `\\.\pipe\ext-peer-…` name. C creates it
+with a random name, restricts its DACL to the current user, rejects remote
+clients, checks the connecting process's user SID, and checks the opened pipe's
+owner SID before client traffic.
 
 Acceptance must cover a Go CLI provider and a separately embedded host,
 revocation, denied calls, stale sessions, expiry after process loss, concurrent

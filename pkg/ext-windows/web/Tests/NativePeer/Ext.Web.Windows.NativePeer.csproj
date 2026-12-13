@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(FixturePackageVersion)' == ''">
+    <ProjectReference Include="../../Ext.Web.Windows.csproj" />
+    <ProjectReference Include="../../../../ext-dotnet/ExtIO.Host/ExtIO.Host.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(FixturePackageVersion)' != ''">
+    <PackageReference Include="Ext.Web.Windows" Version="$(FixturePackageVersion)" />
+    <PackageReference Include="ExtIO.Host" Version="$(FixturePackageVersion)" />
+  </ItemGroup>
+</Project>

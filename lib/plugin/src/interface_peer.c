@@ -1,16 +1,49 @@
 #define _POSIX_C_SOURCE 200809L
 #include "interface_peer.h"
+#include "channel.h"
 #include "peer_io.h"
 #include "platform.h"
 #include "progress.h"
 #include "wire.h"
 #include <stdlib.h>
 #include <string.h>
-#if (defined(__linux__) || defined(__APPLE__)) && !defined(EXT_PEER_UNSUPPORTED)
+#ifdef EXT_PEER_SUPPORTED
 #include "sync.h"
-#include <dlfcn.h>
 #include <stdio.h>
-#include <unistd.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+typedef HMODULE ledger_image;
+typedef void (*ledger_export)(void);
+#define ledger_symbol(image, name) (ledger_export)GetProcAddress(image, name)
+#define close_ledger FreeLibrary
+
+static ledger_image open_ledger(const char *path) {
+  int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, NULL, 0);
+  if (!n || n > 32768)
+    return NULL;
+  wchar_t *wide = malloc((size_t)n * sizeof *wide);
+  if (!wide)
+    return NULL;
+  ledger_image library = NULL;
+  if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, n))
+    library = LoadLibraryExW(wide, NULL,
+                             LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR |
+                             LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+  free(wide);
+  return library;
+}
+#else
+#include <dlfcn.h>
+typedef void *ledger_image;
+typedef void *ledger_export;
+#define ledger_symbol dlsym
+#define close_ledger dlclose
+
+static ledger_image open_ledger(const char *path) {
+  return dlopen(path, RTLD_NOW | RTLD_LOCAL);
+}
+#endif
 #define get yyjson_obj_get
 #define ROOT(d) yyjson_doc_get_root(d)
 #define CONNECTIONS 16
@@ -18,26 +51,28 @@ struct peer_connection;
 struct ext_interface_peer {
   pthread_mutex_t mu;
   pthread_t worker;
-  int started, stop, forced, mode, listener;
+  int started, stop, forced, mode;
   const char *state;
   ext_plugin_status code;
   ext_interface_host *events;
   yyjson_doc *config, *ad, *input, *result;
-  char *directory, *socket;
+  ext_peer_listener *listener;
   char digest[65];
   struct peer_connection *connections;
-  void *ledger;
+  ledger_image ledger;
   int (*ledger_open)(const char *, size_t, uint64_t *);
   int (*ledger_call)(uint64_t, const char *, const char *, size_t, char **,
                      size_t *);
   int (*ledger_close)(uint64_t);
   void (*ledger_free)(void *);
   const char *(*ledger_code)(int);
+  uint32_t (*ledger_abi)(void);
 };
 struct peer_connection {
   ext_interface_peer *peer;
   pthread_t thread;
-  int fd, active, done;
+  ext_peer_handle fd;
+  int active, done;
 };
 static const char *str(yyjson_val *v, const char *k) {
   yyjson_val *value = get(v, k);
@@ -180,7 +215,7 @@ static int session_id(const char *s) {
 static int advertisement(yyjson_val *ad) {
   yyjson_val *desc = get(ad, "descriptor"), *session = get(ad, "session");
   const char *ns = str(session, "namespace"), *path = str(ad, "socket");
-  return ns && *ns && path && path[0] == '/' &&
+  return ns && *ns && ext_peer_endpoint_valid(path) &&
          session_id(str(session, "id")) && ext_descriptor(desc) &&
          yyjson_arr_size(get(desc, "contracts")) == 1 &&
          !yyjson_arr_size(get(desc, "reverse"));
@@ -295,12 +330,13 @@ static void *connection(void *p) {
                : s == EXT_PLUGIN_TIMEOUT ? 504
                : s == EXT_PLUGIN_INVALID ? 400
                                          : 403;
-  ext_peer_send(c->fd, NULL, NULL, status, body, length, until, canceled, h);
+  if (!ext_peer_send(c->fd, NULL, NULL, status, body, length, until, canceled, h))
+    ext_peer_finish(c->fd, until, canceled, h);
   free(body);
   free(message.body);
   yyjson_doc_free(request);
   yyjson_doc_free(answer);
-  close(c->fd);
+  ext_peer_close(c->fd);
   pthread_mutex_lock(&h->mu);
   c->done = 1;
   pthread_mutex_unlock(&h->mu);
@@ -342,14 +378,14 @@ static void *server(void *p) {
         c->done = 0;
       }
     }
-    int fd = -1;
+    ext_peer_handle fd = EXT_PEER_INVALID;
     ext_plugin_status a = ext_peer_accept(h->listener, &fd);
     if (!a) {
       int i;
       for (i = 0; i < CONNECTIONS && h->connections[i].active; i++)
         ;
       if (i == CONNECTIONS)
-        close(fd);
+        ext_peer_close(fd);
       else {
         struct peer_connection *c = h->connections + i;
         c->fd = fd;
@@ -357,7 +393,7 @@ static void *server(void *p) {
         c->active = 1;
         if (pthread_create(&c->thread, NULL, connection, c)) {
           c->active = 0;
-          close(fd);
+          ext_peer_close(fd);
         }
       }
     } else if (a != EXT_PLUGIN_TIMEOUT && a != EXT_PLUGIN_DENIED)
@@ -367,8 +403,8 @@ static void *server(void *p) {
   pthread_mutex_lock(&h->mu);
   h->stop = 1;
   pthread_mutex_unlock(&h->mu);
-  close(h->listener);
-  h->listener = -1;
+  ext_peer_unlisten(h->listener);
+  h->listener = NULL;
   for (int i = 0; i < CONNECTIONS; i++)
     if (h->connections[i].active) {
       pthread_join(h->connections[i].thread, NULL);
@@ -385,8 +421,6 @@ static void *server(void *p) {
         withdrawal != EXT_PLUGIN_MISMATCH)
       s = withdrawal;
   }
-  unlink(h->socket);
-  rmdir(h->directory);
   state(h, s ? "failed" : "closed", s);
   return NULL;
 }
@@ -457,7 +491,7 @@ static void *client(void *p) {
   if (h->mode == 2)
     s = discover(h, until, &answer);
   else {
-    int fd = -1;
+    ext_peer_handle fd = EXT_PEER_INVALID;
     const char *op = str(in, "operation");
     yyjson_val *request = get(in, "request");
     s = pin(h, until);
@@ -484,8 +518,7 @@ static void *client(void *p) {
     ext_peer_message m = {0};
     if (!s)
       s = ext_peer_receive(fd, 1, until, canceled, h, &m);
-    if (fd >= 0)
-      close(fd);
+    ext_peer_close(fd);
     if (!s && m.status != 200)
       s = m.status == 504   ? EXT_PLUGIN_TIMEOUT
           : m.status == 400 ? EXT_PLUGIN_INVALID
@@ -528,7 +561,6 @@ ext_plugin_status ext_interface_peer_open(yyjson_val *config,
     return EXT_PLUGIN_NOMEM;
   pthread_mutex_init(&h->mu, NULL);
   h->mode = m;
-  h->listener = -1;
   h->state = "idle";
   h->config = clone(config);
   h->events = ext_interface_events_new();
@@ -540,17 +572,18 @@ ext_plugin_status ext_interface_peer_open(yyjson_val *config,
   const char *lib = str(config, "ledger_library"),
              *path = str(config, "ledger_path");
   if (lib || path) {
-    if (!lib || lib[0] != '/' || !path || path[0] != '/') {
+    if (!ext_path_is_absolute(lib) || !ext_path_is_absolute(path)) {
       s = EXT_PLUGIN_INVALID;
       goto fail;
     }
-    h->ledger = dlopen(lib, RTLD_NOW | RTLD_LOCAL);
+    h->ledger = open_ledger(lib);
     if (!h->ledger) {
       s = EXT_PLUGIN_IO;
       goto fail;
     }
 #define SYMBOL(field, name)                                                    \
-  *(void **)(&h->field) = dlsym(h->ledger, name);                              \
+  ledger_export symbol_##field = ledger_symbol(h->ledger, name);                \
+  memcpy(&h->field, &symbol_##field, sizeof h->field);                           \
   if (!h->field) {                                                             \
     s = EXT_PLUGIN_MISMATCH;                                                   \
     goto fail;                                                                 \
@@ -560,10 +593,9 @@ ext_plugin_status ext_interface_peer_open(yyjson_val *config,
     SYMBOL(ledger_close, "ext_ledger_close");
     SYMBOL(ledger_free, "ext_ledger_free");
     SYMBOL(ledger_code, "ext_ledger_code_name");
+    SYMBOL(ledger_abi, "ext_ledger_abi_version");
 #undef SYMBOL
-    uint32_t (*abi)(void);
-    *(void **)(&abi) = dlsym(h->ledger, "ext_ledger_abi_version");
-    if (!abi || abi() != 1) {
+    if (h->ledger_abi() != 1) {
       s = EXT_PLUGIN_MISMATCH;
       goto fail;
     }
@@ -590,7 +622,7 @@ ext_plugin_status ext_interface_peer_open(yyjson_val *config,
       s = EXT_PLUGIN_NOMEM;
       goto fail;
     }
-    s = ext_peer_listen(&h->directory, &h->socket, &h->listener);
+    s = ext_peer_listen(&h->listener);
     if (s)
       goto fail;
     yyjson_mut_doc *d = object();
@@ -599,7 +631,7 @@ ext_plugin_status ext_interface_peer_open(yyjson_val *config,
     yyjson_mut_obj_add_str(d, session, "namespace", ns);
     yyjson_mut_obj_add_str(d, session, "id", id);
     yyjson_mut_obj_add_val(d, o, "session", session);
-    yyjson_mut_obj_add_str(d, o, "socket", h->socket);
+    yyjson_mut_obj_add_str(d, o, "socket", ext_peer_endpoint(h->listener));
     copy(d, o, "descriptor", get(config, "descriptor"));
     size_t n = 0;
     char *j = yyjson_mut_write(d, 0, &n);
@@ -697,14 +729,7 @@ void ext_interface_peer_free(ext_interface_peer *h) {
   ext_interface_peer_shutdown(h);
   if (h->started)
     pthread_join(h->worker, NULL);
-  if (h->listener >= 0)
-    close(h->listener);
-  if (h->socket)
-    unlink(h->socket);
-  if (h->directory)
-    rmdir(h->directory);
-  free(h->socket);
-  free(h->directory);
+  ext_peer_unlisten(h->listener);
   free(h->connections);
   yyjson_doc_free(h->config);
   yyjson_doc_free(h->ad);
@@ -713,7 +738,7 @@ void ext_interface_peer_free(ext_interface_peer *h) {
   if (h->events)
     ext_interface_host_free(h->events);
   if (h->ledger)
-    dlclose(h->ledger);
+    close_ledger(h->ledger);
   pthread_mutex_destroy(&h->mu);
   free(h);
 }

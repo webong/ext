@@ -2,7 +2,7 @@
 # the released .nupkg files, verified against checksums.txt, in a clean consumer
 # (scripts/published-consumer.sh), and the package's interactive surface/pointer fixture
 # from the release's tagged source (--require-interactive: fails without a desktop).
-# Not part of the four CI workflows; it runs on a pull request only when this check itself changes.
+# Pull requests affecting the Windows peers also exercise candidate artifacts.
 name: Published Windows
 
 on:
@@ -17,6 +17,13 @@ on:
       - .github/workflows/published-windows.yml
       - examples/published-consumer/dotnet/**
       - scripts/published-consumer.sh
+      - lib/plugin/**
+      - lib/ledger/**
+      - pkg/ext-go/cengine/plugin/peer/**
+      - pkg/ext-dotnet/ExtIO.Host/**
+      - pkg/ext-windows/act/capture/surface/**
+      - pkg/ext-windows/web/**
+      - scripts/windows-peer-acceptance.ps1
 
 permissions:
   contents: read
@@ -45,3 +52,29 @@ jobs:
         run: |
           dotnet run --project released/pkg/ext-windows/act/capture/surface/Tests/Ext.System.Windows.Tests.csproj -- --require-interactive
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+  window-peer:
+    name: Surface and WebView2 peers on a Windows desktop
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.work
+          cache-dependency-path: go.work.sum
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - name: Build and exercise the sealed guest
+        shell: pwsh
+        run: scripts/windows-peer-acceptance.ps1 -OutputDir "$env:RUNNER_TEMP/ext-windows-peer"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-peer-candidates
+          path: |
+            ${{ runner.temp }}/ext-windows-peer/packages/system.surface.windows.zip
+            ${{ runner.temp }}/ext-windows-peer/packages/*.nupkg

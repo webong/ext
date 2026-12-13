@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 using ExtIO.Plugin;
 using Webong.Ext.System.Windows;
 
-if (args.Length != 1 || args[0] != "run" || !OperatingSystem.IsWindows() ||
+if (args is not ([] or ["run"]) || !OperatingSystem.IsWindows() ||
     Environment.ProcessPath is not { } binary)
     return 2;
 

@@ -65,6 +65,7 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.work
+          cache-dependency-path: go.work.sum
       - uses: actions/setup-python@v6
         with:
           python-version: "3.x"

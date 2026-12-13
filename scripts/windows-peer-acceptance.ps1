@@ -49,7 +49,10 @@ try {
         dotnet pack pkg/ext-dotnet/ExtIO.Host/ExtIO.Host.csproj -c Release -p:Version=$version -o $packages
         dotnet pack pkg/ext-windows/web/Ext.Web.Windows.csproj -c Release -p:Version=$version -o $packages
         $webFixture = 'pkg/ext-windows/web/Tests/NativePeer/Ext.Web.Windows.NativePeer.csproj'
-        dotnet restore $webFixture -p:FixturePackageVersion=$version --source $packages --source https://api.nuget.org/v3/index.json
+        $nugetConfig = Join-Path $OutputDir NuGet.Config
+        dotnet new nugetconfig --output $OutputDir --force
+        dotnet nuget add source $packages --name ExtCandidates --configfile $nugetConfig
+        dotnet restore $webFixture -p:FixturePackageVersion=$version --configfile $nugetConfig
         dotnet run --project $webFixture --no-restore -p:FixturePackageVersion=$version
     }
     catch {

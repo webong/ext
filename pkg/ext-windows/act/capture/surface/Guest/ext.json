@@ -13,6 +13,7 @@
       "runtime": "argv",
       "artifact": "main",
       "protocols": [
+        "ext.io.pc/v1",
         "ext.system.surface/v1",
         "ext.system.surface.session/v1"
       ]

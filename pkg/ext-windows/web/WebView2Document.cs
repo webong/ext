@@ -74,7 +74,7 @@ internal sealed record WebView2Document(int ContextId, string World, string Toke
             var timeout = deadline == DateTimeOffset.MaxValue ? null : (double?)Math.Max(1, (deadline - DateTimeOffset.UtcNow).TotalMilliseconds);
             result = await EvaluateAsync(view, ContextId, expression, check, timeout);
         }
-        catch (COMException)
+        catch (COMException error) when ((uint)error.HResult is not (0x80010108 or 0x80000013))
         {
             // A missing execution context fails the private sentinel check as well.
             // If the context is alive, preserve the evaluation error for the caller.

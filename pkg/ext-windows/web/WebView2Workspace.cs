@@ -32,6 +32,7 @@ public sealed class WebView2Workspace : IAsyncDisposable
     }
 
     internal bool IsClosed => closed;
+    internal event Action? Disposed;
 
     private CoreWebView2Profile Profile => selectedProfile ?? webView.Profile;
 
@@ -129,10 +130,17 @@ public sealed class WebView2Workspace : IAsyncDisposable
     {
         if (closed) return ValueTask.CompletedTask;
         closed = true;
-        foreach (var script in scripts.Values)
-            webView.RemoveScriptToExecuteOnDocumentCreated(script.NativeId);
-        scripts.Clear();
-        pendingScripts.Clear();
+        try
+        {
+            foreach (var script in scripts.Values)
+                webView.RemoveScriptToExecuteOnDocumentCreated(script.NativeId);
+        }
+        finally
+        {
+            scripts.Clear();
+            pendingScripts.Clear();
+            Disposed?.Invoke();
+        }
         return ValueTask.CompletedTask;
     }
 

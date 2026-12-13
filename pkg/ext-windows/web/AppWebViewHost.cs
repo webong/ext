@@ -86,9 +86,21 @@ public sealed class AppWebViewHost : IDisposable
         }
         if (scripts.Count == 0)
             throw new ArgumentException("Register at least one reviewed script", nameof(reviewedScripts));
-        Unregister(target);
-        var entry = new Registration(view, selectedProfile, scripts);
-        registrations.Add(target, entry);
+        var entry = new Registration(view, selectedProfile, scripts, registration =>
+        {
+            if (registrations.GetValueOrDefault(target) == registration)
+                registrations.Remove(target);
+        });
+        try
+        {
+            Unregister(target);
+            registrations.Add(target, entry);
+        }
+        catch
+        {
+            entry.Close();
+            throw;
+        }
         return entry.Workspace;
     }
 
@@ -314,14 +326,19 @@ public sealed class AppWebViewHost : IDisposable
             entry.Invalidate();
             throw Stale();
         }
-        catch (COMException error) when ((uint)error.HResult is 0x8007139F or 0x80010108 or 0x80000013)
+        catch (COMException error) when ((uint)error.HResult is 0x80010108 or 0x80000013)
+        {
+            entry.Close();
+            throw Stale();
+        }
+        catch (COMException error) when ((uint)error.HResult == 0x8007139F)
         {
             entry.Invalidate();
             throw Stale();
         }
         catch (ObjectDisposedException)
         {
-            entry.Invalidate();
+            entry.Close();
             throw Stale();
         }
     }
@@ -363,19 +380,32 @@ public sealed class AppWebViewHost : IDisposable
     private sealed class Registration
     {
         private readonly CoreWebView2Profile profile;
+        private readonly Action<Registration> detached;
         private ulong? navigation;
+        private bool closed;
 
-        public Registration(CoreWebView2 view, CoreWebView2Profile profile, Dictionary<string, string> scripts)
+        public Registration(CoreWebView2 view, CoreWebView2Profile profile, Dictionary<string, string> scripts,
+            Action<Registration> detached)
         {
             View = view;
             this.profile = profile;
+            this.detached = detached;
             Workspace = new WebView2Workspace(view, profile);
+            Workspace.Disposed += Close;
             Scripts = scripts;
-            View.NavigationStarting += OnNavigationStarting;
-            View.NavigationCompleted += OnNavigationCompleted;
-            View.SourceChanged += OnSourceChanged;
-            View.ProcessFailed += OnProcessFailed;
-            profile.Deleted += OnProfileDeleted;
+            try
+            {
+                View.NavigationStarting += OnNavigationStarting;
+                View.NavigationCompleted += OnNavigationCompleted;
+                View.SourceChanged += OnSourceChanged;
+                View.ProcessFailed += OnProcessFailed;
+                profile.Deleted += OnProfileDeleted;
+            }
+            catch
+            {
+                Close();
+                throw;
+            }
         }
 
         public CoreWebView2 View { get; }
@@ -386,7 +416,7 @@ public sealed class AppWebViewHost : IDisposable
         public Selection? Selected { get; set; }
         public long ApprovalEpoch { get; private set; }
         public long Generation { get; private set; }
-        public bool Closed => Workspace.IsClosed;
+        public bool Closed => closed || Workspace.IsClosed;
 
         public void Check(long generation, CancellationToken token)
         {
@@ -410,7 +440,11 @@ public sealed class AppWebViewHost : IDisposable
 
         public void Close()
         {
+            if (closed) return;
+            closed = true;
             Invalidate();
+            detached(this);
+            Workspace.Disposed -= Close;
             // The owner may already have closed the controller or deleted the profile.
             IgnoreClosed(() => View.NavigationStarting -= OnNavigationStarting);
             IgnoreClosed(() => View.NavigationCompleted -= OnNavigationCompleted);

@@ -148,6 +148,14 @@ internal static class AppWebViewHostTests
         host.Unregister(target);
         Assert(Code(await Invoke("describe", new JsonObject { ["target"] = target })) == "not_found",
             "unregistered view was discoverable");
+
+        var replacement = host.Register(target, selected, selected.Profile, scripts);
+        handle = await Describe();
+        await replacement.DisposeAsync();
+        Assert(Code(await Invoke("request", ApprovalInput(handle, scriptId))) == "stale_handle",
+            "disposing the workspace kept a live handle");
+        Assert(Code(await Invoke("describe", new JsonObject { ["target"] = target })) == "not_found",
+            "disposed workspace was discoverable");
     }
 
     private static void Assert(bool condition, string message)

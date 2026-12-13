@@ -94,6 +94,12 @@ routing or approval UI.
 The macOS release also publishes the sealed `system.clipboard.macos` Ext
 resource guest so an Ext host can authorize and invoke those operations.
 
+`ExtAppleEventPeer` publishes owner-configured typed Apple Event commands to
+an exact running macOS application. It reuses `ExtPluginPeer` and `ExtSystem`;
+the app owns Automation consent and command approval. See
+[the integration guide](APPLE_EVENT_PEER.md) and the
+[versioned contract](../../src/ctx/system/service/appleevent/README.md).
+
 ## System observation
 
 `ExtSystem` ships the local display and window observation model from

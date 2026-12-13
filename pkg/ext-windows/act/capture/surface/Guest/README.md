@@ -37,8 +37,8 @@ Each capture supplies fresh geometry and supersedes the previous capture handle.
 
 Only `pointer-click` is advertised by this Windows session. The click point
 must lie in the selected, foreground top-level window's directly exposed client
-area. Windows button messages go to that HWND. They do not move the physical
-cursor or create a system-wide held button. If focus changes during a press,
+area. Each click sends an addressed down/up pair to that HWND independently
+of the physical cursor and OS-wide button state. If focus changes during a press,
 the guest sends the paired button-up to the original live window. Applications
 that ignore button messages, or handle clicks through child HWNDs, require a
 different capability. Keyboard, pointer move, drag and scroll, and Accessibility

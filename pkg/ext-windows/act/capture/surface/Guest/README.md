@@ -7,8 +7,10 @@ The stateless `ext.system.surface/v1` contract remains available for CTX.
 
 ## Open a session
 
+Set `$verifiedSha256` to the archive digest from the release checksum file.
+
 ```powershell
-ext package install .\system.surface.windows.zip
+ext package install .\system.surface.windows.zip --sha256 $verifiedSha256
 ext package inspect system.surface.windows
 ext package trust system.surface.windows
 ext package serve system.surface.windows ext.system.surface.session@v1

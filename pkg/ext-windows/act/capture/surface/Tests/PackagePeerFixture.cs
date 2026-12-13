@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using ExtIO.Host;
 using Webong.Ext.System.Windows;
@@ -21,7 +22,10 @@ internal static class PackagePeerFixture
         {
             var ledgerPath = Path.Combine(root.FullName, "ledger");
             var engine = new Engine(native);
-            await RunCommand("package", "install", archive);
+            string archiveDigest;
+            using (var source = File.OpenRead(archive))
+                archiveDigest = Convert.ToHexString(SHA256.HashData(source)).ToLowerInvariant();
+            await RunCommand("package", "install", archive, "--sha256", archiveDigest);
             await RunCommand("package", "trust", Package);
 
             var firstPeer = await StartService();

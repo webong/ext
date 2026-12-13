@@ -21,27 +21,42 @@ try {
 
     & (Join-Path $plugin 'Release/ext_peer_test.exe') $env:EXT_LEDGER_LIBRARY (Join-Path $OutputDir 'test-ledger')
 
-    $env:CGO_ENABLED = '0'
-    $env:EXT_SURFACE_EXT = Join-Path $OutputDir ext.exe
-    go build -o $env:EXT_SURFACE_EXT ./cmd/ext
+    $failures = [System.Collections.Generic.List[string]]::new()
+    try {
+        Write-Host 'Windows surface guest'
+        $env:CGO_ENABLED = '0'
+        $env:EXT_SURFACE_EXT = Join-Path $OutputDir ext.exe
+        go build -o $env:EXT_SURFACE_EXT ./cmd/ext
 
-    $surface = 'pkg/ext-windows/act/capture/surface'
-    dotnet publish "$surface/Guest/Ext.System.Surface.Guest.csproj" -c Release -r win-x64 --self-contained true `
-        -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $guestOut
-    $package = Join-Path $packages system.surface.windows
-    python scripts/release/pack-resource-guest.py "$surface/Guest/ext.json" `
-        (Join-Path $guestOut 'Ext.System.Surface.Guest.exe') $package windows amd64
-    $env:EXT_SURFACE_PACKAGE = "$package.zip"
+        $surface = 'pkg/ext-windows/act/capture/surface'
+        dotnet publish "$surface/Guest/Ext.System.Surface.Guest.csproj" -c Release -r win-x64 --self-contained true `
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $guestOut
+        $package = Join-Path $packages system.surface.windows
+        python scripts/release/pack-resource-guest.py "$surface/Guest/ext.json" `
+            (Join-Path $guestOut 'Ext.System.Surface.Guest.exe') $package windows amd64
+        $env:EXT_SURFACE_PACKAGE = "$package.zip"
 
-    dotnet run --project "$surface/Tests/Ext.System.Windows.Tests.csproj" -- --require-package-peer
-
-    $version = "0.0.0-windows-peer.$env:GITHUB_RUN_ID"
-    if (-not $env:GITHUB_RUN_ID) { $version = '0.0.0-windows-peer.local' }
-    dotnet pack pkg/ext-dotnet/ExtIO.Host/ExtIO.Host.csproj -c Release -p:Version=$version -o $packages
-    dotnet pack pkg/ext-windows/web/Ext.Web.Windows.csproj -c Release -p:Version=$version -o $packages
-    $webFixture = 'pkg/ext-windows/web/Tests/NativePeer/Ext.Web.Windows.NativePeer.csproj'
-    dotnet restore $webFixture -p:FixturePackageVersion=$version --source $packages --source https://api.nuget.org/v3/index.json
-    dotnet run --project $webFixture --no-restore -p:FixturePackageVersion=$version
+        dotnet run --project "$surface/Tests/Ext.System.Windows.Tests.csproj" -- --require-package-peer
+    }
+    catch {
+        $failures.Add("Surface guest: $_")
+        Write-Warning $failures[-1]
+    }
+    try {
+        Write-Host 'App-owned WebView2'
+        $version = "0.0.0-windows-peer.$env:GITHUB_RUN_ID"
+        if (-not $env:GITHUB_RUN_ID) { $version = '0.0.0-windows-peer.local' }
+        dotnet pack pkg/ext-dotnet/ExtIO.Host/ExtIO.Host.csproj -c Release -p:Version=$version -o $packages
+        dotnet pack pkg/ext-windows/web/Ext.Web.Windows.csproj -c Release -p:Version=$version -o $packages
+        $webFixture = 'pkg/ext-windows/web/Tests/NativePeer/Ext.Web.Windows.NativePeer.csproj'
+        dotnet restore $webFixture -p:FixturePackageVersion=$version --source $packages --source https://api.nuget.org/v3/index.json
+        dotnet run --project $webFixture --no-restore -p:FixturePackageVersion=$version
+    }
+    catch {
+        $failures.Add("WebView2: $_")
+        Write-Warning $failures[-1]
+    }
+    if ($failures.Count) { throw ($failures -join [Environment]::NewLine) }
 }
 finally {
     Pop-Location

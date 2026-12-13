@@ -37,10 +37,11 @@ digest, contract and platform entry point and keep the guest connection open
 across calls. Send one call at a time through either path.
 
 Windows ships `system.surface.windows` in the Ext Windows SDK release. Install
-and review the sealed archive, then use the same contract and lifecycle.
+and review the sealed archive using its published checksum in
+`$verifiedSha256`, then use the same contract and lifecycle.
 
 ```powershell
-ext package install .\system.surface.windows.zip
+ext package install .\system.surface.windows.zip --sha256 $verifiedSha256
 ext package inspect system.surface.windows
 ext package trust system.surface.windows
 ext package serve system.surface.windows ext.system.surface.session@v1

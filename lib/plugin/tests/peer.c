@@ -2,14 +2,62 @@
  * forwarding. Usage: ext_peer_test <absolute ledger shared library> <absolute
  * empty ledger path>. Policy answers stay on this caller thread. */
 #define _POSIX_C_SOURCE 200809L
+#include "peer_io.h"
+#include "progress.h"
 #include "sync.h"
 #include "wire.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#if (defined(__APPLE__) || defined(__linux__)) && !defined(EXT_PEER_UNSUPPORTED)
+#ifdef EXT_PEER_SUPPORTED
+#ifdef _WIN32
+#include <windows.h>
+#include <aclapi.h>
+#else
 #include <unistd.h>
+#endif
+
+static int endpoint_exists(const char *endpoint) {
+#ifdef _WIN32
+  return WaitNamedPipeA(endpoint, 1) || GetLastError() != ERROR_FILE_NOT_FOUND;
+#else
+  return access(endpoint, F_OK) == 0;
+#endif
+}
+
+#ifdef _WIN32
+static void check_pipe_permissions(const char *endpoint) {
+  HANDLE pipe = CreateFileA(endpoint, FILE_GENERIC_READ | FILE_WRITE_DATA, 0,
+                            NULL, OPEN_EXISTING, SECURITY_SQOS_PRESENT |
+                                SECURITY_IDENTIFICATION, NULL);
+  assert(pipe != INVALID_HANDLE_VALUE);
+  PSID owner = NULL;
+  PACL acl = NULL;
+  PSECURITY_DESCRIPTOR security = NULL;
+  assert(GetSecurityInfo(pipe, SE_KERNEL_OBJECT,
+                         OWNER_SECURITY_INFORMATION | DACL_SECURITY_INFORMATION,
+                         &owner, NULL, &acl, NULL, &security) == ERROR_SUCCESS);
+  assert(owner && acl && acl->AceCount == 1);
+  void *entry = NULL;
+  assert(GetAce(acl, 0, &entry));
+  ACCESS_ALLOWED_ACE *allow = entry;
+  assert(allow->Header.AceType == ACCESS_ALLOWED_ACE_TYPE &&
+         EqualSid(owner, &allow->SidStart));
+  HANDLE token;
+  assert(OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token));
+  struct {
+    TOKEN_USER info;
+    BYTE sid[SECURITY_MAX_SID_SIZE];
+  } user;
+  DWORD bytes = 0;
+  assert(GetTokenInformation(token, TokenUser, &user, sizeof user, &bytes));
+  assert(EqualSid(owner, user.info.User.Sid));
+  CloseHandle(token);
+  LocalFree(security);
+  CloseHandle(pipe);
+}
+#endif
 static const char *descriptor =
     "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"example/"
     "native\",\"revision\":\"fixture-1\"},\"contracts\":[{\"name\":\"example."
@@ -112,7 +160,7 @@ int main(int argc, char **argv) {
   const char *endpoint = yyjson_get_str(yyjson_obj_get(
       yyjson_obj_get(yyjson_doc_get_root(ready), "advertisement"), "socket"));
   char *socket = strdup(endpoint);
-  assert(socket && access(socket, F_OK) == 0);
+  assert(socket && ext_peer_endpoint_valid(socket) && endpoint_exists(socket));
   yyjson_doc_free(ready);
   uint64_t directory = open_config(config("directory", argv[1], argv[2]));
   discard(directory, "start", "{\"operation\":\"list\"}");
@@ -136,10 +184,17 @@ int main(int argc, char **argv) {
   yyjson_doc_free(listed);
   yyjson_doc_free(desc);
   assert(ext_plugin_close(client) == EXT_PLUGIN_OK);
+#ifdef _WIN32
+  check_pipe_permissions(socket);
+  ext_peer_handle refused;
+  assert(ext_peer_connect(
+             "\\\\remote\\pipe\\ext-peer-00000000000000000000000000000000",
+             ext_mono_ns() / 1000000 + 1000, NULL, NULL, &refused) == EXT_PLUGIN_INVALID);
+#endif
   assert(ext_plugin_close(directory) == EXT_PLUGIN_OK);
   discard(server, "stop", "{}");
   yyjson_doc_free(wait_state(server, 0, "closed"));
-  assert(access(socket, F_OK) != 0);
+  assert(!endpoint_exists(socket));
   assert(ext_plugin_close(server) == EXT_PLUGIN_OK);
   free(socket);
   // An unpublished server must also remove its endpoint when forcibly closed.
@@ -155,7 +210,7 @@ int main(int argc, char **argv) {
       yyjson_obj_get(yyjson_doc_get_root(ready), "advertisement"), "socket"));
   socket = strdup(endpoint);
   assert(ext_plugin_close(server) == EXT_PLUGIN_OK);
-  assert(access(socket, F_OK) != 0);
+  assert(!endpoint_exists(socket));
   free(socket);
   yyjson_doc_free(ready);
   yyjson_doc_free(desc);

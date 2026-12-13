@@ -320,7 +320,7 @@
       }
     },
     "peer": {
-      "about": "Same-user local peers. C owns transport, authentication, leases and cancellation; runtime-thread events supply host policy. macOS/Linux only.",
+      "about": "Same-user local peers on macOS, Linux and Windows. C owns transport, authentication, leases and cancellation; runtime-thread events supply host policy.",
       "config": {
         "type": "object",
         "required": [

@@ -11,7 +11,7 @@ package plugin
 #cgo CFLAGS: -I${SRCDIR}
 #cgo !ext_cengine_shared CFLAGS: -DEXT_PLUGIN_HOST_STATIC
 #cgo !ext_cengine_shared LDFLAGS: -lext_plugin_host_static -lpthread -lm
-#cgo windows,!ext_cengine_shared LDFLAGS: -lbcrypt
+#cgo windows,!ext_cengine_shared LDFLAGS: -lbcrypt -ladvapi32
 #cgo linux,!ext_cengine_shared LDFLAGS: -ldl
 #cgo ext_cengine_shared LDFLAGS: -lext_plugin_host
 #include "ext_go_bridge.h"

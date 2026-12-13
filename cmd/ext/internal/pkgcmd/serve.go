@@ -14,6 +14,7 @@ import (
 
 	"github.com/webong/ext/cmd/ext/internal/nativeplugin"
 	"github.com/webong/ext/cmd/ext/internal/packagelock"
+	"github.com/webong/ext/pkg/ext-go/cengine/plugin/peer"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 )
@@ -41,7 +42,7 @@ func (m Manager) serve(args []string, out, stderr io.Writer) int {
 }
 
 func (m Manager) servePeer(ctx context.Context, id string, contract plugin.ContractRef, out io.Writer) (resultErr error) {
-	if runtime.GOOS != "darwin" && runtime.GOOS != "linux" {
+	if !peer.Supported() {
 		return plugin.ErrUnsupported
 	}
 	root, layout := m.Store.Root(), m.Store.Layout()

@@ -871,8 +871,8 @@ func (x *PackageWriter) Close() error { return x.o.Close() }
 // Handle is the package_writer's handle, as another object's config names it.
 func (x *PackageWriter) Handle() uint64 { return x.o.Handle() }
 
-// Peer is a peer object of ext_plugin. Same-user local peers. C owns transport, authentication,
-// leases and cancellation; runtime-thread events supply host policy. macOS/Linux only.
+// Peer is a peer object of ext_plugin. Same-user local peers on macOS, Linux and Windows. C owns
+// transport, authentication, leases and cancellation; runtime-thread events supply host policy.
 type Peer struct{ o *library.Object }
 
 // PeerHandlers serve the events of a peer. A nil one is no handler.

@@ -11,7 +11,7 @@ internal static class DisplayPointerNativeFixture
             Console.WriteLine("SKIP native display pointer: no interactive desktop");
             return;
         }
-        using var fixture = new NativeFixture.FixtureWindows();
+        using var fixture = new NativeFixture.FixtureWindows(receivePointer: true);
         var (first, second, _) = await fixture.Ready.WaitAsync(TimeSpan.FromSeconds(5));
         if (first == 0 || second == 0) throw new Exception("Pointer fixture windows were not created.");
         var pointer = new DisplayPointer();

@@ -11,7 +11,7 @@ with their owning packages or in `tests/crosslang`.
 | Ledger | [Go consumer with its own graph vocabulary](ledger/go/consumer-shaped) |
 | Agenda | [Embedded Go host that recovers a workflow](agenda/go) |
 | Inventory | [Embedded host keeping an inventory across installers](inventory/go/embedded-host) |
-| Web | [Browser extension host and guest](web/extensions), [WASI guest in a WebView](web/go/plugin-webview), [Swift app-owned WebView peer](web/swift/peer-webview) |
+| Web | [Browser extension host and guest](web/extensions), [selected browser peer](plugins/go/selected-browser-peer), [WASI guest in a WebView](web/go/plugin-webview), [Swift app-owned WebView peer](web/swift/peer-webview) |
 | Adapters | [Shell](adapters/echo), [Go](plugins/go/adapters/go_echo) |
 | Android | [Consumer application](android-consumer) |
 | Released SDKs | [Clean consumers of a published release](published-consumer) (SwiftPM, AAR, NuGet), run by `scripts/published-consumer.sh <tag>` |

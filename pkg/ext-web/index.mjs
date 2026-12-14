@@ -4,7 +4,7 @@ const MAX_BYTES = 1024 * 1024;
 const encoder = new TextEncoder();
 
 export class PeerError extends Error {
-  constructor(code, message) { super(message); this.name = 'PeerError'; this.code = code; }
+  constructor(code, message, options) { super(message, options); this.name = 'PeerError'; this.code = code; }
 }
 
 function checkMessage(value) {
@@ -82,6 +82,7 @@ class Connection {
       const method = this.methods[message.method];
       if (!method) throw new PeerError('unsupported', 'Unknown method');
       await this.authorize?.(this, message.method);
+      if (controller.signal.aborted) return;
       const input = method.validateInput(message.value);
       const output = await method.handle(input, { signal: controller.signal, peer: this });
       if (!controller.signal.aborted) this.send({ type: 'result', id: message.id, value: method.validateOutput(output) });
@@ -114,6 +115,30 @@ class Connection {
     try { this.port.disconnect(); } catch {}
     this.onDisconnect?.(this);
   }
+}
+
+/** Use the extension peer protocol on a browser Port whose sender was checked by the caller. */
+export function createPortPeer({ port, methods = {}, timeoutMs = 5000, onClose } = {}) {
+  const names = descriptor(methods);
+  let resolveReady;
+  let rejectReady;
+  const ready = new Promise((resolve, reject) => { resolveReady = resolve; rejectReady = reject; });
+  const timer = setTimeout(() => connection.close(), timeoutMs);
+  const connection = new Connection(port, methods, undefined, undefined, (_peer, state) => {
+    if (state === 'connected') { clearTimeout(timer); resolveReady(); }
+  }, () => {
+    clearTimeout(timer);
+    rejectReady(new PeerError('closed', 'Peer disconnected'));
+    onClose?.();
+  }, timeoutMs);
+  // Receiving endpoints may only serve calls and never await readiness themselves.
+  ready.catch(() => {});
+  try { connection.send({ type: 'hello', methods: names }); }
+  catch { connection.close(); }
+  return {
+    async call(method, value, options) { await ready; return connection.call(method, value, options); },
+    close() { connection.close(); },
+  };
 }
 
 function browserRuntime(runtime) {

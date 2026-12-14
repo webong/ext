@@ -7,7 +7,8 @@
     "index.mjs", "index.d.mts", "native.mjs", "native.d.mts",
     "workspace.mjs", "workspace.d.mts", "userscripts.mjs", "userscripts.d.mts",
     "bridge.mjs", "bridge.d.mts", "themes.mjs", "themes.d.mts",
-    "README.md"
+    "selected.mjs", "selected.d.mts", "selected-contract.mjs", "selected-document.mjs", "selected-network.mjs",
+    "selected-native.mjs", "selected-native.d.mts", "README.md", "SELECTED_TAB.md"
   ],
   "exports": {
     ".": { "types": "./index.d.mts", "default": "./index.mjs" },
@@ -15,7 +16,9 @@
     "./themes": { "types": "./themes.d.mts", "default": "./themes.mjs" },
     "./workspace": { "types": "./workspace.d.mts", "default": "./workspace.mjs" },
     "./userscripts": { "types": "./userscripts.d.mts", "default": "./userscripts.mjs" },
-    "./bridge": { "types": "./bridge.d.mts", "default": "./bridge.mjs" }
+    "./bridge": { "types": "./bridge.d.mts", "default": "./bridge.mjs" },
+    "./selected": { "types": "./selected.d.mts", "default": "./selected.mjs" },
+    "./selected-native": { "types": "./selected-native.d.mts", "default": "./selected-native.mjs" }
   },
   "scripts": {
     "test": "node --test test.mjs *.test.mjs"

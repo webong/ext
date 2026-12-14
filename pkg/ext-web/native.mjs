@@ -71,13 +71,14 @@ export function createTabMessenger({ tabs, attach, isMissingReceiver } = {}) {
   if (!tabs?.get || !tabs?.sendMessage) throw new PeerError('unavailable', 'Tab messaging API unavailable');
   if (attach && (typeof attach !== 'function' || typeof isMissingReceiver !== 'function')) throw new PeerError('invalid', 'Attach requires a missing-receiver classifier');
   return {
-    async send(id, message) {
+    async send(id, message, options) {
       const selected = tabId(id);
       let size;
       try { size = new TextEncoder().encode(JSON.stringify(message)).length; }
       catch { throw new PeerError('invalid', 'Tab message must be JSON serializable'); }
       if (size > 1024 * 1024) throw new PeerError('too_large', 'Tab message exceeds 1 MiB');
-      try { return await tabs.sendMessage(selected, message); }
+      const send = () => options === undefined ? tabs.sendMessage(selected, message) : tabs.sendMessage(selected, message, options);
+      try { return await send(); }
       catch (error) {
         if (!attach || !isMissingReceiver(error)) throw error;
         const tab = await tabs.get(selected);
@@ -85,7 +86,7 @@ export function createTabMessenger({ tabs, attach, isMissingReceiver } = {}) {
         try { protocol = new URL(tab.url).protocol; } catch { throw new PeerError('unavailable', 'Tab URL unavailable'); }
         if (protocol !== 'http:' && protocol !== 'https:') throw new PeerError('denied', 'Cannot attach to this tab URL');
         await attach(selected);
-        return tabs.sendMessage(selected, message);
+        return send();
       }
     },
   };

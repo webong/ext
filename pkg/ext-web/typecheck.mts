@@ -3,6 +3,8 @@ import { createUserscriptRegistry } from './userscripts.mjs';
 import { createPageBridgeClient } from './bridge.mjs';
 import { createExtensionManager, type ExtensionInfo } from './native.mjs';
 import { createThemeManifest, createThemeController } from './themes.mjs';
+import { createSelectedTabPeer, type SelectedBrowser } from './selected.mjs';
+import { connectSelectedNativePeer } from './selected-native.mjs';
 
 declare const storage: { get(keys: string | string[]): Promise<Record<string, unknown>>; set(values: Record<string, unknown>): Promise<void>; remove(keys: string[]): Promise<void> };
 declare const scripting: { registerContentScripts(value: Record<string, unknown>[]): Promise<void>; unregisterContentScripts(value: { ids: string[] }): Promise<void> };
@@ -22,3 +24,9 @@ const theme = createThemeManifest({ name: 'Night', version: '1.0.0', colors: { f
 const controller = createThemeController({ update: async () => {}, reset: async () => {} });
 void theme; void controller.apply(theme.theme);
 createUserscriptRegistry({ native: { getScripts: async () => [], register: async () => {}, update: async () => {}, unregister: async () => {} }, storage, namespace: 'example', prepare: () => ({ id: 'script', revision: '1', enabled: true, registration: { id: 'generated' } }), authorize: async () => {} });
+
+declare const selectedBrowser: SelectedBrowser;
+const selected = createSelectedTabPeer({ browser: selectedBrowser, authorize: caller => caller === 'native:example' });
+const native = connectSelectedNativePeer({ hostName: 'com.example.peer', caller: 'native:example', methods: ['capabilities'], peer: selected });
+void selected.select({ tabId: 5, origin: 'https://example.com', caller: 'native:example' });
+void native;

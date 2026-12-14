@@ -84,14 +84,30 @@ export function createScriptRegistry({ scripting, namespace, assetPrefix }) {
 }
 
 /** Durable rule ownership for independent features sharing one extension. */
-export function createRuleRegistry({ network, storage, namespace }) {
-  if (!network?.updateDynamicRules || !network?.getDynamicRules || !storage?.get || !storage?.set) throw new PeerError('unavailable', 'Network rules or storage unavailable');
-  const owner = id(namespace); const key = 'ext.web.networkOwners.v1';
+export function createRuleRegistry({ network, storage, namespace, scope = 'dynamic' }) {
+  if (scope !== 'dynamic' && scope !== 'session') throw new PeerError('invalid', 'Invalid network rule scope');
+  const session = scope === 'session';
+  const update = session ? network?.updateSessionRules?.bind(network) : network?.updateDynamicRules?.bind(network);
+  const get = session ? network?.getSessionRules?.bind(network) : network?.getDynamicRules?.bind(network);
+  if (!update || !get || !storage?.get || !storage?.set) throw new PeerError('unavailable', 'Network rules or storage unavailable');
+  const owner = id(namespace); const key = session ? 'ext.web.sessionRuleOwners.v1' : 'ext.web.networkOwners.v1';
   const read = async () => { const raw = (await storage.get(key))[key]; return object(raw) ? { ...raw } : {}; };
   const ruleIds = values => {
     if (!Array.isArray(values) || !values.length || values.some(value => !Number.isSafeInteger(value) || value <= 0) || new Set(values).size !== values.length) throw new PeerError('invalid', 'Invalid rule IDs');
     return values;
   };
+  async function removeOwned(owners, ids) {
+    if (!ids.length) return [];
+    const previous = (await get()).filter(rule => ids.includes(rule.id));
+    if (!session || previous.length) await update({ removeRuleIds: ids });
+    for (const ruleId of ids) delete owners[ruleId];
+    try { await storage.set({ [key]: owners }); }
+    catch (error) {
+      if (!session) await update({ removeRuleIds: ids, addRules: previous });
+      throw error;
+    }
+    return ids;
+  }
   return {
     install(rules) {
       if (!Array.isArray(rules) || rules.some(rule => !object(rule))) throw new PeerError('invalid', 'Invalid network rules');
@@ -99,11 +115,20 @@ export function createRuleRegistry({ network, storage, namespace }) {
       return serialize(storage, async () => {
         const owners = await read();
         for (const ruleId of ids) if (owners[ruleId] && owners[ruleId] !== owner) throw new PeerError('denied', `Rule ${ruleId} belongs to another namespace`);
-        const previous = (await network.getDynamicRules()).filter(rule => ids.includes(rule.id));
-        await network.updateDynamicRules({ removeRuleIds: ids, addRules: clone(rules) });
+        const previous = (await get()).filter(rule => ids.includes(rule.id));
+        if (session && previous.some(rule => owners[rule.id] !== owner)) throw new PeerError('denied', 'Rule ID is already in use');
+        if (session) {
+          const reserved = { ...owners };
+          for (const ruleId of ids) reserved[ruleId] = owner;
+          await storage.set({ [key]: reserved });
+          try { await update({ removeRuleIds: ids, addRules: clone(rules) }); }
+          catch (error) { await storage.set({ [key]: owners }); throw error; }
+          return ids;
+        }
+        await update({ removeRuleIds: ids, addRules: clone(rules) });
         for (const ruleId of ids) owners[ruleId] = owner;
         try { await storage.set({ [key]: owners }); }
-        catch (error) { await network.updateDynamicRules({ removeRuleIds: ids, addRules: previous }); throw error; }
+        catch (error) { await update({ removeRuleIds: ids, addRules: previous }); throw error; }
         return ids;
       });
     },
@@ -112,12 +137,14 @@ export function createRuleRegistry({ network, storage, namespace }) {
       return serialize(storage, async () => {
         const owners = await read();
         for (const ruleId of ids) if (owners[ruleId] !== owner) throw new PeerError('denied', `Rule ${ruleId} is not owned by this namespace`);
-        const previous = (await network.getDynamicRules()).filter(rule => ids.includes(rule.id));
-        await network.updateDynamicRules({ removeRuleIds: ids });
-        for (const ruleId of ids) delete owners[ruleId];
-        try { await storage.set({ [key]: owners }); }
-        catch (error) { await network.updateDynamicRules({ removeRuleIds: ids, addRules: previous }); throw error; }
-        return ids;
+        return await removeOwned(owners, ids);
+      });
+    },
+    clear() {
+      return serialize(storage, async () => {
+        const owners = await read();
+        const ids = Object.keys(owners).filter(ruleId => owners[ruleId] === owner).map(Number);
+        return await removeOwned(owners, ids);
       });
     },
   };

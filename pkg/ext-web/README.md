@@ -14,7 +14,8 @@ npm install https://github.com/webong/ext/releases/download/ext-web-vX.Y.Z/ext-w
 ```
 
 Check the file against `checksums.txt` first. The entry points are `ext-web`, `ext-web/native`,
-`ext-web/themes`, `ext-web/workspace`, `ext-web/userscripts` and `ext-web/bridge`.
+`ext-web/themes`, `ext-web/workspace`, `ext-web/userscripts`, `ext-web/bridge`,
+`ext-web/selected` and `ext-web/selected-native`.
 
 `createHost({ admit, methods })` listens for external peers. `admit(sender)`
 receives the browser-supplied sender ID and must explicitly accept it.
@@ -98,6 +99,14 @@ browser APIs supplied by the integrating extension:
 The caller owns permission requests, manifest declarations, asset review,
 rule meaning, and selecting which pages or tabs receive behavior. The helpers
 do not run scripts from remote URLs.
+
+## Selected documents
+
+`ext-web/selected` gives a reviewed caller a lease on one explicitly selected
+tab document. It exposes packaged scripts and tab-scoped network rules through
+extension peer messaging. `ext-web/selected-native` connects the same operations
+to a local Ext host through the browser's Native Messaging permission. See the
+[selected browser document guide](SELECTED_TAB.md).
 
 ## Themes
 

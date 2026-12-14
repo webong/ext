@@ -54,7 +54,7 @@ work="$(mktemp -d)"
 cd "$work"
 npm init -y >/dev/null
 npm install "$GITHUB_WORKSPACE/dist/ext-web-$VERSION/ext-web-$VERSION.tgz" >/dev/null
-for entry in ext-web ext-web/native ext-web/themes ext-web/workspace ext-web/userscripts ext-web/bridge; do
+for entry in ext-web ext-web/native ext-web/themes ext-web/workspace ext-web/userscripts ext-web/bridge ext-web/selected ext-web/selected-native; do
   node --input-type=module -e "await import('$entry'); console.log('imports', '$entry')"
 done
 )

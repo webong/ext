@@ -8,14 +8,22 @@ internal sealed partial class Win32Surface
 {
     void IDisplayPointerNative.MoveCursor(SurfacePoint screen)
     {
-        SetCursor(screen);
-        // Keep exact physical positioning, then enqueue an explicit motion at
-        // that position. MOVE | MOVE_NOCOALESCE preserves held motion even
-        // when down, move and up are submitted before the app pumps messages.
-        // Relative zero motion does not apply pointer acceleration or change
-        // the selected pixel.
-        if (Send([NativeInput.Mouse(0x0001 | 0x2000)]) != 1)
+        using var coordinates = new PhysicalCoordinates();
+        int left = GetSystemMetrics(76), top = GetSystemMetrics(77);
+        int width = GetSystemMetrics(78), height = GetSystemMetrics(79);
+        long x = (long)screen.X - left, y = (long)screen.Y - top;
+        if (width <= 0 || height <= 0 || x < 0 || y < 0 || x >= width || y >= height)
+            throw WindowSurface.Failure(SurfaceError.Stale, "The display layout changed.");
+        // Position at the pixel centre in the normalized virtual desktop.
+        // Actual motion must use the same ordered SendInput stream as button
+        // transitions; SetCursorPos can overtake queued button-down events.
+        int normalizedX = (int)Math.Min(65535, (x * 65536 + 32768) / width);
+        int normalizedY = (int)Math.Min(65535, (y * 65536 + 32768) / height);
+        const uint moveAbsoluteVirtualNoCoalesce = 0x0001 | 0x2000 | 0x4000 | 0x8000;
+        if (Send([NativeInput.MousePosition(normalizedX, normalizedY, moveAbsoluteVirtualNoCoalesce)]) != 1)
             throw WindowSurface.Failure(SurfaceError.Permission, "Windows did not admit pointer motion.");
+        if (!SpinWait.SpinUntil(() => CursorAt(screen), TimeSpan.FromMilliseconds(100)))
+            throw WindowSurface.Failure(SurfaceError.Permission, "Windows did not admit the pointer position.");
     }
 
     public PointerDisplay[] Displays()
@@ -83,6 +91,7 @@ internal sealed partial class Win32Surface
         [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] internal string Key;
     }
     private delegate bool MonitorCallback(nint monitor, nint dc, ref Rect bounds, nint data);
+    [DllImport("user32.dll")] private static extern int GetSystemMetrics(int index);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool EnumDisplayMonitors(nint dc, nint clip, MonitorCallback callback, nint data);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)] private static extern bool GetMonitorInfoW(nint monitor, ref MonitorInfo info);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)] private static extern bool EnumDisplayDevicesW(string device, uint number, ref DisplayDevice info, uint flags);

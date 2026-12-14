@@ -52,7 +52,8 @@ internal static class DisplayPointerNativeFixture
                 session.Up(end);
                 await Wait(() => observed.Up >= 1 && GetAsyncKeyState(1) >= 0);
                 session.Drag(start, end);
-                await Wait(() => observed.Up >= 2 && observed.Dragged >= 2);
+                await Wait(() => observed.Up >= 2 && observed.Dragged >= 2,
+                    diagnostic: () => $"down={observed.Down}, up={observed.Up}, dragged={observed.Dragged}, held={GetAsyncKeyState(1) < 0}, closed={session.IsClosed}");
                 session.Scroll(end, 0, -1);
                 await Wait(() => observed.Scroll >= 1);
             }

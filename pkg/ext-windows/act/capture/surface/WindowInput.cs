@@ -394,6 +394,9 @@ internal struct NativeInput
     internal static NativeInput Mouse(uint flags, int value = 0) =>
         new() { data = new() { Mouse = new() { Flags = flags, Value = value } } };
 
+    internal static NativeInput MousePosition(int x, int y, uint flags) =>
+        new() { data = new() { Mouse = new() { X = x, Y = y, Flags = flags } } };
+
     [StructLayout(LayoutKind.Explicit)]
     private struct Payload
     {

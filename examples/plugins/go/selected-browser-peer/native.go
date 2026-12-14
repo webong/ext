@@ -11,7 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/webong/ext/pkg/ext-go/engine/plugin"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
 )
 
 // Browser Native Messaging limits a host's message to 1 MiB. Apply the
@@ -109,7 +109,8 @@ func (r *browserRelay) read(input io.Reader) {
 			continue
 		}
 		response := plugin.Response{APIVersion: plugin.APIVersion, ID: frame.ID, Payload: frame.Value, Error: frame.Error}
-		if !ready || frame.Type != "result" || !plugin.ValidRevision(frame.ID) ||
+		sequence, idErr := strconv.ParseUint(frame.ID, 10, 64)
+		if !ready || frame.Type != "result" || idErr != nil || sequence == 0 || frame.ID != strconv.FormatUint(sequence, 10) ||
 			frame.Method != "" || frame.Methods != nil || response.Validate(frame.ID) != nil {
 			r.close(fmt.Errorf("%w: Browser Port peer response", plugin.ErrInvalid))
 			return

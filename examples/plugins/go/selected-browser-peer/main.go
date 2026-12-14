@@ -23,7 +23,7 @@ import (
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
 	native "github.com/webong/ext/pkg/ext-go/cengine/plugin"
 	"github.com/webong/ext/pkg/ext-go/cengine/plugin/peer"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
 )
 
 var selectedContract = plugin.ContractRef{Name: "ext.web.selected", Version: "v1"}

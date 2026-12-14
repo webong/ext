@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/webong/ext/pkg/ext-go/engine/plugin"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
 )
 
 func TestNativeMessageBoundsAndVersion(t *testing.T) {

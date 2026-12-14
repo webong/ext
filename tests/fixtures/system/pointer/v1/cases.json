@@ -1,0 +1,15 @@
+{
+  "version":"v1",
+  "about":"Display-local coordinates and bounded scroll/lease values of system.pointer/v1. The selected display is a current native identity and exact geometry, not the union of displays. Bounds are half-open. A session's lease is 1..60000 ms and scroll deltas are -1000000..1000000 in its advertised unit.",
+  "points":[
+    {"name":"origin","width":100,"height":50,"x":0,"y":0,"valid":true},
+    {"name":"last-point","width":100,"height":50,"x":99,"y":49,"valid":true},
+    {"name":"right-edge","width":100,"height":50,"x":100,"y":0,"valid":false},
+    {"name":"bottom-edge","width":100,"height":50,"x":0,"y":50,"valid":false},
+    {"name":"negative-x","width":100,"height":50,"x":-1,"y":0,"valid":false},
+    {"name":"negative-y","width":100,"height":50,"x":0,"y":-1,"valid":false},
+    {"name":"far-away","width":100,"height":50,"x":2147483647,"y":0,"valid":false}
+  ],
+  "leases":[{"value":0,"valid":false},{"value":1,"valid":true},{"value":60000,"valid":true},{"value":60001,"valid":false}],
+  "scroll":[{"value":-1000001,"valid":false},{"value":-1000000,"valid":true},{"value":0,"valid":true},{"value":1000000,"valid":true},{"value":1000001,"valid":false},{"value":-2147483648,"valid":false}]
+}

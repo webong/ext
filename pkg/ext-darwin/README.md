@@ -100,6 +100,13 @@ the app owns Automation consent and command approval. See
 [the integration guide](APPLE_EVENT_PEER.md) and the
 [versioned contract](../../src/ctx/system/service/appleevent/README.md).
 
+`ExtPointerPeer` exposes explicit display-scoped pointer sessions through
+`ExtPluginPeer`. The owner grants the display, operations and lease separately
+from selected-window input, and closes the host on owner disconnect. Native
+sessions live in `ExtSystem`; the macOS release also ships the sealed
+`system.pointer.macos` provider. See the
+[versioned pointer contract](../../src/ctx/system/capture/pointer/README.md).
+
 ## System observation
 
 `ExtSystem` ships the local display and window observation model from

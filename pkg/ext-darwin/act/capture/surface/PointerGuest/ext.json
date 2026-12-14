@@ -1,0 +1,61 @@
+{
+  "apiVersion": "ext.io/v1",
+  "kind": "package",
+  "identity": {
+    "id": "system.pointer.macos",
+    "revision": "",
+    "version": "1.0.0"
+  },
+  "artifacts": [
+    {
+      "name": "main",
+      "path": "ExtPointerGuest",
+      "sha256": ""
+    }
+  ],
+  "entrypoints": [
+    {
+      "name": "main",
+      "runtime": "argv",
+      "artifact": "main",
+      "protocols": [
+        "system.pointer/v1"
+      ]
+    }
+  ],
+  "contracts": [
+    {
+      "name": "system.pointer",
+      "version": "v1",
+      "operations": [
+        {
+          "name": "displays"
+        },
+        {
+          "name": "session.open"
+        },
+        {
+          "name": "session.describe"
+        },
+        {
+          "name": "session.close"
+        },
+        {
+          "name": "session.move"
+        },
+        {
+          "name": "session.down"
+        },
+        {
+          "name": "session.up"
+        },
+        {
+          "name": "session.drag"
+        },
+        {
+          "name": "session.scroll"
+        }
+      ]
+    }
+  ]
+}

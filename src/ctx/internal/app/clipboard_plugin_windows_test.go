@@ -59,7 +59,7 @@ func TestWindowsClipboardGuestHandshake(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := file.Record(clipboardTrustScope, clipboardGuestID, digest); err != nil {
+	if err := file.Record(clipboardTrustScope, clipboardGuestID("windows"), digest); err != nil {
 		t.Fatal(err)
 	}
 	backend, closeBackend, err := openClipboardBackend(context.Background())

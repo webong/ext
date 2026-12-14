@@ -1259,7 +1259,11 @@
             "tests/fixtures/web/app-view/**",
             "pkg/ext-darwin/Sources/ExtAppleEventPeer/**",
             "pkg/ext-darwin/Tests/ExtAppleEventPeerTests/**",
-            "tests/fixtures/system/appleevent/**"
+            "tests/fixtures/system/appleevent/**",
+            "pkg/ext-darwin/Sources/ExtPointerPeer/**",
+            "pkg/ext-darwin/Tests/ExtPointerPeerTests/**",
+            "tests/fixtures/system/pointer/**",
+            "tests/crosslang/pointer_provider_test.go"
           ],
           "cells": [
             {
@@ -3508,7 +3512,11 @@
             "pkg/ext-windows/int/model/**",
             "pkg/ext-windows/web/**",
             "scripts/dotnet/**",
-            "scripts/ci/jobs/runtime/native/dotnet.sh"
+            "scripts/ci/jobs/runtime/native/dotnet.sh",
+            "pkg/ext-windows/act/capture/surface/**",
+            "tests/fixtures/system/pointer/**",
+            "tests/crosslang/pointer_provider_test.go",
+            "scripts/pointer-provider.sh"
           ],
           "cells": [
             {
@@ -3692,7 +3700,15 @@
             "scripts/ci/jobs/runtime/native/swift.sh",
             "pkg/ext-darwin/act/capture/surface/Sources/ExtSystem/AppleEvent.swift",
             "pkg/ext-darwin/act/capture/surface/Tests/ExtSystemTests/AppleEventTests.swift",
-            "tests/fixtures/system/appleevent/**"
+            "tests/fixtures/system/appleevent/**",
+            "pkg/ext-darwin/act/capture/surface/Sources/ExtSystem/DisplayPointer.swift",
+            "pkg/ext-darwin/act/capture/surface/Sources/ExtSystem/DesktopPointer.swift",
+            "pkg/ext-darwin/act/capture/surface/Tests/ExtSystemTests/DisplayPointerTests.swift",
+            "pkg/ext-darwin/act/capture/surface/PointerGuest/**",
+            "tests/fixtures/system/pointer/**",
+            "tests/crosslang/pointer_provider_test.go",
+            "scripts/pointer-provider.sh",
+            "scripts/surface-click-darwin.sh"
           ],
           "cells": [
             {

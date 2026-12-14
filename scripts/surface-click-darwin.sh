@@ -13,7 +13,8 @@ package=pkg/ext-darwin/act/capture/surface
 case "${1:-}" in
   '') filter=LiveClickTests ;;
   --accessibility) filter=LiveScopedAccessibilityTests ;;
-  *) echo 'usage: scripts/surface-click-darwin.sh [--accessibility]' >&2; exit 2 ;;
+  --display-pointer) filter=LiveDisplayPointerTests ;;
+  *) echo 'usage: scripts/surface-click-darwin.sh [--accessibility|--display-pointer]' >&2; exit 2 ;;
 esac
 work="$(mktemp -d "${TMPDIR:-/tmp}/ext-surface-click.XXXXXX")"
 app="$work/ExtSurfaceLive.app"
@@ -47,7 +48,7 @@ PLIST
 
 start_app() {
   local bundle="$1" state="$2" accessibility="$3"
-  open -n "$bundle" --env "EXT_SURFACE_LIVE_STATE=$state" --env "EXT_SURFACE_LIVE_ACCESSIBILITY=$accessibility" || return
+  open -n "$bundle" --env "EXT_SURFACE_LIVE_STATE=$state" --env "EXT_SURFACE_LIVE_ACCESSIBILITY=$accessibility" --env "EXT_SURFACE_LIVE_DISPLAY_CONTROL=$EXT_SURFACE_LIVE_DISPLAY_CONTROL" || return
   for _ in $(seq 50); do
     [[ -s "$state" ]] && break
     sleep 0.1
@@ -56,6 +57,8 @@ start_app() {
   /usr/bin/python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["pid"])' "$state"
 }
 
+export EXT_SURFACE_LIVE_DISPLAY_CONTROL=0
+[[ "$filter" != LiveDisplayPointerTests ]] || export EXT_SURFACE_LIVE_DISPLAY_CONTROL=1
 state="$work/state.json"
 make_app "$app" io.github.webong.ext.surface-live
 if [[ "$filter" == LiveScopedAccessibilityTests ]]; then
@@ -69,4 +72,5 @@ else
   pid="$(start_app "$app" "$state" 0)"
 fi
 
-EXT_SURFACE_LIVE_STATE="$state" swift test --package-path "$package" --filter "$filter"
+if [[ "$filter" == LiveDisplayPointerTests ]]; then package=pkg/ext-darwin; fi
+EXT_SURFACE_LIVE_STATE="$state" swift test --disable-sandbox --package-path "$package" --filter "$filter"

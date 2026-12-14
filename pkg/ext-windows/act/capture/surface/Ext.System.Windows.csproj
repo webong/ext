@@ -14,5 +14,6 @@
     <InternalsVisibleTo Include="Ext.System.Surface.Guest" />
     <Compile Remove="Tests/**/*.cs" />
     <Compile Remove="Guest/**/*.cs" />
+    <Compile Remove="PointerGuest/**/*.cs" />
   </ItemGroup>
 </Project>

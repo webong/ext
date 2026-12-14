@@ -12,6 +12,14 @@ on:
         description: Release tag (ext-windows-vX.Y.Z)
         required: true
         default: ext-windows-v0.2.0
+      dotnet_tag:
+        description: .NET host release tag for the published peer check
+        type: string
+        required: false
+      cli_tag:
+        description: Ext CLI release tag for the published peer check
+        type: string
+        required: false
   pull_request:
     paths:
       - .github/workflows/published-windows.yml
@@ -24,6 +32,7 @@ on:
       - pkg/ext-windows/act/capture/surface/**
       - pkg/ext-windows/web/**
       - scripts/windows-peer-acceptance.ps1
+      - scripts/windows-peer-check-released.ps1
 
 permissions:
   contents: read
@@ -55,6 +64,7 @@ jobs:
 
   window-peer:
     name: Surface and WebView2 peers on a Windows desktop
+    if: github.event_name == 'pull_request' || (inputs.dotnet_tag == '' && inputs.cli_tag == '')
     runs-on: windows-latest
     timeout-minutes: 25
     steps:
@@ -78,3 +88,24 @@ jobs:
           path: |
             ${{ runner.temp }}/ext-windows-peer/packages/system.surface.windows.zip
             ${{ runner.temp }}/ext-windows-peer/packages/*.nupkg
+
+  released-peer:
+    name: Released surface and WebView2 peers on a Windows desktop
+    if: github.event_name == 'workflow_dispatch' && (inputs.dotnet_tag != '' || inputs.cli_tag != '')
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      GH_TOKEN: ${{ github.token }}
+      EXT_WINDOWS_TAG: ${{ inputs.tag }}
+      EXT_DOTNET_TAG: ${{ inputs.dotnet_tag }}
+      EXT_CLI_TAG: ${{ inputs.cli_tag }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - name: Exercise published packages as a clean consumer
+        shell: pwsh
+        run: |
+          scripts/windows-peer-check-released.ps1 -WindowsTag $env:EXT_WINDOWS_TAG `
+            -DotnetTag $env:EXT_DOTNET_TAG -CliTag $env:EXT_CLI_TAG

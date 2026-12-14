@@ -128,10 +128,12 @@ internal static class DisplayPointerNativeFixture
         }
         nint Observe(nint window, uint message, nuint wParam, nint lParam)
         {
-            bool input = message is 0x0201 or 0x0202 or 0x020a or 0x020e || message == 0x0200 && (wParam & 1) != 0;
+            bool input = message is 0x0201 or 0x0202 or 0x0203 or 0x020a or 0x020e || message == 0x0200 && (wParam & 1) != 0;
             if (window == first)
             {
-                if (message == 0x0201) Interlocked.Increment(ref down);
+                // A rapid second press can be a double-click message. It
+                // still represents an actual native button-down transition.
+                if (message is 0x0201 or 0x0203) Interlocked.Increment(ref down);
                 if (message == 0x0202) Interlocked.Increment(ref up);
                 if (message == 0x0200 && (wParam & 1) != 0) Interlocked.Increment(ref dragged);
                 if (message is 0x020a or 0x020e) Interlocked.Increment(ref scroll);
@@ -141,6 +143,7 @@ internal static class DisplayPointerNativeFixture
         }
         public void Dispose() => fixture.Invoke(() => { SetWindowLongPtrW(first, -4, oldFirst); SetWindowLongPtrW(second, -4, oldSecond); return true; });
     }
+    [UnmanagedFunctionPointer(CallingConvention.Winapi)]
     private delegate nint WindowProc(nint window, uint message, nuint wParam, nint lParam);
     [DllImport("user32.dll", ExactSpelling = true)] static extern nint SetWindowLongPtrW(nint window, int index, nint value);
     [DllImport("user32.dll", ExactSpelling = true)] static extern nint CallWindowProcW(nint proc, nint window, uint message, nuint wParam, nint lParam);

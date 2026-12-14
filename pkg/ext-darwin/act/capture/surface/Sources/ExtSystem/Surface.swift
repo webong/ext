@@ -220,6 +220,7 @@ extension SurfaceSnapshot {
 /// An observation is bounded by `SurfaceOptions.timeout` and stops when the task running it is
 /// canceled, throwing `SurfaceObservationError.timeout` or `.canceled` (rule 4 of
 /// docs/adr-architecture.md).
+@available(iOSApplicationExtension, unavailable)
 @MainActor
 public final class SystemSurfaceObserver {
     private let options: SurfaceOptions
@@ -336,6 +337,7 @@ extension SystemSurfaceObserver {
 #elseif os(iOS)
 let iosProcessGeneration = UUID().uuidString.lowercased()
 
+@available(iOSApplicationExtension, unavailable)
 extension SystemSurfaceObserver {
     private func observeIOS(_ bound: ObservationBound) throws -> SurfaceSnapshot {
         let now = surfaceTimestamp(Date())

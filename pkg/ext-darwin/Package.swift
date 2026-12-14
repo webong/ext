@@ -39,6 +39,7 @@ let package = Package(
         .library(name: "ExtWebViewPeer", targets: ["ExtWebViewPeer"]),
         .library(name: "ExtClipboard", targets: ["ExtClipboard"]),
         .library(name: "ExtSystem", targets: ["ExtSystem"]),
+        .library(name: "ExtAppleEventPeer", targets: ["ExtAppleEventPeer"]),
         .library(name: "ExtHost", targets: ["ExtHost"]),
         .library(name: "ExtShare", targets: ["ExtShare"]),
         .library(name: "ExtAudio", targets: ["ExtAudio"]),
@@ -69,6 +70,8 @@ let package = Package(
         .testTarget(name: "ExtWebViewPeerTests", dependencies: ["ExtPluginGuest", "ExtPluginPeer", "ExtWeb", "ExtWebViewPeer"]),
         .target(name: "ExtClipboard"),
         .target(name: "ExtSystem"),
+        .target(name: "ExtAppleEventPeer", dependencies: ["ExtSystem", "ExtPluginGuest", "ExtPluginPeer"]),
+        .testTarget(name: "ExtAppleEventPeerTests", dependencies: ["ExtAppleEventPeer", "ExtSystem", "ExtPluginGuest"]),
         .target(name: "ExtHost", dependencies: ["CExtLedger"], linkerSettings: [
             .linkedFramework("CoreFoundation"),
             .linkedFramework("ApplicationServices", .when(platforms: [.macOS])),

@@ -1,0 +1,149 @@
+{
+  "version": "v1",
+  "about": "Typed scalar Apple Event values in system.apple-event/v1. A value has only type and value; none omits value and is a reply only. Integer is signed 32-bit, number is finite IEEE 754, string is UTF-8, and boolean is not a number.",
+  "cases": [
+    {
+      "name": "string",
+      "value": {
+        "type": "string",
+        "value": "hello"
+      },
+      "valid": true
+    },
+    {
+      "name": "unicode",
+      "value": {
+        "type": "string",
+        "value": "héllo 🌍"
+      },
+      "valid": true
+    },
+    {
+      "name": "empty-string",
+      "value": {
+        "type": "string",
+        "value": ""
+      },
+      "valid": true
+    },
+    {
+      "name": "boolean",
+      "value": {
+        "type": "boolean",
+        "value": true
+      },
+      "valid": true
+    },
+    {
+      "name": "integer-min",
+      "value": {
+        "type": "integer",
+        "value": -2147483648
+      },
+      "valid": true
+    },
+    {
+      "name": "integer-max",
+      "value": {
+        "type": "integer",
+        "value": 2147483647
+      },
+      "valid": true
+    },
+    {
+      "name": "number",
+      "value": {
+        "type": "number",
+        "value": 1.5
+      },
+      "valid": true
+    },
+    {
+      "name": "none",
+      "value": {
+        "type": "none"
+      },
+      "valid": true
+    },
+    {
+      "name": "overflow",
+      "value": {
+        "type": "integer",
+        "value": 2147483648
+      },
+      "valid": false
+    },
+    {
+      "name": "fractional-integer",
+      "value": {
+        "type": "integer",
+        "value": 1.5
+      },
+      "valid": false
+    },
+    {
+      "name": "boolean-as-number",
+      "value": {
+        "type": "number",
+        "value": true
+      },
+      "valid": false
+    },
+    {
+      "name": "string-as-boolean",
+      "value": {
+        "type": "boolean",
+        "value": "true"
+      },
+      "valid": false
+    },
+    {
+      "name": "null-string",
+      "value": {
+        "type": "string",
+        "value": null
+      },
+      "valid": false
+    },
+    {
+      "name": "missing-string",
+      "value": {
+        "type": "string"
+      },
+      "valid": false
+    },
+    {
+      "name": "none-with-null",
+      "value": {
+        "type": "none",
+        "value": null
+      },
+      "valid": false
+    },
+    {
+      "name": "unknown-type",
+      "value": {
+        "type": "record",
+        "value": {}
+      },
+      "valid": false
+    },
+    {
+      "name": "extra-fields",
+      "value": {
+        "type": "string",
+        "value": "hello",
+        "target": "control"
+      },
+      "valid": false
+    },
+    {
+      "name": "quoted-number",
+      "value": {
+        "type": "number",
+        "value": "1"
+      },
+      "valid": false
+    }
+  ]
+}

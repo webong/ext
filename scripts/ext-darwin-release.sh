@@ -94,6 +94,7 @@ done
 [[ -f "$dist/Sources/ExtNetwork/Network.swift" ]] || { echo 'distribution is missing ExtNetwork' >&2; exit 1; }
 [[ -f "$dist/Sources/ExtSystem/AccessibilityControl.swift" ]] || { echo 'distribution is missing ExtSystem accessibility control' >&2; exit 1; }
 [[ -f "$dist/Sources/ExtSystem/AppleEvent.swift" ]] || { echo 'distribution is missing ExtSystem Apple events' >&2; exit 1; }
+[[ -f "$dist/Sources/ExtAppleEventPeer/AppleEventCommandHost.swift" ]] || { echo 'distribution is missing the typed Apple Event peer' >&2; exit 1; }
 [[ -f "$dist/Sources/ExtAudio/AudioPlayback.swift" ]] || { echo 'distribution is missing ExtAudio playback' >&2; exit 1; }
 [[ -f "$dist/Sources/ExtShare/KeyboardExtension.swift" ]] || { echo 'distribution is missing ExtShare keyboard extension' >&2; exit 1; }
 [[ -f "$dist/Sources/ExtSystem/MediaCapture.swift" ]] || { echo 'distribution is missing ExtSystem media capture' >&2; exit 1; }
@@ -103,6 +104,7 @@ done
 rm -rf "$dist/Sources/ExtConformancePlugin"
 [[ "$platform" == macos ]] || rm -rf "$dist/Sources/ExtFramesGuest"
 cp "$sdk/README.md" "$dist/README.md"
+cp "$sdk/APPLE_EVENT_PEER.md" "$dist/APPLE_EVENT_PEER.md"
 cp LICENSE "$dist/LICENSE"
 mkdir -p "$dist/LICENSES"
 for license in "${vendored[@]}"; do cp "$out/$license" "$dist/LICENSES/$license"; done

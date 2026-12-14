@@ -264,6 +264,18 @@ class CIPlanTests(unittest.TestCase):
                 self.assertEqual([cell["runner"] for cell in swift], ["macos-latest"])
         self.assertIn("scripts/webview-peer-macos.sh", Path("scripts/ci/jobs/core/swift.sh").read_text())
 
+    def test_apple_event_contracts_select_their_swift_tests(self):
+        for path in ("pkg/ext-darwin/Sources/ExtAppleEventPeer/AppleEventCommandHost.swift",
+                     "pkg/ext-darwin/Tests/ExtAppleEventPeerTests/AppleEventCommandHostTests.swift",
+                     "tests/fixtures/system/appleevent/v1/values.json"):
+            with self.subTest(path=path):
+                self.assertIn("core/swift", self.jobs([path], workflow="core"))
+        for path in ("pkg/ext-darwin/act/capture/surface/Sources/ExtSystem/AppleEvent.swift",
+                     "pkg/ext-darwin/act/capture/surface/Tests/ExtSystemTests/AppleEventTests.swift",
+                     "tests/fixtures/system/appleevent/v1/values.json"):
+            with self.subTest(path=path):
+                self.assertIn("runtime/native/swift", self.jobs([path], workflow="runtime"))
+
     def test_mobile_web_modules_run_in_their_platform_build(self):
         jobs = self.jobs(["pkg/ext-darwin/web/Sources/ExtWeb/Cookie.swift"])
         self.assertIn("runtime/native/ios-package", jobs)

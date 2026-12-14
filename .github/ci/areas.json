@@ -1256,7 +1256,10 @@
             "scripts/webview-peer-macos.sh",
             "src/ctx/web/contract/webview_peer*.go",
             "tests/crosslang/webview_peer_test.go",
-            "tests/fixtures/web/app-view/**"
+            "tests/fixtures/web/app-view/**",
+            "pkg/ext-darwin/Sources/ExtAppleEventPeer/**",
+            "pkg/ext-darwin/Tests/ExtAppleEventPeerTests/**",
+            "tests/fixtures/system/appleevent/**"
           ],
           "cells": [
             {
@@ -3686,7 +3689,10 @@
           "pr_platform_paths": [
             "src/ctx/system/**/ios/**",
             "pkg/ext-darwin/int/model/**",
-            "scripts/ci/jobs/runtime/native/swift.sh"
+            "scripts/ci/jobs/runtime/native/swift.sh",
+            "pkg/ext-darwin/act/capture/surface/Sources/ExtSystem/AppleEvent.swift",
+            "pkg/ext-darwin/act/capture/surface/Tests/ExtSystemTests/AppleEventTests.swift",
+            "tests/fixtures/system/appleevent/**"
           ],
           "cells": [
             {

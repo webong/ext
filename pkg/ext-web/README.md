@@ -15,7 +15,7 @@ npm install https://github.com/webong/ext/releases/download/ext-web-vX.Y.Z/ext-w
 
 Check the file against `checksums.txt` first. The entry points are `ext-web`, `ext-web/native`,
 `ext-web/themes`, `ext-web/workspace`, `ext-web/userscripts`, `ext-web/bridge`,
-`ext-web/selected` and `ext-web/selected-native`.
+`ext-web/selected`, `ext-web/selected-native` and `ext-web/video`.
 
 `createHost({ admit, methods })` listens for external peers. `admit(sender)`
 receives the browser-supplied sender ID and must explicitly accept it.
@@ -107,6 +107,9 @@ tab document. It exposes packaged scripts and tab-scoped network rules through
 extension peer messaging. `ext-web/selected-native` connects the same operations
 to a local Ext host through the browser's Native Messaging permission. See the
 [selected browser document guide](SELECTED_TAB.md).
+
+`ext-web/video` adds bounded observations and gesture-driven fullscreen for one
+video in that document. See the [selected video guide](SELECTED_VIDEO.md).
 
 ## Themes
 

@@ -29,6 +29,8 @@ let package = Package(
         .library(name: "ExtWebViewPeer", targets: ["ExtWebViewPeer"]),
         .library(name: "ExtClipboard", targets: ["ExtClipboard"]),
         .library(name: "ExtSystem", targets: ["ExtSystem"]),
+        .library(name: "ExtAppleEventPeer", targets: ["ExtAppleEventPeer"]),
+        .library(name: "ExtPointerPeer", targets: ["ExtPointerPeer"]),
         .library(name: "ExtHost", targets: ["ExtHost"]),
         .library(name: "ExtShare", targets: ["ExtShare"]),
         .library(name: "ExtAudio", targets: ["ExtAudio"]),
@@ -36,8 +38,8 @@ let package = Package(
         .library(name: "ExtNetwork", targets: ["ExtNetwork"]),
     ],
     targets: [
-        .binaryTarget(name: "CExtEngine", url: "https://github.com/webong/ext/releases/download/ext-macos-v0.6.0/CExtEngine.xcframework.zip", checksum: "4d16c9ca7e016c3fcd857740311b4075ecb772ed0e7997c869cff406656f5a65"),
-        .binaryTarget(name: "CExtLedger", url: "https://github.com/webong/ext/releases/download/ext-macos-v0.6.0/CExtLedger.xcframework.zip", checksum: "de3d6efee19a43affa3c876bdfc726b1ae01f950ad5a14572e9d782e4e15fc63"),
+        .binaryTarget(name: "CExtEngine", url: "https://github.com/webong/ext/releases/download/ext-macos-v0.7.0/CExtEngine.xcframework.zip", checksum: "82c3de1e76a0af5b777040f5ba758ee3c52c27108bf08cd07e8cd138b65b2c0c"),
+        .binaryTarget(name: "CExtLedger", url: "https://github.com/webong/ext/releases/download/ext-macos-v0.7.0/CExtLedger.xcframework.zip", checksum: "40d8c31fe6f31d9bb24dbc1fc771f3d54adc5a235eb80461dea859eebb254041"),
         .target(name: "ExtPluginGuest", dependencies: ["CExtEngine"]),
         .target(name: "CExtPluginShim", dependencies: ["CExtEngine"]),
         .target(name: "ExtPluginExports", dependencies: ["ExtPluginGuest", "CExtPluginShim", "CExtEngine"]),
@@ -54,6 +56,8 @@ let package = Package(
         .target(name: "ExtWebViewPeer", dependencies: ["ExtPluginGuest", "ExtPluginPeer", "ExtWeb", "ExtWebKit"]),
         .target(name: "ExtClipboard"),
         .target(name: "ExtSystem"),
+        .target(name: "ExtAppleEventPeer", dependencies: ["ExtSystem", "ExtPluginGuest", "ExtPluginPeer"]),
+        .target(name: "ExtPointerPeer", dependencies: ["ExtSystem", "ExtPluginGuest", "ExtPluginPeer"]),
         .target(name: "ExtHost", dependencies: ["CExtLedger"], linkerSettings: [
             .linkedFramework("CoreFoundation"),
             .linkedFramework("ApplicationServices", .when(platforms: [.macOS])),
@@ -70,7 +74,7 @@ let package = Package(
 do {
     package.products.append(.library(name: "ExtPluginWamr", targets: ["ExtPluginWamr"]))
     package.targets.append(contentsOf: [
-        .binaryTarget(name: "CExtWamr", url: "https://github.com/webong/ext/releases/download/ext-macos-v0.6.0/CExtWamr.xcframework.zip", checksum: "bccda2e5d0ab88b2e064d10c48d0b75a05d5232a5deef9a3b801e2b676ebe031"),
+        .binaryTarget(name: "CExtWamr", url: "https://github.com/webong/ext/releases/download/ext-macos-v0.7.0/CExtWamr.xcframework.zip", checksum: "180817f116348dfb0480c1f1d6302fb2001f20233f1d47410d5eb30909c91590"),
         // CExtEngine supplies the engine core that CExtWamr's host objects use.
         .target(name: "ExtPluginWamr", dependencies: ["CExtWamr", "CExtEngine"]),
     ])

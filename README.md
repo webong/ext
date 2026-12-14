@@ -91,6 +91,21 @@ scripts/web-ios.sh            # swift test of pkg/ext-darwin/web; needs Swift, n
 binding from [`act/clipboard`](act/clipboard). It supports macOS
 and iOS, requires an explicit format and byte policy, and performs no remote
 routing or approval UI.
+The macOS release also publishes the sealed `system.clipboard.macos` Ext
+resource guest so an Ext host can authorize and invoke those operations.
+
+`ExtAppleEventPeer` publishes owner-configured typed Apple Event commands to
+an exact running macOS application. It reuses `ExtPluginPeer` and `ExtSystem`;
+the app owns Automation consent and command approval. See
+[the integration guide](APPLE_EVENT_PEER.md) and the
+[versioned contract](../../src/ctx/system/service/appleevent/README.md).
+
+`ExtPointerPeer` exposes explicit display-scoped pointer sessions through
+`ExtPluginPeer`. The owner grants the display, operations and lease separately
+from selected-window input, and closes the host on owner disconnect. Native
+sessions live in `ExtSystem`; the macOS release also ships the sealed
+`system.pointer.macos` provider. See the
+[versioned pointer contract](../../src/ctx/system/capture/pointer/README.md).
 
 ## System observation
 

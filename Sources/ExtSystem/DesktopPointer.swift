@@ -12,15 +12,28 @@ public enum DesktopPointerError: Error, Equatable {
     case sessionClosed
     case invalidInput
     case nativeFailure
+    case inputBusy
+    case staleDisplay
+
+    public var code: String {
+        switch self {
+        case .permissionDenied: return "denied"
+        case .outsideDisplays, .alreadyHeld, .notHeld, .invalidInput: return "invalid"
+        case .sessionClosed: return "closed"
+        case .nativeFailure: return "io"
+        case .inputBusy: return "busy"
+        case .staleDisplay: return "stale"
+        }
+    }
 }
 
-public enum DesktopPointerButton: String, Sendable {
+public enum DesktopPointerButton: String, Codable, Sendable {
     case left, right, middle
 }
 
 /// A position in desktop coordinates: the top-left corner of all displays combined is (0, 0), so
 /// every display is addressable with non-negative values.
-public struct DesktopPoint: Equatable, Sendable {
+public struct DesktopPoint: Codable, Equatable, Sendable {
     public let x: Int
     public let y: Int
 
@@ -46,12 +59,30 @@ public protocol DesktopPointerEvents: Sendable {
     /// The union of the active displays in global coordinates.
     func displayBounds() throws -> CGRect
     func post(_ event: DesktopPointerEvent) throws
+    func buttonsPressed() -> Bool
+    func release(button: DesktopPointerButton, x: Int, y: Int) throws
+}
+
+public extension DesktopPointerEvents {
+    func buttonsPressed() -> Bool { false }
+    func release(button: DesktopPointerButton, x: Int, y: Int) throws {
+        try post(.up(button: button, x: x, y: y))
+    }
 }
 
 /// Posts pointer events to the whole desktop through the HID tap. macOS drops them unless the
 /// process has the Accessibility permission, which this type never requests or prompts for.
 public struct SystemDesktopPointerEvents: DesktopPointerEvents {
     public init() {}
+
+    public func buttonsPressed() -> Bool {
+        [CGMouseButton.left, .right, .center].contains { CGEventSource.buttonState(.combinedSessionState, button: $0) }
+    }
+
+    public func release(button: DesktopPointerButton, x: Int, y: Int) throws {
+        guard let current = CGEvent(source: nil)?.location else { throw DesktopPointerError.nativeFailure }
+        try post(.up(button: button, x: Int(current.x), y: Int(current.y)))
+    }
 
     public func displayBounds() throws -> CGRect {
         var displays = [CGDirectDisplayID](repeating: 0, count: 16)
@@ -143,23 +174,35 @@ public final class SystemDesktopPointer: @unchecked Sendable {
     }
 
     public func move(to point: DesktopPoint) throws {
+        DesktopPointerOwnership.lock.lock()
+        defer { DesktopPointerOwnership.lock.unlock() }
+        guard DesktopPointerOwnership.owner == nil else { throw DesktopPointerError.inputBusy }
         let (x, y) = try global(point)
         try events.post(.move(x: x, y: y))
     }
 
     public func click(at point: DesktopPoint, button: DesktopPointerButton = .left) throws {
+        DesktopPointerOwnership.lock.lock()
+        defer { DesktopPointerOwnership.lock.unlock() }
+        guard DesktopPointerOwnership.owner == nil else { throw DesktopPointerError.inputBusy }
         let (x, y) = try global(point)
         try events.post(.click(button: button, x: x, y: y))
     }
 
     public func drag(from start: DesktopPoint, to end: DesktopPoint, button: DesktopPointerButton = .left) throws {
+        DesktopPointerOwnership.lock.lock()
+        defer { DesktopPointerOwnership.lock.unlock() }
+        guard DesktopPointerOwnership.owner == nil else { throw DesktopPointerError.inputBusy }
         let (x, y) = try global(start)
         let (endX, endY) = try global(end)
         try events.post(.drag(button: button, x: x, y: y, endX: endX, endY: endY))
     }
 
     public func scroll(at point: DesktopPoint, deltaX: Int = 0, deltaY: Int) throws {
-        guard abs(deltaX) <= 1_000_000, abs(deltaY) <= 1_000_000 else { throw DesktopPointerError.invalidInput }
+        DesktopPointerOwnership.lock.lock()
+        defer { DesktopPointerOwnership.lock.unlock() }
+        guard DesktopPointerOwnership.owner == nil else { throw DesktopPointerError.inputBusy }
+        guard (-1_000_000...1_000_000).contains(deltaX), (-1_000_000...1_000_000).contains(deltaY) else { throw DesktopPointerError.invalidInput }
         let (x, y) = try global(point)
         try events.post(.scroll(x: x, y: y, deltaX: deltaX, deltaY: deltaY))
     }
@@ -168,7 +211,13 @@ public final class SystemDesktopPointer: @unchecked Sendable {
     /// after `maxDuration` seconds (at most one hour), and each way releases every held button.
     public func openSession(maxDuration: TimeInterval = 300) throws -> SystemPointerSession {
         guard maxDuration > 0, maxDuration <= 3600 else { throw DesktopPointerError.invalidInput }
-        return SystemPointerSession(pointer: self, maxDuration: maxDuration)
+        DesktopPointerOwnership.lock.lock()
+        defer { DesktopPointerOwnership.lock.unlock() }
+        guard DesktopPointerOwnership.owner == nil else { throw DesktopPointerError.inputBusy }
+        guard !events.buttonsPressed() else { throw DesktopPointerError.inputBusy }
+        let session = SystemPointerSession(pointer: self, maxDuration: maxDuration)
+        DesktopPointerOwnership.owner = session
+        return session
     }
 
     func global(_ point: DesktopPoint) throws -> (Int, Int) {
@@ -182,6 +231,10 @@ public final class SystemDesktopPointer: @unchecked Sendable {
     func post(_ event: DesktopPointerEvent) throws {
         try events.post(event)
     }
+
+    func release(button: DesktopPointerButton, x: Int, y: Int) throws {
+        try events.release(button: button, x: x, y: y)
+    }
 }
 
 /// A span of time in which pointer buttons can be held. Closing it, deallocating it and the end
@@ -194,6 +247,10 @@ public final class SystemPointerSession: @unchecked Sendable {
     private var last = (x: 0, y: 0)
     private var closed = false
     private var timer: DispatchSourceTimer?
+    private var releaseFailure: Error?
+
+    public var isClosed: Bool { lock.lock(); defer { lock.unlock() }; return closed }
+    public var cleanupError: Error? { lock.lock(); defer { lock.unlock() }; return releaseFailure }
 
     init(pointer: SystemDesktopPointer, maxDuration: TimeInterval) {
         self.pointer = pointer
@@ -237,25 +294,41 @@ public final class SystemPointerSession: @unchecked Sendable {
 
     /// Ends the session, releasing every held button. Closing twice is harmless.
     public func close() throws {
+        DesktopPointerOwnership.lock.lock()
+        defer { DesktopPointerOwnership.lock.unlock() }
         lock.lock()
         defer { lock.unlock() }
-        guard !closed else { return }
+        guard !closed else {
+            if let releaseFailure { throw releaseFailure }
+            return
+        }
         closed = true
         timer?.cancel()
         timer = nil
         var failure: Error?
         for button in held.reversed() {
             do {
-                try pointer.post(.up(button: button, x: last.x, y: last.y))
+                try pointer.release(button: button, x: last.x, y: last.y)
             } catch {
                 failure = failure ?? error
             }
         }
         held.removeAll()
+        if DesktopPointerOwnership.owner === self { DesktopPointerOwnership.owner = nil }
+        releaseFailure = failure
         if let failure { throw failure }
     }
 
+    public func scroll(at point: DesktopPoint, deltaX: Int = 0, deltaY: Int) throws {
+        guard (-1_000_000...1_000_000).contains(deltaX), (-1_000_000...1_000_000).contains(deltaY) else {
+            throw DesktopPointerError.invalidInput
+        }
+        try perform(point) { x, y in try pointer.post(.scroll(x: x, y: y, deltaX: deltaX, deltaY: deltaY)) }
+    }
+
     private func perform(_ point: DesktopPoint, _ operation: (Int, Int) throws -> Void) throws {
+        DesktopPointerOwnership.lock.lock()
+        defer { DesktopPointerOwnership.lock.unlock() }
         lock.lock()
         defer { lock.unlock() }
         guard !closed else { throw DesktopPointerError.sessionClosed }
@@ -263,5 +336,11 @@ public final class SystemPointerSession: @unchecked Sendable {
         try operation(x, y)
         last = (x, y)
     }
+}
+// A weak owner permits deallocation to release held input. Every Ext desktop
+// hold session and balanced desktop operation uses this one process-wide gate.
+private enum DesktopPointerOwnership {
+    static let lock = NSRecursiveLock()
+    static weak var owner: SystemPointerSession?
 }
 #endif

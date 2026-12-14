@@ -61,7 +61,7 @@ public sealed partial class WindowSurface
 {
     private static readonly SemaphoreSlim CaptureSlot = new(1);
     internal static readonly object InputGate = new();
-    internal static PointerSession? ActiveSession;
+    internal static IDisposable? ActiveSession;
     private readonly IWindowNative native;
 
     public WindowSurface() : this(new Win32Surface())

@@ -137,6 +137,7 @@ internal static class NativeFixture
         private readonly BlockingCollection<Action> commands = new();
         private readonly TaskCompletionSource<(nint, nint, nint)> ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
         private readonly Thread thread;
+        private readonly bool receivePointer;
         internal Task<(nint, nint, nint)> Ready => ready.Task;
         private WindowProcedure? firstProcedure, secondProcedure;
         private readonly ConcurrentQueue<(nint Window, uint Message)> buttonMessages = new();
@@ -166,8 +167,9 @@ internal static class NativeFixture
         }
 
 
-        internal FixtureWindows()
+        internal FixtureWindows(bool receivePointer = false)
         {
+            this.receivePointer = receivePointer;
             thread = new Thread(Pump) { IsBackground = true };
             thread.Start();
         }
@@ -196,7 +198,9 @@ internal static class NativeFixture
 
         private void Pump()
         {
-            const uint visibleOverlapped = 0x10cf0000;
+            // STATIC normally returns HTTRANSPARENT. The desktop-input
+            // fixture opts into SS_NOTIFY so real HID input reaches it.
+            uint visibleOverlapped = 0x10cf0000u | (receivePointer ? 0x0100u : 0);
             var first = CreateWindowExW(0, "STATIC", "Ext surface fixture A", visibleOverlapped,
                 24, 24, 200, 140, 0, 0, 0, 0);
             var second = CreateWindowExW(0, "STATIC", "Ext surface fixture B", visibleOverlapped,

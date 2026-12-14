@@ -117,10 +117,14 @@ Check(native.Events is [_, { IsRelease: true }], "expiry releases held input");
 Console.WriteLine("PASS window scope, Go identity, capture bounds and denial, and input cleanup");
 
 SessionFixture.Run();
+await DisplayPointerChecks.Run();
 
 if (OperatingSystem.IsWindows())
+{
     await NativeFixture.Run(args.Contains("--require-interactive"), args.Contains("--require-package-peer"));
-else if (args.Contains("--require-interactive") || args.Contains("--require-package-peer"))
+    await DisplayPointerNativeFixture.Run(args.Contains("--require-interactive") || args.Contains("--require-pointer-interactive"));
+}
+else if (args.Contains("--require-interactive") || args.Contains("--require-package-peer") || args.Contains("--require-pointer-interactive"))
     throw new PlatformNotSupportedException("This fixture requires an interactive Windows desktop.");
 else
     Console.WriteLine("SKIP native window fixture requires Windows");

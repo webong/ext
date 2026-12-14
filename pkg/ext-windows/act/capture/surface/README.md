@@ -33,3 +33,15 @@ From the repository root, run the fixture on an interactive Windows desktop. The
 ```powershell
 dotnet run --project pkg/ext-windows/act/capture/surface/Tests/Ext.System.Windows.Tests.csproj -- --require-interactive
 ```
+
+## Display pointer sessions
+
+`DisplayPointer.Displays()` supplies exact display snapshots in physical pixels.
+`OpenSession(display, maxDuration, cancellationToken)` requires a separate display
+grant and returns an owner for held input. Dispose it on revocation or owner
+disconnect, and await `Completion` for asynchronous cleanup failures. Window and
+display sessions share one input owner. Native display changes also stop idle
+sessions. The platform release ships the sealed `system.pointer.windows` guest;
+its owner launch setting `EXT_POINTER_DISPLAY_ID` is empty by default and denies
+session opens. See [system.pointer/v1](../../../../../src/ctx/system/capture/pointer/README.md)
+for bounds, lifecycle, and the shared and interactive acceptance commands.

@@ -16,7 +16,7 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 dotnet build pkg/ext-windows/act/clipboard/Guest/Ext.System.Clipboard.Guest.csproj
 dotnet build pkg/ext-windows/net/Guest/Ext.System.Network.Guest.csproj
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-dotnet run --project pkg/ext-windows/act/capture/surface/Tests/Ext.System.Windows.Tests.csproj
+dotnet run --project pkg/ext-windows/act/capture/surface/Tests/Ext.System.Windows.Tests.csproj -- --require-pointer-interactive
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 dotnet run --project pkg/ext-windows/net/Tests/Ext.Network.Windows.Tests.csproj
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
@@ -46,6 +46,14 @@ foreach ($project in @(
 }
 if ((Get-ChildItem $out -Filter *.nupkg).Count -ne 6) { throw 'expected six packages' }
 PWSH
+)
+ci_import_env
+fi
+
+# Verify the sealed display-pointer package through the C-backed Ext host.
+if [ "$RUNNER_OS" = Windows ]; then
+(
+scripts/pointer-provider.sh
 )
 ci_import_env
 fi

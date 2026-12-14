@@ -378,6 +378,7 @@ internal struct NativeInput
     private uint kind;
     private Payload data;
     internal readonly ushort KeyCode => data.Key.Code;
+    internal readonly uint MouseFlags => data.Mouse.Flags;
 
     internal readonly bool IsRelease => kind == 1
         ? (data.Key.Flags & 2) != 0
@@ -392,6 +393,9 @@ internal struct NativeInput
 
     internal static NativeInput Mouse(uint flags, int value = 0) =>
         new() { data = new() { Mouse = new() { Flags = flags, Value = value } } };
+
+    internal static NativeInput MousePosition(int x, int y, uint flags) =>
+        new() { data = new() { Mouse = new() { X = x, Y = y, Flags = flags } } };
 
     [StructLayout(LayoutKind.Explicit)]
     private struct Payload

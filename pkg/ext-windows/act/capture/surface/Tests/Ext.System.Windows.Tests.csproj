@@ -12,5 +12,6 @@
     <ProjectReference Include="../../../../../ext-dotnet/ExtIO.Host/ExtIO.Host.csproj" />
     <None Include="../../../../../../tests/fixtures/system/surface/v1/session.json" Link="session.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../../../../../tests/fixtures/system/surface/v1/cases.json" Link="cases.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../../tests/fixtures/system/pointer/v1/cases.json" Link="pointer-cases.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -88,10 +88,24 @@ func TestPointerProviderThroughExtHost(t *testing.T) {
 		(capabilities.ScrollUnit != "pixel" && capabilities.ScrollUnit != "wheel-ticks") {
 		t.Fatalf("invalid capability bounds: %s", result)
 	}
-	for _, lease := range []int{0, 1, 60000, 60001} {
+	fixture, err := os.ReadFile(filepath.Join("..", "fixtures", "system", "pointer", "v1", "cases.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases struct {
+		Leases []struct {
+			Value int
+			Valid bool
+		}
+	}
+	if err := json.Unmarshal(fixture, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, sample := range cases.Leases {
+		lease := sample.Value
 		_, err := call("session.open", map[string]any{"display": capabilities.Displays[0], "operations": []string{"move"}, "leaseMilliseconds": lease})
 		want := "denied"
-		if lease == 0 || lease == 60001 {
+		if !sample.Valid {
 			want = "invalid"
 		}
 		var remote *plugin.RemoteError

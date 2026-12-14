@@ -42,7 +42,11 @@ internal static class DisplayPointerNativeFixture
             using (var session = pointer.OpenSession(display, TimeSpan.FromSeconds(10)))
             {
                 session.Down(start);
-                await Wait(() => observed.Down >= 1 && GetAsyncKeyState(1) < 0);
+                await Wait(() => observed.Down >= 1 && GetAsyncKeyState(1) < 0, diagnostic: () =>
+                {
+                    GetCursorPos(out var cursor);
+                    return $"down={observed.Down}, up={observed.Up}, control={observed.Control}, held={GetAsyncKeyState(1) < 0}, closed={session.IsClosed}, cursor={cursor}, bounds={selected.Bounds}, targetHit={WindowFromPoint(cursor) == first}, foreground={GetForegroundWindow() == first}";
+                });
                 session.Move(end);
                 await Wait(() => observed.Dragged >= 1);
                 session.Up(end);
@@ -77,10 +81,10 @@ internal static class DisplayPointerNativeFixture
         finally { SetCursorPos(original.X, original.Y); if (foreground != 0) SetForegroundWindow(foreground); }
     }
 
-    private static async Task Wait(Func<bool> ready, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
+    private static async Task Wait(Func<bool> ready, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0, Func<string>? diagnostic = null)
     {
         for (int attempt = 0; attempt < 500; attempt++) { if (ready()) return; await Task.Delay(10); }
-        throw new Exception($"Native display pointer event did not reach the fixture (line {line}).");
+        throw new Exception($"Native display pointer event did not reach the fixture (line {line}): {diagnostic?.Invoke()}");
     }
     private static async Task DeniedDesktop(PointerDisplay display)
     {
@@ -145,6 +149,7 @@ internal static class DisplayPointerNativeFixture
     [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] static extern nint WindowFromPoint(SurfacePoint point);
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(nint window);
     [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
     [DllImport("user32.dll")] static extern nint GetThreadDesktop(uint thread);

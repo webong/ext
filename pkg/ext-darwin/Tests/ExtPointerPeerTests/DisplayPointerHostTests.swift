@@ -33,6 +33,17 @@ final class DisplayPointerHostTests: XCTestCase {
         let open: [String: Any] = ["display": rawDisplay, "operations": ["move", "down", "up"], "leaseMilliseconds": 30_000]
         try await expect("denied", service, "session.open", open)
         XCTAssertTrue(native.events.isEmpty)
+        struct LeaseCases: Decodable {
+            struct Sample: Decodable { let value: Int; let valid: Bool }
+            let leases: [Sample]
+        }
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let cases = try JSONDecoder().decode(LeaseCases.self, from: Data(contentsOf: root.appendingPathComponent("tests/fixtures/system/pointer/v1/cases.json")))
+        for sample in cases.leases {
+            var request = open; request["leaseMilliseconds"] = sample.value
+            try await expect(sample.valid ? "denied" : "invalid", service, "session.open", request)
+        }
         await owner.allow()
         var invalid = open; invalid["leaseMilliseconds"] = 60_001
         try await expect("invalid", service, "session.open", invalid)

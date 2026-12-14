@@ -118,3 +118,12 @@ on that display. Windows CI requires the interactive native fixture: it
 observes actual window messages for drag/up/scroll, checks non-input-desktop
 permission denial, cancellation/expiry/close cleanup and the control window.
 These fixtures use only Ext and dedicated test windows.
+
+On December 14, 2026, the interactive Windows x64 CI fixture also passed actual
+native drag and scroll, non-input-desktop permission denial, stale snapshot
+denial, cancellation/expiry/close with a held button, and zero control-window
+input. One display was available. The installed Windows provider then passed
+`TestPointerProviderThroughExtHost` through the C host, including descriptor
+verification, default owner denial, shared lease bounds and unknown-field
+rejection. The macOS SDK release dry run built successfully with the new
+`ExtPointerPeer` product and sealed pointer provider.

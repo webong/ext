@@ -20,7 +20,7 @@ export function createExtensionManager(management?: Pick<ManagementAPI, 'setEnab
   permissionWarnings(id: string): Promise<string[]>;
 };
 export function createTabMessenger(options: {
-  tabs: { get(id: number): Promise<{ url?: string }>; sendMessage(id: number, message: unknown): Promise<unknown> };
+  tabs: { get(id: number): Promise<{ url?: string }>; sendMessage(id: number, message: unknown, options?: { frameId?: number; documentId?: string }): Promise<unknown> };
   attach?: (tabId: number) => Promise<void>;
   isMissingReceiver?: (error: unknown) => boolean;
-}): { send<T = unknown>(tabId: number, message: unknown): Promise<T> };
+}): { send<T = unknown>(tabId: number, message: unknown, options?: { frameId?: number; documentId?: string }): Promise<T> };

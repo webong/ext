@@ -23,4 +23,5 @@ export EXT_ACCEPTANCE_LIBRARY="$EXT_PLUGIN_LIBRARY"
 go test ./pkg/ext-go/cengine/plugin/peer -count=1 -timeout=1m -json | python3 scripts/check-go-test-results.py \
  TestPeerPublishConnectAndDetach TestPeerHandshakeAndExpiredLease TestPeerNativeLifecycle TestPeerNativeWireAdmission TestPeerNativeLedgerForwarding TestPeerPublicationCollisionPreservesOwner
 go test ./examples/plugins/go/plugin-peer -count=1 -timeout=1m -json | python3 scripts/check-go-test-results.py TestEmbeddedPeer
+go test ./examples/plugins/go/selected-browser-peer -count=1 -timeout=1m -json | python3 scripts/check-go-test-results.py TestCPeerToBrowserNativePort
 go test ./cmd/ext -run '^TestSameMachinePeers$' -count=1 -timeout=3m -json | python3 scripts/check-go-test-results.py TestSameMachinePeers

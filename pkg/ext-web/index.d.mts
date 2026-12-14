@@ -12,6 +12,12 @@ export type PeerConnection = {
   state(value: unknown): void;
 };
 export type Sender = Readonly<{ id: string; origin?: string; url?: string; tabId?: number; frameId?: number }>;
+export function createPortPeer(options: {
+  port: unknown;
+  methods?: Record<string, Method<any, any>>;
+  timeoutMs?: number;
+  onClose?: () => void;
+}): Pick<PeerConnection, 'call'> & { close(): void };
 export type Runtime = { connect(extensionId: string, options: { name: string }): any; onConnectExternal: { addListener(listener: (port: any) => void): void; removeListener(listener: (port: any) => void): void } };
 export function createHost(options: {
   runtime?: Runtime;

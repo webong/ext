@@ -37,4 +37,5 @@ export EXT_POINTER_PACKAGE="$work/package"
 if command -v cygpath >/dev/null 2>&1; then
   export EXT_POINTER_PACKAGE="$(cygpath -m "$EXT_POINTER_PACKAGE")" EXT_PLUGIN_LIBRARY="$(cygpath -m "$EXT_PLUGIN_LIBRARY")"
 fi
+go test ./src/ctx/system/capture/pointer
 go test ./tests/crosslang -run '^TestPointerProviderThroughExtHost$' -count=1 -v

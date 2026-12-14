@@ -33,3 +33,19 @@ unchanged. A session rule blocks the selected tab's test request only.
 Removing the rule restores that request. Navigation invalidates the old
 handle. Explicit revocation ends the local grant, and in native mode the
 fixture checks an unapproved credential and revocation on native disconnect.
+
+## Selected video
+
+Install FFmpeg with the VP9 encoder for the generated test video. The same
+browser profiles and optional Native Messaging connection are available.
+
+```sh
+node examples/web/selected-browser-peer/acceptance/run-video.mjs chrome --native
+node examples/web/selected-browser-peer/acceptance/run-video.mjs firefox --native
+```
+
+The video run uses a browser-delivered pointer click to enter fullscreen and
+the document's Fullscreen API to exit. It checks that a script-generated click
+leaves the control armed, that the selected element enters fullscreen, and
+that the extension restores playback on exit. It checks the other tab and
+tries old video handles after same-ID replacement and top-level navigation.

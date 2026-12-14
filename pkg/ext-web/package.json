@@ -8,7 +8,8 @@
     "workspace.mjs", "workspace.d.mts", "userscripts.mjs", "userscripts.d.mts",
     "bridge.mjs", "bridge.d.mts", "themes.mjs", "themes.d.mts",
     "selected.mjs", "selected.d.mts", "selected-contract.mjs", "selected-document.mjs", "selected-network.mjs",
-    "selected-native.mjs", "selected-native.d.mts", "README.md", "SELECTED_TAB.md"
+    "selected-native.mjs", "selected-native.d.mts", "video.mjs", "video.d.mts",
+    "README.md", "SELECTED_TAB.md", "SELECTED_VIDEO.md"
   ],
   "exports": {
     ".": { "types": "./index.d.mts", "default": "./index.mjs" },
@@ -18,7 +19,8 @@
     "./userscripts": { "types": "./userscripts.d.mts", "default": "./userscripts.mjs" },
     "./bridge": { "types": "./bridge.d.mts", "default": "./bridge.mjs" },
     "./selected": { "types": "./selected.d.mts", "default": "./selected.mjs" },
-    "./selected-native": { "types": "./selected-native.d.mts", "default": "./selected-native.mjs" }
+    "./selected-native": { "types": "./selected-native.d.mts", "default": "./selected-native.mjs" },
+    "./video": { "types": "./video.d.mts", "default": "./video.mjs" }
   },
   "scripts": {
     "test": "node --test test.mjs *.test.mjs"

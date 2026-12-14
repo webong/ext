@@ -3,8 +3,9 @@ import { createUserscriptRegistry } from './userscripts.mjs';
 import { createPageBridgeClient } from './bridge.mjs';
 import { createExtensionManager, type ExtensionInfo } from './native.mjs';
 import { createThemeManifest, createThemeController } from './themes.mjs';
-import { createSelectedTabPeer, type SelectedBrowser } from './selected.mjs';
+import { createSelectedDocument, createSelectedTabPeer, type SelectedBrowser } from './selected.mjs';
 import { connectSelectedNativePeer } from './selected-native.mjs';
+import { createSelectedVideoOperations } from './video.mjs';
 
 declare const storage: { get(keys: string | string[]): Promise<Record<string, unknown>>; set(values: Record<string, unknown>): Promise<void>; remove(keys: string[]): Promise<void> };
 declare const scripting: { registerContentScripts(value: Record<string, unknown>[]): Promise<void>; unregisterContentScripts(value: { ids: string[] }): Promise<void> };
@@ -30,3 +31,8 @@ const selected = createSelectedTabPeer({ browser: selectedBrowser, authorize: ca
 const native = connectSelectedNativePeer({ hostName: 'com.example.peer', caller: 'native:example', methods: ['capabilities'], peer: selected });
 void selected.select({ tabId: 5, origin: 'https://example.com', caller: 'native:example' });
 void native;
+
+declare const runtime: Parameters<typeof createSelectedDocument>[0]['runtime'];
+const selectedDocument = createSelectedDocument({ runtime, document,
+  createOperations: () => createSelectedVideoOperations({ document, navigator }) });
+selectedDocument.close();

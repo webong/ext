@@ -25,6 +25,7 @@
 __pycache__/
 /pkg/ext-darwin/int/model/.build/
 /pkg/ext-darwin/act/capture/surface/Guest/.build/
+/pkg/ext-darwin/act/capture/surface/PointerGuest/.build/
 /pkg/ext-darwin/act/capture/surface/Guest/.swiftpm/
 /pkg/ext-windows/act/capture/surface/Guest/bin/
 /pkg/ext-windows/act/capture/surface/Guest/obj/

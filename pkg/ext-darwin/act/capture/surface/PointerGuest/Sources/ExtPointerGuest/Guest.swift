@@ -37,16 +37,20 @@ struct ExtPointerGuest {
                             "operation": call.operation, "payload": try JSONSerialization.jsonObject(with: call.payload),
                             "deadline": clock.string(from: Date().addingTimeInterval(Double(call.remainingMilliseconds) / 1_000))]
                         let reply = try await service.invoke(JSONSerialization.data(withJSONObject: request))
-                        let response = try JSONSerialization.jsonObject(with: reply) as! [String: Any]
+                        guard let response = try JSONSerialization.jsonObject(with: reply) as? [String: Any] else {
+                            throw RemoteError(code: "io", message: "invalid pointer reply")
+                        }
                         if let error = response["error"] {
                             throw try JSONDecoder().decode(RemoteError.self, from: JSONSerialization.data(withJSONObject: error))
                         }
-                        box.result = .success(try JSONSerialization.data(withJSONObject: response["payload"]!, options: [.fragmentsAllowed]))
+                        guard let payload = response["payload"] else { throw RemoteError(code: "io", message: "missing pointer reply") }
+                        box.result = .success(try JSONSerialization.data(withJSONObject: payload, options: [.fragmentsAllowed]))
                     } catch { box.result = .failure(error) }
                     box.ready.signal()
                 }
                 box.ready.wait()
-                return try box.result!.get()
+                guard let result = box.result else { throw RemoteError(code: "io", message: "missing pointer result") }
+                return try result.get()
             }
             try await Task.detached { try JSONLine.serveStandardIO(guest) }.value
             try await host.close()

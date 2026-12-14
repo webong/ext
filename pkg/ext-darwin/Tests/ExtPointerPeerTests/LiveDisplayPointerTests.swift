@@ -44,6 +44,14 @@ final class LiveDisplayPointerTests: XCTestCase {
             Int(window.bounds.x) + 40 >= d.x && Int(window.bounds.y) + 60 >= d.y &&
             Int(window.bounds.x) + 80 < d.x + d.width && Int(window.bounds.y) + 90 < d.y + d.height
         })
+        if displays.count > 1 {
+            let control = try XCTUnwrap(state.windows["B"])
+            XCTAssertTrue(displays.contains { d in d.id != display.id &&
+                Int(control.bounds.x) >= d.x && Int(control.bounds.y) >= d.y &&
+                Int(control.bounds.x + control.bounds.width) <= d.x + d.width &&
+                Int(control.bounds.y + control.bounds.height) <= d.y + d.height
+            }, "the control must occupy the second display")
+        }
         let start = ["x": Int(window.bounds.x) + 40 - display.x, "y": Int(window.bounds.y) + 60 - display.y]
         let end = ["x": Int(window.bounds.x) + 80 - display.x, "y": Int(window.bounds.y) + 90 - display.y]
         let owner = NativePointerOwner()

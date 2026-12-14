@@ -276,6 +276,23 @@ class CIPlanTests(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertIn("runtime/native/swift", self.jobs([path], workflow="runtime"))
 
+    def test_display_pointer_contracts_select_native_and_sdk_tests(self):
+        for path in ("pkg/ext-darwin/Sources/ExtPointerPeer/DisplayPointerHost.swift",
+                     "pkg/ext-darwin/Tests/ExtPointerPeerTests/DisplayPointerHostTests.swift",
+                     "tests/fixtures/system/pointer/v1/cases.json"):
+            with self.subTest(path=path):
+                self.assertIn("core/swift", self.jobs([path], workflow="core"))
+        for path in ("pkg/ext-darwin/act/capture/surface/Sources/ExtSystem/DisplayPointer.swift",
+                     "pkg/ext-darwin/act/capture/surface/Tests/ExtSystemTests/DisplayPointerTests.swift",
+                     "tests/fixtures/system/pointer/v1/cases.json", "scripts/pointer-provider.sh"):
+            with self.subTest(path=path):
+                self.assertIn("runtime/native/swift", self.jobs([path], workflow="runtime"))
+        for path in ("pkg/ext-windows/act/capture/surface/DisplayPointer.cs",
+                     "pkg/ext-windows/act/capture/surface/Tests/DisplayPointerNativeFixture.cs",
+                     "tests/fixtures/system/pointer/v1/cases.json", "scripts/pointer-provider.sh"):
+            with self.subTest(path=path):
+                self.assertIn("runtime/native/dotnet", self.jobs([path], workflow="runtime"))
+
     def test_mobile_web_modules_run_in_their_platform_build(self):
         jobs = self.jobs(["pkg/ext-darwin/web/Sources/ExtWeb/Cookie.swift"])
         self.assertIn("runtime/native/ios-package", jobs)

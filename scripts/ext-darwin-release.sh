@@ -93,6 +93,8 @@ done
 [[ -f "$dist/Sources/ExtSystem/Accessibility.swift" ]] || { echo 'distribution is missing ExtSystem accessibility observation' >&2; exit 1; }
 [[ -f "$dist/Sources/ExtNetwork/Network.swift" ]] || { echo 'distribution is missing ExtNetwork' >&2; exit 1; }
 [[ -f "$dist/Sources/ExtSystem/AccessibilityControl.swift" ]] || { echo 'distribution is missing ExtSystem accessibility control' >&2; exit 1; }
+[[ -f "$dist/Sources/ExtSystem/DisplayPointer.swift" ]] || { echo 'distribution is missing display pointer sessions' >&2; exit 1; }
+[[ -f "$dist/Sources/ExtPointerPeer/DisplayPointerHost.swift" ]] || { echo 'distribution is missing the scoped pointer peer' >&2; exit 1; }
 [[ -f "$dist/Sources/ExtSystem/AppleEvent.swift" ]] || { echo 'distribution is missing ExtSystem Apple events' >&2; exit 1; }
 [[ -f "$dist/Sources/ExtAppleEventPeer/AppleEventCommandHost.swift" ]] || { echo 'distribution is missing the typed Apple Event peer' >&2; exit 1; }
 [[ -f "$dist/Sources/ExtAudio/AudioPlayback.swift" ]] || { echo 'distribution is missing ExtAudio playback' >&2; exit 1; }

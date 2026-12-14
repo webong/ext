@@ -48,7 +48,7 @@ PLIST
 
 start_app() {
   local bundle="$1" state="$2" accessibility="$3"
-  open -n "$bundle" --env "EXT_SURFACE_LIVE_STATE=$state" --env "EXT_SURFACE_LIVE_ACCESSIBILITY=$accessibility" || return
+  open -n "$bundle" --env "EXT_SURFACE_LIVE_STATE=$state" --env "EXT_SURFACE_LIVE_ACCESSIBILITY=$accessibility" --env "EXT_SURFACE_LIVE_DISPLAY_CONTROL=$EXT_SURFACE_LIVE_DISPLAY_CONTROL" || return
   for _ in $(seq 50); do
     [[ -s "$state" ]] && break
     sleep 0.1
@@ -57,6 +57,8 @@ start_app() {
   /usr/bin/python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["pid"])' "$state"
 }
 
+export EXT_SURFACE_LIVE_DISPLAY_CONTROL=0
+[[ "$filter" != LiveDisplayPointerTests ]] || export EXT_SURFACE_LIVE_DISPLAY_CONTROL=1
 state="$work/state.json"
 make_app "$app" io.github.webong.ext.surface-live
 if [[ "$filter" == LiveScopedAccessibilityTests ]]; then

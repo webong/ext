@@ -155,6 +155,10 @@ final class Delegate: NSObject, NSApplicationDelegate {
             let x = accessibilityMode ? 200 : 200 + index * 320
             let window = NSWindow(contentRect: NSRect(x: x, y: 300, width: 230, height: 179),
                                   styleMask: [.titled], backing: .buffered, defer: false)
+            if name == "B", ProcessInfo.processInfo.environment["EXT_SURFACE_LIVE_DISPLAY_CONTROL"] == "1", NSScreen.screens.count > 1 {
+                let screen = NSScreen.screens[1].visibleFrame
+                window.setFrameOrigin(NSPoint(x: screen.minX + 20, y: screen.minY + 20))
+            }
             window.title = "Ext surface live \(name)"
             window.collectionBehavior = [.canJoinAllSpaces]
             window.isReleasedWhenClosed = false

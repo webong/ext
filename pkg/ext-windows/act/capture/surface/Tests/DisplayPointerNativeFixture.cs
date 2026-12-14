@@ -19,9 +19,10 @@ internal static class DisplayPointerNativeFixture
         var selected = new WindowSurface().ObserveWindow(first);
         var display = displays.First(d => selected.Bounds.X + 100 >= d.X && selected.Bounds.Y + 100 >= d.Y
             && selected.Bounds.X + 140 < d.X + d.Width && selected.Bounds.Y + 110 < d.Y + d.Height);
+        await DeniedDesktop(display);
         var controlDisplay = displays.FirstOrDefault(d => d.Id != display.Id);
-        if (controlDisplay is not null)
-            fixture.Invoke(() => MoveWindow(second, controlDisplay.X + 20, controlDisplay.Y + 20, 200, 140, true));
+        if (controlDisplay is not null && !fixture.Invoke(() => MoveWindow(second, controlDisplay.X + 20, controlDisplay.Y + 20, 200, 140, true)))
+            throw new Exception("Could not place the control on the second display.");
         using var observed = new MouseObserver(fixture, first, second);
         GetCursorPos(out var original);
         var foreground = GetForegroundWindow();
@@ -76,15 +77,37 @@ internal static class DisplayPointerNativeFixture
         finally { SetCursorPos(original.X, original.Y); if (foreground != 0) SetForegroundWindow(foreground); }
     }
 
-    private static async Task Wait(Func<bool> ready)
+    private static async Task Wait(Func<bool> ready, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
     {
         for (int attempt = 0; attempt < 500; attempt++) { if (ready()) return; await Task.Delay(10); }
-        throw new Exception("Native display pointer event did not reach the fixture.");
+        throw new Exception($"Native display pointer event did not reach the fixture (line {line}).");
+    }
+    private static async Task DeniedDesktop(PointerDisplay display)
+    {
+        // Use a private, non-input desktop without switching the user's desktop.
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        new Thread(() =>
+        {
+            nint original = GetThreadDesktop(GetCurrentThreadId());
+            nint isolated = 0;
+            try
+            {
+                isolated = CreateDesktopW("ExtPointerFixture-" + Guid.NewGuid(), 0, 0, 0, 0x01ff, 0);
+                if (isolated == 0 || !SetThreadDesktop(isolated)) throw new Exception("Could not create the non-input permission fixture.");
+                try { using var session = new DisplayPointer().OpenSession(display, TimeSpan.FromSeconds(1)); throw new Exception("A non-input desktop admitted pointer input."); }
+                catch (SurfaceException error) when (error.Code == SurfaceError.Permission) { }
+                finished.TrySetResult();
+            }
+            catch (Exception error) { finished.TrySetException(error); }
+            finally { SetThreadDesktop(original); if (isolated != 0) CloseDesktop(isolated); }
+        }) { IsBackground = true }.Start();
+        await finished.Task.WaitAsync(TimeSpan.FromSeconds(5));
     }
     private sealed class MouseObserver : IDisposable
     {
         readonly NativeFixture.FixtureWindows fixture;
-        readonly nint first, second, oldFirst, oldSecond;
+        readonly nint first, second;
+        nint oldFirst, oldSecond;
         readonly WindowProc callback;
         int down, up, dragged, scroll, control;
         internal int Down => Volatile.Read(ref down);
@@ -96,8 +119,7 @@ internal static class DisplayPointerNativeFixture
         {
             this.fixture = fixture; this.first = first; this.second = second; callback = Observe;
             var address = Marshal.GetFunctionPointerForDelegate(callback);
-            oldFirst = fixture.Invoke(() => SetWindowLongPtrW(first, -4, address));
-            oldSecond = fixture.Invoke(() => SetWindowLongPtrW(second, -4, address));
+            fixture.Invoke(() => { oldFirst = SetWindowLongPtrW(first, -4, address); oldSecond = SetWindowLongPtrW(second, -4, address); return true; });
             if (oldFirst == 0 || oldSecond == 0) throw new Exception("Could not observe fixture pointer messages.");
         }
         nint Observe(nint window, uint message, nuint wParam, nint lParam)
@@ -124,4 +146,9 @@ internal static class DisplayPointerNativeFixture
     [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
     [DllImport("user32.dll")] static extern nint GetForegroundWindow();
     [DllImport("user32.dll")] static extern bool SetForegroundWindow(nint window);
+    [DllImport("kernel32.dll")] static extern uint GetCurrentThreadId();
+    [DllImport("user32.dll")] static extern nint GetThreadDesktop(uint thread);
+    [DllImport("user32.dll")] static extern bool SetThreadDesktop(nint desktop);
+    [DllImport("user32.dll")] static extern bool CloseDesktop(nint desktop);
+    [DllImport("user32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)] static extern nint CreateDesktopW(string name, nint device, nint mode, uint flags, uint access, nint security);
 }

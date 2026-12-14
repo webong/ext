@@ -61,6 +61,7 @@ public sealed class DisplayPointerSession : IDisposable
         (this.pointer, this.native, Display) = (pointer, native, display);
     public Task Completion => completion.Task;
     public bool IsClosed { get { lock (WindowSurface.InputGate) return closed; } }
+    public Exception? CleanupError { get { lock (WindowSurface.InputGate) return releaseFailure; } }
 
     internal void Arm(TimeSpan duration, CancellationToken token)
     {

@@ -75,4 +75,17 @@ rm -rf "$out"
 )
 ci_import_env
 
+# Display input is a separate, owner-configured capability from selected-window input.
+(
+set -euo pipefail
+guest="pkg/ext-darwin/act/capture/surface/PointerGuest"
+swift build --disable-sandbox --package-path "$guest" -c release --product ExtPointerGuest
+binary="$(swift build --disable-sandbox --package-path "$guest" -c release --show-bin-path)/ExtPointerGuest"
+case "$(uname -m)" in arm64) guest_arch=arm64 ;; x86_64) guest_arch=amd64 ;; *) exit 1 ;; esac
+out="dist/ext-macos-$VERSION/system.pointer.macos"
+python3 scripts/release/pack-resource-guest.py "$guest/ext.json" "$binary" "$out" darwin "$guest_arch"
+rm -rf "$out"
+)
+ci_import_env
+
 apple_ship ext-macos

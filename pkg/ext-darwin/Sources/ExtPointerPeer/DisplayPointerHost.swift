@@ -117,7 +117,7 @@ public actor DisplayPointerHost {
     private func describe(_ entry: Entry) throws -> Data {
         var value: [String: Any] = ["handle": entry.handle, "display": try JSONSerialization.jsonObject(with: JSONEncoder().encode(entry.session.display)),
             "operations": entry.operations.sorted(), "expiresAtMilliseconds": entry.expiresAtMilliseconds, "closed": entry.session.isClosed]
-        if let error = entry.session.cleanupError as? DesktopPointerError { value["cleanupError"] = error.code }
+        if let error = entry.session.cleanupError { value["cleanupError"] = (error as? DesktopPointerError)?.code ?? "io" }
         return try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys])
     }
     private func perform(_ operation: String, input: [String: Any], session: DisplayPointerSession) throws {

@@ -64,8 +64,11 @@ public struct SystemDisplayPointer: Sendable {
         operation: @Sendable (DisplayPointerSession) async throws -> T) async throws -> T {
         let session = try openSession(display: display, maxDuration: maxDuration)
         return try await withTaskCancellationHandler {
-            defer { try? session.close() }
-            return try await operation(session)
+            do {
+                let result = try await operation(session)
+                try session.close()
+                return result
+            } catch { try? session.close(); throw error }
         } onCancel: { try? session.close() }
     }
 }

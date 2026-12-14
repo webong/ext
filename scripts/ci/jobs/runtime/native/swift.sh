@@ -51,6 +51,7 @@ for package in act/share act/capture/audio; do
 done
 swift test --package-path pkg/ext-darwin/act/clipboard
 scripts/clipboard-macos.sh
+scripts/pointer-provider.sh
 )
 ci_import_env
 fi

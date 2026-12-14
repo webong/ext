@@ -13,10 +13,12 @@ var descriptor = new JsonObject {
     ["contracts"] = new JsonArray { new JsonObject { ["name"] = "system.pointer", ["version"] = "v1",
         ["operations"] = new JsonArray(names.Select(name => (JsonNode)new JsonObject { ["name"] = name }).ToArray()) } }
 };
-using var provider = new Provider(Environment.GetEnvironmentVariable("EXT_POINTER_DISPLAY_ID") ?? "");
+var provider = new Provider(Environment.GetEnvironmentVariable("EXT_POINTER_DISPLAY_ID") ?? "");
+int exitCode = 0;
 try { new Guest(descriptor, provider.Handle, maxCall: TimeSpan.FromSeconds(5), redactErrors: true).ServeStdio(); }
-finally { provider.Dispose(); }
-return 0;
+catch { Console.Error.WriteLine("pointer guest failed"); exitCode = 1; }
+finally { try { provider.Dispose(); } catch { Console.Error.WriteLine("pointer cleanup failed"); exitCode = 1; } }
+return exitCode;
 
 sealed class Provider(string allowedDisplay) : IDisposable
 {
@@ -34,7 +36,7 @@ sealed class Provider(string allowedDisplay) : IDisposable
         try
         {
             var input = payload as JsonObject ?? throw Error("invalid");
-            if (input.ToJsonString().Length > 16384) throw Error("invalid");
+            if (System.Text.Encoding.UTF8.GetByteCount(input.ToJsonString()) > 16384) throw Error("invalid");
             if (operation == "displays")
             {
                 Fields(input);
@@ -82,8 +84,13 @@ sealed class Provider(string allowedDisplay) : IDisposable
         catch (ObjectDisposedException) { throw Error("closed"); }
         catch (Exception error) when (error is ArgumentException or JsonException or InvalidOperationException or OverflowException or NullReferenceException) { throw Error("invalid"); }
     }
-    JsonObject Describe() => new() { ["handle"] = handle, ["display"] = JsonSerializer.SerializeToNode(session!.Display, Wire),
-        ["operations"] = JsonSerializer.SerializeToNode(operations.Order().ToArray()), ["expiresAtMilliseconds"] = expiry, ["closed"] = session.IsClosed };
+    JsonObject Describe()
+    {
+        var value = new JsonObject { ["handle"] = handle, ["display"] = JsonSerializer.SerializeToNode(session!.Display, Wire),
+            ["operations"] = JsonSerializer.SerializeToNode(operations.Order().ToArray()), ["expiresAtMilliseconds"] = expiry, ["closed"] = session.IsClosed };
+        if (session.CleanupError is { } error) value["cleanupError"] = error is SurfaceException { Code: SurfaceError.Permission } ? "denied" : "io";
+        return value;
+    }
     static void Fields(JsonObject input, params string[] names) { if (!input.Select(pair => pair.Key).ToHashSet().SetEquals(names)) throw Error("invalid"); }
     static SurfacePoint Point(JsonNode? node)
     {

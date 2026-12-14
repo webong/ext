@@ -82,7 +82,7 @@ internal sealed class FakeDisplay : IDisplayPointerNative
     readonly HashSet<ushort> pressed = [];
     public PointerDisplay[] Displays() => [Selected, Control];
     public bool InputAllowed() => Allowed;
-    public void SetCursor(SurfacePoint point) { Cursor = point; Positions.Add(point); }
+    public void MoveCursor(SurfacePoint point) { Cursor = point; Positions.Add(point); }
     public bool CursorAt(SurfacePoint point) => Cursor == point;
     public bool IsDown(ushort key) => pressed.Contains(key);
     public int Send(NativeInput[] events)

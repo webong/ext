@@ -6,6 +6,18 @@ namespace Webong.Ext.System.Windows;
 
 internal sealed partial class Win32Surface
 {
+    void IDisplayPointerNative.MoveCursor(SurfacePoint screen)
+    {
+        SetCursor(screen);
+        // Keep exact physical positioning, then enqueue an explicit motion at
+        // that position. MOVE | MOVE_NOCOALESCE preserves held motion even
+        // when down, move and up are submitted before the app pumps messages.
+        // Relative zero motion does not apply pointer acceleration or change
+        // the selected pixel.
+        if (Send([NativeInput.Mouse(0x0001 | 0x2000)]) != 1)
+            throw WindowSurface.Failure(SurfaceError.Permission, "Windows did not admit pointer motion.");
+    }
+
     public PointerDisplay[] Displays()
     {
         using var coordinates = new PhysicalCoordinates();

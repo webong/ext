@@ -119,7 +119,7 @@ public sealed class DisplayPointerSession : IDisposable
             if (!held.Any(button => WindowSurface.Button(button).Key == key) && native.IsDown(key))
                 throw WindowSurface.Failure(SurfaceError.InputBusy, "Another input owner holds a button.");
         var screen = new SurfacePoint(checked(Display.X + point.X), checked(Display.Y + point.Y));
-        native.SetCursor(screen);
+        native.MoveCursor(screen);
         pointer.Revalidate(Display, token);
         if (!native.CursorAt(screen)) throw WindowSurface.Failure(SurfaceError.Permission, "Windows did not admit the pointer position.");
     }
@@ -176,7 +176,7 @@ internal interface IDisplayPointerNative
 {
     PointerDisplay[] Displays();
     bool InputAllowed();
-    void SetCursor(SurfacePoint point);
+    void MoveCursor(SurfacePoint point);
     bool CursorAt(SurfacePoint point);
     bool IsDown(ushort key);
     int Send(NativeInput[] events);

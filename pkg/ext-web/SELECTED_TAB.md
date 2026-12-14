@@ -144,7 +144,9 @@ revocable caller. Browser-specific host registration, extension installation
 and distribution are adapter-owned.
 
 The [Go bridge and client example](../../examples/plugins/go/selected-browser-peer)
-shows how to build the native application and issue calls. The browser
+shows how to build the native application and issue calls. The
+[browser acceptance example](../../examples/web/selected-browser-peer)
+checks the connection in temporary Chrome and Firefox profiles. The browser
 protocol references document the host registration formats.
 [Chrome Native Messaging](https://developer.chrome.com/docs/extensions/develop/concepts/native-messaging)
 and [Firefox Native Messaging](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging)

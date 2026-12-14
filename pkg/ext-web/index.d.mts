@@ -1,4 +1,4 @@
-export class PeerError extends Error { code: string; constructor(code: string, message: string); }
+export class PeerError extends Error { code: string; constructor(code: string, message: string, options?: ErrorOptions); }
 export type Method<I = unknown, O = unknown> = {
   validateInput(value: unknown): I;
   validateOutput(value: unknown): O;

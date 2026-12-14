@@ -4,7 +4,7 @@ const MAX_BYTES = 1024 * 1024;
 const encoder = new TextEncoder();
 
 export class PeerError extends Error {
-  constructor(code, message) { super(message); this.name = 'PeerError'; this.code = code; }
+  constructor(code, message, options) { super(message, options); this.name = 'PeerError'; this.code = code; }
 }
 
 function checkMessage(value) {

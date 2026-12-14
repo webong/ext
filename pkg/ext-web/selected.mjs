@@ -123,7 +123,7 @@ export function createSelectedTabPeer({ browser, receiverFile, authorize, networ
         await checkPage(grant);
         const injection = grant.documentId ? { documentIds: [grant.documentId] } : { frameIds: [0] };
         try { await scripting.executeScript({ target: { tabId, ...injection }, files: [receiverFile] }); }
-        catch { throw new PeerError('unavailable', 'Cannot load the reviewed document receiver'); }
+        catch (cause) { throw new PeerError('unavailable', 'Cannot load the reviewed document receiver', { cause }); }
         receiver = await probe();
       }
       if (receiver?.version !== CONTRACT || receiver.origin !== origin || typeof receiver.nonce !== 'string') {

@@ -13,7 +13,8 @@ package=pkg/ext-darwin/act/capture/surface
 case "${1:-}" in
   '') filter=LiveClickTests ;;
   --accessibility) filter=LiveScopedAccessibilityTests ;;
-  *) echo 'usage: scripts/surface-click-darwin.sh [--accessibility]' >&2; exit 2 ;;
+  --display-pointer) filter=LiveDisplayPointerTests ;;
+  *) echo 'usage: scripts/surface-click-darwin.sh [--accessibility|--display-pointer]' >&2; exit 2 ;;
 esac
 work="$(mktemp -d "${TMPDIR:-/tmp}/ext-surface-click.XXXXXX")"
 app="$work/ExtSurfaceLive.app"
@@ -69,4 +70,5 @@ else
   pid="$(start_app "$app" "$state" 0)"
 fi
 
-EXT_SURFACE_LIVE_STATE="$state" swift test --package-path "$package" --filter "$filter"
+if [[ "$filter" == LiveDisplayPointerTests ]]; then package=pkg/ext-darwin; fi
+EXT_SURFACE_LIVE_STATE="$state" swift test --disable-sandbox --package-path "$package" --filter "$filter"

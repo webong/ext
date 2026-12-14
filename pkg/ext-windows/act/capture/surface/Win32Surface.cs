@@ -5,7 +5,7 @@ using static Webong.Ext.System.Windows.WindowSurface;
 
 namespace Webong.Ext.System.Windows;
 
-internal sealed class Win32Surface : IWindowNative
+internal sealed partial class Win32Surface : IWindowNative, IDisplayPointerNative
 {
     public NativeWindow Observe(nint handle)
     {

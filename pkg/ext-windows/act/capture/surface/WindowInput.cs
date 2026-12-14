@@ -378,6 +378,7 @@ internal struct NativeInput
     private uint kind;
     private Payload data;
     internal readonly ushort KeyCode => data.Key.Code;
+    internal readonly uint MouseFlags => data.Mouse.Flags;
 
     internal readonly bool IsRelease => kind == 1
         ? (data.Key.Flags & 2) != 0

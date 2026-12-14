@@ -1,0 +1,127 @@
+using System.Runtime.InteropServices;
+using Webong.Ext.System.Windows;
+
+internal static class DisplayPointerNativeFixture
+{
+    internal static async Task Run(bool required)
+    {
+        if (!Environment.UserInteractive)
+        {
+            if (required) throw new Exception("The pointer fixture requires an interactive desktop.");
+            Console.WriteLine("SKIP native display pointer: no interactive desktop");
+            return;
+        }
+        using var fixture = new NativeFixture.FixtureWindows();
+        var (first, second, _) = await fixture.Ready.WaitAsync(TimeSpan.FromSeconds(5));
+        if (first == 0 || second == 0) throw new Exception("Pointer fixture windows were not created.");
+        var pointer = new DisplayPointer();
+        var displays = pointer.Displays();
+        var selected = new WindowSurface().ObserveWindow(first);
+        var display = displays.First(d => selected.Bounds.X + 100 >= d.X && selected.Bounds.Y + 100 >= d.Y
+            && selected.Bounds.X + 140 < d.X + d.Width && selected.Bounds.Y + 110 < d.Y + d.Height);
+        var controlDisplay = displays.FirstOrDefault(d => d.Id != display.Id);
+        if (controlDisplay is not null)
+            fixture.Invoke(() => MoveWindow(second, controlDisplay.X + 20, controlDisplay.Y + 20, 200, 140, true));
+        using var observed = new MouseObserver(fixture, first, second);
+        GetCursorPos(out var original);
+        var foreground = GetForegroundWindow();
+        try
+        {
+            if (!fixture.Focus(first, second))
+            {
+                if (required) throw new Exception("Windows did not admit foreground input to the pointer fixture.");
+                Console.WriteLine("SKIP native display pointer: foreground input denied");
+                return;
+            }
+            var start = new SurfacePoint(selected.Bounds.X + 100 - display.X, selected.Bounds.Y + 100 - display.Y);
+            var end = start with { X = start.X + 40, Y = start.Y + 10 };
+            // A modified snapshot cannot authorize any input.
+            try { using var invalid = pointer.OpenSession(display with { Width = display.Width - 1 }, TimeSpan.FromSeconds(5)); throw new Exception("Stale display admitted input."); }
+            catch (SurfaceException error) when (error.Code == SurfaceError.Stale) { }
+            using (var session = pointer.OpenSession(display, TimeSpan.FromSeconds(10)))
+            {
+                session.Down(start);
+                await Wait(() => observed.Down >= 1 && GetAsyncKeyState(1) < 0);
+                session.Move(end);
+                await Wait(() => observed.Dragged >= 1);
+                session.Up(end);
+                await Wait(() => observed.Up >= 1 && GetAsyncKeyState(1) >= 0);
+                session.Drag(start, end);
+                await Wait(() => observed.Up >= 2 && observed.Dragged >= 2);
+                session.Scroll(end, 0, -1);
+                await Wait(() => observed.Scroll >= 1);
+            }
+            using (var cancel = new CancellationTokenSource())
+            using (var session = pointer.OpenSession(display, TimeSpan.FromSeconds(5), cancel.Token))
+            {
+                session.Down(start); await Wait(() => observed.Down >= 3);
+                cancel.Cancel(); await session.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+                await Wait(() => observed.Up >= 3 && GetAsyncKeyState(1) >= 0);
+                try { session.Move(end); throw new Exception("Cancelled session admitted input."); }
+                catch (ObjectDisposedException) { }
+            }
+            using (var session = pointer.OpenSession(display, TimeSpan.FromMilliseconds(500)))
+            {
+                session.Down(start); await Wait(() => observed.Down >= 4);
+                await session.Completion.WaitAsync(TimeSpan.FromSeconds(5));
+                await Wait(() => observed.Up >= 4 && GetAsyncKeyState(1) >= 0);
+            }
+            var closing = pointer.OpenSession(display, TimeSpan.FromSeconds(5));
+            closing.Down(start); await Wait(() => observed.Down >= 5);
+            closing.Dispose();
+            await Wait(() => observed.Up >= 5 && GetAsyncKeyState(1) >= 0);
+            if (observed.Control != 0) throw new Exception("Control window received pointer input.");
+            Console.WriteLine($"PASS native display pointer drag, scroll, stale denial, cancellation, expiry, close and held release; control input=0; displays={displays.Count}; control display={(controlDisplay is null ? "unavailable" : "separate")}");
+        }
+        finally { SetCursorPos(original.X, original.Y); if (foreground != 0) SetForegroundWindow(foreground); }
+    }
+
+    private static async Task Wait(Func<bool> ready)
+    {
+        for (int attempt = 0; attempt < 500; attempt++) { if (ready()) return; await Task.Delay(10); }
+        throw new Exception("Native display pointer event did not reach the fixture.");
+    }
+    private sealed class MouseObserver : IDisposable
+    {
+        readonly NativeFixture.FixtureWindows fixture;
+        readonly nint first, second, oldFirst, oldSecond;
+        readonly WindowProc callback;
+        int down, up, dragged, scroll, control;
+        internal int Down => Volatile.Read(ref down);
+        internal int Up => Volatile.Read(ref up);
+        internal int Dragged => Volatile.Read(ref dragged);
+        internal int Scroll => Volatile.Read(ref scroll);
+        internal int Control => Volatile.Read(ref control);
+        internal MouseObserver(NativeFixture.FixtureWindows fixture, nint first, nint second)
+        {
+            this.fixture = fixture; this.first = first; this.second = second; callback = Observe;
+            var address = Marshal.GetFunctionPointerForDelegate(callback);
+            oldFirst = fixture.Invoke(() => SetWindowLongPtrW(first, -4, address));
+            oldSecond = fixture.Invoke(() => SetWindowLongPtrW(second, -4, address));
+            if (oldFirst == 0 || oldSecond == 0) throw new Exception("Could not observe fixture pointer messages.");
+        }
+        nint Observe(nint window, uint message, nuint wParam, nint lParam)
+        {
+            bool input = message is 0x0201 or 0x0202 or 0x020a or 0x020e || message == 0x0200 && (wParam & 1) != 0;
+            if (window == first)
+            {
+                if (message == 0x0201) Interlocked.Increment(ref down);
+                if (message == 0x0202) Interlocked.Increment(ref up);
+                if (message == 0x0200 && (wParam & 1) != 0) Interlocked.Increment(ref dragged);
+                if (message is 0x020a or 0x020e) Interlocked.Increment(ref scroll);
+            }
+            else if (input) Interlocked.Increment(ref control);
+            return CallWindowProcW(window == first ? oldFirst : oldSecond, window, message, wParam, lParam);
+        }
+        public void Dispose() => fixture.Invoke(() => { SetWindowLongPtrW(first, -4, oldFirst); SetWindowLongPtrW(second, -4, oldSecond); return true; });
+    }
+    private delegate nint WindowProc(nint window, uint message, nuint wParam, nint lParam);
+    [DllImport("user32.dll", ExactSpelling = true)] static extern nint SetWindowLongPtrW(nint window, int index, nint value);
+    [DllImport("user32.dll", ExactSpelling = true)] static extern nint CallWindowProcW(nint proc, nint window, uint message, nuint wParam, nint lParam);
+    [DllImport("user32.dll")] static extern bool MoveWindow(nint window, int x, int y, int width, int height, bool repaint);
+    [DllImport("user32.dll")] static extern bool GetCursorPos(out SurfacePoint point);
+    [DllImport("user32.dll")] static extern bool SetCursorPos(int x, int y);
+    [DllImport("user32.dll")] static extern short GetAsyncKeyState(int key);
+    [DllImport("user32.dll")] static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] static extern bool SetForegroundWindow(nint window);
+}

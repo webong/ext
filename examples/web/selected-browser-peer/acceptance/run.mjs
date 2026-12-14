@@ -74,7 +74,7 @@ async function extensionFiles({ addon, origin, name, firefoxId, video, hostName 
           const tab = tabs.find(tab => tab.url === origin + request.path);
           if (!tab) throw Object.assign(new Error('Fixture tab is unavailable'), { code: 'fixture' });
           return await peer.select({
-            tabId: tab.id, origin, caller, methods, scripts: ['mark'], rules: ['block-test'],
+            tabId: tab.id, origin: request.selectionOrigin ?? origin, caller, methods, scripts: ['mark'], rules: ['block-test'],
           });
         }
         if (request.action === 'revoke') { await peer.revoke(request.input.handle); return true; }
@@ -123,9 +123,15 @@ async function runChecks({ browser, origin, video, native }) {
   assert.equal(await requestBlocked(target), false);
 
   const videoHandle = await video?.check({ target, control, handle, methods, call });
+  assert.deepEqual((await call('network.install', { handle, rule: 'block-test' })).value, { rule: 'block-test', installed: true });
   await target.navigate(origin + '/replacement');
   await until(async () => (await call('document.describe', { handle })).error?.code === 'stale', 'navigation revocation');
   if (videoHandle) assert.equal((await call('video.observe', videoHandle)).error?.code, 'stale');
+  await until(() => target.evaluate('location.pathname === "/replacement"'), 'replacement page');
+  await until(async () => !await requestBlocked(target), 'network rule removal after navigation');
+  assert.equal((await fixture({ action: 'revoke', input: { handle } })).value, true);
+  const denied = await fixture({ action: 'select', path: '/replacement', selectionOrigin: origin.replace('127.0.0.1', 'localhost') });
+  assert.deepEqual(denied.error, { code: 'denied', message: 'Selected origin permission is missing' });
   const second = await select('/replacement');
   if (native) {
     assert.equal((await fixture({ action: 'native-close' })).value, true);

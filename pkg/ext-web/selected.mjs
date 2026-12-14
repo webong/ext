@@ -139,9 +139,11 @@ export function createSelectedTabPeer({ browser, receiverFile, authorize, networ
       }, { signal });
       if (bound?.origin !== origin || !Array.isArray(bound.methods)) throw new PeerError('stale', 'The selected document changed');
       const offered = new Set(bound.methods);
-      if (network && methods.some(name => networkOperations.includes(name))) {
-        await network.recover();
-        if (await network.available(rules)) for (const name of networkOperations) offered.add(name);
+      if (network && methods.some(name => networkOperations.includes(name)) && await network.available(rules)) {
+        try {
+          await network.recover();
+          for (const name of networkOperations) offered.add(name);
+        } catch (error) { report(error); }
       }
       await checkPage(grant);
       grant.methods = methods.filter(name => offered.has(name));
@@ -177,10 +179,13 @@ export function createSelectedTabPeer({ browser, receiverFile, authorize, networ
       if (operation === 'script.run' && !grant.scripts.includes(parameters.script)) throw new PeerError('denied', 'Packaged script was not granted');
 
       if (networkOperations.includes(operation)) {
-        return await network.apply(grant, operation, parameters.rule, async () => {
+        const result = await network.apply(grant, operation, parameters.rule, async () => {
           await checkPage(grant);
           aborted(signal);
         });
+        if (grant.controller.signal.aborted) throw new PeerError('stale', 'Document selection has expired or was revoked');
+        aborted(signal);
+        return result;
       }
       const combined = signal ? AbortSignal.any([signal, grant.controller.signal]) : grant.controller.signal;
       try { return await grant.connection.call('document.invoke', { operation, input: parameters }, { signal: combined }); }

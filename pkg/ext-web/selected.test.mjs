@@ -200,6 +200,20 @@ test('rule recovery clears only its namespace and capability negotiation respect
   await assert.rejects(peer.call('network.install', { handle, rule: 'blocked' }, { caller }), { code: 'unsupported' });
 });
 
+test('failed session rule cleanup leaves document and script capabilities available', async t => {
+  const { create, createDocument, select, installed, storage, caller, browser, errors } = fixture();
+  createDocument(3, 'Target');
+  installed.set(9900, { id: 9900 });
+  storage['ext.web.sessionRuleOwners.v1'] = { 9900: 'tests' };
+  browser.declarativeNetRequest.getSessionRules = async () => { throw new Error('Rule backend unavailable'); };
+  const peer = create();
+  t.after(() => peer.close());
+  const { handle, methods } = await peer.select(select);
+  assert.deepEqual(methods, ['document.describe', 'script.run']);
+  assert.equal((await peer.call('document.describe', { handle }, { caller })).title, 'Target');
+  assert.ok(errors.length > 0);
+});
+
 test('pagehide aborts a running script and a restored document requires a new handle', async t => {
   const { create, createDocument, select, caller } = fixture();
   const began = Promise.withResolvers();

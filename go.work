@@ -13,7 +13,6 @@ use (
 	./pkg/ext-go/core
 	./pkg/ext-go/engine
 	./pkg/ext-go/hashicorp
-	./pkg/ext-go/hashicorp/cmd/bridge
 	./pkg/ext-go/wasm
 	./pkg/ext-go/yaegi
 	./pkg/ext-linux/net/guest

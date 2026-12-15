@@ -50,15 +50,6 @@ domain policy. The native magic cookie is not an authorization credential.
 `Connect` owns the client lifecycle. Close it when the endpoint closes so the
 child process is reaped.
 
-## bridge
-
-`cmd/bridge` is a program in its own nested module: it exposes a reviewed HashiCorp guest as an
-Ext JSON-line command, or an Ext JSON-line guest as a HashiCorp plugin, with the `ext.bridge/v1` configuration
-`ext bridge` reads. It needs the C engine (`cgoengine`, `cengine`), which this module never imports, so it is a
-module of its own. Install it as a Go tool with
-`go get -tool github.com/webong/ext/pkg/ext-go/hashicorp/cmd/bridge`. Its tests run against built
-artifacts, from `scripts/plugin-interop.sh`.
-
 ## Relationship to other modules
 
 Route resolution across backends lives in `engine/plugin/interop`. The relay

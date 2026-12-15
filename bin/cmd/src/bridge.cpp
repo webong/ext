@@ -85,7 +85,6 @@ struct Config {
   // The jsonline backend: a process that speaks ext.io.pc/v1 on its standard streams.
   std::string executable, sha256;
   std::vector<std::string> arguments, environment;
-  bool hashicorp_backend = false;
 };
 
 std::vector<std::string> strings_of(const Json& v, std::size_t max_items, std::size_t max_len) {
@@ -149,10 +148,7 @@ Config parse_config(const std::string& text) {
     c.allow.push_back(allow);
   }
   c.frontend = doc["frontend"].str();
-  if (!c.frontend.empty() && c.frontend != "jsonline" && c.frontend != "hashicorp-grpc" &&
-      c.frontend != "hashicorp-netrpc") {
-    throw BridgeError(Failure::Unsupported);
-  }
+  if (!c.frontend.empty() && c.frontend != "jsonline") throw BridgeError(Failure::Unsupported);
   const Json* jsonline = doc.find("jsonline");
   const Json* process = doc.find("process");
   if (jsonline && !jsonline->is_null()) {
@@ -184,10 +180,9 @@ Config parse_config(const std::string& text) {
     std::transform(c.sha256.begin(), c.sha256.end(), c.sha256.begin(),
                    [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
   } else {
-    // A HashiCorp backend: validated, then refused at serve time.
+    // A backend that is not a jsonline process (a `process` selection) is not served.
     if (!process || !process->is_object()) invalid();
-    only_keys(*process, {"executable", "sha256", "protocol", "arguments", "environment"});
-    c.hashicorp_backend = true;
+    throw BridgeError(Failure::Unsupported);
   }
   return c;
 }
@@ -579,14 +574,6 @@ int run_bridge(const Args& args, Streams& io) {
       throw BridgeError(Failure::Other);
     }
     Config config = parse_config(text);
-    if (config.frontend == "hashicorp-grpc" || config.frontend == "hashicorp-netrpc") {
-      io.err << "ext bridge: stopped: the HashiCorp frontends are served by the HashiCorp bridge (pkg/ext-go/hashicorp/cmd/bridge), not by ext\n";
-      return 1;
-    }
-    if (config.hashicorp_backend) {
-      io.err << "ext bridge: stopped: HashiCorp backends are served by the HashiCorp bridge (pkg/ext-go/hashicorp/cmd/bridge), not by ext\n";
-      return 1;
-    }
     return Server(std::move(config)).serve();
   } catch (const BridgeError& e) {
     io.err << "ext bridge: stopped: " << safe_text(e.failure) << '\n';

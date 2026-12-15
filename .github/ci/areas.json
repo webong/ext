@@ -3083,69 +3083,6 @@
               }
             }
           ]
-        },
-        "bridge": {
-          "lib": true,
-          "tools": [
-            "go",
-            "c",
-            "es",
-            "rust",
-            "zig"
-          ],
-          "pr_paths": [
-            "util/yyjson/**",
-            "util/sha256/**",
-            "lib/plugin/**",
-            "go.work*",
-            "pkg/ext-go/engine/**",
-            "pkg/ext-go/hashicorp/**",
-            "pkg/ext-go/cgoengine/**",
-            "pkg/ext-go/cengine/**",
-            "pkg/ext-go/core/**",
-            "pkg/ext-rust/**",
-            "pkg/ext-zig/**",
-            "pkg/ext-ts/examples/cengine/**",
-            "tests/crosslang/testdata/go-guest/**",
-            "scripts/plugin-interop.sh",
-            "scripts/plugin-cengine.sh",
-            "scripts/ci/jobs/core/interop/bridge.sh",
-            "lib/ledger/**"
-          ],
-          "cells": [
-            {
-              "name": "core/interop (bridge, static, ubuntu-latest)",
-              "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/interop/bridge.sh",
-              "vars": {
-                "LINKAGE": "static",
-                "OS": "ubuntu-latest"
-              },
-              "setup": {
-                "go": "1.26.x",
-                "go_cache": "true",
-                "rust": "1.98.1",
-                "rust_components": "rustfmt, clippy",
-                "node": "22"
-              }
-            },
-            {
-              "name": "core/interop (bridge, dynamic, ubuntu-latest)",
-              "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/interop/bridge.sh",
-              "vars": {
-                "LINKAGE": "dynamic",
-                "OS": "ubuntu-latest"
-              },
-              "setup": {
-                "go": "1.26.x",
-                "go_cache": "true",
-                "rust": "1.98.1",
-                "rust_components": "rustfmt, clippy",
-                "node": "22"
-              }
-            }
-          ]
         }
       }
     },

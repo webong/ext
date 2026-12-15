@@ -4,8 +4,7 @@
 // for, and the process to run (pinned by SHA-256). The engine owns the backend's session
 // and process; this reads the configuration, speaks the JSON-line frames and relays calls.
 //
-// Not here: the HashiCorp (gRPC / net-rpc) frontends and backends, which need go-plugin.
-// A configuration that selects one is refused with a message saying so.
+// Only JSON lines are served: a configuration that selects another frontend or backend is refused.
 #pragma once
 
 #include "command.hpp"

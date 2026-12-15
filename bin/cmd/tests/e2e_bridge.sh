@@ -69,7 +69,6 @@ write("noallow", lambda c: c.update(allow=[]))
 write("unknownkey", lambda c: c.update(extra=1))
 write("relative", lambda c: c["jsonline"].update(executable="guest"))
 write("dupenv", lambda c: c["jsonline"].update(environment=["A=1", "A=2"]))
-write("grpc", lambda c: c.update(frontend="hashicorp-grpc"))
 write("frontend", lambda c: c.update(frontend="smtp"))
 open(work + "/garbage.json", "w").write("{")
 EOF
@@ -179,7 +178,6 @@ expect "a relative executable" 1 "invalid plugin contract" relative
 expect "a duplicate environment variable" 1 "invalid plugin contract" dupenv
 expect "malformed configuration" 1 "invalid plugin contract" garbage
 expect "an unknown frontend" 1 "unsupported plugin operation" frontend
-expect "a HashiCorp frontend is served by the HashiCorp bridge" 1 "HashiCorp bridge" grpc
 set +e
 "$EXT" bridge </dev/null >/dev/null 2>"$work/err"; code=$?
 set -e

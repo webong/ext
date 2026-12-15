@@ -42,7 +42,6 @@ protocols require an explicit binding or domain translation.
 | `pkg/ext-rust` | Rust typed registry, host sessions, JSON-line/WASI guests and C ABI host/guest bindings |
 | `pkg/ext-zig` | Zig typed registry, host sessions, JSON-line/WASI guests, C ABI host/guest bindings, and the health, configuration and stream contracts with a stream client |
 | `tests/crosslang` | Cross-language host and guest interoperability tests (Rust, Zig, Go, Swift, Java, Python, Ruby, PHP, Lua, .NET), hosted by `pkg/ext-go`; a test-only module, never tagged |
-| `pkg/ext-go/hashicorp/cmd/bridge` | The HashiCorp half of the transport bridge (its own module) |
 
 ## Compatibility policy
 
@@ -347,8 +346,7 @@ tradeoffs. Ordinary Go builds do not depend on this C engine.
 
 Go, C and language-native SDK hosts can coexist behind the same contract.
 `pkg/ext-go/engine/plugin/interop` plans explicit direct/bridged routes; `pkg/ext-go/engine/plugin/transport/bridge` exposes a
-verified backend as an Endpoint. the HashiCorp `bridge` connects JSON-line hosts
-to HashiCorp gRPC/net/rpc guests, while HashiCorp servers can expose relay
-Endpoints in the reverse direction. See [interoperability](plugin-interoperability.md)
+verified backend as an Endpoint, and HashiCorp servers can expose relay
+Endpoints. See [interoperability](plugin-interoperability.md)
 for configuration, ownership and the tested host/guest matrix. This extends
 compatibility without replacing the existing Go engine.

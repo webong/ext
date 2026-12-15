@@ -52,7 +52,7 @@ case "$linkage" in
   *) echo "EXT_CENGINE_LINKAGE must be static or dynamic" >&2; exit 1 ;;
 esac
 if [[ -n "${EXT_PLUGIN_BUILD_DIR:-}" ]]; then
-  # The scripts that reuse this directory (plugin-interop.sh, plugin-crosslang.sh) find the engine
+  # The scripts that reuse this directory (plugin-crosslang.sh) find the engine
   # at release/, so the given build is linked there.
   prebuilt="$(cd "$EXT_PLUGIN_BUILD_DIR" && pwd -P)"
   test -f "$prebuilt/CMakeCache.txt"

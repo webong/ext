@@ -1,4 +1,4 @@
-// The pure pieces source and bundle stand on: digests, URLs, paths, Go-compatible JSON text.
+// The pure pieces source and bundle stand on: digests, URLs, paths, HTML-safe JSON text.
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -29,7 +29,7 @@ int main() {
   CHECK_EQ(sha256_hex(std::string(64, 'a')),
            std::string("ffe054fe7ae0cb6dc65c3af9b61d5209f439851db43d0ba5997337df154668eb"));
 
-  // Go's json.Marshal escapes <, > and & and the line separators, and nothing else.
+  // The compact form escapes <, > and & and the line separators, and nothing else.
   Json o = Json::object();
   o.set("a", "<x>&y\xe2\x80\xa8z\xc3\xa9");
   CHECK_EQ(o.dump_go(), std::string("{\"a\":\"\\u003cx\\u003e\\u0026y\\u2028z\xc3\xa9\"}"));

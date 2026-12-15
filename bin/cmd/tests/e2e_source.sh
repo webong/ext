@@ -98,33 +98,23 @@ EOF
 export EXT_HOME="$work/bhome"
 expect "bundle help" 0 "usage: ext bundle" "" -- bundle help
 expect "bundle usage" 2 "" "usage: ext bundle" -- bundle plan
-expect "bundle fetch is Go-only" 2 "" "only available in the Go ext" -- bundle fetch x
-# Adapter dependency projection: an adapter's share dependency becomes a plain requirement.
+expect "bundle fetch needs a library" 1 "" "fetch: -lib is required" -- bundle fetch
+# The host reads declared requirements only: a package's product-specific metadata
+# never becomes a dependency edge.
 $PY -I - "$work/b" "$target" <<'EOF'
 import json, sys
 dir, target = sys.argv[1:3]
-def adapter(id, ops, meta=None, requires=None):
-    m = {"apiVersion": "ext.io/v1", "kind": "package", "identity": {"id": id, "revision": "r-" + id, "version": "1.0.0"},
-         "contracts": [{"name": "ext.adapter", "version": "2.0", "operations": [{"name": o} for o in ops]}],
-         "artifacts": [{"name": "main", "path": "bin", "sha256": "a" * 64}],
-         "entrypoints": [{"name": "main", "runtime": "argv", "artifact": "main", "protocols": ["ext.adapter/2.0"]}]}
-    if meta: m["metadata"] = {"ctx.adapter/v1": meta}
-    if requires: m["requires"] = requires
-    return m
-def bundle(name, pkgs):
-    json.dump({"apiVersion": "ext.bundle/v1", "target": target,
-               "packages": [{"manifest": p, "archive": {"source": "x.zip", "sha256": "b" * 64}} for p in pkgs]},
-              open(dir + "/" + name, "w"))
-base = adapter("zbase", ["share", "list"], {"share_spaces": ["profile"]})
-legacy = adapter("legacy", ["list"], {"dependencies_darwin": ["profile:zbase@2.0"], "dependencies_linux": ["profile:zbase@2.0"]})
-bundle("adapters.json", [base, legacy])
-bundle("adapter-missing.json", [legacy])
-bundle("adapter-mixed.json", [base, adapter("m", ["list"], {"share_dependencies": ["profile:zbase"], "dependencies_darwin": ["profile:zbase@2.0"]},
-       [{"contract": {"name": "ext.adapter", "version": "2.0"}, "operation": "share", "provider": "zbase"}])])
+m = {"apiVersion": "ext.io/v1", "kind": "package", "identity": {"id": "meta", "revision": "r-meta", "version": "1.0.0"},
+     "contracts": [{"name": "ext.adapter", "version": "2.0", "operations": [{"name": "list"}]}],
+     "artifacts": [{"name": "main", "path": "bin", "sha256": "a" * 64}],
+     "entrypoints": [{"name": "main", "runtime": "argv", "artifact": "main", "protocols": ["ext.adapter/2.0"]}],
+     "metadata": {"ctx.adapter/v1": {"dependencies_darwin": ["profile:zbase@2.0"], "dependencies_linux": ["profile:zbase@2.0"]}}}
+json.dump({"apiVersion": "ext.bundle/v1", "target": target,
+           "packages": [{"manifest": m, "archive": {"source": "x.zip", "sha256": "b" * 64}}]},
+          open(dir + "/metadata.json", "w"))
 EOF
-expect "adapter share dependency is projected" 0 '"consumer":{"id":"legacy"' "" -- bundle plan "$work/b/adapters.json"
-expect "adapter dependency needs its adapter" 1 "" "bundle adapter dependencies: no matching plugin: adapter legacy requires profile:zbase@2.0" -- bundle plan "$work/b/adapter-missing.json"
-expect "adapter dependency forms cannot be mixed" 1 "" "mixes share_dependencies and legacy dependencies" -- bundle plan "$work/b/adapter-mixed.json"
+expect "product metadata is not a dependency" 0 '"plan"' "" -- bundle plan "$work/b/metadata.json"
+if grep -q '"consumer"' "$work/out"; then echo "FAIL: metadata became an edge"; fails=$((fails + 1)); fi
 expect "bundle plan" 0 '"digest":"' "" -- bundle plan "$work/b/bundle.json"
 digest=$(sed 's/.*"digest":"\([0-9a-f]*\)".*/\1/' "$work/out")
 expect "bundle inspect agrees" 0 "$digest" "" -- bundle inspect "$work/b/bundle.json"

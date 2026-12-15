@@ -1,7 +1,5 @@
 #include "package.hpp"
 
-#include "adapter.hpp"
-
 #include <algorithm>
 #include <regex>
 
@@ -10,7 +8,7 @@
 namespace ext {
 
 bool Installed::has_requirements() const {
-  return (manifest["requires"].is_array() && !manifest["requires"].as_array().empty()) || has_dependency_declarations(manifest);
+  return manifest["requires"].is_array() && !manifest["requires"].as_array().empty();
 }
 
 bool Installed::supports(const std::string& contract, const std::string& ver) const {
@@ -146,7 +144,7 @@ void Trust::reload() {
   Json doc = Json::parse(*text);
   for (const Json& r : doc["records"].is_array() ? doc["records"].as_array() : Json::Array{}) {
     const std::string scope = r["scope"].str();
-    if (scope != kCommandScope && scope != kAdapterScope) continue;
+    if (scope != kCommandScope) continue;
     std::string id = r["id"].str();
     auto it = std::find_if(by_id_.begin(), by_id_.end(), [&](const auto& kv) { return kv.first == id; });
     if (it != by_id_.end()) it->second = r["digest"].str();
@@ -213,9 +211,6 @@ void Trust::revoke(const std::string& id) {
 std::string Trust::package_scope(const Installed& p) {
   const Json& contracts = p.manifest["contracts"];
   if (contracts.is_array()) {
-    for (const Json& c : contracts.as_array()) {
-      if (c["name"].str() == kAdapterContract) return kAdapterScope;
-    }
     if (contracts.as_array().size() == 1) {
       const Json& c = contracts.as_array()[0];
       return c["name"].str() + "/" + c["version"].str();

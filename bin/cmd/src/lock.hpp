@@ -1,5 +1,5 @@
 // The package writer lock: one writer at a time over the ext home, taken through
-// the engine so the Go and C++ ext exclude each other. It fails at once when
+// the engine so every ext process excludes the others. It fails at once when
 // held, and a crashed writer leaves it; never remove it by age.
 #pragma once
 

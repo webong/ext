@@ -16,10 +16,10 @@ void write_atomic(const std::string& path, const std::string& data);
 std::string make_temp_dir(const std::string& prefix, const std::string& parent = "");
 void remove_all(const std::string& path);
 // An absolute, lexically cleaned path ("." and ".." resolved without touching the disk).
-// strerror in Go's wording: the system message in lower case ("no such file or directory").
+// strerror in lower case ("no such file or directory").
 std::string go_errno(int code);
 std::string absolute_path(const std::string& path);
-// Lexically cleaned (as Go's filepath.Clean), keeping relative paths relative.
+// Lexically cleaned, keeping relative paths relative.
 std::string clean_path(const std::string& path);
 // Copies a regular file to a new destination (which must not exist), refusing
 // anything over limit.

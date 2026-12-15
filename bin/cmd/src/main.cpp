@@ -36,7 +36,7 @@ int main(int argc, char** argv) {
   Registry reg;
   if (std::string dir = executable_dir(); !dir.empty()) discover_bundled(reg, join_path(dir, "ext-packages"));
 
-  // The Go ext's builtins that are ported: source catalogs and bundles.
+  // The builtins: source catalogs and bundles.
   reg.add({"source", kBuiltin, version(), [home](const Args& a, Streams& s) { return SourceManager(home).run(a, s); }});
   reg.add({"bundle", kBuiltin, version(), [home](const Args& a, Streams& s) { return BundleManager(home).run(a, s); }});
 

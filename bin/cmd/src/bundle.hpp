@@ -4,8 +4,7 @@
 // each against its pinned manifest, then publishes them in dependency order with
 // a journal so an interrupted install can be rerun.
 //
-// Not here: "ext bundle fetch|bind" and bundle "native" jobs, which generate Go
-// source or install Go-specific artifacts and stay with the Go ext.
+// "ext bundle fetch|bind" (libcmd.cpp) lay out and bind a pinned C library for a Go project.
 #pragma once
 
 #include <string>
@@ -25,7 +24,8 @@ class BundleManager {
 
  private:
   void run_one(const std::string& op, const std::string& file, Streams& io);
-  void publish(const Json& order, const std::string& digest, const std::function<void(const std::string&)>& install,
+  void publish(const Json& order, const std::string& digest, const std::string& artifact_root,
+               const std::function<void(const std::string&)>& install,
                Streams& io);
   void save_journal(const Json& journal) const;
 

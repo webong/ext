@@ -4,6 +4,7 @@
 #include <chrono>
 #include <csignal>
 #include <cstdlib>
+#include <iostream>
 #include <map>
 #include <mutex>
 #include <ostream>
@@ -12,6 +13,7 @@
 #include "engine.hpp"
 #include "home.hpp"
 #include "lock.hpp"
+#include "nativelib.hpp"
 #include "plan.hpp"
 
 #ifndef _WIN32
@@ -83,42 +85,24 @@ class OutputFd {
   std::thread pump_;
 };
 
-// Where the engine shared library the guests load is, if it can be told: the
-// environment, then ext-lib beside the executable. The CLI links the engine itself.
+// Where the libraries the guests load are (see nativelib.hpp). A library that cannot be had is left out:
+// the guest is then given no path to it, and says so itself when it needs one.
 std::string shared_engine_path() {
-  if (const char* env = std::getenv("EXT_PLUGIN_LIBRARY"); env && *env) return env;
-  const std::string dir = executable_dir();
-  if (dir.empty()) return "";
-#if defined(__APPLE__)
-  const char* file = "libext_plugin_host.dylib";
-#elif defined(_WIN32)
-  const char* file = "ext_plugin_host.dll";
-#else
-  const char* file = "libext_plugin_host.so";
-#endif
-  std::string path = join_path(join_path(dir, "ext-lib"), file);
-  return is_regular_file(path) ? path : "";
+  std::string why;
+  std::optional<std::string> path = resolve_native_library(kPluginLib, &why);
+  if (!path && !why.empty() && why.find("pins no release") == std::string::npos) {
+    std::cerr << "ext: " << kPluginLib.name << " unavailable: " << why << '\n';
+  }
+  return path.value_or("");
 }
 
-std::string ledger_library_path(const std::string& engine_path) {
-  if (const char* env = std::getenv("EXT_LEDGER_LIBRARY"); env && *env) return env;
-#if defined(__APPLE__)
-  const char* file = "libext_ledger.dylib";
-#elif defined(_WIN32)
-  const char* file = "ext_ledger.dll";
-#else
-  const char* file = "libext_ledger.so";
-#endif
-  if (!engine_path.empty()) {
-    std::string beside = join_path(dir_name(engine_path), file);
-    if (is_regular_file(beside)) return beside;
+std::string ledger_library_path(const std::string&) {
+  std::string why;
+  std::optional<std::string> path = resolve_native_library(kLedgerLib, &why);
+  if (!path && !why.empty() && why.find("pins no release") == std::string::npos) {
+    std::cerr << "ext: " << kLedgerLib.name << " unavailable: " << why << '\n';
   }
-  const std::string dir = executable_dir();
-  if (!dir.empty()) {
-    std::string bundled = join_path(join_path(dir, "ext-lib"), file);
-    if (is_regular_file(bundled)) return bundled;
-  }
-  return "";
+  return path.value_or("");
 }
 
 Json command_environment(const Installed& p, const std::string& engine_path, const std::string& ledger_path) {
@@ -138,10 +122,8 @@ Json command_environment(const Installed& p, const std::string& engine_path, con
   env["EXT_COMMAND_ID"] = p.name();
   env["EXT_COMMAND_REVISION"] = p.revision();
   env["EXT_COMMAND_VERSION"] = p.version();
-  if (p.name() == "ext/ctx") {
-    env["EXT_HOST_EXECUTABLE"] = executable_path();
-    env["EXT_PRODUCT_PREFIX"] = "ctx";
-  }
+  // Where the host is, for a program that starts it again (a product that re-enters `ext`).
+  env["EXT_HOST_EXECUTABLE"] = executable_path();
   Json out = Json::array();
   for (const auto& [k, v] : env) out.push(k + "=" + v);
   return out;
@@ -329,7 +311,7 @@ int run_package_command(const CommandContext& ctx, const Installed& installed, c
     });
 
     // A watcher turns the interrupt into the graph's close, which stops the
-    // children and ends the call, as the Go CLI's context cancellation does.
+    // children and ends the call.
     std::atomic<bool> finished{false};
     std::thread watcher([&] {
       while (!finished) {

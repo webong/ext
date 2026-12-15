@@ -70,13 +70,12 @@ class Json {
   // 64 and malformed UTF-8 escapes are errors.
   static Json parse(const std::string& text);
   std::string dump() const;
-  // Indented as Go's json.MarshalIndent(v, "", indent) writes it: one member per line,
-  // "key": value, empty arrays and objects as [] and {}.
+  // Indented with `indent`: one member per line, "key": value, empty arrays and objects as [] and {}.
   std::string dump_indent(const std::string& indent = "  ") const;
-  // Compact text as Go's json.Marshal escapes it (<, >, & and U+2028/9 inside strings),
-  // the form digests of documents shared with the Go ext are taken over.
+  // Compact text with <, >, & and U+2028/9 escaped inside strings (the HTML-safe form): the
+  // form the digests of ext's documents are taken over.
   std::string dump_go() const;
-  // dump_indent with the same escapes as dump_go: Go's MarshalIndent.
+  // dump_indent with the same escapes as dump_go.
   std::string dump_indent_go(const std::string& indent = "  ") const;
 
   bool operator==(const Json& other) const;

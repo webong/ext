@@ -1,6 +1,6 @@
-// The documents ext writes, in the member order and with the omissions of the Go ext's
-// encoding (struct order, omitted empty members, sorted map keys), so a package sealed by
-// either one has the same bytes and therefore the same digests and default revision.
+// The documents ext writes, in a fixed member order with empty optional members omitted and
+// map keys sorted, so a package sealed twice has the same bytes and therefore the same digests
+// and default revision.
 #pragma once
 
 #include "json.hpp"

@@ -87,7 +87,7 @@ Json SourceManager::load() const {
 }
 
 void SourceManager::save(const Json& doc) const {
-  // Names in order, as Go writes a map.
+  // Names in sorted order.
   Json sorted = Json::object();
   std::vector<std::pair<std::string, Json>> items = doc["sources"].as_object();
   std::sort(items.begin(), items.end(), [](const auto& a, const auto& b) { return a.first < b.first; });

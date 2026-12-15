@@ -138,7 +138,7 @@ int main() {
     BundleManager bundles(bhome);
     CHECK_EQ(run_bundle(bundles, {}, &out, &err), 0);
     CHECK_EQ(run_bundle(bundles, {"plan"}, &out, &err), 2);
-    CHECK_EQ(run_bundle(bundles, {"fetch", "x"}, &out, &err), 2);
+    CHECK_EQ(run_bundle(bundles, {"fetch", "x"}, &out, &err), 1);
     CHECK_EQ(run_bundle(bundles, {"plan", bundle_file}, &out, &err), 0);
     CHECK(contains(out, "\"digest\":\""));
     CHECK(contains(out, "demo/tool"));

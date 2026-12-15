@@ -1,0 +1,372 @@
+#include "fetchlib.hpp"
+
+#include <algorithm>
+#include <chrono>
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <regex>
+#include <set>
+#include <sstream>
+#include <thread>
+
+#ifdef _WIN32
+#include <process.h>
+#define ext_getpid _getpid
+#else
+#include <unistd.h>
+#define ext_getpid getpid
+#endif
+
+#include "fsutil.hpp"
+#include "home.hpp"
+#include "sha256.hpp"
+
+namespace fs = std::filesystem;
+
+namespace ext {
+
+namespace {
+
+[[noreturn]] void fail(const std::string& message) { throw FetchError(message); }
+
+std::optional<std::string> try_read(const fs::path& p) {
+  std::error_code ec;
+  if (!fs::is_regular_file(p, ec)) return std::nullopt;
+  std::ifstream in(p, std::ios::binary);
+  if (!in) return std::nullopt;
+  std::ostringstream s;
+  s << in.rdbuf();
+  return s.str();
+}
+
+void write_file(const fs::path& p, const std::string& data) {
+  std::ofstream out(p, std::ios::binary | std::ios::trunc);
+  if (!out) throw std::runtime_error("cannot write " + p.string());
+  out.write(data.data(), static_cast<std::streamsize>(data.size()));
+  out.close();
+  if (!out) throw std::runtime_error("cannot write " + p.string());
+}
+
+std::string trim(std::string s) {
+  while (!s.empty() && (s.back() == '\n' || s.back() == '\r' || s.back() == ' ' || s.back() == '\t')) s.pop_back();
+  std::size_t i = 0;
+  while (i < s.size() && (s[i] == ' ' || s[i] == '\t' || s[i] == '\n' || s[i] == '\r')) ++i;
+  return s.substr(i);
+}
+
+}  // namespace
+
+std::string fetch_https(const std::string& url, std::uint64_t max, const DownloadOptions& downloads) {
+  if (url.rfind("https://", 0) != 0) throw std::runtime_error("only https is fetched");
+  const std::string scratch = make_temp_dir(".ext-fetch-");
+  struct Cleanup {
+    std::string d;
+    ~Cleanup() { remove_all(d); }
+  } cleanup{scratch};
+  const std::string file = join_path(scratch, "archive");
+  download(url, file, max, downloads);
+  return read_bounded(file, max);
+}
+
+namespace {
+
+// An archive from the cache or the network, checked against the citation's SHA-256.
+std::string download_archive(const Fetcher& fetcher, const DownloadOptions& downloads, std::string cache, bool offline,
+                             const FetchLimits& limits, const Asset& a) {
+  if (cache.empty()) cache = (fs::path(user_cache_dir()) / "ext-go" / "archives").string();
+  const fs::path cached = fs::path(cache) / (a.sha256 + ".tar.gz");
+  if (auto data = try_read(cached); data && sha256_hex(*data) == a.sha256) return *data;
+  if (offline) {
+    FetchError e(a.url + ": fetch: not cached and offline");
+    e.offline = true;
+    throw e;
+  }
+  std::string data;
+  try {
+    data = fetcher ? fetcher(a.url, limits.archive_bytes + 1) : fetch_https(a.url, limits.archive_bytes + 1, downloads);
+  } catch (const std::exception& e) {
+    fail("fetch: " + a.url + ": " + e.what());
+  }
+  if (data.size() > limits.archive_bytes) {
+    fail("fetch: " + a.url + " is larger than " + std::to_string(limits.archive_bytes) + " bytes");
+  }
+  const std::string got = sha256_hex(data);
+  if (got != a.sha256) fail("fetch: " + a.url + " has sha256 " + got + ", the citation pins " + a.sha256);
+  std::error_code ec;
+  fs::create_directories(cache, ec);
+  if (!ec) {
+    const fs::path tmp = fs::path(cache) / (".archive-" + a.sha256.substr(0, 12) + "-" + std::to_string(ext_getpid()));
+    try {
+      write_file(tmp, data);
+      fs::rename(tmp, cached, ec);
+    } catch (...) {
+    }
+    fs::remove(tmp, ec);
+  }
+  return data;
+}
+
+std::map<std::string, std::string> extract(const std::string& data, const std::string& root, const FetchLimits& l,
+                                           const std::string& url) {
+  TarLimits limits;
+  limits.file_bytes = l.file_bytes;
+  limits.files = l.files;
+  try {
+    return read_targz(data, root, limits);
+  } catch (const TarGzError& e) {
+    fail("fetch: " + url + ": " + e.what());
+  }
+}
+
+bool has_prefix(const std::string& s, const std::string& p) { return s.rfind(p, 0) == 0; }
+std::string base_name(const std::string& p) {
+  const std::size_t slash = p.rfind('/');
+  return slash == std::string::npos ? p : p.substr(slash + 1);
+}
+
+std::string hex_of(const std::string& data) { return sha256_hex(data); }
+
+void lay_cgo(std::map<std::string, std::string>& out, const FetchOptions& o, const CGoFiles& d,
+             const std::map<std::string, std::string>& files, const std::string& dir, const std::string& goos,
+             const std::string& goarch) {
+  bool included = false;
+  for (const auto& [name, data] : files) {
+    if (has_prefix(name, d.include + "/")) {
+      out["include/" + name.substr(d.include.size() + 1)] = data;
+      included = true;
+    }
+  }
+  if (!included) fail("no headers under " + d.include);
+  auto it = files.find(d.static_);
+  if (it == files.end()) fail("no " + d.static_ + " in the archive");
+  const std::string static_path = "lib/" + dir + "/" + base_name(d.static_);
+  out[static_path] = it->second;
+  std::string b = "// Code generated by ext bundle fetch. DO NOT EDIT.\n\n//go:build cgo && " + goos + " && " + goarch +
+                  "\n\npackage " + o.package + "\n\n/*\n";
+  b += "#cgo CFLAGS: -I${SRCDIR}/include";
+  for (const std::string& f : d.cflags) b += " " + f;
+  b += "\n#cgo LDFLAGS: ${SRCDIR}/" + static_path;
+  for (const std::string& f : d.ldflags) b += " " + f;
+  b += "\n*/\nimport \"C\"\n";
+  out["cgo_" + dir + ".go"] = b;
+}
+
+// The first package clause of a file, at the start of a line, takes the package's name.
+void lay_c2go(std::map<std::string, std::string>& out, const FetchOptions& o, const C2GoFiles& d,
+              const std::map<std::string, std::string>& files) {
+  static const std::regex clause(R"((^|\n)([ \t\r\n\f\v]*)package [A-Za-z_][A-Za-z0-9_]*)");
+  bool found = false;
+  for (const auto& [name, data] : files) {
+    if (!has_prefix(name, d.go + "/")) continue;
+    const std::string rest = name.substr(d.go.size() + 1);
+    if (rest.find('/') != std::string::npos || rest.size() < 3 || rest.compare(rest.size() - 3, 3, ".go") != 0) continue;
+    if (rest.size() >= 8 && rest.compare(rest.size() - 8, 8, "_test.go") == 0) continue;
+    std::smatch m;
+    if (!std::regex_search(data, m, clause)) fail(name + " has no package clause");
+    // Keep the indentation (group 2), replace the clause itself.
+    const std::size_t begin = static_cast<std::size_t>(m.position(0)) + m.length(1) + m.length(2);
+    const std::size_t end = static_cast<std::size_t>(m.position(0)) + m.length(0);
+    out[rest] = data.substr(0, begin) + "package " + o.package + data.substr(end);
+    found = true;
+  }
+  if (!found) fail("no Go files under " + d.go);
+}
+
+void lay_purego(std::map<std::string, std::string>& out, const FetchOptions& o, const PureGoFiles& d,
+                const std::map<std::string, std::string>& files, const std::string& dir, const std::string& goos,
+                const std::string& goarch) {
+  auto it = files.find(d.shared);
+  if (it == files.end()) fail("no " + d.shared + " in the archive");
+  const std::string file = base_name(d.shared);
+  const std::string shared_path = "lib/" + dir + "/" + file;
+  out[shared_path] = it->second;
+  std::string b = "// Code generated by ext bundle fetch. DO NOT EDIT.\n\n//go:build " + goos + " && " + goarch + "\n\npackage " +
+                  o.package + "\n\n";
+  b += "import (\n\t_ \"embed\"\n\n\t\"github.com/webong/ext/pkg/ext-go/cengine/library\"\n)\n\n";
+  b += "//go:embed " + shared_path + "\nvar shared_" + dir + " []byte\n\n";
+  const std::string quoted_lib = Json(o.citation.library).dump_go();
+  const std::string quoted_file = Json(file).dump_go();
+  b += "func init() {\n\tlibrary.Provide(" + quoted_lib + ", library.Copy{File: " + quoted_file + ", Data: shared_" + dir +
+       ", SHA256: \"" + hex_of(it->second) + "\"})\n}\n";
+  out["purego_" + dir + ".go"] = b;
+}
+
+const char* const kManifest = ".fetched";
+
+void remove_empty(const fs::path& root) {
+  std::error_code ec;
+  if (!fs::is_directory(root, ec)) return;
+  std::vector<fs::path> dirs;
+  for (auto it = fs::recursive_directory_iterator(root, ec); !ec && it != fs::recursive_directory_iterator(); it.increment(ec)) {
+    if (it->is_directory(ec)) dirs.push_back(it->path());
+  }
+  dirs.push_back(root);
+  std::sort(dirs.begin(), dirs.end(), [](const fs::path& a, const fs::path& b) { return a.string().size() > b.string().size(); });
+  for (const fs::path& d : dirs) fs::remove(d, ec);  // fails, and keeps it, when it is not empty
+}
+
+void write_out(const std::string& dir, const std::map<std::string, std::string>& out) {
+  std::error_code ec;
+  fs::create_directories(dir, ec);
+  if (ec) fail("mkdir " + dir + ": " + ec.message());
+  if (auto previous = try_read(fs::path(dir) / kManifest)) {
+    std::istringstream lines(*previous);
+    std::string name;
+    while (std::getline(lines, name)) {
+      if (name.empty() || !local_path(name)) continue;
+      std::error_code rm;
+      fs::remove(fs::path(dir) / name, rm);
+    }
+    for (const char* owned : {"include", "lib"}) remove_empty(fs::path(dir) / owned);
+  }
+  std::string names;
+  for (const auto& [name, data] : out) {
+    const fs::path target = fs::path(dir) / name;
+    fs::create_directories(target.parent_path(), ec);
+    if (ec) fail("mkdir " + target.parent_path().string() + ": " + ec.message());
+    write_file(target, data);
+    names += name + "\n";
+  }
+  write_file(fs::path(dir) / kManifest, names);
+}
+
+// A complete file by rename; where target already holds the data (another process placed it)
+// that is success.
+void place(const fs::path& target, const std::string& data, fs::perms mode) {
+  if (auto existing = try_read(target); existing && *existing == data) return;
+  const fs::path tmp = target.parent_path() / (".fetch-" + std::to_string(ext_getpid()) + "-" + target.filename().string());
+  write_file(tmp, data);
+  std::error_code ec;
+  fs::permissions(tmp, mode, ec);
+  for (int attempt = 0; attempt < 50; ++attempt) {
+    fs::rename(tmp, target, ec);
+    if (!ec) return;
+    if (auto existing = try_read(target); existing && *existing == data) {
+      fs::remove(tmp, ec);
+      return;
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  fs::remove(tmp, ec);
+  fail("rename " + target.string() + ": " + ec.message());
+}
+
+bool kept(const fs::path& shared) {
+  auto want = try_read(shared.string() + ".sha256");
+  auto data = try_read(shared);
+  return want && data && trim(*want) == sha256_hex(*data);
+}
+
+}  // namespace
+
+std::string user_cache_dir() {
+#if defined(_WIN32)
+  if (const char* v = std::getenv("LocalAppData"); v && *v) return v;
+  throw std::runtime_error("%LocalAppData% is not defined");
+#elif defined(__APPLE__)
+  const char* home = std::getenv("HOME");
+  if (!home || !*home) throw std::runtime_error("$HOME is not defined");
+  return std::string(home) + "/Library/Caches";
+#else
+  if (const char* v = std::getenv("XDG_CACHE_HOME"); v && *v) {
+    if (v[0] != '/') throw std::runtime_error("path in $XDG_CACHE_HOME is relative");
+    return v;
+  }
+  const char* home = std::getenv("HOME");
+  if (!home || !*home) throw std::runtime_error("neither $XDG_CACHE_HOME nor $HOME are defined");
+  return std::string(home) + "/.cache";
+#endif
+}
+
+void fetch_library(const FetchOptions& options) {
+  FetchOptions o = options;
+  std::vector<Selection> selections;
+  try {
+    selections = plan_selections(o.citation, o.drivers, o.targets);
+  } catch (const CitationError& e) {
+    fail(e.what());
+  }
+  if (o.dir.empty()) fail("fetch: a directory is required");
+  if (o.package.empty()) {
+    o.package = o.citation.library.rfind("ext_", 0) == 0 ? o.citation.library.substr(4) : o.citation.library;
+  }
+  static const std::regex package_name("^[a-z][a-z0-9_]*$");
+  if (!std::regex_match(o.package, package_name)) fail("fetch: package name \"" + o.package + "\"");
+
+  struct Plan {
+    std::string target, driver;
+    Asset asset;
+    const std::map<std::string, std::string>* files;
+  };
+  std::vector<Plan> plans;
+  std::map<std::string, std::map<std::string, std::string>> archives;  // pin and archive root
+  for (const Selection& s : selections) {
+    const std::string key = s.asset.sha256 + '\0' + s.asset.root;
+    auto it = archives.find(key);
+    if (it == archives.end()) {
+      const std::string data = download_archive(o.fetch, o.downloads, o.cache, o.offline, o.limits, s.asset);
+      it = archives.emplace(key, extract(data, s.asset.root, o.limits, s.asset.url)).first;
+    }
+    plans.push_back({s.target, s.driver, s.asset, &it->second});
+  }
+  std::map<std::string, std::string> out;
+  for (const Plan& p : plans) {
+    std::string dir = p.target;
+    std::replace(dir.begin(), dir.end(), '/', '_');
+    const std::size_t slash = p.target.find('/');
+    const std::string goos = p.target.substr(0, slash), goarch = p.target.substr(slash + 1);
+    try {
+      if (p.driver == kDriverCGo) lay_cgo(out, o, *p.asset.cgo, *p.files, dir, goos, goarch);
+      else if (p.driver == kDriverC2Go) lay_c2go(out, o, *p.asset.c2go, *p.files);
+      else lay_purego(out, o, *p.asset.purego, *p.files, dir, goos, goarch);
+    } catch (const FetchError& e) {
+      fail("fetch: " + p.driver + " " + p.target + ": " + e.what());
+    }
+  }
+  std::string joined;
+  for (std::size_t i = 0; i < o.targets.size(); ++i) joined += (i ? ", " : "") + o.targets[i];
+  out["doc.go"] = "// Package " + o.package + " is " + o.citation.library + " " + o.citation.version +
+                  ", laid out by ext bundle fetch for " + joined + ". Do not edit; run ext bundle fetch again.\npackage " +
+                  o.package + "\n";
+  write_out(o.dir, out);
+}
+
+std::string shared_library(const SharedOptions& so) {
+  std::string target = so.target;
+  if (target.empty()) target = std::string(platform_os()) + "/" + platform_arch();
+  std::vector<Selection> selections;
+  try {
+    selections = plan_selections(so.citation, {kDriverPureGo}, {target});
+  } catch (const CitationError& e) {
+    fail(e.what());
+  }
+  const Asset& asset = selections[0].asset;
+  const std::string file = base_name(asset.purego->shared);
+  if (file.empty() || file == "." || file == "/") fail("fetch: " + so.citation.library + " names no shared library for " + target);
+  std::string dir = so.dir;
+  if (dir.empty()) dir = (fs::path(user_cache_dir()) / "ext-go" / "library").string();
+  const fs::path at = fs::path(dir) / so.citation.library / asset.sha256;
+  const fs::path shared = at / file;
+  if (kept(shared)) return shared.string();
+  const std::string data = download_archive(so.fetch, so.downloads, so.cache, so.offline, so.limits, asset);
+  const auto files = extract(data, asset.root, so.limits, asset.url);
+  auto it = files.find(asset.purego->shared);
+  if (it == files.end()) fail("fetch: " + asset.url + ": no " + asset.purego->shared + " in the archive");
+  std::error_code ec;
+  fs::create_directories(at, ec);
+  if (ec) fail("mkdir " + at.string() + ": " + ec.message());
+  // The library first, then its digest: a digest is only ever beside the file it describes.
+  place(shared, it->second, fs::perms::owner_all | fs::perms::group_read | fs::perms::group_exec | fs::perms::others_read |
+                                fs::perms::others_exec);
+  place(shared.string() + ".sha256", sha256_hex(it->second) + "\n",
+        fs::perms::owner_read | fs::perms::owner_write | fs::perms::group_read | fs::perms::others_read);
+  for (int attempt = 0; attempt < 50; ++attempt) {
+    if (kept(shared)) return shared.string();
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+  }
+  fail("fetch: " + shared.string() + " changed while it was written");
+}
+
+}  // namespace ext

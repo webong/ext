@@ -311,7 +311,7 @@ std::string Json::dump_indent(const std::string& indent) const {
 }
 
 namespace {
-// What Go's encoding/json adds on top of plain output: <, > and & and U+2028/9 as \u escapes.
+// What the HTML-safe form adds on top of plain output: <, > and & and U+2028/9 as \u escapes.
 std::string go_escape(const std::string& text) {
   std::string out;
   out.reserve(text.size());

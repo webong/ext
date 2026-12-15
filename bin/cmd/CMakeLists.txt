@@ -28,27 +28,46 @@ else()
   set(EXT_CLI_WARN -Wall -Wextra -Wpedantic -Werror)
 endif()
 
+# The release citations this build pins (citations/*.citation.json), embedded so a missing shared
+# library can be downloaded as the release it was built against.
+file(GLOB EXT_CITATION_FILES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/citations/*.citation.json")
+set(EXT_CITATION_ENTRIES "")
+foreach(citation_file ${EXT_CITATION_FILES})
+  get_filename_component(citation_name "${citation_file}" NAME)
+  string(REPLACE ".citation.json" "" citation_library "${citation_name}")
+  file(READ "${citation_file}" citation_text)
+  string(APPEND EXT_CITATION_ENTRIES "      {\"${citation_library}\", R\"EXTCITATION(${citation_text})EXTCITATION\"},\n")
+endforeach()
+file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/embedded_citations.cpp.in"
+  "#include \"nativelib.hpp\"\n\nnamespace ext {\n\nconst std::map<std::string, std::string>& embedded_citations() {\n  static const std::map<std::string, std::string> citations = {\n${EXT_CITATION_ENTRIES}  };\n  return citations;\n}\n\n}  // namespace ext\n")
+configure_file("${CMAKE_CURRENT_BINARY_DIR}/embedded_citations.cpp.in" "${CMAKE_CURRENT_BINARY_DIR}/embedded_citations.cpp" COPYONLY)
+
 add_library(ext_cli_core STATIC
-  src/adapter.cpp
   src/app.cpp
   src/command_graph.cpp
   src/config.cpp
   src/discover.cpp
   src/bridge.cpp
   src/author.cpp
+  src/bindgen.cpp
   src/bundle.cpp
   src/canonical.cpp
+  src/citation.cpp
   src/download.cpp
   src/engine.cpp
   src/execution.cpp
+  src/fetchlib.cpp
   src/fsutil.cpp
   src/home.cpp
   src/graph.cpp
   src/index.cpp
   src/ledger.cpp
+  src/libcmd.cpp
   src/json.cpp
   src/lock.cpp
   src/manage.cpp
+  src/native.cpp
+  src/nativelib.cpp
   src/package.cpp
   src/peer.cpp
   src/plan.cpp
@@ -59,9 +78,11 @@ add_library(ext_cli_core STATIC
   src/sha256.cpp
   src/serve.cpp
   src/source.cpp
+  src/targz.cpp
   src/text.cpp
   src/url.cpp
-  src/zip.cpp)
+  src/zip.cpp
+  "${CMAKE_CURRENT_BINARY_DIR}/embedded_citations.cpp")
 target_include_directories(ext_cli_core PUBLIC src)
 target_compile_definitions(ext_cli_core PUBLIC EXT_VERSION="${EXT_VERSION}")
 target_compile_options(ext_cli_core PRIVATE ${EXT_CLI_WARN})
@@ -113,6 +134,12 @@ if(EXT_CLI_BUILD_TESTS)
   add_executable(ext_cli_download_tool tests/download_tool.cpp)
   target_compile_options(ext_cli_download_tool PRIVATE ${EXT_CLI_WARN})
   target_link_libraries(ext_cli_download_tool PRIVATE ext_cli_core)
+  add_executable(ext_cli_library_tool tests/library_tool.cpp)
+  target_compile_options(ext_cli_library_tool PRIVATE ${EXT_CLI_WARN})
+  target_link_libraries(ext_cli_library_tool PRIVATE ext_cli_core)
+  add_test(NAME ext_cli_e2e_library
+    COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e_library.sh" "$<TARGET_FILE:ext_cli_library_tool>" "$<TARGET_FILE:ext>")
+  set_tests_properties(ext_cli_e2e_library PROPERTIES SKIP_RETURN_CODE 77)
   add_test(NAME ext_cli_e2e_download
     COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e_download.sh" "$<TARGET_FILE:ext_cli_download_tool>")
   set_tests_properties(ext_cli_e2e_download PROPERTIES SKIP_RETURN_CODE 77)

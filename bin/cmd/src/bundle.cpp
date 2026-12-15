@@ -1,7 +1,5 @@
 #include "bundle.hpp"
 
-#include "adapter.hpp"
-
 #include <algorithm>
 #include <map>
 #include <ostream>
@@ -10,6 +8,8 @@
 #include "engine.hpp"
 #include "fsutil.hpp"
 #include "home.hpp"
+#include "libcmd.hpp"
+#include "native.hpp"
 #include "lock.hpp"
 #include "package.hpp"
 #include "sha256.hpp"
@@ -56,14 +56,10 @@ std::string bundle_archive_path(const std::string& bundle_file, const std::strin
 }
 
 int BundleManager::run(const Args& args, Streams& io) {
-  if (!args.empty() && (args[0] == "fetch" || args[0] == "bind")) {
-    io.err << "ext: bundle " << args[0]
-           << " generates Go source and is only available in the Go ext (this build does not include it)\n";
-    return 2;
-  }
+  if (!args.empty() && (args[0] == "fetch" || args[0] == "bind")) return run_library_command(args, io, downloads_);
   if (args.empty() || args[0] == "help" || args[0] == "--help") {
     io.out << kUsage << '\n';
-    return 0;
+    return run_library_command({"help"}, io, downloads_);
   }
   if (args.size() != 2 || (args[0] != "plan" && args[0] != "inspect" && args[0] != "install")) {
     io.err << kUsage << '\n';
@@ -84,10 +80,6 @@ void BundleManager::run_one(const std::string& op, const std::string& file_arg, 
   Json plan = library_call("bundle.plan", data);
 
   if (!data.is_object() || !data["packages"].is_array()) throw std::runtime_error("bundle has no packages");
-  const Json* native = data.find("native");
-  if (native && native->is_array() && !native->as_array().empty()) {
-    throw std::runtime_error("bundle native jobs are only available in the Go ext");
-  }
   const std::string target = data["target"].str();
   const auto [target_os, target_arch] = split_target(target);
 
@@ -101,20 +93,31 @@ void BundleManager::run_one(const std::string& op, const std::string& file_arg, 
     entry.set("manifest", item["manifest"]).set("archive", archive);
     canonical_packages.push(entry);
   }
-  try {
-    manifests = project_adapter_dependencies(manifests, target_os, target_arch);
-  } catch (const std::exception& e) {
-    throw std::runtime_error(std::string("bundle adapter dependencies: ") + e.what());
-  }
   plan = library_call("package.resolve_for", resolve_input(manifests, target_os, target_arch));
 
+  const std::vector<NativePlan> native_plans = plan_native(data, target);
   Json canonical = Json::object();
   canonical.set("apiVersion", data["apiVersion"]).set("target", target).set("packages", canonical_packages);
+  if (!native_plans.empty()) {
+    Json jobs = Json::array();
+    for (const Json& job : data["native"].as_array()) {
+      Json j = Json::object();
+      j.set("citation", job["citation"]).set("drivers", job["drivers"]).set("dir", job["dir"]);
+      if (!job["package"].str().empty()) j.set("package", job["package"]);
+      jobs.push(j);
+    }
+    canonical.set("native", jobs);
+  }
   const std::string digest = sha256_hex(canonical.dump_go());
 
   if (op != "install") {
     Json out = Json::object();
     out.set("digest", digest).set("bundle", canonical).set("plan", plan);
+    if (!native_plans.empty()) {
+      Json natives = Json::array();
+      for (const NativePlan& n : native_plans) natives.push(n.to_json());
+      out.set("native", natives);
+    }
     io.out << out.dump_go() << '\n';
     return;
   }
@@ -124,7 +127,9 @@ void BundleManager::run_one(const std::string& op, const std::string& file_arg, 
   }
 
   PackageWriterLock lock(home_);
-  const std::string stage = make_temp_dir(".ext-bundle-stage-");
+  std::string artifact_root;
+  if (!native_plans.empty()) artifact_root = native_artifact_root(home_, target);
+  const std::string stage = make_temp_dir(".ext-bundle-stage-", artifact_root);
   struct Cleanup {
     std::string d;
     ~Cleanup() { remove_all(d); }
@@ -133,6 +138,7 @@ void BundleManager::run_one(const std::string& op, const std::string& file_arg, 
 
   DownloadOptions downloads = downloads_;
   downloads.timeout_seconds = 600;
+  const std::vector<PreparedNative> natives = prepare_native(home_, data, native_plans, artifact_root, stage, downloads);
   std::map<std::string, Json> items;
   std::map<std::string, std::string> archives;
   std::map<std::string, std::string> pins;
@@ -169,11 +175,6 @@ void BundleManager::run_one(const std::string& op, const std::string& file_arg, 
     if (!items.count(row.name())) projected.push(row.manifest);
   }
   for (const Json& item : data["packages"].as_array()) projected.push(item["manifest"]);
-  try {
-    projected = project_adapter_dependencies(projected, platform_os(), platform_arch());
-  } catch (const std::exception& e) {
-    throw std::runtime_error(std::string("bundle adapter dependencies: ") + e.what());
-  }
   Json resolved;
   try {
     resolved = library_call("package.resolve_for", resolve_input(projected, platform_os(), platform_arch()));
@@ -181,52 +182,76 @@ void BundleManager::run_one(const std::string& op, const std::string& file_arg, 
     throw std::runtime_error(std::string("bundle conflicts with installed dependencies: ") + e.what());
   }
   Json order = Json::array();
-  for (const Json& identity : resolved["order"].as_array()) {
-    if (items.count(identity["id"].str())) order.push(identity["id"].str());
+  std::map<std::string, const PreparedNative*> native_by_id;
+  for (const PreparedNative& n : natives) {
+    order.push(n.id);
+    native_by_id[n.id] = &n;
+  }
+  if (resolved["order"].is_array()) {
+    for (const Json& identity : resolved["order"].as_array()) {
+      if (items.count(identity["id"].str())) order.push(identity["id"].str());
+    }
   }
   publish(
-      order, digest,
-      [&](const std::string& id) { installed.install_archive(archives[id], pins[id], id); }, io);
+      order, digest, artifact_root,
+      [&](const std::string& id) {
+        if (auto it = native_by_id.find(id); it != native_by_id.end()) {
+          it->second->publish();
+          return;
+        }
+        installed.install_archive(archives[id], pins[id], id);
+      },
+      io);
 }
 
 // Records progress but never treats the journal as proof that installed bytes are
 // valid: a retry asks the store to reconcile every pinned package.
-void BundleManager::publish(const Json& order, const std::string& digest,
+void BundleManager::publish(const Json& order, const std::string& digest, const std::string& artifact_root,
                             const std::function<void(const std::string&)>& install, Streams& io) {
-  Json progress = Json::object();
-  progress.set("digest", digest).set("state", "installing").set("completed", Json::array());
-  save_journal(progress);
+  Json completed = Json::array();
+  std::string state = "installing", error;
+  auto journal = [&] {
+    Json j = Json::object();
+    j.set("digest", digest).set("state", state).set("completed", completed);
+    if (!error.empty()) j.set("error", error);
+    if (!artifact_root.empty()) j.set("artifactRoot", artifact_root);
+    return j;
+  };
+  save_journal(journal());
   for (const Json& identity : order.as_array()) {
     const std::string& id = identity.as_string();
     try {
       install(id);
     } catch (const std::exception& e) {
-      progress.set("state", "partial").set("error", e.what());
+      state = "partial";
+      error = e.what();
       std::string saved = "<nil>";
       try {
-        save_journal(progress);
+        save_journal(journal());
       } catch (const std::exception& se) {
         saved = se.what();
       }
-      throw std::runtime_error("install " + id + " after " + std::to_string(progress["completed"].as_array().size()) +
+      throw std::runtime_error("install " + id + " after " + std::to_string(completed.as_array().size()) +
                                " items: " + e.what() + " (journal: " + saved + "); rerun the same bundle to resume");
     }
-    progress.ref("completed").push(id);
+    completed.push(id);
     try {
-      save_journal(progress);
+      save_journal(journal());
     } catch (const std::exception& e) {
       throw std::runtime_error("item " + id + " published but journal failed: " + e.what() + "; rerun to reconcile");
     }
   }
-  progress.set("state", "complete");
-  save_journal(progress);
-  io.out << progress.dump_go() << '\n';
+  state = "complete";
+  save_journal(journal());
+  io.out << journal().dump_go() << '\n';
 }
 
 void BundleManager::save_journal(const Json& journal) const {
   const std::string dir = join_path(home_, "bundles");
   if (!make_dirs(dir)) throw std::runtime_error("cannot create " + dir);
-  write_atomic(join_path(dir, journal["digest"].str() + ".json"), journal.dump_indent() + "\n");
+  std::string id = journal["digest"].str();
+  if (!journal["artifactRoot"].str().empty()) id += "-" + sha256_hex(journal["artifactRoot"].str());
+  write_atomic(join_path(dir, id + ".json"), journal.dump_indent() + "\n");
 }
 
 }  // namespace ext

@@ -30,7 +30,7 @@ constexpr std::size_t kMaxFrame = 24u << 20;
 constexpr const char* kAPI = "ext.io.pc/v1";
 constexpr int kStartTimeoutMs = 30000;
 
-// The failures a bridge reports, by the text the Go ext prints for them. Anything else is
+// The failures a bridge reports, by a fixed text. Anything else is
 // reduced to a generic line, so a backend's own text never reaches the host.
 enum class Failure { Invalid, Denied, Mismatch, Unsupported, Canceled, Deadline, Other };
 
@@ -141,7 +141,7 @@ Config parse_config(const std::string& text) {
     try {
       library_call("descriptor.select", in);
     } catch (const EngineError&) {
-      // Reported as a generic failure, as the Go ext's wrapped not-found error is.
+      // Reported as a generic failure.
       throw BridgeError(Failure::Other);
     }
     c.allow.push_back(allow);
@@ -182,7 +182,7 @@ Config parse_config(const std::string& text) {
     std::transform(c.sha256.begin(), c.sha256.end(), c.sha256.begin(),
                    [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
   } else {
-    // A HashiCorp backend: validated as the Go ext does it, then refused at serve time.
+    // A HashiCorp backend: validated, then refused at serve time.
     if (!process || !process->is_object()) invalid();
     only_keys(*process, {"executable", "sha256", "protocol", "arguments", "environment"});
     c.hashicorp_backend = true;
@@ -590,11 +590,11 @@ int run_bridge(const Args& args, Streams& io) {
     }
     Config config = parse_config(text);
     if (config.frontend == "hashicorp-grpc" || config.frontend == "hashicorp-netrpc") {
-      io.err << "ext bridge: stopped: the HashiCorp frontends are only available in the Go ext\n";
+      io.err << "ext bridge: stopped: the HashiCorp frontends are not supported\n";
       return 1;
     }
     if (config.hashicorp_backend) {
-      io.err << "ext bridge: stopped: HashiCorp backends are only available in the Go ext\n";
+      io.err << "ext bridge: stopped: HashiCorp backends are not supported\n";
       return 1;
     }
     return Server(std::move(config)).serve();

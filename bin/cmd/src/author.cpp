@@ -520,7 +520,7 @@ void seal_executable(const Args& args, Streams& io, int* code) {
     }
     if (text->size() > (1u << 20)) fail("package descriptor exceeds 1 MiB");
     descriptor = Json::parse(*text);
-    // Decoded as Go decodes a plugin.Descriptor: unknown fields are refused. Whether it is
+    // Decoded strictly: unknown fields are refused. Whether it is
     // valid is the engine's to say, when the sealed manifest is validated.
     if (descriptor.is_object()) {
       for (const auto& [key, v] : descriptor.as_object()) {
@@ -597,8 +597,8 @@ void seal_executable(const Args& args, Streams& io, int* code) {
 
 // ---- command line ----
 
-// The flags "ext package pack|build|test" take after the source directory, parsed as Go's
-// flag package does: -x v, --x v or --x=v, stopping at the first operand or "--".
+// The flags "ext package pack|build|test" take after the source directory, parsed as
+// -x v, --x v or --x=v, stopping at the first operand or "--".
 bool parse_flags(const std::string& sub, const Args& args, Options* o, Args* rest, Streams& io) {
   const std::string usage = "Usage of ext package " + sub +
                             ":\n  -arch string\n    \ttarget architecture (default \"" + o->arch +

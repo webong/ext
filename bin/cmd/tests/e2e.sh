@@ -5,7 +5,7 @@
 #
 #   tests/e2e.sh <ext-binary> <ext-python-sdk-dir>
 #
-# The guest is a Python script using the pkg/ext-python SDK, so no Go toolchain is needed.
+# The guest is a Python script using the pkg/ext-python SDK,.
 set -eu
 
 EXT=$1

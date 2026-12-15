@@ -12,8 +12,6 @@
 namespace ext {
 
 inline constexpr const char* kCommandScope = "ext.command/v1";
-inline constexpr const char* kAdapterScope = "ctx.adapter/v2";
-inline constexpr const char* kAdapterContract = "ext.adapter";
 inline constexpr const char* kTrustFile = ".package-trust.json";
 
 // One installed package: its manifest as the engine reports it.
@@ -27,7 +25,7 @@ struct Installed {
   bool supports(const std::string& contract, const std::string& version) const;
   // "name/version, ..." of the contracts it serves.
   std::string contract_names() const;
-  // Generic requirements, or adapter dependency declarations that become requirements when planned.
+  // The manifest declares requirements on other packages.
   bool has_requirements() const;
 };
 
@@ -82,15 +80,15 @@ class Trust {
  public:
   explicit Trust(const std::string& home);
   const std::string& path() const { return path_; }
-  // Digest by package id across the command and adapter scopes, as of this load.
+  // Digest by package id in the command scope, as of this load.
   const std::string* recorded(const std::string& id) const;
   TrustState state_in(const PackageStore& store, const Installed& p, const std::string& scope) const;
   bool trusted(const PackageStore& store, const Installed& p) const;
   bool trusted_in(const PackageStore& store, const Installed& p, const std::string& scope) const;
   void trust(const PackageStore& store, const Installed& p);
   void revoke(const std::string& id);
-  // The scope that reports a package's status: the adapter scope for an adapter,
-  // the contract for a package that serves one, else the command scope.
+  // The scope that reports a package's status: the contract for a package that serves
+  // exactly one, else the command scope.
   static std::string package_scope(const Installed& p);
 
  private:

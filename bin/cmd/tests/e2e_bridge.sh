@@ -179,7 +179,7 @@ expect "a relative executable" 1 "invalid plugin contract" relative
 expect "a duplicate environment variable" 1 "invalid plugin contract" dupenv
 expect "malformed configuration" 1 "invalid plugin contract" garbage
 expect "an unknown frontend" 1 "unsupported plugin operation" frontend
-expect "a HashiCorp frontend says it is Go-only" 1 "only available in the Go ext" grpc
+expect "a HashiCorp frontend is not supported" 1 "are not supported" grpc
 set +e
 "$EXT" bridge </dev/null >/dev/null 2>"$work/err"; code=$?
 set -e

@@ -3,7 +3,6 @@
 #include <algorithm>
 #include <set>
 
-#include "adapter.hpp"
 #include "home.hpp"
 #include "ledger.hpp"
 
@@ -50,7 +49,7 @@ Json resolve_plan(const PackageStore& store, const std::string& without, const s
 
   if (!without.empty() || !with.empty()) {
     try {
-      report.set("previous", library_call("package.resolve_for", resolve_input(project_adapter_dependencies(manifests, platform_os(), platform_arch()))));
+      report.set("previous", library_call("package.resolve_for", resolve_input(manifests)));
     } catch (const std::exception&) {
     }
   }
@@ -104,7 +103,6 @@ Json resolve_plan(const PackageStore& store, const std::string& without, const s
     }
   }
 
-  manifests = project_adapter_dependencies(manifests, platform_os(), platform_arch());
   const Json::Array& plist = manifests.as_array();
   try {
     report.set("plan", library_call("package.resolve_for", resolve_input(manifests)));

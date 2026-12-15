@@ -195,10 +195,10 @@ int run_relay(const Args& args, Streams& io) {
       } catch (const std::exception& e) {
         throw Failure(std::string("invalid broker settings: ") + e.what());
       }
-      if (!settings.is_object()) throw Failure("invalid broker settings: json: cannot unmarshal into Go value of type map[string]string");
+      if (!settings.is_object()) throw Failure("invalid broker settings: settings must be an object of strings");
       Json::Object sorted;
       for (const auto& [k, v] : settings.as_object()) {
-        if (!v.is_string()) throw Failure("invalid broker settings: json: cannot unmarshal into Go value of type string");
+        if (!v.is_string()) throw Failure("invalid broker settings: a setting must be a string");
         sorted.emplace_back(k, v);
       }
       std::sort(sorted.begin(), sorted.end(), [](const auto& a, const auto& b) { return a.first < b.first; });

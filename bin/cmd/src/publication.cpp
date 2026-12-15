@@ -25,7 +25,7 @@ std::string random_token() {
   return out;
 }
 
-// UTC with nanoseconds, trailing zeros trimmed: Go's time.RFC3339Nano.
+// UTC with nanoseconds, trailing zeros trimmed (RFC 3339 with nanoseconds).
 std::string rfc3339_nano_now() {
   const auto now = std::chrono::system_clock::now();
   const auto secs = std::chrono::time_point_cast<std::chrono::seconds>(now);

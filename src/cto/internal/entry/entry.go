@@ -58,7 +58,7 @@ func serve() error {
 		Identity: plugin.Identity{
 			ID: os.Getenv("EXT_COMMAND_ID"), Revision: os.Getenv("EXT_COMMAND_REVISION"), Version: os.Getenv("EXT_COMMAND_VERSION"),
 		},
-		// The package manifest declares the same contracts (cmd/ext/tools/package-product).
+		// The package manifest declares the same contracts (src/cto/package.json).
 		Contracts: []plugin.Contract{
 			{ContractRef: plugin.ContractRef{Name: "ext.command", Version: "v1"}, Operations: []plugin.Operation{{Name: "run", Progress: true}}},
 			{ContractRef: plugin.ContractRef{Name: sandbox.AdmissionContractName, Version: sandbox.AdmissionContractVersion}, Operations: []plugin.Operation{{Name: sandbox.AdmissionRun}}},

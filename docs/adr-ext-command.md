@@ -8,7 +8,7 @@ under `src/`: each module root is `package main` and builds one executable (`ctx
 `ctn`, `cto`) that is its own command line and, when ext starts it as an installed
 package, the `ext.command/v1` guest. They export no Go library API
 ([products as programs](adr-products-as-programs.md)). A product does not import
-another product, and `cmd/ext` does not link them into its binary.
+another product, and `ext` does not link them into its binary.
 
 ## Dispatch
 
@@ -32,7 +32,7 @@ per-launch token. This preserves CTX's piped input and CTN's command output.
 The ordinary JSON-line stdio package transport remains available to other
 packages. Descriptor flags in the trusted declaration permit explicit numeric
 file descriptors to reach a product that needs them, such as CTO's launch and
-status descriptors. Ext's host dispatch lives in `cmd/ext/internal/pkgcmd`;
+status descriptors. Ext's host dispatch lives in `bin/cmd`;
 each product owns its guest entry in `src/<product>/internal/entry`.
 
 The plugin engine has reverse calls and a route registry for guest-to-guest
@@ -88,6 +88,6 @@ and approve them explicitly. Adapter and command approvals remain separate.
 
 
 Native library preparation is exposed directly as `ext bundle fetch` and
-`ext bundle bind`, including through `go tool ext bundle ...`. There is no
+`ext bundle bind`, which a Go project runs from `go generate` with the installed `ext`. There is no
 intermediate `lib` subcommand or compatibility alias for the old top-level name.
 See [the package command model](adr-cli-package-model.md).

@@ -28,10 +28,10 @@ export EXT_LEDGER_LIBRARY=$(find_library ext_ledger "$build/ledger")
 export EXT_AGENDA_LIBRARY=$(find_library ext_agenda "$build/agenda")
 suffix=; [[ $(go env GOOS) != windows ]] || suffix=.exe
 cli="$build/ext$suffix"
-go build -o "$cli" ./cmd/ext
+cp "$(bash scripts/build-ext-cli.sh "$build/cli")" "$cli"
 mkdir -p "$build/ctx-package"
 go build -o "$build/ctx-package/ctx-guest$suffix" ./src/ctx
-go run ./cmd/ext/tools/package-product ctx acceptance "$(go env GOOS)" "$(go env GOARCH)" "$build/ctx-package/ctx-guest$suffix"
+python3 scripts/package-product.py ctx acceptance "$(go env GOOS)" "$(go env GOARCH)" "$build/ctx-package/ctx-guest$suffix"
 # Fresh fixture even if builds are reused.
 fixture_parent=$(mktemp -d "$build/run.XXXXXX")
 python3 "$adapters/python/agenda_acceptance.py" --ext "$cli" --root "$fixture_parent/fixture" --action-contract > "$fixture_parent/fixture.json"

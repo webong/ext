@@ -386,7 +386,9 @@ int run_package_command(const CommandContext& ctx, const Installed& installed, c
     }
     pump.fence();
     if (result.find("error") && !result["error"].is_null()) {
-      io.err << "ext: " << declared.name << ": " << result["error"]["message"].str() << '\n';
+      // The error's stable code leads, as it does for every error a program returns.
+      const std::string code = result["error"]["code"].is_string() ? result["error"]["code"].str() : std::string();
+      io.err << "ext: " << declared.name << ": " << (code.empty() ? "" : code + ": ") << result["error"]["message"].str() << '\n';
       return 1;
     }
     const Json& exit_code = result["payload"]["exit"];

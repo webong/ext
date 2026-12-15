@@ -150,7 +150,7 @@ generic reverse calls in product consumers.
 
 ## Live dependency acceptance
 
-The staged software consumer in `cmd/ext/testdata/providerhost` resolves the
+The staged software consumer (the removed Go command's `providerhost` fixture) resolved the
 installed graph through C, checks both packages' current approvals before either
 launch, and obtains route candidates from C `package.routes`. It supplies one
 explicitly authorized route to the described C host.

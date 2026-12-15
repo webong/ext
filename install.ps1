@@ -14,15 +14,20 @@ $temporary = Join-Path ([System.IO.Path]::GetTempPath()) ('ext-install-' + [guid
 $bundle = Join-Path $temporary 'ext'
 try {
     New-Item -ItemType Directory -Force -Path $temporary | Out-Null
-    if (Test-Path (Join-Path $root 'cmd\ext\main.go')) {
-        if (-not (Get-Command go -ErrorAction SilentlyContinue)) { throw 'Go is required for source installation.' }
+    if (Test-Path (Join-Path $root 'bin\cmd\CMakeLists.txt')) {
         New-Item -ItemType Directory -Force -Path (Join-Path $bundle 'bin') | Out-Null
         Push-Location $root
         try {
-            $env:CGO_ENABLED = '0'
-            & go build -trimpath -ldflags '-s -w' -o (Join-Path $bundle 'bin\ext.exe') ./cmd/ext
-            if ($LASTEXITCODE -ne 0) { throw 'Building ext failed.' }
             if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) { throw 'CMake and a C compiler are required for source installation.' }
+            $cliBuild = Join-Path $temporary 'cli'
+            $versionArgument = if ($Version) { @("-DEXT_VERSION=$Version") } else { @() }
+            & cmake -S (Join-Path $root 'bin/cmd') -B $cliBuild -DEXT_CLI_BUILD_TESTS=OFF @versionArgument
+            if ($LASTEXITCODE -ne 0) { throw 'Configuring ext failed.' }
+            & cmake --build $cliBuild --target ext --config Release -j 4
+            if ($LASTEXITCODE -ne 0) { throw 'Building ext failed.' }
+            $cli = @('Release/ext.exe', 'ext.exe') | ForEach-Object { Join-Path $cliBuild $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
+            if (-not $cli) { throw 'ext.exe missing.' }
+            Copy-Item $cli (Join-Path $bundle 'bin\ext.exe')
             $engineBuild = Join-Path $temporary 'engine'
             & cmake -S (Join-Path $root 'lib/plugin') -B $engineBuild -DEXT_BUILD_SHARED=ON -DCMAKE_BUILD_TYPE=Release
             if ($LASTEXITCODE -ne 0) { throw 'Configuring the canonical engine failed.' }

@@ -28,6 +28,28 @@ python=$(command -v python3 || command -v python)
 for target in $targets; do
   "$python" scripts/stage-cli-engine.py stage "$library" "$target" "release-out/native/$target" --ledger "$ledger"
 done
+# The ext command itself, built natively for this platform from this commit (ext is C++; there is no
+# cross-compilation). A macOS build is one universal binary that serves both darwin targets.
+cli_version=${GITHUB_REF_NAME:-}
+cli_version=${cli_version#ext-v}
+cli_options="-DCMAKE_BUILD_TYPE=Release -DEXT_CLI_BUILD_TESTS=OFF -DEXT_VERSION=${cli_version:-0.1.0-dev}"
+[ "$platform" != macos-universal ] || cli_options="$cli_options -DCMAKE_OSX_ARCHITECTURES=x86_64;arm64"
+# A release ext must be able to download over HTTPS, so libcurl is required where the platform has one.
+case "$platform" in
+  linux-*)
+    if ! pkg-config --exists libcurl 2>/dev/null; then sudo apt-get update -qq; sudo apt-get install -y -qq libcurl4-openssl-dev; fi
+    cli_options="$cli_options -DCMAKE_REQUIRE_FIND_PACKAGE_CURL=ON" ;;
+  macos-*) cli_options="$cli_options -DCMAKE_REQUIRE_FIND_PACKAGE_CURL=ON" ;;
+esac
+cmake -S bin/cmd -B "$build/cli" $cli_options
+cmake --build "$build/cli" --target ext --config Release -j 4
+case "$platform" in
+  windows-*) cli="$build/cli/Release/ext.exe"; [ -f "$cli" ] || cli="$build/cli/ext.exe"; cli_name=ext.exe ;;
+  *) cli="$build/cli/ext"; cli_name=ext ;;
+esac
+for target in $targets; do
+  cp "$cli" "release-out/native/$target/$cli_name"
+done
 case "$platform" in
   linux-x86_64) guest_arch=amd64 ;;
   linux-aarch64) guest_arch=arm64 ;;

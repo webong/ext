@@ -119,6 +119,9 @@ descriptors beyond the flag parsing (which is unit-tested), the environment gues
 (`EXT_PLUGIN_LIBRARY`, `EXT_LEDGER_LIBRARY`, `EXT_COMMAND_*`, `EXT_HOST_EXECUTABLE`), the exit code
 141 of a closed pipe, and dependency checks at launch for packages with `requires`.
 
+`tests/e2e_products.sh` builds ctx, ctn and cto, seals them with `scripts/package-product.py` and checks that
+`ext` discovers and dispatches to them and refuses a changed executable.
+
 ## What the host does not know
 
 The host knows no product. It reads declared requirements, the contracts a package serves and the

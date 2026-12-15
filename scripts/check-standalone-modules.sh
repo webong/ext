@@ -7,8 +7,7 @@
 # published yet (a release in progress) cannot be checked until that tag
 # exists. Skips fail the release gate by default. Development checks can opt in
 # to allowing skips; explicitly selected modules are always required. The
-# executable-only cmd/ext module and the workspace modules under tests/ and
-# examples/ are not checked. Adapters live in their own repositories; a module
+# workspace modules under tests/ and examples/ are not checked. Adapters live in their own repositories; a module
 # under adapters/ is rejected.
 #
 # Environment:
@@ -43,12 +42,6 @@ for dir in $modules; do
     adapters/*)
       if [ -n "${STANDALONE_ONLY:-}" ]; then
         echo "FAIL $dir: adapters ship through the Ext package registry"
-        failed=$((failed + 1))
-      fi
-      continue ;;
-    cmd/ext)
-      if [ -n "${STANDALONE_ONLY:-}" ]; then
-        echo "FAIL $dir: executable-only module cannot be checked standalone"
         failed=$((failed + 1))
       fi
       continue ;;

@@ -49,7 +49,7 @@ by a new version. Tag a version only after a dry run of it has passed on `main`.
 
 | Package | Tag | Sources | Ships | Registry | Version must equal |
 | --- | --- | --- | --- | --- | --- |
-| `ext` | `ext-vX.Y.Z` | `cmd/ext` and the products | the `ext` binary with the CTX, CTN and CTO packages installed, and the sealed Linux network resource guests | none | the tag |
+| `ext` | `ext-vX.Y.Z` | `bin/cmd` and the products | the `ext` binary with the CTX, CTN and CTO packages installed, and the sealed Linux network resource guests | none | the tag |
 | `ext-plugin` | `ext-plugin-vX.Y.Z` | `lib/plugin` | the C plugin engine for Linux, macOS and Windows (shared and static libraries, headers, CMake package) and the ccgo translation, with the citation `ext bundle fetch` reads | none | `project()` `VERSION` in `lib/plugin/CMakeLists.txt` |
 | `ext-ledger` | `ext-ledger-vX.Y.Z` | `lib/ledger` | the C ledger for Linux, macOS and Windows, with its interface description and citation | none | `project()` `VERSION` in `lib/ledger/CMakeLists.txt` |
 | `ext-agenda` | `ext-agenda-vX.Y.Z` | `lib/agenda` | the C workflow library for Linux, macOS and Windows, with shared and static libraries, headers, a CMake package, an interface description, and a citation | none | `project()` `VERSION` in `lib/agenda/CMakeLists.txt` |
@@ -120,7 +120,7 @@ module proxy.
 | `src/ctn`, `src/cto` | the CTN and CTO product libraries, with their contracts as packages (`src/ctn/contract`, `src/cto/sandbox`) | ext-go modules |
 | `src/ctx` | the CTX product library, with `src/ctx/system` and `src/ctx/web`; not tagged yet, so `go.work` resolves it from the tree | ext-go modules |
 
-Never tagged: `cmd/ext` (its binary is the `ext` release package), the example modules under `examples/`
+Never tagged: `bin/cmd` (a C++ program, not a Go module; its binary is the `ext` release package), the example modules under `examples/`
 and the test modules under `tests/`. The repository root is the workspace (`go.work`) and holds no module.
 
 Retired paths keep their tags for consumers that still require them: `res/system`, `res/int`, `res/web/host`

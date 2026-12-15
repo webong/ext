@@ -8,7 +8,7 @@ races between methods. Isolated test stores are not shared production clients.
 
 | Caller | Coordination now | Remaining work |
 | --- | --- | --- |
-| CLI package install/upgrade/trust/remove and migration | `cmd/ext/internal/packagelock`, held through preflight and mutation | Discovered commands snapshot their own package under the writer; dependency graph isolation remains open |
+| CLI package install/upgrade/trust/remove and migration | the writer lock in `bin/cmd` (`src/lock.cpp`), held through preflight and mutation | Discovered commands snapshot their own package under the writer; dependency graph isolation remains open |
 | CLI source import | Source lock; archive verification uses a private staging store | Staging does not publish into the installed store |
 | CLI bundle install | Package writer covers publication and receipts; native artifacts have their own journals | Retain separate explicit project fetch/bind operations |
 | CLI resource invocation | Package writer covers graph preflight, verified graph snapshot, invocation and reverse-order host shutdown; private copies are removed last | Only process entrypoints; product adoption remains incomplete |
@@ -19,8 +19,8 @@ races between methods. Isolated test stores are not shared production clients.
 | Language SDK store/trust APIs | Explicit writer scopes available in C, Python, Ruby, PHP, Lua, .NET, Rust, TypeScript, Swift, Java and Zig | Callers outside this repository remain responsible for adoption |
 | Go compatibility store/trust APIs | Low-level APIs remain explicit; CTX/CTN use `src/ctx/system` directory locking and described-host consumers can use native `package_writer` | Do not add new host machinery to the retiring pure-Go engine |
 
-The production callsites inspected are `cmd/ext/internal/{pkgcmd,bundlecmd,
-sourcecmd,resourcecmd}`, `src/ctx/internal/app/{adapters,setup}.go`,
+The production callsites inspected are `bin/cmd/src` (`manage`, `bundle`,
+`source`, `resource`), `src/ctx/internal/app/{adapters,setup}.go`,
 `src/ctn/internal/app/{inference,perception,model_provider}.go`, and SDK store
 bindings under `pkg/`. Native download helpers also leave transaction ownership
 with their caller; their documentation shows the writer spanning download and

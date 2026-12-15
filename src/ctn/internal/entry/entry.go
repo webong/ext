@@ -48,7 +48,7 @@ func serve() error {
 			ID: os.Getenv("EXT_COMMAND_ID"), Revision: os.Getenv("EXT_COMMAND_REVISION"), Version: os.Getenv("EXT_COMMAND_VERSION"),
 		},
 		// The package manifest declares the same descriptor and requires cto.admission/v1,
-		// which ext routes to the CTO package (cmd/ext/internal/pkgcmd.ProductManifest).
+		// which ext routes to the CTO package (src/ctn/package.json).
 		Contracts: []plugin.Contract{{ContractRef: plugin.ContractRef{Name: "ext.command", Version: "v1"}, Operations: []plugin.Operation{{Name: "run", Progress: true}}}},
 		Reverse:   []plugin.Contract{{ContractRef: plugin.ContractRef{Name: "cto.admission", Version: "v1"}, Operations: []plugin.Operation{{Name: "run"}}}},
 	}

@@ -1,0 +1,43 @@
+{
+  "id": "ext/cto",
+  "revision": "command-v1",
+  "contracts": [
+    {
+      "name": "ext.command",
+      "version": "v1",
+      "operations": [
+        {
+          "name": "run",
+          "progress": true
+        }
+      ]
+    },
+    {
+      "name": "cto.admission",
+      "version": "v1",
+      "operations": [
+        {
+          "name": "run"
+        }
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "name": "cto",
+      "transport": "socket",
+      "fdFlags": [
+        "--launch-fd",
+        "--status-fd"
+      ]
+    },
+    {
+      "name": "sandbox",
+      "transport": "socket",
+      "fdFlags": [
+        "--launch-fd",
+        "--status-fd"
+      ]
+    }
+  ]
+}

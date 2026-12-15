@@ -5,7 +5,7 @@
 // struct types where the description's JSON Schemas name properties. It knows no library: whatever a
 // description says is what it generates.
 //
-// `ext bundle bind` runs it from a project's go generate (cengine/libcmd).
+// `ext bundle bind` runs it from a project's go generate.
 package bind
 
 import (

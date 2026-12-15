@@ -97,15 +97,16 @@ where callers have different authority.
 
 ## HashiCorp bridge executable
 
-`ext bridge` (implemented in `cmd/ext/internal/bridgecmd`) exposes a reviewed Ext guest through a JSON-line or
-HashiCorp frontend. Its default exposes a HashiCorp Ext guest as a JSON-line command. A Rust, Zig, JS, C or Go host uses its normal Ext JSON-line binding.
-The bridge contains Go and runs in its own process; the host does not need to
-embed the Go runtime. Both HashiCorp gRPC and net/rpc are supported explicitly.
+`ext bridge` (implemented in `bin/cmd`) exposes a reviewed Ext guest as a JSON-line command; the host uses its normal
+Ext JSON-line binding and does not embed another runtime. The C++ `ext` serves JSON-line frontends and
+backends only. The HashiCorp half (go-plugin gRPC and net/rpc, as frontend or backend), which the removed Go
+command served, is not implemented, and a configuration that selects it is refused; the diagram below is the
+design for it.
 
 ```text
 Host in any language
   → ext.io.pc/v1 JSON lines
-  → ext bridge (Go)
+  → ext bridge
   → HashiCorp gRPC or net/rpc
   → guest implementing the selected Ext domain contract
 ```

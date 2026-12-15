@@ -137,7 +137,7 @@ engine and archive support.
 | [`lib/`](lib/README.md) | libext: the portable C libraries the bindings build on | `plugin`: C plugin engine; `ledger`: C graph, recorder, supervisor and host-resource mechanics |
 | [`pkg/`](pkg) | Public language SDKs, bindings and platform packages | Go, Rust, Zig, TypeScript, Python, Ruby, PHP, Lua, .NET; Web SDK; Darwin, Android, Windows and Linux platform packages, each with that platform's native mechanisms (`web`, `int`, `act`, `net`) |
 | [`src/`](src) | First-class plugins built on Ext, also available as Go libraries | `ctx`: context, with its system and web contracts; `ctn`: content, with its intelligence contracts; `cto`: control |
-| [`cmd/ext/`](cmd/ext) | The public CLI | Package discovery, installation and command dispatch |
+| [`bin/cmd/`](bin/cmd) | The public CLI: `ext`, written in C++ | Package discovery, installation and command dispatch |
 | [Adapter repositories](docs/adapter-repositories.md) | Integrations with specific products, providers, browsers and native tools, kept outside ext | [`xallet/tab`](https://github.com/xallet/tab): browsers and AI; [`zip`](https://github.com/xallet/zip): package managers, runtimes and toolchains; [`vat`](https://github.com/xallet/vat): containers and cloud; [`tip`](https://github.com/xallet/tip): OS and devices |
 | [`tests/`](tests) | Tests and fixtures spanning libraries and languages | `fixtures`: the language-neutral contract fixtures; `crosslang`: cross-language conformance and integration checks |
 | [`docs/`](docs) | Guides, contracts and architecture decisions | [Product direction](docs/adr-product-direction.md), [Architecture](docs/adr-architecture.md), [CI](docs/ci.md), [adapter authoring](docs/adapter-authoring.md) |

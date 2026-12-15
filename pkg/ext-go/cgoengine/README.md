@@ -118,8 +118,7 @@ This module carries no C, and the default build uses none. For the C engine buil
 engine into the project from its release and point cgo at it:
 
 ```sh
-go get -tool github.com/webong/ext/cmd/ext
-go tool ext bundle fetch -lib ext_plugin -driver cgo   # internal/extlib/plugin: include/ and lib/
+ext bundle fetch -lib ext_plugin -driver cgo   # internal/extlib/plugin: include/ and lib/
 CGO_CFLAGS="-I$PWD/internal/extlib/plugin/include" CGO_LDFLAGS="-L$PWD/internal/extlib/plugin/lib/<goos>_<goarch>" \
   go build -tags ext_cengine ./...
 ```

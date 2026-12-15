@@ -26,7 +26,7 @@ Ext delivers this as a stack. Each layer is useful on its own, and the layers ar
 
 | Layer | What ext offers | Who uses it directly | Where it lives |
 |---|---|---|---|
-| **5. Experience** | One CLI: `ext commands`, `ext which`, `ext <command>`, and the products it dispatches to (`ext ctx`, `ext ctn`, `ext cto`). Later, agent and IDE integrations | End users, scripts, agents | `cmd/ext`, the only public executable; the products in `src/` ship as Ext packages |
+| **5. Experience** | One CLI: `ext commands`, `ext which`, `ext <command>`, and the products it dispatches to (`ext ctx`, `ext ctn`, `ext cto`). Later, agent and IDE integrations | End users, scripts, agents | `ext` (`bin/cmd`, C++), the only public executable; the products in `src/` ship as Ext packages |
 | **4. Machine management** | Inventory, install, update and govern software across package managers, under one trust model | Developers, teams, CI | `ext package` / `source` / `bundle` / `resource`, plus manager adapters |
 | **3. Capability catalog** | Adapters that put browsers, containers, AI providers, keychains, audio, display and SDKs behind contracts | Anyone who needs "a browser" or "a container runtime" without caring which one | [Adapter repositories](adapter-repositories.md): `xallet/tab`, `zip`, `vat`, `tip` |
 | **2. Distribution** | Package format, pinned archives, sources, registry, sealed guests, authoring, provenance | Package authors, hosts | Package store, registry, authoring tooling |

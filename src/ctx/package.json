@@ -1,0 +1,22 @@
+{
+  "id": "ext/ctx",
+  "revision": "command-v1",
+  "contracts": [
+    {
+      "name": "ext.command",
+      "version": "v1",
+      "operations": [
+        {
+          "name": "run",
+          "progress": true
+        }
+      ]
+    }
+  ],
+  "commands": [
+    {
+      "name": "ctx",
+      "transport": "socket"
+    }
+  ]
+}

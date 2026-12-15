@@ -3098,7 +3098,6 @@
             "util/sha256/**",
             "lib/plugin/**",
             "go.work*",
-            "cmd/ext/internal/bridgecmd/**",
             "pkg/ext-go/engine/**",
             "pkg/ext-go/hashicorp/**",
             "pkg/ext-go/cgoengine/**",
@@ -3159,7 +3158,9 @@
       "jobs": {
         "ext": {
           "pr_paths": [
-            "cmd/**",
+            "bin/cmd/**",
+            "scripts/build-ext-cli.sh",
+            "scripts/package-product.py",
             "src/**",
             "examples/agenda/go/**",
             "examples/plugins/go/**",

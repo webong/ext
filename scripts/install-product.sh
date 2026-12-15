@@ -16,6 +16,6 @@ for product in "$@"; do
   rm -rf "$package_dir"
   mkdir -p "$package_dir"
   (cd "$ROOT" && CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o "$package_dir/$product" "./src/$product")
-  (cd "$ROOT" && go run ./cmd/ext/tools/package-product "$product" dev "$OS" "$ARCH" "$package_dir/$product")
+  (cd "$ROOT" && python3 scripts/package-product.py "$product" dev "$OS" "$ARCH" "$package_dir/$product")
   printf 'Installed %s as an Ext package in %s\n' "$product" "$BIN_DIR/ext-packages"
 done

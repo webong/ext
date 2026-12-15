@@ -80,12 +80,18 @@ schema by `scripts/contractgen.py` and checked in CTN's CI job, so CTN carries n
 The generator writes Go only so far and understands the subset of JSON Schema the engine's validator
 does; ctx and ctn operations follow the same pattern, one contract at a time.
 
+*Packaging, 2026-12-15:* each product declares its package (identity, contracts, the commands it serves, and
+for CTN the reverse call and requirement on `cto.admission/v1`) in `src/<product>/package.json`.
+`scripts/package-product.py` adds the version, target and executable digest and writes the `ext.json` that
+seals it, for the release bundle, the source installer and the acceptance scripts. The Go `cmd/ext` that
+used to write these manifests is removed: the C++ `ext` is the only implementation, with no Go fallback.
+
 *Hosts, 2026-12-15:* a product does not assume ext hosts it. CTN calls `cto.admission/v1` through whatever
 host runs it, and when run alone it hosts the call itself over the engine's execution graph
 (`graphcall`), reaching the installed CTO package by the same plan and approval. No product knows ext.
 
 **Phase 3: remove the Go imports of product contract packages.** About 35 files outside the
-products (`tests/crosslang`, `examples/`, `cmd/ext/testdata`) and the adapters in the xallet
+products (`tests/crosslang`, `examples/`) and the adapters in the xallet
 repositories import `src/ctx/system`, `src/ctx/web`, `src/ctn/contract/*` and `src/cto/sandbox`.
 Each needs the contract written down as schema and fixtures first, then a generated binding in
 place of the import. The packages inside a product can then become private. `src/ctx/internal/arch`

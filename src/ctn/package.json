@@ -1,0 +1,42 @@
+{
+  "id": "ext/ctn",
+  "revision": "command-v1",
+  "contracts": [
+    {
+      "name": "ext.command",
+      "version": "v1",
+      "operations": [
+        {
+          "name": "run",
+          "progress": true
+        }
+      ]
+    }
+  ],
+  "reverse": [
+    {
+      "name": "cto.admission",
+      "version": "v1",
+      "operations": [
+        {
+          "name": "run"
+        }
+      ]
+    }
+  ],
+  "requires": [
+    {
+      "contract": {
+        "name": "cto.admission",
+        "version": "v1"
+      },
+      "operation": "run"
+    }
+  ],
+  "commands": [
+    {
+      "name": "ctn",
+      "transport": "socket"
+    }
+  ]
+}

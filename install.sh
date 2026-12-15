@@ -20,13 +20,13 @@ TMP=$(mktemp -d "${TMPDIR:-/tmp}/ext-install.XXXXXX")
 trap 'rm -rf "$TMP"' EXIT HUP INT TERM
 BUNDLE="$TMP/ext"
 
-if [ -f "$ROOT/cmd/ext/main.go" ] && [ "${EXT_INSTALL_SOURCE:-1}" = 1 ]; then
-  command -v go >/dev/null 2>&1 || { printf 'ext: Go is required for source installation\n' >&2; exit 1; }
-  OS=$(go env GOOS)
-  ARCH=$(go env GOARCH)
-  mkdir -p "$BUNDLE/bin"
-  (cd "$ROOT" && CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o "$BUNDLE/bin/ext" ./cmd/ext)
+if [ -f "$ROOT/bin/cmd/CMakeLists.txt" ] && [ "${EXT_INSTALL_SOURCE:-1}" = 1 ]; then
   command -v cmake >/dev/null 2>&1 || { printf 'ext: CMake and a C compiler are required for source installation\n' >&2; exit 1; }
+  OS=$(uname -s | tr '[:upper:]' '[:lower:]')
+  mkdir -p "$BUNDLE/bin"
+  cmake -S "$ROOT/bin/cmd" -B "$TMP/cli" -DCMAKE_BUILD_TYPE=Release -DEXT_CLI_BUILD_TESTS=OFF ${VERSION:+-DEXT_VERSION="$VERSION"}
+  cmake --build "$TMP/cli" --target ext -j 4
+  cp "$TMP/cli/ext" "$BUNDLE/bin/ext"
   cmake -S "$ROOT/lib/plugin" -B "$TMP/engine" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
   cmake --build "$TMP/engine" --target ext_plugin_host_shared -j 4
   case "$OS" in darwin) LIBRARY=libext_plugin_host.dylib;; linux) LIBRARY=libext_plugin_host.so;; *) printf 'ext: unsupported source platform %s\n' "$OS" >&2; exit 1;; esac

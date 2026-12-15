@@ -21,7 +21,7 @@ try {
         $env:CGO_ENABLED = '0'
         & go build -trimpath -ldflags '-s -w' -o $guest "./src/$product"
         if ($LASTEXITCODE -ne 0) { throw "Building $product failed." }
-        & go run ./cmd/ext/tools/package-product $product dev windows $architecture $guest
+        & python scripts/package-product.py $product dev windows $architecture $guest
         if ($LASTEXITCODE -ne 0) { throw "Packaging $product failed." }
         Write-Host "Installed $product as an Ext package in $BinDir\ext-packages"
     }

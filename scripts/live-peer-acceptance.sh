@@ -24,4 +24,6 @@ go test ./pkg/ext-go/cengine/plugin/peer -count=1 -timeout=1m -json | python3 sc
  TestPeerPublishConnectAndDetach TestPeerHandshakeAndExpiredLease TestPeerNativeLifecycle TestPeerNativeWireAdmission TestPeerNativeLedgerForwarding TestPeerPublicationCollisionPreservesOwner
 go test ./examples/plugins/go/plugin-peer -count=1 -timeout=1m -json | python3 scripts/check-go-test-results.py TestEmbeddedPeer
 go test ./examples/plugins/go/selected-browser-peer -count=1 -timeout=1m -json | python3 scripts/check-go-test-results.py TestCPeerToBrowserNativePort
-go test ./cmd/ext -run '^TestSameMachinePeers$' -count=1 -timeout=3m -json | python3 scripts/check-go-test-results.py TestSameMachinePeers
+# Independent ext homes on the same machine: the C++ command's end-to-end peer test.
+cli=$(bash scripts/build-ext-cli.sh "$build/cli")
+sh bin/cmd/tests/e2e_peer.sh "$cli" "$repo/pkg/ext-python"

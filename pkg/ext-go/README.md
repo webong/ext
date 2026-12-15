@@ -28,7 +28,7 @@ under root [examples](../../examples/README.md).
 Execution-graph snapshots come from `lib/plugin`; the CLI publishes their
 observations through `lib/ledger`. Cross-language conformance lives in
 `tests/crosslang`. Ext-go is a library and ships no public executable; the
-transport bridge runs as `ext bridge --config …`, owned by `cmd/ext`.
+transport bridge runs as `ext bridge --config …`, owned by `bin/cmd`.
 
 The `wasm` module requires `src/ctx/web` for protocol-neutral WebAssembly inspection,
 WASI execution and reactor hosting, then binds those mechanisms to
@@ -51,7 +51,7 @@ Each library describes its interface (lib/plugin's and lib/ledger's `interface.j
 - driven by the description, with `cengine/library` alone: `Describe`, then `Open` an object by kind
   with handlers named for its events, and `Call` an operation by name;
 - through a typed binding generated from it, in the program's own module:
-  `//go:generate go tool ext bundle bind -lib ext_plugin` writes a type per object, a method per
+  `//go:generate ext bundle bind -lib ext_plugin` writes a type per object, a method per
   operation and a struct of handlers for its events.
 
 ```go

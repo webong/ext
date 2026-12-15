@@ -24,9 +24,10 @@ try {
     $failures = [System.Collections.Generic.List[string]]::new()
     try {
         Write-Host 'Windows surface guest'
-        $env:CGO_ENABLED = '0'
-        $env:EXT_SURFACE_EXT = Join-Path $OutputDir ext.exe
-        go build -o $env:EXT_SURFACE_EXT ./cmd/ext
+        $extBuild = Join-Path $OutputDir 'ext-cli'
+        cmake -S bin/cmd -B $extBuild -A x64 -DEXT_CLI_BUILD_TESTS=OFF
+        cmake --build $extBuild --config Release --target ext --parallel
+        $env:EXT_SURFACE_EXT = (Get-Item (Join-Path $extBuild 'Release/ext.exe')).FullName
 
         $surface = 'pkg/ext-windows/act/capture/surface'
         dotnet publish "$surface/Guest/Ext.System.Surface.Guest.csproj" -c Release -r win-x64 --self-contained true `

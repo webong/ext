@@ -34,6 +34,8 @@ TARGETS=${EXT_RELEASE_TARGETS:-"darwin/amd64 darwin/arm64 linux/amd64 linux/arm6
 verify=$(mktemp -d "$OUTPUT/.engine-check.XXXXXX")
 for target in $TARGETS; do
   python3 "$ROOT/scripts/stage-cli-engine.py" verify "$NATIVE/$target" "$target" "$verify/$target"
+  case "$target" in windows/*) built=ext.exe ;; *) built=ext ;; esac
+  [ -f "$NATIVE/$target/$built" ] || { printf 'ext: no native ext was built for %s\n' "$target" >&2; exit 1; }
 done
 rm -rf "$verify"
 
@@ -44,9 +46,8 @@ build_bundle() {
   staging=$(mktemp -d "$OUTPUT/.ext-release.XXXXXX")
   bundle="$staging/ext"
   mkdir -p "$bundle/bin/ext-packages"
-  (cd "$ROOT" && CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
-    go build -trimpath -ldflags "-s -w -X github.com/webong/ext/cmd/ext/internal/app.Version=${VERSION#v}" \
-    -o "$bundle/bin/ext$extension" ./cmd/ext)
+  # ext is C++ and built natively for each target beside its engine (scripts/release/ext/native.sh).
+  cp "$NATIVE/$os/$arch/ext$extension" "$bundle/bin/ext$extension"
   for product in ctx ctn cto; do
     case "$product" in
       ctx) product_version=$CTX_VERSION ;;
@@ -58,7 +59,7 @@ build_bundle() {
     (cd "$ROOT" && CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
       go build -trimpath -ldflags "-s -w -X github.com/webong/ext/src/$product/internal/app.Version=$product_version" \
       -o "$package_dir/$product$extension" "./src/$product")
-    (cd "$ROOT" && go run ./cmd/ext/tools/package-product "$product" "$product_version" "$os" "$arch" "$package_dir/$product$extension")
+    python3 "$ROOT/scripts/package-product.py" "$product" "$product_version" "$os" "$arch" "$package_dir/$product$extension"
   done
   python3 "$ROOT/scripts/stage-cli-engine.py" verify "$NATIVE/$os/$arch" "$os/$arch" "$bundle/bin/ext-lib"
   cp "$ROOT/LICENSE" "$bundle/"

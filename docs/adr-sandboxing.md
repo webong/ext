@@ -429,7 +429,7 @@ workload's driver work runs in parallel from phase 1 on, in its own repository.
 - ext stays free of container and VM code, and workload stays limited to the standard
   library.
 - CTO adds its sandbox module and local confinement package; Ext owns command
-  dispatch in `cmd/ext`, one field in `BackendProfile`, and one in the manifest's entrypoints. The engine and
+  dispatch in `bin/cmd`, one field in `BackendProfile`, and one in the manifest's entrypoints. The engine and
   manifest changes land in C first, under the rule in `AGENTS.md`.
 - The per-OS base policies have to keep working as runtimes change. They are treated as
   code: versioned fixtures, tested on each OS in CI.

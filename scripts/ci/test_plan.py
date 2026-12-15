@@ -64,7 +64,7 @@ class CIPlanTests(unittest.TestCase):
             "pkg/ext-php/src/Host.php": {"core/php/sdk", "core/php/hosts"},
             "pkg/ext-lua/ext_io/host.lua": {"core/lua/sdk", "core/lua/rock", "core/lua/hosts"},
             "pkg/ext-dotnet/ExtIO/Plugin.cs": {"core/dotnet/sdk", "core/dotnet/hosts"},
-            "pkg/ext-python/ext_io/plugin.py": {"core/python/sdk", "core/python/hosts"},
+            "pkg/ext-python/ext_io/plugin.py": {"core/python/sdk", "core/python/hosts", "base/cmd"},
             "pkg/ext-ts/test.mjs": {"core/es/sdk"},
             "pkg/ext-rust/src/lib.rs": {"core/rust", "core/interop/go-engine", "core/interop/c-engine", "core/interop/bridge", "runtime/wamr/jdk"},
             "pkg/ext-zig/src/root.zig": {"core/zig", "core/interop/go-engine", "core/interop/c-engine", "core/interop/bridge"},
@@ -139,7 +139,6 @@ class CIPlanTests(unittest.TestCase):
         self.assertEqual({cell["runner"] for cell in bridge["cells"]}, {"ubuntu-latest"})
         self.assertEqual({cell["vars"]["LINKAGE"] for cell in bridge["cells"]}, {"static", "dynamic"})
         for path, runs, skips in [
-            ("cmd/ext/internal/bridgecmd/bridge.go", "core/interop/bridge", "core/interop/c-engine"),
             ("pkg/ext-go/hashicorp/plugin.go", "core/interop/bridge", None),
             ("scripts/plugin-interop.sh", "core/interop/bridge", "core/interop/go-engine"),
             ("tests/crosslang/suite_test.go", "core/interop/go-engine", "core/interop/bridge"),
@@ -188,13 +187,13 @@ class CIPlanTests(unittest.TestCase):
 
     def test_base_tests_each_product_on_its_own(self):
         self.assertEqual({name for name in self.areas["areas"] if name.startswith("base/")},
-                         {"base/ext", "base/ctx", "base/ctn", "base/cto"})
+                         {"base/ext", "base/cmd", "base/ctx", "base/ctn", "base/cto"})
         cases = {
             "src/ctx/internal/app/app.go": {"base/ctx", "base/ext"},
             "src/ctx/web/manage/cookie/cookie.go": {"base/ctx", "base/ext"},
             "src/ctn/contract/model/model.go": {"base/ctn", "base/ext"},
             "src/cto/sandbox/policy.go": {"base/cto", "base/ext"},
-            "cmd/ext/main.go": {"base/ext"},
+            "bin/cmd/src/main.cpp": {"base/ext", "base/cmd"},
             "examples/web/go/plugin-webview/main.go": {"base/ctx"},
         }
         for path, expected in cases.items():
@@ -203,7 +202,7 @@ class CIPlanTests(unittest.TestCase):
         self.assertEqual(self.jobs(["src/ctx/internal/app/app.go"], workflow="core"), set())
         # The products' module tests left runtime/native/native, which keeps the ext-go modules.
         native = Path("scripts/ci/jobs/runtime/native/native.sh").read_text()
-        for module in ("cmd/ext", "src/ctx", "src/ctn", "src/cto"):
+        for module in ("src/ctx", "src/ctn", "src/cto"):
             self.assertNotIn(f"cd {module}", native)
             self.assertNotIn(f" {module} ", native.partition("for module in")[2].partition(";")[0] + " ")
         # On Linux and macOS the product cells share their runner's lib build.

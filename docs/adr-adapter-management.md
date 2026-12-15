@@ -85,10 +85,9 @@ read the shared store and apply its evaluator and isolation policy.
 `ext package` is the host's package-management command. There is no `USED BY` column: capability
 compatibility is not evidence of actual usage.
 
-The cross-product acceptance test in `cmd/ext/adapter_test.go` builds Ext and
-its product packages, installs through Ext, trusts through Ext, and verifies
-content through CTN. It also checks that untrusted and changed
-packages are refused, and that removal through Ext is visible through ext.
+The acceptance tests are `bin/cmd/tests/e2e_products.sh` (the products sealed as packages, dispatched
+through Ext, and a changed executable refused), `bin/cmd/tests/e2e.sh` (install, trust and removal) and
+`src/ctn/internal/app/control_test.go` (content verified through CTN and CTO).
 
 ## Related
 

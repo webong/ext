@@ -66,14 +66,14 @@ operating system refuses code fetched at run time.
 
 **5. ext-go carries no C: a project fetches it before it builds.** ext-go holds no C source, no
 translation and no built library. A Go project that uses ext-go brings the C library in itself, with
-`ext bundle fetch`, a builtin of the `ext` command the project adds as a Go tool and runs from `go generate`
+`ext bundle fetch`, a builtin of the installed `ext` command, which the project runs from `go generate`
 (Go runs no code of a dependency before or during a build, and the linker fetches nothing, so this is
 a step the project runs first). ext-go is a program SDK and has no command of its own: `ext bundle` is
-served by the shared package `cengine/libcmd` (amended 2026-11-24; it was `cengine/cmd/ext-go`):
+a builtin of the C++ `ext` (`bin/cmd`; amended 2026-12-15, when the Go command was removed and with it
+`cengine/libcmd`):
 
 ```
-go get -tool github.com/webong/ext/cmd/ext
-//go:generate go tool ext bundle fetch -lib plugin -driver cgo
+//go:generate ext bundle fetch -lib plugin -driver cgo
 go generate ./... && go build ./...
 ```
 
@@ -118,8 +118,7 @@ from the C, cross-compiled like any Go), and purego is the cgo-free build over a
 guest SDK (a plugin is JSON lines over stdio, like the Python, Ruby, PHP, Lua and .NET guests) and the
 shared data model (descriptors, requests, responses, manifests). The fixtures stay the contract; the C
 libraries are held to them, so no Go oracle or parity suite is needed. `engine/plugin/host`, the
-pure-Go build of `cgoengine` and `engine/ledger` are retired as their users (ctx, ctn, `cmd/ext`,
-the adapters) move to the drivers; the ccgo gaps (no Apple frameworks, no Win32, no `fork`: on
+pure-Go build of `cgoengine` and `engine/ledger` are retired as their users (ctx, ctn, the adapters) move to the drivers; the ccgo gaps (no Apple frameworks, no Win32, no `fork`: on
 Windows c2go has the services only, and the macOS screen collectors are not translated) are covered
 there by purego or cgo. `js/wasm` and the architectures purego does not reach get no host or ledger.
 

@@ -27,8 +27,8 @@ The umbrella module holds benchmarks that use several libraries. Runnable
 under root [examples](../../examples/README.md).
 Execution-graph snapshots come from `lib/plugin`; the CLI publishes their
 observations through `lib/ledger`. Cross-language conformance lives in
-`tests/crosslang`. Ext-go is a library; its one program is `ext-hashicorp-bridge`
-(`hashicorp/cmd/ext-hashicorp-bridge`, installed as a Go tool), the HashiCorp half of the transport bridge.
+`tests/crosslang`. Ext-go is a library; its one program is `bridge`
+(`hashicorp/cmd/bridge`, installed as a Go tool), the HashiCorp half of the transport bridge.
 JSON-line bridging is `ext bridge --config …`, owned by `bin/cmd`.
 
 The `wasm` module requires `src/ctx/web` for protocol-neutral WebAssembly inspection,

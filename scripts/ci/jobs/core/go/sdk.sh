@@ -27,11 +27,12 @@ test -f "$EXT_LEDGER_LIBRARY"
 for module in pkg/ext-go/engine pkg/ext-go/cgoengine pkg/ext-go/hashicorp pkg/ext-go/wasm pkg/ext-go/yaegi pkg/ext-go/core pkg/ext-go/cengine examples/plugins/go examples/ledger/go; do
   (cd "$module" && go test -race ./...)
 done
-go test -race ./pkg/ext-go/hashicorp/cmd/ext-plugin
 
 go run ./examples/plugins/go/plugin-sdk --backend jsonline
 go run ./examples/plugins/go/plugin-sdk --backend inprocess
-go run ./pkg/ext-go/hashicorp/cmd/ext-plugin inspect --root examples/plugins/go/plugin-package --entry main examples/plugins/go/plugin-package/plugin.json
+# The example package is valid and its artifacts match, as the C++ ext reads it (nothing is executed).
+ext_cli=$(bash scripts/build-ext-cli.sh "$RUNNER_TEMP/ext-cli")
+"$ext_cli" package test examples/plugins/go/plugin-package --manifest plugin.json
 
 # The default store must still execute C when the Go binary is built without cgo.
 CGO_ENABLED=0 go test ./pkg/ext-go/cgoengine/plugin -run 'PackageStore|LayeredPackageStore|Trust|InstallArchive|ResolveEntrypoint'

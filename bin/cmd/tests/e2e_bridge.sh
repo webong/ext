@@ -179,7 +179,7 @@ expect "a relative executable" 1 "invalid plugin contract" relative
 expect "a duplicate environment variable" 1 "invalid plugin contract" dupenv
 expect "malformed configuration" 1 "invalid plugin contract" garbage
 expect "an unknown frontend" 1 "unsupported plugin operation" frontend
-expect "a HashiCorp frontend is served by ext-hashicorp-bridge" 1 "ext-hashicorp-bridge" grpc
+expect "a HashiCorp frontend is served by the HashiCorp bridge" 1 "HashiCorp bridge" grpc
 set +e
 "$EXT" bridge </dev/null >/dev/null 2>"$work/err"; code=$?
 set -e

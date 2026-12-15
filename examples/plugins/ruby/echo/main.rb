@@ -2,9 +2,8 @@
 # frozen_string_literal: true
 
 # An example plugin: echoes its payload, counts with progress events, and answers ext.health.
-# Run it under a host, for example:
-#   go run ./pkg/ext-go/hashicorp/cmd/ext-plugin inspect --root examples/plugins/ruby/echo \
-#     --entry main examples/plugins/ruby/echo/plugin.json
+# Check its package without running it:
+#   ext package test examples/plugins/ruby/echo --manifest plugin.json
 $LOAD_PATH.unshift(File.expand_path("../../../../pkg/ext-ruby/lib", __dir__)) # not needed once the gem is installed
 require "ext_io/plugin"
 

@@ -70,8 +70,8 @@ func TestPluginGoModulesRequireOnlyTheirParts(t *testing.T) {
 	}
 }
 
-// bridgeProgram is ext-hashicorp-bridge, the one program under a backend that may use the C engine.
-const bridgeProgram = "pkg/ext-go/hashicorp/cmd/ext-hashicorp-bridge"
+// bridgeProgram is the HashiCorp bridge, the one program under a backend that may use the C engine.
+const bridgeProgram = "pkg/ext-go/hashicorp/cmd/bridge"
 
 // Runtime backends and CTN's provider bridges reach the engine module and
 // nothing of the C engine. A wazero, gRPC, or CTN bridge user needs no C toolchain.

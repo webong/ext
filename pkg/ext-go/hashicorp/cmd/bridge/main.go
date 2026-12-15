@@ -1,4 +1,4 @@
-// ext-hashicorp-bridge exposes a reviewed HashiCorp go-plugin guest (gRPC or net/rpc) as an Ext
+// bridge exposes a reviewed HashiCorp go-plugin guest (gRPC or net/rpc) as an Ext
 // JSON-line command, or an Ext JSON-line guest as a HashiCorp plugin. It reads the same reviewed
 // ext.bridge/v1 configuration as `ext bridge`, which serves JSON-line frontends and backends only;
 // the HashiCorp half lives here, in its own program, so ext carries no go-plugin runtime.
@@ -99,7 +99,7 @@ func Run(args []string) int {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
-		fmt.Fprintln(os.Stderr, "ext-hashicorp-bridge: stopped:", safeError(err))
+		fmt.Fprintln(os.Stderr, "bridge: stopped:", safeError(err))
 		return 1
 	}
 	return 0
@@ -117,7 +117,7 @@ func run(args []string) error {
 	if err != nil {
 		return err
 	}
-	flags := flag.NewFlagSet("ext-hashicorp-bridge", flag.ContinueOnError)
+	flags := flag.NewFlagSet("bridge", flag.ContinueOnError)
 	flags.SetOutput(os.Stderr)
 	file := flags.String("config", "", "reviewed bridge configuration (required)")
 	watch := flags.Bool("watch-parent", false, "internal parent-liveness supervisor (fd 3)")

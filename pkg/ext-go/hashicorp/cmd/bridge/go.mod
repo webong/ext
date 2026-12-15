@@ -1,4 +1,4 @@
-module github.com/webong/ext/pkg/ext-go/hashicorp/cmd/ext-hashicorp-bridge
+module github.com/webong/ext/pkg/ext-go/hashicorp/cmd/bridge
 
 go 1.26.0
 

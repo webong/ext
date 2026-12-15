@@ -115,7 +115,7 @@ module proxy.
 | `pkg/ext-go/c2goengine` | the binding of `lib/plugin` translated to Go by ccgo; the translation itself is fetched, not committed | `core`, `engine`, `cengine`; `modernc.org/libc` |
 | `pkg/ext-go/wasm` | the wazero implementation of `core/wasm` (`runtime`) and its plugin backend | `core`, `engine`; wazero |
 | `pkg/ext-go/hashicorp` | the go-plugin (gRPC) backend | `engine`; go-plugin, gRPC |
-| `pkg/ext-go/hashicorp/cmd/ext-hashicorp-bridge` | the HashiCorp half of the transport bridge, installed as a Go tool | `hashicorp`, `engine`, `cgoengine`, `cengine`; go-plugin |
+| `pkg/ext-go/hashicorp/cmd/bridge` | the HashiCorp half of the transport bridge, installed as a Go tool | `hashicorp`, `engine`, `cgoengine`, `cengine`; go-plugin |
 | `pkg/ext-go/yaegi` | the Go source backend, interpreted by yaegi | `engine`; yaegi |
 | `pkg/ext-go` | the umbrella: requires `engine` and `cgoengine` at matching versions, and holds benchmarks that need several modules; no root package | `engine`, `cgoengine` |
 | `src/ctn`, `src/cto` | the CTN and CTO product libraries, with their contracts as packages (`src/ctn/contract`, `src/cto/sandbox`) | ext-go modules |

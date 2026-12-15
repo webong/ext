@@ -14,15 +14,15 @@ import (
 
 	"github.com/webong/ext/pkg/ext-go/cengine/ledger"
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	native "github.com/webong/ext/pkg/ext-go/cengine/plugin"
-	"github.com/webong/ext/pkg/ext-go/cengine/plugin/peer"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	native "github.com/webong/ext/pkg/ext-go/cengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/peer"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 )
 
 // The example runs as its own process outside the checkout; its application
 // embeds Ext rather than invoking the CLI or hosting an installed package.
 func TestEmbeddedPeer(t *testing.T) {
-	if os.Getenv("EXT_PLUGIN_LIBRARY") == "" || os.Getenv("EXT_LEDGER_LIBRARY") == "" {
+	if os.Getenv("EXT_PLEDGE_LIBRARY") == "" || os.Getenv("EXT_LEDGER_LIBRARY") == "" {
 		t.Skip("run scripts/live-peer-acceptance.sh")
 	}
 	outside := t.TempDir()

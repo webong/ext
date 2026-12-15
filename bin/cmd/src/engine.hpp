@@ -1,4 +1,4 @@
-// The canonical C plugin engine (lib/plugin) through its described interface:
+// The canonical C plugin engine (lib/pledge) through its described interface:
 // open an object from a JSON config, call its operations with JSON, and serve the
 // events it raises. Everything the engine knows (stores, trust, the execution
 // graph) is reached here; nothing is reimplemented.

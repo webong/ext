@@ -22,7 +22,7 @@ import (
 //	progress-limiter-cases.json the sender's token bucket, traced against a clock
 //	model-cases.json            descriptors that declare progress and reverse, and
 //	                            requests that carry a progress rate
-const fixtureDir = "../../../../lib/plugin/testdata/v1"
+const fixtureDir = "../../../../lib/pledge/testdata/v1"
 
 func TestSDKFixtures(t *testing.T) {
 	for name, build := range map[string]func() []byte{

@@ -15,8 +15,8 @@ Each layer depends only on the layers above it in this table. `AGENTS.md` and
 
 | Layer | What it is | Language |
 | --- | --- | --- |
-| 1. Contracts | `ext.io.pc/v1`, the package manifest, the `ext.system` vocabulary, and the shared fixtures (`lib/plugin/testdata`, `tests/fixtures/web`, and `tests/fixtures/system`) | Data |
-| 2. Engines | `lib/plugin` (C, the main plugin engine), `pkg/ext-go/engine` (pure Go, kept in parity with it), `c2goengine`, `cgoengine`, and `lib/ledger` (the graph) | C, which the fixtures hold; the pure-Go engine follows the C one |
+| 1. Contracts | `ext.io.pc/v1`, the package manifest, the `ext.system` vocabulary, and the shared fixtures (`lib/pledge/testdata`, `tests/fixtures/web`, and `tests/fixtures/system`) | Data |
+| 2. Engines | `lib/pledge` (C, the main plugin engine), `pkg/ext-go/engine` (pure Go, kept in parity with it), `c2goengine`, `cgoengine`, and `lib/ledger` (the graph) | C, which the fixtures hold; the pure-Go engine follows the C one |
 | 3. OS mechanisms | The platform packages `pkg/ext-darwin`, `pkg/ext-android`, `pkg/ext-windows` and `pkg/ext-linux`: access to OS-provided implementations for kernel, shell, web, intelligence, action and network capabilities | C where a common ABI is needed; Swift, Java and C# beside their native platform APIs |
 | 4. Resource guests | `src/ctx/system`, `src/ctx/web`, `src/ctn/contract`: versioned Ext contracts, fixtures and guest entrypoints | The language of the library each guest serves; existing Go APIs remain during migration |
 | 5. SDKs | `pkg/ext-*`: guests and hosts over the protocol; the platform packages also carry their platform's OS mechanisms (layer 3) | Every language |
@@ -62,13 +62,13 @@ design obligation.
    where something is missing: `unsupported`, `permission`, `no_device` or `tool_missing`
    (`tests/fixtures/system/capability`).
 3. **One vocabulary of error codes.** Errors that cross a language boundary carry a stable code. The
-   codes start from the engine's statuses (`ext_plugin_status` in `lib/plugin/include/ext_plugin_host.h`) and
+   codes start from the engine's statuses (`ext_pledge_status` in `lib/pledge/include/ext_pledge_host.h`) and
    remote error codes, in lowercase: `invalid`, `denied`, `unsupported`, `not_found`, `exists`,
    `timeout`, `canceled`, `expired`, `busy` and `too_large`. A module adds a code only through a
    fixture. `tests/fixtures/system/codes.json` lists the codes the fixtures use, and adds three:
    `changed` (a compare-and-swap failed because the generation or state moved on, and the caller
    retries), `unavailable` (supported here but not usable now; the capability reason says why) and
-   `io` (a native call failed; the engine's `EXT_PLUGIN_IO`).
+   `io` (a native call failed; the engine's `EXT_PLEDGE_IO`).
    Error text is never part of a contract and never carries a value it was given.
 4. **Bounded and cancellable.** Every operation that reads, waits or buffers has a stated bound on
    size, count and time, and can be cancelled. No package keeps hidden global state.
@@ -100,7 +100,7 @@ the same interface. The first two steps were done in Go; on 2026-11-19 the graph
 3. **`lib/ledger`: the graph in C.** The whole of `res/graph` (the store, a reader for programs and
    shells, and the recorder of the `ext.system` vocabulary with its collectors) is written once in C,
    so Linux, Darwin (macOS and iOS) and Windows programs embed one graph from any language. It
-   follows the pattern of `lib/plugin`: CMake, no Go code in its tree, and no third-party code: its
+   follows the pattern of `lib/pledge`: CMake, no Go code in its tree, and no third-party code: its
    JSON reader and writer, SHA-256 and CRC-32 are its own. The fixtures stay the truth; where the C
    library and the Go store disagree, the fixture decides.
    - **Storage is files by default.** A directory holds an append-only log of framed, checksummed
@@ -125,7 +125,7 @@ sets what a change must keep working, and what a missing platform means.
 
 | Tier | Languages | A change must keep | Published |
 | --- | --- | --- | --- |
-| 1 | Go, C (`lib/plugin`), Swift, Java/Kotlin, C# | Every check passing on every platform the language ships for. A gap is a bug. | Go proxy, SwiftPM, GitHub (AAR), NuGet |
+| 1 | Go, C (`lib/pledge`), Swift, Java/Kotlin, C# | Every check passing on every platform the language ships for. A gap is a bug. | Go proxy, SwiftPM, GitHub (AAR), NuGet |
 | 2 | Rust, TypeScript, Python, Zig | The shared fixtures and host cases on Linux and macOS, and on Windows where the toolchain runs on a hosted runner. A Windows gap is tracked. | crates.io, npm, PyPI, `dist/ext-zig` |
 | 3 | Ruby, PHP, Lua | The shared fixtures and host cases on Linux and macOS. Windows is best effort, and a gap is documented, not fixed by default. | Not published until a consumer asks |
 

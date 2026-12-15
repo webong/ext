@@ -11,7 +11,7 @@
 
 # (action actions/setup-dotnet@v5 if runner.os == 'Windows' || runner.os == 'Linux')
 
-# The shared libraries of lib/plugin and lib/ledger that the guests below run through.
+# The shared libraries of lib/pledge and lib/ledger that the guests below run through.
 ci_ext_libraries
 
 if [ "$RUNNER_OS" = Linux ]; then

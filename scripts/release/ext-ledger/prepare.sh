@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ext-ledger release, prepare: verify (or build) what dist/ holds before it is attested.
-# Built like ext-plugin, whose release package it follows.
+# Built like ext-pledge, whose release package it follows.
 . "$(dirname "$0")/../../ci/jobs/lib.sh"
 
 # (action actions/checkout@v5)

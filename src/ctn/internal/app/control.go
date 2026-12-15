@@ -10,8 +10,8 @@ import (
 	"runtime"
 
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/graphcall"
+	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/graphcall"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
 )
 
@@ -36,7 +36,7 @@ func (graphControl) Call(ctx context.Context, contract plugin.ContractRef, opera
 	}
 	environment := os.Environ()
 	if path != "" {
-		environment = append(environment, "EXT_PLUGIN_LIBRARY="+path)
+		environment = append(environment, "EXT_PLEDGE_LIBRARY="+path)
 	}
 	raw, err := graphcall.Call(ctx, graphcall.Options{Library: lib, Root: home.Packages(), Environment: environment}, contract, operation, payload)
 	if errors.Is(err, graphcall.ErrNoProvider) || errors.Is(err, graphcall.ErrNotApproved) || errors.Is(err, graphcall.ErrAmbiguous) {
@@ -48,26 +48,26 @@ func (graphControl) Call(ctx context.Context, contract plugin.ContractRef, opera
 // errNoControl means nothing could be asked to admit a runner, so nothing ran.
 var errNoControl = errors.New("no control service")
 
-// engineLibrary opens the plugin engine: EXT_PLUGIN_LIBRARY, a library the program was built
+// engineLibrary opens the plugin engine: EXT_PLEDGE_LIBRARY, a library the program was built
 // with, or ext-lib beside the executable, where the release bundle lays it out.
 func engineLibrary() (*library.Described, string, error) {
 	var native *library.Library
 	var err error
-	path := os.Getenv("EXT_PLUGIN_LIBRARY")
+	path := os.Getenv("EXT_PLEDGE_LIBRARY")
 	switch {
 	case path != "":
 		native, err = library.Open(path)
 	default:
-		if _, ok := library.Provided("ext_plugin"); ok {
-			native, err = library.OpenProvided("ext_plugin", "")
+		if _, ok := library.Provided("ext_pledge"); ok {
+			native, err = library.OpenProvided("ext_pledge", "")
 			break
 		}
-		name := "libext_plugin_host.so"
+		name := "libext_pledge_host.so"
 		switch runtime.GOOS {
 		case "darwin":
-			name = "libext_plugin_host.dylib"
+			name = "libext_pledge_host.dylib"
 		case "windows":
-			name = "ext_plugin_host.dll"
+			name = "ext_pledge_host.dll"
 		}
 		exe, e := os.Executable()
 		if e != nil {
@@ -77,9 +77,9 @@ func engineLibrary() (*library.Described, string, error) {
 		native, err = library.Open(path)
 	}
 	if err != nil {
-		return nil, "", fmt.Errorf("the plugin engine is unavailable (set EXT_PLUGIN_LIBRARY): %w", err)
+		return nil, "", fmt.Errorf("the plugin engine is unavailable (set EXT_PLEDGE_LIBRARY): %w", err)
 	}
-	api, err := library.BindInterface(native, "ext_plugin", 1)
+	api, err := library.BindInterface(native, "ext_pledge", 1)
 	if err != nil {
 		return nil, "", err
 	}

@@ -3,7 +3,7 @@ package app
 import (
 	"bytes"
 	"encoding/json"
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"os"
 	"path/filepath"

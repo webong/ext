@@ -5,7 +5,7 @@ import java.nio.charset.StandardCharsets;
 
 /**
  * Loopback data endpoints: the engine's rules for the endpoint a host hands a plugin
- * (endpoint.check and endpoint.validate, see lib/plugin/services.md). A plugin checks
+ * (endpoint.check and endpoint.validate, see lib/pledge/services.md). A plugin checks
  * what it receives before dialing; a host validates what it grants. Granting one (its
  * lifetime, one-time tokens, dialing) stays with the caller.
  *

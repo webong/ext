@@ -92,7 +92,7 @@ func PackageDirectory(directory, output, goos, goarch string) error {
 			return fmt.Errorf("adapter package targets %s/%s, not %s/%s", info.OS, info.Arch, goos, goarch)
 		}
 	} else {
-		stage, err := os.MkdirTemp("", "ctx-adapter-stage-")
+		stage, err := os.MkdirTemp("", "ext-adapter-stage-")
 		if err != nil {
 			return err
 		}
@@ -124,7 +124,7 @@ func PackageDirectory(directory, output, goos, goarch string) error {
 	if err := os.MkdirAll(filepath.Dir(output), 0o700); err != nil {
 		return err
 	}
-	file, err := os.CreateTemp(filepath.Dir(output), ".ctx-adapter-package-*.tmp")
+	file, err := os.CreateTemp(filepath.Dir(output), ".ext-adapter-package-*.tmp")
 	if err != nil {
 		return err
 	}
@@ -300,7 +300,7 @@ func WriteIndex(output string, packages []string) error {
 	if err := os.MkdirAll(filepath.Dir(output), 0o700); err != nil {
 		return err
 	}
-	file, err := os.CreateTemp(filepath.Dir(output), ".ctx-adapter-index-*.tmp")
+	file, err := os.CreateTemp(filepath.Dir(output), ".ext-adapter-index-*.tmp")
 	if err != nil {
 		return err
 	}
@@ -510,7 +510,7 @@ func (s *Store) installIndex(source, expectedSHA256 string) (*Adapter, error) {
 // downloadArtifact fetches an HTTPS source into a temporary file the caller
 // removes.
 func downloadArtifact(source string, limit int64) (string, error) {
-	directory, err := os.MkdirTemp("", "ctx-adapter-download-")
+	directory, err := os.MkdirTemp("", "ext-adapter-download-")
 	if err != nil {
 		return "", err
 	}
@@ -525,7 +525,7 @@ func downloadArtifact(source string, limit int64) (string, error) {
 }
 
 func (s *Store) installArchive(path, expectedSHA256, expectedName string) (*Adapter, error) {
-	staging, err := os.MkdirTemp("", "ctx-adapter-extract-")
+	staging, err := os.MkdirTemp("", "ext-adapter-extract-")
 	if err != nil {
 		return nil, err
 	}

@@ -1,7 +1,7 @@
 // The host binding (ExtIO.Host) on the C engine. It needs the engine's shared library
 // (EXT_HOST_LIBRARY) and the reference guest twice: EXT_GO_GUEST, the JSON-line Go guest, and
 // EXT_GO_SHARED, the same guest as a C ABI library. It runs every case of
-// lib/plugin/testdata/v1/host-cases.json on both, then what the cases leave to the binding.
+// lib/pledge/testdata/v1/host-cases.json on both, then what the cases leave to the binding.
 // Without them it says so and exits 0, or fails when EXT_HOST_REQUIRED=1. scripts/host-cases.sh
 // builds everything and runs it: dotnet run --project pkg/ext-dotnet/ExtIO.Host.Tests [fixtures-dir].
 using System.Text;
@@ -23,7 +23,7 @@ if (args.Length == 2 && args[0] == "--writer-child")
     catch (HostException e) { return e.Status == "exists" ? 18 : 1; }
 }
 
-var fixtures = args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, "../../../../../../lib/plugin/testdata/v1");
+var fixtures = args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, "../../../../../../lib/pledge/testdata/v1");
 var required = Environment.GetEnvironmentVariable("EXT_HOST_REQUIRED") == "1";
 foreach (var name in new[] { "EXT_HOST_LIBRARY", "EXT_GO_GUEST", "EXT_GO_SHARED" })
 {
@@ -229,7 +229,7 @@ string echoName = echo["name"]!.GetValue<string>(), echoVersion = echo["version"
 JsonNode Value(int n) => new JsonObject { ["value"] = n };
 
 Test("a missing library is reported", () =>
-    Throws<DllNotFoundException>(() => _ = new Engine("/does/not/exist/libext_plugin_host.so"), "engine"));
+    Throws<DllNotFoundException>(() => _ = new Engine("/does/not/exist/libext_pledge_host.so"), "engine"));
 
 Test("policies see JSON", () =>
 {
@@ -370,9 +370,9 @@ Test("unreachable hosts are finalized", () =>
     GC.WaitForPendingFinalizers();
 });
 
-// Reverse services (Host.Serve) against the engine's scripted guest (lib/plugin/tests/reverse.c,
+// Reverse services (Host.Serve) against the engine's scripted guest (lib/pledge/tests/reverse.c,
 // EXT_REVERSE_TEST_GUEST), and the guest registry against the relay guest of the shared registry
-// cases (lib/plugin/tests/registry.c, EXT_REGISTRY_TEST_GUEST). scripts/host-cases.sh builds both.
+// cases (lib/pledge/tests/registry.c, EXT_REGISTRY_TEST_GUEST). scripts/host-cases.sh builds both.
 JsonNode GuestDescriptor(string program, params string[] arguments)
 {
     var start = new System.Diagnostics.ProcessStartInfo(program) { RedirectStandardOutput = true };

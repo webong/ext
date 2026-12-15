@@ -38,7 +38,7 @@ func Adapters() string {
 	return Packages()
 }
 
-// Intelligence is the shared CTN intelligence-provider package substore.
+// Intelligence is the package substore for intelligence providers.
 func Intelligence() string {
 	if value := os.Getenv("EXT_INT_PACKAGE_ROOT"); value != "" {
 		return value

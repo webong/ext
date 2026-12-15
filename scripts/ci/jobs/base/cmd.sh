@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# base/cmd: the C++ implementation of the ext command (bin/cmd), built with CMake against lib/plugin and lib/ledger,
+# base/cmd: the C++ implementation of the ext command (bin/cmd), built with CMake against lib/pledge and lib/ledger,
 # then its unit tests and end-to-end scripts on the real binary (Python guests from pkg/ext-python).
 . "$(dirname "$0")/../lib.sh"
 

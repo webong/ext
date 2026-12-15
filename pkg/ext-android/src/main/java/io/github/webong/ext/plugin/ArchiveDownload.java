@@ -18,7 +18,7 @@ import javax.net.ssl.SSLSocketFactory;
 
 /**
  * Downloads a package archive over HTTPS into a new file, under the rules every ext binding
- * shares (lib/plugin/testdata/v1/download-cases.json): only {@code https} URLs with a host and
+ * shares (lib/pledge/testdata/v1/download-cases.json): only {@code https} URLs with a host and
  * without user information or a fragment, for the first request and for every redirect; at most
  * {@link #MAX_REDIRECTS} redirects, followed here one by one so that each hop is checked;
  * {@code Authorization}, {@code Cookie} and {@code Referer} are not sent after a redirect; the body

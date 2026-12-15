@@ -85,7 +85,7 @@ internal static class Program
             "extension installation escaped the selected profile");
         await workspace.RemoveExtensionAsync(extension.Id).WaitAsync(Limit);
 
-        var engine = new Engine(Setting("EXT_PLUGIN_LIBRARY"));
+        var engine = new Engine(Setting("EXT_PLEDGE_LIBRARY"));
         var ledger = Setting("EXT_LEDGER_LIBRARY");
         var ledgerPath = Path.Combine(root, "ledger");
         var identity = new JsonObject { ["id"] = "fixture/webview2", ["revision"] = "fixture-v1", ["version"] = "1.0.0" };

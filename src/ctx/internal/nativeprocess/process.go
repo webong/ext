@@ -9,25 +9,25 @@ import (
 	"sync"
 
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/processgraph"
+	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/processgraph"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 )
 
 func Open() (*library.Object, error) {
 	var native *library.Library
 	var err error
-	if path := os.Getenv("EXT_PLUGIN_LIBRARY"); path != "" {
+	if path := os.Getenv("EXT_PLEDGE_LIBRARY"); path != "" {
 		native, err = library.Open(path)
-	} else if _, ok := library.Provided("ext_plugin"); ok {
-		native, err = library.OpenProvided("ext_plugin", "")
+	} else if _, ok := library.Provided("ext_pledge"); ok {
+		native, err = library.OpenProvided("ext_pledge", "")
 	} else {
-		return nil, fmt.Errorf("CTX execution requires EXT_PLUGIN_LIBRARY or a provided ext_plugin library")
+		return nil, fmt.Errorf("CTX execution requires EXT_PLEDGE_LIBRARY or a provided ext_pledge library")
 	}
 	if err != nil {
 		return nil, err
 	}
-	api, err := library.BindInterface(native, "ext_plugin", 1)
+	api, err := library.BindInterface(native, "ext_pledge", 1)
 	if err != nil {
 		return nil, err
 	}

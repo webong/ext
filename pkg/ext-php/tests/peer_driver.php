@@ -9,7 +9,7 @@ use ExtIO\Host\Engine;
 use ExtIO\Host\HostError;
 use ExtIO\Plugin\Json;
 
-$engine = new Engine(getenv('EXT_PLUGIN_LIBRARY'));
+$engine = new Engine(getenv('EXT_PLEDGE_LIBRARY'));
 $handles = [];
 try {
     while (($line = fgets(STDIN)) !== false) {

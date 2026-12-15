@@ -1,4 +1,4 @@
-// The shared fixtures for progress events and reverse calls (lib/plugin/testdata/v1),
+// The shared fixtures for progress events and reverse calls (lib/pledge/testdata/v1),
 // which the Go contract computes and every SDK must reproduce: frames, the sender's
 // rate limiter and the wire model. A case this SDK judges differently is listed in
 // `DIFFERENCES` with the reason, and the list is checked both ways.
@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { decodeJSON, validateDescriptor, validateRequest, lookup, validateProgressFrame, validateReverseRequest, validateReverseResponse, Limiter } from './index.mjs';
 
-const fixture = async name => JSON.parse(await readFile(new URL(`../../lib/plugin/testdata/v1/${name}`, import.meta.url)));
+const fixture = async name => JSON.parse(await readFile(new URL(`../../lib/pledge/testdata/v1/${name}`, import.meta.url)));
 const accepts = judge => { try { judge(); return true; } catch { return false; } };
 
 // JSON.parse keeps no trace of how a number was written, and this SDK refuses

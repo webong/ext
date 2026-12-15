@@ -1,11 +1,11 @@
 # ext, in C++
 
 `bin/cmd` is the `ext` command: a native binary built with CMake on the canonical C engine in
-[`lib/plugin`](../../lib/plugin) and the ledger in [`lib/ledger`](../../lib/ledger).
+[`lib/pledge`](../../lib/pledge) and the ledger in [`lib/ledger`](../../lib/ledger).
 
 It reimplements nothing the engine owns. Package stores, digests, archive extraction, trust
-records, dependency planning, the execution graph and process supervision are `lib/plugin`,
-reached through its described interface (`ext_plugin_open` / `ext_plugin_call`). This code chooses
+records, dependency planning, the execution graph and process supervision are `lib/pledge`,
+reached through its described interface (`ext_pledge_open` / `ext_pledge_call`). This code chooses
 policy (what is trusted, what a guest inherits, which source runs a command) and presents output.
 
 It keeps its state in `EXT_HOME` (the package store and the trust ledger are the engine's own
@@ -23,7 +23,7 @@ build/ext-cli/ext help
 `-DEXT_CLI_BUILD_SHARED_ENGINE=ON` also builds the shared engine and places it in
 `ext-lib/` beside the executable, where the release bundle puts it. The CLI links the
 engine statically for its own use; the shared copy is what it hands to guests as
-`EXT_PLUGIN_LIBRARY`. `-DEXT_VERSION=x.y.z` sets the version `ext version` reports.
+`EXT_PLEDGE_LIBRARY`. `-DEXT_VERSION=x.y.z` sets the version `ext version` reports.
 
 The tests are plain C++ (no framework): unit tests for the JSON value, registry, config
 and dispatch; `support_test` (SHA-256 vectors, URL and archive-path rules, HTML-safe JSON
@@ -92,6 +92,11 @@ need it.
   (strict keys, descriptor and allow list checked against each other, executable pinned by
   SHA-256), the backend as an engine host session, `invalid_request` for off-contract requests,
   and an interrupt or a disconnected host cancelling the call in flight.
+- `ext package inventory [scan] [--installer N] [--scope ID] [--json]`: what each trusted installer
+  adapter has put on this machine. `scan` runs an adapter's `inventory` through pledge's `package_run`
+  (a private copy of the approved package, 30 seconds, 4 MiB), and the ledger's C functions validate, key and merge the
+  report; the view reads the `ext.inventory.<installer>` namespaces and never runs an adapter. A
+  failed, malformed or oversized run records the failure and changes no record.
 - `ext bundle plan | inspect | install`: the plan, digest and journal; an interrupted install
   resumes. A bundle's `native` jobs lay a pinned C library build out for a Go project under
   `<home>/artifacts/native/<target>`, publishing under a receipt so a destination a user changed
@@ -109,14 +114,14 @@ need it.
 - Discovery of installed (trusted) and bundled (`ext-packages/` beside the executable) packages.
 - Running a command: review and trust of the reachable packages under the writer lock, private
   snapshots, progress output, exit codes, the caller's working directory and interrupt.
-- Finding the libraries programs load: `EXT_PLUGIN_LIBRARY` / `EXT_LEDGER_LIBRARY`, else `ext-lib/`
+- Finding the libraries programs load: `EXT_PLEDGE_LIBRARY` / `EXT_LEDGER_LIBRARY`, else `ext-lib/`
   beside the executable, else the release pinned by the citations in `citations/` (embedded when
   ext is configured), downloaded once into the user cache unless `EXT_OFFLINE` is set.
 
 Implemented but **not yet exercised by any test**, because they need a guest that speaks the
 command-socket handshake: `transport: "socket"` commands with inherited standard streams, `fdFlags`
 descriptors beyond the flag parsing (which is unit-tested), the environment guests receive
-(`EXT_PLUGIN_LIBRARY`, `EXT_LEDGER_LIBRARY`, `EXT_COMMAND_*`, `EXT_HOST_EXECUTABLE`), the exit code
+(`EXT_PLEDGE_LIBRARY`, `EXT_LEDGER_LIBRARY`, `EXT_COMMAND_*`, `EXT_HOST_EXECUTABLE`), the exit code
 141 of a closed pipe, and dependency checks at launch for packages with `requires`.
 
 `tests/e2e_products.sh` builds ctx, ctn and cto, seals them with `scripts/package-product.py` and checks that

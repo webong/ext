@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	native "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/store"
+	native "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
 )

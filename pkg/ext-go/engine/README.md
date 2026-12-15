@@ -6,7 +6,7 @@ imports `core` or `cengine`. The module requires Go 1.25.
 `engine/plugin` defines the shared plugin contracts: identities, descriptors,
 requests, responses, validation and backend interfaces. `engine/plugin/interop`
 holds transport-route metadata and portable resolution. Guests, package management, transports and authoring stay here. Production
-hosts use `cengine/plugin` or `cgoengine/plugin`; the Go session remains only as
+hosts use `cengine/pledge` or `cgoengine/pledge`; the Go session remains only as
 the differential-test oracle.
 `engine/ledger` holds the shared ledger records, store interfaces and error
 codes (graph algorithms execute in C), with observation wire records in
@@ -14,13 +14,13 @@ codes (graph algorithms execute in C), with observation wire records in
 and implementation-independent store conformance in `engine/ledger/ledgertest`.
 The module uses only the standard library.
 
-The native ledger binding moved to `cengine/ledger`. CTX uses that binding's
-`Bind`, `Library.OpenStore` and `NewGraph`; no C loader remains in this module.
+The native ledger binding moved to `cengine/ledger` (`Bind`, `Library.OpenStore` and
+`NewGraph`); no C loader remains in this module.
 
-`cengine/plugin/host.OpenRuntime` starts a source plugin under a separately installed runtime
+`cengine/pledge/host.OpenRuntime` starts a source plugin under a separately installed runtime
 package. The caller supplies the reviewed runtime digest and explicit runtime
 and script artifacts; both packages are reverified immediately before launch.
-`cgoengine/plugin/host.OpenRuntime` exposes the same API. A runtime tree can include
+`cgoengine/pledge/host.OpenRuntime` exposes the same API. A runtime tree can include
 an interpreter and its dependencies without creating another package store.
 
 Two packages sit at the top level because they belong to no single side: `package` (the package
@@ -33,7 +33,7 @@ four groups:
   `transport/inprocess` (no IPC) and `transport/bridge` (relaying one transport to another).
 - `validate`: how values are checked. `validate/schema` (the contract's bounded schema vocabulary)
   and `validate/jsonschema` (an offline JSON Schema subset).
-- `host`: everything that runs plugins on a machine. the installed-package host moved to `cengine/plugin/host`; `host/store` installs, verifies and lists packages under a root you choose;
+- `host`: everything that runs plugins on a machine. the installed-package host moved to `cengine/pledge/host`; `host/store` installs, verifies and lists packages under a root you choose;
   `host/process` starts the child process; `host/adapter` manages host-side adapters;
   `plugin/interop` resolves which backend serves a request; `host/nativego` loads a Go plugin built
   as a shared library.
@@ -49,8 +49,7 @@ identical API.
 Both stores own installation, replacement, removal, and verification for sealed
 packages. `CopyOptions.PreserveExecutableArtifacts` is an explicit option for
 hosts whose packages include executable helpers outside the declared entrypoint;
-ordinary installs keep those files non-executable. CTX seals adapter templates
-with adapter-specific metadata, then uses this store for the package lifecycle.
+ordinary installs keep those files non-executable.
 
 ## Installing from a pinned archive
 
@@ -80,14 +79,14 @@ installed package without reading or downloading the archive, once that package 
 `Download`, `NewDownloadClient` and `ExtractArchive` are the same steps on their own. The default
 client follows at most `MaxDownloadRedirects` redirects, to HTTPS URLs without user information or a
 fragment only, and removes `Authorization`, `Cookie` and `Referer` from a redirected request; pass
-your own through `ArchiveOptions.Client`. The engine-routed store (`cgoengine/plugin/host/store`) runs the
-install in the C engine (`ext_plugin_store_install_archive`: the digest check, the extraction, the install
+your own through `ArchiveOptions.Client`. The engine-routed store (`cgoengine/pledge/host/store`) runs the
+install in the C engine (`ext_pledge_store_install_archive`: the digest check, the extraction, the install
 or upgrade and the receipt), which the other language bindings share; it downloads an HTTPS source
 in Go first, since the engine leaves fetching to its caller. `ExtractArchive` and `Download` are Go
 in both.
 
 What an archive install and a download must do is fixed as fixtures every language's store runs:
-`lib/plugin/testdata/v1/archive-cases.json` with the archives beside it, and `download-cases.json`.
+`lib/pledge/testdata/v1/archive-cases.json` with the archives beside it, and `download-cases.json`.
 `TestArchiveCases` and `TestDownloadCases` hold both Go stores to them;
 `EXT_UPDATE_FIXTURES=1 go test -run TestWriteArchiveFixtures ./host/store` rewrites them.
 

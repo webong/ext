@@ -13,7 +13,7 @@ import (
 
 	"github.com/webong/ext/pkg/ext-go/cengine/agenda"
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/ledger"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
@@ -50,7 +50,7 @@ func run(guest, backend string) (err error) {
 	if err != nil {
 		return err
 	}
-	plugins, err := described("EXT_PLUGIN_LIBRARY", "ext_plugin")
+	plugins, err := described("EXT_PLEDGE_LIBRARY", "ext_pledge")
 	if err != nil {
 		return err
 	}

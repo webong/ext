@@ -1,6 +1,6 @@
 //! Loopback data endpoints: the engine's rules for admitting an endpoint a host
 //! hands a plugin (`endpoint.check` and `endpoint.validate`, see
-//! lib/plugin/services.md). An outcome is a status and never text, because an
+//! lib/pledge/services.md). An outcome is a status and never text, because an
 //! endpoint is a credential: [`Error::INVALID`] for a malformed one,
 //! [`Error::DENIED`] for one the policy does not admit and [`Error::EXPIRED`] for
 //! one that has run out. Granting the endpoint (its lifetime, one-time tokens,

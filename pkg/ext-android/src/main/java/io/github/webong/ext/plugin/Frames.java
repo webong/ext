@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
 
 /**
  * The rules for progress events and reverse calls (docs/plugin-guest-frames.md), which are
- * the Go contract's and are pinned by lib/plugin/testdata/v1/{frame-cases,
+ * the Go contract's and are pinned by lib/pledge/testdata/v1/{frame-cases,
  * progress-limiter-cases}.json: what a frame may carry, the sender's rate limit and the
  * shape of the host's answer. The engine parses and validates the requests the host sends;
  * this judges the frames a guest writes and reads.

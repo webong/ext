@@ -196,18 +196,18 @@ func TestSandboxContractUsesOnlyTheStandardLibrary(t *testing.T) {
 }
 
 // engine/plugin/host and engine/plugin/host/store are the pure-Go implementations an
-// application takes with the engine module alone; cgoengine/plugin/host and
-// cgoengine/plugin/host/store are the same packages routed through the engine. Swapping one import for the other must never
+// application takes with the engine module alone; cgoengine/pledge/host and
+// cgoengine/pledge/host/store are the same packages routed through the engine. Swapping one import for the other must never
 // need a code change, so their exported surfaces must be identical.
 func TestEngineVariantsKeepTheSameAPI(t *testing.T) {
 	root := repoRoot(t)
 	for _, name := range []string{"host", "host/store"} {
 		base := "pkg/ext-go/engine/plugin"
 		if name == "host" {
-			base = "pkg/ext-go/cengine/plugin"
+			base = "pkg/ext-go/cengine/pledge"
 		}
 		pure := exportedAPI(t, filepath.Join(root, base, name))
-		engine := exportedAPI(t, filepath.Join(root, "pkg/ext-go/cgoengine/plugin", name))
+		engine := exportedAPI(t, filepath.Join(root, "pkg/ext-go/cgoengine/pledge", name))
 		for line := range pure {
 			if !engine[line] {
 				t.Errorf("%s: in engine but not in cgoengine: %s", name, line)
@@ -354,7 +354,7 @@ func TestSwitcherAndCSideKnowNoLibrary(t *testing.T) {
 	}
 	for dir, own := range map[string]string{"pkg/ext-go/core/driver": pluginPrefix + "/core/driver", "pkg/ext-go/cengine": pluginPrefix + "/cengine/"} {
 		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, entry fs.DirEntry, walkErr error) error {
-			if walkErr == nil && entry.IsDir() && (path == filepath.Join(root, "pkg/ext-go/cengine/cguest/backend") || path == filepath.Join(root, "pkg/ext-go/cengine/cguest/guest") || path == filepath.Join(root, "pkg/ext-go/cengine/ledger") || path == filepath.Join(root, "pkg/ext-go/cengine/plugin")) {
+			if walkErr == nil && entry.IsDir() && (path == filepath.Join(root, "pkg/ext-go/cengine/cguest/backend") || path == filepath.Join(root, "pkg/ext-go/cengine/cguest/guest") || path == filepath.Join(root, "pkg/ext-go/cengine/ledger") || path == filepath.Join(root, "pkg/ext-go/cengine/pledge")) {
 				return filepath.SkipDir
 			}
 			if walkErr != nil || entry.IsDir() || filepath.Ext(path) != ".go" {

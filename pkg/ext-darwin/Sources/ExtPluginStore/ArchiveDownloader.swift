@@ -22,7 +22,7 @@ public enum ArchiveDownloadError: Error, Equatable {
 }
 
 /// Downloads a package archive over HTTPS with `URLSession`, under the rules every
-/// language's download follows (lib/plugin/testdata/v1/download-cases.json):
+/// language's download follows (lib/pledge/testdata/v1/download-cases.json):
 ///
 /// - only `https` URLs with a host and without user information or a fragment, for the
 ///   first request and for every redirect;

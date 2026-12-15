@@ -15,19 +15,19 @@ import (
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
 	engine "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/endpoint"
-	"github.com/webong/ext/tests/crosslang/internal/pluginbind"
+	"github.com/webong/ext/tests/crosslang/internal/pledgebind"
 )
 
-// The C engine through purego, reached through pluginbind: the binding ext bundle bind generates from
-// lib/plugin/interface.json, committed here and held to the description by
+// The C engine through purego, reached through pledgebind: the binding ext bundle bind generates from
+// lib/pledge/interface.json, committed here and held to the description by
 // TestPluginBindIsCurrent. pureGoSession gives it the engine's session API (Go policies, observer
 // and reverse handler; contexts) so the differential checks the other engines pass hold it too. It
-// is test code: ext-go carries no binding of lib/plugin.
+// is test code: ext-go carries no binding of lib/pledge.
 
 // TestPluginBindIsCurrent regenerates the binding and requires it to equal the committed one; set
 // EXT_UPDATE=1 to rewrite it.
 func TestPluginBindIsCurrent(t *testing.T) {
-	const description, generated = "../../lib/plugin/interface.json", "internal/pluginbind/pluginbind.go"
+	const description, generated = "../../lib/pledge/interface.json", "internal/pledgebind/pledgebind.go"
 	data, err := os.ReadFile(description)
 	if err != nil {
 		t.Fatal(err)
@@ -36,7 +36,7 @@ func TestPluginBindIsCurrent(t *testing.T) {
 	if err := json.Unmarshal(data, &d); err != nil {
 		t.Fatal(err)
 	}
-	src, err := bind.Generate(d, bind.Options{Package: "pluginbind", Source: description})
+	src, err := bind.Generate(d, bind.Options{Package: "pledgebind", Source: description})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -51,7 +51,7 @@ func TestPluginBindIsCurrent(t *testing.T) {
 	}
 }
 
-// codeErrors are the engine errors lib/plugin's code names stand for.
+// codeErrors are the engine errors lib/pledge's code names stand for.
 var codeErrors = map[string]error{
 	"invalid": engine.ErrInvalid, "denied": engine.ErrDenied, "mismatch": engine.ErrMismatch,
 	"unsupported": engine.ErrUnsupported, "closed": engine.ErrClosed, "timeout": context.DeadlineExceeded,
@@ -92,7 +92,7 @@ type pureGoLaunch struct {
 }
 
 type pureGoSession struct {
-	host       *pluginbind.Host
+	host       *pledgebind.Host
 	descriptor engine.Descriptor
 	options    engine.Options
 	base       context.Context
@@ -103,7 +103,7 @@ type pureGoSession struct {
 	done       chan struct{}
 }
 
-func openPureGo(ctx context.Context, lib *pluginbind.Library, d engine.Descriptor, launch pureGoLaunch, options engine.Options) (*pureGoSession, error) {
+func openPureGo(ctx context.Context, lib *pledgebind.Library, d engine.Descriptor, launch pureGoLaunch, options engine.Options) (*pureGoSession, error) {
 	if options.Verify == nil || options.Authorize == nil || (options.Reverse != nil && (options.Reverse.Handle == nil || options.Reverse.Authorize == nil)) {
 		return nil, engine.ErrDenied
 	}
@@ -127,17 +127,17 @@ func openPureGo(ctx context.Context, lib *pluginbind.Library, d engine.Descripto
 		requirements = append(requirements, raw)
 	}
 	s := &pureGoSession{descriptor: d.Clone(), options: options, base: context.WithoutCancel(ctx), done: make(chan struct{})}
-	config := pluginbind.HostConfig{
+	config := pledgebind.HostConfig{
 		Descriptor: descriptor, Verify: "event", Authorize: "event", Observe: options.Observer != nil,
 		Requirements: requirements,
-		Backend:      pluginbind.HostConfigBackend{Kind: "process", Executable: launch.Executable, Arguments: launch.Arguments, Environment: launch.Environment},
+		Backend:      pledgebind.HostConfigBackend{Kind: "process", Executable: launch.Executable, Arguments: launch.Arguments, Environment: launch.Environment},
 	}
-	handlers := pluginbind.HostHandlers{Verify: s.verify, Authorize: s.policy(func() func(context.Context, engine.Request) error { return options.Authorize })}
+	handlers := pledgebind.HostHandlers{Verify: s.verify, Authorize: s.policy(func() func(context.Context, engine.Request) error { return options.Authorize })}
 	if options.Observer != nil {
 		handlers.Observe = s.observe
 	}
 	if r := options.Reverse; r != nil {
-		config.Services = &pluginbind.HostConfigServices{MaxPayloadBytes: int64(r.MaxPayloadBytes), MaxInFlight: int64(r.MaxInFlight)}
+		config.Services = &pledgebind.HostConfigServices{MaxPayloadBytes: int64(r.MaxPayloadBytes), MaxInFlight: int64(r.MaxInFlight)}
 		if r.Timeout > 0 {
 			config.Services.TimeoutMS = timeoutMS(context.Background(), r.Timeout)
 		}
@@ -147,7 +147,7 @@ func openPureGo(ctx context.Context, lib *pluginbind.Library, d engine.Descripto
 	if s.host, err = lib.OpenHost(config, handlers); err != nil {
 		return nil, engineError(err)
 	}
-	if err := s.host.Start(pluginbind.HostStartInput{TimeoutMS: timeoutMS(ctx, options.Timeout)}); err != nil {
+	if err := s.host.Start(pledgebind.HostStartInput{TimeoutMS: timeoutMS(ctx, options.Timeout)}); err != nil {
 		s.mu.Lock()
 		verifyErr := s.verifyErr
 		s.mu.Unlock()
@@ -269,7 +269,7 @@ func (s *pureGoSession) call(ctx context.Context, contract engine.ContractRef, o
 	if err != nil {
 		return nil, err
 	}
-	in := pluginbind.HostCallInput{Call: raw, TimeoutMS: timeoutMS(ctx, s.options.Timeout)}
+	in := pledgebind.HostCallInput{Call: raw, TimeoutMS: timeoutMS(ctx, s.options.Timeout)}
 	type result struct {
 		out json.RawMessage
 		err error
@@ -278,8 +278,8 @@ func (s *pureGoSession) call(ctx context.Context, contract engine.ContractRef, o
 	go func() {
 		var r result
 		if onProgress != nil {
-			in.Progress = &pluginbind.HostCallInputProgress{EventsPerSecond: int64(limits.EventsPerSecond), BytesPerSecond: int64(limits.BytesPerSecond)}
-			r.out, r.err = s.host.CallWith(in, pluginbind.HostCallHandlers{Progress: func(data json.RawMessage) {
+			in.Progress = &pledgebind.HostCallInputProgress{EventsPerSecond: int64(limits.EventsPerSecond), BytesPerSecond: int64(limits.BytesPerSecond)}
+			r.out, r.err = s.host.CallWith(in, pledgebind.HostCallHandlers{Progress: func(data json.RawMessage) {
 				var p engine.Progress
 				if engine.Decode(data, &p) == nil {
 					onProgress(p)
@@ -314,7 +314,7 @@ func (s *pureGoSession) Close(ctx context.Context) error {
 		return err
 	}
 	if s.State() != engine.StateClosed {
-		err := s.host.Drain(pluginbind.HostDrainInput{TimeoutMS: timeoutMS(ctx, s.options.Timeout)})
+		err := s.host.Drain(pledgebind.HostDrainInput{TimeoutMS: timeoutMS(ctx, s.options.Timeout)})
 		if name := codeName(err); err != nil && name != "closed" && name != "not_found" {
 			return engineError(err)
 		}

@@ -34,7 +34,7 @@ class Binding:
             )
         else:
             self.process = None
-            self.engine = host.Engine(os.environ.get("EXT_PLUGIN_LIBRARY"))
+            self.engine = host.Engine(os.environ.get("EXT_PLEDGE_LIBRARY"))
 
     def apply(self, method, name, **fields):
         if self.process:

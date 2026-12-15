@@ -92,7 +92,7 @@ func TestExplicitInputsDoNotFallBack(t *testing.T) {
 			t.Fatalf("expected explicit failure for %+v", config)
 		}
 	}
-	if _, err := Generate(context.Background(), Config{}); err == nil || !strings.Contains(err.Error(), "lib/plugin/CMakeLists.txt") {
+	if _, err := Generate(context.Background(), Config{}); err == nil || !strings.Contains(err.Error(), "lib/pledge/CMakeLists.txt") {
 		t.Fatalf("default recipe: %v", err)
 	}
 

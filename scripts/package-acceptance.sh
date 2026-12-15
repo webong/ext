@@ -18,15 +18,15 @@ if command -v cygpath >/dev/null 2>&1; then
   build_dir=$(cygpath -m "$build_dir")
   repo=$(cygpath -m "$repo")
 fi
-cmake -S lib/plugin -B "$build_dir/plugin" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
-cmake --build "$build_dir/plugin" --target ext_plugin_host_shared ext_store_resolve_test ext_fixtures_test ext_interface_test ext_registry_test ext_fs_write_test --config Release -j 4
+cmake -S lib/pledge -B "$build_dir/plugin" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
+cmake --build "$build_dir/plugin" --target ext_pledge_host_shared ext_store_resolve_test ext_fixtures_test ext_interface_test ext_registry_test ext_fs_write_test --config Release -j 4
 library_path=""
-for candidate in libext_plugin_host.dylib libext_plugin_host.so libext_plugin_host.dll ext_plugin_host.dll Release/ext_plugin_host.dll; do
+for candidate in libext_pledge_host.dylib libext_pledge_host.so libext_pledge_host.dll ext_pledge_host.dll Release/ext_pledge_host.dll; do
   if [[ -f "$build_dir/plugin/$candidate" ]]; then library_path="$build_dir/plugin/$candidate"; break; fi
 done
 [[ -n "$library_path" ]] || { echo "Required C engine library missing" >&2; exit 1; }
 export EXT_ACCEPTANCE_LIBRARY="$library_path"
-export EXT_PLUGIN_LIBRARY="$library_path"
+export EXT_PLEDGE_LIBRARY="$library_path"
 ledger_sqlite="${EXT_ACCEPTANCE_SQLITE:-OFF}"
 cmake -S lib/ledger -B "$build_dir/ledger" -DCMAKE_BUILD_TYPE=Release -DEXT_LEDGER_SHARED=ON -DEXT_LEDGER_TESTS=ON -DEXT_LEDGER_SQLITE="$ledger_sqlite"
 cmake --build "$build_dir/ledger" --config Release -j 4
@@ -123,18 +123,18 @@ EXT_AGENDA_LIBRARY="$agenda_path" EXT_LEDGER_LIBRARY="$ledger_path" \
   python3 scripts/check-go-test-results.py TestApprovedActionWorkflow TestApprovedActionRefusesChangedEvidence TestApprovedActionProcessRecovery TestNativeProposalDigestCompatibility TestFixtures TestAmbiguousJSON
 
 if [[ -n "${EXT_ACCEPTANCE_ENV_FILE:-}" ]]; then
-  printf 'EXT_PLUGIN_LIBRARY=%s\nEXT_ACCEPTANCE_LIBRARY=%s\nEXT_LEDGER_LIBRARY=%s\n' "$library_path" "$library_path" "$ledger_path" >> "$EXT_ACCEPTANCE_ENV_FILE"
+  printf 'EXT_PLEDGE_LIBRARY=%s\nEXT_ACCEPTANCE_LIBRARY=%s\nEXT_LEDGER_LIBRARY=%s\n' "$library_path" "$library_path" "$ledger_path" >> "$EXT_ACCEPTANCE_ENV_FILE"
 fi
 
 # The Go bindings' own native tests (plugin sessions, registry, command scope, supervisor, native and
 # linked ledger) are scripts/ext-go-native.sh, which core/go/native runs on each OS.
 go test ./src/ctx/internal/graphapi -count=1 -json | python3 scripts/check-go-test-results.py TestCurrentStoreDoesNotReadOldSQLite
-EXT_PLUGIN_LIBRARY="$library_path" go test ./src/ctx/internal/app -run '^(TestCTXRecordsSystemContextAndGraphCommandReadsIt|TestGraphProcessCLIValidation)$' -count=1 -json | python3 scripts/check-go-test-results.py TestCTXRecordsSystemContextAndGraphCommandReadsIt TestGraphProcessCLIValidation
-EXT_PLUGIN_LIBRARY="$library_path" EXT_LEDGER_LIBRARY="$ledger_path" go test ./tests/crosslang -run '^TestExtGraph(AcrossLibraries|Reconciliation|LiveProcess|ProcessIdentity|PackageNamespaceMigration.*)$' -count=1 -json | python3 scripts/check-go-test-results.py \
+EXT_PLEDGE_LIBRARY="$library_path" go test ./src/ctx/internal/app -run '^(TestCTXRecordsSystemContextAndGraphCommandReadsIt|TestGraphProcessCLIValidation)$' -count=1 -json | python3 scripts/check-go-test-results.py TestCTXRecordsSystemContextAndGraphCommandReadsIt TestGraphProcessCLIValidation
+EXT_PLEDGE_LIBRARY="$library_path" EXT_LEDGER_LIBRARY="$ledger_path" go test ./tests/crosslang -run '^TestExtGraph(AcrossLibraries|Reconciliation|LiveProcess|ProcessIdentity|PackageNamespaceMigration.*)$' -count=1 -json | python3 scripts/check-go-test-results.py \
   TestExtGraphAcrossLibraries TestExtGraphReconciliation TestExtGraphReconciliation/memory TestExtGraphReconciliation/file TestExtGraphLiveProcess TestExtGraphProcessIdentity \
   "${graph_migration_cases[@]}" \
   TestExtGraphPackageNamespaceMigrationConflict TestExtGraphPackageNamespaceMigrationConcurrent TestExtGraphPackageNamespaceMigrationReferenceOnly
-EXT_PLUGIN_LIBRARY="$library_path" go test ./tests/crosslang -run '^TestReviewedPackageSnapshot$' -count=1 -json | python3 scripts/check-go-test-results.py TestReviewedPackageSnapshot
+EXT_PLEDGE_LIBRARY="$library_path" go test ./tests/crosslang -run '^TestReviewedPackageSnapshot$' -count=1 -json | python3 scripts/check-go-test-results.py TestReviewedPackageSnapshot
 resolve_test=""
 for candidate in ext_store_resolve_test ext_store_resolve_test.exe Release/ext_store_resolve_test.exe; do
   if [[ -f "$build_dir/plugin/$candidate" ]]; then resolve_test="$build_dir/plugin/$candidate"; break; fi
@@ -144,17 +144,17 @@ mkdir "$build_dir/resolve"
 "$resolve_test" "$build_dir/resolve"
 fixtures_test="$(dirname "$resolve_test")/ext_fixtures_test"
 [[ -f "$fixtures_test" ]] || fixtures_test="$fixtures_test.exe"
-"$fixtures_test" "$repo/lib/plugin/testdata/v1"
+"$fixtures_test" "$repo/lib/pledge/testdata/v1"
 interface_test="$(dirname "$resolve_test")/ext_interface_test"
 [[ -f "$interface_test" ]] || interface_test="$interface_test.exe"
 "$interface_test" "$build_dir/interface"
 registry_test="$(dirname "$resolve_test")/ext_registry_test"
 [[ -f "$registry_test" ]] || registry_test="$registry_test.exe"
-"$registry_test" "$repo/lib/plugin/testdata/v1/registry-cases.json"
+"$registry_test" "$repo/lib/pledge/testdata/v1/registry-cases.json"
 go test ./pkg/ext-go/engine/plugin/host/store -run '^TestResolveEntrypoint' -count=1
 case "$(go env GOOS)" in
   darwin|linux)
-    go test ./pkg/ext-go/cengine/plugin/peer -count=1 -timeout=1m -json | python3 scripts/check-go-test-results.py \
+    go test ./pkg/ext-go/cengine/pledge/peer -count=1 -timeout=1m -json | python3 scripts/check-go-test-results.py \
       TestPeerPublishConnectAndDetach TestPeerHandshakeAndExpiredLease TestPeerNativeLifecycle TestPeerNativeWireAdmission TestPeerNativeLedgerForwarding TestPeerPublicationCollisionPreservesOwner
     go test ./examples/plugins/go/plugin-peer -count=1 -timeout=1m -json | python3 scripts/check-go-test-results.py TestEmbeddedPeer
     ;;
@@ -166,7 +166,7 @@ if [[ "$(go env GOOS)" != windows ]]; then
 fi
 # Browser fixtures execute POSIX shell guests; require every selected case there.
 if [[ "$(go env GOOS)" != windows ]]; then
-  EXT_PLUGIN_LIBRARY="$library_path" go test ./src/ctx/internal/app/browserhost -count=1 -json | python3 scripts/check-go-test-results.py \
+  EXT_PLEDGE_LIBRARY="$library_path" go test ./src/ctx/internal/app/browserhost -count=1 -json | python3 scripts/check-go-test-results.py \
     TestBrowserInvocationSnapshotAndReadmission TestBrowserSnapshotCancellationCleanup TestBrowserInvocationUsesDeclaredDependencies TestBrowserSnapshotRejectsUnexpectedFile \
     TestQuerySourceOrderFallbackAndTrust TestQueryCancellationAndMalformedSources \
     TestNormalizeDispatchAndPortableRoundTrip TestNormalizeRejectsInvalidOptionsResponsesAndTimeout
@@ -176,7 +176,7 @@ fi
 go test ./pkg/ext-go/core/dirlock -count=1
 go test ./src/ctn/internal/app -run '^(TestProviderMutationsCoordinateWithPackageWriter|TestProviderSessionsCoordinateWithPackageWriter|TestInferenceProviderRequiresTrustedPackage|TestPerceptionProviderPackageTrustAndCall|TestModelRunThroughTrustedProviderPackage)$' -count=1 -json | python3 scripts/check-go-test-results.py \
   TestProviderMutationsCoordinateWithPackageWriter TestProviderSessionsCoordinateWithPackageWriter TestPerceptionProviderPackageTrustAndCall/cancel-owned-session TestInferenceProviderRequiresTrustedPackage TestPerceptionProviderPackageTrustAndCall TestModelRunThroughTrustedProviderPackage
-EXT_PLUGIN_LIBRARY="$library_path" go test ./src/ctx/internal/app -run '^(TestCatalogWritersRespectPackageLock|TestCatalogAddInstallsPackageDependency)$' -count=1 -json | python3 scripts/check-go-test-results.py TestCatalogWritersRespectPackageLock TestCatalogAddInstallsPackageDependency
+EXT_PLEDGE_LIBRARY="$library_path" go test ./src/ctx/internal/app -run '^(TestCatalogWritersRespectPackageLock|TestCatalogAddInstallsPackageDependency)$' -count=1 -json | python3 scripts/check-go-test-results.py TestCatalogWritersRespectPackageLock TestCatalogAddInstallsPackageDependency
 
 go test ./pkg/ext-go/engine/plugin/host/adapter -run '^(TestProjectDependencies|TestDeclaredShareDependencies|TestPackageShareDependenciesTarget)$' -count=1 -json | python3 scripts/check-go-test-results.py TestProjectDependencies TestDeclaredShareDependencies TestPackageShareDependenciesTarget
 go test ./src/ctx/internal/arch -run '^TestEveryAdapterSourceLoadsOnEveryPlatform$' -count=1 -json | python3 scripts/check-go-test-results.py TestEveryAdapterSourceLoadsOnEveryPlatform

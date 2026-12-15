@@ -22,7 +22,7 @@ manifest="$sdk/build.zig.zon"
 declared="$(sed -n 's/^[[:space:]]*\.version[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' "$manifest")"
 [[ "$declared" == "$version" ]] || { echo "build.zig.zon is version '$declared', not $version" >&2; exit 1; }
 
-# The package builds the C engine from the copy of lib/plugin and util it carries.
+# The package builds the C engine from the copy of lib/pledge and util it carries.
 scripts/ext-zig-sync.sh --check
 
 # What the package consists of is what its manifest says.
@@ -56,7 +56,7 @@ if [[ -n "${ZIG_BIN:-}" ]]; then
   # Fresh caches through the environment: `zig build` rejects --global-cache-dir (Zig 0.17.0).
   export ZIG_LOCAL_CACHE_DIR="$work/cache" ZIG_GLOBAL_CACHE_DIR="$work/global"
   # The package does not carry the shared conformance fixtures, so its tests read them from the repository.
-  fixtures="$PWD/lib/plugin/testdata/v1"
+  fixtures="$PWD/lib/pledge/testdata/v1"
   [[ -d "$fixtures" ]] || { echo "$fixtures does not exist" >&2; exit 1; }
   (
     cd "$work/unpacked"

@@ -19,10 +19,10 @@ else
   trap 'rm -rf -- "$build"' EXIT
 fi
 build="$(cd "$build" && pwd -P)"
-if [[ -z "${EXT_PLUGIN_LIBRARY:-}" ]]; then
-  cmake -S lib/plugin -B "$build/plugin" -DEXT_BUILD_SHARED=ON
-  cmake --build "$build/plugin" --target ext_plugin_host_shared -j 4
-  export EXT_PLUGIN_LIBRARY="$build/plugin/libext_plugin_host.dylib"
+if [[ -z "${EXT_PLEDGE_LIBRARY:-}" ]]; then
+  cmake -S lib/pledge -B "$build/plugin" -DEXT_BUILD_SHARED=ON
+  cmake --build "$build/plugin" --target ext_pledge_host_shared -j 4
+  export EXT_PLEDGE_LIBRARY="$build/plugin/libext_pledge_host.dylib"
 fi
 if [[ -z "${EXT_LEDGER_LIBRARY:-}" ]]; then
   cmake -S lib/ledger -B "$build/ledger" -DEXT_LEDGER_SHARED=ON
@@ -37,5 +37,5 @@ swift_build=(swift build --package-path tests/crosslang/testdata/peer-swift
   --scratch-path "$build/swift-peer-cases" --manifest-cache local -j 4)
 "${swift_build[@]}" --product PeerDriver
 swift_bin="$("${swift_build[@]}" --show-bin-path)"
-PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-peer-cases.py --cases lib/plugin/testdata/v1/peer-cases.json \
+PYTHONDONTWRITEBYTECODE=1 python3 scripts/check-peer-cases.py --cases lib/pledge/testdata/v1/peer-cases.json \
   --driver go "$build/go-peer-cases" --sdk swift "$swift_bin/PeerDriver" "$@"

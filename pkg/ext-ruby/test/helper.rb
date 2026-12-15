@@ -8,7 +8,7 @@ require "stringio"
 
 module TestHelper
   P = ExtIO::Plugin
-  FIXTURES = File.expand_path("../../../lib/plugin/testdata/v1", __dir__)
+  FIXTURES = File.expand_path("../../../lib/pledge/testdata/v1", __dir__)
 
   module_function
 

@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
 	"github.com/webong/ext/src/ctn/internal/ctnverify"
 	"github.com/webong/ext/src/ctn/internal/ctoadmission"

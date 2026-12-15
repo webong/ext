@@ -21,7 +21,7 @@ browser fallback, or built-in permission vocabulary.
 
 Consumers define domain contracts, payloads, authorization, configuration,
 discovery, package distribution, trust decisions, and endpoint authentication.
-The library supplies the generic mechanics around them: `pkg/ext-go/cgoengine/plugin/host/store`
+The library supplies the generic mechanics around them: `pkg/ext-go/cgoengine/pledge/host/store`
 installs, upgrades, lists, removes and re-verifies packages, and
 `pkg/ext-go/engine/plugin/host/process` launches process plugins (see below).
 Product and native mechanisms selected through Ext belong in adapters, outside ext (see [adapter repositories](adapter-repositories.md)).
@@ -169,7 +169,7 @@ A package host chooses a manifest path relative to the package root. Ext
 uses `ext.json` and accepts historical `plugin.json` packages when `ext.json`
 is absent. Existing library entry points without a layout still use
 `plugin.json`. A host can select a different path using
-`ext_plugin_store_open_with_layout`, the described store's `layout` option, or
+`ext_pledge_store_open_with_layout`, the described store's `layout` option, or
 `store.NewWithLayout` in Go. A pinned archive uses the same layout, and
 snapshots retain the selected manifest's bytes and path.
 

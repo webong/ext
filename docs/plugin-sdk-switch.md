@@ -14,7 +14,7 @@ Line counts are the non-test source of the guest and host SDK at this commit.
 | SDK | Guest today | Host today | Uses the C engine |
 | --- | --- | --- | --- |
 | Go | `engine/plugin/guest/*`, the oracle | `engine` sessions | Yes: a program reaches the C engine's library interface through its description (`cengine/library.Describe`, or a binding `ext bundle bind` generates; purego through `cengine/library`), beside `cgoengine` and `c2goengine`; the oracle stays until its users move ([ADR](adr-library-opener.md)). |
-| Swift (`pkg/ext-darwin`) | `ExtPluginGuest`: `Guest.swift` calls `ext_plugin_guest_create`, `ext_plugin_guest_invoke` and `ext_plugin_host_validate_json`. The wire types (`Wire`), JSON lines (`JSONLine`, `Connection`), frames (`Frames`) and routing are Swift (about 1,600 lines beyond `Guest.swift`). | WebView and WAMR hosts, store through the engine | Dispatch and JSON validation only |
+| Swift (`pkg/ext-darwin`) | `ExtPluginGuest`: `Guest.swift` calls `ext_pledge_guest_create`, `ext_pledge_guest_invoke` and `ext_pledge_host_validate_json`. The wire types (`Wire`), JSON lines (`JSONLine`, `Connection`), frames (`Frames`) and routing are Swift (about 1,600 lines beyond `Guest.swift`). | WebView and WAMR hosts, store through the engine | Dispatch and JSON validation only |
 | Java (`pkg/ext-android`) | `Guest.java` calls `NativeEngine.create/invoke/descriptor/validateJson`. `JsonLine`, `Frames`, `Connection`, `Reporter` and the rest of the wire code are Java (about 1,500 lines with `Guest.java`). | WAMR host, store through the engine | Dispatch and JSON validation only |
 | Rust (`ext-io`, `pkg/ext-rust/src`) | `wire.rs` (587), `serve.rs` (555), `frames.rs` (376), `guest.rs` (320), `capability.rs` (163): about 2,000 lines of its own | `host.rs`, `native.rs`, `cabi.rs` (about 590) | No. `ext-io` does not depend on the engine crate (`pkg/ext-rust/engine`), which is a separate, additive crate |
 | Zig (`pkg/ext-zig/src`) | `wire.zig` (368), `frames.zig` (318), `author.zig` (225), `capability.zig` (172), `jsonline.zig` (126) | `host.zig`, `cabi.zig` | No. `build.zig` does not reference the engine; `pkg/ext-zig/engine` is a separate, additive package |
@@ -29,7 +29,7 @@ smaller one for Swift and Java, which already delegate the part that is easiest 
 - **Dispatch (`ext_guest_*`)**: an immutable descriptor, request validation against it,
   deadlines, owned buffers, error sanitization, and the `invalid_request` answer. Bound in Go,
   Rust, Zig, Node, Swift and Java.
-- **Services by name (`ext_plugin_services_call`)**: `descriptor.validate/match/select/requirements`,
+- **Services by name (`ext_pledge_services_call`)**: `descriptor.validate/match/select/requirements`,
   `request.validate`, `response.validate`, `frame.validate`, `schema.validate/check`,
   `endpoint.check/validate`, `protocol.negotiate`, `route.resolve`. These are the rules a guest
   SDK re-implements in `wire.*` today.
@@ -60,7 +60,7 @@ reads inline in Python and Zig; JavaScript keeps reading while a handler runs). 
 duplication goes away, and where an engine bug would reach every SDK at once.
 
 **C. Keep the independent implementations.** The fixtures and the cross-language suites stay
-the guarantee, as they are now. A contract change is made in `lib/plugin`, in the oracle, and
+the guarantee, as they are now. A contract change is made in `lib/pledge`, in the oracle, and
 in up to six SDKs, and each can drift until a fixture catches it.
 
 Python is a separate decision under any option. Switching it means shipping a native library
@@ -100,7 +100,7 @@ deleted: no flag, no second path, no staged loader. Before that change:
 1. Every shared fixture passes with no new exception, and the listed ones do not grow.
 2. The cross-language suites that include the SDK (`TestFramesGuests`, `TestCapabilityGuests`,
    `TestCapabilityHosts`) pass unchanged.
-3. A mutation check: change one rule in `lib/plugin`, and the SDK's test fails. That shows the
+3. A mutation check: change one rule in `lib/pledge`, and the SDK's test fails. That shows the
    SDK really runs the engine's rule.
 4. It builds and runs on Linux, macOS and Windows, and for WASI where the SDK has a WASI
    guest today (Rust, Zig).
@@ -123,7 +123,7 @@ The owner asked for the best call to be made. This is it, with what would change
 4. **Each other SDK switches only after its build gate passes, in one change, with its old
    implementation deleted** (no flag, no second path):
    - **Zig first.** Gate: `build.zig` compiles the C guest sources itself (the list in
-     `lib/plugin/CMakeLists.txt`, `core_sources`: ten portable files) for the host targets and
+     `lib/pledge/CMakeLists.txt`, `core_sources`: ten portable files) for the host targets and
      `wasm32-wasi`, with no prebuilt library and no CMake. Smallest gate, and no new requirement
      for its users beyond Zig.
    - **Rust second.** Gate: `ext-io` builds with a generated copy of the C sources vendored in the
@@ -140,12 +140,12 @@ The owner asked for the best call to be made. This is it, with what would change
 ## First step: Zig
 
 1. `pkg/ext-zig/build.zig` compiles the ten guest sources with `addCSourceFiles` and exposes the
-   engine services (`ext_plugin_services_call`) to the SDK.
+   engine services (`ext_pledge_services_call`) to the SDK.
 2. `wire.zig` calls them for `descriptor.validate`, `descriptor.match`, `request.validate` and
    `response.validate` in place of its own copies (`validate`, `match`, `validateRequest`); the
    typed decoding it also holds stays.
 3. Acceptance as above: every shared fixture with no new exception, `TestFramesGuests`,
-   `TestCapabilityGuests` and `TestCapabilityHosts` unchanged, a mutation in `lib/plugin` that
+   `TestCapabilityGuests` and `TestCapabilityHosts` unchanged, a mutation in `lib/pledge` that
    fails the Zig tests, and the WASI guest still building.
 
 ### Status (2026-11-04, branch `engine/zig-switch`)
@@ -165,15 +165,15 @@ Done:
   engine, pass. The cross-language suites pass against the Zig guest and host: 54 Zig subtests of
   `TestFramesGuests`, `TestCapabilityGuests`, `TestForeignGuests` (JSON lines, C ABI, WASI),
   `TestForeignMalformedFrames`, `TestForeignHosts` and `TestCapabilityHosts`.
-- **Mutation checks.** Removing the plugin-identity rule from `lib/plugin/src/wire.c` fails the
+- **Mutation checks.** Removing the plugin-identity rule from `lib/pledge/src/wire.c` fails the
   fixture test. Removing the surface rule did *not* fail anything, because no shared fixture
   declares a `surface`: the rule was untested in every language. `tests.zig` now holds a test for
   it, which fails under that mutation. The fixtures themselves still lack the case.
 
 Second slice (dispatch on the engine's guest):
 
-- `Registry.guest` creates the engine's guest once (`ext_plugin_guest_create`, which validates the
-  descriptor), and every call goes through `ext_plugin_guest_invoke`. The engine matches the request to the
+- `Registry.guest` creates the engine's guest once (`ext_pledge_guest_create`, which validates the
+  descriptor), and every call goes through `ext_pledge_guest_invoke`. The engine matches the request to the
   descriptor, bounds the call by time and builds the response. What the SDK keeps is the handler the
   engine calls (`handle_call`): decode the typed request, set up the context and the progress
   limiter, authorize, run the operation, and emit the payload or the operation's public error.
@@ -186,7 +186,7 @@ Second slice (dispatch on the engine's guest):
   decoded and encoded around that figure); the typed `invoke`, which now encodes the request and
   decodes the response, is 13.6.
 - **Evidence.** 31 SDK tests and 55 Zig subtests of the cross-language suites pass. Three mutations
-  of `lib/plugin/src/guest.c` (the code of a failed validation, the sanitized message, the time bound
+  of `lib/pledge/src/guest.c` (the code of a failed validation, the sanitized message, the time bound
   after a handler) pass the SDK tests *before* a test for the engine's answers existed; with
   `the engine answers for a mismatch, a failure, a late handler and a public error` each fails them.
   The SDK's own copy of the time bound hid the third until it was removed.
@@ -229,12 +229,12 @@ Left for the Zig SDK:
   that build typed values from JSON, and the frame limiter are still Zig.
 - **The package carries the C sources it is built from** (`pkg/ext-zig/csrc`, 30 files and about
   1 MB, nearly all of it the vendored parser), because a consumer fetches nothing outside the
-  package. `scripts/ext-zig-sync.sh` makes it from `lib/plugin` (the files `core_sources` names and
+  package. `scripts/ext-zig-sync.sh` makes it from `lib/pledge` (the files `core_sources` names and
   every header), `scripts/ext-zig-release.sh` refuses to stage a package whose copy differs, and
   `-Dengine-src` still points a build elsewhere. The first version of the switch did not do this:
-  its package defaulted to `../../lib/plugin`, which a fetched package does not have, and the
+  its package defaulted to `../../lib/pledge`, which a fetched package does not have, and the
   `Release Zig package` check failed on PR #94 for that reason. That check is a separate workflow
   from the seven that the pull request listed as pending, and it was not read before the merge.
-  It now also starts on a change to `lib/plugin`.
+  It now also starts on a change to `lib/pledge`.
 
 Building it locally needs Zig 0.17.0, pinned with its checksum in `plugin-sdk.yml`.

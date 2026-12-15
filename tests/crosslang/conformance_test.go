@@ -36,7 +36,7 @@ func TestForeignMalformedFrames(t *testing.T) {
 // every malformed first frame.
 func rejectMalformedFrames(t *testing.T, path string) {
 	t.Helper()
-	data, err := os.ReadFile("../../lib/plugin/testdata/v1/invalid.json")
+	data, err := os.ReadFile("../../lib/pledge/testdata/v1/invalid.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -177,10 +177,10 @@ func sharedBackend(t *testing.T, path string) func(context.Context) (plugin.Back
 
 // TestRustReactorGuest runs the conformance suite against the Rust SDK's shared
 // guest compiled to a WebAssembly reactor, hosted by wasm.OpenReactor: the C ABI
-// plus ext_plugin_guest_alloc/ext_plugin_guest_free (docs/plugin-reactor-abi.md). The artifact
+// plus ext_pledge_guest_alloc/ext_pledge_guest_free (docs/plugin-reactor-abi.md). The artifact
 // is optional unless scripts/plugin-crosslang.sh sets EXT_REACTOR_REQUIRED=1.
 // A reactor that calls its host (pkg/ext-rust/examples/reactor_reverse.rs) loads
-// on wazero, which provides ext_plugin.reverse but carries no reverse calls: the
+// on wazero, which provides ext_pledge.reverse but carries no reverse calls: the
 // guest is told reverse_unavailable (docs/plugin-reactor-abi.md).
 func TestRustReactorCallingItsHostLoadsOnWazero(t *testing.T) {
 	if os.Getenv("EXT_RUST_REVERSE_REACTOR") == "" && os.Getenv("EXT_REACTOR_REQUIRED") != "1" {
@@ -364,7 +364,7 @@ func TestNativeGoGuest(t *testing.T) {
 // docs/plugin-guest-frames.md) on every guest that implements it. The Go reference
 // guest is always built by scripts/plugin-crosslang.sh; a language joins by setting
 // EXT_<NAME>_FRAMES_GUEST to a process that serves the descriptor in
-// lib/plugin/testdata/v1/frames-descriptor.json (or EXT_<NAME>_FRAMES_WASM to a WASI
+// lib/pledge/testdata/v1/frames-descriptor.json (or EXT_<NAME>_FRAMES_WASM to a WASI
 // command that does). A guest is concurrent when it can serve a request while it waits
 // for the host's answer (a thread or an event loop); one that cannot answers the
 // operations that need it with the error "unsupported". EXT_FRAMES_REQUIRED lists

@@ -28,15 +28,15 @@ var compilerSums []byte
 // do not.
 const libcVersion = "v1.79.0"
 
-// repositoryRoot finds the directory that holds lib/plugin, from the working directory up.
+// repositoryRoot finds the directory that holds lib/pledge, from the working directory up.
 func repositoryRoot(dir string) (string, error) {
 	for {
-		if _, err := os.Stat(filepath.Join(dir, "lib", "plugin", "CMakeLists.txt")); err == nil {
+		if _, err := os.Stat(filepath.Join(dir, "lib", "pledge", "CMakeLists.txt")); err == nil {
 			return dir, nil
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return "", fmt.Errorf("lib/plugin/CMakeLists.txt not found above the working directory")
+			return "", fmt.Errorf("lib/pledge/CMakeLists.txt not found above the working directory")
 		}
 		dir = parent
 	}

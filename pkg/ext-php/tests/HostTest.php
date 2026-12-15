@@ -14,13 +14,13 @@ use ExtIO\Plugin\RemoteError;
  *
  * It needs the FFI extension, the engine's shared library (EXT_HOST_LIBRARY), and the reference
  * guest twice: EXT_GO_GUEST, the JSON-line Go guest, and EXT_GO_SHARED, the same guest as a C ABI
- * library. It runs every case of lib/plugin/testdata/v1/host-cases.json on both. Without them the
+ * library. It runs every case of lib/pledge/testdata/v1/host-cases.json on both. Without them the
  * host tests pass without running, after saying so, or fail when EXT_HOST_REQUIRED=1.
  * scripts/host-cases.sh builds everything and runs them.
  */
 final class HostTest extends TestCase
 {
-    private const FIXTURES = __DIR__ . '/../../../lib/plugin/testdata/v1';
+    private const FIXTURES = __DIR__ . '/../../../lib/pledge/testdata/v1';
 
     private static ?Engine $engine = null;
     private static bool $told = false;
@@ -176,7 +176,7 @@ final class HostTest extends TestCase
         if (self::fixtures() === null) {
             return;
         }
-        self::assertThrows(\FFI\Exception::class, static fn () => new Engine('/does/not/exist/libext_plugin_host.so'));
+        self::assertThrows(\FFI\Exception::class, static fn () => new Engine('/does/not/exist/libext_pledge_host.so'));
     }
 
     public function testPoliciesSeeJson(): void

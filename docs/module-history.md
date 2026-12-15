@@ -597,3 +597,15 @@ approve their digests explicitly in the current store.
 The default `cgoengine/plugin` package store, digest and trust operations execute
 in C through the shared-library interface. Linked cgo uses the same C engine.
 The Go reference store adapter exists only in conformance tests.
+
+### Pledge (2026-12-15)
+
+`lib/plugin` is `lib/pledge`, so that *plugin* can be the one word for what runs on Ext, with
+pledge, ledger and agenda as the three libraries under it. The C names are `ext_pledge_*` and
+`EXT_PLEDGE_*` (they were `ext_plugin_*` and `EXT_PLUGIN_*`), the libraries are `libext_pledge_host`
+and `libext_pledge_guest`, the CMake package is `ext_pledge`, the environment variable is
+`EXT_PLEDGE_LIBRARY`, the release is `ext-pledge-vX.Y.Z` (the `ext-plugin-v*` tags stay where they
+are), the CI area is `engine/pledge`, and the Go bindings are `cengine/pledge`, `cgoengine/pledge`
+and `c2goengine/pledge`. Their package clause is still `plugin`, so an import path changes and
+the code that uses it does not. `engine/plugin`, the plugin data model, keeps its name. There are no
+aliases for the old names.

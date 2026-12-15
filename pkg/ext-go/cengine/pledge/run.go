@@ -1,0 +1,86 @@
+package plugin
+
+import (
+	"time"
+)
+
+// RunOptions describe one run of an installed package's command, as the library's package_run
+// takes it: the package is reviewed (against ReviewedDigest and/or the trust record of Trust),
+// copied privately, run once as `<entrypoint> <Operation>` with exactly Environment, and the copy
+// removed. The caller owns policy: what to run and what the output means.
+type RunOptions struct {
+	PackagesRoot                string // the installed store's root
+	Home                        string // whose package writer lock the copy is made under
+	ID                          string
+	Layout                      *RunLayout // nil: the legacy plugin.json layout
+	Trust                       *RunTrust  // the trust record the package must have; and/or
+	ReviewedDigest              string     // the directory digest the caller reviewed
+	Contract, Version, Protocol string
+	OS, Arch                    string        // empty: this platform
+	Operation                   string        // the command's one argument
+	Environment                 []string      // NAME=value, and nothing else
+	TempRoot                    string        // empty: the system's
+	Timeout                     time.Duration // up to an hour
+	MaxStdout                   int           // up to 64 MiB
+	MaxStderr                   int           // kept; the rest is dropped (up to 1 MiB)
+}
+
+// RunLayout is the manifest layout of the store, as the store's own.
+type RunLayout struct {
+	ManifestPath string `json:"manifest_path"`
+	FallbackPath string `json:"fallback_path,omitempty"`
+}
+
+// RunTrust names a trust file and the scope the package must be trusted in.
+type RunTrust struct {
+	Path  string `json:"path"`
+	Scope string `json:"scope"`
+}
+
+// Run states: how the command ended. A package that may not run is an error instead.
+const (
+	RunOK            = "ok"             // exit status 0
+	RunFailed        = "failed"         // another exit status
+	RunTimeout       = "timeout"        // killed at the time limit
+	RunTooLarge      = "too_large"      // killed at the output limit
+	RunInvalidOutput = "invalid_output" // exited 0 with output that is not UTF-8
+)
+
+// RunResult is what a run left: its state, exit status (-1 when it was killed), what it wrote to
+// standard output (empty for RunInvalidOutput) and the start of its standard error.
+type RunResult struct {
+	State  string `json:"state"`
+	Exit   int    `json:"exit"`
+	Stdout string `json:"stdout"`
+	Stderr string `json:"stderr"`
+}
+
+// RunPackage runs one installed package's command in C (lib/pledge's package_run): the same
+// review, private copy, bounds and clean-up for every host. It blocks until the command ends or
+// the time limit passes. A package that is not trusted, not as reviewed, or has no such command
+// returns a *library.CodeError named for the engine's status (denied, mismatch, unsupported).
+func (lib *Library) RunPackage(o RunOptions) (RunResult, error) {
+	in := map[string]any{
+		"packages_root": o.PackagesRoot, "home": o.Home, "id": o.ID,
+		"contract": o.Contract, "version": o.Version, "protocol": o.Protocol,
+		"operation": o.Operation, "environment": o.Environment,
+		"timeout_ms": o.Timeout.Milliseconds(), "max_stdout": o.MaxStdout, "max_stderr": o.MaxStderr,
+	}
+	if in["environment"].([]string) == nil {
+		in["environment"] = []string{}
+	}
+	for key, value := range map[string]string{"reviewed_digest": o.ReviewedDigest, "os": o.OS, "arch": o.Arch, "temp_root": o.TempRoot} {
+		if value != "" {
+			in[key] = value
+		}
+	}
+	if o.Layout != nil {
+		in["layout"] = o.Layout
+	}
+	if o.Trust != nil {
+		in["trust"] = o.Trust
+	}
+	var out RunResult
+	err := lib.api.Library().Call("package_run", in, &out)
+	return out, err
+}

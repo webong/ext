@@ -12,7 +12,7 @@ import (
 	"os"
 	"os/signal"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 	"github.com/webong/ext/src/ctx/internal/app"
 )

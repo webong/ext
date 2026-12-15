@@ -1,6 +1,6 @@
 name: CI checks
 
-# Shared planner and matrix runner for Engine, Core, Base and Runtime: plan, build lib/plugin and
+# Shared planner and matrix runner for Engine, Core, Base and Runtime: plan, build lib/pledge and
 # lib/ledger once per runner for the cells that share that build, then run the cells.
 on:
   workflow_call:
@@ -63,7 +63,7 @@ jobs:
           python3 -BEs scripts/ci/plan.py --event "$EVENT" --workflow "$WORKFLOW" --labels "${PR_LABELS}${DISPATCH_LABELS}" \
             --changed changed.txt
 
-  # One build of lib/plugin and lib/ledger per runner, for every cell of that runner whose job
+  # One build of lib/pledge and lib/ledger per runner, for every cell of that runner whose job
   # takes the shared build ("lib" in .github/ci/areas.json).
   build:
     needs: plan
@@ -77,7 +77,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
-      - name: Build lib/plugin and lib/ledger
+      - name: Build lib/pledge and lib/ledger
         shell: bash
         run: bash scripts/ci/build-lib.sh "$RUNNER_TEMP/ext-lib" "$RUNNER_TEMP/ext-lib.tar.gz"
       - uses: actions/upload-artifact@v6

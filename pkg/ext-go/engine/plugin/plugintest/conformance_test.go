@@ -39,7 +39,7 @@ func TestBindings(t *testing.T) {
 	})
 }
 func TestFrozenV1Fixtures(t *testing.T) {
-	data, err := os.ReadFile("../../../../../lib/plugin/testdata/v1/descriptor.json")
+	data, err := os.ReadFile("../../../../../lib/pledge/testdata/v1/descriptor.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestFrozenV1Fixtures(t *testing.T) {
 	if err := plugin.MatchHandshake(d, plugintest.Descriptor()); err != nil {
 		t.Fatal(err)
 	}
-	data, err = os.ReadFile("../../../../../lib/plugin/testdata/v1/invalid.json")
+	data, err = os.ReadFile("../../../../../lib/pledge/testdata/v1/invalid.json")
 	if err != nil {
 		t.Fatal(err)
 	}

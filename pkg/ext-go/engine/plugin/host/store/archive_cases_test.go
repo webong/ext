@@ -19,10 +19,10 @@ import (
 )
 
 // The archive and download fixtures every store runs, in every language:
-// lib/plugin/testdata/v1/archive-cases.json with the archives beside it, and
+// lib/pledge/testdata/v1/archive-cases.json with the archives beside it, and
 // download-cases.json. They are outside this module, so the tests skip when the
 // module is used without the repository.
-const archiveFixtureDir = "../../../../../../lib/plugin/testdata/v1"
+const archiveFixtureDir = "../../../../../../lib/pledge/testdata/v1"
 
 type archiveCases struct {
 	About string        `json:"about"`
@@ -78,7 +78,7 @@ func readFixture(t *testing.T, name string, into any) {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(archiveFixtureDir, name))
 	if errors.Is(err, os.ErrNotExist) {
-		t.Skip("needs the repository's lib/plugin/testdata")
+		t.Skip("needs the repository's lib/pledge/testdata")
 	}
 	if err != nil {
 		t.Fatal(err)

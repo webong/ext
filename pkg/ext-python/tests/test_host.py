@@ -1,7 +1,7 @@
 """The host SDK (ext_io.host) on the C engine.
 
 It needs the engine's shared library (EXT_HOST_LIBRARY) and runs the shared host cases
-(lib/plugin/testdata/v1/host-cases.json) against the reference guest: EXT_GO_GUEST, the
+(lib/pledge/testdata/v1/host-cases.json) against the reference guest: EXT_GO_GUEST, the
 JSON-line Go guest, and EXT_GO_SHARED, the same guest as a C ABI library. Without them the
 tests are skipped, or fail when EXT_HOST_REQUIRED=1. scripts/ext-python-host.sh builds all
 three and runs this file."""
@@ -15,7 +15,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 from ext_io import plugin  # noqa: E402
 
-FIXTURES = os.path.join(HERE, "..", "..", "..", "lib", "plugin", "testdata", "v1")
+FIXTURES = os.path.join(HERE, "..", "..", "..", "lib", "pledge", "testdata", "v1")
 REQUIRED = os.environ.get("EXT_HOST_REQUIRED") == "1"
 
 
@@ -53,7 +53,7 @@ class GuestImportTest(unittest.TestCase):
         from ext_io import host
 
         with self.assertRaises(OSError):
-            host.Engine("/does/not/exist/libext_plugin_host.so")
+            host.Engine("/does/not/exist/libext_pledge_host.so")
 
 
 class HostCasesTest(unittest.TestCase):
@@ -220,7 +220,7 @@ RUN = {"name": "reverse.test", "version": "v1"}
 
 class ReverseServicesTest(unittest.TestCase):
     """Reverse calls through Host.serve, against the C engine's scripted guest
-    (lib/plugin/tests/reverse.c; EXT_REVERSE_TEST_GUEST is the built ext_reverse_test)."""
+    (lib/pledge/tests/reverse.c; EXT_REVERSE_TEST_GUEST is the built ext_reverse_test)."""
 
     def setUp(self):
         self.host_module, self.engine = engine()
@@ -277,7 +277,7 @@ class ReverseServicesTest(unittest.TestCase):
 
 class RegistryTest(unittest.TestCase):
     """The guest registry: the shared cases (registry-cases.json) against the C engine's relay
-    guest (lib/plugin/tests/registry.c; EXT_REGISTRY_TEST_GUEST is the built ext_registry_test)."""
+    guest (lib/pledge/tests/registry.c; EXT_REGISTRY_TEST_GUEST is the built ext_registry_test)."""
 
     def setUp(self):
         self.host_module, self.engine = engine()

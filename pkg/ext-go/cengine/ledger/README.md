@@ -10,7 +10,7 @@ ledger's native private-directory operations; there is no Go filesystem fallback
 `cengine/ledger/supervisor.OpenNative` binds the C supervisor. Shared records,
 errors and interfaces come from `engine/ledger`; observation wire records come from `engine/ledger/observation`. Consumers own host selection. `ObserveRequirements` collects through C; an explicit shell search path is passed to C without mutating process PATH.
 
-CTX and execution-graph publication use this binding. It never silently falls
+Execution-graph publication uses this binding. It never silently falls
 back to the Go store. Existing native users of `engine/ledger` must update their
 import to `cengine/ledger`; memory storage is opened through `Library.OpenStore(ctx, "memory", "", options)`.
 

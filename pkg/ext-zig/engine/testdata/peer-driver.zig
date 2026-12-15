@@ -1,6 +1,6 @@
 //! Binding adapter for the shared peer conformance controller.
 const std = @import("std");
-const engine = @import("ext_plugin_engine");
+const engine = @import("ext_pledge_engine");
 const Allocator = std.mem.Allocator;
 const Value = std.json.Value;
 const Peers = std.StringHashMapUnmanaged(engine.Peer);

@@ -3,26 +3,26 @@
 #include <chrono>
 #include <utility>
 
-#include "ext_plugin_host.h"
+#include "ext_pledge_host.h"
 
 namespace ext {
 
 namespace {
 
 [[noreturn]] void fail(int status, const std::string& context) {
-  const char* name = ext_plugin_code_name(status);
+  const char* name = ext_pledge_code_name(status);
   std::string code = name ? name : "unknown";
-  throw EngineError(status, code, "ext_plugin " + context + ": " + code);
+  throw EngineError(status, code, "ext_pledge " + context + ": " + code);
 }
 
 Json call_raw(std::uint64_t handle, const std::string& op, const Json& input) {
   const std::string in = input.dump();
   char* out = nullptr;
   std::size_t out_len = 0;
-  int status = ext_plugin_call(handle, op.c_str(), in.data(), in.size(), &out, &out_len);
-  if (status != EXT_PLUGIN_OK) fail(status, op);
+  int status = ext_pledge_call(handle, op.c_str(), in.data(), in.size(), &out, &out_len);
+  if (status != EXT_PLEDGE_OK) fail(status, op);
   std::string text = out ? std::string(out, out_len) : std::string("null");
-  if (out) ext_plugin_free(out);
+  if (out) ext_pledge_free(out);
   if (text.empty()) return Json();
   return Json::parse(text);
 }
@@ -34,8 +34,8 @@ Json library_call(const std::string& op, const Json& input) { return call_raw(0,
 Object Object::open(const Json& config) {
   const std::string text = config.dump();
   std::uint64_t handle = 0;
-  int status = ext_plugin_open(text.data(), text.size(), &handle);
-  if (status != EXT_PLUGIN_OK) {
+  int status = ext_pledge_open(text.data(), text.size(), &handle);
+  if (status != EXT_PLEDGE_OK) {
     const Json* kind = config.find("object");
     fail(status, "open " + (kind ? kind->str() : std::string("object")));
   }
@@ -56,14 +56,14 @@ Object::~Object() { close(); }
 
 Json Object::call(const std::string& op, const Json& input) {
   std::uint64_t h = handle_;
-  if (h == 0) throw EngineError(EXT_PLUGIN_CLOSED, "closed", "ext_plugin " + op + ": closed");
+  if (h == 0) throw EngineError(EXT_PLEDGE_CLOSED, "closed", "ext_pledge " + op + ": closed");
   return call_raw(h, op, input);
 }
 
 void Object::close() {
   if (handle_ == 0) return;
   std::uint64_t h = handle_.exchange(0);
-  if (h != 0) ext_plugin_close(h);
+  if (h != 0) ext_pledge_close(h);
 }
 
 EventPump::EventPump(const Object& object, Handler handler, bool concurrent)

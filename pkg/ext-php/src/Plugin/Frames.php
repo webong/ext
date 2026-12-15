@@ -6,7 +6,7 @@ namespace ExtIO\Plugin;
 
 /**
  * How progress and reverse-call frames are judged (docs/plugin-guest-frames.md), with the rules
- * of the Go contract pinned by lib/plugin/testdata/v1/frame-cases.json. Each judge takes a
+ * of the Go contract pinned by lib/pledge/testdata/v1/frame-cases.json. Each judge takes a
  * decoded frame and throws ProtocolError when the frame breaks the rules.
  */
 final class Frames

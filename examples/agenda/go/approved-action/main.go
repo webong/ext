@@ -20,7 +20,7 @@ import (
 	"github.com/webong/ext/pkg/ext-go/cengine/agenda"
 	native "github.com/webong/ext/pkg/ext-go/cengine/ledger"
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
@@ -110,11 +110,11 @@ func run(root, source, approval, interrupt, command string) error {
 		return err
 	}
 	defer db.Close()
-	p, err := library.Open(os.Getenv("EXT_PLUGIN_LIBRARY"))
+	p, err := library.Open(os.Getenv("EXT_PLEDGE_LIBRARY"))
 	if err != nil {
 		return err
 	}
-	api, err := library.BindInterface(p, "ext_plugin", 1)
+	api, err := library.BindInterface(p, "ext_pledge", 1)
 	if err != nil {
 		return err
 	}

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ext-ledger release, release: publish the GitHub release.
-# Built like ext-plugin, whose release package it follows.
+# Built like ext-pledge, whose release package it follows.
 . "$(dirname "$0")/../../ci/jobs/lib.sh"
 
 

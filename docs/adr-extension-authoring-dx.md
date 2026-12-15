@@ -41,7 +41,7 @@ or prove behavioral compatibility. We will reuse it, not introduce another
 archive format, package manifest or trust system. A verified digest establishes
 integrity; installation neither grants execution authority nor proves readiness.
 
-Native library authoring already goes further: `lib/plugin/interface.json` and
+Native library authoring already goes further: `lib/pledge/interface.json` and
 `lib/ledger/interface.json` describe operations, schemas and events; the libraries
 return those descriptions through `describe`. `pkg/ext-go/cengine/bind` generates
 typed Go bindings, exposed through `ext bundle bind`, while `ext bundle fetch` obtains

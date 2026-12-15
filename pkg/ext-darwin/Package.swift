@@ -17,8 +17,8 @@ let package = Package(
     products: [
         // Author a plugin: Guest, Descriptor, Call, RemoteError.
         .library(name: "ExtPluginGuest", targets: ["ExtPluginGuest"]),
-        // Export the four ext_plugin_guest_* C symbols so any ext-go/cengine/cguest/backend host can
-        // load the plugin. Needs one ext_plugin_guest_factory definition.
+        // Export the four ext_pledge_guest_* C symbols so any ext-go/cengine/cguest/backend host can
+        // load the plugin. Needs one ext_pledge_guest_factory definition.
         .library(name: "ExtPluginExports", targets: ["ExtPluginExports"]),
         // The engine's package store: install, upgrade, replace, remove and load reviewed
         // ext.io/v1 packages under a root the app supplies, and read several roots as one.

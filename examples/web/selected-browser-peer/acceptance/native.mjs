@@ -15,7 +15,7 @@ const requiredPath = name => {
 
 export function nativeFixture() {
   const executable = requiredPath('EXT_SELECTED_PEER_BIN');
-  const pluginLibrary = requiredPath('EXT_PLUGIN_LIBRARY');
+  const pluginLibrary = requiredPath('EXT_PLEDGE_LIBRARY');
   const ledgerLibrary = requiredPath('EXT_LEDGER_LIBRARY');
   const hostName = 'org.ext.selected_fixture_' + randomBytes(6).toString('hex');
   let installedManifest;
@@ -29,7 +29,7 @@ export function nativeFixture() {
 
   async function invoke(operation, input, credential) {
     const child = spawn(executable, ['call', ...args(credential), '--operation', operation], {
-      env: { ...process.env, EXT_PLUGIN_LIBRARY: pluginLibrary }, stdio: ['pipe', 'pipe', 'pipe'],
+      env: { ...process.env, EXT_PLEDGE_LIBRARY: pluginLibrary }, stdio: ['pipe', 'pipe', 'pipe'],
     });
     child.stdin.on('error', () => {});
     let out = '';
@@ -71,7 +71,7 @@ export function nativeFixture() {
       }
       const launcher = join(base, 'native-peer');
       const command = [executable, 'serve', ...args(allowed)].map(shellQuote).join(' ');
-      await writeFile(launcher, `#!/bin/sh\nexport EXT_PLUGIN_LIBRARY=${shellQuote(pluginLibrary)}\nexec ${command}\n`, { mode: 0o700, flag: 'wx' });
+      await writeFile(launcher, `#!/bin/sh\nexport EXT_PLEDGE_LIBRARY=${shellQuote(pluginLibrary)}\nexec ${command}\n`, { mode: 0o700, flag: 'wx' });
       const manifestPath = join(manifestDirectory, hostName + '.json');
       await writeFile(manifestPath, JSON.stringify({
         name: hostName, description: 'Temporary Ext selected-browser acceptance peer', path: launcher,

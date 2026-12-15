@@ -73,9 +73,9 @@ and CTN sessions tested today. That evidence does not prove safe coordination fo
 whole dependency graphs or compatibility adapters.
 
 
-The CLI supplies its canonical engine path as `EXT_PLUGIN_LIBRARY` to socket
+The CLI supplies its canonical engine path as `EXT_PLEDGE_LIBRARY` to socket
 product guests. CTX uses that library's described store interface, or an
-application-provided `ext_plugin` library when embedded. This selects runtime
+application-provided `ext_pledge` library when embedded. This selects runtime
 code, not a package approval or lock-bypass token. Adapter selections, capability
 checks and dependency dispatch still belong to CTX. The POSIX nested acceptance
 case runs `ext` → CTX → outer credential adapter → `ext` → CTX → leaf adapter;

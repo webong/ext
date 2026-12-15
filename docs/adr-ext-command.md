@@ -39,7 +39,7 @@ The plugin engine has reverse calls and a route registry for guest-to-guest
 communication. Product-to-product calls use declared plugin capabilities and
 routes through Ext; one product must not import or launch another by name.
 A command guest that declares a reverse call and a matching `requires` entry
-runs inside `lib/plugin`'s execution graph. Before startup, the Go host reviews
+runs inside `lib/pledge`'s execution graph. Before startup, the Go host reviews
 the complete reachable closure under the package writer lock. C snapshots the
 reviewed bytes, starts providers before consumers, and routes nested calls only
 to those pinned providers. The writer lock is released before command execution;

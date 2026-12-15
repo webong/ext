@@ -388,12 +388,12 @@ script. A declarative adapter cannot also have an executable, commands, `support
 `engine` or a selector. `nvm` and `xcode` are declarative.
 
 An installer can also report everything it has installed through the optional
-`inventory` capability. CTX calls `inventory` with no arguments during `ctx graph scan`
+`inventory` capability. `ext package inventory scan` calls `inventory` with no arguments
 and expects one report on stdout: scopes with their coverage, the installations in each,
 and instances such as containers. The bounds are 4 MiB and 30 seconds. A run that fails,
-times out or prints something that is not a valid report changes no record; CTX records
+times out or prints something that is not a valid report changes no record; `ext` records
 the failure and keeps what earlier scans saw. A complete scope is replaced by what it
-lists, and a partial or refused one only gains and updates records. `ctx inventory`
+lists, and a partial or refused one only gains and updates records. `ext package inventory`
 shows what the graph holds. The report, its rules and the deletion rule are in
 [the inventory ADR](adr-inventory.md) and `tests/fixtures/system/inventory/v1`. A
 declarative installer has no executable, so it cannot serve `inventory`.

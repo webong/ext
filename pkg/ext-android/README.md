@@ -5,7 +5,7 @@ and network-observation packages do not depend on each other. Java is the API, a
 Kotlin calls it directly.
 
 - **Plugin** (`io.github.webong.ext.plugin`): author an `ext.io.pc/v1` guest on the JVM over a small JNI
-  library that binds the guest half of the shared [C engine](../../lib/plugin/README.md), keep reviewed
+  library that binds the guest half of the shared [C engine](../../lib/pledge/README.md), keep reviewed
   `ext.io/v1` packages in the engine's package store, and host a WebAssembly reactor in a WebView or
   in WAMR.
 - **Web** (`io.github.webong.ext.web`): the cookie, userscript and bookmarklet rules of
@@ -48,7 +48,7 @@ The plugin part covers both halves for an app. Authoring a guest is the first pa
 second is hosting a WebAssembly reactor in a hidden WebView (see Hosting a plugin in a
 WebView), the first route of [the mobile decision](../../docs/adr-mobile-wasm.md). The
 fallback route, an in-process interpreter, is the C backend in
-[`lib/plugin/wamr`](../../lib/plugin/wamr/README.md), bound here as an optional
+[`lib/pledge/wamr`](../../lib/pledge/wamr/README.md), bound here as an optional
 `WamrPluginHost` (see Hosting a plugin in WAMR). Nothing is on Maven yet.
 
 ## Writing a plugin
@@ -122,7 +122,7 @@ scripts/web-android.sh        # javac -Xlint:all -Werror and the tests of pkg/ex
 
 ## What a JVM guest cannot do
 
-The `ext_plugin_guest_*` C ABI that `pkg/ext-go/cengine/cguest/backend` loads would need a JVM inside
+The `ext_pledge_guest_*` C ABI that `pkg/ext-go/cengine/cguest/backend` loads would need a JVM inside
 the host process, so a Java library cannot be loaded that way. A JVM guest speaks
 JSON lines in its own process, or runs inside an application that provides the
 transport. Kotlin/Native, which compiles to a native library, could export that
@@ -131,7 +131,7 @@ ABI; it is not attempted here.
 ## Data endpoints
 
 `Endpoint.check` and `Endpoint.validate` run the engine's rules for the loopback endpoint
-a host hands a plugin (see `lib/plugin/services.md`): a plugin checks what it receives
+a host hands a plugin (see `lib/pledge/services.md`): a plugin checks what it receives
 before dialing, a host validates what it grants. A refusal is a `GuestException` whose
 `status()` is `Endpoint.INVALID`, `Endpoint.DENIED` or `Endpoint.EXPIRED`, and nothing of
 the endpoint, which is a credential.
@@ -139,7 +139,7 @@ the endpoint, which is a credential.
 ## Package store
 
 `PackageStore` and `LayeredPackageStore` bind the engine's package store (`ext_store_*` and
-`ext_layered_*` in [`ext_plugin_host.h`](../../lib/plugin/include/ext_plugin_host.h)): the same store the Go, Rust,
+`ext_layered_*` in [`ext_pledge_host.h`](../../lib/pledge/include/ext_pledge_host.h)): the same store the Go, Rust,
 Node and Zig bindings use, held to the pure-Go store by the differential tests described in
 [the parity page](../../docs/plugin-engine-parity.md). A package is its `plugin.json` manifest and the
 artifacts it lists, in a directory named by the package id with `/` encoded as `%2f`. The store copies and
@@ -177,7 +177,7 @@ try (LayeredPackageStore view = new LayeredPackageStore(List.of(userRoot, system
   file artifact keeps its execute bit only when asked, while entrypoints and the files of a tree always do.
 - Manifests and the reports come back as the engine's bytes, not as a Java model. `load` returns `plugin.json`
   verbatim, which is what a trust record's digest covers, and `list()`, `verify()` and `listUnverified()`
-  return the JSON of `ext_plugin_store_list`, `ext_plugin_store_verify` and `ext_plugin_store_list_unverified` as UTF-8, to be read
+  return the JSON of `ext_pledge_store_list`, `ext_pledge_store_verify` and `ext_pledge_store_list_unverified` as UTF-8, to be read
   with `org.json` or any parser the app already has; the SDK has no JSON model of its own to commit to.
   Only `ids()` is parsed, into a `List<String>`. `listUnverified()` reads manifests alone, so its result must
   not be launched or trusted as it stands.
@@ -257,7 +257,7 @@ try (PackageWriter writer = new PackageWriter(extHome);
   an `IOException`. `Options` also sets request headers, a connect and read timeout (60 seconds by default) and
   an `SSLSocketFactory`, for an app that pins or trusts a private authority. The download verifies nothing: the
   pinned digest is checked by `installArchive`.
-- The JVM tests run every case of `lib/plugin/testdata/v1/archive-cases.json` and `download-cases.json`, the
+- The JVM tests run every case of `lib/pledge/testdata/v1/archive-cases.json` and `download-cases.json`, the
   second against a loopback HTTPS server; neither has run on a device or an emulator.
 
 ## Report progress and call the host
@@ -408,7 +408,7 @@ try (WamrPluginHost host = new WamrPluginHost(module, descriptor)) {
   A denial from `authorize` throws `WamrException` with status `DENIED` and leaves the
   host usable; a timeout, trap or exhausted budget ends the instance.
 - `close()` is safe from any thread and interrupts a running call.
-- A reactor may call its host (`ext_plugin.reverse`, [the reactor ABI](../../docs/plugin-reactor-abi.md#calling-the-host)).
+- A reactor may call its host (`ext_pledge.reverse`, [the reactor ABI](../../docs/plugin-reactor-abi.md#calling-the-host)).
   `host.serve(authorize, handle, ...)`, before `start`, offers it the operations its
   descriptor lists under `reverse`: the hooks get the Request JSON on the thread inside
   `invoke` or `call(contract, version, operation, payload, timeout)`, and `handle` returns
@@ -470,12 +470,12 @@ code, so a native plugin must ship inside the signed app bundle or package.
 
 - [Evaluator adapters](../../docs/evaluator-adapters.md) are adapters that run programs
   (`jvm`, `wasm`, `evm`, `php`). They are a different thing from this SDK, which binds the
-  shared plugin engine, `lib/plugin`; the page explains the two senses of
+  shared plugin engine, `lib/pledge`; the page explains the two senses of
   "engine".
 - [The web engine](../../docs/web-engine.md) runs web content in a browser the host
   chooses, including the iOS Simulator and Android devices. It does not author plugins.
 - A WASM interpreter reachable from the C engine exists as the optional WAMR host
-  (`lib/plugin/wamr`, `WamrPluginHost` here), run on an Android emulator; it has not run on a
+  (`lib/pledge/wamr`, `WamrPluginHost` here), run on an Android emulator; it has not run on a
   physical device. `pkg/ext-go/wasm/runtime`, which uses Go and wazero, is the separate Go route; its contract stays in `pkg/ext-go/core/wasm`.
 - [`src/ctx/web`](../../src/ctx/web/docs/OVERVIEW.md) is the Go home of the rules the web package ports.
 

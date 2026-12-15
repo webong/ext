@@ -14,7 +14,7 @@ import (
 )
 
 // The endpoint rules are judged by the C engine and by the Go package alike. The
-// fixture in lib/plugin/testdata/v1 is the shared statement of them: every binding
+// fixture in lib/pledge/testdata/v1 is the shared statement of them: every binding
 // reproduces its outcomes. The tests below hold the fixture, the Go package and the
 // engine against each other, and then go beyond what a fixture can list.
 

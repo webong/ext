@@ -1,5 +1,5 @@
 // Install from an archive through the C engine: every case of the shared fixtures
-// (lib/plugin/testdata/v1/archive-cases.json), which the Go stores run too.
+// (lib/pledge/testdata/v1/archive-cases.json), which the Go stores run too.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile,mkdtemp,writeFile,readdir,rm,access} from 'node:fs/promises';
@@ -9,7 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {loadEngine,status} from './index.mjs';
 
 const engine=loadEngine(process.env.EXT_ENGINE_ADDON);
-const fixtures=fileURLToPath(new URL('../../../lib/plugin/testdata/v1/',import.meta.url));
+const fixtures=fileURLToPath(new URL('../../../lib/pledge/testdata/v1/',import.meta.url));
 const fixture=JSON.parse(await readFile(join(fixtures,'archive-cases.json')));
 const names={[status.INVALID]:'invalid',[status.MISMATCH]:'mismatch',[status.UNSUPPORTED]:'unsupported',[status.NOT_FOUND]:'not_found',[status.EXISTS]:'exists',[status.MISSING]:'missing'};
 const outcome=async promise=>{

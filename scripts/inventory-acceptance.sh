@@ -22,8 +22,8 @@ else
 fi
 # Pin no workspace path into an adapter: the supplied packages are sealed and
 # installed by the CLI, without building adapter code against this checkout.
-cmake -S lib/plugin -B "$build/plugin" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
-cmake --build "$build/plugin" --target ext_plugin_host_shared --config Release -j 4
+cmake -S lib/pledge -B "$build/plugin" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
+cmake --build "$build/plugin" --target ext_pledge_host_shared --config Release -j 4
 cmake -S lib/ledger -B "$build/ledger" -DCMAKE_BUILD_TYPE=Release -DEXT_LEDGER_SHARED=ON
 cmake --build "$build/ledger" --config Release -j 4
 find_library() {
@@ -33,17 +33,13 @@ find_library() {
   done
   echo "Missing library $stem in $dir" >&2; return 1
 }
-EXT_PLUGIN_LIBRARY=$(find_library "$build/plugin" ext_plugin_host)
+EXT_PLEDGE_LIBRARY=$(find_library "$build/plugin" ext_pledge_host)
 EXT_LEDGER_LIBRARY=$(find_library "$build/ledger" ext_ledger)
-export EXT_PLUGIN_LIBRARY EXT_LEDGER_LIBRARY
+export EXT_PLEDGE_LIBRARY EXT_LEDGER_LIBRARY
 suffix=""
 [[ $(go env GOOS) != windows ]] || suffix=.exe
 export EXT_INVENTORY_CLI="$build/ext$suffix"
-export EXT_INVENTORY_CTX="$build/ctx-package"
-mkdir -p "$EXT_INVENTORY_CTX"
 cp "$(bash scripts/build-ext-cli.sh "$build/cli")" "$EXT_INVENTORY_CLI"
-go build -o "$EXT_INVENTORY_CTX/ctx-guest$suffix" ./src/ctx
-python3 scripts/package-product.py ctx acceptance "$(go env GOOS)" "$(go env GOARCH)" "$EXT_INVENTORY_CTX/ctx-guest$suffix"
 # Do not let missing prerequisites or skipped tests turn acceptance green.
-go test ./src/ctx/inventory ./src/ctx/internal/app -run '^(TestInstalledInventoryAcceptance|TestPublicationFixturesOnTheLedger|TestInventoryScanAndView)$' -count=1 -timeout=10m -json |
-  python3 scripts/check-go-test-results.py TestInstalledInventoryAcceptance TestPublicationFixturesOnTheLedger TestInventoryScanAndView
+go test ./src/ctx/inventory -run '^(TestInstalledInventoryAcceptance|TestPublicationFixturesOnTheLedger)$' -count=1 -timeout=10m -json |
+  python3 scripts/check-go-test-results.py TestInstalledInventoryAcceptance TestPublicationFixturesOnTheLedger

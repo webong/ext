@@ -10,7 +10,7 @@ import (
 )
 
 // A library of lib/ describes its own interface: the describe operation of handle 0 answers a
-// Description (lib/plugin/interface.json is lib/plugin's), and this file drives any library from
+// Description (lib/pledge/interface.json is lib/pledge's), and this file drives any library from
 // it. Nothing here knows a library: which objects there are, what their operations take and
 // return, which events they raise and how each is answered all come from the description, so a new
 // library, or a new operation of one, needs no Go.

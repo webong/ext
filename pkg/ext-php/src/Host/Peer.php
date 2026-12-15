@@ -18,7 +18,7 @@ final class Peer
         $this->ffi = $engine->ffi;
         $encoded = Json::encode(['object' => 'peer'] + $config);
         $handle = $this->ffi->new('uint64_t');
-        $status = $this->ffi->ext_plugin_open($encoded, strlen($encoded), \FFI::addr($handle));
+        $status = $this->ffi->ext_pledge_open($encoded, strlen($encoded), \FFI::addr($handle));
         if ($status !== 0) {
             throw HostError::of($status, 'peer open');
         }
@@ -60,7 +60,7 @@ final class Peer
         $data = Json::encode((object) $input);
         $out = $this->ffi->new('char *');
         $length = $this->ffi->new('size_t');
-        $status = $this->ffi->ext_plugin_call(
+        $status = $this->ffi->ext_pledge_call(
             $this->handle->cdata, $operation, $data, strlen($data), \FFI::addr($out), \FFI::addr($length),
         );
         try {
@@ -70,7 +70,7 @@ final class Peer
             return \FFI::isNull($out) ? null : Json::decode(\FFI::string($out, $length->cdata));
         } finally {
             if (!\FFI::isNull($out)) {
-                $this->ffi->ext_plugin_free($out);
+                $this->ffi->ext_pledge_free($out);
             }
         }
     }
@@ -82,7 +82,7 @@ final class Peer
         }
         $handle = $this->handle;
         $this->handle = null;
-        $status = $this->ffi->ext_plugin_close($handle->cdata);
+        $status = $this->ffi->ext_pledge_close($handle->cdata);
         if ($status !== 0) {
             throw HostError::of($status, 'peer close');
         }

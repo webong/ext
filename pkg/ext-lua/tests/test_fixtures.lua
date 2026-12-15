@@ -1,4 +1,4 @@
--- The shared fixtures for progress events and reverse calls (lib/plugin/testdata/v1), which the Go
+-- The shared fixtures for progress events and reverse calls (lib/pledge/testdata/v1), which the Go
 -- contract computes and every SDK reproduces: frames, the sender's rate limiter and the wire model.
 local plugin = require("ext_io.plugin")
 local core = require("ext_io.plugin.core")

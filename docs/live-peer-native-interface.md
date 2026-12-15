@@ -1,7 +1,7 @@
 # Native live-peer interface
 
 Implementation contract for the live-peer migration. The existing described
-`ext_plugin_open/call/close` ABI remains the binding boundary. No foreign-language
+`ext_pledge_open/call/close` ABI remains the binding boundary. No foreign-language
 callback runs on a native worker thread: bindings drain `events` and supply
 `answer` on their own runtime thread.
 
@@ -84,7 +84,7 @@ libraries and requires the peer binding, separately running embedded Go host,
 and Go CLI acceptance tests to pass; a skipped required test fails the check.
 The package acceptance gate runs these cases too. No adapters are downloaded.
 
-On macOS, [build the Apple frameworks and run the shared cases](../lib/plugin/testdata/v1/peer-cases.md#swift-on-macos)
+On macOS, [build the Apple frameworks and run the shared cases](../lib/pledge/testdata/v1/peer-cases.md#swift-on-macos)
 to exercise Swift as both publisher and consumer. `ExtPluginPeer.LivePeer`
 binds the described object in the macOS engine archive. `PeerHost` uses that
 same binding with the statically linked ledger and Swift authorization closures.

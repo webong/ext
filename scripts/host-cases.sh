@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the shared host cases (lib/plugin/testdata/v1/host-cases.json) on every host that has a
+# Runs the shared host cases (lib/pledge/testdata/v1/host-cases.json) on every host that has a
 # runner: the pure-Go host, the oracle (tests/crosslang TestHostCases, with cgo and without it, where
 # the C ABI library is loaded through purego), and the hosts that bind the
 # C engine (pkg/ext-python and pkg/ext-lua ext_io.host, pkg/ext-ruby ExtIO::Host, pkg/ext-php ExtIO\Host,
@@ -14,7 +14,7 @@
 #   EXT_HOST_CASES_TARGETS    space-separated hosts to run (go python ruby lua php csharp).
 #                             Empty runs every host.
 #   EXT_HOST_CASES_BUILD_DIR  where to build (default: a new temporary directory)
-#   EXT_PLUGIN_BUILD_DIR      an existing Release build of lib/plugin with its shared library
+#   EXT_PLEDGE_BUILD_DIR      an existing Release build of lib/pledge with its shared library
 #                             (EXT_BUILD_SHARED=ON) to use instead of building one in plugin/
 #   PYTHON                    the Python to run the Python host with (default: python3)
 #   EXT_RUBY                  the Ruby to run the Ruby host with (default: ruby)
@@ -46,13 +46,13 @@ python="${PYTHON:-python3}"
 exe="" windows=""
 generator=()
 case "$(uname -s)" in
-  Darwin) library=libext_plugin_host.dylib shared=dylib ;;
+  Darwin) library=libext_pledge_host.dylib shared=dylib ;;
   MINGW*|MSYS*|CYGWIN*)
     # Go and Python are native programs: they get C:/ paths, which bash also accepts.
     build_dir="$(winpath "$build_dir")"
     library="" shared=dll exe=.exe windows=1
     if command -v ninja >/dev/null 2>&1; then generator=(-G Ninja); fi ;;
-  *) library=libext_plugin_host.so shared=so ;;
+  *) library=libext_pledge_host.so shared=so ;;
 esac
 compiler=()
 if [[ -n "${EXT_ENGINE_CC:-}" ]]; then compiler=("-DCMAKE_C_COMPILER=$EXT_ENGINE_CC"); fi
@@ -81,20 +81,20 @@ stage_runtime() {
 }
 
 # ${array[@]+...} so an empty array is not an unbound variable in the bash 3.2 macOS ships.
-if [[ -n "${EXT_PLUGIN_BUILD_DIR:-}" ]]; then
-  plugin="$(winpath "$(cd "$EXT_PLUGIN_BUILD_DIR" && pwd -P)")"
+if [[ -n "${EXT_PLEDGE_BUILD_DIR:-}" ]]; then
+  plugin="$(winpath "$(cd "$EXT_PLEDGE_BUILD_DIR" && pwd -P)")"
 else
   plugin="$build_dir/plugin"
-  quietly cmake -S lib/plugin -B "$plugin" ${generator[@]+"${generator[@]}"} ${compiler[@]+"${compiler[@]}"} -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
-  quietly cmake --build "$plugin" --target ext_plugin_host_shared ext_reverse_test ext_registry_test -j 4
+  quietly cmake -S lib/pledge -B "$plugin" ${generator[@]+"${generator[@]}"} ${compiler[@]+"${compiler[@]}"} -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
+  quietly cmake --build "$plugin" --target ext_pledge_host_shared ext_reverse_test ext_registry_test -j 4
 fi
 go build -o "$build_dir/go-guest$exe" ./tests/crosslang/testdata/go-guest
 go build -buildmode=c-shared -o "$build_dir/go-shared.$shared" ./tests/crosslang/testdata/go-shared
 
 if [[ -z "$library" ]]; then
-  # CMake names the DLL libext_plugin_host.dll with MinGW and ext_plugin_host.dll with MSVC, and a multi-config
+  # CMake names the DLL libext_pledge_host.dll with MinGW and ext_pledge_host.dll with MSVC, and a multi-config
   # generator puts it under Release/.
-  for candidate in libext_plugin_host.dll ext_plugin_host.dll Release/ext_plugin_host.dll; do
+  for candidate in libext_pledge_host.dll ext_pledge_host.dll Release/ext_pledge_host.dll; do
     if [[ -f "$plugin/$candidate" ]]; then library="$candidate"; break; fi
   done
   if [[ -z "$library" ]]; then
@@ -106,8 +106,8 @@ if [[ -z "$library" ]]; then
   stage_runtime "$build_dir/go-shared.$shared"
 fi
 
-# The engine's scripted guests: reverse calls (lib/plugin/tests/reverse.c) and the relay guest of the
-# guest registry cases (lib/plugin/tests/registry.c), for the hosts that offer reverse services.
+# The engine's scripted guests: reverse calls (lib/pledge/tests/reverse.c) and the relay guest of the
+# guest registry cases (lib/pledge/tests/registry.c), for the hosts that offer reverse services.
 for guest in ext_reverse_test ext_registry_test; do
   for candidate in "$guest$exe" "Release/$guest$exe"; do
     if [[ -f "$plugin/$candidate" ]]; then
@@ -153,5 +153,5 @@ if wants_host php; then
 fi
 if wants_host csharp; then
   echo "== the .NET host ($("${EXT_DOTNET:-dotnet}" --version))"
-  "${EXT_DOTNET:-dotnet}" run --project pkg/ext-dotnet/ExtIO.Host.Tests -c Release -- "$(winpath "$PWD/lib/plugin/testdata/v1")"
+  "${EXT_DOTNET:-dotnet}" run --project pkg/ext-dotnet/ExtIO.Host.Tests -c Release -- "$(winpath "$PWD/lib/pledge/testdata/v1")"
 fi

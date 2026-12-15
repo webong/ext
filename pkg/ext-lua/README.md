@@ -142,12 +142,12 @@ epoch seconds.
 
 ## Host SDK (`ext_io.host`)
 
-`ext_io.host` runs plugins from Lua through the C engine (`lib/plugin`), which does what a host must
+`ext_io.host` runs plugins from Lua through the C engine (`lib/pledge`), which does what a host must
 get right: admission, the handshake check against the descriptor, request and response validation,
 deadlines and the session's lifecycle. It is opt-in and separate from the guest: one C module,
-`ext_io.host.core`, which loads the engine's shared library (`libext_plugin_host`, from an `ext-plugin-vX.Y.Z`
-release or a CMake build of `lib/plugin`) at run time, so it is built against the Lua headers and
-`ext_plugin_host.h` only. Requiring `ext_io.plugin` loads neither. The rock is `ext-io-host`
+`ext_io.host.core`, which loads the engine's shared library (`libext_pledge_host`, from an `ext-pledge-vX.Y.Z`
+release or a CMake build of `lib/pledge`) at run time, so it is built against the Lua headers and
+`ext_pledge_host.h` only. Requiring `ext_io.plugin` loads neither. The rock is `ext-io-host`
 (`ext-io-host-0.1.0-1.rockspec`, built from a checkout); `scripts/ext-lua-host.sh <dir>` builds the
 module for one interpreter into `<dir>/ext_io/host/core.so` (`core.dll` on Windows, where it links
 against the interpreter's Lua library and is built by gcc from MSYS2 or, with `CC=cl`, by MSVC).
@@ -155,19 +155,19 @@ against the interpreter's Lua library and is built by gcc from MSYS2 or, with `C
 ```lua
 local host = require("ext_io.host")
 
-local engine = host.Engine()          -- EXT_HOST_LIBRARY, or libext_plugin_host on the loader path
+local engine = host.Engine()          -- EXT_HOST_LIBRARY, or libext_pledge_host on the loader path
 local h <close> = engine:process(descriptor, "/opt/plugins/echo/1.0.0/echo")   -- Lua 5.4+
 h:start()
 print(h:call({ name = "ext.echo", version = "v1" }, "echo", { value = 7 }).value)
 ```
 
-- `Engine(path)`: the engine from `path`, `EXT_HOST_LIBRARY`, or `libext_plugin_host` on the loader path; it
+- `Engine(path)`: the engine from `path`, `EXT_HOST_LIBRARY`, or `libext_pledge_host` on the loader path; it
   must have host ABI 2. An engine is never unloaded.
 - `engine:process(descriptor, executable, opts)`: a JSON-line guest started as `executable` (an
   absolute path, no shell). `opts` holds `arguments`, `environment` (`NAME=value` entries added to a
   scrubbed base of `PATH`), `working_directory`, `stderr_bytes` (default 4096) and the policies.
 - `engine:shared_library(descriptor, path, opts)`: a guest library that exports the C ABI of
-  `ext_plugin_guest.h`, loaded when the host starts, after `verify`, and never unloaded. Its native code
+  `ext_pledge_guest.h`, loaded when the host starts, after `verify`, and never unloaded. Its native code
   runs in this process with its full access.
 - `opts.verify(descriptor)` and `opts.authorize(request)` receive decoded JSON and return true to
   allow; absent allows. An error denies, and so does a yield.
@@ -202,7 +202,7 @@ is only a cleanup fallback, and abrupt termination leaves a lock requiring delib
 recovery. Existing locks are never recovered by age. Older engines without the described
 writer object report `unsupported`.
 
-Reverse calls and the guest registry use the engine's caller-thread mode (`ext_plugin_host_set_reverse_mode`),
+Reverse calls and the guest registry use the engine's caller-thread mode (`ext_pledge_host_set_reverse_mode`),
 so their hooks run there too, on the Lua thread of the engine call that waits:
 
 - `h:serve(authorize, handle, opts)`, before `start`, offers the plugin the operations its
@@ -249,7 +249,7 @@ mismatch returns `invalid_request`. Frames are written byte for byte as the Pyth
 ## Tests
 
 `lua tests/run.lua` here (no dependencies; `lua tests/run.lua test_guest` runs one file). The tests
-reproduce the shared fixtures (`lib/plugin/testdata/v1/{frame-cases,progress-limiter-cases,model-cases}.json`,
+reproduce the shared fixtures (`lib/pledge/testdata/v1/{frame-cases,progress-limiter-cases,model-cases}.json`,
 computed by the Go contract) with no exceptions, and cover the router with a scripted host in a
 coroutine. `scripts/ext-lua.sh` (with `EXT_LUA` naming the interpreter) runs them, then
 `TestLuaGuest` in `pkg/ext-go/engine/plugin/plugintest`, which runs `tests/conformance_guest.lua` through
@@ -259,7 +259,7 @@ coroutine. `scripts/ext-lua.sh` (with `EXT_LUA` naming the interpreter) runs the
 (it answers the operations that need a reader of its own with the public error `unsupported`).
 CI (the `ext-lua` area of `.github/ci/areas.json`) runs that script on Lua 5.1, 5.2, 5.3, 5.4, 5.5 and LuaJIT.
 
-`tests/test_host.lua` checks the host SDK: every case of `lib/plugin/testdata/v1/host-cases.json` on
+`tests/test_host.lua` checks the host SDK: every case of `lib/pledge/testdata/v1/host-cases.json` on
 the reference guest as a process and as a C ABI library, then policies, envelopes, reentry and
 ownership. It needs the C module on `package.cpath`, `EXT_HOST_LIBRARY`, `EXT_GO_GUEST` and
 `EXT_GO_SHARED`, and is skipped without them (it fails instead with `EXT_HOST_REQUIRED=1`).

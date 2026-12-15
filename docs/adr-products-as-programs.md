@@ -52,7 +52,7 @@ verify or manage itself:
 | `ctx setup`, `ctx adapter ...` | the installer's adapter selection, adapter management | **Done 2026-12-15:** removed from ctx. `ext package` and `ext source` manage adapters; `ctx doctor` still runs adapters with the project's selection |
 | `ctx graph status` | the installer's ledger check | `ext` (a status or doctor command over `lib/ledger`) |
 | `ctx completion`, `ctx hook` | shell integration | `ext` (completion for its own commands); `ctx hook` stays with ctx's contexts |
-| `ctx program ...` | recording which installer owns a program | inventory, once it is an `ext` workflow ([inventory ADR](adr-inventory.md)) |
+| `ctx program ...` | recording which installer owns a program | inventory, now an `ext` workflow: `ext package inventory` ([inventory ADR](adr-inventory.md)) |
 
 Launchers are done too. A package declares them in the metadata key `ext.launcher/v1`
 (`{"launchers":[{"name":"claude","artifact":"launcher"}]}`, with an optional `os` per entry), each naming a file

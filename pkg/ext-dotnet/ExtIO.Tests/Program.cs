@@ -1,4 +1,4 @@
-// The .NET guest SDK (ExtIO) against the shared fixtures of lib/plugin/testdata/v1, which the Go
+// The .NET guest SDK (ExtIO) against the shared fixtures of lib/pledge/testdata/v1, which the Go
 // contract computes and every SDK reproduces (frames, the sender's rate limiter and the wire
 // model), and a served session end to end on in-memory streams.
 //
@@ -7,7 +7,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using ExtIO.Plugin;
 
-var fixtures = args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, "../../../../../../lib/plugin/testdata/v1");
+var fixtures = args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, "../../../../../../lib/pledge/testdata/v1");
 JsonNode Fixture(string name) => JsonNode.Parse(File.ReadAllText(Path.Combine(fixtures, name)))!;
 string S(JsonNode? n) => n!.GetValue<string>();
 long L(JsonNode? n) => n!.GetValue<long>();

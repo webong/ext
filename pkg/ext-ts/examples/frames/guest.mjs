@@ -1,4 +1,4 @@
-// The frames conformance guest (lib/plugin/testdata/v1/frames-descriptor.json,
+// The frames conformance guest (lib/pledge/testdata/v1/frames-descriptor.json,
 // docs/plugin-guest-frames.md): reports progress and calls its host. It serves
 // standard input and output; protocol stdout is reserved for JSON-line frames.
 import { Registry, serveGuest, splitProgressText, FrameError, RemoteError } from '../../index.mjs';

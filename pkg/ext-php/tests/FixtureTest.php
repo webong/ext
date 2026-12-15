@@ -13,13 +13,13 @@ use ExtIO\Plugin\Link;
 use ExtIO\Plugin\ProtocolError;
 
 /**
- * The shared fixtures for progress events and reverse calls (lib/plugin/testdata/v1), which the
+ * The shared fixtures for progress events and reverse calls (lib/pledge/testdata/v1), which the
  * Go contract computes and every SDK reproduces: frames, the sender's rate limiter and the wire
  * model.
  */
 final class FixtureTest extends TestCase
 {
-    public const FIXTURES = __DIR__ . '/../../../lib/plugin/testdata/v1';
+    public const FIXTURES = __DIR__ . '/../../../lib/pledge/testdata/v1';
 
     private int $count = 0;
     /** @var list<string> */

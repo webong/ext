@@ -12,11 +12,11 @@ New-Item -ItemType Directory -Force $packages | Out-Null
 
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
-    cmake -S lib/plugin -B $plugin -A x64 -DEXT_BUILD_SHARED=ON
-    cmake --build $plugin --config Release --target ext_plugin_host_shared ext_peer_test --parallel
+    cmake -S lib/pledge -B $plugin -A x64 -DEXT_BUILD_SHARED=ON
+    cmake --build $plugin --config Release --target ext_pledge_host_shared ext_peer_test --parallel
     cmake -S lib/ledger -B $ledger -A x64 -DEXT_LEDGER_SHARED=ON -DEXT_LEDGER_TESTS=OFF
     cmake --build $ledger --config Release --target ext_ledger_shared --parallel
-    $env:EXT_PLUGIN_LIBRARY = (Get-Item (Join-Path $plugin 'Release/ext_plugin_host.dll')).FullName
+    $env:EXT_PLEDGE_LIBRARY = (Get-Item (Join-Path $plugin 'Release/ext_pledge_host.dll')).FullName
     $env:EXT_LEDGER_LIBRARY = (Get-Item (Join-Path $ledger 'Release/ext_ledger.dll')).FullName
 
     & (Join-Path $plugin 'Release/ext_peer_test.exe') $env:EXT_LEDGER_LIBRARY (Join-Path $OutputDir 'test-ledger')

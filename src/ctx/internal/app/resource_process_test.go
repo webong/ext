@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
@@ -38,8 +38,8 @@ func resourceFixture() int {
 
 // Fixture guests exercise resource launch and trust, without touching desktop APIs.
 func TestResourceProcessGraph(t *testing.T) {
-	if os.Getenv("EXT_PLUGIN_LIBRARY") == "" {
-		t.Skip("requires EXT_PLUGIN_LIBRARY")
+	if os.Getenv("EXT_PLEDGE_LIBRARY") == "" {
+		t.Skip("requires EXT_PLEDGE_LIBRARY")
 	}
 	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
 		t.Skip("resource guests are selected only on Darwin and Windows")

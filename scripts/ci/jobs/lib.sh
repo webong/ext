@@ -32,12 +32,12 @@ if command -v cygpath >/dev/null 2>&1; then
 fi
 export RUNNER_TEMP RUNNER_OS GITHUB_ENV GITHUB_PATH GITHUB_WORKSPACE
 
-# A cell whose job takes the shared lib build (MATRIX_LIB, set by the planner) finds lib/plugin and
+# A cell whose job takes the shared lib build (MATRIX_LIB, set by the planner) finds lib/pledge and
 # lib/ledger where ci.yml unpacked the build stage's archive (scripts/ci/build-lib.sh). The scripts
 # that build them use these instead, and build their own when they are unset.
 if [ -n "${MATRIX_LIB:-}" ]; then
-  export EXT_PLUGIN_BUILD_DIR="$RUNNER_TEMP/ext-lib/plugin" EXT_LEDGER_BUILD_DIR="$RUNNER_TEMP/ext-lib/ledger"
-  if [ ! -d "$EXT_PLUGIN_BUILD_DIR" ] || [ ! -d "$EXT_LEDGER_BUILD_DIR" ]; then
+  export EXT_PLEDGE_BUILD_DIR="$RUNNER_TEMP/ext-lib/pledge" EXT_LEDGER_BUILD_DIR="$RUNNER_TEMP/ext-lib/ledger"
+  if [ ! -d "$EXT_PLEDGE_BUILD_DIR" ] || [ ! -d "$EXT_LEDGER_BUILD_DIR" ]; then
     echo "this cell takes the shared lib build ($MATRIX_LIB), but $RUNNER_TEMP/ext-lib has none" >&2
     exit 1
   fi
@@ -175,30 +175,30 @@ MSYS2
   ci_import_env
 }
 
-# Exports EXT_PLUGIN_LIBRARY and EXT_LEDGER_LIBRARY, the shared libraries of lib/plugin and lib/ledger
+# Exports EXT_PLEDGE_LIBRARY and EXT_LEDGER_LIBRARY, the shared libraries of lib/pledge and lib/ledger
 # that the Go hosts, stores and the ledger binding load: from the shared lib build when the cell has
-# one (EXT_PLUGIN_BUILD_DIR, EXT_LEDGER_BUILD_DIR), else built here with the flags
+# one (EXT_PLEDGE_BUILD_DIR, EXT_LEDGER_BUILD_DIR), else built here with the flags
 # scripts/package-acceptance.sh uses.
 ci_ext_libraries() {
-  local plugin="${EXT_PLUGIN_BUILD_DIR:-}" ledger="${EXT_LEDGER_BUILD_DIR:-}" candidate
+  local plugin="${EXT_PLEDGE_BUILD_DIR:-}" ledger="${EXT_LEDGER_BUILD_DIR:-}" candidate
   if [ -z "$plugin" ]; then
     plugin="$RUNNER_TEMP/ext-libraries/plugin"
-    cmake -S lib/plugin -B "$plugin" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
-    cmake --build "$plugin" --target ext_plugin_host_shared --config Release -j 4
+    cmake -S lib/pledge -B "$plugin" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
+    cmake --build "$plugin" --target ext_pledge_host_shared --config Release -j 4
   fi
   if [ -z "$ledger" ]; then
     ledger="$RUNNER_TEMP/ext-libraries/ledger"
     cmake -S lib/ledger -B "$ledger" -DCMAKE_BUILD_TYPE=Release -DEXT_LEDGER_SHARED=ON
     cmake --build "$ledger" --config Release -j 4
   fi
-  EXT_PLUGIN_LIBRARY="" EXT_LEDGER_LIBRARY=""
-  for candidate in libext_plugin_host.dylib libext_plugin_host.so libext_plugin_host.dll ext_plugin_host.dll Release/ext_plugin_host.dll; do
-    if [ -f "$plugin/$candidate" ]; then EXT_PLUGIN_LIBRARY="$plugin/$candidate"; break; fi
+  EXT_PLEDGE_LIBRARY="" EXT_LEDGER_LIBRARY=""
+  for candidate in libext_pledge_host.dylib libext_pledge_host.so libext_pledge_host.dll ext_pledge_host.dll Release/ext_pledge_host.dll; do
+    if [ -f "$plugin/$candidate" ]; then EXT_PLEDGE_LIBRARY="$plugin/$candidate"; break; fi
   done
   for candidate in libext_ledger.dylib libext_ledger.so libext_ledger.dll ext_ledger.dll Release/ext_ledger.dll; do
     if [ -f "$ledger/$candidate" ]; then EXT_LEDGER_LIBRARY="$ledger/$candidate"; break; fi
   done
-  [ -n "$EXT_PLUGIN_LIBRARY" ] || { echo "no shared lib/plugin library in $plugin" >&2; return 1; }
+  [ -n "$EXT_PLEDGE_LIBRARY" ] || { echo "no shared lib/pledge library in $plugin" >&2; return 1; }
   [ -n "$EXT_LEDGER_LIBRARY" ] || { echo "no shared lib/ledger library in $ledger" >&2; return 1; }
-  export EXT_PLUGIN_LIBRARY EXT_LEDGER_LIBRARY
+  export EXT_PLEDGE_LIBRARY EXT_LEDGER_LIBRARY
 }

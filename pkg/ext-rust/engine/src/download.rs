@@ -2,7 +2,7 @@
 //! install (feature `download`). The engine has no HTTPS, so the binding fetches
 //! the file and the engine checks it against the pinned digest.
 //!
-//! The rules are those of every binding (lib/plugin/testdata/v1/download-cases.json):
+//! The rules are those of every binding (lib/pledge/testdata/v1/download-cases.json):
 //! only `https` URLs with a host and without user information or a fragment, for the
 //! first request and for every redirect; at most [`MAX_REDIRECTS`] redirects;
 //! `Authorization`, `Cookie` and `Referer` are not sent after a redirect; the body is

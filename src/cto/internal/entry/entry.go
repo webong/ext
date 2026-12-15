@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/processgraph"
+	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/processgraph"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 	"github.com/webong/ext/src/cto/internal/admission"
 	"github.com/webong/ext/src/cto/internal/app"

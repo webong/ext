@@ -1,4 +1,4 @@
--- The frames conformance guest (lib/plugin/testdata/v1/frames-descriptor.json,
+-- The frames conformance guest (lib/pledge/testdata/v1/frames-descriptor.json,
 -- docs/plugin-guest-frames.md): reports progress and calls its host. It reads inline, so it
 -- answers the operations that need a reader of its own (idle, collect, burst) with the public
 -- error "unsupported".
@@ -8,7 +8,7 @@ local plugin = require("ext_io.plugin")
 local json = plugin.json
 local Progress = plugin.Progress
 
-local DESCRIPTOR = here .. "/../../../lib/plugin/testdata/v1/frames-descriptor.json"
+local DESCRIPTOR = here .. "/../../../lib/pledge/testdata/v1/frames-descriptor.json"
 local HOST = { "host.svc", "v1" }
 
 -- How a reverse call came out, in the shape the suite reads.

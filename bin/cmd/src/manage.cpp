@@ -10,6 +10,7 @@
 #include "author.hpp"
 #include "graph.hpp"
 #include "index.hpp"
+#include "inventory.hpp"
 #include "serve.hpp"
 #include "download.hpp"
 #include "fsutil.hpp"
@@ -37,6 +38,7 @@ const char* const kManageUsage =
     "       ext package doctor <installed-id>\n"
     "       ext package graph migrate --store <path> [--backend=file|sqlite]\n"
     "       ext package serve <installed-package-id> <contract>@<version>\n"
+    "       ext package inventory [scan] [--installer NAME] [--scope ID] [--json]\n"
     "       ext package index <output> <archive>...";
 
 namespace {
@@ -74,6 +76,7 @@ int Manager::run(const Args& args, Streams& io) {
   }
   if (sub == "index") return run_package_index(rest, io);
   if (sub == "graph") return run_package_graph(rest, io);
+  if (sub == "inventory") return run_package_inventory(store_, trust_, rest, io);
   if (sub == "serve") return run_package_serve(store_, trust_, rest, io);
   if (sub == "list" || sub == "ls") {
     if (!rest.empty()) {

@@ -12,7 +12,7 @@ option(EXT_CLI_BUILD_SHARED_ENGINE "Also build the shared engine guests load (ex
 
 # The engine is the canonical C library; the CLI links it and reimplements none of it.
 set(EXT_BUILD_SHARED ${EXT_CLI_BUILD_SHARED_ENGINE} CACHE BOOL "" FORCE)
-add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../lib/plugin" "${CMAKE_CURRENT_BINARY_DIR}/engine" EXCLUDE_FROM_ALL)
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../lib/pledge" "${CMAKE_CURRENT_BINARY_DIR}/engine" EXCLUDE_FROM_ALL)
 
 # The ledger, the graph store other ext processes observe, is linked in the same way. Its SQLite
 # backend is built only against a SQLite the system already has.
@@ -61,6 +61,7 @@ add_library(ext_cli_core STATIC
   src/home.cpp
   src/graph.cpp
   src/index.cpp
+  src/inventory.cpp
   src/ledger.cpp
   src/libcmd.cpp
   src/json.cpp
@@ -118,14 +119,14 @@ if(EXT_CLI_BUILD_SHARED_ENGINE)
   # ext-lib beside the executable, as the release bundle lays it out, under the
   # file name the guests look for (no soversion).
   if(WIN32)
-    set(EXT_ENGINE_FILE "ext_plugin_host${CMAKE_SHARED_LIBRARY_SUFFIX}")
+    set(EXT_ENGINE_FILE "ext_pledge_host${CMAKE_SHARED_LIBRARY_SUFFIX}")
   else()
-    set(EXT_ENGINE_FILE "${CMAKE_SHARED_LIBRARY_PREFIX}ext_plugin_host${CMAKE_SHARED_LIBRARY_SUFFIX}")
+    set(EXT_ENGINE_FILE "${CMAKE_SHARED_LIBRARY_PREFIX}ext_pledge_host${CMAKE_SHARED_LIBRARY_SUFFIX}")
   endif()
   add_custom_command(TARGET ext POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory "$<TARGET_FILE_DIR:ext>/ext-lib"
-    COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:ext_plugin_host_shared>" "$<TARGET_FILE_DIR:ext>/ext-lib/${EXT_ENGINE_FILE}")
-  add_dependencies(ext ext_plugin_host_shared)
+    COMMAND ${CMAKE_COMMAND} -E copy "$<TARGET_FILE:ext_pledge_host_shared>" "$<TARGET_FILE_DIR:ext>/ext-lib/${EXT_ENGINE_FILE}")
+  add_dependencies(ext ext_pledge_host_shared)
 endif()
 
 if(EXT_CLI_BUILD_TESTS)
@@ -161,6 +162,9 @@ if(EXT_CLI_BUILD_TESTS)
     COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e_bridge.sh" "$<TARGET_FILE:ext>"
             "${CMAKE_CURRENT_SOURCE_DIR}/../../pkg/ext-python")
   set_tests_properties(ext_cli_e2e_bridge PROPERTIES SKIP_RETURN_CODE 77)
+  add_test(NAME ext_cli_e2e_inventory
+    COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e_inventory.sh" "$<TARGET_FILE:ext>")
+  set_tests_properties(ext_cli_e2e_inventory PROPERTIES SKIP_RETURN_CODE 77)
   add_test(NAME ext_cli_e2e_source
     COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e_source.sh" "$<TARGET_FILE:ext>")
   set_tests_properties(ext_cli_e2e_source PROPERTIES SKIP_RETURN_CODE 77)

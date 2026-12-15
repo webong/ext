@@ -291,8 +291,8 @@ os.close(fd)
 }
 
 func TestCTXCommandContext(t *testing.T) {
-	if os.Getenv("EXT_PLUGIN_LIBRARY") == "" {
-		t.Skip("requires EXT_PLUGIN_LIBRARY")
+	if os.Getenv("EXT_PLEDGE_LIBRARY") == "" {
+		t.Skip("requires EXT_PLEDGE_LIBRARY")
 	}
 	t.Setenv("EXT_HOME", t.TempDir())
 	t.Setenv("EXT_LEDGER_PATH", filepath.Join(t.TempDir(), "ledger"))

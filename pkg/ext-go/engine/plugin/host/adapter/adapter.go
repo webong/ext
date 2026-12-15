@@ -989,7 +989,9 @@ func copyDirectory(source, target string) error {
 	})
 }
 
-const adapterTrustScope = "ctx.adapter/v2"
+// adapterTrustScope is the scope an adapter's trust is recorded under: the contract it serves,
+// the same scope `ext package trust` writes, so trusting a package once covers every host.
+const adapterTrustScope = plugin.AdapterContractName + "/" + APIVersion
 
 func (s *Store) trustFile() (*hosttrust.File, error) {
 	return hosttrust.New(s.TrustFile)

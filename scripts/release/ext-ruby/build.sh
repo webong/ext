@@ -39,7 +39,7 @@ ci_import_env
 set -euo pipefail
 out="$GITHUB_WORKSPACE/dist/ext-ruby-$VERSION"
 home="$(mktemp -d)"
-export GEM_HOME="$home" GEM_PATH="$home" EXT_HOST_INCLUDE="$GITHUB_WORKSPACE/lib/plugin/include"
+export GEM_HOME="$home" GEM_PATH="$home" EXT_HOST_INCLUDE="$GITHUB_WORKSPACE/lib/pledge/include"
 gem install --local --no-document "$out/ext-io-$VERSION.gem"
 gem install --local --no-document "$out/ext-io-host-$VERSION.gem"
 cd "$home"
@@ -54,7 +54,7 @@ set -euo pipefail
 tree="$(mktemp -d)/ext-ruby"
 mkdir -p "$tree/include"
 git archive --format=tar HEAD:pkg/ext-ruby -- . ':!test' | tar -x -C "$tree"
-cp lib/plugin/include/ext_plugin_host.h "$tree/include/"
+cp lib/pledge/include/ext_pledge_host.h "$tree/include/"
 # Built from the tree alone, the host gem carries the header and its extension finds it.
 home="$(mktemp -d)"
 (cd "$tree" && gem build ext-io.gemspec --output "$home/ext-io.gem" && gem build ext-io-host.gemspec --output "$home/ext-io-host.gem")

@@ -4,7 +4,7 @@
 $LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
 require "ext_io/host"
 
-engine = ExtIO::Host::Engine.new(ENV.fetch("EXT_PLUGIN_LIBRARY"))
+engine = ExtIO::Host::Engine.new(ENV.fetch("EXT_PLEDGE_LIBRARY"))
 handles = {}
 STDOUT.sync = true
 

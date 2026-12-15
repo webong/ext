@@ -68,7 +68,7 @@ finds one install marker and the host completes the original claim.
 
 Build the shared libraries using the instructions for
 [Agenda](../../../lib/agenda/README.md), [Ledger](../../../lib/ledger/README.md),
-and [Plugin](../../../lib/plugin/README.md). From the repository root, build
+and [Plugin](../../../lib/pledge/README.md). From the repository root, build
 the two example executables using the Go workspace.
 
 ```sh
@@ -84,7 +84,7 @@ the executable names on Windows.
 ```sh
 EXT_AGENDA_LIBRARY=/path/to/libext_agenda.dylib \
 EXT_LEDGER_LIBRARY=/path/to/libext_ledger.dylib \
-EXT_PLUGIN_LIBRARY=/path/to/libext_plugin_host.dylib \
+EXT_PLEDGE_LIBRARY=/path/to/libext_pledge_host.dylib \
   "$demo/host" -guest "$demo/guest"
 ```
 

@@ -10,7 +10,7 @@ package inference
 
 import (
 	"context"
-	native "github.com/webong/ext/pkg/ext-go/cengine/plugin"
+	native "github.com/webong/ext/pkg/ext-go/cengine/pledge"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/stream"
 	"github.com/webong/ext/src/ctn/contract/inference"

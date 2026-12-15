@@ -20,7 +20,7 @@ const CitationSchema = "ext.library.citation/v1"
 // ext bundle fetch; this package knows no library by name.
 type Citation struct {
 	Schema  string  `json:"schema"`
-	Library string  `json:"library"` // the library's C prefix, such as ext_plugin or ext_ledger
+	Library string  `json:"library"` // the library's C prefix, such as ext_pledge or ext_ledger
 	Version string  `json:"version"`
 	Assets  []Asset `json:"assets"`
 }
@@ -48,7 +48,7 @@ type Drivers struct {
 type CGoFiles struct {
 	Include string   `json:"include"`           // a directory of headers
 	Static  string   `json:"static"`            // the static library
-	CFlags  []string `json:"cflags,omitempty"`  // such as -DEXT_PLUGIN_HOST_STATIC
+	CFlags  []string `json:"cflags,omitempty"`  // such as -DEXT_PLEDGE_HOST_STATIC
 	LDFlags []string `json:"ldflags,omitempty"` // system libraries, such as -lpthread
 }
 

@@ -1,9 +1,9 @@
-//! The download fixtures every binding runs: lib/plugin/testdata/v1/download-cases.json,
+//! The download fixtures every binding runs: lib/pledge/testdata/v1/download-cases.json,
 //! served from a local HTTPS origin with a certificate made for the test, beside a plain
 //! HTTP server that must never receive a request. The fixtures are outside this crate,
 //! so the test skips when the crate is used without the repository.
 #![cfg(not(feature = "guest-only"))]
-use ext_plugin_engine::{
+use ext_pledge_engine::{
     download::{DownloadError, Downloader, MAX_REDIRECTS},
     store::{Limits, Store},
     Error,
@@ -24,7 +24,7 @@ use std::{
 };
 
 fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../lib/plugin/testdata/v1")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../lib/pledge/testdata/v1")
 }
 
 /// A scratch directory removed when it goes out of scope.
@@ -234,7 +234,7 @@ fn outcome(result: &Result<(), DownloadError>) -> &'static str {
 #[test]
 fn download_cases() {
     let Ok(data) = fs::read(fixtures().join("download-cases.json")) else {
-        eprintln!("skipped: needs the repository's lib/plugin/testdata");
+        eprintln!("skipped: needs the repository's lib/pledge/testdata");
         return;
     };
     let fixture: Value = serde_json::from_slice(&data).unwrap();
@@ -313,7 +313,7 @@ fn download_cases() {
 fn install_downloads_then_installs() {
     let dir = fixtures();
     let Ok(archive) = fs::read(dir.join("archives/tar-plain.bin")) else {
-        eprintln!("skipped: needs the repository's lib/plugin/testdata");
+        eprintln!("skipped: needs the repository's lib/pledge/testdata");
         return;
     };
     let cases: Value =

@@ -1,4 +1,4 @@
-// The download helper against every case of lib/plugin/testdata/v1/download-cases.json,
+// The download helper against every case of lib/pledge/testdata/v1/download-cases.json,
 // served by a local TLS server whose certificate openssl makes at test time, with a
 // plain HTTP server beside it that must never receive a request. With EXT_ENGINE_ADDON
 // set it also downloads and installs an archive end to end.
@@ -13,7 +13,7 @@ import {createServer as createTLSServer} from 'node:https';
 import {createServer} from 'node:http';
 import {download,MAX_REDIRECTS,loadEngine,status} from './index.mjs';
 
-const fixtures=fileURLToPath(new URL('../../../lib/plugin/testdata/v1/',import.meta.url));
+const fixtures=fileURLToPath(new URL('../../../lib/pledge/testdata/v1/',import.meta.url));
 const fixture=JSON.parse(await readFile(join(fixtures,'download-cases.json')));
 const archives=JSON.parse(await readFile(join(fixtures,'archive-cases.json')));
 

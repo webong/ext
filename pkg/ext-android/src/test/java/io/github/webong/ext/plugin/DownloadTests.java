@@ -25,7 +25,7 @@ import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManagerFactory;
 
 /**
- * ArchiveDownload against every case of lib/plugin/testdata/v1/download-cases.json: an HTTPS
+ * ArchiveDownload against every case of lib/pledge/testdata/v1/download-cases.json: an HTTPS
  * origin on the loopback interface with a certificate made for this run (by the JDK's keytool) and
  * trusted only through the socket factory the download is given, and a plain HTTP server beside it
  * that must never receive a request. Run from GuestTests.

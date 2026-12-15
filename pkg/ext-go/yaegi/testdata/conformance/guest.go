@@ -1,5 +1,5 @@
 // The reference conformance guest (plugintest.Guest and
-// lib/plugin/testdata/v1/descriptor.json), written as a go-source guest: the
+// lib/pledge/testdata/v1/descriptor.json), written as a go-source guest: the
 // backend interprets this file; it is never compiled.
 package main
 

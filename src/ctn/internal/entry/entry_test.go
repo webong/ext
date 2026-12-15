@@ -9,7 +9,7 @@ import (
 	"reflect"
 	"testing"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 )
 
 func TestMainIsTheCommand(t *testing.T) {

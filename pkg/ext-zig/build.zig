@@ -1,17 +1,17 @@
 const std = @import("std");
 
-/// The portable core of the C engine, as `core_sources` names it in lib/plugin/CMakeLists.txt:
+/// The portable core of the C engine, as `core_sources` names it in lib/pledge/CMakeLists.txt:
 /// what a guest needs, with no host, filesystem or process code. Zig compiles it for any target,
 /// WASI included, so the SDK needs neither CMake nor a prebuilt library.
 const core_sources = [_][]const u8{
     "src/common.c",   "src/wire.c",  "src/progress.c",      "src/reverse.c",  "src/endpoint.c",
-    "src/services.c", "src/guest.c", "src/plugin_sha256.c", "src/packages.c",
+    "src/services.c", "src/guest.c", "src/pledge_sha256.c", "src/packages.c",
 };
 const util_sources = [_][]const u8{ "sha256/sha256.c", "yyjson/yyjson.c" };
 
 /// The flags the engine is compiled with. Every function the vendored parser declares is renamed
 /// `ext_host_private_<name>`, declarations and definitions alike, so linking the engine into an
-/// application that has a parser of its own cannot collide: `lib/plugin/CMakeLists.txt` does the
+/// application that has a parser of its own cannot collide: `lib/pledge/CMakeLists.txt` does the
 /// same with a generated header, and the vendored source stays unmodified.
 fn parserFlags(b: *std.Build, util_dir: []const u8) []const []const u8 {
     const sub = b.pathJoin(&.{ util_dir, "yyjson/yyjson.h" });
@@ -20,7 +20,7 @@ fn parserFlags(b: *std.Build, util_dir: []const u8) []const []const u8 {
     const source = std.Io.Dir.cwd().readFileAlloc(b.graph.io, path, b.allocator, .limited(16 << 20)) catch |err|
         std.debug.panic("cannot read {s}: {s}", .{ path, @errorName(err) });
     var flags: std.ArrayList([]const u8) = .empty;
-    flags.appendSlice(b.allocator, &.{ "-std=c11", "-Wall", "-Wextra", "-DEXT_PLUGIN_HOST_STATIC", "-Dyyjson_api=" }) catch @panic("OOM");
+    flags.appendSlice(b.allocator, &.{ "-std=c11", "-Wall", "-Wextra", "-DEXT_PLEDGE_HOST_STATIC", "-Dyyjson_api=" }) catch @panic("OOM");
     var lines = std.mem.splitScalar(u8, source, '\n');
     while (lines.next()) |line| {
         if (!std.mem.startsWith(u8, line, "yyjson_api ")) continue;
@@ -45,7 +45,7 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
     // The package carries the C engine and its utilities in the checkout's layout.
-    const engine_dir = b.option([]const u8, "engine-src", "Directory of the C engine sources (default csrc/lib/plugin)") orelse "csrc/lib/plugin";
+    const engine_dir = b.option([]const u8, "engine-src", "Directory of the C engine sources (default csrc/lib/pledge)") orelse "csrc/lib/pledge";
     const util_dir = b.pathJoin(&.{ engine_dir, "..", "..", "util" });
 
     const include = enginePath(b, engine_dir, "include");
@@ -70,7 +70,7 @@ pub fn build(b: *std.Build) void {
     engine.addIncludePath(enginePath(b, engine_dir, "src"));
     engine.addIncludePath(enginePath(b, util_dir, "sha256"));
     engine.addIncludePath(enginePath(b, util_dir, "yyjson"));
-    const engine_lib = b.addLibrary(.{ .name = "ext_plugin_guest", .linkage = .static, .root_module = engine });
+    const engine_lib = b.addLibrary(.{ .name = "ext_pledge_guest", .linkage = .static, .root_module = engine });
 
     b.step("engine", "Compile the C engine core for the target").dependOn(&engine_lib.step);
 

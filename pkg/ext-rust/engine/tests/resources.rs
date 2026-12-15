@@ -1,5 +1,5 @@
 #![cfg(not(feature = "guest-only"))]
-use ext_plugin_engine::{resources::*, CallOptions, Error};
+use ext_pledge_engine::{resources::*, CallOptions, Error};
 use std::{
     sync::{
         atomic::{AtomicUsize, Ordering},
@@ -112,7 +112,7 @@ fn factory_panic_is_contained_at_ffi_boundary() {
 
 #[test]
 fn host_observer_gets_bounded_metadata() {
-    use ext_plugin_engine::{Host, Process};
+    use ext_pledge_engine::{Host, Process};
     let count = Arc::new(AtomicUsize::new(0));
     let observed = count.clone();
     let host = Host::process(
@@ -120,7 +120,7 @@ fn host_observer_gets_bounded_metadata() {
             executable: "/not-launched",
             ..Default::default()
         },
-        include_bytes!("../../../../lib/plugin/testdata/v1/descriptor.json"),
+        include_bytes!("../../../../lib/pledge/testdata/v1/descriptor.json"),
         Box::new(|_| Err(Error(2))),
         Box::new(|_| Ok(())),
     )

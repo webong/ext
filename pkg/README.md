@@ -33,7 +33,7 @@ depends on `cgoengine`.
 Language-facing plugin packages live here; `ext-go` is the Go one, a tree of
 modules that holds the contract, engine bindings and plugin-specific backends.
 The portable C engine and its public
-headers live in [`lib/plugin`](../lib/plugin/README.md); these packages bind to it.
+headers live in [`lib/pledge`](../lib/pledge/README.md); these packages bind to it.
 
 | Directory | Contents |
 | --- | --- |
@@ -56,7 +56,7 @@ different package: it is for code that runs inside a browser extension, and it i
 that platform the way `ext-darwin` and `ext-android` are named for theirs. It does not use the
 plugin engine.
 
-The Go host binding import is `github.com/webong/ext/pkg/ext-go/cgoengine/plugin`; its package
+The Go host binding import is `github.com/webong/ext/pkg/ext-go/cgoengine/pledge`; its package
 name is `plugin`. Go guest C exports use
 `github.com/webong/ext/pkg/ext-go/cengine/cguest/guest`.
 

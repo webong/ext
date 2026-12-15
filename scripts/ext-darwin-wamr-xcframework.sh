@@ -25,7 +25,7 @@ out="${EXT_SWIFT_FRAMEWORKS:-pkg/ext-darwin/Frameworks}"
 work="$(mktemp -d "${TMPDIR:-/tmp}/ext-wamr-xcframework.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 # Objects the iOS slices of CExtEngine already carry (scripts/ext-darwin-xcframework.sh).
-core=(common.c.o wire.c.o progress.c.o reverse.c.o endpoint.c.o services.c.o guest.c.o plugin_sha256.c.o packages.c.o sha256.c.o yyjson.c.o
+core=(common.c.o wire.c.o progress.c.o reverse.c.o endpoint.c.o services.c.o guest.c.o pledge_sha256.c.o packages.c.o sha256.c.o yyjson.c.o
   fs_posix.c.o fs_write_posix.c.o random_posix.c.o integrity.c.o archive.c.o store.c.o)
 
 # slice | sdk | architecture | deployment target | system name
@@ -43,12 +43,12 @@ for slice in "${slices[@]}"; do
   args=(-DCMAKE_BUILD_TYPE=Release -DEXT_WITH_WAMR=ON -DEXT_WAMR_ROOT="$wamr"
     -DCMAKE_OSX_SYSROOT="$sysroot" -DCMAKE_OSX_ARCHITECTURES="$arch" -DCMAKE_OSX_DEPLOYMENT_TARGET="$target")
   [[ -z "$system" ]] || args+=(-DCMAKE_SYSTEM_NAME="$system")
-  cmake -S lib/plugin -B "$work/$name" "${args[@]}" >/dev/null
+  cmake -S lib/pledge -B "$work/$name" "${args[@]}" >/dev/null
   cmake --build "$work/$name" --target ext_wamr -j 4 >/dev/null
   mkdir -p "$work/$name/objs"
   archives=("$work/$name/wamr/libext_wamr.a" "$work/$name/wamr/libext_wamr_vm.a")
   if [[ "$system" == iOS ]]; then
-    archives+=("$work/$name/libext_plugin_host_static.a")
+    archives+=("$work/$name/libext_pledge_host_static.a")
   fi
   for lib in "${archives[@]}"; do
     [[ -f "$lib" ]] || lib="$(find "$work/$name" -name "$(basename "$lib")" | head -1)"
@@ -56,7 +56,7 @@ for slice in "${slices[@]}"; do
     mkdir -p "$sub" && (cd "$sub" && ar x "$lib")
   done
   if [[ "$system" == iOS ]]; then
-    for object in "${core[@]}"; do rm -f "$work/$name/objs/libext_plugin_host_static/$object"; done
+    for object in "${core[@]}"; do rm -f "$work/$name/objs/libext_pledge_host_static/$object"; done
   fi
   # Same-named objects from different libraries would overwrite each other in one directory.
   xcrun --sdk "$sdk" libtool -static -o "$work/$name/libext_wamr_host.a" $(find "$work/$name/objs" -name '*.o') 2>/dev/null

@@ -33,7 +33,7 @@ The [native fixtures](testdata/v1/cases.json) exercise the public C API,
 including definition validation, claims, deferred results, cancellation,
 retries, and output bindings. The package acceptance script also builds Plugin
 and Ledger and runs the shared graph store recovery test. To repeat that test,
-set `EXT_AGENDA_LIBRARY`, `EXT_PLUGIN_LIBRARY`, and `EXT_LEDGER_LIBRARY`
+set `EXT_AGENDA_LIBRARY`, `EXT_PLEDGE_LIBRARY`, and `EXT_LEDGER_LIBRARY`
 to the shared library paths and run:
 
 ```sh

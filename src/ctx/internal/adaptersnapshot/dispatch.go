@@ -4,13 +4,13 @@ import (
 	"bytes"
 	"context"
 	"errors"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/processgraph"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/processgraph"
 	"github.com/webong/ext/src/ctx/internal/launch"
 	"slices"
 	"strings"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/commandscope"
+	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/commandscope"
 	adapter "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
 	"github.com/webong/ext/src/ctx/internal/adapterenv"
 )

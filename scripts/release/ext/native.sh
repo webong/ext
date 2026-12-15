@@ -3,17 +3,17 @@
 # downloaded engine. The common release workflow uploads release-out/.
 . "$(dirname "$0")/../../ci/jobs/lib.sh"
 (
-version=$(sed -n 's/^project(ext_plugin VERSION \([0-9.]*\) .*/\1/p' lib/plugin/CMakeLists.txt)
+version=$(sed -n 's/^project(ext_pledge VERSION \([0-9.]*\) .*/\1/p' lib/pledge/CMakeLists.txt)
 platform=${MATRIX_PLATFORM:?native platform required}
 build="$RUNNER_TEMP/ext-cli-engine"
-bash scripts/ext-plugin-release.sh "$version" "$platform" "$build"
-stage="$build/stage/ext-plugin-$version-$platform"
+bash scripts/ext-pledge-release.sh "$version" "$platform" "$build"
+stage="$build/stage/ext-pledge-$version-$platform"
 case "$platform" in
-  macos-universal) library="$stage/lib/libext_plugin_host.dylib"; targets="darwin/amd64 darwin/arm64" ;;
-  linux-x86_64) library="$stage/lib/libext_plugin_host.so"; targets="linux/amd64" ;;
-  linux-aarch64) library="$stage/lib/libext_plugin_host.so"; targets="linux/arm64" ;;
-  windows-x86_64) library="$stage/bin/ext_plugin_host.dll"; targets="windows/amd64" ;;
-  windows-aarch64) library="$stage/bin/ext_plugin_host.dll"; targets="windows/arm64" ;;
+  macos-universal) library="$stage/lib/libext_pledge_host.dylib"; targets="darwin/amd64 darwin/arm64" ;;
+  linux-x86_64) library="$stage/lib/libext_pledge_host.so"; targets="linux/amd64" ;;
+  linux-aarch64) library="$stage/lib/libext_pledge_host.so"; targets="linux/arm64" ;;
+  windows-x86_64) library="$stage/bin/ext_pledge_host.dll"; targets="windows/amd64" ;;
+  windows-aarch64) library="$stage/bin/ext_pledge_host.dll"; targets="windows/arm64" ;;
   *) echo "unsupported CLI engine platform $platform" >&2; exit 1 ;;
 esac
 ledger_version=$(sed -n 's/^project(ext_ledger VERSION \([0-9.]*\) .*/\1/p' lib/ledger/CMakeLists.txt)

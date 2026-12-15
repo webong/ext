@@ -27,12 +27,12 @@ if [ -f "$ROOT/bin/cmd/CMakeLists.txt" ] && [ "${EXT_INSTALL_SOURCE:-1}" = 1 ]; 
   cmake -S "$ROOT/bin/cmd" -B "$TMP/cli" -DCMAKE_BUILD_TYPE=Release -DEXT_CLI_BUILD_TESTS=OFF ${VERSION:+-DEXT_VERSION="$VERSION"}
   cmake --build "$TMP/cli" --target ext -j 4
   cp "$TMP/cli/ext" "$BUNDLE/bin/ext"
-  cmake -S "$ROOT/lib/plugin" -B "$TMP/engine" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
-  cmake --build "$TMP/engine" --target ext_plugin_host_shared -j 4
-  case "$OS" in darwin) LIBRARY=libext_plugin_host.dylib;; linux) LIBRARY=libext_plugin_host.so;; *) printf 'ext: unsupported source platform %s\n' "$OS" >&2; exit 1;; esac
+  cmake -S "$ROOT/lib/pledge" -B "$TMP/engine" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
+  cmake --build "$TMP/engine" --target ext_pledge_host_shared -j 4
+  case "$OS" in darwin) LIBRARY=libext_pledge_host.dylib;; linux) LIBRARY=libext_pledge_host.so;; *) printf 'ext: unsupported source platform %s\n' "$OS" >&2; exit 1;; esac
   mkdir -p "$BUNDLE/bin/ext-lib"
   cp -L "$TMP/engine/$LIBRARY" "$BUNDLE/bin/ext-lib/$LIBRARY"
-  cp "$ROOT/lib/plugin/interface.json" "$BUNDLE/bin/ext-lib/plugin-interface.json"
+  cp "$ROOT/lib/pledge/interface.json" "$BUNDLE/bin/ext-lib/pledge-interface.json"
   cmake -S "$ROOT/lib/ledger" -B "$TMP/ledger" -DCMAKE_BUILD_TYPE=Release -DEXT_LEDGER_SHARED=ON -DEXT_LEDGER_TESTS=OFF
   cmake --build "$TMP/ledger" --target ext_ledger_shared -j 4
   case "$OS" in darwin) LEDGER=libext_ledger.dylib;; linux) LEDGER=libext_ledger.so;; esac
@@ -69,8 +69,8 @@ fi
 [ -d "$BUNDLE/bin/ext-lib" ] || { printf 'ext: bundle is missing the canonical engine\n' >&2; exit 1; }
 case "$OS" in darwin) LEDGER=libext_ledger.dylib;; linux) LEDGER=libext_ledger.so;; esac
 [ -f "$BUNDLE/bin/ext-lib/$LEDGER" ] || { printf 'ext: bundle is missing the C ledger\n' >&2; exit 1; }
-EXT_HOME="$TMP/verify-home" EXT_PLUGIN_LIBRARY= EXT_LEDGER_LIBRARY= "$BUNDLE/bin/ext" package plan >/dev/null
-EXT_HOME="$TMP/verify-home" EXT_PLUGIN_LIBRARY= EXT_LEDGER_LIBRARY= "$BUNDLE/bin/ext" version >/dev/null
+EXT_HOME="$TMP/verify-home" EXT_PLEDGE_LIBRARY= EXT_LEDGER_LIBRARY= "$BUNDLE/bin/ext" package plan >/dev/null
+EXT_HOME="$TMP/verify-home" EXT_PLEDGE_LIBRARY= EXT_LEDGER_LIBRARY= "$BUNDLE/bin/ext" version >/dev/null
 mkdir -p "$BIN_DIR" "$CONFIG_DIR"
 if [ -e "$BIN_DIR/ext" ] && ! "$BIN_DIR/ext" version >/dev/null 2>&1; then
   printf 'ext: %s exists and is not an ext executable\n' "$BIN_DIR/ext" >&2; exit 1

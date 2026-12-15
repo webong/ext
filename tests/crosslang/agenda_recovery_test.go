@@ -51,7 +51,7 @@ func TestAgendaWASIRecovery(t *testing.T) {
 func testAgendaRecovery(t *testing.T, wasi bool) {
 	t.Helper()
 	agenda := graphLibrary(t, "EXT_AGENDA_LIBRARY", "ext_agenda").Library()
-	pluginLib := graphLibrary(t, "EXT_PLUGIN_LIBRARY", "ext_plugin")
+	pluginLib := graphLibrary(t, "EXT_PLEDGE_LIBRARY", "ext_pledge")
 	ledger := graphLibrary(t, "EXT_LEDGER_LIBRARY", "ext_ledger")
 	if root := os.Getenv(agendaCrashDir); root != "" {
 		backend := os.Getenv(agendaStoreBackend)

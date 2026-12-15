@@ -5,11 +5,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/commandscope"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/processgraph"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/commandscope"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/processgraph"
 	"github.com/webong/ext/src/ctx/internal/adapterenv"
 	"github.com/webong/ext/src/ctx/internal/adaptersnapshot"
-	contract "github.com/webong/ext/src/ctx/system/service/inventory"
 	"io"
 	"os"
 	"os/exec"
@@ -421,9 +420,6 @@ func invokeAdapterIOWithEnv(resolver *config.Resolver, candidate *modpkg.Adapter
 		command.Env = setEnvironment(command.Env, key, value)
 	}
 	command.Env = scope.WithEnvironment(adapterenv.Dependencies(command.Env, candidate.Manifest.Dependencies), candidate.Package.Descriptor.Identity)
-	if operation == "inventory" {
-		return runAdapterCommand(ctx, scope, candidate.ExecutablePath(), command, nil, stdout, stderr, contract.Timeout)
-	}
 	if operation == "list" || operation == "observe" || operation == "programs" || (candidate.IsRuntime("browser") && operation == "share" && len(args) == 2 && args[0] == "status" && args[1] == "probe") {
 		return runAdapterCommand(ctx, scope, candidate.ExecutablePath(), command, nil, stdout, stderr, 10*time.Second)
 	}

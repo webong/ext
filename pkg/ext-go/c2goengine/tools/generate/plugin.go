@@ -30,7 +30,7 @@ var edits = []struct{ file, old, new string }{
 // translator plain C where yyjson would use compiler extensions: no alignment or inlining attributes
 // and no 128-bit integers (the last is also set in the source, see edits).
 var flags = []string{
-	"-DEXT_PLUGIN_HOST_STATIC", "-DEXT_PLUGIN_HOST_BUILD",
+	"-DEXT_PLEDGE_HOST_STATIC", "-DEXT_PLEDGE_HOST_BUILD",
 	"-Dyyjson_align(x)=", "-Dyyjson_inline=", "-Dyyjson_noinline=", "-U__SIZEOF_INT128__",
 }
 
@@ -39,8 +39,8 @@ var flags = []string{
 // (channel_posix.c) is replaced by shim/channel_go.c and the Go code in plugin/internal/ccgo. Windows has the
 // core only.
 var hostSources = []string{
-	"lib/plugin/src/host.c", "lib/plugin/src/fs_posix.c", "lib/plugin/src/random_posix.c",
-	"lib/plugin/src/integrity.c", "lib/plugin/src/instances.c", "lib/plugin/src/streams.c",
+	"lib/pledge/src/host.c", "lib/pledge/src/fs_posix.c", "lib/pledge/src/random_posix.c",
+	"lib/pledge/src/integrity.c", "lib/pledge/src/instances.c", "lib/pledge/src/streams.c",
 }
 var hostShims = []string{"shim/channel_go.c", "shim/missing.c"}
 
@@ -53,21 +53,21 @@ func hasHost(goos string) bool { return goos != "windows" }
 var coreSources = regexp.MustCompile(`(?s)set\(core_sources\s+([^)]*)\)`)
 
 func generatePlugin(ctx context.Context, log io.Writer, root, out string) (digest string, err error) {
-	plugin := filepath.Join(root, "lib", "plugin")
+	plugin := filepath.Join(root, "lib", "pledge")
 	cmake, err := os.ReadFile(filepath.Join(plugin, "CMakeLists.txt"))
 	if err != nil {
 		return "", err
 	}
 	match := coreSources.FindSubmatch(cmake)
 	if match == nil {
-		return "", fmt.Errorf("core_sources not found in lib/plugin/CMakeLists.txt")
+		return "", fmt.Errorf("core_sources not found in lib/pledge/CMakeLists.txt")
 	}
 	core := strings.Fields(string(match[1]))
 	if len(core) == 0 {
 		return "", fmt.Errorf("core_sources is empty")
 	}
 	for i, source := range core {
-		core[i] = path.Join("lib/plugin", source)
+		core[i] = path.Join("lib/pledge", source)
 	}
 	sources := core
 	host := hasHost(runtime.GOOS)
@@ -84,7 +84,7 @@ func generatePlugin(ctx context.Context, log io.Writer, root, out string) (diges
 	}
 	defer os.RemoveAll(work)
 	csrc := filepath.Join(work, "csrc")
-	for _, dir := range []string{"lib/plugin/src", "lib/plugin/include", "lib/plugin/vendor", "util/sha256", "util/yyjson"} {
+	for _, dir := range []string{"lib/pledge/src", "lib/pledge/include", "lib/pledge/vendor", "util/sha256", "util/yyjson"} {
 		if err := copyTree(filepath.Join(root, dir), filepath.Join(csrc, dir)); err != nil {
 			return "", err
 		}
@@ -129,7 +129,7 @@ func generatePlugin(ctx context.Context, log io.Writer, root, out string) (diges
 	// ccgo works from the directory it is given and writes that directory's relative paths into its
 	// output, so the same sources give the same bytes wherever the copy lives.
 	args := []string{"ccgo", "-o", "engine.go", "--package-name", "ccgo",
-		"-I", "csrc/shim", "-I", "csrc/lib/plugin/src", "-I", "csrc/lib/plugin/vendor", "-I", "csrc/lib/plugin/include",
+		"-I", "csrc/shim", "-I", "csrc/lib/pledge/src", "-I", "csrc/lib/pledge/vendor", "-I", "csrc/lib/pledge/include",
 		"-I", "csrc/util/sha256", "-I", "csrc/util/yyjson"}
 	args = append(args, flags...)
 	args = append(args, "-include", "csrc/shim/compat_core.h")

@@ -17,7 +17,7 @@ export CC="clang"
 export EXT_CENGINE_BUILD_DIR="$RUNNER_TEMP/ext-cengine"
 export EXT_CENGINE_LINKAGE="${MATRIX_LINKAGE:-}"
 export EXT_CENGINE_BINDINGS="rust" EXT_CENGINE_HOSTS="rust" EXT_CENGINE_C=0
-scripts/plugin-cengine.sh
+scripts/pledge-cengine.sh
 )
 ci_import_env
 

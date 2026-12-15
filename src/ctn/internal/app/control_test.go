@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
@@ -20,7 +20,7 @@ import (
 // installs it into the shared store and, when approve is set, approves it for cto.admission/v1.
 func installCTO(t *testing.T, approve bool) {
 	t.Helper()
-	path := os.Getenv("EXT_PLUGIN_LIBRARY")
+	path := os.Getenv("EXT_PLEDGE_LIBRARY")
 	if path == "" || runtime.GOOS == "windows" {
 		t.Skip("requires the canonical C engine and a POSIX host")
 	}

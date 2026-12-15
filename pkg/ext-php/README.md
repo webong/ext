@@ -119,30 +119,30 @@ and child processes still reach standard error through descriptor 1.
 
 ## Host SDK (`ExtIO\Host`)
 
-`ExtIO\Host` runs plugins from PHP through the C engine (`lib/plugin`), which does what a host must
+`ExtIO\Host` runs plugins from PHP through the C engine (`lib/pledge`), which does what a host must
 get right: admission, the handshake check against the descriptor, request and response validation,
 deadlines and the session's lifecycle. It is opt-in: it needs the FFI extension (`ext-ffi`, which
 the CLI may use with the default `ffi.enable=preload`; elsewhere set `ffi.enable=true`) and the
-engine's shared library (`libext_plugin_host`, from an `ext-plugin-vX.Y.Z` release or a CMake build of
-`lib/plugin`), and no compiled extension of its own. Autoloading `ExtIO\Plugin` never loads it.
+engine's shared library (`libext_pledge_host`, from an `ext-pledge-vX.Y.Z` release or a CMake build of
+`lib/pledge`), and no compiled extension of its own. Autoloading `ExtIO\Plugin` never loads it.
 
 ```php
 use ExtIO\Host\Engine;
 
-$engine = new Engine();                 // EXT_HOST_LIBRARY, or libext_plugin_host on the loader path
+$engine = new Engine();                 // EXT_HOST_LIBRARY, or libext_pledge_host on the loader path
 $host = $engine->process($descriptor, '/opt/plugins/echo/1.0.0/echo');
 $host->start();
 $host->call(['name' => 'ext.echo', 'version' => 'v1'], 'echo', ['value' => 7]);  // {"value":7}
 $host->destroy();
 ```
 
-- `new Engine(?string $path)`: the engine from `$path`, `EXT_HOST_LIBRARY`, or `libext_plugin_host` on the
+- `new Engine(?string $path)`: the engine from `$path`, `EXT_HOST_LIBRARY`, or `libext_pledge_host` on the
   loader path; it must have host ABI 2 (`FFI\Exception` otherwise). An engine is never unloaded.
 - `$engine->process($descriptor, $executable, $arguments, $environment, $workingDirectory, $stderrBytes, $verify, $authorize)`:
   a JSON-line guest started as `$executable` (an absolute path, no shell); `$environment` entries
   are `NAME=value`, added to a scrubbed base of `PATH`.
 - `$engine->sharedLibrary($descriptor, $path, $verify, $authorize)`: a guest library that exports
-  the C ABI of `ext_plugin_guest.h`, loaded when the host starts, after `$verify`, and never unloaded. Its
+  the C ABI of `ext_pledge_guest.h`, loaded when the host starts, after `$verify`, and never unloaded. Its
   native code runs in this process with its full access.
 - `$verify` and `$authorize` are callables that receive the decoded JSON (as `Json::decode` gives
   it) and return a truthy value to allow; `null` allows, and a throw denies. A policy may not use
@@ -157,11 +157,11 @@ $host->destroy();
 The engine runs policies on the thread making the call, which is PHP's own, inside the FFI call to
 `start()` or `call()`, so they are ordinary FFI callbacks. The declarations FFI needs are restated
 in `Engine` (FFI reads no headers); the ABI version check and the shared host cases hold them to
-`ext_plugin_host.h`. On Windows PHP loads the library with a plain `LoadLibrary`, which finds the library's
+`ext_pledge_host.h`. On Windows PHP loads the library with a plain `LoadLibrary`, which finds the library's
 dependencies (the MinGW runtime) on `PATH` and not in its own directory, so put that directory on
 `PATH`; `scripts/host-cases.sh` does.
 
-Reverse calls and the guest registry use the engine's caller-thread mode (`ext_plugin_host_set_reverse_mode`),
+Reverse calls and the guest registry use the engine's caller-thread mode (`ext_pledge_host_set_reverse_mode`),
 so their hooks are FFI callbacks too, inside the FFI call of an engine call that waits on the host:
 
 - `$h->serve($authorize, $handle, $timeout, $maxPayloadBytes, $maxInFlight)`, before `start()`,
@@ -200,7 +200,7 @@ its own handle. The transport uses same-user Unix sockets on macOS and Linux.
 
 `php tests/run.php` here (no dependencies; CI runs it on PHP 8.1 and the latest release on Linux, and on macOS and Windows).
 `tests/FixtureTest.php` reproduces the shared fixtures
-(`lib/plugin/testdata/v1/{frame-cases,progress-limiter-cases,model-cases,invalid}.json`, computed
+(`lib/pledge/testdata/v1/{frame-cases,progress-limiter-cases,model-cases,invalid}.json`, computed
 by the Go contract) with no exceptions, `tests/ServeFramesTest.php` covers the router as a host
 on pipes, and `tests/frames_guest.php` is the frames conformance guest of
 [docs/plugin-guest-frames.md](https://github.com/webong/ext/blob/main/docs/plugin-guest-frames.md).
@@ -209,7 +209,7 @@ The Go suites run this guest through `process.Start`: `TestPHPGuest` in
 `tests/crosslang` through the frames suite (and the C engine under
 `scripts/plugin-crosslang.sh`); both skip when `php` is not installed.
 
-`tests/HostTest.php` checks the host SDK: every case of `lib/plugin/testdata/v1/host-cases.json` on
+`tests/HostTest.php` checks the host SDK: every case of `lib/pledge/testdata/v1/host-cases.json` on
 the reference guest as a process and as a C ABI library, then policies, envelopes, reentry and
 ownership. It needs FFI, `EXT_HOST_LIBRARY`, `EXT_GO_GUEST` and `EXT_GO_SHARED`; without them it
 says so and runs nothing (it fails instead with `EXT_HOST_REQUIRED=1`). `scripts/host-cases.sh`

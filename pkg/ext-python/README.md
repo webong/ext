@@ -69,7 +69,7 @@ call in flight is not answered; when the input ends during a call, the call is a
 session ends. `Guest.invoke(request)` on its own has no frames: `call.reverse` is `None`.
 
 `tests/test_fixtures.py` reproduces the shared fixtures
-(`lib/plugin/testdata/v1/{frame-cases,progress-limiter-cases,model-cases}.json`, computed by the
+(`lib/pledge/testdata/v1/{frame-cases,progress-limiter-cases,model-cases}.json`, computed by the
 Go contract) with no exceptions, `tests/test_serve_frames.py` covers the router, and
 `tests/frames_guest.py` is the frames conformance guest of
 [docs/plugin-guest-frames.md](https://github.com/webong/ext/blob/main/docs/plugin-guest-frames.md), which
@@ -90,14 +90,14 @@ Tests: `python3 -I -m unittest discover -s tests` here (CI runs it), and the Go 
 
 ## Host plugins from Python
 
-`ext_io.host` runs plugins through the C engine (`lib/plugin`), so a Python program can host any
+`ext_io.host` runs plugins through the C engine (`lib/pledge`), so a Python program can host any
 ext plugin, whatever language it is written in. The engine does what a host must get right:
 admission, the handshake check against the descriptor, request and response validation,
 deadlines and the session's lifecycle. The module only moves bytes and policy decisions across
 `ctypes`, so it is still standard library only, but it needs the engine's shared library,
-`libext_plugin_host`. Take it from an `ext-plugin-vX.Y.Z` release (`lib/libext_plugin_host.so`, `lib/libext_plugin_host.dylib`
-or `bin/ext_plugin_host.dll` in the archive for your platform), or build it with
-`cmake -S lib/plugin -B build -DEXT_BUILD_SHARED=ON`, and point `EXT_HOST_LIBRARY` at it, or pass its path
+`libext_pledge_host`. Take it from an `ext-pledge-vX.Y.Z` release (`lib/libext_pledge_host.so`, `lib/libext_pledge_host.dylib`
+or `bin/ext_pledge_host.dll` in the archive for your platform), or build it with
+`cmake -S lib/pledge -B build -DEXT_BUILD_SHARED=ON`, and point `EXT_HOST_LIBRARY` at it, or pass its path
 to `Engine`. Importing the guest (`ext_io.plugin`)
 never loads the host.
 
@@ -115,7 +115,7 @@ with engine.process(descriptor, "/opt/plugins/echo/1.0.0/echo",
     h.start(timeout=3.0)
     print(h.call(contract, "echo", {"value": 7}))         # {'value': 7}
 
-# A guest built as a C ABI library (ext_plugin_guest.h): C, C++, Rust, Zig, Go c-shared or Swift.
+# A guest built as a C ABI library (ext_pledge_guest.h): C, C++, Rust, Zig, Go c-shared or Swift.
 with engine.shared_library(descriptor, "/opt/plugins/echo/1.0.0/libecho.so") as h:
     h.start()
     try:
@@ -148,7 +148,7 @@ with engine.shared_library(descriptor, "/opt/plugins/echo/1.0.0/libecho.so") as 
   and a call that would re-enter a host on its call chain `denied`. A destroyed host leaves the
   registry.
 
-`tests/test_host.py` runs the shared host cases (`lib/plugin/testdata/v1/host-cases.json`), the
+`tests/test_host.py` runs the shared host cases (`lib/pledge/testdata/v1/host-cases.json`), the
 same file the Go host is held to, on the reference guest as a child process and as a C ABI
 library, and the reverse services and the shared registry cases (`registry-cases.json`) against
 the engine's scripted guests (`EXT_REVERSE_TEST_GUEST`, `EXT_REGISTRY_TEST_GUEST`). `scripts/host-cases.sh` builds the engine and both guests and runs it, on Linux, macOS and
@@ -198,5 +198,5 @@ the work within that deadline. For orderly withdrawal, call `stop()` and continu
 until the state is `closed` before releasing the handle. The context manager
 releases the handle, including when the application raises an exception.
 
-See the [shared peer cases](../../lib/plugin/testdata/v1/peer-cases.md) to run
+See the [shared peer cases](../../lib/pledge/testdata/v1/peer-cases.md) to run
 the Python SDK against an independent publisher or consumer.

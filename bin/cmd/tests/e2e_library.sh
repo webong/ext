@@ -234,11 +234,11 @@ if command -v go >/dev/null 2>&1; then
   grep -q "no citation for lib" "$work/err" || fail "citation message: $(cat "$work/err")"
   expect "fetch refuses a directory outside the module" 1 fetch_ext bundle fetch -lib lib -citation "$work/x.citation.json" -dir ../outside -offline
   grep -q "outside the module" "$work/err" || fail "outside message: $(cat "$work/err")"
-  description="$(cd "$(dirname "$0")/../../.." && pwd)/lib/plugin/interface.json"
+  description="$(cd "$(dirname "$0")/../../.." && pwd)/lib/pledge/interface.json"
   if [ -f "$description" ]; then
-    expect "bundle bind writes the binding" 0 fetch_ext bundle bind -lib plugin -description "$description"
-    grep -q "^package pluginbind$" "$work/gomod/internal/extlib/pluginbind/pluginbind.go" && ok "the binding has its package" || fail "no binding written"
-    grep -q "func (x \*Library) BundlePlan(in json.RawMessage)" "$work/gomod/internal/extlib/pluginbind/pluginbind.go" && ok "the binding has the library's operations" || fail "binding lacks BundlePlan"
+    expect "bundle bind writes the binding" 0 fetch_ext bundle bind -lib pledge -description "$description"
+    grep -q "^package pledgebind$" "$work/gomod/internal/extlib/pledgebind/pledgebind.go" && ok "the binding has its package" || fail "no binding written"
+    grep -q "func (x \*Library) BundlePlan(in json.RawMessage)" "$work/gomod/internal/extlib/pledgebind/pledgebind.go" && ok "the binding has the library's operations" || fail "binding lacks BundlePlan"
   fi
   expect "fetch outside a Go module is refused" 1 sh -c "cd '$work' && '$EXT' bundle fetch -lib lib -citation x.citation.json"
   grep -q "run inside a Go module" "$work/err" || fail "module message: $(cat "$work/err")"

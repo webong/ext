@@ -82,8 +82,8 @@ looking discovery command from executing every installed plugin.
 
 Request and response validation are implemented by the C engine's
 `resource.request.validate` and `resource.response.validate` services, plus `resource.error.validate`, with shared cases in
-`lib/plugin/testdata/v1/resource-cases.json`. See the exact bounds in
-[services](../lib/plugin/services.md#resource-discovery-request-validation).
+`lib/pledge/testdata/v1/resource-cases.json`. See the exact bounds in
+[services](../lib/pledge/services.md#resource-discovery-request-validation).
 They return validated payloads unchanged and do not validate a cursor's runtime
 authority or expiry. Operation schemas are
 inline instances of the existing engine schema vocabulary, avoiding a new
@@ -124,7 +124,7 @@ implementation rather than collapse them into a generic missing-resource error.
    Kubernetes-style reconciliation loop is implied by this resource protocol.
 
 Discovery error categories are now pinned in the shared resource fixtures and
-[service contract](../lib/plugin/services.md#resource-discovery-errors). Live
+[service contract](../lib/pledge/services.md#resource-discovery-errors). Live
 acceptance covers resource absence, denied access, expired cursors, deadline and
 rejection of a domain error used as a discovery category. KVLite domain mappings
 and its real consumer bridge remain separate unfinished work.

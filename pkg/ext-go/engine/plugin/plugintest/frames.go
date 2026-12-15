@@ -16,7 +16,7 @@ import (
 
 // The frames conformance suite: progress events and reverse calls, as a language
 // SDK's guest must produce them. FramesGuest is the reference guest, FramesDescriptor
-// its descriptor (lib/plugin/testdata/v1/frames-descriptor.json holds the same JSON
+// its descriptor (lib/pledge/testdata/v1/frames-descriptor.json holds the same JSON
 // for the other languages), and docs/plugin-guest-frames.md says what every
 // operation does. RunFrames drives a guest through a real transport with services
 // that record what the host saw, and checks what the host and the guest observed.

@@ -14,9 +14,9 @@ import (
 
 func pluginDescription(t *testing.T) library.Description {
 	t.Helper()
-	data, err := os.ReadFile("../../../../lib/plugin/interface.json")
+	data, err := os.ReadFile("../../../../lib/pledge/interface.json")
 	if err != nil {
-		t.Skip("lib/plugin is not beside this module")
+		t.Skip("lib/pledge is not beside this module")
 	}
 	var d library.Description
 	if err := json.Unmarshal(data, &d); err != nil {
@@ -35,7 +35,7 @@ func TestGenerateRefusesWhatItCannotBind(t *testing.T) {
 	}
 }
 
-// The program the test runs inside the generated package: lib/plugin's library, a store and a host
+// The program the test runs inside the generated package: lib/pledge's library, a store and a host
 // through the generated types alone.
 const generatedUse = `package plugin
 
@@ -51,13 +51,13 @@ import (
 )
 
 func TestTheGeneratedBinding(t *testing.T) {
-	dir := os.Getenv("EXT_PLUGIN_BUILD")
+	dir := os.Getenv("EXT_PLEDGE_BUILD")
 	if dir == "" || !library.Supported() {
-		t.Skip("set EXT_PLUGIN_BUILD to a build of lib/plugin")
+		t.Skip("set EXT_PLEDGE_BUILD to a build of lib/pledge")
 	}
-	name := map[string]string{"darwin": "libext_plugin_host.dylib", "windows": "libext_plugin_host.dll"}[runtime.GOOS]
+	name := map[string]string{"darwin": "libext_pledge_host.dylib", "windows": "libext_pledge_host.dll"}[runtime.GOOS]
 	if name == "" {
-		name = "libext_plugin_host.so"
+		name = "libext_pledge_host.so"
 	}
 	lib, err := library.Open(filepath.Join(dir, name))
 	if err != nil {
@@ -117,12 +117,12 @@ func TestTheGeneratedBinding(t *testing.T) {
 }
 `
 
-// TestTheGeneratedBindingOfLibPlugin generates lib/plugin's binding into a package of this module,
-// compiles it and runs a program through it, against a build of lib/plugin when EXT_PLUGIN_BUILD
+// TestTheGeneratedBindingOfLibPlugin generates lib/pledge's binding into a package of this module,
+// compiles it and runs a program through it, against a build of lib/pledge when EXT_PLEDGE_BUILD
 // names one.
 func TestTheGeneratedBindingOfLibPlugin(t *testing.T) {
 	d := pluginDescription(t)
-	src, err := bind.Generate(d, bind.Options{Package: "plugin", Source: "lib/plugin/interface.json"})
+	src, err := bind.Generate(d, bind.Options{Package: "plugin", Source: "lib/pledge/interface.json"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -144,7 +144,7 @@ func TestTheGeneratedBindingOfLibPlugin(t *testing.T) {
 		}
 	}
 	cmd := exec.Command("go", "test", "-v", "-count=1", "./"+filepath.Base(dir))
-	cmd.Env = append(os.Environ(), "EXT_PLUGIN_BUILD="+os.Getenv("EXT_PLUGIN_BUILD"))
+	cmd.Env = append(os.Environ(), "EXT_PLEDGE_BUILD="+os.Getenv("EXT_PLEDGE_BUILD"))
 	out, err := cmd.CombinedOutput()
 	if err != nil {
 		t.Fatalf("the generated binding: %v\n%s", err, out)

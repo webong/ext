@@ -29,16 +29,16 @@ try {
             if (-not $cli) { throw 'ext.exe missing.' }
             Copy-Item $cli (Join-Path $bundle 'bin\ext.exe')
             $engineBuild = Join-Path $temporary 'engine'
-            & cmake -S (Join-Path $root 'lib/plugin') -B $engineBuild -DEXT_BUILD_SHARED=ON -DCMAKE_BUILD_TYPE=Release
+            & cmake -S (Join-Path $root 'lib/pledge') -B $engineBuild -DEXT_BUILD_SHARED=ON -DCMAKE_BUILD_TYPE=Release
             if ($LASTEXITCODE -ne 0) { throw 'Configuring the canonical engine failed.' }
-            & cmake --build $engineBuild --target ext_plugin_host_shared --config Release -j 4
+            & cmake --build $engineBuild --target ext_pledge_host_shared --config Release -j 4
             if ($LASTEXITCODE -ne 0) { throw 'Building the canonical engine failed.' }
-            $engineDLL = @('ext_plugin_host.dll', 'Release/ext_plugin_host.dll', 'libext_plugin_host.dll') | ForEach-Object { Join-Path $engineBuild $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
+            $engineDLL = @('ext_pledge_host.dll', 'Release/ext_pledge_host.dll', 'libext_pledge_host.dll') | ForEach-Object { Join-Path $engineBuild $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
             if (-not $engineDLL) { throw 'Canonical engine DLL missing.' }
             $engineDir = Join-Path $bundle 'bin/ext-lib'
             New-Item -ItemType Directory -Force -Path $engineDir | Out-Null
-            Copy-Item $engineDLL (Join-Path $engineDir 'ext_plugin_host.dll')
-            Copy-Item (Join-Path $root 'lib/plugin/interface.json') $engineDir
+            Copy-Item $engineDLL (Join-Path $engineDir 'ext_pledge_host.dll')
+            Copy-Item (Join-Path $root 'lib/pledge/interface.json') $engineDir
             $ledgerBuild = Join-Path $temporary 'ledger'
             & cmake -S (Join-Path $root 'lib/ledger') -B $ledgerBuild -DEXT_LEDGER_SHARED=ON -DEXT_LEDGER_TESTS=OFF -DCMAKE_BUILD_TYPE=Release
             if ($LASTEXITCODE -ne 0) { throw 'Configuring the C ledger failed.' }
@@ -72,14 +72,14 @@ try {
     $binary = Join-Path $bundle 'bin\ext.exe'
     if (-not (Test-Path $binary)) { throw 'The ext bundle is incomplete.' }
     $engineDir = Join-Path $bundle 'bin/ext-lib'
-    if (-not (Test-Path (Join-Path $engineDir 'ext_plugin_host.dll'))) { throw 'The ext bundle is missing its canonical engine.' }
+    if (-not (Test-Path (Join-Path $engineDir 'ext_pledge_host.dll'))) { throw 'The ext bundle is missing its canonical engine.' }
     if (-not (Test-Path (Join-Path $engineDir 'ext_ledger.dll'))) { throw 'The ext bundle is missing its C ledger.' }
     $previousHome = $env:EXT_HOME
-    $previousLibrary = $env:EXT_PLUGIN_LIBRARY
+    $previousLibrary = $env:EXT_PLEDGE_LIBRARY
     $previousLedger = $env:EXT_LEDGER_LIBRARY
     try {
         $env:EXT_HOME = Join-Path $temporary 'verify-home'
-        $env:EXT_PLUGIN_LIBRARY = ''
+        $env:EXT_PLEDGE_LIBRARY = ''
         $env:EXT_LEDGER_LIBRARY = ''
         & $binary package plan | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'Bundled canonical engine failed verification.' }
@@ -87,7 +87,7 @@ try {
         if ($LASTEXITCODE -ne 0) { throw 'The bundled ext failed verification.' }
     } finally {
         $env:EXT_HOME = $previousHome
-        $env:EXT_PLUGIN_LIBRARY = $previousLibrary
+        $env:EXT_PLEDGE_LIBRARY = $previousLibrary
         $env:EXT_LEDGER_LIBRARY = $previousLedger
     }
     New-Item -ItemType Directory -Force -Path $BinDir, $ConfigDir | Out-Null

@@ -4,7 +4,7 @@ package crosslang_test
 
 import (
 	"context"
-	cgoengine "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	cgoengine "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest"
 	"testing"

@@ -80,7 +80,7 @@ func BuildGoPackage(options GoBuildOptions) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	staging, err := os.MkdirTemp("", "ctx-adapter-build-")
+	staging, err := os.MkdirTemp("", "ext-adapter-build-")
 	if err != nil {
 		return "", err
 	}

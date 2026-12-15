@@ -25,7 +25,7 @@ type Engine struct {
 	// Call runs one of the engine's pure services (descriptor.validate, schema.validate,
 	// endpoint.check, ...) on bounded JSON. No plugin is executed.
 	Call func(operation string, input json.RawMessage) (json.RawMessage, error)
-	// Fixtures is the directory of the shared fixtures, lib/plugin/testdata.
+	// Fixtures is the directory of the shared fixtures, lib/pledge/testdata.
 	Fixtures string
 	// NewInstances opens the engine's instance manager over string values. Optional: the checks
 	// that compare instance managers are skipped without it.

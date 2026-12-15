@@ -3,14 +3,14 @@
 `github.com/webong/ext/pkg/ext-go/cgoengine` holds the Go bindings of the C libraries in `lib/`,
 one package each. It carries no C and has no root package.
 
-Import `github.com/webong/ext/pkg/ext-go/cgoengine/plugin` (package `plugin`; import it as
+Import `github.com/webong/ext/pkg/ext-go/cgoengine/pledge` (package `plugin`; import it as
 `cgoengine` beside `engine/plugin`): the Go entry point to the ext plugin engine. One API, two builds:
 
 - **C engine.** With the `ext_cengine` build tag and cgo (Linux, macOS, and
   Windows with MinGW-w64) the engine functions run in the shared C engine in
-  `lib/plugin`.
+  `lib/pledge`.
 - **Shared-library driver.** Other builds open the canonical C host through
-  `cengine/plugin`, using `EXT_PLUGIN_LIBRARY`, an embedded copy, or `ext-lib`
+  `cengine/pledge`, using `EXT_PLEDGE_LIBRARY`, an embedded copy, or `ext-lib`
   beside the executable. `CGO_ENABLED=0` needs no compiler but still needs that
   library. A missing library fails explicitly. Guests remain language-native.
 
@@ -33,19 +33,19 @@ re-exported so a program imports this package alone. The common API is `Open`,
   serves uses it when no host routes the call for it; the plan decides which package provides it.
 - [`packages`](packages): validate, resolve and verify `ext.io/v1` manifests.
 - [`host`](host): open an installed package as a running plugin; the same API as
-  [`cengine/plugin/host`](../cengine/plugin/host), over the engine's process runtime and sessions.
+  [`cengine/pledge/host`](../cengine/pledge/host), over the engine's process runtime and sessions.
 - [`host/store`](host/store): the installed package store, with layered roots, `Verify` and
   `ListUnverified` (a manifest-only listing that hashes nothing; the result is unverified, see the
   [`engine` README](../engine/README.md#listing-installed-packages)); the same
   API as [`engine/plugin/host/store`](../engine/host/store), routed through the engine's digests and validation.
 
-The old `engine/plugin/host` package has moved to `cengine/plugin/host`.
+The old `engine/plugin/host` package has moved to `cengine/pledge/host`.
 Both package-host entry points run C-owned sessions and registry routes.
 The store APIs remain separately importable.
 
 Manifest validation and plan resolution in the C engine are bounded by the manifest size: they sort
 instead of comparing every pair, and a directory digest stops at 250,000 files or 64 MiB of path text
-(`EXT_PLUGIN_INVALID`). Earlier versions took minutes on a 4 MB manifest; see `lib/plugin/services.md`.
+(`EXT_PLEDGE_INVALID`). Earlier versions took minutes on a 4 MB manifest; see `lib/pledge/services.md`.
 
 The module depends on `core`, `engine` and `cengine`. `Host`, `Streams`, `Instances`, `NewProcess`
 and `NewLaunch` are engine-only and need the C engine build.
@@ -70,21 +70,21 @@ Runtime backends that own a heavy runtime stay outside the engine module:
 [`pkg/ext-go/hashicorp`](../hashicorp/README.md) owns go-plugin, net/rpc and
 gRPC, while [`pkg/ext-go/wasm`](../wasm/README.md) binds its wazero implementation
 to the [`pkg/ext-go/core/wasm`](../core/wasm/README.md) contract and the plugin engine.
-The portable C engine is [`lib/plugin`](../../../lib/plugin/README.md), and the shared conformance
-fixtures are in `lib/plugin/testdata`.
+The portable C engine is [`lib/pledge`](../../../lib/pledge/README.md), and the shared conformance
+fixtures are in `lib/pledge/testdata`.
 
 ## Building with the C engine
 
 ```sh
-cmake -S lib/plugin -B /tmp/ext-cengine -DCMAKE_BUILD_TYPE=Release
-cmake --build /tmp/ext-cengine --target ext_plugin_host_static
+cmake -S lib/pledge -B /tmp/ext-cengine -DCMAKE_BUILD_TYPE=Release
+cmake --build /tmp/ext-cengine --target ext_pledge_host_static
 CGO_LDFLAGS='-L/tmp/ext-cengine' \
-  go build -tags ext_cengine ./pkg/ext-go/cgoengine/plugin/examples/host
+  go build -tags ext_cengine ./pkg/ext-go/cgoengine/pledge/examples/host
 ```
 
 Static linkage is the default. To use the optional shared library, enable
 `EXT_BUILD_SHARED` in CMake, add the `ext_cengine_shared` Go build tag and configure
-the dynamic loader's library path. See the [engine guide](../../../lib/plugin/README.md)
+the dynamic loader's library path. See the [engine guide](../../../lib/pledge/README.md)
 for lifecycle, ownership, backend extension and current limitations.
 
 - [`plugin/examples/host`](plugin/examples/host/main.go): host using the C engine.
@@ -118,18 +118,18 @@ This module carries no C, and the default build uses none. For the C engine buil
 engine into the project from its release and point cgo at it:
 
 ```sh
-ext bundle fetch -lib ext_plugin -driver cgo   # internal/extlib/plugin: include/ and lib/
-CGO_CFLAGS="-I$PWD/internal/extlib/plugin/include" CGO_LDFLAGS="-L$PWD/internal/extlib/plugin/lib/<goos>_<goarch>" \
+ext bundle fetch -lib ext_pledge -driver cgo   # internal/extlib/pledge: include/ and lib/
+CGO_CFLAGS="-I$PWD/internal/extlib/pledge/include" CGO_LDFLAGS="-L$PWD/internal/extlib/pledge/lib/<goos>_<goarch>" \
   go build -tags ext_cengine ./...
 ```
 
-Inside this repository, the scripts give it `lib/plugin/include` and a CMake build of `lib/plugin`.
+Inside this repository, the scripts give it `lib/pledge/include` and a CMake build of `lib/pledge`.
 
 ## Driver and backend boundaries
 
 This module preserves its plugin API, build tags, and current implementation
 selection: the tagged cgo build links the C engine, while the default build uses
-the shared native host and store through `cengine/plugin` and the described C
+the shared native host and store through `cengine/pledge` and the described C
 interface. A missing native library is an error, never a Go implementation fallback.
 
 A driver describes this access to the C library. Yaegi, WASM, and HashiCorp are

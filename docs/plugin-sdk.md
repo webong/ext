@@ -37,7 +37,7 @@ protocols require an explicit binding or domain translation.
 | `pkg/ext-ruby` | Standard-library Ruby guest SDK (`ExtIO::Plugin`) serving JSON lines on stdin and stdout, and an opt-in host SDK (`ExtIO::Host`) that runs any plugin through the C engine with a native extension |
 | `pkg/ext-php` | PHP guest SDK (`ExtIO\Plugin`) serving JSON lines on stdin and stdout, and an opt-in host SDK (`ExtIO\Host`) that runs any plugin through the C engine with PHP FFI |
 | `pkg/ext-lua` | Pure-Lua guest SDK (`ext_io.plugin`) with its own JSON module, serving JSON lines on stdin and stdout, and an opt-in host SDK (`ext_io.host`) that runs any plugin through the C engine with a small C module |
-| `pkg/ext-dotnet` | .NET guest SDK (`ExtIO`, namespace `ExtIO.Plugin`) serving JSON lines on stdin and stdout, and a host SDK (`ExtIO.Host`) that runs any plugin through the C engine with P/Invoke, loading `libext_plugin_host` at run time |
+| `pkg/ext-dotnet` | .NET guest SDK (`ExtIO`, namespace `ExtIO.Plugin`) serving JSON lines on stdin and stdout, and a host SDK (`ExtIO.Host`) that runs any plugin through the C engine with P/Invoke, loading `libext_pledge_host` at run time |
 | `pkg/ext-ts` | Portable JavaScript runtime and TypeScript declarations for hosts and guests |
 | `pkg/ext-rust` | Rust typed registry, host sessions, JSON-line/WASI guests and C ABI host/guest bindings |
 | `pkg/ext-zig` | Zig typed registry, host sessions, JSON-line/WASI guests, C ABI host/guest bindings, and the health, configuration and stream contracts with a stream client |
@@ -209,12 +209,12 @@ separate-connection approach the other SDKs still use.
 A host composes plugins with a guest registry: a reverse call one plugin makes is
 served by a forward call to another plugin, along an edge the host declares, so an
 edge needs no hand-written case in a `Handle`. In Go, `host.NewRegistry()` (in
-`engine/plugin/host` and `cgoengine/plugin/host`, with the same API) takes `Register(contract,
+`engine/plugin/host` and `cgoengine/pledge/host`, with the same API) takes `Register(contract,
 process)` for each process that serves a contract and `Route(fromContract,
 fromOperation, toContract, toOperation)` for each edge; a process opened with
 `Options.Registry` (and `Options.Reverse` for its `Authorize` and bounds, with no
 `Handle`) has its reverse calls served by it. In C the same is `ext_registry_*` in
-`ext_plugin_host.h`, attached to a source host with `ext_plugin_registry_attach`. The host stays
+`ext_pledge_host.h`, attached to a source host with `ext_pledge_registry_attach`. The host stays
 the authority: the source's reverse `Authorize` runs first and the target's own
 `Authorize` still applies to the forward call. Deadlines and cancellation carry
 into the forward call; payloads and errors pass through unchanged. An undeclared
@@ -222,7 +222,7 @@ edge is answered `reverse_undeclared`, an unregistered (or closed) target
 `reverse_unavailable`, and an edge whose target is already on the call chain
 (A to A, A to B to A) `denied`, so a cycle is refused instead of waiting out its
 deadline. Nothing changes on the wire, and the registry discovers and starts
-nothing. The shared cases are `lib/plugin/testdata/v1/registry-cases.json`.
+nothing. The shared cases are `lib/pledge/testdata/v1/registry-cases.json`.
 
 For guest-to-host calls, expose the host service as another `Guest` and give the
 plugin an explicitly admitted reverse `Session` implementing `author.Caller`.
@@ -333,12 +333,12 @@ are separate steps; the TypeScript package remains private during development.
 
 ### C host embedding prototype
 
-`lib/plugin` is an opt-in experiment in sharing one native host engine
+`lib/pledge` is an opt-in experiment in sharing one native host engine
 between Go, Rust, Zig and Node.js. It implements the JSON-line subprocess
 backend and preserves the existing guest wire contract. It does not replace
 the Go plugin library or port its other runtimes/capabilities. See the
-[prototype guide](../lib/plugin/README.md) and
-[evaluation](../lib/plugin/evaluation.md) for ownership, scope and measured
+[prototype guide](../lib/pledge/README.md) and
+[evaluation](../lib/pledge/evaluation.md) for ownership, scope and measured
 tradeoffs. Ordinary Go builds do not depend on this C engine.
 
 

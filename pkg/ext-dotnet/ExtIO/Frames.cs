@@ -2,7 +2,7 @@
 //
 // A guest on a transport that carries frames can report progress while a call runs and call its
 // host. The rules are the Go contract's, pinned by
-// lib/plugin/testdata/v1/{frame-cases,progress-limiter-cases}.json. This guest runs inline: it
+// lib/pledge/testdata/v1/{frame-cases,progress-limiter-cases}.json. This guest runs inline: it
 // has no reader of its own, so the thread that waits for the host's answer to a reverse call
 // reads the connection itself, which suffices because the host sends nothing but answers during
 // a call. A call therefore has one reverse call in flight, from the handler's thread.

@@ -11,7 +11,7 @@ import (
 	"sync"
 	"sync/atomic"
 
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 )
 
 // Browser Native Messaging limits a host's message to 1 MiB. Apply the

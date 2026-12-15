@@ -9,14 +9,14 @@ import java.util.stream.Stream;
 
 /**
  * Archive install through the Java binding, against every case of the shared fixtures
- * (lib/plugin/testdata/v1/archive-cases.json), which the Go stores, the C engine and the other
+ * (lib/pledge/testdata/v1/archive-cases.json), which the Go stores, the C engine and the other
  * bindings run too. Run from GuestTests.
  */
 final class ArchiveTests {
     private ArchiveTests() {}
 
     static Path fixtures() {
-        return Path.of(System.getProperty("ext.fixtures", "lib/plugin/testdata/v1"));
+        return Path.of(System.getProperty("ext.fixtures", "lib/pledge/testdata/v1"));
     }
 
     static int statusOf(String name) {

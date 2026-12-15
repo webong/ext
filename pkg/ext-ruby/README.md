@@ -92,34 +92,34 @@ so `$stdout`, `STDOUT` and child processes) is redirected to standard error.
 
 ## Host SDK (`ExtIO::Host`)
 
-`ExtIO::Host` (`require "ext_io/host"`) runs plugins from Ruby through the C engine (`lib/plugin`),
+`ExtIO::Host` (`require "ext_io/host"`) runs plugins from Ruby through the C engine (`lib/pledge`),
 which does what a host must get right: admission, the handshake check against the descriptor,
 request and response validation, deadlines and the session's lifecycle. It is opt-in and separate
 from the guest, as the gem `ext-io-host` (`ext-io-host.gemspec`): one native extension,
-`ExtIO::Host::Native` (`ext/ext_io_host`), which loads the engine's shared library (`libext_plugin_host`,
-from an `ext-plugin-vX.Y.Z` release or a CMake build of `lib/plugin`) at run time, so it is built
-against the Ruby headers and `ext_plugin_host.h` only. Outside a checkout, install it with
-`gem install ext-io-host -- --with-ext_plugin_host-dir=<unpacked ext-plugin release>` (or set
+`ExtIO::Host::Native` (`ext/ext_io_host`), which loads the engine's shared library (`libext_pledge_host`,
+from an `ext-pledge-vX.Y.Z` release or a CMake build of `lib/pledge`) at run time, so it is built
+against the Ruby headers and `ext_pledge_host.h` only. Outside a checkout, install it with
+`gem install ext-io-host -- --with-ext_pledge_host-dir=<unpacked ext-pledge release>` (or set
 `EXT_HOST_INCLUDE`). `scripts/ext-ruby-host.sh <dir>` builds the extension into
 `<dir>/ext_io/host/native.<so|bundle>` for `-I <dir>`. Requiring `"ext_io/plugin"` loads neither.
 
 ```ruby
 require "ext_io/host"
 
-engine = ExtIO::Host::Engine.new        # EXT_HOST_LIBRARY, or libext_plugin_host on the loader path
+engine = ExtIO::Host::Engine.new        # EXT_HOST_LIBRARY, or libext_pledge_host on the loader path
 engine.process(descriptor, "/opt/plugins/echo/1.0.0/echo") do |host|   # destroyed after the block
   host.start
   host.call({ "name" => "ext.echo", "version" => "v1" }, "echo", { "value" => 7 })  # => {"value"=>7}
 end
 ```
 
-- `Engine.new(path = nil)`: the engine from `path`, `EXT_HOST_LIBRARY`, or `libext_plugin_host` on the
+- `Engine.new(path = nil)`: the engine from `path`, `EXT_HOST_LIBRARY`, or `libext_pledge_host` on the
   loader path; it must have host ABI 2 (`LoadError` otherwise). An engine is never unloaded.
 - `engine.process(descriptor, executable, arguments:, environment:, working_directory:, stderr_bytes:, verify:, authorize:)`:
   a JSON-line guest started as `executable` (an absolute path, no shell); `environment` entries are
   `NAME=value`, added to a scrubbed base of `PATH`.
 - `engine.shared_library(descriptor, path, verify:, authorize:)`: a guest library that exports the C
-  ABI of `ext_plugin_guest.h`, loaded when the host starts, after `verify`, and never unloaded. Its
+  ABI of `ext_pledge_guest.h`, loaded when the host starts, after `verify`, and never unloaded. Its
   native code runs in this process with its full access.
 - `verify` and `authorize` are callables that receive the decoded JSON and return truthy to allow;
   absent allows, and an exception denies. A policy may not use the host it decides for: a call to
@@ -141,7 +141,7 @@ runs policies on the thread making the call, the helper, which hands each to the
 thread to run with the lock.
 
 Reverse calls and the guest registry run the hooks the same way, in the engine's caller-thread mode
-(`ext_plugin_host_set_reverse_mode`): a hook runs on the Ruby thread of a call that waits on the host,
+(`ext_pledge_host_set_reverse_mode`): a hook runs on the Ruby thread of a call that waits on the host,
 never on an engine thread.
 
 - `host.serve(authorize:, handle:, timeout:, max_payload_bytes:, max_in_flight:)`, before `start`,
@@ -182,12 +182,12 @@ The transport uses same-user Unix sockets on macOS and Linux.
 `ruby test/all.rb` here (Minitest, bundled with Ruby) runs:
 
 - `test/test_fixtures.rb`: the shared fixtures
-  (`lib/plugin/testdata/v1/{frame-cases,progress-limiter-cases,model-cases}.json`, computed by the
+  (`lib/pledge/testdata/v1/{frame-cases,progress-limiter-cases,model-cases}.json`, computed by the
   Go contract), with no exceptions;
 - `test/test_guest.rb`, `test/test_capability.rb`, `test/test_serve_frames.rb`: the cases of the
   Python SDK's tests, the router driven by a host on pipes;
 - `test/test_example.rb`: the example plugin and its manifest digest;
-- `test/test_host.rb`: the host SDK, with every case of `lib/plugin/testdata/v1/host-cases.json`
+- `test/test_host.rb`: the host SDK, with every case of `lib/pledge/testdata/v1/host-cases.json`
   on the reference guest as a process and as a C ABI library, then threads, interrupts, policies,
   envelopes and ownership. It needs the extension on the load path, `EXT_HOST_LIBRARY`,
   `EXT_GO_GUEST` and `EXT_GO_SHARED`, and is skipped without them (it fails instead with

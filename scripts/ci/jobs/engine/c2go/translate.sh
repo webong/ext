@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# engine/c2go/translate: translate lib/plugin with ccgo for this cell's platform and test the
+# engine/c2go/translate: translate lib/pledge with ccgo for this cell's platform and test the
 # translation with the binding beside it (scripts/c2goengine-translate.sh). The translation is not
-# committed: the ext-plugin release publishes it, made the same way.
+# committed: the ext-pledge release publishes it, made the same way.
 . "$(dirname "$0")/../../lib.sh"
 
 # (Windows keeps line endings as they are: the workflow sets core.autocrlf false before checkout, for

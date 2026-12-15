@@ -66,7 +66,7 @@ options, err := yaegi.PackageOptions(installed, "", yaegi.Options{
 	Timeout:  50 * time.Millisecond,
 }, plugin.Options{Verify: trust, Authorize: authorize})
 if err != nil { return err }
-// host is a caller-opened cengine/plugin.Library.
+// host is a caller-opened cengine/pledge.Library.
 session, err := host.Open(ctx, installed.Manifest.Descriptor, options)
 ```
 
@@ -113,7 +113,7 @@ evaluates that. `Open(ctx, dir, digest, options)` is the same below the session,
 ## Tests
 
 `TestConformance` runs `engine/plugin/plugintest` against the reference guest interpreted from source, and
-`TestHostCases` runs the shared host cases (`lib/plugin/testdata/v1/host-cases.json`, skipped without
+`TestHostCases` runs the shared host cases (`lib/pledge/testdata/v1/host-cases.json`, skipped without
 the repository). The rest cover refused imports, host-chosen packages and symbols, digests, timeouts,
 panics, output and package-variable isolation, and `PackageOptions` over an installed package.
 

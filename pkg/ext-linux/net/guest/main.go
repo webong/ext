@@ -20,7 +20,7 @@ import (
 	"time"
 	"unsafe"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 )
 

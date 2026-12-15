@@ -7,7 +7,7 @@ fn main() {
 
 #[cfg(not(feature = "guest-only"))]
 fn main() -> std::io::Result<()> {
-    use ext_plugin_engine::{ffi, peer::Peer, Error};
+    use ext_pledge_engine::{ffi, peer::Peer, Error};
     use serde_json::{json, Value};
     use std::{
         collections::{hash_map::Entry, HashMap},
@@ -67,7 +67,7 @@ fn main() -> std::io::Result<()> {
         let reply = match result {
             Ok(result) => json!({"status": "ok", "result": result}),
             Err(error) => {
-                let code = unsafe { CStr::from_ptr(ffi::ext_plugin_code_name(error.0)) };
+                let code = unsafe { CStr::from_ptr(ffi::ext_pledge_code_name(error.0)) };
                 json!({"status": code.to_string_lossy(), "diagnostic": error.to_string()})
             }
         };

@@ -235,8 +235,8 @@ place of `ext sandbox exec`.
 
 ### 5. The plugin engine (C first, then Go)
 
-Following [the C engine first rule](plugin-engine-parity.md), these land in `lib/plugin`
-with fixtures in `lib/plugin/testdata/v1`, then reach `cgoengine`, a regenerated
+Following [the C engine first rule](plugin-engine-parity.md), these land in `lib/pledge`
+with fixtures in `lib/pledge/testdata/v1`, then reach `cgoengine`, a regenerated
 `c2goengine` and the pure-Go `engine`:
 
 - `BackendProfile` gains `boundary`. The value is fixed per backend, except that a process
@@ -331,15 +331,15 @@ consumer (decision 7).
   including descendants that retain output handles. CTO retains report validation and
   the approval handshake. The private CTO command guest also runs its confinement
   wrapper through this process graph; confinement is still applied inside the wrapper
-  before it becomes the guest. Embedded CTO hosts supply `EXT_PLUGIN_LIBRARY` or
-  register a provided `ext_plugin` library.
+  before it becomes the guest. Embedded CTO hosts supply `EXT_PLEDGE_LIBRARY` or
+  register a provided `ext_pledge` library.
 - **How CTN reaches it.** CTN's package declares the reverse call and a `requires` entry for
   `cto.admission/v1`; the CTO package serves it. ext answers CTN's reverse call by opening the
   provider that the store's package plan binds to that requirement
-  (`lib/plugin/src/interface_graph.c`, [the ext command ADR](adr-ext-command.md)). No product
+  (`lib/pledge/src/interface_graph.c`, [the ext command ADR](adr-ext-command.md)). No product
   imports or launches another by name. The host need not be ext: any host that honours the plan
   routes the call. With no host, CTN is the host (decided 2026-12-15): it asks the engine's execution
-  graph, through `pkg/ext-go/cgoengine/plugin/host/graphcall`, to start the installed package that
+  graph, through `pkg/ext-go/cgoengine/pledge/host/graphcall`, to start the installed package that
   serves `cto.admission/v1`, which must be approved in the package store's trust ledger for that
   contract, and makes the call itself. The graph, the plan and the approval are the ones every host
   uses; if no package is installed, approved or unambiguous, CTN reports the content as unverified

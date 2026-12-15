@@ -14,7 +14,7 @@ import (
 // entrypoint names it; empty selects the first entrypoint whose runtime is
 // Runtime. The entrypoint's artifact must be a tree.
 //
-// Like cengine/plugin/host.Open, it re-verifies the installed package before anything
+// Like cengine/pledge/host.Open, it re-verifies the installed package before anything
 // is evaluated: session.Verify runs after that check, and the source is then
 // read once and held to the artifact's digest. session.Connect is replaced.
 // The caller still owns package trust and operation authorization

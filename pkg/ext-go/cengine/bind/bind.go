@@ -1,5 +1,5 @@
 // Package bind generates a typed Go binding of a library of lib/ from the description of its
-// interface (library.Description: lib/plugin's interface.json, served by describe). The generated
+// interface (library.Description: lib/pledge's interface.json, served by describe). The generated
 // code is a thin layer over cengine/library's described runtime: a type for each kind of object, a
 // method for each operation, a struct of handlers for each object's events and for a call's own, and
 // struct types where the description's JSON Schemas name properties. It knows no library: whatever a

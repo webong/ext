@@ -2,7 +2,7 @@
 
 `cases.json` holds the contract of an installer adapter's `inventory` operation
 ([the inventory ADR](../../../../../docs/adr-inventory.md)): the report an installer gives of what it
-has installed, the graph keys of its records, and how a report changes what CTX stores for that
+has installed, the graph keys of its records, and how a report changes what is stored for that
 installer. The Go reference is `src/ctx/system/service/inventory`.
 
 **Wire form**: one JSON object, `version` (1), `scopes`, and optionally `all_scopes` (a boolean), `installations` and

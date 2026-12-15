@@ -14,7 +14,7 @@ import (
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 )
 
-// hostCases is lib/plugin/testdata/v1/host-cases.json: what any host must observe when it runs the
+// hostCases is lib/pledge/testdata/v1/host-cases.json: what any host must observe when it runs the
 // reference guest. Every language's host runs the same file; this runner holds the pure-Go host,
 // the oracle, to it, which shows the cases are right.
 type hostCases struct {
@@ -47,7 +47,7 @@ type hostStep struct {
 
 func loadHostCases(t *testing.T) (hostCases, plugin.Descriptor) {
 	t.Helper()
-	data, err := os.ReadFile("../../lib/plugin/testdata/v1/host-cases.json")
+	data, err := os.ReadFile("../../lib/pledge/testdata/v1/host-cases.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func loadHostCases(t *testing.T) (hostCases, plugin.Descriptor) {
 	if err := json.Unmarshal(data, &cases); err != nil {
 		t.Fatal(err)
 	}
-	data, err = os.ReadFile("../../lib/plugin/testdata/v1/" + cases.Descriptor)
+	data, err = os.ReadFile("../../lib/pledge/testdata/v1/" + cases.Descriptor)
 	if err != nil {
 		t.Fatal(err)
 	}

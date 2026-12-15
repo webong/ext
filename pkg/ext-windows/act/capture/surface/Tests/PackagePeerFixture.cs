@@ -14,7 +14,7 @@ internal static class PackagePeerFixture
     {
         var ext = Setting("EXT_SURFACE_EXT");
         var archive = Setting("EXT_SURFACE_PACKAGE");
-        var native = Setting("EXT_PLUGIN_LIBRARY");
+        var native = Setting("EXT_PLEDGE_LIBRARY");
         var ledger = Setting("EXT_LEDGER_LIBRARY");
         var root = Directory.CreateTempSubdirectory("ext-surface-peer-");
         var services = new List<Process>();

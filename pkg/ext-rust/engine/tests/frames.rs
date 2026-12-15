@@ -1,9 +1,9 @@
 //! Progress events, reverse calls and data endpoints through the Rust binding.
-//! The plugin is the C engine's scripted test guest (`lib/plugin/tests/reverse.c`),
+//! The plugin is the C engine's scripted test guest (`lib/pledge/tests/reverse.c`),
 //! started as `<guest> --guest <mode>`; set EXT_REVERSE_TEST_GUEST to the built
 //! `ext_reverse_test` and the tests that need it run, otherwise they are skipped.
 #![cfg(not(feature = "guest-only"))]
-use ext_plugin_engine::{
+use ext_pledge_engine::{
     endpoint, CallOptions, Error, Host, Process, Progress, ReverseReply, Services,
 };
 use std::{
@@ -290,7 +290,7 @@ fn outcome(name: &str) -> Result<(), Error> {
 /// Every outcome of the shared fixture, which each binding must reproduce.
 #[test]
 fn endpoint_fixture() {
-    let fixture = include_str!("../../../../lib/plugin/testdata/v1/endpoint-cases.json");
+    let fixture = include_str!("../../../../lib/pledge/testdata/v1/endpoint-cases.json");
     let mut counts = [0usize; 4];
     let mut total = 0;
     for line in fixture

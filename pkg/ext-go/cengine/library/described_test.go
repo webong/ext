@@ -21,33 +21,33 @@ var pluginBuild struct {
 	err  error
 }
 
-// pluginEngine is a build of lib/plugin with its shared host library and test guests: the directory
-// EXT_PLUGIN_BUILD names, or one built here with CMake.
+// pluginEngine is a build of lib/pledge with its shared host library and test guests: the directory
+// EXT_PLEDGE_BUILD names, or one built here with CMake.
 func pluginEngine(t *testing.T) string {
 	t.Helper()
 	if !library.Supported() {
 		t.Skip("this build cannot load a C library")
 	}
-	if dir := os.Getenv("EXT_PLUGIN_BUILD"); dir != "" {
+	if dir := os.Getenv("EXT_PLEDGE_BUILD"); dir != "" {
 		return dir
 	}
 	if _, err := exec.LookPath("cmake"); err != nil {
-		t.Skip("set EXT_PLUGIN_BUILD or install cmake")
+		t.Skip("set EXT_PLEDGE_BUILD or install cmake")
 	}
 	pluginBuild.once.Do(func() {
-		source, err := filepath.Abs("../../../../lib/plugin")
+		source, err := filepath.Abs("../../../../lib/pledge")
 		if err != nil {
 			pluginBuild.err = err
 			return
 		}
-		build, err := os.MkdirTemp("", "ext-plugin-build")
+		build, err := os.MkdirTemp("", "ext-pledge-build")
 		if err != nil {
 			pluginBuild.err = err
 			return
 		}
 		for _, args := range [][]string{
 			{"-S", source, "-B", build, "-DCMAKE_BUILD_TYPE=Release", "-DEXT_BUILD_SHARED=ON"},
-			{"--build", build, "--config", "Release", "-j", "8", "--target", "ext_plugin_host_shared", "ext_shared_test_guest", "ext_reverse_test"},
+			{"--build", build, "--config", "Release", "-j", "8", "--target", "ext_pledge_host_shared", "ext_shared_test_guest", "ext_reverse_test"},
 		} {
 			if out, err := exec.Command("cmake", args...).CombinedOutput(); err != nil {
 				pluginBuild.err = errors.New(string(out))
@@ -57,7 +57,7 @@ func pluginEngine(t *testing.T) string {
 		pluginBuild.dir = build
 	})
 	if pluginBuild.err != nil {
-		t.Fatalf("build lib/plugin: %v", pluginBuild.err)
+		t.Fatalf("build lib/pledge: %v", pluginBuild.err)
 	}
 	return pluginBuild.dir
 }
@@ -79,15 +79,15 @@ func pluginFile(t *testing.T, dir string, names ...string) string {
 func describedPlugin(t *testing.T) (*library.Described, string) {
 	t.Helper()
 	dir := pluginEngine(t)
-	name := map[string][]string{"darwin": {"libext_plugin_host.dylib"}, "windows": {"ext_plugin_host.dll", "libext_plugin_host.dll"}}[runtime.GOOS]
+	name := map[string][]string{"darwin": {"libext_pledge_host.dylib"}, "windows": {"ext_pledge_host.dll", "libext_pledge_host.dll"}}[runtime.GOOS]
 	if name == nil {
-		name = []string{"libext_plugin_host.so"}
+		name = []string{"libext_pledge_host.so"}
 	}
 	lib, err := library.Open(pluginFile(t, dir, name...))
 	if err != nil {
 		t.Fatal(err)
 	}
-	ifc, err := library.BindInterface(lib, "ext_plugin", 1)
+	ifc, err := library.BindInterface(lib, "ext_pledge", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -115,7 +115,7 @@ func TestCommandScopeDescription(t *testing.T) {
 	}
 }
 
-// TestEveryDescribedOperationIsAnswered holds lib/plugin's description and its engine to each other:
+// TestEveryDescribedOperationIsAnswered holds lib/pledge's description and its engine to each other:
 // each operation the description lists, called with an empty object, gets an answer or a code other
 // than unsupported, and an operation it does not list never reaches the library.
 func TestEveryDescribedOperationIsAnswered(t *testing.T) {
@@ -194,7 +194,7 @@ const reverseDescriptor = `{"apiVersion":"ext.io.pc/v1","identity":{"id":"revers
 	`{"name":"errretry"},{"name":"errretryok"},{"name":"badjson"},{"name":"big"},{"name":"slow"},{"name":"slowerr"},` +
 	`{"name":"gate"},{"name":"hang"}]}]}`
 
-// TestADescribedHost drives lib/plugin's host from its description alone: policies, progress tagged to
+// TestADescribedHost drives lib/pledge's host from its description alone: policies, progress tagged to
 // its call and reverse calls are events answered by handlers named for their kinds.
 func TestADescribedHost(t *testing.T) {
 	d, dir := describedPlugin(t)
@@ -276,7 +276,7 @@ func TestADescribedHost(t *testing.T) {
 }
 
 // TestEveryDescribedLedgerOperationIsAnswered holds lib/ledger's description and the ledger to each
-// other, as TestEveryDescribedOperationIsAnswered does for lib/plugin.
+// other, as TestEveryDescribedOperationIsAnswered does for lib/pledge.
 func TestEveryDescribedLedgerOperationIsAnswered(t *testing.T) {
 	lib, err := library.Open(ledgerLibrary(t))
 	if err != nil {

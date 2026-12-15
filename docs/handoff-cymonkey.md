@@ -62,7 +62,7 @@ Notes:
 - Cymonkey does not use the root `res/web` package (ctx's `browser` alias), so `manage/cookie` is not needed.
 - The progress helpers that moved from `res/web/contract` to `artifact/extension` are not used by Cymonkey.
 - If Cymonkey wants the engine-routed (C engine) behavior it swaps `engine/plugin/host` and `engine/plugin/host/store` for
-  `pkg/ext-go/cgoengine/plugin/host` and `.../host/store`, which have an identical API. Pure Go (`engine`) is the
+  `pkg/ext-go/cgoengine/pledge/host` and `.../host/store`, which have an identical API. Pure Go (`engine`) is the
   baseline and needs no C toolchain.
 - Ext's modules declare `go 1.26.0`; Cymonkey's `go 1.26.5` is fine.
 - `GOWORK=off` builds of ext modules now work against the tags. Cymonkey has no `go.work`; its sub-modules
@@ -73,11 +73,11 @@ Notes:
 
 ## 2. Python SDK
 
-`pkg/content-ultralytics/python/ext_plugin` is a vendored copy of the old guest SDK (ext commit 9b323d7, tag
+`pkg/content-ultralytics/python/ext_pledge` is a vendored copy of the old guest SDK (ext commit 9b323d7, tag
 `pkg/plugin/v0.5.0`). The SDK is now the package `ext-io`: `from ext_io import plugin`, with `plugin.serve_stdio`,
 `plugin.Guest` and `plugin.RemoteError`; the manifest file is `plugin.json`. Source: `pkg/ext-python` in ext.
 Nothing is published on PyPI, so the options are to vendor `ext_io` from a newer ext checkout (the same way) or
-install it by path. The old `ext_plugin` import name is gone. *Unverified:* whether the current `ext_io.plugin`
+install it by path. The old `ext_pledge` import name is gone. *Unverified:* whether the current `ext_io.plugin`
 API matches how `content-ultralytics` calls the old one; run its tests after the swap.
 
 ## 3. Native helpers: overlap with ext

@@ -1,6 +1,6 @@
 package yaegi_test
 
-// The shared host cases (lib/plugin/testdata/v1/host-cases.json) are what any
+// The shared host cases (lib/pledge/testdata/v1/host-cases.json) are what any
 // host must observe when it runs the reference conformance guest. They run here
 // against that guest interpreted from source, with the pure-Go session as the
 // host, so the backend is held to the same fixture as the compiled guests. The
@@ -21,7 +21,7 @@ import (
 	"github.com/webong/ext/pkg/ext-go/yaegi"
 )
 
-const fixtures = "../../../lib/plugin/testdata/v1"
+const fixtures = "../../../lib/pledge/testdata/v1"
 
 type hostCases struct {
 	Descriptor string             `json:"descriptor"`

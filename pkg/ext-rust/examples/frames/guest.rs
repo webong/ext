@@ -1,4 +1,4 @@
-//! The frames conformance guest (lib/plugin/testdata/v1/frames-descriptor.json,
+//! The frames conformance guest (lib/pledge/testdata/v1/frames-descriptor.json,
 //! docs/plugin-guest-frames.md): reports progress and calls its host. It serves
 //! standard input and output, natively or as a WASI module; without threads it
 //! answers the operations that need them with the public error "unsupported".

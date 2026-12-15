@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-// The frames conformance guest (lib/plugin/testdata/v1/frames-descriptor.json,
+// The frames conformance guest (lib/pledge/testdata/v1/frames-descriptor.json,
 // docs/plugin-guest-frames.md): reports progress and calls its host. It reads inline, so it
 // answers the operations that need a reader of its own (idle, collect, burst) with the public
 // error "unsupported".
@@ -102,4 +102,4 @@ function handle(string $contract, string $operation, mixed $payload): mixed
     throw new RuntimeException('unknown operation');
 }
 
-Plugin\serveStdio(__DIR__ . '/../../../lib/plugin/testdata/v1/frames-descriptor.json', handle(...), redactErrors: true);
+Plugin\serveStdio(__DIR__ . '/../../../lib/pledge/testdata/v1/frames-descriptor.json', handle(...), redactErrors: true);

@@ -14,7 +14,7 @@ import (
 	"io"
 	"os"
 
-	cgoengine "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	cgoengine "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/hashicorp"
 )
 

@@ -36,7 +36,7 @@ case "${EXT_CROSSLANG_ENGINE:-go}" in
     go_tags=(-tags ext_cengine)
     if [[ "${EXT_CENGINE_LINKAGE:-static}" == dynamic ]]; then go_tags=(-tags ext_cengine,ext_cengine_shared); fi
     export CGO_LDFLAGS="${CGO_LDFLAGS:-} -L$EXT_CENGINE_BUILD_DIR/release -Wl,-rpath,$EXT_CENGINE_BUILD_DIR/release"
-    export CGO_CFLAGS="${CGO_CFLAGS:-} -I$PWD/lib/plugin/include" # cgoengine carries no headers: point it at the engine's
+    export CGO_CFLAGS="${CGO_CFLAGS:-} -I$PWD/lib/pledge/include" # cgoengine carries no headers: point it at the engine's
     ;;
   *) echo 'EXT_CROSSLANG_ENGINE must be go or c' >&2; exit 1 ;;
 esac
@@ -53,8 +53,8 @@ cargo build --release --locked --manifest-path pkg/ext-rust/Cargo.toml --target 
 # The frames guest (progress events and reverse calls) as a WASI command: no threads.
 cargo build --release --locked --manifest-path pkg/ext-rust/Cargo.toml --target wasm32-wasip1 --example frames
 # The shared example is the same guest as a WebAssembly reactor: the C ABI plus
-# ext_plugin_guest_alloc/ext_plugin_guest_free (docs/plugin-reactor-abi.md); reactor_reverse is a
-# reactor that calls its host through ext_plugin.reverse.
+# ext_pledge_guest_alloc/ext_pledge_guest_free (docs/plugin-reactor-abi.md); reactor_reverse is a
+# reactor that calls its host through ext_pledge.reverse.
 cargo build --release --locked --manifest-path pkg/ext-rust/Cargo.toml --target wasm32-wasip1 --example shared --example reactor_reverse
 fi
 if checks zig; then "$ZIG_BIN" build test --build-file pkg/ext-zig/build.zig --prefix "$build_dir/zig"; fi

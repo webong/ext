@@ -20,7 +20,7 @@ import (
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 )
 
-// TestWriteArchiveFixtures writes lib/plugin/testdata/v1/archive-cases.json,
+// TestWriteArchiveFixtures writes lib/pledge/testdata/v1/archive-cases.json,
 // the archives it names and download-cases.json. It runs only with
 // EXT_UPDATE_FIXTURES=1: compressed output differs between Go releases, so the
 // committed archives are the fixtures and are not compared with a fresh build.

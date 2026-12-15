@@ -4,8 +4,8 @@ package adaptersnapshot
 import (
 	"context"
 	"fmt"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/commandscope"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/processgraph"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/commandscope"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/processgraph"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"os"
 	"os/exec"
@@ -122,19 +122,19 @@ func Prepare(ctx context.Context, owner *adapter.Store, candidate *adapter.Adapt
 
 func openLibrary() (*library.Described, error) {
 	var err error
-	path := os.Getenv("EXT_PLUGIN_LIBRARY")
+	path := os.Getenv("EXT_PLEDGE_LIBRARY")
 	var native *library.Library
 	if path != "" {
 		native, err = library.Open(path)
-	} else if _, ok := library.Provided("ext_plugin"); ok {
-		native, err = library.OpenProvided("ext_plugin", "")
+	} else if _, ok := library.Provided("ext_pledge"); ok {
+		native, err = library.OpenProvided("ext_pledge", "")
 	} else {
-		return nil, fmt.Errorf("adapter snapshots require the ext host's EXT_PLUGIN_LIBRARY or a provided ext_plugin library")
+		return nil, fmt.Errorf("adapter snapshots require the ext host's EXT_PLEDGE_LIBRARY or a provided ext_pledge library")
 	}
 	if err != nil {
 		return nil, err
 	}
-	api, err := library.BindInterface(native, "ext_plugin", 1)
+	api, err := library.BindInterface(native, "ext_pledge", 1)
 	if err != nil {
 		return nil, err
 	}

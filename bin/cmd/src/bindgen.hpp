@@ -1,5 +1,5 @@
 // Generating a typed Go binding of a C library from the description of its interface
-// (lib/plugin/interface.json, served by the library's describe operation). The output is
+// (lib/pledge/interface.json, served by the library's describe operation). The output is
 // what ext bundle bind writes: a type per kind of object, a method per operation, a struct of
 // handlers per object's events and struct types where the JSON Schemas name properties.
 // It knows no library: whatever a description says is what it generates.

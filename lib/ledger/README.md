@@ -43,6 +43,16 @@ inventory schema in the selected namespace, read its snapshot, call the planner,
 then commit with `store.reconcile`. On `changed`, read again and recompute; never
 apply a stale plan over newer observations.
 
+The workflow of one installer's namespace is in the library too, so every host runs the same
+rules over the same graph. `inventory_namespace` (library level, `{installer}`) returns the
+namespace, `ext.inventory.<name>` or, for a name the ledger does not take as it is,
+`ext.inventory.x-<first 16 bytes of its SHA-256 in hex>`, with the schema that registers it.
+`inventory_record` (on a store, `{installer, report, run}`) registers the namespace, reads it,
+plans and commits with a revision check, planning once more on `changed`; a null report records a
+failed run. `inventory_view` (on a store, `{installer}`) returns whether the installer was
+scanned, its last run and its scopes with their installations and instances. A host only runs the
+adapters (the library invokes none) and renders what it gets back.
+
 A complete scope replaces its records. Partial coverage only adds/updates;
 missing scopes survive unless `all_scopes` explicitly closes the set. Failed runs
 record their outcome without deleting observations. Identity, coverage validation,
@@ -148,7 +158,7 @@ or supervisor open on it refuses to close (`EXT_LEDGER_BUSY`). The typed functio
 `ext_ledger_store_*`, `ext_ledger_recorder_*`, `ext_ledger_supervisor_*` and `ext_ledger_collect*`.
 
 [`interface.json`](interface.json) describes the interface: its objects and their configs, each
-operation's input and output as JSON Schema, and the code names (code 0 is `ok`, as in lib/plugin).
+operation's input and output as JSON Schema, and the code names (code 0 is `ok`, as in lib/pledge).
 CMake compiles it into the library, `describe` on handle 0 serves it as it is, and the interface test
 holds the two equal. A binding is driven by it (ext-go's `cengine/library.Describe`, whose test calls
 every operation it lists and requires an answer) or generated from it (`ext bundle bind`), so adding an
@@ -252,7 +262,7 @@ nothing used it, and sandboxing has its own contracts ([the decision](../../docs
 | `src/process_posix.c`, `src/process_win32.c` | Starting, waiting for and ending process trees; threads and random IDs |
 | `tests/supervisor.c` | Native lifecycle, recovery and containment tests, with the test binary as its own child |
 
-Like `lib/plugin`, the tree holds no Go code.
+Like `lib/pledge`, the tree holds no Go code.
 
 ### Reconciling an owned graph
 

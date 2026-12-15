@@ -1,4 +1,4 @@
-"""The frames conformance guest (lib/plugin/testdata/v1/frames-descriptor.json,
+"""The frames conformance guest (lib/pledge/testdata/v1/frames-descriptor.json,
 docs/plugin-guest-frames.md): reports progress and calls its host. It reads inline, so it
 answers the operations that need a reader of its own (idle, collect, burst) with the public
 error "unsupported"."""
@@ -10,7 +10,7 @@ sys.path.insert(0, os.path.join(HERE, ".."))
 from ext_io import plugin  # noqa: E402
 from ext_io.plugin import FrameError, Progress, RemoteError  # noqa: E402
 
-DESCRIPTOR = os.path.join(HERE, "..", "..", "..", "lib", "plugin", "testdata", "v1", "frames-descriptor.json")
+DESCRIPTOR = os.path.join(HERE, "..", "..", "..", "lib", "pledge", "testdata", "v1", "frames-descriptor.json")
 HOST = ("host.svc", "v1")
 
 

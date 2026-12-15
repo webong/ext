@@ -19,7 +19,7 @@ impl Peer {
     pub fn open(configuration: &[u8]) -> Result<Self, Error> {
         let mut handle = 0;
         check(unsafe {
-            ffi::ext_plugin_open(
+            ffi::ext_pledge_open(
                 configuration.as_ptr().cast(),
                 configuration.len(),
                 &mut handle,
@@ -67,7 +67,7 @@ impl Peer {
         let mut output: *mut c_char = ptr::null_mut();
         let mut len = 0;
         let status = unsafe {
-            ffi::ext_plugin_call(
+            ffi::ext_pledge_call(
                 self.handle,
                 operation.as_ptr(),
                 input.as_ptr().cast(),
@@ -85,7 +85,7 @@ impl Peer {
         } else {
             Err(Error::PROTOCOL)
         };
-        unsafe { ffi::ext_plugin_free(output.cast()) };
+        unsafe { ffi::ext_pledge_free(output.cast()) };
         result
     }
 
@@ -94,7 +94,7 @@ impl Peer {
         if handle == 0 {
             return Ok(());
         }
-        check(unsafe { ffi::ext_plugin_close(handle) })
+        check(unsafe { ffi::ext_pledge_close(handle) })
     }
 }
 

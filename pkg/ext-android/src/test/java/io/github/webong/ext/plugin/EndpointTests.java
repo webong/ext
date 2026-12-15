@@ -88,7 +88,7 @@ final class EndpointTests {
 
     static void fixture() throws Exception {
         // Run from the repository root, as scripts/ext-android.sh does.
-        Path path = Path.of(System.getProperty("ext.endpoint.cases", "lib/plugin/testdata/v1/endpoint-cases.json"));
+        Path path = Path.of(System.getProperty("ext.endpoint.cases", "lib/pledge/testdata/v1/endpoint-cases.json"));
         if (!Files.exists(path)) {
             System.out.println("skip endpoint fixture: " + path + " not found");
             return;

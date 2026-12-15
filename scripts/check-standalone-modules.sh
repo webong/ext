@@ -72,7 +72,7 @@ for dir in $modules; do
   checked=$((checked + 1))
   ok=1
   for goos in $systems; do
-    # The translation of the C engine (pkg/ext-go/c2goengine/plugin/internal/ccgo) is written by ccgo and
+    # The translation of the C engine (pkg/ext-go/c2goengine/pledge/internal/ccgo) is written by ccgo and
     # reports thousands of vet diagnostics that are not ours to fix; every other package is vetted.
     # A module with no package in a default build (the umbrella, whose only program needs build
     # tags) has nothing to vet; go mod tidy -diff still checks it.

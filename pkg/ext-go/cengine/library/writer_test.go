@@ -32,7 +32,7 @@ func TestDescribedPackageWriter(t *testing.T) {
 	child := func(mode string) {
 		t.Helper()
 		cmd := exec.Command(os.Args[0], "-test.run=^TestDescribedPackageWriter$")
-		cmd.Env = append(os.Environ(), "EXT_PLUGIN_BUILD="+build, "EXT_TEST_C_WRITER_HOME="+home, "EXT_TEST_C_WRITER_MODE="+mode)
+		cmd.Env = append(os.Environ(), "EXT_PLEDGE_BUILD="+build, "EXT_TEST_C_WRITER_HOME="+home, "EXT_TEST_C_WRITER_MODE="+mode)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("child: %v %s", err, out)
 		}

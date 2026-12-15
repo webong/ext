@@ -9,7 +9,7 @@ import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 /**
- * The frames conformance guest (lib/plugin/testdata/v1/frames-descriptor.json,
+ * The frames conformance guest (lib/pledge/testdata/v1/frames-descriptor.json,
  * docs/plugin-guest-frames.md): reports progress and calls its host. It serves standard input
  * and output as a JSON-line guest process, so the shared Go suite can check it.
  */

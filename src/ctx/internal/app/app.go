@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/processgraph"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/processgraph"
 	modpkg "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
 	"github.com/webong/ext/src/ctx/internal/config"
 	systemgraph "github.com/webong/ext/src/ctx/internal/graphapi"
@@ -80,9 +80,6 @@ func RunContext(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	}
 	if args[0] == "action" {
 		return actionCommand(args[1:], stdout, stderr)
-	}
-	if args[0] == "inventory" {
-		return inventoryCommand(args[1:], stdout, stderr)
 	}
 	if args[0] == "service" {
 		return serviceCommand(args[1:], stdout, stderr)

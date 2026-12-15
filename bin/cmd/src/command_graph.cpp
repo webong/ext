@@ -107,7 +107,7 @@ Json command_environment(const Installed& p, const std::string& engine_path, con
     if (key.rfind("EXT_COMMAND_", 0) == 0) continue;
     env[key] = item.substr(eq + 1);
   }
-  if (!engine_path.empty()) env["EXT_PLUGIN_LIBRARY"] = engine_path;
+  if (!engine_path.empty()) env["EXT_PLEDGE_LIBRARY"] = engine_path;
   if (env["EXT_LEDGER_LIBRARY"].empty() && !ledger_path.empty()) env["EXT_LEDGER_LIBRARY"] = ledger_path;
   env["EXT_COMMAND_ID"] = p.name();
   env["EXT_COMMAND_REVISION"] = p.revision();

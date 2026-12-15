@@ -1,3 +1,3 @@
-#define EXT_PLUGIN_HOST_STATIC
-#include "ext_plugin_host.h"
-#include "ext_plugin_author.h"
+#define EXT_PLEDGE_HOST_STATIC
+#include "ext_pledge_host.h"
+#include "ext_pledge_author.h"

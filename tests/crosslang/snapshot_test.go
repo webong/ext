@@ -11,7 +11,7 @@ import (
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
-	"github.com/webong/ext/tests/crosslang/internal/pluginbind"
+	"github.com/webong/ext/tests/crosslang/internal/pledgebind"
 )
 
 func TestReviewedPackageSnapshot(t *testing.T) {
@@ -28,16 +28,16 @@ func TestReviewedPackageSnapshot(t *testing.T) {
 	if err := store.WriteManifest(source, m); err != nil {
 		t.Fatal(err)
 	}
-	digest, err := lib.DirectoryDigest(pluginbind.LibraryDirectoryDigestInput{Root: source})
+	digest, err := lib.DirectoryDigest(pledgebind.LibraryDirectoryDigestInput{Root: source})
 	if err != nil {
 		t.Fatal(err)
 	}
-	target, err := lib.OpenStore(pluginbind.StoreConfig{Root: root})
+	target, err := lib.OpenStore(pledgebind.StoreConfig{Root: root})
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer target.Close()
-	input := pluginbind.StoreSnapshotInput{ID: m.Name(), Source: source, ReviewedDigest: digest}
+	input := pledgebind.StoreSnapshotInput{ID: m.Name(), Source: source, ReviewedDigest: digest}
 	expectCode := func(want string, err error) {
 		t.Helper()
 		var code *library.CodeError
@@ -61,7 +61,7 @@ func TestReviewedPackageSnapshot(t *testing.T) {
 	if err := os.RemoveAll(source); err != nil {
 		t.Fatal(err)
 	}
-	got, err := lib.StoreDigest(pluginbind.LibraryStoreDigestInput{Root: root, ID: m.Name()})
+	got, err := lib.StoreDigest(pledgebind.LibraryStoreDigestInput{Root: root, ID: m.Name()})
 	if err != nil || got != digest {
 		t.Fatalf("snapshot changed after source removal: %s %v", got, err)
 	}

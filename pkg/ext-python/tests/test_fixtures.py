@@ -1,4 +1,4 @@
-"""The shared fixtures for progress events and reverse calls (lib/plugin/testdata/v1), which the
+"""The shared fixtures for progress events and reverse calls (lib/pledge/testdata/v1), which the
 Go contract computes and every SDK reproduces: frames, the sender's rate limiter and the wire
 model."""
 import io
@@ -13,7 +13,7 @@ from ext_io import plugin  # noqa: E402
 from ext_io.plugin import frames  # noqa: E402
 from ext_io.plugin import guest as g  # noqa: E402
 
-FIXTURES = os.path.join(HERE, "..", "..", "..", "lib", "plugin", "testdata", "v1")
+FIXTURES = os.path.join(HERE, "..", "..", "..", "lib", "pledge", "testdata", "v1")
 
 
 def fixture(name):

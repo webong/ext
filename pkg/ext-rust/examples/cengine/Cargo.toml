@@ -4,7 +4,7 @@ version = "0.0.0"
 edition = "2021"
 publish = false
 [dependencies]
-ext-plugin-engine = { path = "../../engine" }
+ext-pledge-engine = { path = "../../engine" }
 
 [features]
-shared = ["ext-plugin-engine/shared"]
+shared = ["ext-pledge-engine/shared"]

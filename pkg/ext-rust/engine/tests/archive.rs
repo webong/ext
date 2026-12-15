@@ -1,8 +1,8 @@
 //! The archive fixtures every store runs, in every language:
-//! lib/plugin/testdata/v1/archive-cases.json with the archives beside it. They are
+//! lib/pledge/testdata/v1/archive-cases.json with the archives beside it. They are
 //! outside this crate, so the test skips when the crate is used without the repository.
 #![cfg(not(feature = "guest-only"))]
-use ext_plugin_engine::{
+use ext_pledge_engine::{
     store::{Limits, Store},
     Error,
 };
@@ -14,7 +14,7 @@ use std::{
 };
 
 fn fixtures() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../lib/plugin/testdata/v1")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../lib/pledge/testdata/v1")
 }
 
 /// A scratch directory removed when it goes out of scope.
@@ -66,7 +66,7 @@ fn revision(json: &[u8], pointer: &str) -> String {
 fn archive_cases() {
     let dir = fixtures();
     let Ok(data) = fs::read(dir.join("archive-cases.json")) else {
-        eprintln!("skipped: needs the repository's lib/plugin/testdata");
+        eprintln!("skipped: needs the repository's lib/pledge/testdata");
         return;
     };
     let fixture: Value = serde_json::from_slice(&data).unwrap();

@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# The shared fixtures for progress events and reverse calls (lib/plugin/testdata/v1), which the
+# The shared fixtures for progress events and reverse calls (lib/pledge/testdata/v1), which the
 # Go contract computes and every SDK reproduces: frames, the sender's rate limiter and the wire
 # model.
 require_relative "helper"

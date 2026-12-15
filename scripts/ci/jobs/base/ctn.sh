@@ -2,7 +2,7 @@
 # base/ctn: the content manager (src/ctn, with its intelligence contracts) on each OS.
 . "$(dirname "$0")/../lib.sh"
 
-# The shared libraries of lib/plugin and lib/ledger that the Go hosts and the ledger binding load.
+# The shared libraries of lib/pledge and lib/ledger that the Go hosts and the ledger binding load.
 ci_ext_libraries
 
 # The generated bindings (cto.admission/v1, ctn.verify/v1) are what their contracts in tests/fixtures generate

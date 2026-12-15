@@ -15,7 +15,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 )
 
 func TestNativeMessageBoundsAndVersion(t *testing.T) {
@@ -137,8 +137,8 @@ func TestNativeRelayCancelsAnInFlightCall(t *testing.T) {
 }
 
 func TestCPeerToBrowserNativePort(t *testing.T) {
-	if os.Getenv("EXT_PLUGIN_LIBRARY") == "" || os.Getenv("EXT_LEDGER_LIBRARY") == "" {
-		t.Skip("set EXT_PLUGIN_LIBRARY and EXT_LEDGER_LIBRARY to exercise the C peer")
+	if os.Getenv("EXT_PLEDGE_LIBRARY") == "" || os.Getenv("EXT_LEDGER_LIBRARY") == "" {
+		t.Skip("set EXT_PLEDGE_LIBRARY and EXT_LEDGER_LIBRARY to exercise the C peer")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()

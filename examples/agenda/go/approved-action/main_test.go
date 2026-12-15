@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 )
@@ -29,7 +29,7 @@ func invokeHost(t *testing.T, root string, want int, args ...string) []byte {
 		if key == "GOWORK" {
 			continue
 		}
-		if strings.HasPrefix(key, "EXT_") && key != "EXT_PLUGIN_LIBRARY" && key != "EXT_LEDGER_LIBRARY" && key != "EXT_AGENDA_LIBRARY" {
+		if strings.HasPrefix(key, "EXT_") && key != "EXT_PLEDGE_LIBRARY" && key != "EXT_LEDGER_LIBRARY" && key != "EXT_AGENDA_LIBRARY" {
 			continue
 		}
 		command.Env = append(command.Env, entry)

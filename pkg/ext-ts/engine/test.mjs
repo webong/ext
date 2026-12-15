@@ -6,11 +6,11 @@ import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {loadEngine,status} from './index.mjs';
-// Archive install and the download helper; scripts/plugin-cengine.sh runs this file only.
+// Archive install and the download helper; scripts/pledge-cengine.sh runs this file only.
 import './archive.test.mjs';
 import './download.test.mjs';
 const engine=loadEngine(process.env.EXT_ENGINE_ADDON);
-const descriptor=JSON.parse(await readFile(new URL('../../../lib/plugin/testdata/v1/descriptor.json',import.meta.url)));
+const descriptor=JSON.parse(await readFile(new URL('../../../lib/pledge/testdata/v1/descriptor.json',import.meta.url)));
 function envelope(operation='echo',payload={value:7}){return {apiVersion:'ext.io.pc/v1',id:'1',plugin:descriptor.identity,contract:{name:'ext.conformance',version:'v1'},operation,payload,deadline:new Date(Date.now()+5000).toISOString()};}
 test('C services and async guest dispatch',async()=>{
  assert.deepEqual(engine.service('descriptor.validate',descriptor),descriptor);
@@ -128,7 +128,7 @@ test('malformed requests are public invalid_request responses',async()=>{
 });
 
 // Progress events, reverse calls and data endpoints. The plugin is the C engine's
-// scripted test guest (lib/plugin/tests/reverse.c), started as `<guest> --guest
+// scripted test guest (lib/pledge/tests/reverse.c), started as `<guest> --guest
 // <mode>`; set EXT_REVERSE_TEST_GUEST to the built ext_reverse_test.
 const reverseGuest=process.env.EXT_REVERSE_TEST_GUEST;
 const reverseSkip=!reverseGuest;
@@ -213,7 +213,7 @@ test('reverse options are checked before anything starts',()=>{
  assert.throws(()=>new engine.Host({...base,reverse:{authorize(){},handle(){},timeout:0}}),TypeError);
 });
 test('data endpoints reproduce every outcome of the shared fixture',async()=>{
- const fixture=JSON.parse(await readFile(new URL('../../../lib/plugin/testdata/v1/endpoint-cases.json',import.meta.url)));
+ const fixture=JSON.parse(await readFile(new URL('../../../lib/pledge/testdata/v1/endpoint-cases.json',import.meta.url)));
  const outcome=fn=>{try{fn();return 'ok';}catch(error){return {[status.INVALID]:'invalid',[status.DENIED]:'denied',[status.EXPIRED]:'expired'}[error.status]??'error '+error.message;}};
  assert.equal(fixture.cases.length,213);
  const seen=new Set();
@@ -495,12 +495,12 @@ test('C layered view refuses what is not a set of roots',async()=>{
  }finally{await rm(base,{recursive:true,force:true});}
 });
 
-// The guest registry: the shared cases (lib/plugin/testdata/v1/registry-cases.json)
-// against the C engine's relay guest (lib/plugin/tests/registry.c); set
+// The guest registry: the shared cases (lib/pledge/testdata/v1/registry-cases.json)
+// against the C engine's relay guest (lib/pledge/tests/registry.c); set
 // EXT_REGISTRY_TEST_GUEST to the built ext_registry_test.
 const registryGuest=process.env.EXT_REGISTRY_TEST_GUEST;
 const registrySkip=!registryGuest;
-const registryCasesPath=process.env.EXT_REGISTRY_CASES??new URL('../../../lib/plugin/testdata/v1/registry-cases.json',import.meta.url).pathname;
+const registryCasesPath=process.env.EXT_REGISTRY_CASES??new URL('../../../lib/pledge/testdata/v1/registry-cases.json',import.meta.url).pathname;
 async function relayHost(registry,name,{denyForward=false,denyReverse=false}={}){
  const descriptor=JSON.parse(execFileSync(registryGuest,['--descriptor',registryCasesPath,name]).toString());
  return engine.Host.open({executable:registryGuest,arguments:['--guest',registryCasesPath,name],descriptor,verify:()=>true,authorize:()=>!denyForward,registry,reverse:{authorize:()=>!denyReverse}});

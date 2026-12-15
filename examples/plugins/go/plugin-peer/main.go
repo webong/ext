@@ -13,8 +13,8 @@ import (
 
 	"github.com/webong/ext/pkg/ext-go/cengine/ledger"
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	"github.com/webong/ext/pkg/ext-go/cengine/plugin/peer"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/peer"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 )
 
 func main() {

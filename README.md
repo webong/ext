@@ -83,7 +83,7 @@ lifecycle mechanisms.
 | You want to… | Start with |
 | --- | --- |
 | Expose extension points or implement a plugin | [Plugin contract](docs/adr-plugin-contract.md), [runtime authoring](docs/plugin-runtimes.md) |
-| Embed the native plugin engine | [`lib/plugin`](lib/plugin/README.md) |
+| Embed the native plugin engine | [`lib/pledge`](lib/pledge/README.md) |
 | Use Go engines and runtime backends | [`pkg/ext-go`](pkg/ext-go), [engine selection and library loading](docs/adr-library-opener.md) |
 | Use another language or a mobile platform | [SDKs and bindings](pkg/README.md#plugin-language-sdks-and-bindings) |
 | Store a graph, record observations or supervise processes | [`lib/ledger`](lib/ledger/README.md) |

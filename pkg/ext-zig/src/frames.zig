@@ -1,5 +1,5 @@
 // Progress events and reverse calls for a guest (docs/plugin-guest-frames.md). The rules are the Go
-// contract's, pinned by lib/plugin/testdata/v1/{frame-cases,progress-limiter-cases}.json.
+// contract's, pinned by lib/pledge/testdata/v1/{frame-cases,progress-limiter-cases}.json.
 //
 // This guest reads inline: it has no reader of its own, so the thread that waits for the host's
 // answer to a reverse call reads the connection itself, which suffices because the host sends

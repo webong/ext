@@ -132,7 +132,7 @@ The C ABI separates host selection/policy from backend configuration. Its curren
 built-in backend remains JSON-line subprocess. Runtime extensions may supply
 additional mechanics through a versioned vtable; unknown kinds are unsupported.
 Native Go consumers can continue using the Go implementation without cgo. A
-central engine service is deferred. See the [C embedding guide](../lib/plugin/README.md)
+central engine service is deferred. See the [C embedding guide](../lib/pledge/README.md)
 for packaging, ABI migration and ownership rules.
 
 ## Same-machine peers
@@ -164,7 +164,7 @@ renewal.
 
 ### Embedded hosts
 
-The Go [`cengine/plugin/peer`](../pkg/ext-go/cengine/plugin/peer) package and
+The Go [`cengine/pledge/peer`](../pkg/ext-go/cengine/pledge/peer) package and
 [.NET `ExtIO.Host`](../pkg/ext-dotnet/ExtIO.Host) support macOS, Linux and
 Windows. Swift's `ExtPluginPeer` product supports macOS. Participants supply
 the same absolute path to a per-user **file** ledger. The transport verifies
@@ -178,7 +178,7 @@ reviewed descriptor in `ConnectOptions.Verify`, and grant only the
 operations allowed by `ConnectOptions.Authorize`. The consumer session uses
 the C plugin engine. The publisher supplies its own authorization policy
 and handler. Open installed local plugins in the same process using the
-existing [`cengine/plugin/host`](../pkg/ext-go/cengine/plugin/host) APIs.
+existing [`cengine/pledge/host`](../pkg/ext-go/cengine/pledge/host) APIs.
 
 In Swift, create a `PeerHost` for the ledger. It forwards the C peer's directory
 events to the statically linked C ledger. Publish a `PeerService` with
@@ -211,7 +211,7 @@ Swift on macOS, Rust, Zig, Node.js, Python, Ruby, PHP, Lua, .NET, and desktop
 Java use that object for the local transport, same-user authentication, ledger lease,
 and verified exchange. Each host supplies review and invocation decisions on
 its own runtime thread. See the [native peer interface](live-peer-native-interface.md)
-and the [shared conformance cases](../lib/plugin/testdata/v1/peer-cases.md).
+and the [shared conformance cases](../lib/pledge/testdata/v1/peer-cases.md).
 
 #### Registration and wire format
 
@@ -233,7 +233,7 @@ registration supplies discovery metadata. The consuming host applies its
 own policy and verifies the handshake before use.
 
 Pass the selected descriptor as an external package in the
-[`lib/plugin` execution graph](../lib/plugin/services.md), with
+[`lib/pledge` execution graph](../lib/pledge/services.md), with
 `binding.host` identifying the publishing host and `binding.digest` matching
 the ledger digest. Pass the same digest in the graph's reviewed bindings.
 Serve the graph's `backend_connect` and `backend_invoke` events using the

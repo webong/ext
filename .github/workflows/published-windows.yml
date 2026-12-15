@@ -17,9 +17,9 @@ on:
       - .github/workflows/published-windows.yml
       - examples/published-consumer/dotnet/**
       - scripts/published-consumer.sh
-      - lib/plugin/**
+      - lib/pledge/**
       - lib/ledger/**
-      - pkg/ext-go/cengine/plugin/peer/**
+      - pkg/ext-go/cengine/pledge/peer/**
       - pkg/ext-dotnet/ExtIO.Host/**
       - pkg/ext-windows/act/capture/surface/**
       - pkg/ext-windows/web/**

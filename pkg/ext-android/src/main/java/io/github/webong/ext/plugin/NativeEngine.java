@@ -26,21 +26,21 @@ final class NativeEngine {
 
     /**
      * Runs one of the engine's endpoint services ("endpoint.check" or
-     * "endpoint.validate") and returns its ext_plugin_status; nothing of the input is
+     * "endpoint.validate") and returns its ext_pledge_status; nothing of the input is
      * returned or thrown, because an endpoint is a credential.
      */
     static native int endpoint(String operation, byte[] input);
 
     static native void destroy(long handle);
 
-    // The described live-peer object. Android reports EXT_PLUGIN_UNSUPPORTED.
+    // The described live-peer object. Android reports EXT_PLEDGE_UNSUPPORTED.
     static native long peerOpen(byte[] configuration) throws GuestException;
     static native byte[] peerCall(long handle, String operation, byte[] input) throws GuestException;
     static native void peerClose(long handle) throws GuestException;
 
     // The package store (ext_store_*, ext_layered_*). Paths and ids are UTF-8 bytes, because a
     // jstring would reach the engine as modified UTF-8. Every call reports a failure as a
-    // GuestException carrying the ext_plugin_status. The handle must stay live for the whole call, and
+    // GuestException carrying the ext_pledge_status. The handle must stay live for the whole call, and
     // is closed only after the calls in it have returned. The constants are those of the enums
     // in ext_store_jni.c.
 

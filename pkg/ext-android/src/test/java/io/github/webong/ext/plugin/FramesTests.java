@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The shared fixtures for progress events and reverse calls (lib/plugin/testdata/v1), which the
+ * The shared fixtures for progress events and reverse calls (lib/pledge/testdata/v1), which the
  * Go contract computes and every SDK reproduces: frames, the sender's rate limiter and the wire
  * model. Run from GuestTests, from the repository root as scripts/ext-android.sh does.
  */
@@ -17,7 +17,7 @@ final class FramesTests {
     private FramesTests() {}
 
     private static byte[] file(String name) throws Exception {
-        Path path = Path.of(System.getProperty("ext.fixtures", "lib/plugin/testdata/v1"), name);
+        Path path = Path.of(System.getProperty("ext.fixtures", "lib/pledge/testdata/v1"), name);
         return Files.readAllBytes(path);
     }
 

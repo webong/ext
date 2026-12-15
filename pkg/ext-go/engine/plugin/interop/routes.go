@@ -80,7 +80,7 @@ func meets(r Route, w Requirements) bool {
 // sandbox boundaries the consumer accepts. A route that meets the transport
 // requirements but not the boundaries is skipped; when every such route was
 // skipped for its boundary the error is plugin.ErrDenied, else
-// plugin.ErrUnsupported (lib/plugin/testdata/v1/route-cases.json).
+// plugin.ErrUnsupported (lib/pledge/testdata/v1/route-cases.json).
 func Resolve(hosts, guests []plugin.BackendProfile, bridges []Bridge, w Requirements) (Route, error) {
 	if len(hosts) == 0 || len(guests) == 0 || len(hosts) > 64 || len(guests) > 64 || len(bridges) > 64 {
 		return Route{}, plugin.ErrInvalid

@@ -20,7 +20,7 @@ final class PackageWriter
         $this->ffi = $engine->ffi;
         $config = Json::encode(['object' => 'package_writer', 'root' => $root]);
         $handle = $this->ffi->new('uint64_t');
-        $status = $this->ffi->ext_plugin_open($config, strlen($config), \FFI::addr($handle));
+        $status = $this->ffi->ext_pledge_open($config, strlen($config), \FFI::addr($handle));
         if ($status !== 0) {
             throw HostError::of($status, 'package writer acquire');
         }
@@ -35,7 +35,7 @@ final class PackageWriter
         }
         $handle = $this->handle;
         $this->handle = null;
-        $status = $this->ffi->ext_plugin_close($handle->cdata);
+        $status = $this->ffi->ext_pledge_close($handle->cdata);
         if ($status !== 0) {
             throw HostError::of($status, 'package writer release');
         }

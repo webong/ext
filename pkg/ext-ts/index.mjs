@@ -301,7 +301,7 @@ export class RemoteError extends Error {
 //
 // A guest on a transport that carries frames can report progress while a call runs
 // and call back into its host (docs/plugin-guest-frames.md). The rules are the Go
-// contract's, pinned by lib/plugin/testdata/v1/{frame-cases,progress-limiter-cases}.json.
+// contract's, pinned by lib/pledge/testdata/v1/{frame-cases,progress-limiter-cases}.json.
 /** A frame operation failed locally. `code` is `unsupported` (no reporter or no
  * caller on this call), `invalid` (the event breaks the rules; nothing was sent),
  * `closed` (the call is over or the connection ended), `deadline`, `canceled`, or

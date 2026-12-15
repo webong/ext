@@ -13,7 +13,7 @@ import (
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 )
 
-// This file is the same in engine/plugin/host/store and cgoengine/plugin/host/store: it uses
+// This file is the same in engine/plugin/host/store and cgoengine/pledge/host/store: it uses
 // only what both packages declare.
 
 // receiptsName is the directory under the store root that holds install

@@ -144,7 +144,7 @@ Go parity. Product-specific behavior remains in its plugin or adapter.
    development cut once equivalent operations pass acceptance checks. Do not
    introduce compatibility shims by default.
 
-New host mechanics belong in `lib/plugin` and its described library interface,
+New host mechanics belong in `lib/pledge` and its described library interface,
 then the language bindings. Under decision 8 of the
 [library opener ADR](adr-library-opener.md), the pure-Go host is being retired;
 do not build the new management foundation on it. Existing code is a reference

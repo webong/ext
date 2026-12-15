@@ -4,20 +4,18 @@
 // and updates records, and an unsupported scope or a scope the report leaves out is kept. A failed
 // run records the failure and changes no record.
 //
-// CTX uses it for `ctx graph scan` and `ctx inventory`; an embedded host uses it with its own
-// Runner and its own ledger store. Nothing here grants trust or permission: the records are
-// observations.
+// The rules live in lib/ledger (inventory_namespace, inventory_record and inventory_view), so
+// `ext package inventory`, CTX's actions and an embedded host share one implementation and one
+// graph. This package is what Go programs use over them: it runs an installer through the
+// caller's Runner, decodes the report and hands the outcome to the ledger. Nothing here grants
+// trust or permission: the records are observations.
 package inventory
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"regexp"
-	"sort"
 	"sync"
 	"time"
 
@@ -25,13 +23,11 @@ import (
 	contract "github.com/webong/ext/src/ctx/system/service/inventory"
 )
 
-// Store is the read/reconcile surface. Publication also requires Planner.
-// The C ledger binding's store
+// Store is the C ledger's inventory surface. The C ledger binding's store
 // (pkg/ext-go/cengine/ledger) satisfies it.
 type Store interface {
-	Register(context.Context, ledger.Schema) error
-	Snapshot(context.Context, string) (ledger.Snapshot, error)
-	Reconcile(context.Context, ledger.Snapshot) (ledger.Commit, error)
+	InventoryRecord(ctx context.Context, installer string, report, run json.RawMessage) error
+	InventoryView(ctx context.Context, installer string) (json.RawMessage, error)
 }
 
 // Runner runs one installer's `inventory` operation and returns what it printed. It must stop
@@ -46,48 +42,6 @@ const (
 	StatusOK     = "ok"
 	StatusFailed = "failed"
 )
-
-// Vertex kinds and edge types, under the installer's namespace.
-const (
-	kindInstaller    = "installer"
-	kindScope        = "scope"
-	kindInstallation = "installation"
-	kindInstance     = "instance"
-	edgeInScope      = "in-scope"
-	edgeInstanceOf   = "instance-of"
-	installerVertex  = "installer"
-	schemaVersion    = "1"
-	namespacePrefix  = "ctx.inventory."
-)
-
-var plainName = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9.-]{0,200}$`)
-
-// Namespace is the ledger namespace of an installer adapter: ctx.inventory.<name>, or, for a
-// name the ledger does not accept as is (an underscore, say), ctx.inventory.x-<first 16 bytes
-// of the name's SHA-256 in hex>.
-func Namespace(installer string) string {
-	if plainName.MatchString(installer) {
-		return namespacePrefix + installer
-	}
-	sum := sha256.Sum256([]byte(installer))
-	return namespacePrefix + "x-" + hex.EncodeToString(sum[:16])
-}
-
-// Schema is the namespace schema of an installer.
-func Schema(installer string) ledger.Schema {
-	ns := Namespace(installer)
-	k := func(name string) string { return ns + "/" + name }
-	return ledger.Schema{
-		Namespace: ns,
-		Version:   schemaVersion,
-		Kinds:     []string{k(kindInstaller), k(kindScope), k(kindInstallation), k(kindInstance)},
-		Relationships: []ledger.Relationship{
-			{Type: k(edgeInScope), From: k(kindInstallation), To: k(kindScope)},
-			{Type: k(edgeInScope), From: k(kindInstance), To: k(kindScope)},
-			{Type: k(edgeInstanceOf), From: k(kindInstance), To: k(kindInstallation)},
-		},
-	}
-}
 
 // Run is the outcome of one installer's last run.
 type Run struct {
@@ -179,64 +133,24 @@ func Publish(ctx context.Context, store Store, installer string, report contract
 	if err := report.Validate(); err != nil {
 		return err
 	}
-	return update(ctx, store, installer, func(prior ledger.Snapshot) (ledger.Snapshot, error) {
-		return desired(ctx, store, installer, prior, &report, Run{Status: StatusOK, At: at.UTC().Format(time.RFC3339)})
-	})
+	evidence, err := json.Marshal(report)
+	if err != nil {
+		return err
+	}
+	return record(ctx, store, installer, evidence, Run{Status: StatusOK, At: at.UTC().Format(time.RFC3339)})
 }
 
 // RecordFailure records a failed run and changes no record.
 func RecordFailure(ctx context.Context, store Store, installer, code string, at time.Time) error {
-	return update(ctx, store, installer, func(prior ledger.Snapshot) (ledger.Snapshot, error) {
-		return desired(ctx, store, installer, prior, nil, Run{Status: StatusFailed, Code: code, At: at.UTC().Format(time.RFC3339)})
-	})
+	return record(ctx, store, installer, nil, Run{Status: StatusFailed, Code: code, At: at.UTC().Format(time.RFC3339)})
 }
 
-// update registers the namespace, reads it, and reconciles the state build returns. If another
-// writer moved the namespace in between, it reads and builds once more.
-func update(ctx context.Context, store Store, installer string, build func(ledger.Snapshot) (ledger.Snapshot, error)) error {
-	if err := store.Register(ctx, Schema(installer)); err != nil {
-		return err
-	}
-	ns := Namespace(installer)
-	var err error
-	for attempt := 0; attempt < 2; attempt++ {
-		var prior ledger.Snapshot
-		if prior, err = store.Snapshot(ctx, ns); err != nil {
-			return err
-		}
-		var next ledger.Snapshot
-		if next, err = build(prior); err != nil {
-			return err
-		}
-		if _, err = store.Reconcile(ctx, next); err == nil || !errors.Is(err, ledger.ErrConflict) && ledger.Code(err) != "changed" {
-			return err
-		}
-	}
-	return err
-}
-
-// Planner is the native inventory operation, independent of CTX's Go contract types.
-// Store decorators used for publication must forward it to their C ledger store.
-type Planner interface {
-	InventoryPlan(context.Context, string, string, ledger.Snapshot, json.RawMessage, json.RawMessage) (ledger.Snapshot, error)
-}
-
-// desired asks C for the namespace after a report or a failed run.
-func desired(ctx context.Context, store Store, installer string, prior ledger.Snapshot, report *contract.Report, run Run) (ledger.Snapshot, error) {
-	planner, ok := store.(Planner)
-	if !ok {
-		return ledger.Snapshot{}, fmt.Errorf("inventory publication requires the C ledger inventory planner")
-	}
-
-	evidence, err := json.Marshal(report)
-	if err != nil {
-		return ledger.Snapshot{}, err
-	}
+func record(ctx context.Context, store Store, installer string, report json.RawMessage, run Run) error {
 	metadata, err := json.Marshal(run)
 	if err != nil {
-		return ledger.Snapshot{}, err
+		return err
 	}
-	return planner.InventoryPlan(ctx, Namespace(installer), installer, prior, evidence, metadata)
+	return store.InventoryRecord(ctx, installer, report, metadata)
 }
 
 // View is what the ledger holds for one installer.
@@ -273,74 +187,15 @@ type InstanceView struct {
 // gives a View with Scanned false.
 func Read(ctx context.Context, store Store, installer string) (View, error) {
 	view := View{Installer: installer, Scopes: []ScopeView{}}
-	if err := store.Register(ctx, Schema(installer)); err != nil {
-		return view, err
-	}
-	snapshot, err := store.Snapshot(ctx, Namespace(installer))
+	data, err := store.InventoryView(ctx, installer)
 	if err != nil {
 		return view, err
 	}
-	kind := func(name string) string { return Namespace(installer) + "/" + name }
-	scopes := map[string]*ScopeView{}
-	var installations []InstallationView
-	var instances []InstanceView
-	for _, vertex := range snapshot.Vertices {
-		switch vertex.Kind {
-		case kind(kindInstaller):
-			var holder struct {
-				LastRun Run `json:"last_run"`
-			}
-			if err := convert(vertex.Attributes, &holder); err != nil {
-				return view, err
-			}
-			view.Scanned = true
-			view.LastRun = &holder.LastRun
-		case kind(kindScope):
-			scope := &ScopeView{Key: vertex.ID, Installations: []InstallationView{}, Instances: []InstanceView{}}
-			if err := convert(vertex.Attributes, &scope.Scope); err != nil {
-				return view, err
-			}
-			scopes[scope.ID] = scope
-		case kind(kindInstallation):
-			item := InstallationView{Key: vertex.ID}
-			if err := convert(vertex.Attributes, &item); err != nil {
-				return view, err
-			}
-			installations = append(installations, item)
-		case kind(kindInstance):
-			item := InstanceView{Key: vertex.ID}
-			if err := convert(vertex.Attributes, &item); err != nil {
-				return view, err
-			}
-			instances = append(instances, item)
-		}
+	if err := json.Unmarshal(data, &view); err != nil {
+		return view, fmt.Errorf("inventory: stored record: %w", err)
 	}
-	for _, item := range installations {
-		if scope := scopes[item.Scope]; scope != nil {
-			scope.Installations = append(scope.Installations, item)
-		}
+	if view.Scopes == nil {
+		view.Scopes = []ScopeView{}
 	}
-	for _, item := range instances {
-		if scope := scopes[item.Scope]; scope != nil {
-			scope.Instances = append(scope.Instances, item)
-		}
-	}
-	for _, scope := range scopes {
-		sort.Slice(scope.Installations, func(i, j int) bool { return scope.Installations[i].ID < scope.Installations[j].ID })
-		sort.Slice(scope.Instances, func(i, j int) bool { return scope.Instances[i].ID < scope.Instances[j].ID })
-		view.Scopes = append(view.Scopes, *scope)
-	}
-	sort.Slice(view.Scopes, func(i, j int) bool { return view.Scopes[i].ID < view.Scopes[j].ID })
 	return view, nil
-}
-
-func convert(attributes map[string]any, out any) error {
-	data, err := json.Marshal(attributes)
-	if err != nil {
-		return err
-	}
-	if err := json.Unmarshal(data, out); err != nil {
-		return fmt.Errorf("inventory: stored record: %w", err)
-	}
-	return nil
 }

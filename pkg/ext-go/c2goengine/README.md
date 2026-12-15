@@ -1,7 +1,7 @@
 # c2goengine
 
 The C libraries of `lib/`, translated to Go, one package each; the module has no root package.
-`c2goengine/plugin` is lib/plugin's:
+`c2goengine/pledge` is lib/pledge's:
 
 The C engine, translated to Go by [ccgo](https://pkg.go.dev/modernc.org/ccgo/v4) and linked into your
 program: no cgo, no C compiler, the same answers as the C library.
@@ -15,7 +15,7 @@ leases, err := plugin.NewInstances(instance.Options[T]{...})
 ```
 
 - `EngineCall` runs the engine's pure services (descriptor, request, response, frame, manifest, schema
-  and endpoint rules; see [lib/plugin/services.md](../../../lib/plugin/services.md)) on bounded JSON,
+  and endpoint rules; see [lib/pledge/services.md](../../../lib/pledge/services.md)) on bounded JSON,
   exactly as `pkg/ext-go/cgoengine.EngineCall` does through cgo. Nothing here starts a plugin.
 - `Open` and `OpenProcess` are the engine's sessions: the host's state machine, admission, deadlines,
   draining, policies and observer events (host.c, run as Go), over a Go `plugin.Backend` or over a
@@ -51,11 +51,11 @@ translation is there; without it `Available` and `HostAvailable` are false and t
 
 ## Getting the translation
 
-A project fetches it from the ext-plugin release, which translates and tests every platform and
+A project fetches it from the ext-pledge release, which translates and tests every platform and
 publishes each as the c2go driver's archive:
 
 ```sh
-ext bundle fetch -lib ext_plugin -driver c2go   # internal/extlib/plugin: the translation and its binding
+ext bundle fetch -lib ext_pledge -driver c2go   # internal/extlib/pledge: the translation and its binding
 ```
 
 The package it writes is the engine itself (`Call`, `Open`, `OpenProcess`, `NewInstances`), named for
@@ -72,7 +72,7 @@ cd .. && go test -tags ext_c2go ./...    # the translation with its binding, aga
 or `scripts/c2goengine-translate.sh`, which does both (and, given a version, stages the release's
 archive: the generator's `-publish dir` writes the files of the package that build for the platform,
 each named for it). The generator needs Go 1.26 or newer (ccgo's floor), a C compiler on the path for
-the preprocessor, and `gofmt`. It copies `lib/plugin`'s `core_sources` from `CMakeLists.txt`,
+the preprocessor, and `gofmt`. It copies `lib/pledge`'s `core_sources` from `CMakeLists.txt`,
 including the shared yyjson and SHA-256 sources under `util`, into a temporary directory. It
 applies the few edits ccgo needs (listed in `tools/generate/plugin.go`, each checked
 to match exactly once, none to the repository's files), and runs ccgo there with relative paths, so

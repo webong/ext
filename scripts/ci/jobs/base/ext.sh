@@ -51,7 +51,7 @@ fi
 # job of their own: without the libraries package acceptance exported.
 if [ "$RUNNER_OS" != Windows ]; then
 (
-unset EXT_PLUGIN_LIBRARY EXT_ACCEPTANCE_LIBRARY EXT_LEDGER_LIBRARY
+unset EXT_PLEDGE_LIBRARY EXT_ACCEPTANCE_LIBRARY EXT_LEDGER_LIBRARY
 ./tests/native_test.sh
 ./tests/native_installer_test.sh
 )

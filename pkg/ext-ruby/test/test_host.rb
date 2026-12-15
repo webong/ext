@@ -5,7 +5,7 @@
 # It needs the native extension on the load path (scripts/ext-ruby-host.sh builds it), the
 # engine's shared library (EXT_HOST_LIBRARY), and the reference guest twice: EXT_GO_GUEST, the
 # JSON-line Go guest, and EXT_GO_SHARED, the same guest as a C ABI library. It runs every case of
-# lib/plugin/testdata/v1/host-cases.json on both. Without them these tests are skipped, or fail
+# lib/pledge/testdata/v1/host-cases.json on both. Without them these tests are skipped, or fail
 # when EXT_HOST_REQUIRED=1. scripts/host-cases.sh builds everything and runs them.
 require_relative "helper"
 require "open3"
@@ -153,7 +153,7 @@ class HostTest < Minitest::Test
   end
 
   def test_missing_library_is_reported
-    assert_raises(LoadError) { ExtIO::Host::Engine.new("/does/not/exist/libext_plugin_host.so") }
+    assert_raises(LoadError) { ExtIO::Host::Engine.new("/does/not/exist/libext_pledge_host.so") }
   end
 
   def test_policies_see_json
@@ -330,8 +330,8 @@ class HostTest < Minitest::Test
 end
 
 # Reverse services and the guest registry, against the engine's scripted guests:
-# EXT_REVERSE_TEST_GUEST (lib/plugin/tests/reverse.c) and EXT_REGISTRY_TEST_GUEST
-# (lib/plugin/tests/registry.c), which scripts/host-cases.sh builds.
+# EXT_REVERSE_TEST_GUEST (lib/pledge/tests/reverse.c) and EXT_REGISTRY_TEST_GUEST
+# (lib/pledge/tests/registry.c), which scripts/host-cases.sh builds.
 module ReverseSupport
   module_function
 

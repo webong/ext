@@ -30,7 +30,7 @@ func run(args []string, log io.Writer) error {
 	var o options
 	f := flag.NewFlagSet("c2goengine", flag.ContinueOnError)
 	f.SetOutput(log)
-	f.StringVar(&o.library, "library", "plugin", "built-in recipe: plugin (default) or ledger")
+	f.StringVar(&o.library, "library", "pledge", "built-in recipe: pledge (default) or ledger")
 	f.StringVar(&o.recipe, "recipe", "", "custom JSON recipe; paths resolve relative to this file")
 	f.StringVar(&o.translations, "translations", "", "existing Go translation package to stage without running ccgo")
 	f.StringVar(&o.out, "out", "", "generated Go file; overrides the recipe default")

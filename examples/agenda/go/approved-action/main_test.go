@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 )
@@ -91,15 +91,15 @@ func TestApprovedArtifact(t *testing.T) {
 			if err = os.WriteFile(guest, binary, 0700); err != nil {
 				t.Fatal(err)
 			}
-			contract := plugin.ContractRef{Name: "example.artifact", Version: "v1"}
-			m, err := packagekit.ExecutableManifest("example/artifact", "", []plugin.Contract{{ContractRef: contract, Operations: []plugin.Operation{{Name: "inspect"}, {Name: "execute"}, {Name: "verify"}}}}, guest)
+			contract := pledge.ContractRef{Name: "example.artifact", Version: "v1"}
+			m, err := packagekit.ExecutableManifest("example/artifact", "", []pledge.Contract{{ContractRef: contract, Operations: []pledge.Operation{{Name: "inspect"}, {Name: "execute"}, {Name: "verify"}}}}, guest)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if err = store.WriteManifest(dir, m); err != nil {
 				t.Fatal(err)
 			}
-			packageDigest, err := plugin.DirectoryDigest(dir)
+			packageDigest, err := pledge.DirectoryDigest(dir)
 			if err != nil {
 				t.Fatal(err)
 			}

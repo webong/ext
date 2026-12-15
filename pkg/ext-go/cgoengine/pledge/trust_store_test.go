@@ -1,4 +1,4 @@
-package plugin_test
+package pledge_test
 
 import (
 	"crypto/sha256"

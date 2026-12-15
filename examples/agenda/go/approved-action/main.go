@@ -20,7 +20,7 @@ import (
 	"github.com/webong/ext/pkg/ext-go/cengine/agenda"
 	native "github.com/webong/ext/pkg/ext-go/cengine/ledger"
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
@@ -45,7 +45,7 @@ type request struct {
 	Manifest      string             `json:"manifest"`
 	PackageDigest string             `json:"package_digest"`
 	Transport     string             `json:"transport"`
-	Contract      plugin.ContractRef `json:"contract"`
+	Contract      pledge.ContractRef `json:"contract"`
 	Inspect       call               `json:"inspect"`
 	Execute       call               `json:"execute"`
 	Verify        call               `json:"verify"`
@@ -445,7 +445,7 @@ func (h host) invoke(r request, c call, mutating bool) (string, error) {
 		if err = graph.Call("start", map[string]any{"reviews": []any{map[string]any{"identity": m.Descriptor.Identity, "digest": r.PackageDigest}}, "timeout_ms": 5000}, nil); err != nil {
 			return "", err
 		}
-		var response plugin.Response
+		var response pledge.Response
 		err = graph.Call("call", map[string]any{"call": map[string]any{"contract": r.Contract, "operation": c.Operation, "payload": c.Payload}, "timeout_ms": 30000}, &response)
 		if err != nil {
 			return "", err

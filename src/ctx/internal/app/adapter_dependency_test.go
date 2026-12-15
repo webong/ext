@@ -3,7 +3,7 @@ package app
 import (
 	"bytes"
 	"encoding/json"
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"os"
 	"path/filepath"
@@ -44,7 +44,7 @@ func testAdapterDependency(t *testing.T, modern bool) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			pm.Requires = []packagekit.Dependency{{Provider: "vault", Contract: plugin.ContractRef{Name: plugin.AdapterContractName, Version: modpkg.APIVersion}, Operation: "share", OS: runtime.GOOS, Arch: runtime.GOARCH}}
+			pm.Requires = []packagekit.Dependency{{Provider: "vault", Contract: pledge.ContractRef{Name: pledge.AdapterContractName, Version: modpkg.APIVersion}, Operation: "share", OS: runtime.GOOS, Arch: runtime.GOARCH}}
 			raw, err := json.MarshalIndent(pm, "", "  ")
 			if err != nil {
 				t.Fatal(err)

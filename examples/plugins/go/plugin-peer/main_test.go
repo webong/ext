@@ -78,15 +78,15 @@ func TestEmbeddedPeer(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	want := peer.Selection{Identity: plugin.Identity{ID: "example/embedded-go", Revision: "fixture-1"}, Contract: plugin.ContractRef{Name: "example.embedded", Version: "v1"}}
+	want := peer.Selection{Identity: pledge.Identity{ID: "example/embedded-go", Revision: "fixture-1"}, Contract: pledge.ContractRef{Name: "example.embedded", Version: "v1"}}
 	session, err := directory.Connect(ctx, engine, want, peer.ConnectOptions{Verify: func(_ context.Context, ad peer.Advertisement) error {
 		if ad.Descriptor.Identity != want.Identity {
-			return plugin.ErrDenied
+			return pledge.ErrDenied
 		}
 		return nil
-	}, Authorize: func(_ context.Context, req plugin.Request) error {
+	}, Authorize: func(_ context.Context, req pledge.Request) error {
 		if req.Operation != "status" {
-			return plugin.ErrDenied
+			return pledge.ErrDenied
 		}
 		return nil
 	}})

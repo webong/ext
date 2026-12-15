@@ -749,19 +749,38 @@ EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_store_resolve_entrypoint(
  * given, in its own process group (a job object on Windows), no input and no inherited
  * descriptors. A `.ps1` entrypoint runs under Windows PowerShell on Windows.
  *
+ * With an adapter invocation (adapter, for an ext.adapter protocol) the arguments and the
+ * environment are those the adapter contract lays down, so every host invokes an adapter the
+ * same way: the arguments are `<operation>` for list, observe and inventory, `<operation>
+ * <arguments...>` for programs, `<operation> <selection>` for validate and doctor, and
+ * `<operation> [<selection>] -- <arguments...>` otherwise (the selection only when one is given).
+ * The environment is the one given without any EXT_ADAPTER_* (EXT_ADAPTER_VALUE_* included),
+ * EXT_PROJECT_DIR or EXT_PROFILE in it, then EXT_ADAPTER_API (version), EXT_ADAPTER_NAME (id),
+ * EXT_ADAPTER_COMMAND (command, or the id), EXT_ADAPTER_REAL_COMMAND, EXT_PROJECT_DIR,
+ * EXT_PROFILE and EXT_ADAPTER_VALUE_<KEY> for each value, its key in upper case (letters, digits
+ * and '_' only).
+ *
  * It stops at timeout_ms and at max_stdout bytes of output (max_stderr bytes of standard error
  * are kept, the rest dropped), killing the whole group, and removes the private copy. The
  * outcome of the run is in result->state; the status is only for what stopped it from running
  * (EXT_PLEDGE_DENIED, MISMATCH, UNSUPPORTED for a package with no such entrypoint, IO).
  * Free the result with ext_pledge_run_result_free. */
 typedef struct {
+  const char *selection;               /* NULL: none */
+  const char *const *arguments;        /* NULL-terminated, or NULL */
+  const char *const *values;           /* NULL-terminated KEY=value entries, or NULL */
+  const char *command;                 /* the name it was invoked as; NULL: the id */
+  const char *real_command, *project, *profile; /* NULL: empty */
+} ext_pledge_adapter_invocation;
+typedef struct {
   const char *packages_root, *home, *id;
   const ext_pledge_store_layout *layout; /* NULL: the legacy plugin.json layout */
   const char *reviewed_digest;           /* 64 hexadecimal characters, or NULL */
   const char *trust_path, *trust_scope;  /* or NULL */
   const char *contract, *version, *protocol, *os, *arch; /* os and arch NULL: this platform */
-  const char *operation;                 /* the one argument */
+  const char *operation;                 /* the first argument */
   const char *const *environment;        /* NULL-terminated NAME=value entries */
+  const ext_pledge_adapter_invocation *adapter; /* NULL: `<entrypoint> <operation>`, environment as given */
   const char *temp_root;
   uint32_t timeout_ms;                   /* 1 to 3600000 */
   size_t max_stdout, max_stderr;         /* up to 64 MiB and 1 MiB */

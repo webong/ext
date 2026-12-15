@@ -1,4 +1,4 @@
-package plugin
+package pledge
 
 import (
 	"time"
@@ -7,7 +7,8 @@ import (
 // RunOptions describe one run of an installed package's command, as the library's package_run
 // takes it: the package is reviewed (against ReviewedDigest and/or the trust record of Trust),
 // copied privately, run once as `<entrypoint> <Operation>` with exactly Environment, and the copy
-// removed. The caller owns policy: what to run and what the output means.
+// removed. With Adapter, the arguments and environment are those of the ext.adapter contract
+// instead (see AdapterInvocation). The caller owns policy: what to run and what the output means.
 type RunOptions struct {
 	PackagesRoot                string // the installed store's root
 	Home                        string // whose package writer lock the copy is made under
@@ -19,10 +20,27 @@ type RunOptions struct {
 	OS, Arch                    string        // empty: this platform
 	Operation                   string        // the command's one argument
 	Environment                 []string      // NAME=value, and nothing else
+	Adapter                     *AdapterInvocation
 	TempRoot                    string        // empty: the system's
 	Timeout                     time.Duration // up to an hour
 	MaxStdout                   int           // up to 64 MiB
 	MaxStderr                   int           // kept; the rest is dropped (up to 1 MiB)
+}
+
+// AdapterInvocation is an ext.adapter invocation, for a Protocol of ext.adapter. The library lays
+// out the arguments the contract gives the operation (`list`, `observe`, `inventory`: none;
+// `programs`: Arguments; `validate`, `doctor`: Selection; any other: Selection when it is set,
+// `--`, then Arguments) and sets EXT_ADAPTER_API (Version), EXT_ADAPTER_NAME (ID),
+// EXT_ADAPTER_COMMAND (Command, or the ID), EXT_ADAPTER_REAL_COMMAND, EXT_PROJECT_DIR, EXT_PROFILE
+// and EXT_ADAPTER_VALUE_<KEY> over Environment, dropping any it already had.
+type AdapterInvocation struct {
+	Selection   *string           `json:"selection,omitempty"` // nil: none
+	Arguments   []string          `json:"arguments,omitempty"`
+	Values      map[string]string `json:"values,omitempty"` // keys of letters, digits and '_'
+	Command     string            `json:"command,omitempty"`
+	RealCommand string            `json:"real_command,omitempty"`
+	Project     string            `json:"project,omitempty"`
+	Profile     string            `json:"profile,omitempty"`
 }
 
 // RunLayout is the manifest layout of the store, as the store's own.
@@ -79,6 +97,9 @@ func (lib *Library) RunPackage(o RunOptions) (RunResult, error) {
 	}
 	if o.Trust != nil {
 		in["trust"] = o.Trust
+	}
+	if o.Adapter != nil {
+		in["adapter"] = o.Adapter
 	}
 	var out RunResult
 	err := lib.api.Library().Call("package_run", in, &out)

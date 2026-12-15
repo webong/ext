@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
 	"github.com/webong/ext/src/ctn/internal/ctnverify"
 	"github.com/webong/ext/src/ctn/internal/ctoadmission"
@@ -93,12 +93,12 @@ func verify(t *testing.T, args ...string) (int, string, string) {
 	return verifyWith(t, &standInCTO{t: t}, args...)
 }
 
-func verifyWith(t *testing.T, cto plugin.ReverseCaller, args ...string) (int, string, string) {
+func verifyWith(t *testing.T, cto pledge.ReverseCaller, args ...string) (int, string, string) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
 	ctx := context.Background()
 	if cto != nil {
-		ctx = plugin.WithReverse(ctx, cto)
+		ctx = pledge.WithReverse(ctx, cto)
 	}
 	code := RunContext(ctx, append([]string{"verify"}, args...), &stdout, &stderr)
 	return code, stdout.String(), stderr.String()
@@ -110,14 +110,14 @@ func verifyWith(t *testing.T, cto plugin.ReverseCaller, args ...string) (int, st
 // acceptance test runs the two together.
 type standInCTO struct {
 	t       *testing.T
-	refusal *plugin.RemoteError
+	refusal *pledge.RemoteError
 }
 
-func (c *standInCTO) Call(ctx context.Context, contract plugin.ContractRef, operation string, payload json.RawMessage) (json.RawMessage, error) {
+func (c *standInCTO) Call(ctx context.Context, contract pledge.ContractRef, operation string, payload json.RawMessage) (json.RawMessage, error) {
 	c.t.Helper()
 	if contract != admissionContract || operation != ctoadmission.OperationRun {
 		c.t.Errorf("CTN called %v %s", contract, operation)
-		return nil, &plugin.RemoteError{Code: "invalid", Message: "wrong operation"}
+		return nil, &pledge.RemoteError{Code: "invalid", Message: "wrong operation"}
 	}
 	var request map[string]json.RawMessage
 	if err := json.Unmarshal(payload, &request); err != nil {
@@ -141,19 +141,19 @@ func (c *standInCTO) Call(ctx context.Context, contract plugin.ContractRef, oper
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
-		return nil, &plugin.RemoteError{Code: "unavailable", Message: err.Error()}
+		return nil, &pledge.RemoteError{Code: "unavailable", Message: err.Error()}
 	}
 	reader := bufio.NewReader(stdout)
 	line, err := reader.ReadString('\n')
 	if err != nil {
 		stdin.Close()
 		cmd.Wait()
-		return nil, &plugin.RemoteError{Code: "unavailable", Message: "runner supplied no sandbox evidence: " + strings.TrimSpace(stderr.String())}
+		return nil, &pledge.RemoteError{Code: "unavailable", Message: "runner supplied no sandbox evidence: " + strings.TrimSpace(stderr.String())}
 	}
 	if strings.TrimSpace(line) != validRunEvidence {
 		stdin.Close()
 		cmd.Wait()
-		return nil, &plugin.RemoteError{Code: "denied", Message: "the stand-in admits only the valid evidence"}
+		return nil, &pledge.RemoteError{Code: "denied", Message: "the stand-in admits only the valid evidence"}
 	}
 	io.WriteString(stdin, "run\n")
 	stdin.Close()
@@ -232,7 +232,7 @@ func TestVerifyRunsNothingThatCTORefuses(t *testing.T) {
 	t.Run("CTO's refusal is the reason", func(t *testing.T) {
 		_, install := evaluatorStore(t)
 		log := install("wasm", "wasm", sandboxed, "exit 0", true)
-		refusal := &plugin.RemoteError{Code: "denied", Message: "sandbox: boundary not accepted"}
+		refusal := &pledge.RemoteError{Code: "denied", Message: "sandbox: boundary not accepted"}
 		code, stdout, _ := verifyWith(t, &standInCTO{t: t, refusal: refusal}, contentFile(t, "x.wasm", "x"))
 		if code != exitUnverified || !strings.Contains(stdout, "boundary not accepted") || ran(log) {
 			t.Fatalf("%d %q ran=%v", code, stdout, ran(log))

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"testing"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
@@ -242,9 +242,9 @@ func testDirectModelPeer(t *testing.T, packageRoot, id string, request mlplugin.
 				_, err := resolve()
 				return err
 			},
-			Authorize: func(_ context.Context, request plugin.Request) error {
+			Authorize: func(_ context.Context, request pledge.Request) error {
 				if request.Contract != mlplugin.ContractRef || request.Operation != "infer" {
-					return plugin.ErrDenied
+					return pledge.ErrDenied
 				}
 				return nil
 			},

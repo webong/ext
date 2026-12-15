@@ -9,7 +9,7 @@ import (
 	"reflect"
 	"testing"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 )
 
 func TestMainIsTheCommand(t *testing.T) {
@@ -75,7 +75,7 @@ func TestVerifyServesTheContractsErrorCodes(t *testing.T) {
 		"unreadable":    {`{"file":"/nonexistent/x.wasm","timeoutMs":1000}`, "invalid"},
 	} {
 		_, err := verify(t.Context(), json.RawMessage(test.payload))
-		var remote *plugin.RemoteError
+		var remote *pledge.RemoteError
 		if !errors.As(err, &remote) || remote.Code != test.code {
 			t.Errorf("%s: %v, want code %s", name, err, test.code)
 		}

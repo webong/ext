@@ -18,7 +18,7 @@ import (
 
 	"github.com/webong/ext/pkg/ext-go/cengine/agenda"
 	ledger "github.com/webong/ext/pkg/ext-go/cengine/ledger"
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/src/ctx/inventory"
 	contract "github.com/webong/ext/src/ctx/system/service/action"
 )
@@ -30,7 +30,7 @@ var ErrBlocked = errors.New("action outcome is uncertain; no execution was repea
 
 type Selection struct {
 	Installer string            `json:"installer"`
-	Identity  plugin.Identity   `json:"identity"`
+	Identity  pledge.Identity   `json:"identity"`
 	Digests   map[string]string `json:"digests"`
 }
 

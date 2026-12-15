@@ -10,7 +10,7 @@ import (
 	"os"
 	"path/filepath"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
@@ -192,7 +192,7 @@ func resolveModelProvider(id string) (store.Entrypoint, string, error) {
 		return store.Entrypoint{}, "", err
 	}
 	if state != hosttrust.Trusted {
-		return store.Entrypoint{}, "", fmt.Errorf("%w: model provider %s is not trusted or changed", plugin.ErrDenied, id)
+		return store.Entrypoint{}, "", fmt.Errorf("%w: model provider %s is not trusted or changed", pledge.ErrDenied, id)
 	}
 	selected, err := s.ResolveEntrypoint(id, mlplugin.ContractName, mlplugin.ContractVersion, mlplugin.Protocol, digest)
 	return selected, digest, err
@@ -213,11 +213,11 @@ func runTensorProvider(ctx context.Context, id, root string, ref ml.Reference, i
 		return nil, err
 	}
 	descriptor := selected.Package.Manifest.Descriptor
-	session, err := plugin.Open(ctx, descriptor, plugin.Options{
-		Verify: func(ctx context.Context, d plugin.Descriptor) error {
+	session, err := pledge.Open(ctx, descriptor, pledge.Options{
+		Verify: func(ctx context.Context, d pledge.Descriptor) error {
 			current, currentDigest, err := resolveModelProvider(id)
 			if err != nil || currentDigest != digest || current.Artifact != selected.Artifact || filepath.Clean(current.Path) != filepath.Clean(selected.Path) {
-				return plugin.ErrDenied
+				return pledge.ErrDenied
 			}
 			f, err := os.Open(current.Path)
 			if err != nil {
@@ -229,16 +229,16 @@ func runTensorProvider(ctx context.Context, id, root string, ref ml.Reference, i
 				return err
 			}
 			if d.Identity.Revision != hex.EncodeToString(h.Sum(nil)) {
-				return plugin.ErrDenied
+				return pledge.ErrDenied
 			}
 			return nil
 		},
-		Connect: func(ctx context.Context, _ plugin.Descriptor) (plugin.Backend, error) {
+		Connect: func(ctx context.Context, _ pledge.Descriptor) (pledge.Backend, error) {
 			return process.Start(ctx, process.Command{Path: selected.Path, Args: []string{"run"}, Env: os.Environ()})
 		},
-		Authorize: func(ctx context.Context, request plugin.Request) error {
+		Authorize: func(ctx context.Context, request pledge.Request) error {
 			if request.Contract != mlplugin.ContractRef || request.Operation != "infer" {
-				return plugin.ErrDenied
+				return pledge.ErrDenied
 			}
 			return ctx.Err()
 		},
@@ -251,7 +251,7 @@ func runTensorProvider(ctx context.Context, id, root string, ref ml.Reference, i
 	defer session.Abort()
 	response, err := mlplugin.NewClient(session).Infer(ctx, mlplugin.InferRequest{Root: root, Reference: ref.String(), Inputs: inputs})
 	if err != nil {
-		var remote *plugin.RemoteError
+		var remote *pledge.RemoteError
 		if errors.As(err, &remote) {
 			return nil, fmt.Errorf("model provider: %s", remote.Message)
 		}

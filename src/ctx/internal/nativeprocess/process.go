@@ -9,7 +9,7 @@ import (
 	"sync"
 
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/processgraph"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 )
@@ -65,7 +65,7 @@ func (t *transport) Close() error {
 	})
 	return t.err
 }
-func Connect(ctx context.Context, cmd *exec.Cmd) (plugin.Backend, error) {
+func Connect(ctx context.Context, cmd *exec.Cmd) (pledge.Backend, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}

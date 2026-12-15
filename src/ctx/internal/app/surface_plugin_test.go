@@ -8,7 +8,7 @@ import (
 	"runtime"
 	"testing"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
@@ -25,12 +25,12 @@ func TestSurfaceBackendRequiresTrustedInstalledGuest(t *testing.T) {
 	id := "system.surface." + runtime.GOOS
 	packageDir := filepath.Join(t.TempDir(), "surface-package")
 	_, err := store.SealExecutable(store.ExecutablePackage{
-		Descriptor: plugin.Descriptor{
-			APIVersion: plugin.APIVersion,
-			Identity:   plugin.Identity{ID: id, Version: "1.0.0"},
-			Contracts: []plugin.Contract{{
+		Descriptor: pledge.Descriptor{
+			APIVersion: pledge.APIVersion,
+			Identity:   pledge.Identity{ID: id, Version: "1.0.0"},
+			Contracts: []pledge.Contract{{
 				ContractRef: surfaceGuestContract,
-				Operations: []plugin.Operation{
+				Operations: []pledge.Operation{
 					{Name: "capture", Surface: "observation"},
 					{Name: "input", Surface: "action"},
 				},
@@ -50,7 +50,7 @@ func TestSurfaceBackendRequiresTrustedInstalledGuest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := openSurfaceBackend(context.Background()); !errors.Is(err, plugin.ErrDenied) {
+	if _, _, err := openSurfaceBackend(context.Background()); !errors.Is(err, pledge.ErrDenied) {
 		t.Fatalf("untrusted surface guest = %v", err)
 	}
 	digest, err := installed.Digest()

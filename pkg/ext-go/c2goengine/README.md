@@ -7,18 +7,18 @@ The C engine, translated to Go by [ccgo](https://pkg.go.dev/modernc.org/ccgo/v4)
 program: no cgo, no C compiler, the same answers as the C library.
 
 ```go
-out, err := plugin.EngineCall("descriptor.validate", descriptorJSON)
+out, err := pledge.EngineCall("descriptor.validate", descriptorJSON)
 
-session, err := plugin.Open(ctx, descriptor, plugin.Options{Verify: ..., Authorize: ..., Connect: ...})
-session, err = plugin.OpenProcess(ctx, descriptor, plugin.LaunchOptions{...}, options)
-leases, err := plugin.NewInstances(instance.Options[T]{...})
+session, err := pledge.Open(ctx, descriptor, pledge.Options{Verify: ..., Authorize: ..., Connect: ...})
+session, err = pledge.OpenProcess(ctx, descriptor, pledge.LaunchOptions{...}, options)
+leases, err := pledge.NewInstances(instance.Options[T]{...})
 ```
 
 - `EngineCall` runs the engine's pure services (descriptor, request, response, frame, manifest, schema
   and endpoint rules; see [lib/pledge/services.md](../../../lib/pledge/services.md)) on bounded JSON,
   exactly as `pkg/ext-go/cgoengine.EngineCall` does through cgo. Nothing here starts a plugin.
 - `Open` and `OpenProcess` are the engine's sessions: the host's state machine, admission, deadlines,
-  draining, policies and observer events (host.c, run as Go), over a Go `plugin.Backend` or over a
+  draining, policies and observer events (host.c, run as Go), over a Go `pledge.Backend` or over a
   child process the engine itself starts. `NewInstances` is its lease manager.
 
 ## What it is for
@@ -45,9 +45,9 @@ code there is Win32. The platforms are darwin/arm64, darwin/amd64, linux/arm64, 
 windows/amd64 and windows/arm64.
 
 The translation is not committed. This module holds the generator (`tools`) and the hand-written
-binding beside the translation (`plugin/internal/ccgo`), which builds only with `-tags ext_c2go`, once a
+binding beside the translation (`pledge/internal/ccgo`), which builds only with `-tags ext_c2go`, once a
 translation is there; without it `Available` and `HostAvailable` are false and the calls return
-`plugin.ErrUnsupported`.
+`pledge.ErrUnsupported`.
 
 ## Getting the translation
 
@@ -65,7 +65,7 @@ the project, with each file named for its platform and no build tag needed.
 
 ```sh
 cd pkg/ext-go/c2goengine/tools
-GOWORK=off go run .                     # plugin/internal/ccgo/generated_<goos>_<goarch>.go, not committed
+GOWORK=off go run .                     # pledge/internal/ccgo/generated_<goos>_<goarch>.go, not committed
 cd .. && go test -tags ext_c2go ./...    # the translation with its binding, against the oracle
 ```
 
@@ -87,7 +87,7 @@ and this module's `go.mod`. The generator refuses to run when they differ.
 
 Both Windows platforms translate the services, not the host: `Available` is true and `EngineCall`
 answers, while `HostAvailable` is false, so `Open`, `OpenProcess` and `NewInstances` return
-`plugin.ErrUnsupported`. The host's filesystem and random-number code is Win32 (`fs_win32.c`,
+`pledge.ErrUnsupported`. The host's filesystem and random-number code is Win32 (`fs_win32.c`,
 `random_win32.c`) and its channel to a child process needs the Windows API; translating them is the
 same work again.
 
@@ -120,7 +120,7 @@ changes in the generator and none in the C:
   engine's are on the monotonic one, so a wait that takes either replaces `pthread_cond_timedwait`.
   macOS's relative timed wait and the attribute functions are defined the same way.
 - The channel to a child process (`channel.h`, eight functions): written in Go over `os/exec`
-  (`plugin/internal/ccgo/channel.go`) in place of `channel_posix.c`, which needs `socketpair` and
+  (`pledge/internal/ccgo/channel.go`) in place of `channel_posix.c`, which needs `socketpair` and
   `posix_spawn`, absent from ccgo's libc. The C calls it through a table the Go code installs.
 
 Every byte slice that crosses is copied into memory the translated code owns: it does pointer
@@ -129,7 +129,7 @@ allow (the race detector's pointer checks stop the program).
 
 The vet diagnostics ccgo's output attracts (unreachable code, `unsafe.Pointer` conversions) are not
 ours to fix, so `scripts/check-standalone-modules.sh` and `scripts/release-standalone.sh` vet every
-package of the module except `plugin/internal/ccgo`.
+package of the module except `pledge/internal/ccgo`.
 
 ## Not here yet
 

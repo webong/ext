@@ -1,11 +1,11 @@
 //go:build ext_cengine && cgo && (darwin || linux || windows)
 
-// Package plugin (github.com/webong/ext/pkg/ext-go/cgoengine) binds Go to the C host engine.
+// Package pledge (github.com/webong/ext/pkg/ext-go/cgoengine) binds Go to the C host engine.
 // Build with -tags ext_cengine and link libext_pledge_host_static. Add the
 // ext_cengine_shared tag to link the optional libext_pledge_host shared library.
 // The module carries no C: point cgo at the engine a project brought in (ext bundle
 // fetch -lib ext_pledge -driver cgo), CGO_CFLAGS=-I<dir>/include and CGO_LDFLAGS=-L<dir>/lib.
-package plugin
+package pledge
 
 /*
 #cgo CFLAGS: -I${SRCDIR}

@@ -1,6 +1,6 @@
 //go:build ext_cengine && cgo && windows
 
-package plugin
+package pledge
 
 import (
 	"errors"

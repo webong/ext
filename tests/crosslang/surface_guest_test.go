@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	contract "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	hostprocess "github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
@@ -64,7 +64,7 @@ func TestSurfaceResourceGuest(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
-	session, err := plugin.Open(ctx, selected.Package.Manifest.Descriptor, contract.Options{
+	session, err := pledge.Open(ctx, selected.Package.Manifest.Descriptor, contract.Options{
 		Verify: func(_ context.Context, _ contract.Descriptor) error {
 			_, err := s.ResolveEntrypoint(id, ref.Name, ref.Version, surface.ControlProtocol, digest)
 			return err

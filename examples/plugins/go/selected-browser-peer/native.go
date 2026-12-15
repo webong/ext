@@ -27,7 +27,7 @@ type nativeMessage struct {
 	Method  string              `json:"method,omitempty"`
 	Methods *[]string           `json:"methods,omitempty"`
 	Value   json.RawMessage     `json:"value,omitempty"`
-	Error   *plugin.RemoteError `json:"error,omitempty"`
+	Error   *pledge.RemoteError `json:"error,omitempty"`
 }
 
 func readNative(in io.Reader) (nativeMessage, error) {
@@ -38,17 +38,17 @@ func readNative(in io.Reader) (nativeMessage, error) {
 	}
 	size := binary.NativeEndian.Uint32(header[:])
 	if size == 0 || size > maxNativeMessage {
-		return frame, fmt.Errorf("%w: Native Messaging frame size", plugin.ErrInvalid)
+		return frame, fmt.Errorf("%w: Native Messaging frame size", pledge.ErrInvalid)
 	}
 	payload := make([]byte, size)
 	if _, err := io.ReadFull(in, payload); err != nil {
 		return frame, err
 	}
-	if err := plugin.Decode(payload, &frame); err != nil {
+	if err := pledge.Decode(payload, &frame); err != nil {
 		return frame, err
 	}
 	if frame.Version != browserPeerVersion {
-		return frame, fmt.Errorf("%w: Browser Port peer version", plugin.ErrMismatch)
+		return frame, fmt.Errorf("%w: Browser Port peer version", pledge.ErrMismatch)
 	}
 	return frame, nil
 }
@@ -60,7 +60,7 @@ func writeNative(out io.Writer, frame nativeMessage) error {
 		return err
 	}
 	if len(body) > maxNativeMessage {
-		return fmt.Errorf("%w: Native Messaging frame size", plugin.ErrInvalid)
+		return fmt.Errorf("%w: Native Messaging frame size", pledge.ErrInvalid)
 	}
 	buffer := make([]byte, 4+len(body))
 	binary.NativeEndian.PutUint32(buffer, uint32(len(body)))
@@ -108,11 +108,11 @@ func (r *browserRelay) read(input io.Reader) {
 			ready = true
 			continue
 		}
-		response := plugin.Response{APIVersion: plugin.APIVersion, ID: frame.ID, Payload: frame.Value, Error: frame.Error}
+		response := pledge.Response{APIVersion: pledge.APIVersion, ID: frame.ID, Payload: frame.Value, Error: frame.Error}
 		sequence, idErr := strconv.ParseUint(frame.ID, 10, 64)
 		if !ready || frame.Type != "result" || idErr != nil || sequence == 0 || frame.ID != strconv.FormatUint(sequence, 10) ||
 			frame.Method != "" || frame.Methods != nil || response.Validate(frame.ID) != nil {
-			r.close(fmt.Errorf("%w: Browser Port peer response", plugin.ErrInvalid))
+			r.close(fmt.Errorf("%w: Browser Port peer response", pledge.ErrInvalid))
 			return
 		}
 		r.mu.Lock()
@@ -143,7 +143,7 @@ func (r *browserRelay) write(output io.Writer) {
 func (r *browserRelay) send(ctx context.Context, frame nativeMessage) error {
 	select {
 	case <-r.life.Done():
-		return plugin.ErrClosed
+		return pledge.ErrClosed
 	case <-ctx.Done():
 		return ctx.Err()
 	case r.out <- frame:
@@ -151,8 +151,8 @@ func (r *browserRelay) send(ctx context.Context, frame nativeMessage) error {
 	}
 }
 
-func (r *browserRelay) invoke(ctx context.Context, operation string, input json.RawMessage) (plugin.Response, error) {
-	var response plugin.Response
+func (r *browserRelay) invoke(ctx context.Context, operation string, input json.RawMessage) (pledge.Response, error) {
+	var response pledge.Response
 	if err := ctx.Err(); err != nil {
 		return response, err
 	}
@@ -161,7 +161,7 @@ func (r *browserRelay) invoke(ctx context.Context, operation string, input json.
 	r.mu.Lock()
 	if len(r.pending) >= maxPending {
 		r.mu.Unlock()
-		response.Error = &plugin.RemoteError{Code: "unavailable", Message: "Browser peer is busy"}
+		response.Error = &pledge.RemoteError{Code: "unavailable", Message: "Browser peer is busy"}
 		return response, nil
 	}
 	r.pending[id] = result
@@ -180,7 +180,7 @@ func (r *browserRelay) invoke(ctx context.Context, operation string, input json.
 	// fields. Account for payload representation before touching the port.
 	wire, err := json.Marshal(browserInput{Deadline: deadline.UnixMilli(), Input: input})
 	if err != nil || len(wire) > maxNativeMessage-512 {
-		response.Error = &plugin.RemoteError{Code: "too_large", Message: "Browser call exceeds the Native Messaging limit"}
+		response.Error = &pledge.RemoteError{Code: "too_large", Message: "Browser call exceeds the Native Messaging limit"}
 		return response, nil
 	}
 	if err := r.send(ctx, nativeMessage{Type: "call", ID: id, Method: operation, Value: wire}); err != nil {
@@ -189,7 +189,7 @@ func (r *browserRelay) invoke(ctx context.Context, operation string, input json.
 
 	select {
 	case <-r.life.Done():
-		return response, plugin.ErrClosed
+		return response, pledge.ErrClosed
 	case <-ctx.Done():
 		select {
 		case r.out <- nativeMessage{Type: "cancel", ID: id}:
@@ -201,7 +201,7 @@ func (r *browserRelay) invoke(ctx context.Context, operation string, input json.
 		if err := ctx.Err(); err != nil {
 			return response, err
 		}
-		return plugin.Response{Payload: frame.Value, Error: frame.Error}, nil
+		return pledge.Response{Payload: frame.Value, Error: frame.Error}, nil
 	}
 }
 

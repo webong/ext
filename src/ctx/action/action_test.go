@@ -116,7 +116,7 @@ func fixture(t *testing.T) (Host, *testAdapter, contract.Prepare) {
 	}
 	sum := sha256.Sum256([]byte("pinned source"))
 	intent := contract.Intent{Action: "install", Scope: "test", Package: "demo", Version: "1", Source: contract.Source{Path: source, SHA256: hex.EncodeToString(sum[:])}}
-	adapter := &testAdapter{storePath: storePath, plan: contract.Plan{APIVersion: contract.APIVersion, Intent: intent, Summary: "Install demo", Precondition: "absent", Expected: contract.Expected{ID: "demo", Scope: "test", Package: "demo", Version: "1"}, Privilege: "none"}, selection: Selection{Installer: "test", Identity: plugin.Identity{ID: "test", Revision: "1"}, Digests: map[string]string{"test": strings.Repeat("a", 64)}}}
+	adapter := &testAdapter{storePath: storePath, plan: contract.Plan{APIVersion: contract.APIVersion, Intent: intent, Summary: "Install demo", Precondition: "absent", Expected: contract.Expected{ID: "demo", Scope: "test", Package: "demo", Version: "1"}, Privilege: "none"}, selection: Selection{Installer: "test", Identity: pledge.Identity{ID: "test", Revision: "1"}, Digests: map[string]string{"test": strings.Repeat("a", 64)}}}
 	return Host{Agenda: a, Store: store, Open: func(context.Context, string) (Session, error) { return adapter, nil }}, adapter, contract.Prepare{APIVersion: contract.APIVersion, Intent: intent}
 }
 func TestApprovedActionWorkflow(t *testing.T) {

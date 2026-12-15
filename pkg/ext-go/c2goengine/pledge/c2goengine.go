@@ -1,4 +1,4 @@
-// Package plugin is the C engine's portable core, translated to Go by ccgo (modernc.org/ccgo)
+// Package pledge is the C engine's portable core, translated to Go by ccgo (modernc.org/ccgo)
 // and linked into the program with no C compiler and no cgo. It answers as the engine does: the
 // descriptor, request, response, frame, manifest, schema and endpoint rules of lib/pledge, through
 // the same service calls pkg/ext-go/cgoengine makes into the C library. The pure-Go engine is
@@ -6,7 +6,7 @@
 //
 // The translation exists for the platforms listed in README.md. On any other, Available is false
 // and EngineCall reports plugin.ErrUnsupported.
-package plugin
+package pledge
 
 import (
 	"encoding/json"

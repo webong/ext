@@ -1,5 +1,5 @@
-// Package plugin adapts Go transports and policies to the canonical C host.
-package plugin
+// Package pledge adapts Go transports and policies to the canonical C host.
+package pledge
 
 import (
 	"context"

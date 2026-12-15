@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
@@ -33,9 +33,9 @@ func installCTO(t *testing.T, approve bool) {
 	if output, err := build.CombinedOutput(); err != nil {
 		t.Skipf("CTO cannot be built here (the module is outside the workspace): %v\n%s", err, output)
 	}
-	contracts := []plugin.Contract{
-		{ContractRef: plugin.ContractRef{Name: "ext.command", Version: "v1"}, Operations: []plugin.Operation{{Name: "run", Progress: true}}},
-		{ContractRef: plugin.ContractRef{Name: ctoadmission.ContractName, Version: ctoadmission.ContractVersion}, Operations: []plugin.Operation{{Name: ctoadmission.OperationRun}}},
+	contracts := []pledge.Contract{
+		{ContractRef: pledge.ContractRef{Name: "ext.command", Version: "v1"}, Operations: []pledge.Operation{{Name: "run", Progress: true}}},
+		{ContractRef: pledge.ContractRef{Name: ctoadmission.ContractName, Version: ctoadmission.ContractVersion}, Operations: []pledge.Operation{{Name: ctoadmission.OperationRun}}},
 	}
 	manifest, err := packagekit.ExecutableManifest("ext/cto", "dev", contracts, executable)
 	if err != nil {

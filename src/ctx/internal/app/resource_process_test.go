@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
@@ -19,7 +19,7 @@ import (
 )
 
 func resourceFixture() int {
-	var d plugin.Descriptor
+	var d pledge.Descriptor
 	if json.Unmarshal([]byte(os.Getenv("EXT_CTX_RESOURCE_FIXTURE")), &d) != nil {
 		return 2
 	}
@@ -46,13 +46,13 @@ func TestResourceProcessGraph(t *testing.T) {
 	}
 	t.Setenv("EXT_HOME", t.TempDir())
 	id, protocol, ref := "system.surface."+runtime.GOOS, surfaceGuestProtocol, surfaceGuestContract
-	open := func(ctx context.Context) (*plugin.Session, func(), error) {
+	open := func(ctx context.Context) (*pledge.Session, func(), error) {
 		b, close, err := openSurfaceBackend(ctx)
 		return b.session, close, err
 	}
 	if runtime.GOOS == "windows" {
 		id, protocol, ref = clipboardGuestID("windows"), clipboardProtocol, clipboardContract
-		open = func(ctx context.Context) (*plugin.Session, func(), error) {
+		open = func(ctx context.Context) (*pledge.Session, func(), error) {
 			b, close, err := openClipboardBackend(ctx)
 			if err != nil {
 				return nil, nil, err
@@ -61,7 +61,7 @@ func TestResourceProcessGraph(t *testing.T) {
 		}
 	}
 	dir := t.TempDir()
-	_, err := store.SealExecutable(store.ExecutablePackage{Descriptor: plugin.Descriptor{APIVersion: plugin.APIVersion, Identity: plugin.Identity{ID: id, Version: "1.0.0"}, Contracts: []plugin.Contract{{ContractRef: ref, Operations: []plugin.Operation{{Name: "probe"}}}}}, Protocol: protocol, Binary: os.Args[0], OutputDir: filepath.Join(dir, "package"), OS: runtime.GOOS, Arch: runtime.GOARCH})
+	_, err := store.SealExecutable(store.ExecutablePackage{Descriptor: pledge.Descriptor{APIVersion: pledge.APIVersion, Identity: pledge.Identity{ID: id, Version: "1.0.0"}, Contracts: []pledge.Contract{{ContractRef: ref, Operations: []pledge.Operation{{Name: "probe"}}}}}, Protocol: protocol, Binary: os.Args[0], OutputDir: filepath.Join(dir, "package"), OS: runtime.GOOS, Arch: runtime.GOARCH})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,7 @@ func TestResourceProcessGraph(t *testing.T) {
 	}
 	descriptor, _ := json.Marshal(installed.Manifest.Descriptor)
 	t.Setenv("EXT_CTX_RESOURCE_FIXTURE", string(descriptor))
-	if _, _, err = open(context.Background()); !errors.Is(err, plugin.ErrDenied) {
+	if _, _, err = open(context.Background()); !errors.Is(err, pledge.ErrDenied) {
 		t.Fatalf("untrusted: %v", err)
 	}
 	digest, err := installed.Digest()
@@ -111,7 +111,7 @@ func TestResourceProcessGraph(t *testing.T) {
 	if err = trusted.Revoke("ext.command/v1", id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = session.Call(context.Background(), ref, "probe", json.RawMessage(`{}`)); !errors.Is(err, plugin.ErrDenied) {
+	if _, err = session.Call(context.Background(), ref, "probe", json.RawMessage(`{}`)); !errors.Is(err, pledge.ErrDenied) {
 		t.Fatalf("revoked: %v", err)
 	}
 }

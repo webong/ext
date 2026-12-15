@@ -6,7 +6,6 @@
 #include <ctime>
 #include <mutex>
 #include <ostream>
-#include <set>
 #include <thread>
 
 #include "engine.hpp"
@@ -102,28 +101,9 @@ struct Outcome {
   std::string report;  // what the adapter wrote to its standard output
 };
 
-std::vector<std::string> adapter_environment(const std::string& id) {
-  static const std::set<std::string> ours{"EXT_ADAPTER_API", "EXT_ADAPTER_NAME", "EXT_ADAPTER_COMMAND",
-                                          "EXT_ADAPTER_REAL_COMMAND", "EXT_PROJECT_DIR", "EXT_PROFILE"};
-  std::vector<std::string> env;
-  for (char** e = environ; e && *e; ++e) {
-    const std::string entry = *e;
-    if (!ours.count(entry.substr(0, entry.find('=')))) env.push_back(entry);
-  }
-  std::string project;
-  if (const char* cwd = std::getenv("PWD")) project = cwd;
-  env.push_back(std::string("EXT_ADAPTER_API=") + kVersion);
-  env.push_back("EXT_ADAPTER_NAME=" + id);
-  env.push_back("EXT_ADAPTER_COMMAND=" + id);
-  env.push_back("EXT_ADAPTER_REAL_COMMAND=");
-  env.push_back("EXT_PROJECT_DIR=" + project);
-  env.push_back("EXT_PROFILE=");
-  return env;
-}
-
 // Runs the adapter's `inventory` through the pledge library: a private copy of the package that
-// was reviewed and is trusted, the exact environment given, no input, and bounds on time and
-// output. This host only decides what to run and what the answer means.
+// was reviewed and is trusted, the adapter contract's arguments and environment, no input, and
+// bounds on time and output. This host only decides what to run and what the answer means.
 Outcome run_adapter(const PackageStore& store, const Trust& trust, const std::string& id) {
   Outcome outcome;
   Json in = Json::object();
@@ -134,8 +114,12 @@ Outcome run_adapter(const PackageStore& store, const Trust& trust, const std::st
   in.set("trust", approval);
   in.set("contract", kContract).set("version", kVersion).set("protocol", kProtocol).set("operation", kOperation);
   Json environment = Json::array();
-  for (const std::string& entry : adapter_environment(id)) environment.push(entry);
+  for (char** e = environ; e && *e; ++e)
+    if (**e != '=') environment.push(std::string(*e));  // Windows keeps per-drive directories as "=C:=..."
   in.set("environment", environment);
+  Json adapter = Json::object();
+  if (const char* project = std::getenv("PWD")) adapter.set("project", std::string(project));
+  in.set("adapter", adapter);
   in.set("timeout_ms", kTimeoutSeconds * 1000).set("max_stdout", static_cast<std::int64_t>(kMaxReportBytes))
       .set("max_stderr", 4096);
   try {

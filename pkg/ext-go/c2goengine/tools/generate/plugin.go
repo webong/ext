@@ -36,7 +36,7 @@ var flags = []string{
 
 // hostSources are translated besides core_sources on a platform that has the host: the engine's
 // session, filesystem, instance and stream code with its POSIX parts. The channel layer
-// (channel_posix.c) is replaced by shim/channel_go.c and the Go code in plugin/internal/ccgo. Windows has the
+// (channel_posix.c) is replaced by shim/channel_go.c and the Go code in pledge/internal/ccgo. Windows has the
 // core only.
 var hostSources = []string{
 	"lib/pledge/src/host.c", "lib/pledge/src/fs_posix.c", "lib/pledge/src/random_posix.c",
@@ -150,7 +150,7 @@ func generatePlugin(ctx context.Context, log io.Writer, root, out string) (diges
 	if !bytes.HasPrefix(first, []byte("// Code generated ")) || !bytes.HasSuffix(first, []byte("DO NOT EDIT.")) {
 		return "", fmt.Errorf("the output does not start with a generated-code marker")
 	}
-	// The digest goes on the line after the marker, where plugin/internal/ccgo's tests read it.
+	// The digest goes on the line after the marker, where pledge/internal/ccgo's tests read it.
 	var marked bytes.Buffer
 	marked.Write(first)
 	marked.WriteString("\n" + inputsMarker + digest + "\n")

@@ -1,4 +1,4 @@
-package plugin
+package pledge
 
 import (
 	"github.com/webong/ext/pkg/ext-go/c2goengine/pledge/internal/ccgo"

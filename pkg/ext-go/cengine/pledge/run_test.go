@@ -1,4 +1,4 @@
-package plugin
+package pledge
 
 import (
 	"crypto/sha256"
@@ -16,7 +16,7 @@ import (
 )
 
 // installed lays out one package of the store by hand: a script as its argv entrypoint.
-func installed(t *testing.T, root, id, script string) {
+func installed(t *testing.T, root, id, protocol, script string) {
 	t.Helper()
 	dir := filepath.Join(root, strings.ReplaceAll(id, "/", "%2f"))
 	if err := os.MkdirAll(filepath.Join(dir, "bin"), 0o755); err != nil {
@@ -29,7 +29,7 @@ func installed(t *testing.T, root, id, script string) {
 	manifest := fmt.Sprintf(`{"apiVersion":"ext.io/v1","kind":"package","identity":{"id":%q,"revision":"1"},`+
 		`"contracts":[{"name":"example","version":"v1","operations":[{"name":"run"}]}],`+
 		`"artifacts":[{"name":"run","path":"bin/run","sha256":%q}],`+
-		`"entrypoints":[{"name":"main","runtime":"argv","artifact":"run","protocols":["example/1"]}]}`, id, hex.EncodeToString(sum[:]))
+		`"entrypoints":[{"name":"main","runtime":"argv","artifact":"run","protocols":[%q]}]}`, id, hex.EncodeToString(sum[:]), protocol)
 	if err := os.WriteFile(filepath.Join(dir, "plugin.json"), []byte(manifest), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -50,8 +50,10 @@ func TestRunPackage(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	installed(t, packages, "example/ok", "#!/bin/sh\nprintf '{\"say\":\"%s %s\"}' \"$1\" \"$FOO\"\necho warn >&2\n")
-	installed(t, packages, "example/fail", "#!/bin/sh\necho partial\nexit 3\n")
+	installed(t, packages, "example/ok", "example/1", "#!/bin/sh\nprintf '{\"say\":\"%s %s\"}' \"$1\" \"$FOO\"\necho warn >&2\n")
+	installed(t, packages, "example/fail", "example/1", "#!/bin/sh\necho partial\nexit 3\n")
+	installed(t, packages, "example/adapter", "ext.adapter/2.0",
+		"#!/bin/sh\nfor a in \"$@\"; do printf '%s|' \"$a\"; done\nprintf '%s %s %s %s' \"$EXT_ADAPTER_NAME\" \"$EXT_PROJECT_DIR\" \"$EXT_ADAPTER_VALUE_SPACE\" \"$EXT_PROFILE\"\n")
 	trust := filepath.Join(home, ".package-trust.json")
 	options := func(id string) RunOptions {
 		return RunOptions{PackagesRoot: packages, Home: home, ID: id, Trust: &RunTrust{Path: trust, Scope: "example/v1"},
@@ -68,7 +70,7 @@ func TestRunPackage(t *testing.T) {
 	if _, err := lib.RunPackage(options("example/ok")); code(err) != "denied" {
 		t.Fatalf("an unapproved package ran: %v", err)
 	}
-	for _, id := range []string{"example/ok", "example/fail"} {
+	for _, id := range []string{"example/ok", "example/fail", "example/adapter"} {
 		var digest string
 		if err := lib.Objects().Library().Call("store_digest", map[string]any{"root": packages, "id": id}, &digest); err != nil {
 			t.Fatal(err)
@@ -83,6 +85,16 @@ func TestRunPackage(t *testing.T) {
 	}
 	got, err = lib.RunPackage(options("example/fail"))
 	if err != nil || got.State != RunFailed || got.Exit != 3 || got.Stdout != "partial\n" {
+		t.Fatalf("%+v %v", got, err)
+	}
+	selection := "work"
+	adapter := options("example/adapter")
+	adapter.Protocol, adapter.Operation = "ext.adapter/2.0", "share"
+	adapter.Environment = append(adapter.Environment, "EXT_PROFILE=stale")
+	adapter.Adapter = &AdapterInvocation{Selection: &selection, Arguments: []string{"a b"},
+		Values: map[string]string{"space": "s"}, Project: "/p"}
+	got, err = lib.RunPackage(adapter)
+	if err != nil || got.State != RunOK || got.Stdout != "share|work|--|a b|example/adapter /p s " {
 		t.Fatalf("%+v %v", got, err)
 	}
 	if left, _ := os.ReadDir(temp); len(left) != 0 {

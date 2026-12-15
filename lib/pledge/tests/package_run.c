@@ -34,6 +34,8 @@ static char *make_dir(const char *parent, const char *name) {
   return path;
 }
 
+static const char *protocol = "example/1";
+
 /* A package at dir with one argv entrypoint whose file is the script. */
 static void package(const char *dir, const char *id, const char *runtime, const char *script) {
   ext_fs *fs = NULL;
@@ -49,8 +51,8 @@ static void package(const char *dir, const char *id, const char *runtime, const 
                    "\"contracts\":[{\"name\":\"example\",\"version\":\"v1\",\"operations\":[{\"name\":\"run\"}]}],"
                    "\"artifacts\":[{\"name\":\"run\",\"path\":\"bin/run\",\"sha256\":\"%s\"}],"
                    "\"entrypoints\":[{\"name\":\"main\",\"runtime\":\"%s\",\"artifact\":\"run\","
-                   "\"protocols\":[\"example/1\"]}]}",
-                   id, sum, runtime);
+                   "\"protocols\":[\"%s\"]}]}",
+                   id, sum, runtime, protocol);
   assert(n > 0 && (size_t)n < sizeof manifest);
   assert(ext_fs_write_file(fs, "plugin.json", (const uint8_t *)manifest, (size_t)n, 0) == EXT_PLEDGE_OK);
   ext_fs_close(fs);
@@ -197,6 +199,90 @@ int main(void) {
     assert(s != EXT_PLEDGE_OK);
   }
   assert(entries(w.temp) == 0);
+
+  /* an adapter invocation: the arguments and the environment its contract lays down */
+  {
+    protocol = "ext.adapter/2.0";
+    install(&w, "example/adapter", "argv",
+            "#!/bin/sh\nfor a in \"$@\"; do printf '%s|' \"$a\"; done\n"
+            "printf 'api=%s name=%s cmd=%s real=%s proj=%s prof=%s v=%s old=%s keep=%s' \"$EXT_ADAPTER_API\" "
+            "\"$EXT_ADAPTER_NAME\" \"$EXT_ADAPTER_COMMAND\" \"$EXT_ADAPTER_REAL_COMMAND\" \"$EXT_PROJECT_DIR\" "
+            "\"$EXT_PROFILE\" \"$EXT_ADAPTER_VALUE_TOKEN\" \"$EXT_ADAPTER_VALUE_OLD\" \"$KEEP\"\n");
+    protocol = "example/1";
+    approve(&w, "example/adapter");
+    static const char *inherited[] = {"KEEP=1", "EXT_ADAPTER_VALUE_OLD=x", "EXT_PROFILE=stale",
+                                      "EXT_ADAPTER_NAME=other", "PATH=/usr/bin:/bin", NULL};
+    static const char *args[] = {"a b", "c", NULL};
+    static const char *values[] = {"token=t", NULL};
+    ext_pledge_adapter_invocation a = {0};
+    a.selection = "sel";
+    a.arguments = args;
+    a.values = values;
+    a.project = "/p";
+    a.profile = "dev";
+    o = options(&w, "example/adapter");
+    o.protocol = "ext.adapter/2.0";
+    o.environment = inherited;
+    o.adapter = &a;
+    o.operation = "share";
+    assert(ext_pledge_package_run(&o, &r) == EXT_PLEDGE_OK && r.state == EXT_PLEDGE_RUN_OK);
+    const char *want = "share|sel|--|a b|c|api=v1 name=example/adapter cmd=example/adapter real= proj=/p prof=dev "
+                       "v=t old= keep=1";
+    if (!same(&r.out, want))
+      fprintf(stderr, "stdout: [%.*s]\n", (int)r.out.len, (const char *)r.out.data);
+    assert(same(&r.out, want));
+    ext_pledge_run_result_free(&r);
+    struct {
+      const char *operation, *selection, *want;
+    } layouts[] = {
+        {"share", NULL, "share|--|a b|c|"},
+        {"validate", NULL, "validate||"},
+        {"doctor", "s", "doctor|s|"},
+        {"programs", "s", "programs|a b|c|"},
+        {"list", "s", "list|"},
+        {"inventory", NULL, "inventory|"},
+    };
+    a.command = "alias";
+    a.real_command = "/usr/bin/real";
+    for (size_t i = 0; i < sizeof layouts / sizeof *layouts; i++) {
+      o.operation = layouts[i].operation;
+      a.selection = layouts[i].selection;
+      assert(ext_pledge_package_run(&o, &r) == EXT_PLEDGE_OK && r.state == EXT_PLEDGE_RUN_OK);
+      size_t n = strlen(layouts[i].want);
+      if (r.out.len < n || memcmp(r.out.data, layouts[i].want, n) || !strstr((const char *)r.out.data, "cmd=alias real=/usr/bin/real"))
+        fprintf(stderr, "%s: [%.*s]\n", layouts[i].operation, (int)r.out.len, (const char *)r.out.data);
+      assert(r.out.len >= n && !memcmp(r.out.data, layouts[i].want, n));
+      ext_pledge_run_result_free(&r);
+    }
+    /* a key that is no name, or one given twice, is refused; so is an adapter of another protocol */
+    static const char *bad_key[] = {"a-b=1", NULL}, *twice[] = {"Token=1", "token=2", NULL};
+    a.values = bad_key;
+    assert(ext_pledge_package_run(&o, &r) == EXT_PLEDGE_INVALID);
+    a.values = twice;
+    assert(ext_pledge_package_run(&o, &r) == EXT_PLEDGE_INVALID);
+    a.values = values;
+    o.protocol = "example/1";
+    assert(ext_pledge_package_run(&o, &r) == EXT_PLEDGE_INVALID);
+    assert(entries(w.temp) == 0);
+
+    char json[4096];
+    char *out = NULL;
+    size_t n = 0;
+    snprintf(json, sizeof json,
+             "{\"packages_root\":\"%s\",\"home\":\"%s\",\"id\":\"example/adapter\",\"trust\":{\"path\":\"%s\",\"scope\":\"example/v1\"},"
+             "\"contract\":\"example\",\"version\":\"v1\",\"protocol\":\"ext.adapter/2.0\",\"operation\":\"get\","
+             "\"environment\":[\"KEEP=2\"],\"adapter\":{\"selection\":\"\",\"arguments\":[\"x\"],\"values\":{\"token\":\"j\"},"
+             "\"project\":\"/q\"},\"temp_root\":\"%s\",\"timeout_ms\":5000,\"max_stdout\":1024}",
+             w.packages, w.home, w.trust, w.temp);
+    assert(ext_pledge_call(0, "package_run", json, strlen(json), &out, &n) == EXT_PLEDGE_OK);
+    if (!strstr(out, "\"stdout\":\"get||--|x|api=v1 name=example/adapter cmd=example/adapter real= proj=/q prof= v=j old= keep=2\""))
+      fprintf(stderr, "%s\n", out);
+    assert(strstr(out, "\"stdout\":\"get||--|x|api=v1 name=example/adapter cmd=example/adapter real= proj=/q prof= v=j old= keep=2\""));
+    ext_pledge_buffer b = {(uint8_t *)out, n};
+    ext_pledge_buffer_free(&b);
+    const char *bad = "{\"adapter\":{\"unknown\":1}}";
+    assert(ext_pledge_call(0, "package_run", bad, strlen(bad), &out, &n) == EXT_PLEDGE_INVALID);
+  }
 
   /* the same through the library interface */
   {

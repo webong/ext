@@ -10,7 +10,7 @@ import (
 	"runtime"
 
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/graphcall"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
 )
@@ -20,8 +20,8 @@ import (
 // nothing of which. With no host, ctn is the host: it asks the engine's execution graph to start
 // the installed, approved package that serves the contract and makes the call itself. Either way
 // the provider is whichever package the store's plan names; ctn imports and launches none by name.
-func control(ctx context.Context) plugin.ReverseCaller {
-	if caller := plugin.ReverseFrom(ctx); caller != nil {
+func control(ctx context.Context) pledge.ReverseCaller {
+	if caller := pledge.ReverseFrom(ctx); caller != nil {
 		return caller
 	}
 	return graphControl{}
@@ -29,7 +29,7 @@ func control(ctx context.Context) plugin.ReverseCaller {
 
 type graphControl struct{}
 
-func (graphControl) Call(ctx context.Context, contract plugin.ContractRef, operation string, payload json.RawMessage) (json.RawMessage, error) {
+func (graphControl) Call(ctx context.Context, contract pledge.ContractRef, operation string, payload json.RawMessage) (json.RawMessage, error) {
 	lib, path, err := engineLibrary()
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", errNoControl, err)

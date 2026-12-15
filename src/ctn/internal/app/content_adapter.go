@@ -10,7 +10,7 @@ import (
 	"strings"
 	"time"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
 	"github.com/webong/ext/src/ctn/internal/content"
 	"github.com/webong/ext/src/ctn/internal/ctoadmission"
@@ -22,7 +22,7 @@ import (
 // it accepts; control says how the call reaches CTO. The wire is the contract in tests/fixtures/cto/admission/v1, and
 // internal/ctoadmission is generated from it (scripts/contractgen.py): CTN imports
 // nothing of CTO.
-var admissionContract = plugin.ContractRef{Name: ctoadmission.ContractName, Version: ctoadmission.ContractVersion}
+var admissionContract = pledge.ContractRef{Name: ctoadmission.ContractName, Version: ctoadmission.ContractVersion}
 
 const (
 	// runVerified is the evaluator operation that sends sandbox evidence and
@@ -43,7 +43,7 @@ type evaluatorBackend struct {
 	adapter *adapter.Adapter
 	prefix  string
 	// caller reaches cto.admission/v1 (see control).
-	caller plugin.ReverseCaller
+	caller pledge.ReverseCaller
 }
 
 func (b *evaluatorBackend) Name() string {
@@ -102,7 +102,7 @@ func (b *evaluatorBackend) Run(ctx context.Context, file, selection string, time
 	defer stop()
 	raw, err := b.caller.Call(callCtx, admissionContract, ctoadmission.OperationRun, payload)
 	if err != nil {
-		var remote *plugin.RemoteError
+		var remote *pledge.RemoteError
 		if errors.As(err, &remote) {
 			return content.Run{}, fmt.Errorf("%s", remote.Message)
 		}

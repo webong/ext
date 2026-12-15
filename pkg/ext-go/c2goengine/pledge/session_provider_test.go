@@ -1,6 +1,6 @@
 //go:build ext_c2go && (darwin || linux || windows)
 
-package plugin
+package pledge
 
 import (
 	"context"

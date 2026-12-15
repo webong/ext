@@ -1,4 +1,4 @@
-package plugin
+package pledge
 
 import (
 	"bufio"

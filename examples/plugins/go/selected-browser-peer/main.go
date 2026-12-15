@@ -26,7 +26,7 @@ import (
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 )
 
-var selectedContract = plugin.ContractRef{Name: "ext.web.selected", Version: "v1"}
+var selectedContract = pledge.ContractRef{Name: "ext.web.selected", Version: "v1"}
 var browserMethod = regexp.MustCompile(`^[a-z][a-z0-9.-]{0,63}$`)
 
 type authenticatedCall struct {
@@ -73,40 +73,40 @@ func readCredential(path string) (string, error) {
 
 func verifyRequest(path string, payload json.RawMessage) (json.RawMessage, error) {
 	var call authenticatedCall
-	if err := plugin.Decode(payload, &call); err != nil || len(call.Input) == 0 {
-		return nil, plugin.ErrDenied
+	if err := pledge.Decode(payload, &call); err != nil || len(call.Input) == 0 {
+		return nil, pledge.ErrDenied
 	}
 	token, err := readCredential(path)
 	if err != nil || subtle.ConstantTimeCompare([]byte(token), []byte(call.Credential)) != 1 {
-		return nil, plugin.ErrDenied
+		return nil, pledge.ErrDenied
 	}
 	return call.Input, nil
 }
 
-func describe(identity plugin.Identity, methods []string) (plugin.Descriptor, error) {
-	descriptor := plugin.Descriptor{APIVersion: plugin.APIVersion, Identity: identity}
-	contract := plugin.Contract{ContractRef: selectedContract}
+func describe(identity pledge.Identity, methods []string) (pledge.Descriptor, error) {
+	descriptor := pledge.Descriptor{APIVersion: pledge.APIVersion, Identity: identity}
+	contract := pledge.Contract{ContractRef: selectedContract}
 	capabilities := false
 	for _, name := range methods {
 		if !browserMethod.MatchString(name) {
-			return descriptor, plugin.ErrInvalid
+			return descriptor, pledge.ErrInvalid
 		}
 		capabilities = capabilities || name == "capabilities"
-		contract.Operations = append(contract.Operations, plugin.Operation{Name: name})
+		contract.Operations = append(contract.Operations, pledge.Operation{Name: name})
 	}
 	if !capabilities {
-		return descriptor, plugin.ErrInvalid
+		return descriptor, pledge.ErrInvalid
 	}
-	descriptor.Contracts = []plugin.Contract{contract}
+	descriptor.Contracts = []pledge.Contract{contract}
 	return descriptor, descriptor.Validate()
 }
 
-func serve(ctx context.Context, directory *peer.Directory, identity plugin.Identity, credentialPath string, in io.Reader, out io.Writer) error {
+func serve(ctx context.Context, directory *peer.Directory, identity pledge.Identity, credentialPath string, in io.Reader, out io.Writer) error {
 	if _, err := readCredential(credentialPath); err != nil {
 		return err
 	}
 	relay := openBrowserRelay(ctx, in, out)
-	defer relay.close(plugin.ErrClosed)
+	defer relay.close(pledge.ErrClosed)
 
 	handshake, cancel := context.WithTimeout(relay.life, 5*time.Second)
 	defer cancel()
@@ -128,7 +128,7 @@ func serve(ctx context.Context, directory *peer.Directory, identity plugin.Ident
 	}
 	checkReview := func(context.Context) error {
 		if _, err := readCredential(credentialPath); err != nil {
-			return plugin.ErrDenied
+			return pledge.ErrDenied
 		}
 		return nil
 	}
@@ -136,16 +136,16 @@ func serve(ctx context.Context, directory *peer.Directory, identity plugin.Ident
 		Namespace:   "example.selected-browser",
 		CheckReview: checkReview,
 		BeforeRenew: checkReview,
-		Authorize: func(_ context.Context, req plugin.Request) error {
+		Authorize: func(_ context.Context, req pledge.Request) error {
 			_, err := verifyRequest(credentialPath, req.Payload)
 			return err
 		},
-		Invoke: func(ctx context.Context, req plugin.Request) (plugin.Response, error) {
+		Invoke: func(ctx context.Context, req pledge.Request) (pledge.Response, error) {
 			// Recheck at forwarding so revocation also covers a change
 			// between Ext admission and use.
 			input, err := verifyRequest(credentialPath, req.Payload)
 			if err != nil {
-				return plugin.Response{Error: &plugin.RemoteError{Code: "denied", Message: "Caller credential was revoked"}}, nil
+				return pledge.Response{Error: &pledge.RemoteError{Code: "denied", Message: "Caller credential was revoked"}}, nil
 			}
 			return relay.invoke(ctx, req.Operation, input)
 		},
@@ -166,13 +166,13 @@ func serve(ctx context.Context, directory *peer.Directory, identity plugin.Ident
 	}
 }
 
-func call(ctx context.Context, directory *peer.Directory, identity plugin.Identity, operation, credentialPath string, input json.RawMessage) (json.RawMessage, error) {
+func call(ctx context.Context, directory *peer.Directory, identity pledge.Identity, operation, credentialPath string, input json.RawMessage) (json.RawMessage, error) {
 	token, err := readCredential(credentialPath)
 	if err != nil {
 		return nil, err
 	}
 	var value json.RawMessage
-	if err := plugin.Decode(input, &value); err != nil {
+	if err := pledge.Decode(input, &value); err != nil {
 		return nil, err
 	}
 	request, err := json.Marshal(authenticatedCall{Credential: token, Input: value})
@@ -187,13 +187,13 @@ func call(ctx context.Context, directory *peer.Directory, identity plugin.Identi
 	session, err := directory.Connect(ctx, engine, selection, peer.ConnectOptions{
 		Verify: func(_ context.Context, ad peer.Advertisement) error {
 			if ad.Descriptor.Identity != identity || ad.BindingDigest() == "" {
-				return plugin.ErrDenied
+				return pledge.ErrDenied
 			}
 			return nil
 		},
-		Authorize: func(_ context.Context, request plugin.Request) error {
+		Authorize: func(_ context.Context, request pledge.Request) error {
 			if request.Operation != operation || request.Contract != selectedContract {
-				return plugin.ErrDenied
+				return pledge.ErrDenied
 			}
 			return nil
 		},
@@ -249,7 +249,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 	if err != nil {
 		return err
 	}
-	identity := plugin.Identity{ID: *id, Revision: *revision}
+	identity := pledge.Identity{ID: *id, Revision: *revision}
 	if err := identity.Validate(); err != nil {
 		return err
 	}
@@ -257,7 +257,7 @@ func run(ctx context.Context, args []string, in io.Reader, out io.Writer) error 
 		return serve(ctx, directory, identity, *credential, in, out)
 	}
 	if !browserMethod.MatchString(*operation) {
-		return plugin.ErrInvalid
+		return pledge.ErrInvalid
 	}
 	input, err := io.ReadAll(io.LimitReader(in, maxNativeMessage+1))
 	if err != nil {

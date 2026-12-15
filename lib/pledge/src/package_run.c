@@ -22,6 +22,8 @@
 #define MAX_STDOUT (64u << 20)
 #define MAX_STDERR (1u << 20)
 #define WRITER_WAIT_MS 10000
+#define MAX_ARGUMENTS 1024
+#define MAX_VALUES 256
 
 static void pause_ms(unsigned ms) {
 #ifdef _WIN32
@@ -229,40 +231,179 @@ static int ends_with(const char *s, const char *suffix) {
   return 1;
 }
 
+/* A NULL-terminated list of strings it owns. */
+typedef struct {
+  char **items;
+  size_t len, cap;
+} strv;
+
+static void strv_free(strv *v) {
+  for (size_t i = 0; i < v->len; i++)
+    free(v->items[i]);
+  free(v->items);
+  memset(v, 0, sizeof *v);
+}
+
+/* Takes a, then b (either may be NULL for empty), as one new entry. */
+static int strv_add(strv *v, const char *a, const char *b) {
+  if (v->len + 2 > v->cap) {
+    size_t next = v->cap ? v->cap * 2 : 16;
+    char **grown = realloc(v->items, next * sizeof *grown);
+    if (!grown)
+      return 0;
+    v->items = grown;
+    v->cap = next;
+  }
+  size_t n = a ? strlen(a) : 0, m = b ? strlen(b) : 0;
+  char *s = malloc(n + m + 1);
+  if (!s)
+    return 0;
+  if (n)
+    memcpy(s, a, n);
+  if (m)
+    memcpy(s + n, b, m);
+  s[n + m] = 0;
+  v->items[v->len++] = s;
+  v->items[v->len] = NULL;
+  return 1;
+}
+
+static int upper(int c) { return c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c; }
+
+/* Whether the entry's name (before '=') is key, or starts with it when prefix is set, in any case. */
+static int names(const char *entry, const char *key, int prefix) {
+  size_t i = 0;
+  for (; key[i]; i++)
+    if (!entry[i] || entry[i] == '=' || upper((unsigned char)entry[i]) != key[i])
+      return 0;
+  return prefix || entry[i] == '=' || !entry[i];
+}
+
+static size_t count(const char *const *list) {
+  size_t n = 0;
+  while (list && list[n])
+    n++;
+  return n;
+}
+
+/* The arguments after the entrypoint: the operation, and for an adapter what its contract adds. */
+static ext_pledge_status arguments_of(const ext_pledge_run_options *o, strv *argv) {
+  const ext_pledge_adapter_invocation *a = o->adapter;
+  const char *op = o->operation;
+  if (!strv_add(argv, op, NULL))
+    return EXT_PLEDGE_NOMEM;
+  if (!a || !strcmp(op, "list") || !strcmp(op, "observe") || !strcmp(op, "inventory"))
+    return EXT_PLEDGE_OK;
+  int programs = !strcmp(op, "programs");
+  if (!strcmp(op, "validate") || !strcmp(op, "doctor"))
+    return strv_add(argv, a->selection, NULL) ? EXT_PLEDGE_OK : EXT_PLEDGE_NOMEM;
+  if (!programs && a->selection && !strv_add(argv, a->selection, NULL))
+    return EXT_PLEDGE_NOMEM;
+  if (!programs && !strv_add(argv, "--", NULL))
+    return EXT_PLEDGE_NOMEM;
+  for (size_t i = 0; a->arguments && a->arguments[i]; i++)
+    if (!strv_add(argv, a->arguments[i], NULL))
+      return EXT_PLEDGE_NOMEM;
+  return EXT_PLEDGE_OK;
+}
+
+/* The environment: as given, or for an adapter the given one with the contract's variables set. */
+static ext_pledge_status environment_of(const ext_pledge_run_options *o, strv *env) {
+  static const char *const ours[] = {"EXT_ADAPTER_API", "EXT_ADAPTER_NAME", "EXT_ADAPTER_COMMAND",
+                                     "EXT_ADAPTER_REAL_COMMAND", "EXT_PROJECT_DIR", "EXT_PROFILE"};
+  const ext_pledge_adapter_invocation *a = o->adapter;
+  for (size_t i = 0; o->environment[i]; i++) {
+    const char *e = o->environment[i];
+    int drop = a && names(e, "EXT_ADAPTER_VALUE_", 1);
+    for (size_t k = 0; a && !drop && k < sizeof ours / sizeof *ours; k++)
+      drop = names(e, ours[k], 0);
+    if (!drop && !strv_add(env, e, NULL))
+      return EXT_PLEDGE_NOMEM;
+  }
+  if (!a)
+    return EXT_PLEDGE_OK;
+  if (!strv_add(env, "EXT_ADAPTER_API=", o->version) || !strv_add(env, "EXT_ADAPTER_NAME=", o->id) ||
+      !strv_add(env, "EXT_ADAPTER_COMMAND=", a->command ? a->command : o->id) ||
+      !strv_add(env, "EXT_ADAPTER_REAL_COMMAND=", a->real_command) ||
+      !strv_add(env, "EXT_PROJECT_DIR=", a->project) || !strv_add(env, "EXT_PROFILE=", a->profile))
+    return EXT_PLEDGE_NOMEM;
+  for (size_t i = 0; a->values && a->values[i]; i++) {
+    const char *v = a->values[i], *eq = strchr(v, '=');
+    char key[18 + 129] = "EXT_ADAPTER_VALUE_";
+    size_t n = eq ? (size_t)(eq - v) : 0;
+    if (!n || n > 128)
+      return EXT_PLEDGE_INVALID;
+    for (size_t j = 0; j < n; j++) {
+      int c = upper((unsigned char)v[j]);
+      if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_'))
+        return EXT_PLEDGE_INVALID;
+      key[18 + j] = (char)c;
+    }
+    key[18 + n] = '=';
+    key[18 + n + 1] = 0;
+    for (size_t j = 0; j < i; j++) /* a key given twice, in any case, is ambiguous */
+      if (!strncmp(env->items[env->len - i + j], key, 18 + n + 1))
+        return EXT_PLEDGE_INVALID;
+    if (!strv_add(env, key, eq + 1))
+      return EXT_PLEDGE_NOMEM;
+  }
+  return EXT_PLEDGE_OK;
+}
+
 static ext_pledge_status run(const ext_pledge_run_options *o, const char *executable,
                              ext_pledge_run_result *r) {
   const char *program = executable;
-  char *argv[10] = {0};
+  strv args = {0}, env = {0};
+  ext_pledge_status s = arguments_of(o, &args);
+  if (!s)
+    s = environment_of(o, &env);
+  const char *prefix[8];
   size_t argc = 0;
 #ifdef _WIN32
   char shell[MAX_PATH + 64];
-  if (ends_with(executable, ".ps1")) {
+  if (!s && ends_with(executable, ".ps1")) {
     UINT n = GetSystemDirectoryA(shell, MAX_PATH);
     if (!n || n >= MAX_PATH)
-      return EXT_PLEDGE_IO;
-    snprintf(shell + n, sizeof shell - n, "\\WindowsPowerShell\\v1.0\\powershell.exe");
-    program = shell;
-    argv[argc++] = shell;
-    argv[argc++] = "-NoProfile";
-    argv[argc++] = "-NonInteractive";
-    argv[argc++] = "-ExecutionPolicy";
-    argv[argc++] = "Bypass";
-    argv[argc++] = "-File";
+      s = EXT_PLEDGE_IO;
+    else {
+      snprintf(shell + n, sizeof shell - n, "\\WindowsPowerShell\\v1.0\\powershell.exe");
+      program = shell;
+      prefix[argc++] = shell;
+      prefix[argc++] = "-NoProfile";
+      prefix[argc++] = "-NonInteractive";
+      prefix[argc++] = "-ExecutionPolicy";
+      prefix[argc++] = "Bypass";
+      prefix[argc++] = "-File";
+    }
   }
 #else
   (void)ends_with;
 #endif
-  argv[argc++] = (char *)executable; /* argv[0] of the command, or the script PowerShell is given */
-  argv[argc++] = (char *)o->operation;
+  prefix[argc++] = executable; /* argv[0] of the command, or the script PowerShell is given */
+  char **argv = s ? NULL : calloc(argc + args.len + 1, sizeof *argv);
+  if (!s && !argv)
+    s = EXT_PLEDGE_NOMEM;
+  if (s) {
+    strv_free(&args);
+    strv_free(&env);
+    return s;
+  }
+  for (size_t i = 0; i < argc; i++)
+    argv[i] = (char *)prefix[i];
+  for (size_t i = 0; i < args.len; i++)
+    argv[argc + i] = args.items[i];
   ext_launch launch = {0};
   launch.path = program;
   launch.arguments = argv;
-  launch.environment = (char *const *)o->environment;
+  launch.environment = env.items;
   launch.capture_stderr = 1;
   launch.stderr_limit = o->max_stderr ? o->max_stderr : 1;
   launch.own_group = 1;
   ext_channel *c = NULL;
-  ext_pledge_status s = ext_channel_open(&launch, &c);
+  s = ext_channel_open(&launch, &c);
+  free(argv);
+  strv_free(&args);
+  strv_free(&env);
   if (s)
     return s;
   ext_channel_close_input(c);
@@ -341,6 +482,9 @@ ext_pledge_status ext_pledge_package_run(const ext_pledge_run_options *o, ext_pl
       o->max_stdout > MAX_STDOUT || o->max_stderr > MAX_STDERR ||
       (!o->reviewed_digest && !o->trust_path) || (o->trust_path && !o->trust_scope))
     return EXT_PLEDGE_INVALID;
+  if (o->adapter && (strncmp(o->protocol, "ext.adapter/", 12) || count(o->adapter->arguments) > MAX_ARGUMENTS ||
+                     count(o->adapter->values) > MAX_VALUES))
+    return EXT_PLEDGE_INVALID;
   char *own_temp = o->temp_root ? NULL : default_temp();
   const char *temp = o->temp_root ? o->temp_root : own_temp;
   char *directory = NULL, *executable = NULL;
@@ -412,10 +556,64 @@ static const char *string_in(yyjson_val *o, const char *key, size_t limit) {
   return yyjson_get_str(v);
 }
 
+/* {"selection","arguments":[...],"values":{KEY:value},"command","real_command","project","profile"} */
+static ext_pledge_status adapter_in(yyjson_val *a, ext_pledge_adapter_invocation *adapter,
+                                    const char ***arguments, strv *values) {
+  if (!yyjson_is_obj(a) || !EXT_FIELDS(a, "selection", "arguments", "values", "command", "real_command",
+                                       "project", "profile"))
+    return EXT_PLEDGE_INVALID;
+  static const char *const keys[] = {"selection", "command", "real_command", "project", "profile"};
+  const char **fields[] = {&adapter->selection, &adapter->command, &adapter->real_command, &adapter->project,
+                           &adapter->profile};
+  for (size_t i = 0; i < 5; i++)
+    if (yyjson_obj_get(a, keys[i]) && !(*fields[i] = string_in(a, keys[i], 32768)))
+      return EXT_PLEDGE_INVALID;
+  yyjson_val *list = yyjson_obj_get(a, "arguments");
+  if (list) {
+    if (!yyjson_is_arr(list) || yyjson_arr_size(list) > MAX_ARGUMENTS)
+      return EXT_PLEDGE_INVALID;
+    if (!(*arguments = calloc(yyjson_arr_size(list) + 1, sizeof **arguments)))
+      return EXT_PLEDGE_NOMEM;
+    for (size_t i = 0; i < yyjson_arr_size(list); i++) {
+      yyjson_val *item = yyjson_arr_get(list, i);
+      if (!yyjson_is_str(item) || yyjson_get_len(item) > 32768 ||
+          strlen(yyjson_get_str(item)) != yyjson_get_len(item))
+        return EXT_PLEDGE_INVALID;
+      (*arguments)[i] = yyjson_get_str(item);
+    }
+    adapter->arguments = *arguments;
+  }
+  yyjson_val *map = yyjson_obj_get(a, "values");
+  if (map) {
+    if (!yyjson_is_obj(map) || yyjson_obj_size(map) > MAX_VALUES)
+      return EXT_PLEDGE_INVALID;
+    yyjson_obj_iter it = yyjson_obj_iter_with(map);
+    for (yyjson_val *k; (k = yyjson_obj_iter_next(&it));) {
+      yyjson_val *v = yyjson_obj_iter_get_val(k);
+      const char *key = yyjson_get_str(k);
+      if (!yyjson_is_str(v) || yyjson_get_len(v) > 32768 || strlen(yyjson_get_str(v)) != yyjson_get_len(v) ||
+          strlen(key) != yyjson_get_len(k) || strchr(key, '='))
+        return EXT_PLEDGE_INVALID;
+      char *entry = malloc(yyjson_get_len(k) + 2);
+      if (!entry)
+        return EXT_PLEDGE_NOMEM;
+      memcpy(entry, key, yyjson_get_len(k));
+      entry[yyjson_get_len(k)] = '=';
+      entry[yyjson_get_len(k) + 1] = 0;
+      int ok = strv_add(values, entry, yyjson_get_str(v));
+      free(entry);
+      if (!ok)
+        return EXT_PLEDGE_NOMEM;
+    }
+    adapter->values = (const char *const *)values->items;
+  }
+  return EXT_PLEDGE_OK;
+}
+
 ext_pledge_status ext_interface_package_run(yyjson_val *in, char **out, size_t *out_len) {
   if (!EXT_FIELDS(in, "packages_root", "home", "id", "layout", "reviewed_digest", "trust", "contract",
-                  "version", "protocol", "os", "arch", "operation", "environment", "temp_root",
-                  "timeout_ms", "max_stdout", "max_stderr"))
+                  "version", "protocol", "os", "arch", "operation", "environment", "adapter",
+                  "temp_root", "timeout_ms", "max_stdout", "max_stderr"))
     return EXT_PLEDGE_INVALID;
   ext_pledge_run_options o = {0};
   ext_pledge_store_layout layout;
@@ -469,9 +667,20 @@ ext_pledge_status ext_interface_package_run(yyjson_val *in, char **out, size_t *
     entries[i] = e;
   }
   o.environment = entries;
+  ext_pledge_adapter_invocation adapter = {0};
+  const char **arguments = NULL;
+  strv values = {0};
+  yyjson_val *a = yyjson_obj_get(in, "adapter");
+  if (a) {
+    s = adapter_in(a, &adapter, &arguments, &values);
+    o.adapter = &adapter;
+  }
   ext_pledge_run_result r;
-  s = ext_pledge_package_run(&o, &r);
+  if (!s)
+    s = ext_pledge_package_run(&o, &r);
   free(entries);
+  free(arguments);
+  strv_free(&values);
   if (s)
     return s;
   const char *state = r.state == EXT_PLEDGE_RUN_OK ? "ok" : r.state == EXT_PLEDGE_RUN_FAILED ? "failed"

@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 	"github.com/webong/ext/src/ctn/internal/app"
 	"github.com/webong/ext/src/ctn/internal/ctnverify"
@@ -86,17 +86,17 @@ func serve() error {
 
 // descriptor is what the guest declares. The package manifest (src/ctn/package.json) declares the
 // same contracts and requires cto.admission/v1, which ext routes to the package that serves it.
-func descriptor() plugin.Descriptor {
-	d := plugin.Descriptor{
-		APIVersion: plugin.APIVersion,
-		Identity: plugin.Identity{
+func descriptor() pledge.Descriptor {
+	d := pledge.Descriptor{
+		APIVersion: pledge.APIVersion,
+		Identity: pledge.Identity{
 			ID: os.Getenv("EXT_COMMAND_ID"), Revision: os.Getenv("EXT_COMMAND_REVISION"), Version: os.Getenv("EXT_COMMAND_VERSION"),
 		},
-		Contracts: []plugin.Contract{
-			{ContractRef: plugin.ContractRef{Name: "ext.command", Version: "v1"}, Operations: []plugin.Operation{{Name: "run", Progress: true}}},
-			{ContractRef: plugin.ContractRef{Name: ctnverify.ContractName, Version: ctnverify.ContractVersion}, Operations: []plugin.Operation{{Name: ctnverify.OperationRun}}},
+		Contracts: []pledge.Contract{
+			{ContractRef: pledge.ContractRef{Name: "ext.command", Version: "v1"}, Operations: []pledge.Operation{{Name: "run", Progress: true}}},
+			{ContractRef: pledge.ContractRef{Name: ctnverify.ContractName, Version: ctnverify.ContractVersion}, Operations: []pledge.Operation{{Name: ctnverify.OperationRun}}},
 		},
-		Reverse: []plugin.Contract{{ContractRef: plugin.ContractRef{Name: "cto.admission", Version: "v1"}, Operations: []plugin.Operation{{Name: "run"}}}},
+		Reverse: []pledge.Contract{{ContractRef: pledge.ContractRef{Name: "cto.admission", Version: "v1"}, Operations: []pledge.Operation{{Name: "run"}}}},
 	}
 	return d
 }
@@ -107,7 +107,7 @@ func verify(ctx context.Context, payload json.RawMessage) (any, error) {
 	decoder := json.NewDecoder(bytes.NewReader(payload))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&request); err != nil || decoder.More() {
-		return nil, &plugin.RemoteError{Code: ctnverify.CodeInvalid, Message: "malformed verify request"}
+		return nil, &pledge.RemoteError{Code: ctnverify.CodeInvalid, Message: "malformed verify request"}
 	}
 	result, err := app.Verify(ctx, request)
 	if err != nil {
@@ -119,7 +119,7 @@ func verify(ctx context.Context, payload json.RawMessage) (any, error) {
 		if len(message) > 4000 {
 			message = message[:4000]
 		}
-		return nil, &plugin.RemoteError{Code: failure.Code, Message: strings.ToValidUTF8(message, "?")}
+		return nil, &pledge.RemoteError{Code: failure.Code, Message: strings.ToValidUTF8(message, "?")}
 	}
 	return result, nil
 }

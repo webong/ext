@@ -26,7 +26,7 @@ const (
 	claimID           = "install-claim"
 )
 
-var contract = plugin.ContractRef{Name: "example.agenda", Version: "v1"}
+var contract = pledge.ContractRef{Name: "example.agenda", Version: "v1"}
 
 func main() {
 	guest := flag.String("guest", "", "path to the locally built example guest")
@@ -150,9 +150,9 @@ func stageGuest(guest, directory string) (packagekit.Manifest, error) {
 	if err := errors.Join(err, destination.Close()); err != nil {
 		return packagekit.Manifest{}, err
 	}
-	manifest, err := packagekit.ExecutableManifest("example/agenda", "", []plugin.Contract{{
+	manifest, err := packagekit.ExecutableManifest("example/agenda", "", []pledge.Contract{{
 		ContractRef: contract,
-		Operations:  []plugin.Operation{{Name: "install"}, {Name: "verify"}},
+		Operations:  []pledge.Operation{{Name: "install"}, {Name: "verify"}},
 	}}, path)
 	if err != nil {
 		return packagekit.Manifest{}, err
@@ -285,7 +285,7 @@ func (h workflow) apply(kind, id string, event map[string]any) (agenda.Transitio
 }
 
 func (h workflow) invoke(operation string, payload any) (string, error) {
-	var response plugin.Response
+	var response pledge.Response
 	if err := h.graph.Call("call", map[string]any{
 		"call":       map[string]any{"contract": contract, "operation": operation, "payload": payload},
 		"timeout_ms": 5000,

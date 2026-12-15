@@ -9,7 +9,7 @@ import (
 	"slices"
 	"strings"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/commandscope"
 	adapter "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
 	"github.com/webong/ext/src/ctx/internal/adapterenv"
@@ -17,13 +17,13 @@ import (
 
 // CTX owns this command policy. The broker itself knows neither credentials nor
 // adapters. This is the existing read-only declared credential shell workflow.
-func dispatch(ctx context.Context, s *commandscope.Scope, consumer plugin.Identity, request commandscope.Request) (commandscope.Result, error) {
+func dispatch(ctx context.Context, s *commandscope.Scope, consumer pledge.Identity, request commandscope.Request) (commandscope.Result, error) {
 	args := request.Args
 	if len(args) > 0 && args[0] == "ctx" {
 		args = args[1:]
 	}
 	if len(request.Input) != 0 {
-		return commandscope.Result{}, plugin.ErrDenied
+		return commandscope.Result{}, pledge.ErrDenied
 	}
 	source, err := s.Load(consumer)
 	if err != nil {
@@ -35,10 +35,10 @@ func dispatch(ctx context.Context, s *commandscope.Scope, consumer plugin.Identi
 	}
 	if len(args) == 2 && args[0] == "real" {
 		if len(request.Settings) != 0 {
-			return commandscope.Result{}, plugin.ErrDenied
+			return commandscope.Result{}, pledge.ErrDenied
 		}
 		if !slices.Contains(a.Manifest.ComputerCommands, args[1]) {
-			return commandscope.Result{}, plugin.ErrDenied
+			return commandscope.Result{}, pledge.ErrDenied
 		}
 		path, err := launch.FindReal(args[1])
 		if err != nil {
@@ -47,24 +47,24 @@ func dispatch(ctx context.Context, s *commandscope.Scope, consumer plugin.Identi
 		return commandscope.Result{Output: []byte(path + "\n")}, nil
 	}
 	if len(args) != 4 || args[0] != "credential" || args[1] != "get" || args[3] != "--stdout" {
-		return commandscope.Result{}, plugin.ErrDenied
+		return commandscope.Result{}, pledge.ErrDenied
 	}
 	name, item, ok := strings.Cut(args[2], ":")
 	if !ok || name == "" || item == "" || len(item) > 2048 || strings.ContainsAny(item, "\x00\r\n") {
-		return commandscope.Result{}, plugin.ErrDenied
+		return commandscope.Result{}, pledge.ErrDenied
 	}
 	dep, ok := a.Manifest.Dependencies["credential"]
 	if !ok || dep.Adapter != name {
-		return commandscope.Result{}, plugin.ErrDenied
+		return commandscope.Result{}, pledge.ErrDenied
 	}
-	var provider plugin.Identity
+	var provider pledge.Identity
 	for _, b := range s.Plan.Bindings {
-		if b.Consumer == consumer && b.Provider.ID == name && b.Requirement.Contract == (plugin.ContractRef{Name: plugin.AdapterContractName, Version: dep.APIVersion}) && b.Requirement.Operation == "share" {
+		if b.Consumer == consumer && b.Provider.ID == name && b.Requirement.Contract == (pledge.ContractRef{Name: pledge.AdapterContractName, Version: dep.APIVersion}) && b.Requirement.Operation == "share" {
 			provider = b.Provider
 		}
 	}
 	if provider.ID == "" {
-		return commandscope.Result{}, plugin.ErrDenied
+		return commandscope.Result{}, pledge.ErrDenied
 	}
 	installed, err := s.Load(provider)
 	if err != nil {
@@ -87,7 +87,7 @@ func dispatch(ctx context.Context, s *commandscope.Scope, consumer plugin.Identi
 	prefix := "EXT_" + strings.ToUpper(target.Manifest.Name) + "_"
 	for key, value := range request.Settings {
 		if !strings.HasPrefix(key, prefix) || strings.HasPrefix(key, "EXT_SCOPE_") || strings.HasPrefix(key, "EXT_HOST_") || strings.HasPrefix(key, "EXT_DEPENDENCY_") || strings.HasPrefix(key, "EXT_ADAPTER_") || key == "EXT_EXECUTABLE" || key == "EXT_PRODUCT_PREFIX" || key == "EXT_BIN_DIR" || strings.ContainsAny(key, "=\x00") || strings.ContainsRune(value, 0) {
-			return commandscope.Result{}, plugin.ErrDenied
+			return commandscope.Result{}, pledge.ErrDenied
 		}
 		command.Env = append(command.Env, key+"="+value)
 	}

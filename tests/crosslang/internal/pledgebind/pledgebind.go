@@ -195,11 +195,14 @@ func (x *Library) PackageValidate(in json.RawMessage) (json.RawMessage, error) {
 // private copy of the bytes that were reviewed: the package under packages_root (checked against
 // reviewed_digest and/or the trust record, under the package writer lock of home) is copied below
 // temp_root, its argv entrypoint for contract, version and protocol runs as `<entrypoint>
-// <operation>` with exactly the environment given, in its own process group, with no input,
-// bounded by timeout_ms and max_stdout, and the copy is removed. The outcome is state: ok (exit
-// 0), failed, timeout, too_large or invalid_output (the output is not UTF-8); a package that may
-// not run, or has no such entrypoint, is a status instead (denied, mismatch, unsupported). The
-// caller owns policy: what to run and what the output means.
+// <operation>` with exactly the environment given (with adapter, an ext.adapter protocol's
+// invocation: the arguments its contract lays out for the operation from selection and arguments,
+// and EXT_ADAPTER_API, EXT_ADAPTER_NAME, EXT_ADAPTER_COMMAND, EXT_ADAPTER_REAL_COMMAND,
+// EXT_PROJECT_DIR, EXT_PROFILE and EXT_ADAPTER_VALUE_<KEY> set over that environment), in its own
+// process group, with no input, bounded by timeout_ms and max_stdout, and the copy is removed. The
+// outcome is state: ok (exit 0), failed, timeout, too_large or invalid_output (the output is not
+// UTF-8); a package that may not run, or has no such entrypoint, is a status instead (denied,
+// mismatch, unsupported). The caller owns policy: what to run and what the output means.
 func (x *Library) PackageRun(in LibraryPackageRunInput) (json.RawMessage, error) {
 	var out json.RawMessage
 	err := x.o.CallWith("package_run", in, &out, nil)

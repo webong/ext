@@ -12,7 +12,7 @@ import (
 	"os"
 	"os/signal"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 	"github.com/webong/ext/src/ctx/internal/app"
 )
@@ -41,12 +41,12 @@ func serve() error {
 	if address == "" || len(token) != 64 {
 		return fmt.Errorf("command guest requires an ext connection")
 	}
-	d := plugin.Descriptor{
-		APIVersion: plugin.APIVersion,
-		Identity: plugin.Identity{
+	d := pledge.Descriptor{
+		APIVersion: pledge.APIVersion,
+		Identity: pledge.Identity{
 			ID: os.Getenv("EXT_COMMAND_ID"), Revision: os.Getenv("EXT_COMMAND_REVISION"), Version: os.Getenv("EXT_COMMAND_VERSION"),
 		},
-		Contracts: []plugin.Contract{{ContractRef: plugin.ContractRef{Name: "ext.command", Version: "v1"}, Operations: []plugin.Operation{{Name: "run", Progress: true}}}},
+		Contracts: []pledge.Contract{{ContractRef: pledge.ContractRef{Name: "ext.command", Version: "v1"}, Operations: []pledge.Operation{{Name: "run", Progress: true}}}},
 	}
 	guest, err := jsonline.NewFuncGuest(d, func(ctx context.Context, method string, payload json.RawMessage) (any, error) {
 		if method != "ext.command.run" {

@@ -3,8 +3,7 @@
 `github.com/webong/ext/pkg/ext-go/cgoengine` holds the Go bindings of the C libraries in `lib/`,
 one package each. It carries no C and has no root package.
 
-Import `github.com/webong/ext/pkg/ext-go/cgoengine/pledge` (package `plugin`; import it as
-`cgoengine` beside `engine/plugin`): the Go entry point to the ext plugin engine. One API, two builds:
+Import `github.com/webong/ext/pkg/ext-go/cgoengine/pledge` (package `pledge`): the Go entry point to the ext plugin engine. One API, two builds:
 
 - **C engine.** With the `ext_cengine` build tag and cgo (Linux, macOS, and
   Windows with MinGW-w64) the engine functions run in the shared C engine in

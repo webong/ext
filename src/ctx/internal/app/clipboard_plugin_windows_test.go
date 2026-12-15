@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
@@ -23,12 +23,12 @@ func TestWindowsClipboardGuestHandshake(t *testing.T) {
 	t.Setenv("EXT_HOME", t.TempDir())
 	packageDir := filepath.Join(t.TempDir(), "clipboard-package")
 	_, err := store.SealExecutable(store.ExecutablePackage{
-		Descriptor: plugin.Descriptor{
-			APIVersion: plugin.APIVersion,
-			Identity:   plugin.Identity{ID: clipboardGuestID("windows"), Version: "1.0.0"},
-			Contracts: []plugin.Contract{{
+		Descriptor: pledge.Descriptor{
+			APIVersion: pledge.APIVersion,
+			Identity:   pledge.Identity{ID: clipboardGuestID("windows"), Version: "1.0.0"},
+			Contracts: []pledge.Contract{{
 				ContractRef: clipboardContract,
-				Operations: []plugin.Operation{
+				Operations: []pledge.Operation{
 					{Name: "status", Surface: "observation"},
 					{Name: "generation", Surface: "observation"},
 					{Name: "read", Surface: "observation"},

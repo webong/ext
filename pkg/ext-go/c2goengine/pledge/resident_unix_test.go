@@ -1,6 +1,6 @@
 //go:build darwin || linux
 
-package plugin
+package pledge
 
 import (
 	"runtime"

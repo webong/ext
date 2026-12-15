@@ -20,7 +20,7 @@ import (
 	"time"
 	"unsafe"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 )
 
@@ -33,7 +33,7 @@ func main() {
 
 func run() error {
 	if len(os.Args) != 2 || os.Args[1] != "run" {
-		return plugin.ErrInvalid
+		return pledge.ErrInvalid
 	}
 	binary, err := os.Executable()
 	if err != nil {
@@ -52,20 +52,20 @@ func run() error {
 	if closeErr != nil {
 		return closeErr
 	}
-	ref := plugin.ContractRef{Name: "ext.system.network", Version: "v1"}
-	descriptor := plugin.Descriptor{
-		APIVersion: plugin.APIVersion,
-		Identity: plugin.Identity{ID: "system.network.linux",
+	ref := pledge.ContractRef{Name: "ext.system.network", Version: "v1"}
+	descriptor := pledge.Descriptor{
+		APIVersion: pledge.APIVersion,
+		Identity: pledge.Identity{ID: "system.network.linux",
 			Revision: hex.EncodeToString(hash.Sum(nil)), Version: "1.0.0"},
-		Contracts: []plugin.Contract{{
+		Contracts: []pledge.Contract{{
 			ContractRef: ref,
-			Operations:  []plugin.Operation{{Name: "observe", Surface: "observation"}},
+			Operations:  []pledge.Operation{{Name: "observe", Surface: "observation"}},
 		}},
 	}
 	guest, err := jsonline.NewFuncGuest(descriptor,
 		func(ctx context.Context, method string, input json.RawMessage) (any, error) {
 			if method != "ext.system.network.observe" {
-				return nil, plugin.ErrUnsupported
+				return nil, pledge.ErrUnsupported
 			}
 			var request struct {
 				MaxInterfaces int `json:"max_interfaces"`
@@ -74,11 +74,11 @@ func run() error {
 				TimeoutMS     int `json:"timeout_ms"`
 			}
 			if err := json.Unmarshal(input, &request); err != nil {
-				return nil, plugin.ErrInvalid
+				return nil, pledge.ErrInvalid
 			}
 			if request.MaxInterfaces == 0 || request.MaxAddresses == 0 ||
 				request.MaxRoutes == 0 || request.TimeoutMS == 0 {
-				return nil, plugin.ErrInvalid
+				return nil, pledge.ErrInvalid
 			}
 			return observe(ctx, request.MaxInterfaces, request.MaxAddresses,
 				request.MaxRoutes, request.TimeoutMS)
@@ -95,7 +95,7 @@ func observe(ctx context.Context, maxInterfaces, maxAddresses, maxRoutes, timeou
 	}
 	if maxInterfaces < 1 || maxAddresses < 1 || maxRoutes < 1 ||
 		timeoutMS < 1 || timeoutMS > int(time.Hour/time.Millisecond) {
-		return nil, plugin.ErrInvalid
+		return nil, pledge.ErrInvalid
 	}
 	options := C.ext_system_net_options{
 		max_interfaces: C.uint32_t(maxInterfaces),
@@ -104,13 +104,13 @@ func observe(ctx context.Context, maxInterfaces, maxAddresses, maxRoutes, timeou
 		timeout_ms:     C.uint32_t(timeoutMS),
 	}
 	if C.ext_system_net_validate_options(options) != 0 {
-		return nil, plugin.ErrInvalid
+		return nil, pledge.ErrInvalid
 	}
 	var native *C.ext_system_net_snapshot
 	switch code := C.ext_system_net_observe(options, &native); code {
 	case 0:
 	case -1:
-		return nil, plugin.ErrInvalid
+		return nil, pledge.ErrInvalid
 	case -2:
 		return nil, context.DeadlineExceeded
 	default:

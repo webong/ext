@@ -81,8 +81,14 @@ and the store layout, plus either a reviewed digest or a trust file and scope; t
   hour) or when stdout passes its cap (up to 64 MiB; stderr up to 1 MiB), and removes the copy;
 - answers `ok`, `failed` (with the exit code), `timeout` or `too_large`, with stdout and stderr.
 
-The caller still builds the environment and interprets the output (an inventory scan validates the
-report with the ledger). Only the `argv` runtime is run; any other is `UNSUPPORTED`. On Windows a
+With an adapter invocation (`adapter`, for an `ext.adapter` protocol) the engine also lays out what
+the adapter contract gives the operation, so every host invokes an adapter the same way: the
+arguments (`list`, `observe` and `inventory` take none, `programs` the arguments, `validate` and
+`doctor` the selection, any other the selection when there is one, `--` and the arguments) and the
+environment (the caller's, without any `EXT_ADAPTER_*`, `EXT_PROJECT_DIR` or `EXT_PROFILE` it had,
+then `EXT_ADAPTER_API`, `EXT_ADAPTER_NAME`, `EXT_ADAPTER_COMMAND`, `EXT_ADAPTER_REAL_COMMAND`,
+`EXT_PROJECT_DIR`, `EXT_PROFILE` and `EXT_ADAPTER_VALUE_<KEY>`). The caller decides what to run and
+interprets the output (an inventory scan validates the report with the ledger). Only the `argv` runtime is run; any other is `UNSUPPORTED`. On Windows a
 `.ps1` entrypoint runs under the system PowerShell. Go reaches it through `RunPackage` in
 `pkg/ext-go/cengine/pledge`.
 

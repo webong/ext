@@ -62,7 +62,7 @@ and `NewLaunch` are engine-only and need the C engine build.
 | `author`, `schema`, `jsonschema`, `stream`, `instance`, `capability` | Typed authoring, the manifest schema vocabulary, bounded JSON Schema validation, pull streams, instances and the configuration and health helpers |
 | `process`, `jsonline`, `inprocess`, `nativego` | Runtime backends: child process over JSON lines, the JSON-line transport, trusted in-process endpoints, native Go plugins |
 | `interop`, `bridge` | Route resolution and bridges between backends |
-| `adapter` | Host side of ext adapters: manifests, the installed store, packaging, trust and invocation |
+| `RunPackage`, `PrepareAdapter` | Run an installed package's operation once, or lay out an adapter invocation (lib/pledge's `package_run` and `adapter_invocation`) |
 | `plugintest` | Shared conformance fixtures |
 
 Runtime backends that own a heavy runtime stay outside the engine module:

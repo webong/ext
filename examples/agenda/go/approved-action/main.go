@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -21,7 +22,6 @@ import (
 	native "github.com/webong/ext/pkg/ext-go/cengine/ledger"
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
@@ -474,26 +474,34 @@ func (h host) invoke(r request, c call, mutating bool) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		a, err := adapter.LoadDirectory(installed.Directory)
+		digest, err := pledge.DirectoryDigest(installed.Directory)
 		if err != nil {
 			return "", err
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		cmd, err := a.CommandContext(ctx, adapter.Invocation{Operation: c.Operation, Arguments: c.Arguments, RealCommand: c.RealCommand, Project: h.root})
+		entry, err := packages.ResolveEntrypoint(m.Name(), "ext.adapter", "2.0", "ext.adapter/2.0", digest)
 		if err != nil {
 			return "", err
 		}
 		// Do not inherit another host's broker or adapter selection. The reviewed
 		// invocation supplies its own real command; ordinary OS environment remains.
-		env := cmd.Env[:0]
-		for _, entry := range cmd.Env {
+		var env []string
+		for _, entry := range os.Environ() {
 			key, _, _ := strings.Cut(entry, "=")
-			if !strings.HasPrefix(key, "EXT_") || strings.HasPrefix(key, "EXT_ADAPTER_") {
+			if key != "" && !strings.HasPrefix(key, "EXT_") {
 				env = append(env, entry)
 			}
 		}
-		cmd.Env = env
+		// The adapter contract's arguments and environment are the engine's.
+		prepared, err := pledge.PrepareAdapter(pledge.AdapterCall{Executable: entry.Path, ID: m.Name(), Version: "2.0",
+			Operation: c.Operation, Environment: env,
+			Adapter: pledge.AdapterRequest{Selection: new(string), Arguments: c.Arguments, RealCommand: c.RealCommand, Project: h.root}})
+		if err != nil {
+			return "", err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, prepared.Program)
+		cmd.Args, cmd.Env = prepared.Arguments, prepared.Environment
 		cmd.WaitDelay = 2 * time.Second
 		out := &boundedOutput{}
 		failure := &boundedOutput{}

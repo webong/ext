@@ -14,7 +14,8 @@ import (
 	"testing"
 
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	"github.com/webong/ext/src/ctn/internal/adapter"
+	"github.com/webong/ext/src/ctn/internal/adapter/adaptertest"
 	"github.com/webong/ext/src/ctn/internal/ctnverify"
 	"github.com/webong/ext/src/ctn/internal/ctoadmission"
 )
@@ -33,14 +34,7 @@ func evaluatorStore(t *testing.T) (string, func(name, kind, observe, run string,
 	t.Setenv("EXT_HOME", home)
 	install := func(name, kind, observe, run string, trust bool, evidence ...string) string {
 		t.Helper()
-		directory := filepath.Join(t.TempDir(), name)
-		if err := os.MkdirAll(directory, 0o755); err != nil {
-			t.Fatal(err)
-		}
 		log := filepath.Join(home, name+".log")
-		manifest := "api_version = \"2.0\"\nname = \"" + name + "\"\nruntime = \"computer\"\nsurfaces = \"shell\"\nexecutable = \"ctx-" + name + "\"\n" +
-			"capabilities = \"list,observe,validate,run,run-verified,doctor\"\nengine = \"evaluator\"\nrole = \"virtualizer\"\nsupports = \"" + kind + "\"\nselector_key = \"" + kind + "\"\n" +
-			"computer_commands = \"" + name + "\"\nself_contained = \"true\"\n"
 		report := validRunEvidence
 		if len(evidence) != 0 {
 			report = evidence[0]
@@ -52,22 +46,15 @@ func evaluatorStore(t *testing.T) (string, func(name, kind, observe, run string,
 		}
 		script := "#!/bin/sh\necho \"$*\" >> '" + log + "'\ncase \"$1\" in\n" +
 			"observe) echo '" + observe + "'; exit 0;;\nrun-verified) " + gate + ";;\n*) exit 0;;\nesac\n"
-		if err := adapter.WriteKeyValueManifest(directory, manifest); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(directory, "ctx-"+name), []byte(script), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		store := adapter.NewStore(adapter.Home())
-		installed, err := store.Install(directory)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if trust {
-			if err := store.Trust(installed); err != nil {
-				t.Fatal(err)
-			}
-		}
+		adaptertest.Install(t, adapter.Open(), adaptertest.Package{
+			Name:         name,
+			Capabilities: []string{"list", "observe", "validate", "run", "run-verified", "doctor"},
+			Metadata: map[string]any{"runtime": "computer", "surfaces": []string{"shell"}, "engine": []string{"evaluator"},
+				"role": []string{"virtualizer"}, "supports": []string{kind}, "selector_key": kind,
+				"computer_commands": []string{name}, "self_contained": true},
+			Script: script,
+			Trust:  trust,
+		})
 		return log
 	}
 	return home, install

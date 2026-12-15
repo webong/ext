@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/processgraph"
-	modpkg "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	modpkg "github.com/webong/ext/src/ctx/internal/adapter"
 	"github.com/webong/ext/src/ctx/internal/config"
 	systemgraph "github.com/webong/ext/src/ctx/internal/graphapi"
 	"github.com/webong/ext/src/ctx/internal/launch"

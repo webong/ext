@@ -9,7 +9,7 @@ import (
 	"testing"
 
 	systemgraph "github.com/webong/ext/src/ctx/internal/graphapi"
-	modpkg "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	modpkg "github.com/webong/ext/src/ctx/internal/adapter"
 	"github.com/webong/ext/src/ctx/internal/config"
 )
 

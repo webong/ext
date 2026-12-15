@@ -34,7 +34,7 @@ four groups:
 - `validate`: how values are checked. `validate/schema` (the contract's bounded schema vocabulary)
   and `validate/jsonschema` (an offline JSON Schema subset).
 - `host`: everything that runs plugins on a machine. the installed-package host moved to `cengine/pledge/host`; `host/store` installs, verifies and lists packages under a root you choose;
-  `host/process` starts the child process; `host/adapter` manages host-side adapters;
+  `host/process` starts the child process;
   `plugin/interop` resolves which backend serves a request; `host/nativego` loads a Go plugin built
   as a shared library.
 - `guest`: what a plugin implementation uses. `guest/author` (typed operations and guest

@@ -1,7 +1,7 @@
 package adapterenv
 
 import (
-	adapter "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	adapter "github.com/webong/ext/src/ctx/internal/adapter"
 	"reflect"
 	"testing"
 )

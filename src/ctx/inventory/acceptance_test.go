@@ -17,7 +17,7 @@ import (
 
 	native "github.com/webong/ext/pkg/ext-go/cengine/ledger"
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	"github.com/webong/ext/src/ctx/internal/adapter"
 	"github.com/webong/ext/src/ctx/inventory"
 	contract "github.com/webong/ext/src/ctx/system/service/inventory"
 )

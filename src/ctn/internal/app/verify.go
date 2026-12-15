@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	"github.com/webong/ext/src/ctn/internal/adapter"
 	"github.com/webong/ext/src/ctn/internal/content"
 	"github.com/webong/ext/src/ctn/internal/ctnverify"
 )
@@ -130,14 +130,14 @@ func Verify(ctx context.Context, request ctnverify.Request) (ctnverify.Result, e
 	sha256Hex := hex.EncodeToString(sum[:])
 
 	// Choose the evaluator adapter.
-	store := adapter.NewStore(adapter.Home())
+	store := adapter.Open()
 	chosen, prefix, err := chooseEvaluator(store, request.Engine, file)
 	if err != nil {
 		return ctnverify.Result{}, &VerifyError{Code: ctnverify.CodeUnavailable, Message: err.Error()}
 	}
 
 	// Build the content backend and policy from the evaluator adapter.
-	backend := &evaluatorBackend{adapter: chosen, prefix: prefix, caller: control(ctx)}
+	backend := &evaluatorBackend{store: store, adapter: chosen, prefix: prefix, caller: control(ctx)}
 	policy := &evaluatorPolicy{store: store}
 
 	// Run verification through the reusable content module.
@@ -217,7 +217,7 @@ func chooseEvaluator(store *adapter.Store, name, file string) (*adapter.Adapter,
 	}
 	for _, candidate := range installed {
 		matches := false
-		for _, support := range candidate.Manifest.Supports {
+		for _, support := range candidate.Supports {
 			if name == "" && support == entry.kind {
 				matches = true
 			}
@@ -225,10 +225,10 @@ func chooseEvaluator(store *adapter.Store, name, file string) (*adapter.Adapter,
 		if !candidate.HasEngine("evaluator") {
 			continue
 		}
-		if name != "" && candidate.Manifest.Name == name {
+		if name != "" && candidate.Name == name {
 			prefix := ""
 			for _, k := range kinds {
-				for _, support := range candidate.Manifest.Supports {
+				for _, support := range candidate.Supports {
 					if support == k.kind {
 						prefix = k.prefix
 					}

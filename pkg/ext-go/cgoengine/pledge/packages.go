@@ -181,3 +181,28 @@ func ArtifactDigest(root, path string, tree bool) (string, error) {
 	}
 	return hex.EncodeToString(out[:]), nil
 }
+
+// libraryCall is one operation of the engine's library interface (ext_pledge_call on handle 0),
+// JSON in and out.
+func libraryCall(operation string, input, output any) error {
+	raw, err := json.Marshal(input)
+	if err != nil {
+		return err
+	}
+	cop := C.CString(operation)
+	defer C.free(unsafe.Pointer(cop))
+	var in *C.char
+	if len(raw) > 0 {
+		in = (*C.char)(unsafe.Pointer(&raw[0]))
+	}
+	var out *C.char
+	var n C.size_t
+	if err := status(C.ext_pledge_call(0, cop, in, C.size_t(len(raw)), &out, &n)); err != nil {
+		return err
+	}
+	defer C.ext_pledge_free(unsafe.Pointer(out))
+	if output == nil {
+		return nil
+	}
+	return json.Unmarshal(C.GoBytes(unsafe.Pointer(out), C.int(n)), output)
+}

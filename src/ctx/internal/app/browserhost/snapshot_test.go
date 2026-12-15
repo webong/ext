@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/webong/ext/pkg/ext-go/core/dirlock"
-	adapter "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	adapter "github.com/webong/ext/src/ctx/internal/adapter"
 	browser "github.com/webong/ext/src/ctx/web/manage/cookie"
 )
 

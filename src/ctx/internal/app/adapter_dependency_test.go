@@ -10,7 +10,7 @@ import (
 	"runtime"
 	"testing"
 
-	modpkg "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	modpkg "github.com/webong/ext/src/ctx/internal/adapter"
 )
 
 func TestAdapterDependencyEnvironment(t *testing.T)        { testAdapterDependency(t, false) }
@@ -83,7 +83,7 @@ dependencies_`+runtime.GOOS+` = "credential:vault@2.0"
 `)
 	install := func(name string) *modpkg.Adapter {
 		t.Helper()
-		installed, err := adapterStore().InstallSource(filepath.Join(root, "source", name), "")
+		installed, err := adapterStore().Install(filepath.Join(root, "source", name))
 		if err != nil {
 			t.Fatal(err)
 		}

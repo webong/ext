@@ -747,7 +747,9 @@ EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_store_resolve_entrypoint(
  * protocol (an argv command: runtime and protocol as ext_pledge_store_resolve_entrypoint
  * selects it, a single file) is run as `<entrypoint> <operation>` with exactly the environment
  * given, in its own process group (a job object on Windows), no input and no inherited
- * descriptors. A `.ps1` entrypoint runs under Windows PowerShell on Windows.
+ * descriptors. On Windows a `.ps1` entrypoint runs under the system's Windows PowerShell from an
+ * encoded command that passes every argument as a literal string, and a `.cmd` or `.bat` one under
+ * cmd (COMSPEC) with /d /s /c.
  *
  * With an adapter invocation (adapter, for an ext.adapter protocol) the arguments and the
  * environment are those the adapter contract lays down, so every host invokes an adapter the

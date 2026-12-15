@@ -280,6 +280,23 @@ int main(void) {
     assert(strstr(out, "\"stdout\":\"get||--|x|api=v1 name=example/adapter cmd=example/adapter real= proj=/q prof= v=j old= keep=2\""));
     ext_pledge_buffer b = {(uint8_t *)out, n};
     ext_pledge_buffer_free(&b);
+    /* the same invocation, described for a host that starts it itself */
+    const char *describe = "{\"executable\":\"/a/run\",\"id\":\"example/adapter\",\"version\":\"2.0\","
+                           "\"operation\":\"share\",\"environment\":[\"KEEP=1\",\"EXT_PROFILE=old\"],"
+                           "\"adapter\":{\"selection\":\"s\",\"arguments\":[\"x\"],\"values\":{\"k\":\"v\"},\"command\":\"c\"}}";
+    assert(ext_pledge_call(0, "adapter_invocation", describe, strlen(describe), &out, &n) == EXT_PLEDGE_OK);
+    const char *want_invocation =
+        "{\"program\":\"/a/run\",\"arguments\":[\"/a/run\",\"share\",\"s\",\"--\",\"x\"],"
+        "\"environment\":[\"KEEP=1\",\"EXT_ADAPTER_API=2.0\",\"EXT_ADAPTER_NAME=example/adapter\","
+        "\"EXT_ADAPTER_COMMAND=c\",\"EXT_ADAPTER_REAL_COMMAND=\",\"EXT_PROJECT_DIR=\",\"EXT_PROFILE=\","
+        "\"EXT_ADAPTER_VALUE_K=v\"]}";
+    if (strcmp(out, want_invocation))
+      fprintf(stderr, "%s\n", out);
+    assert(!strcmp(out, want_invocation));
+    b = (ext_pledge_buffer){(uint8_t *)out, n};
+    ext_pledge_buffer_free(&b);
+    const char *no_adapter = "{\"executable\":\"/a/run\",\"id\":\"a\",\"version\":\"2.0\",\"operation\":\"x\",\"environment\":[]}";
+    assert(ext_pledge_call(0, "adapter_invocation", no_adapter, strlen(no_adapter), &out, &n) == EXT_PLEDGE_INVALID);
     const char *bad = "{\"adapter\":{\"unknown\":1}}";
     assert(ext_pledge_call(0, "package_run", bad, strlen(bad), &out, &n) == EXT_PLEDGE_INVALID);
   }

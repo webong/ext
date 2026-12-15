@@ -7,14 +7,12 @@ import (
 	"errors"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"testing"
 
-	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
+	pledge "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	sharedstore "github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
@@ -115,7 +113,7 @@ func TestSealListsEveryFileAndStampsThePlatform(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(directory, "assets", "policy.json"), []byte("{\"x\":1}\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := verifyPackage(directory, onDisk); !errors.Is(err, plugin.ErrMismatch) {
+	if err := verifyPackage(directory, onDisk); !errors.Is(err, pledge.ErrMismatch) {
 		t.Fatalf("a changed file verified: %v", err)
 	}
 }
@@ -264,13 +262,13 @@ func TestLoaderRejectsMalformedPackages(t *testing.T) {
 		},
 		"a launcher that is not argv": func(pm *packagekit.Manifest) { pm.Entrypoints[0].Runtime = "process" },
 		"a launcher with another protocol": func(pm *packagekit.Manifest) {
-			pm.Entrypoints[0].Protocols = []string{plugin.APIVersion}
+			pm.Entrypoints[0].Protocols = []string{pledge.APIVersion}
 		},
 		"an entrypoint ctx does not define": func(pm *packagekit.Manifest) { pm.Entrypoints[0].Name = "default" },
 		"a contract ctx does not define for adapters": func(pm *packagekit.Manifest) {
-			pm.Descriptor.Contracts = append(pm.Descriptor.Contracts, plugin.Contract{
-				ContractRef: plugin.ContractRef{Name: "other.thing", Version: "1"},
-				Operations:  []plugin.Operation{{Name: "go"}},
+			pm.Descriptor.Contracts = append(pm.Descriptor.Contracts, pledge.Contract{
+				ContractRef: pledge.ContractRef{Name: "other.thing", Version: "1"},
+				Operations:  []pledge.Operation{{Name: "go"}},
 			})
 		},
 		"no ext.adapter contract": func(pm *packagekit.Manifest) {
@@ -409,169 +407,6 @@ func writeArchive(t *testing.T, path string, files map[string][]byte) {
 	}
 }
 
-func TestPackageAndInstallArchive(t *testing.T) {
-	root := t.TempDir()
-	source := scriptSource(t, filepath.Join(root, "source"), "echo")
-	archive := filepath.Join(root, "dist", "echo.ctxadapter")
-	if err := PackageDirectory(source, archive, runtime.GOOS, runtime.GOARCH); err != nil {
-		t.Fatal(err)
-	}
-	files := readArchive(t, archive)
-	if _, ok := files["ctx-package.json"]; ok {
-		t.Error("the archive still carries a second metadata record")
-	}
-	var pm packagekit.Manifest
-	if err := plugin.Decode(files[ManifestFileName], &pm); err != nil || !sealed(pm) {
-		t.Fatalf("archive manifest: %v sealed=%v", err, sealed(pm))
-	}
-	info, err := archiveInfo(pm)
-	if err != nil || info.Name != "echo" || info.OS != runtime.GOOS || info.Arch != runtime.GOARCH {
-		t.Fatalf("archive info %+v %v", info, err)
-	}
-	for _, name := range []string{"ctx-echo-share", "assets/policy.json"} {
-		if _, ok := files[name]; !ok {
-			t.Errorf("archive lacks %s", name)
-		}
-	}
-	if _, ok := files["ctx-echo.ps1"]; ok && runtime.GOOS != "windows" {
-		t.Error("archive carries the Windows launcher for another platform")
-	}
-	// the source directory was not sealed by packaging it
-	if original, err := readPackage(source); err != nil || sealed(original) {
-		t.Fatalf("packaging changed the source: %v sealed=%v", err, sealed(original))
-	}
-
-	store := NewStore(filepath.Join(root, "installed"))
-	installed, err := store.InstallSource(archive, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := verifyPackage(installed.Directory, installed.Package); err != nil {
-		t.Fatal(err)
-	}
-	if info, err := os.Stat(installed.ExecutablePathForOS(runtime.GOOS)); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm()&0o111 == 0) {
-		t.Fatalf("launcher %v %v", info, err)
-	}
-
-	// an archive for another platform is refused
-	other := "arm64"
-	if runtime.GOARCH == "arm64" {
-		other = "amd64"
-	}
-	foreign := filepath.Join(root, "dist", "foreign.ctxadapter")
-	if err := PackageDirectory(source, foreign, runtime.GOOS, other); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := NewStore(filepath.Join(root, "again")).InstallSource(foreign, ""); err == nil || !strings.Contains(err.Error(), "targets") {
-		t.Fatalf("an archive for %s/%s was accepted: %v", runtime.GOOS, other, err)
-	}
-
-	// a file changed after packaging is refused
-	tampered := readArchive(t, archive)
-	tampered["assets/policy.json"] = []byte("{\"evil\":true}\n")
-	tamperedPath := filepath.Join(root, "dist", "tampered.ctxadapter")
-	writeArchive(t, tamperedPath, tampered)
-	if _, err := NewStore(filepath.Join(root, "again")).InstallSource(tamperedPath, ""); err == nil {
-		t.Fatal("a tampered archive was installed")
-	}
-
-	// a file the manifest does not list is refused
-	extra := readArchive(t, archive)
-	extra["backdoor"] = []byte("#!/bin/sh\n")
-	extraPath := filepath.Join(root, "dist", "extra.ctxadapter")
-	writeArchive(t, extraPath, extra)
-	if _, err := NewStore(filepath.Join(root, "again")).InstallSource(extraPath, ""); err == nil {
-		t.Fatal("an archive with an unlisted file was installed")
-	}
-
-	// the platform index names the archive by platform and digest
-	index := filepath.Join(root, "dist", "echo.ctxadapter.json")
-	if err := WriteIndex(index, []string{archive, foreign}); err != nil {
-		t.Fatal(err)
-	}
-	fromIndex, err := NewStore(filepath.Join(root, "viaindex")).InstallSource(index, "")
-	if err != nil || fromIndex.Manifest.Name != "echo" {
-		t.Fatalf("install through the index: %v", err)
-	}
-}
-
-func TestBuildGoPackage(t *testing.T) {
-	if _, err := exec.LookPath("go"); err != nil {
-		t.Skip("needs the go command")
-	}
-	root := t.TempDir()
-	source := filepath.Join(root, "source")
-	if err := os.MkdirAll(source, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	for name, body := range map[string]string{
-		"go.mod":      "module example.invalid/gotest\n\ngo 1.21\n",
-		"main.go":     "package main\n\nfunc main() {}\n",
-		"policy.json": "{}\n",
-	} {
-		if err := os.WriteFile(filepath.Join(source, name), []byte(body), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if err := WriteKeyValueManifest(source, `api_version = "2.0"
-name = "gotest"
-runtime = "computer"
-surfaces = "shell"
-executable = "ctx-gotest"
-executable_windows = "ctx-gotest.exe"
-capabilities = "list,validate,run,doctor"
-commands = "gotest"
-package_files = "policy.json"
-`); err != nil {
-		t.Fatal(err)
-	}
-	for number, target := range []Target{{runtime.GOOS, runtime.GOARCH}, {"windows", "amd64"}} {
-		archive, err := BuildGoPackage(GoBuildOptions{Source: source, OS: target.OS, Arch: target.Arch, Output: filepath.Join(root, "dist", strconv.Itoa(number)+"-"+target.OS+"-"+target.Arch+".ctxadapter")})
-		if err != nil {
-			t.Fatalf("%s/%s: %v", target.OS, target.Arch, err)
-		}
-		files := readArchive(t, archive)
-		var pm packagekit.Manifest
-		if err := plugin.Decode(files[ManifestFileName], &pm); err != nil || !sealed(pm) {
-			t.Fatalf("%s/%s manifest: %v", target.OS, target.Arch, err)
-		}
-		launcher := "ctx-gotest"
-		if target.OS == "windows" {
-			launcher = "ctx-gotest.exe"
-		}
-		paths := artifactPaths(pm)
-		if built, ok := paths[launcher]; !ok || built.OS != target.OS || built.Arch != target.Arch {
-			t.Errorf("%s/%s: launcher %+v in %v", target.OS, target.Arch, built, paths)
-		}
-		if _, ok := paths["policy.json"]; !ok {
-			t.Errorf("%s/%s: package_files entry not shipped: %v", target.OS, target.Arch, paths)
-		}
-		if _, ok := paths["main.go"]; ok {
-			t.Errorf("%s/%s: Go source shipped", target.OS, target.Arch)
-		}
-		if _, ok := files[launcher]; !ok {
-			t.Errorf("%s/%s: archive lacks the built launcher", target.OS, target.Arch)
-		}
-		if target.OS == runtime.GOOS && target.Arch == runtime.GOARCH {
-			installed, err := NewStore(filepath.Join(root, "installed", strconv.Itoa(number))).InstallSource(archive, "")
-			if err != nil {
-				t.Fatal(err)
-			}
-			if err := verifyPackage(installed.Directory, installed.Package); err != nil {
-				t.Fatal(err)
-			}
-		}
-	}
-	// a sealed package is not a source: there is nothing to build
-	sealedPackage := scriptSource(t, filepath.Join(root, "sealed"), "done")
-	if _, err := Seal(sealedPackage, Target{OS: runtime.GOOS, Arch: runtime.GOARCH}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := BuildGoPackage(GoBuildOptions{Source: sealedPackage}); err == nil {
-		t.Fatal("a sealed package was built")
-	}
-}
-
 func TestPackageShareDependenciesTarget(t *testing.T) {
 	directory := fixtureAdapter(t, t.TempDir(), "consumer", "computer")
 	pm, err := readPackage(directory)
@@ -588,8 +423,8 @@ func TestPackageShareDependenciesTarget(t *testing.T) {
 		t.Fatal(err)
 	}
 	pm.Requires = []packagekit.Dependency{
-		{Provider: "provider", Contract: plugin.ContractRef{Name: plugin.AdapterContractName, Version: APIVersion}, Operation: "share", OS: "linux", Arch: "arm64"},
-		{Provider: "alternate", Contract: plugin.ContractRef{Name: plugin.AdapterContractName, Version: APIVersion}, Operation: "share", OS: "linux", Arch: "amd64"},
+		{Provider: "provider", Contract: pledge.ContractRef{Name: pledge.AdapterContractName, Version: APIVersion}, Operation: "share", OS: "linux", Arch: "arm64"},
+		{Provider: "alternate", Contract: pledge.ContractRef{Name: pledge.AdapterContractName, Version: APIVersion}, Operation: "share", OS: "linux", Arch: "amd64"},
 	}
 	raw, err := json.Marshal(pm)
 	if err != nil {

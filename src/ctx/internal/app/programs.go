@@ -10,7 +10,7 @@ import (
 	"sync"
 	"unicode"
 
-	modpkg "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	modpkg "github.com/webong/ext/src/ctx/internal/adapter"
 	"github.com/webong/ext/src/ctx/internal/config"
 	"github.com/webong/ext/src/ctx/internal/program"
 )

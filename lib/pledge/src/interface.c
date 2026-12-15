@@ -472,6 +472,8 @@ static ext_pledge_status call_library(const char *op, yyjson_val *in, const char
   }
   if (!strcmp(op, "package_run"))
     return ext_interface_package_run(in, out, out_len);
+  if (!strcmp(op, "adapter_invocation"))
+    return ext_interface_adapter_invocation(in, out, out_len);
   if (!strcmp(op, "code_name")) {
     uint64_t code = 0;
     if (!raw_uint(yyjson_obj_get(in, "code"), &code) || code > INT32_MAX)

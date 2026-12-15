@@ -350,60 +350,168 @@ static ext_pledge_status environment_of(const ext_pledge_run_options *o, strv *e
   return EXT_PLEDGE_OK;
 }
 
-static ext_pledge_status run(const ext_pledge_run_options *o, const char *executable,
-                             ext_pledge_run_result *r) {
-  const char *program = executable;
-  strv args = {0}, env = {0};
-  ext_pledge_status s = arguments_of(o, &args);
-  if (!s)
-    s = environment_of(o, &env);
-  const char *prefix[8];
-  size_t argc = 0;
+/* What runs: the program, its whole argv (argv[0] included) and its environment. */
+typedef struct {
+  char *program;
+  strv argv, env;
+} invocation;
+
+static void invocation_free(invocation *v) {
+  free(v->program);
+  strv_free(&v->argv);
+  strv_free(&v->env);
+  memset(v, 0, sizeof *v);
+}
+
 #ifdef _WIN32
-  char shell[MAX_PATH + 64];
-  if (!s && ends_with(executable, ".ps1")) {
-    UINT n = GetSystemDirectoryA(shell, MAX_PATH);
-    if (!n || n >= MAX_PATH)
-      s = EXT_PLEDGE_IO;
-    else {
-      snprintf(shell + n, sizeof shell - n, "\\WindowsPowerShell\\v1.0\\powershell.exe");
-      program = shell;
-      prefix[argc++] = shell;
-      prefix[argc++] = "-NoProfile";
-      prefix[argc++] = "-NonInteractive";
-      prefix[argc++] = "-ExecutionPolicy";
-      prefix[argc++] = "Bypass";
-      prefix[argc++] = "-File";
+/* A file in the system directory (System32), such as the PowerShell or cmd that ships with Windows. */
+static char *system_file(const char *leaf) {
+  char dir[MAX_PATH + 1];
+  UINT n = GetSystemDirectoryA(dir, MAX_PATH);
+  if (!n || n >= MAX_PATH)
+    return NULL;
+  size_t m = strlen(leaf);
+  char *path = malloc(n + m + 2);
+  if (path) {
+    memcpy(path, dir, n);
+    path[n] = '\\';
+    memcpy(path + n + 1, leaf, m + 1);
+  }
+  return path;
+}
+
+/* PowerShell's -File reads forwarded flags (`--` among them) as named script parameters, so the
+ * script runs from an encoded command that passes every argument as a literal string, prints UTF-8
+ * and keeps errors readable (an uncaught one would be serialized as CLIXML). */
+static char *powershell_command(const char *script, const strv *arguments) {
+  strv parts = {0};
+  int ok = strv_add(&parts, "$ProgressPreference = 'SilentlyContinue'; "
+                            "[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false); "
+                            "$OutputEncoding = [Console]::OutputEncoding; $extInvocationArguments = @(", NULL);
+  for (size_t i = 1; ok && i < arguments->len; i++) { /* items[0] is the script itself */
+    ok = strv_add(&parts, i > 1 ? ",'" : "'", NULL);
+    for (const char *c = arguments->items[i]; ok && *c; c++)
+      ok = strv_add(&parts, *c == '\'' ? "''" : (char[]){*c, 0}, NULL);
+    ok = ok && strv_add(&parts, "'", NULL);
+  }
+  ok = ok && strv_add(&parts, "); try { & '", NULL);
+  for (const char *c = script; ok && *c; c++)
+    ok = strv_add(&parts, *c == '\'' ? "''" : (char[]){*c, 0}, NULL);
+  ok = ok && strv_add(&parts, "' @extInvocationArguments; if (-not $?) { if ($LASTEXITCODE) { exit $LASTEXITCODE }; "
+                              "exit 1 }; exit $LASTEXITCODE } catch { [Console]::Error.WriteLine($_.ToString()); exit 1 }",
+                      NULL);
+  char *text = NULL, *encoded = NULL;
+  size_t n = 0;
+  for (size_t i = 0; ok && i < parts.len; i++)
+    n += strlen(parts.items[i]);
+  if (ok && (text = malloc(n + 1))) {
+    text[0] = 0;
+    for (size_t i = 0, at = 0; i < parts.len; i++) {
+      size_t m = strlen(parts.items[i]);
+      memcpy(text + at, parts.items[i], m + 1);
+      at += m;
     }
   }
+  strv_free(&parts);
+  if (!text)
+    return NULL;
+  /* -EncodedCommand is base64 of UTF-16LE. */
+  int units = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, -1, NULL, 0);
+  wchar_t *wide = units > 0 ? malloc((size_t)units * sizeof *wide) : NULL;
+  if (wide && MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, text, -1, wide, units) == units) {
+    size_t bytes = (size_t)(units - 1) * 2;
+    uint8_t *raw = malloc(bytes ? bytes : 1);
+    if (raw) {
+      for (int i = 0; i < units - 1; i++)
+        raw[2 * i] = (uint8_t)(wide[i] & 0xff), raw[2 * i + 1] = (uint8_t)(wide[i] >> 8);
+      static const char alphabet[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+      if ((encoded = malloc((bytes + 2) / 3 * 4 + 1))) {
+        size_t at = 0;
+        for (size_t i = 0; i < bytes; i += 3) {
+          uint32_t chunk = (uint32_t)raw[i] << 16 | (i + 1 < bytes ? (uint32_t)raw[i + 1] << 8 : 0) |
+                           (i + 2 < bytes ? raw[i + 2] : 0);
+          encoded[at++] = alphabet[chunk >> 18 & 63];
+          encoded[at++] = alphabet[chunk >> 12 & 63];
+          encoded[at++] = i + 1 < bytes ? alphabet[chunk >> 6 & 63] : '=';
+          encoded[at++] = i + 2 < bytes ? alphabet[chunk & 63] : '=';
+        }
+        encoded[at] = 0;
+      }
+      free(raw);
+    }
+  }
+  free(wide);
+  free(text);
+  return encoded;
+}
+#endif
+
+static ext_pledge_status invocation_of(const ext_pledge_run_options *o, const char *executable, invocation *v) {
+  memset(v, 0, sizeof *v);
+  strv rest = {0}; /* the operation's arguments, after argv[0] */
+  ext_pledge_status s = strv_add(&rest, executable, NULL) ? arguments_of(o, &rest) : EXT_PLEDGE_NOMEM;
+  if (!s)
+    s = environment_of(o, &v->env);
+#ifdef _WIN32
+  if (!s && ends_with(executable, ".ps1")) {
+    char *encoded = powershell_command(executable, &rest);
+    v->program = system_file("WindowsPowerShell\\v1.0\\powershell.exe");
+    static const char *const flags[] = {"-NoLogo", "-NoProfile", "-OutputFormat", "Text", "-EncodedCommand"};
+    if (!encoded || !v->program || !strv_add(&v->argv, v->program, NULL))
+      s = EXT_PLEDGE_NOMEM;
+    for (size_t i = 0; !s && i < sizeof flags / sizeof *flags; i++)
+      if (!strv_add(&v->argv, flags[i], NULL))
+        s = EXT_PLEDGE_NOMEM;
+    if (!s && !strv_add(&v->argv, encoded, NULL))
+      s = EXT_PLEDGE_NOMEM;
+    free(encoded);
+  } else if (!s && (ends_with(executable, ".cmd") || ends_with(executable, ".bat"))) {
+    /* A batch file runs under cmd: /d skips AutoRun, /s keeps the quoting of what follows /c. */
+    char comspec[MAX_PATH + 1];
+    DWORD n = GetEnvironmentVariableA("COMSPEC", comspec, sizeof comspec);
+    v->program = n && n < sizeof comspec && ext_path_is_absolute(comspec) ? _strdup(comspec) : system_file("cmd.exe");
+    static const char *const flags[] = {"/d", "/s", "/c"};
+    if (!v->program || !strv_add(&v->argv, v->program, NULL))
+      s = EXT_PLEDGE_NOMEM;
+    for (size_t i = 0; !s && i < sizeof flags / sizeof *flags; i++)
+      if (!strv_add(&v->argv, flags[i], NULL))
+        s = EXT_PLEDGE_NOMEM;
+    for (size_t i = 0; !s && i < rest.len; i++)
+      if (!strv_add(&v->argv, rest.items[i], NULL))
+        s = EXT_PLEDGE_NOMEM;
+  } else
 #else
   (void)ends_with;
 #endif
-  prefix[argc++] = executable; /* argv[0] of the command, or the script PowerShell is given */
-  char **argv = s ? NULL : calloc(argc + args.len + 1, sizeof *argv);
-  if (!s && !argv)
-    s = EXT_PLEDGE_NOMEM;
-  if (s) {
-    strv_free(&args);
-    strv_free(&env);
-    return s;
+  if (!s) {
+    v->program = strdup(executable);
+    v->argv = rest;
+    rest = (strv){0};
+    if (!v->program)
+      s = EXT_PLEDGE_NOMEM;
   }
-  for (size_t i = 0; i < argc; i++)
-    argv[i] = (char *)prefix[i];
-  for (size_t i = 0; i < args.len; i++)
-    argv[argc + i] = args.items[i];
+  strv_free(&rest);
+  if (s)
+    invocation_free(v);
+  return s;
+}
+
+static ext_pledge_status run(const ext_pledge_run_options *o, const char *executable,
+                             ext_pledge_run_result *r) {
+  invocation v;
+  ext_pledge_status s = invocation_of(o, executable, &v);
+  if (s)
+    return s;
   ext_launch launch = {0};
-  launch.path = program;
-  launch.arguments = argv;
-  launch.environment = env.items;
+  launch.path = v.program;
+  launch.arguments = v.argv.items;
+  launch.environment = v.env.items;
   launch.capture_stderr = 1;
   launch.stderr_limit = o->max_stderr ? o->max_stderr : 1;
   launch.own_group = 1;
   ext_channel *c = NULL;
   s = ext_channel_open(&launch, &c);
-  free(argv);
-  strv_free(&args);
-  strv_free(&env);
+  invocation_free(&v);
   if (s)
     return s;
   ext_channel_close_input(c);
@@ -556,6 +664,26 @@ static const char *string_in(yyjson_val *o, const char *key, size_t limit) {
   return yyjson_get_str(v);
 }
 
+/* A JSON list of NAME=value entries, as a NULL-terminated array of its strings. Free the array. */
+static ext_pledge_status environment_in(yyjson_val *env, const char ***entries) {
+  if (!yyjson_is_arr(env) || yyjson_arr_size(env) > 1024)
+    return EXT_PLEDGE_INVALID;
+  if (!(*entries = calloc(yyjson_arr_size(env) + 1, sizeof **entries)))
+    return EXT_PLEDGE_NOMEM;
+  for (size_t i = 0; i < yyjson_arr_size(env); i++) {
+    yyjson_val *item = yyjson_arr_get(env, i);
+    const char *e = yyjson_get_str(item);
+    if (!e || strlen(e) != yyjson_get_len(item) || yyjson_get_len(item) > 32768 || !strchr(e, '=') ||
+        e[0] == '=') {
+      free(*entries);
+      *entries = NULL;
+      return EXT_PLEDGE_INVALID;
+    }
+    (*entries)[i] = e;
+  }
+  return EXT_PLEDGE_OK;
+}
+
 /* {"selection","arguments":[...],"values":{KEY:value},"command","real_command","project","profile"} */
 static ext_pledge_status adapter_in(yyjson_val *a, ext_pledge_adapter_invocation *adapter,
                                     const char ***arguments, strv *values) {
@@ -650,22 +778,9 @@ ext_pledge_status ext_interface_package_run(yyjson_val *in, char **out, size_t *
   o.timeout_ms = timeout > MAX_TIMEOUT_MS ? 0 : (uint32_t)timeout;
   o.max_stdout = max_stdout > (int64_t)MAX_STDOUT ? 0 : (size_t)max_stdout;
   o.max_stderr = max_stderr > (int64_t)MAX_STDERR ? MAX_STDERR + 1 : (size_t)max_stderr;
-  yyjson_val *env = yyjson_obj_get(in, "environment");
-  if (!yyjson_is_arr(env) || yyjson_arr_size(env) > 1024)
-    return EXT_PLEDGE_INVALID;
-  const char **entries = calloc(yyjson_arr_size(env) + 1, sizeof *entries);
-  if (!entries)
-    return EXT_PLEDGE_NOMEM;
-  for (size_t i = 0; i < yyjson_arr_size(env); i++) {
-    yyjson_val *item = yyjson_arr_get(env, i);
-    const char *e = yyjson_get_str(item);
-    if (!e || strlen(e) != yyjson_get_len(item) || yyjson_get_len(item) > 32768 || !strchr(e, '=') ||
-        e[0] == '=') {
-      free(entries);
-      return EXT_PLEDGE_INVALID;
-    }
-    entries[i] = e;
-  }
+  const char **entries = NULL;
+  if ((s = environment_in(yyjson_obj_get(in, "environment"), &entries)))
+    return s;
   o.environment = entries;
   ext_pledge_adapter_invocation adapter = {0};
   const char **arguments = NULL;
@@ -704,6 +819,64 @@ ext_pledge_status ext_interface_package_run(yyjson_val *in, char **out, size_t *
   }
   yyjson_mut_doc_free(doc);
   ext_pledge_run_result_free(&r);
+  if (!text)
+    return EXT_PLEDGE_NOMEM;
+  *out = text;
+  *out_len = n;
+  return EXT_PLEDGE_OK;
+}
+
+static yyjson_mut_val *strings_out(yyjson_mut_doc *doc, const strv *v) {
+  yyjson_mut_val *list = yyjson_mut_arr(doc);
+  for (size_t i = 0; list && i < v->len; i++)
+    if (!yyjson_mut_arr_add_strcpy(doc, list, v->items[i]))
+      return NULL;
+  return list;
+}
+
+ext_pledge_status ext_interface_adapter_invocation(yyjson_val *in, char **out, size_t *out_len) {
+  if (!EXT_FIELDS(in, "executable", "id", "version", "operation", "environment", "adapter"))
+    return EXT_PLEDGE_INVALID;
+  ext_pledge_run_options o = {0};
+  const char *executable = string_in(in, "executable", 4096);
+  o.id = string_in(in, "id", 512);
+  o.version = string_in(in, "version", 128);
+  o.operation = string_in(in, "operation", 256);
+  o.protocol = "ext.adapter/";
+  if (!executable || !*executable || !o.id || !*o.id || !o.version || !o.operation || !*o.operation ||
+      !yyjson_obj_get(in, "adapter"))
+    return EXT_PLEDGE_INVALID;
+  const char **entries = NULL, **arguments = NULL;
+  strv values = {0};
+  ext_pledge_adapter_invocation adapter = {0};
+  ext_pledge_status s = environment_in(yyjson_obj_get(in, "environment"), &entries);
+  if (!s)
+    s = adapter_in(yyjson_obj_get(in, "adapter"), &adapter, &arguments, &values);
+  o.environment = entries;
+  o.adapter = &adapter;
+  if (!s && (count(adapter.arguments) > MAX_ARGUMENTS || count(adapter.values) > MAX_VALUES))
+    s = EXT_PLEDGE_INVALID;
+  invocation v = {0};
+  if (!s)
+    s = invocation_of(&o, executable, &v);
+  free(entries);
+  free(arguments);
+  strv_free(&values);
+  if (s)
+    return s;
+  yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+  yyjson_mut_val *root = doc ? yyjson_mut_obj(doc) : NULL, *argv = NULL, *env = NULL;
+  int ok = root && (argv = strings_out(doc, &v.argv)) && (env = strings_out(doc, &v.env)) &&
+           yyjson_mut_obj_add_strcpy(doc, root, "program", v.program) &&
+           yyjson_mut_obj_add_val(doc, root, "arguments", argv) && yyjson_mut_obj_add_val(doc, root, "environment", env);
+  char *text = NULL;
+  size_t n = 0;
+  if (ok) {
+    yyjson_mut_doc_set_root(doc, root);
+    text = yyjson_mut_write(doc, 0, &n);
+  }
+  yyjson_mut_doc_free(doc);
+  invocation_free(&v);
   if (!text)
     return EXT_PLEDGE_NOMEM;
   *out = text;

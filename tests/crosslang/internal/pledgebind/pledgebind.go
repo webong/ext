@@ -43,6 +43,20 @@ func Bind(lib *library.Library) (*Library, error) {
 // Described is the library's own description, as the library serves it.
 func (x *Library) Described() *library.Described { return x.d }
 
+// AdapterInvocation runs adapter_invocation on the library. What an adapter invocation starts,
+// without starting it: for an executable of an installed, reviewed adapter, the program (on
+// Windows: Windows PowerShell with an encoded command for a .ps1, cmd for a .cmd or .bat), its
+// whole argv (argv[0] included) as the adapter contract lays it out for operation and the
+// adapter's selection and arguments, and the environment given with EXT_ADAPTER_API (version),
+// EXT_ADAPTER_NAME (id), EXT_ADAPTER_COMMAND, EXT_ADAPTER_REAL_COMMAND, EXT_PROJECT_DIR,
+// EXT_PROFILE and EXT_ADAPTER_VALUE_<KEY> set over it, as package_run does. For a host that
+// streams the adapter's input and output itself; review and trust stay with the caller.
+func (x *Library) AdapterInvocation(in json.RawMessage) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("adapter_invocation", raw(in), &out, nil)
+	return out, err
+}
+
 // ArtifactDigest runs artifact_digest on the library.
 func (x *Library) ArtifactDigest(in LibraryArtifactDigestInput) (string, error) {
 	var out string
@@ -1121,19 +1135,19 @@ func (x *Store) Verify(in json.RawMessage) error {
 	return x.o.CallWith("verify", raw(in), nil, nil)
 }
 
-// LibraryArtifactDigestInput is the JSON object the description gives for it.
-type LibraryArtifactDigestInput struct {
-	Path string `json:"path"`
-	Root string `json:"root"`
-	Tree bool   `json:"tree,omitempty"`
-}
-
 // raw is an input given as JSON: nil sends {}.
 func raw(in json.RawMessage) any {
 	if len(in) == 0 {
 		return nil
 	}
 	return in
+}
+
+// LibraryArtifactDigestInput is the JSON object the description gives for it.
+type LibraryArtifactDigestInput struct {
+	Path string `json:"path"`
+	Root string `json:"root"`
+	Tree bool   `json:"tree,omitempty"`
 }
 
 // LibraryCodeNameInput is the JSON object the description gives for it.
@@ -1154,6 +1168,7 @@ type LibraryPackageRunInputTrust struct {
 
 // LibraryPackageRunInput is the JSON object the description gives for it.
 type LibraryPackageRunInput struct {
+	Adapter        json.RawMessage              `json:"adapter,omitempty"`
 	Arch           string                       `json:"arch,omitempty"`
 	Contract       string                       `json:"contract"`
 	Environment    []string                     `json:"environment"`

@@ -127,7 +127,11 @@ func TestVerifyEmptyHomeAndUnreadableTrust(t *testing.T) {
 	if err := os.Mkdir(store.TrustFile, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := store.Verify(); err == nil {
-		t.Fatal("unreadable trust file must be an error")
+	checks, err := store.Verify()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := checkByName(t, checks, "alpha"); c.OK() || c.Err == nil {
+		t.Fatalf("an unreadable trust file must leave the adapter unverified: %+v", c)
 	}
 }

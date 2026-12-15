@@ -15,7 +15,7 @@ import (
 
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
 	"github.com/webong/ext/pkg/ext-go/core/dirlock"
-	adapter "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	adapter "github.com/webong/ext/src/ctx/internal/adapter"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
 )

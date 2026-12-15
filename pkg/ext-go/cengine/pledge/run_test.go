@@ -91,11 +91,18 @@ func TestRunPackage(t *testing.T) {
 	adapter := options("example/adapter")
 	adapter.Protocol, adapter.Operation = "ext.adapter/2.0", "share"
 	adapter.Environment = append(adapter.Environment, "EXT_PROFILE=stale")
-	adapter.Adapter = &AdapterInvocation{Selection: &selection, Arguments: []string{"a b"},
+	adapter.Adapter = &AdapterRequest{Selection: &selection, Arguments: []string{"a b"},
 		Values: map[string]string{"space": "s"}, Project: "/p"}
 	got, err = lib.RunPackage(adapter)
 	if err != nil || got.State != RunOK || got.Stdout != "share|work|--|a b|example/adapter /p s " {
 		t.Fatalf("%+v %v", got, err)
+	}
+	command, err := lib.AdapterCommand(AdapterCall{Executable: "/a/run", ID: "example/adapter", Version: "2.0",
+		Operation: "doctor", Environment: []string{"K=1"}, Adapter: AdapterRequest{Selection: &selection, Profile: "p"}})
+	if err != nil || command.Program != "/a/run" || strings.Join(command.Arguments, " ") != "/a/run doctor work" ||
+		strings.Join(command.Environment, " ") != "K=1 EXT_ADAPTER_API=2.0 EXT_ADAPTER_NAME=example/adapter "+
+			"EXT_ADAPTER_COMMAND=example/adapter EXT_ADAPTER_REAL_COMMAND= EXT_PROJECT_DIR= EXT_PROFILE=p" {
+		t.Fatalf("%+v %v", command, err)
 	}
 	if left, _ := os.ReadDir(temp); len(left) != 0 {
 		t.Fatalf("private copies left: %v", left)

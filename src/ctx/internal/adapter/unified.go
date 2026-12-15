@@ -12,7 +12,7 @@ import (
 	"strconv"
 	"strings"
 
-	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
+	pledge "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 )
@@ -126,7 +126,7 @@ func readPackage(directory string) (packagekit.Manifest, error) {
 	if len(data) > maxManifestBytes {
 		return pm, fmt.Errorf("adapter manifest %s exceeds 16 MiB", path)
 	}
-	if err := plugin.Decode(data, &pm); err != nil {
+	if err := pledge.Decode(data, &pm); err != nil {
 		return pm, fmt.Errorf("adapter manifest %s: %w", path, err)
 	}
 	if err := validateTemplate(pm); err != nil {
@@ -181,7 +181,7 @@ func valuesFromPackage(pm packagekit.Manifest) (map[string]string, error) {
 			operations = append(operations, operation.Name)
 		}
 		switch {
-		case contract.Name == plugin.AdapterContractName:
+		case contract.Name == pledge.AdapterContractName:
 			adapterContracts++
 			values["api_version"] = contract.Version
 			values["capabilities"] = strings.Join(operations, ",")
@@ -194,7 +194,7 @@ func valuesFromPackage(pm packagekit.Manifest) (map[string]string, error) {
 		}
 	}
 	if adapterContracts != 1 {
-		return nil, fmt.Errorf("adapter must declare exactly one %s contract", plugin.AdapterContractName)
+		return nil, fmt.Errorf("adapter must declare exactly one %s contract", pledge.AdapterContractName)
 	}
 	artifacts := map[string]packagekit.Artifact{}
 	for _, artifact := range pm.Artifacts {
@@ -298,26 +298,26 @@ func templateFromValues(values map[string]string) (packagekit.Manifest, error) {
 	if values["api_version"] != APIVersion {
 		return pm, fmt.Errorf("adapter API %q is not supported (expected %s)", values["api_version"], APIVersion)
 	}
-	operations := func(list []string) []plugin.Operation {
-		out := make([]plugin.Operation, 0, len(list))
+	operations := func(list []string) []pledge.Operation {
+		out := make([]pledge.Operation, 0, len(list))
 		for _, name := range list {
-			out = append(out, plugin.Operation{Name: name})
+			out = append(out, pledge.Operation{Name: name})
 		}
 		return out
 	}
-	contracts := []plugin.Contract{{
-		ContractRef: plugin.ContractRef{Name: plugin.AdapterContractName, Version: APIVersion},
+	contracts := []pledge.Contract{{
+		ContractRef: pledge.ContractRef{Name: pledge.AdapterContractName, Version: APIVersion},
 		Operations:  operations(splitList(values["capabilities"])),
 	}}
 	if share := splitList(values["browser_share"]); len(share) > 0 {
-		contracts = append(contracts, plugin.Contract{ContractRef: plugin.ContractRef{Name: BrowserShareContract, Version: BrowserContractVersion}, Operations: operations(share)})
+		contracts = append(contracts, pledge.Contract{ContractRef: pledge.ContractRef{Name: BrowserShareContract, Version: BrowserContractVersion}, Operations: operations(share)})
 	}
 	if management := splitList(values["browser_management"]); len(management) > 0 {
-		contracts = append(contracts, plugin.Contract{ContractRef: plugin.ContractRef{Name: BrowserManagementContract, Version: BrowserContractVersion}, Operations: operations(management)})
+		contracts = append(contracts, pledge.Contract{ContractRef: pledge.ContractRef{Name: BrowserManagementContract, Version: BrowserContractVersion}, Operations: operations(management)})
 	}
 	pm = packagekit.Manifest{
 		APIVersion: packagekit.Version,
-		Descriptor: plugin.Descriptor{APIVersion: plugin.APIVersion, Identity: plugin.Identity{ID: values["name"]}, Contracts: contracts},
+		Descriptor: pledge.Descriptor{APIVersion: pledge.APIVersion, Identity: pledge.Identity{ID: values["name"]}, Contracts: contracts},
 	}
 	if executable := values["executable"]; executable != "" {
 		pm.Artifacts = append(pm.Artifacts, packagekit.Artifact{Name: mainArtifact, Path: executable})
@@ -638,7 +638,7 @@ func verifyPackage(directory string, pm packagekit.Manifest) error {
 	}
 	if len(extra) > 0 {
 		sort.Strings(extra)
-		return fmt.Errorf("%w: adapter directory holds files its manifest does not list: %s", plugin.ErrInvalid, strings.Join(extra, ", "))
+		return fmt.Errorf("%w: adapter directory holds files its manifest does not list: %s", pledge.ErrInvalid, strings.Join(extra, ", "))
 	}
 	return nil
 }

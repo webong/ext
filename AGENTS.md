@@ -290,14 +290,20 @@ Product adapter engines and stores that are reused across adapters
 `xallet.app/tip/secret_service/store`) live in the adapter repositories.
 ctx does not import them: it loads adapters as installed ext packages. Product adapter
 executables use the same plugin library. `pkg/ext-go/engine` owns the
-adapter process protocol and adapter descriptor helpers (`engine/plugin/host/adapter`), and holds the pure-Go package store and host (`engine/plugin/host`, `engine/plugin/host/store`). Adapters and other Go
+adapter process protocol and adapter descriptor helpers (`engine/plugin`), and holds the pure-Go package store and host (`engine/plugin/host`, `engine/plugin/host/store`).
+Ext's binding has no adapter manager: the package store, digests, trust and the adapter
+contract's arguments and environment are `lib/pledge`'s (`package_run` runs an adapter operation
+once from a private copy; `adapter_invocation` lays one out for a host that streams it), and Go
+reaches them through `cgoengine/pledge` (`RunPackage`, `PrepareAdapter`). Each product reads the
+adapter metadata it gives meaning to itself: ctx in `src/ctx/internal/adapter`, ctn in
+`src/ctn/internal/adapter`. Adapters and other Go
 programs import `pkg/ext-go/cgoengine/pledge`, a Go entry point to the plugin engine: it
 re-exports the `engine/plugin` data model and serves sessions, guests, digests and
 routes on the C engine (`ext_cengine` and cgo) or through the shared C library via purego, including `CGO_ENABLED=0`
 builds. There is no separate `pkg/plugin` module: its code is
 `pkg/ext-go/engine/plugin`. Everything that runs plugins on a machine is grouped under `engine/plugin/host`: `host` opens an
 installed package, and its subpackages `store` (the installed package store), `process` (starting the
-child), `adapter` (the host-side adapter manager), `interop` (route resolution) and `nativego`
+child), `interop` (route resolution) and `nativego`
 (loading a Go plugin built as a shared library). What a plugin implementation uses is grouped under
 `engine/plugin/guest`: `author`, `capability`, `instance` and `stream`; the `Guest` type stays in
 `engine/plugin` itself beside `Session`. How frames travel is grouped under `engine/plugin/transport` (`jsonline`, `inprocess`, `bridge`) and how values
@@ -313,9 +319,9 @@ snapshots; `bin/cmd` publishes those observations through
 `lib/ledger`. The umbrella module has no separate plan-to-graph conversion API. Runtime backends
 (`pkg/ext-go/hashicorp`, `pkg/ext-go/wasm`) import `pkg/ext-go/engine`. The C ABI
 backend in `pkg/ext-go/cengine/cguest/backend` imports `engine/plugin` too. All implement
-the same backend contract, defined in `engine/plugin`. Hosts import `pkg/ext-go/engine/plugin/host/adapter`, which
-owns manifests, the installed store, trust and invocation; a product keeps only
-its own selection and commands.
+the same backend contract, defined in `engine/plugin`. Hosts reach manifests, the installed
+store, trust and adapter invocation in `lib/pledge` through `cgoengine/pledge`; a product keeps
+only its own metadata, selection and commands.
 
 A published Go module contains only its own directory, and ext-go carries no C: `pkg/ext-go/cgoengine`
 compiles against the headers and links the library a project fetched from the `ext-pledge` release

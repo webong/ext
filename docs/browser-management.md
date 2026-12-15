@@ -65,9 +65,9 @@ boundary validated by CTX.
 ## Calling an adapter from a host
 
 A host drives an installed browser adapter through one process per request. It
-needs no adapter code: `pkg/ext-go/engine/plugin/host/adapter` provides the store, trust check and
-command construction, and `src/ctx/web/contract` provides the envelope and its
-validation.
+needs no adapter code: `lib/pledge` provides the store, trust check and the adapter contract's
+arguments and environment (`adapter_invocation`, `PrepareAdapter` in Go), and
+`src/ctx/web/contract` provides the envelope and its validation.
 
 1. Load the adapter from the adapter store the host manages and run
    `Store.AssertTrusted` on it. Never start an adapter that is untrusted or

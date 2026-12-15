@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
+	pledge "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
+
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
-	hosttrust "github.com/webong/ext/pkg/ext-go/engine/plugin/host/trust"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"io"
 	"io/fs"
@@ -25,6 +25,7 @@ import (
 const APIVersion = "2.0"
 
 var validName = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
+var validTarget = regexp.MustCompile(`^[a-z0-9][a-z0-9_]*$`)
 var validExecutable = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 var validBrowserShareOperation = regexp.MustCompile(`^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$`)
 var validBrowserManagementOperation = regexp.MustCompile(`^[a-z][a-z0-9_]*\.[a-z][a-z0-9_]*$`)
@@ -317,7 +318,7 @@ func (s *Store) Load(name string) (*Adapter, error) {
 		}
 		// A changed artifact must remain loadable so Verify can report the
 		// distinct "changed" trust state; invocation still requires trust.
-		if _, err := packages.Load(name); err != nil && !errors.Is(err, plugin.ErrMismatch) {
+		if _, err := packages.Load(name); err != nil && !errors.Is(err, pledge.ErrMismatch) {
 			return nil, err
 		}
 	}
@@ -348,8 +349,8 @@ func (s *Store) List() ([]*Adapter, error) {
 }
 
 func (a *Adapter) HasCapability(capability string) bool {
-	d := plugin.AdapterDescriptor(plugin.Identity{}, a.pluginOperations())
-	_, err := d.Lookup(plugin.ContractRef{Name: plugin.AdapterContractName, Version: plugin.AdapterAPIVersion}, capability)
+	d := pledge.AdapterDescriptor(pledge.Identity{}, a.pluginOperations())
+	_, err := d.Lookup(pledge.ContractRef{Name: pledge.AdapterContractName, Version: pledge.AdapterAPIVersion}, capability)
 	return err == nil
 }
 
@@ -448,20 +449,14 @@ func (a *Adapter) ExecutablePathForOS(goos string) string {
 	return filepath.Join(a.Directory, executable)
 }
 
+// Checksum is the engine's digest of the adapter's directory: what trust is recorded against.
 func (a *Adapter) Checksum() (string, error) {
-	return plugin.DirectoryDigest(a.Directory)
+	return pledge.DirectoryDigest(a.Directory)
 }
 
 func (s *Store) IsTrusted(a *Adapter) (bool, error) {
-	descriptor, err := a.PluginDescriptor()
-	if err != nil {
-		return false, err
-	}
-	trust, err := s.readTrust()
-	if err != nil {
-		return false, err
-	}
-	return trust[a.Manifest.Name] == strings.TrimPrefix(descriptor.Identity.Revision, "sha256:"), nil
+	state, err := s.TrustState(a)
+	return state == TrustTrusted, err
 }
 
 func (s *Store) AssertTrusted(a *Adapter) error {
@@ -486,11 +481,7 @@ func (s *Store) Trust(a *Adapter) error {
 	if err := os.MkdirAll(filepath.Dir(s.TrustFile), 0o700); err != nil {
 		return err
 	}
-	file, err := s.trustFile()
-	if err != nil {
-		return err
-	}
-	return file.Record(adapterTrustScope, a.Manifest.Name, checksum)
+	return pledge.TrustRecord(s.TrustFile, adapterTrustScope, a.Manifest.Name, checksum)
 }
 
 // verifySealedEntrypoint binds an adapter's argv launcher to the reviewed
@@ -512,17 +503,13 @@ func (s *Store) verifySealedEntrypoint(a *Adapter) error {
 		return err
 	}
 	if filepath.Clean(selected.Path) != filepath.Clean(a.ExecutablePath()) {
-		return plugin.ErrMismatch
+		return pledge.ErrMismatch
 	}
 	return nil
 }
 
 func (s *Store) RemoveTrust(name string) error {
-	file, err := s.trustFile()
-	if err != nil {
-		return err
-	}
-	return file.Revoke(adapterTrustScope, name)
+	return pledge.TrustRevoke(s.TrustFile, adapterTrustScope, name)
 }
 
 func (s *Store) Install(source string) (*Adapter, error) {
@@ -991,27 +978,7 @@ func copyDirectory(source, target string) error {
 
 // adapterTrustScope is the scope an adapter's trust is recorded under: the contract it serves,
 // the same scope `ext package trust` writes, so trusting a package once covers every host.
-const adapterTrustScope = plugin.AdapterContractName + "/" + APIVersion
-
-func (s *Store) trustFile() (*hosttrust.File, error) {
-	return hosttrust.New(s.TrustFile)
-}
-
-func (s *Store) readTrust() (map[string]string, error) {
-	file, err := s.trustFile()
-	if err != nil {
-		return nil, err
-	}
-	records, err := file.Records(adapterTrustScope)
-	if err != nil {
-		return nil, err
-	}
-	out := make(map[string]string, len(records))
-	for _, record := range records {
-		out[record.ID] = record.Digest
-	}
-	return out, nil
-}
+const adapterTrustScope = pledge.AdapterContractName + "/" + APIVersion
 
 func splitList(value string) []string {
 	if value == "" {

@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	modpkg "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	modpkg "github.com/webong/ext/src/ctx/internal/adapter"
 	browsercontract "github.com/webong/ext/src/ctx/web/contract"
 	browser "github.com/webong/ext/src/ctx/web/manage/cookie"
 )

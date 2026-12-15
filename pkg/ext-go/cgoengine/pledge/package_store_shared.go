@@ -306,6 +306,10 @@ func (l *LayeredPackageStore) ListUnverified() ([]PackageRecord, []PackageCheck,
 	return decodeUnverified(raw)
 }
 
+func libraryCall(operation string, input, output any) error {
+	return storeLibraryCall(operation, input, output)
+}
+
 func storeLibraryCall(operation string, input, output any) error {
 	lib, err := native.Default()
 	if err != nil {

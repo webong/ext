@@ -52,7 +52,8 @@ isolate installations.
 
 ## Storage and compatibility
 
-The shared library is `pkg/ext-go/engine/plugin/host/adapter`. The default adapter
+The shared implementation is `lib/pledge`: the package store, digests, trust records, and the
+adapter contract's arguments and environment (`package_run`, `adapter_invocation`). The default adapter
 store is the shared `$EXT_HOME/packages` root, with `EXT_ADAPTER_HOME` as an adapter-only
 override. The default home is `~/.config/ext`; old CTX directories are not discovered. See the
 [API reference](adapter-api.md) for home resolution and scoped trust.
@@ -70,12 +71,12 @@ suffixes are serialized names and are unchanged.
 
 ## Shared implementation
 
-`pkg/ext-go/engine/plugin/host/adapter/adaptercmd` owns the management command used by
-the deprecated Go `ext`; the `ext` command is the C++ one in `bin/cmd`, which manages
-adapters with `ext package` and `ext source` and installs declared launchers
-(`ext.launcher/v1`) when a package is trusted. The library is part
-of the standard-library-only engine module and imports no product code.
-Generic package authoring uses `engine/plugin/package/author`, not this handler.
+The `ext` command is the C++ one in `bin/cmd`, which manages adapters with `ext package` and
+`ext source` and installs declared launchers (`ext.launcher/v1`) when a package is trusted.
+Language bindings carry no adapter manager: Go reaches the engine through `cgoengine/pledge`
+(`RunPackage`, `PrepareAdapter`), and each product reads the adapter metadata it gives meaning
+to itself (ctx in `src/ctx/internal/adapter`, ctn in `src/ctn/internal/adapter`). Generic package
+authoring uses `engine/plugin/package/author`.
 
 `ext package doctor NAME` checks integrity, trust and target compatibility without
 invoking a guest. CTX supplies selection and invocation policy for its own

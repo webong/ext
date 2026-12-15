@@ -2,7 +2,7 @@ package adapter
 
 import (
 	"errors"
-	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
+	pledge "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"os"
 	"path/filepath"
 	"testing"
@@ -18,11 +18,11 @@ func TestAdapterUsesSharedPluginSelection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ref := plugin.ContractRef{Name: plugin.AdapterContractName, Version: plugin.AdapterAPIVersion}
-	if _, err := plugin.Select([]plugin.Descriptor{d}, plugin.Requirement{Contract: ref, Operation: "run"}); err != nil {
+	ref := pledge.ContractRef{Name: pledge.AdapterContractName, Version: pledge.AdapterAPIVersion}
+	if _, err := pledge.Select([]pledge.Descriptor{d}, pledge.Requirement{Contract: ref, Operation: "run"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := plugin.Select([]plugin.Descriptor{d}, plugin.Requirement{Contract: ref, Operation: "remove"}); !errors.Is(err, plugin.ErrNotFound) {
+	if _, err := pledge.Select([]pledge.Descriptor{d}, pledge.Requirement{Contract: ref, Operation: "remove"}); !errors.Is(err, pledge.ErrNotFound) {
 		t.Fatal(err)
 	}
 	command, err := a.Command(Invocation{Operation: "run", Selection: "local", Arguments: []string{"--version"}})

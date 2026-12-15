@@ -1,10 +1,12 @@
 package adapter
 
 import (
-	"fmt"
 	"os"
 	"sort"
 	"strings"
+
+	pledge "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	hosttrust "github.com/webong/ext/pkg/ext-go/engine/plugin/host/trust"
 )
 
 // TrustState is how an installed adapter's content compares with the digest
@@ -24,27 +26,21 @@ const (
 // reports only match or no match; this separates an adapter nobody reviewed
 // from one that was reviewed and has since been modified.
 func (s *Store) TrustState(a *Adapter) (TrustState, error) {
-	trust, err := s.readTrust()
+	digest, err := a.Checksum()
 	if err != nil {
 		return "", err
 	}
-	return trustStateOf(trust, a)
-}
-
-func trustStateOf(trust map[string]string, a *Adapter) (TrustState, error) {
-	descriptor, err := a.PluginDescriptor()
+	state, err := pledge.TrustStateOf(s.TrustFile, adapterTrustScope, a.Manifest.Name, digest)
 	if err != nil {
 		return "", err
 	}
-	recorded, ok := trust[a.Manifest.Name]
-	switch {
-	case !ok:
-		return TrustUntrusted, nil
-	case recorded == strings.TrimPrefix(descriptor.Identity.Revision, "sha256:"):
+	switch state {
+	case hosttrust.Trusted:
 		return TrustTrusted, nil
-	default:
+	case hosttrust.Changed:
 		return TrustChanged, nil
 	}
+	return TrustUntrusted, nil
 }
 
 // Check is the verification result for one adapter directory.
@@ -65,7 +61,7 @@ func (c Check) OK() bool { return c.Err == nil && c.State == TrustTrusted }
 // with the recorded trust digest. With no names it checks every adapter
 // directory under Home. Unlike List, it reports an adapter that fails to load
 // instead of skipping it, so a damaged install is visible. An unreadable trust
-// file is an error, since no adapter can then be called trusted. Results are
+// file is each adapter's error, since none can then be called trusted. Results are
 // sorted by name.
 func (s *Store) Verify(names ...string) ([]Check, error) {
 	if len(names) == 0 {
@@ -79,10 +75,6 @@ func (s *Store) Verify(names ...string) ([]Check, error) {
 			}
 		}
 	}
-	trust, err := s.readTrust()
-	if err != nil {
-		return nil, fmt.Errorf("reading trust records: %w", err)
-	}
 	seen := map[string]bool{}
 	checks := make([]Check, 0, len(names))
 	for _, name := range names {
@@ -95,7 +87,7 @@ func (s *Store) Verify(names ...string) ([]Check, error) {
 			checks = append(checks, Check{Name: name, Err: err})
 			continue
 		}
-		state, err := trustStateOf(trust, loaded)
+		state, err := s.TrustState(loaded)
 		if err != nil {
 			checks = append(checks, Check{Name: name, Err: err})
 			continue

@@ -2,9 +2,8 @@ package app
 
 import (
 	"bytes"
-	modpkg "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
-	"os"
-	"path/filepath"
+	"github.com/webong/ext/src/ctn/internal/adapter"
+	"github.com/webong/ext/src/ctn/internal/adapter/adaptertest"
 	"strings"
 	"testing"
 )
@@ -41,18 +40,11 @@ func TestAdapterListSharesTheInstalledStore(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("EXT_HOME", home)
 	t.Setenv("EXT_ADAPTER_HOME", "")
-	directory := filepath.Join(home, "packages", "notes")
-	if err := os.MkdirAll(directory, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	manifest := "api_version = \"2.0\"\nname = \"notes\"\nruntime = \"content\"\nsurfaces = \"shell\"\n" +
-		"executable = \"ext-notes\"\ndescription = \"Notes\"\ncapabilities = \"list,validate,run,doctor\"\nselectable = \"false\"\n"
-	if err := modpkg.WriteKeyValueManifest(directory, manifest); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(directory, "ext-notes"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	adaptertest.Install(t, adapter.Open(), adaptertest.Package{
+		Name: "notes", Capabilities: []string{"list", "validate", "run", "doctor"},
+		Metadata: map[string]any{"runtime": "content", "surfaces": []string{"shell"}, "description": "Notes", "selectable": false},
+		Script:   "#!/bin/sh\nexit 0\n",
+	})
 	var stdout, stderr bytes.Buffer
 	if code := Run([]string{"adapter", "ls"}, &stdout, &stderr); code != 0 {
 		t.Fatalf("exit %d: %s", code, stderr.String())

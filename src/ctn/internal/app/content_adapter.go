@@ -11,7 +11,8 @@ import (
 	"time"
 
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	hosttrust "github.com/webong/ext/pkg/ext-go/engine/plugin/host/trust"
+	"github.com/webong/ext/src/ctn/internal/adapter"
 	"github.com/webong/ext/src/ctn/internal/content"
 	"github.com/webong/ext/src/ctn/internal/ctoadmission"
 )
@@ -40,6 +41,7 @@ var verificationBoundaries = []ctoadmission.Boundary{
 
 // evaluatorBackend wraps the selected evaluator adapter as a content.Backend.
 type evaluatorBackend struct {
+	store   *adapter.Store
 	adapter *adapter.Adapter
 	prefix  string
 	// caller reaches cto.admission/v1 (see control).
@@ -47,26 +49,22 @@ type evaluatorBackend struct {
 }
 
 func (b *evaluatorBackend) Name() string {
-	return b.adapter.Manifest.Name
+	return b.adapter.Name
 }
 
 func (b *evaluatorBackend) Run(ctx context.Context, file, selection string, timeout time.Duration) (content.Run, error) {
 	if b.caller == nil {
 		return content.Run{}, errNoControl
 	}
-	command, err := b.adapter.Command(adapter.Invocation{
-		Operation: runVerified,
-		Selection: selection,
-		Arguments: []string{"--timeout", timeout.String(), "--", b.prefix + file},
-	})
+	command, err := b.store.Command(b.adapter, runVerified, selection,
+		[]string{"--timeout", timeout.String(), "--", b.prefix + file})
 	if err != nil {
 		return content.Run{}, err
 	}
 	request := ctoadmission.Request{
-		Path:           command.Path,
-		Args:           command.Args[1:],
-		Env:            command.Env,
-		Dir:            command.Dir,
+		Path:           command.Program,
+		Args:           command.Arguments[1:],
+		Env:            command.Environment,
 		Accept:         verificationBoundaries,
 		MaxOutputBytes: keptOutputBytes,
 	}
@@ -138,5 +136,9 @@ type evaluatorPolicy struct {
 
 func (p *evaluatorPolicy) IsTrusted(backend content.Backend) bool {
 	b, ok := backend.(*evaluatorBackend)
-	return ok && p.store.AssertTrusted(b.adapter) == nil
+	if !ok {
+		return false
+	}
+	state, err := p.store.TrustState(b.adapter)
+	return err == nil && state == hosttrust.Trusted
 }

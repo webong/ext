@@ -88,8 +88,11 @@ arguments (`list`, `observe` and `inventory` take none, `programs` the arguments
 environment (the caller's, without any `EXT_ADAPTER_*`, `EXT_PROJECT_DIR` or `EXT_PROFILE` it had,
 then `EXT_ADAPTER_API`, `EXT_ADAPTER_NAME`, `EXT_ADAPTER_COMMAND`, `EXT_ADAPTER_REAL_COMMAND`,
 `EXT_PROJECT_DIR`, `EXT_PROFILE` and `EXT_ADAPTER_VALUE_<KEY>`). The caller decides what to run and
-interprets the output (an inventory scan validates the report with the ledger). Only the `argv` runtime is run; any other is `UNSUPPORTED`. On Windows a
-`.ps1` entrypoint runs under the system PowerShell. Go reaches it through `RunPackage` in
+interprets the output (an inventory scan validates the report with the ledger). A host that streams an
+adapter's input and output itself asks `adapter_invocation` for the same program, arguments and
+environment and starts it, after its own review and trust check. Only the `argv` runtime is run; any other is `UNSUPPORTED`. On Windows a
+`.ps1` entrypoint runs under the system's Windows PowerShell from an encoded command (`-File` would
+read a forwarded `--` as a parameter name), and a `.cmd` or `.bat` one under cmd. Go reaches it through `RunPackage` in
 `pkg/ext-go/cengine/pledge`.
 
 ## What is implemented

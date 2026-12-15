@@ -5,16 +5,16 @@ import (
 	"errors"
 	"testing"
 
-	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
+	pledge "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 )
 
 func dependencyPackage(id, revision string, metadata string, ops ...string) packagekit.Manifest {
-	c := plugin.Contract{ContractRef: plugin.ContractRef{Name: plugin.AdapterContractName, Version: APIVersion}}
+	c := pledge.Contract{ContractRef: pledge.ContractRef{Name: pledge.AdapterContractName, Version: APIVersion}}
 	for _, op := range ops {
-		c.Operations = append(c.Operations, plugin.Operation{Name: op})
+		c.Operations = append(c.Operations, pledge.Operation{Name: op})
 	}
-	return packagekit.Manifest{Descriptor: plugin.Descriptor{Identity: plugin.Identity{ID: id, Revision: revision}, Contracts: []plugin.Contract{c}}, Metadata: map[string]json.RawMessage{MetadataKey: json.RawMessage(metadata)}}
+	return packagekit.Manifest{Descriptor: pledge.Descriptor{Identity: pledge.Identity{ID: id, Revision: revision}, Contracts: []pledge.Contract{c}}, Metadata: map[string]json.RawMessage{MetadataKey: json.RawMessage(metadata)}}
 }
 func TestProjectDependencies(t *testing.T) {
 	empty, err := ProjectDependencies([]packagekit.Manifest{}, "linux")
@@ -59,16 +59,16 @@ func TestProjectDependencies(t *testing.T) {
 	if err != nil || len(other[0].Requires) != 0 {
 		t.Fatalf("foreign platform edge: %v", err)
 	}
-	if _, err := ProjectDependencies(graph[:1], "linux"); !errors.Is(err, plugin.ErrNotFound) {
+	if _, err := ProjectDependencies(graph[:1], "linux"); !errors.Is(err, pledge.ErrNotFound) {
 		t.Fatalf("missing provider: %v", err)
 	}
 	graph[1].Metadata[MetadataKey] = json.RawMessage(`{"share_spaces":["other"]}`)
-	if _, err := ProjectDependencies(graph, "linux"); !errors.Is(err, plugin.ErrMismatch) {
+	if _, err := ProjectDependencies(graph, "linux"); !errors.Is(err, pledge.ErrMismatch) {
 		t.Fatalf("share space weakened: %v", err)
 	}
 	graph[1] = provider
-	graph[1].Descriptor.Contracts = []plugin.Contract{{ContractRef: plugin.ContractRef{Name: plugin.AdapterContractName, Version: APIVersion}, Operations: []plugin.Operation{{Name: "run"}}}}
-	if _, err := ProjectDependencies(graph, "linux"); !errors.Is(err, plugin.ErrMismatch) {
+	graph[1].Descriptor.Contracts = []pledge.Contract{{ContractRef: pledge.ContractRef{Name: pledge.AdapterContractName, Version: APIVersion}, Operations: []pledge.Operation{{Name: "run"}}}}
+	if _, err := ProjectDependencies(graph, "linux"); !errors.Is(err, pledge.ErrMismatch) {
 		t.Fatalf("missing share operation: %v", err)
 	}
 	if !HasDependencyDeclarations(consumer) || HasDependencyDeclarations(provider) {
@@ -79,8 +79,8 @@ func TestProjectDependencies(t *testing.T) {
 func TestDeclaredShareDependencies(t *testing.T) {
 	consumer := dependencyPackage("consumer", "c1", `{"share_dependencies":["storage:provider","storage:alternate"]}`, "run")
 	consumer.Requires = []packagekit.Dependency{
-		{Provider: "provider", Contract: plugin.ContractRef{Name: plugin.AdapterContractName, Version: APIVersion}, Operation: "share", OS: "linux", Arch: "arm64"},
-		{Provider: "alternate", Contract: plugin.ContractRef{Name: plugin.AdapterContractName, Version: APIVersion}, Operation: "share", OS: "darwin"},
+		{Provider: "provider", Contract: pledge.ContractRef{Name: pledge.AdapterContractName, Version: APIVersion}, Operation: "share", OS: "linux", Arch: "arm64"},
+		{Provider: "alternate", Contract: pledge.ContractRef{Name: pledge.AdapterContractName, Version: APIVersion}, Operation: "share", OS: "darwin"},
 	}
 	for _, test := range []struct{ os, arch, provider string }{{"linux", "arm64", "provider"}, {"linux", "amd64", ""}, {"darwin", "amd64", "alternate"}, {"windows", "arm64", ""}} {
 		values := map[string]string{}

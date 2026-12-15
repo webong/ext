@@ -609,3 +609,14 @@ are), the CI area is `engine/pledge`, and the Go bindings are `cengine/pledge`, 
 and `c2goengine/pledge`, whose package clause is `pledge` too: code that imported one without an
 alias now names it `pledge`. `engine/plugin`, the plugin data model, keeps its name. There are no
 aliases for the old names.
+
+### No adapter manager in ext-go (2026-12-15)
+
+`pkg/ext-go/engine/plugin/host/adapter` is gone. It was a Go copy of what `lib/pledge` does (the
+installed store, digests, trust, sealing, packaging, downloads) wrapped around ctx's `ctx.adapter/v1`
+model. The engine now also owns invoking an adapter: `package_run` runs one operation once from a
+private copy of the reviewed package, and `adapter_invocation` lays out the program, arguments and
+environment for a host that streams the adapter itself. Go reaches both through `cgoengine/pledge`
+(`RunPackage`, `PrepareAdapter`). The ctx model moved, as private code, to `src/ctx/internal/adapter`,
+and CTN reads the little it needs in `src/ctn/internal/adapter`. Packing, indexing, installing from
+a source and Go builds of adapters are `ext package`'s.

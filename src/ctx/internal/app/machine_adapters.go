@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	modpkg "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	modpkg "github.com/webong/ext/src/ctx/internal/adapter"
 	"github.com/webong/ext/src/ctx/internal/config"
 	systemgraph "github.com/webong/ext/src/ctx/internal/graphapi"
 	browsershare "github.com/webong/ext/src/ctx/web/contract"

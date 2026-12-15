@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
+	pledge "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 )
 
@@ -24,16 +24,16 @@ func ProjectDependencies(manifests []packagekit.Manifest, goos string) ([]packag
 func ProjectDependenciesFor(manifests []packagekit.Manifest, target Target) ([]packagekit.Manifest, error) {
 	goos, arch := target.OS, target.Arch
 	if !validTarget.MatchString(goos) || !validTarget.MatchString(arch) {
-		return nil, fmt.Errorf("%w: adapter dependency target requires an operating system and architecture", plugin.ErrInvalid)
+		return nil, fmt.Errorf("%w: adapter dependency target requires an operating system and architecture", pledge.ErrInvalid)
 	}
 	adapters := map[string]*Adapter{}
 	dependencies := map[string]map[string]Dependency{}
 	for _, pm := range manifests {
-		var contract *plugin.Contract
+		var contract *pledge.Contract
 		for i := range pm.Descriptor.Contracts {
-			if pm.Descriptor.Contracts[i].Name == plugin.AdapterContractName {
+			if pm.Descriptor.Contracts[i].Name == pledge.AdapterContractName {
 				if contract != nil {
-					return nil, fmt.Errorf("%w: multiple adapter contracts for %s", plugin.ErrInvalid, pm.Name())
+					return nil, fmt.Errorf("%w: multiple adapter contracts for %s", pledge.ErrInvalid, pm.Name())
 				}
 				contract = &pm.Descriptor.Contracts[i]
 			}
@@ -49,7 +49,7 @@ func ProjectDependenciesFor(manifests []packagekit.Manifest, target Target) ([]p
 		}
 		id := pm.Descriptor.Identity.ID
 		if _, ok := adapters[id]; ok {
-			return nil, fmt.Errorf("%w: duplicate adapter %s", plugin.ErrAmbiguous, id)
+			return nil, fmt.Errorf("%w: duplicate adapter %s", pledge.ErrAmbiguous, id)
 		}
 		capabilities := make([]string, 0, len(contract.Operations))
 		for _, op := range contract.Operations {
@@ -84,13 +84,13 @@ func ProjectDependenciesFor(manifests []packagekit.Manifest, target Target) ([]p
 			dep := deps[space]
 			target := adapters[dep.Adapter]
 			if target == nil {
-				return nil, fmt.Errorf("%w: adapter %s requires %s:%s@%s", plugin.ErrNotFound, pm.Name(), dep.Space, dep.Adapter, dep.APIVersion)
+				return nil, fmt.Errorf("%w: adapter %s requires %s:%s@%s", pledge.ErrNotFound, pm.Name(), dep.Space, dep.Adapter, dep.APIVersion)
 			}
 			if err := ValidateDependency(dep, target); err != nil {
-				return nil, fmt.Errorf("%w: %v", plugin.ErrMismatch, err)
+				return nil, fmt.Errorf("%w: %v", pledge.ErrMismatch, err)
 			}
 			identity := target.Package.Descriptor.Identity
-			edge := packagekit.Dependency{Contract: plugin.ContractRef{Name: plugin.AdapterContractName, Version: dep.APIVersion}, Operation: "share", Provider: identity.ID}
+			edge := packagekit.Dependency{Contract: pledge.ContractRef{Name: pledge.AdapterContractName, Version: dep.APIVersion}, Operation: "share", Provider: identity.ID}
 			duplicate := false
 			for _, r := range pm.Requires {
 				// A foreign-target declaration cannot replace this target
@@ -171,7 +171,7 @@ func declaredDependencies(pm packagekit.Manifest, values map[string]string, goos
 			if r.Identity != nil {
 				id = r.Identity.ID
 			}
-			if id != provider || r.Contract.Name != plugin.AdapterContractName || r.Operation != "share" {
+			if id != provider || r.Contract.Name != pledge.AdapterContractName || r.Operation != "share" {
 				continue
 			}
 			if r.Contract.Version != APIVersion {

@@ -73,8 +73,9 @@ holds its package as it ships, tagged the same way).
 Only the release workflow writes them and they are never merged; see [distribution branches](docs/module-versioning.md#distribution-branches).
 `tests/` is a container for test-only Go modules that belong to no single library: `tests/crosslang` runs
 every language's guests and hosts against each other, with `pkg/ext-go` as the host side. Its modules are
-listed in `go.work`, are never tagged or published, and no library imports them. `tests/fixtures` holds the language-neutral contract fixtures (`system`
-and `web`) that every platform package and Go run. `src/` is a container; the context manager is the module
+listed in `go.work`, are never tagged or published, and no library imports them. `tests/fixtures` holds the language-neutral contract fixtures (`system`,
+`web` and `cto`) that every platform package and Go run; a caller's binding of a contract is generated
+from it (`scripts/contractgen.py`), as CTN's `cto.admission/v1` wire is. `src/` is a container; the context manager is the module
 `src/ctx` (with its private code in `src/ctx/internal`), the content manager is
 `src/ctn`, and containment is `src/cto`. Each product is a program, not a Go library:
 the module root is `package main` and builds the executable `ctx`, `ctn` or `cto`
@@ -88,8 +89,10 @@ transport bridge executable lifecycle in `cmd/ext/internal/bridgecmd`; ext-go
 retains only the reusable transport libraries. A product
 never imports another product module, and products talk to each other only through Ext.
 CTO is one module; its sandbox contract `src/cto/sandbox` is a package of it, and CTN reaches it
-only through Ext: it calls CTO's `cto.admission/v1`, which ext routes to the CTO package by the
-package plan (`lib/plugin/src/interface_graph.c`). Reusable native OS mechanisms go in their platform package
+only over the plugin protocol: it calls CTO's `cto.admission/v1`, which the host routes to the CTO
+package by the package plan (`lib/plugin/src/interface_graph.c`). The host is ext or any other that
+honours the plan; with none, CTN is the host and asks the engine's execution graph
+(`pkg/ext-go/cgoengine/plugin/host/graphcall`) to start the installed, approved package that serves it. Reusable native OS mechanisms go in their platform package
 (`pkg/ext-darwin`, `pkg/ext-android`, `pkg/ext-windows` or `pkg/ext-linux`), with the
 resource guests that serve them beside the library they serve. A capability's Go contract
 belongs to the product that owns it: `src/ctx/system` and `src/ctx/web` (ctx) and

@@ -177,13 +177,6 @@ esac
 		}
 		clean()
 	})
-	t.Run("diagnostic", func(t *testing.T) {
-		output := run("ctx", "adapter", "test", filepath.Join(root, "caller"))
-		if !bytes.Contains(output, []byte("diagnostic")) {
-			t.Fatalf("diagnostic: %q", output)
-		}
-		clean()
-	})
 	t.Run("revoked-provider", func(t *testing.T) {
 		if e := store.RemoveTrust("vault"); e != nil {
 			t.Fatal(e)

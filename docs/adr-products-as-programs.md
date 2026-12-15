@@ -73,6 +73,17 @@ checks and the rest) are reached today by running a command and reading its outp
 declared contract with a schema and fixtures, served by the same binary, so a program calls them
 through Ext rather than by scraping a command line.
 
+*First contract done, 2026-12-15:* `cto.admission/v1` is a contract in `tests/fixtures/cto/admission/v1`
+(`contract.json`, `schema.json`, `cases.json`; [the fixtures README](../tests/fixtures/cto/README.md)).
+CTO is held to it, and CTN's copy of the wire is now `src/ctn/internal/ctoadmission`, generated from the
+schema by `scripts/contractgen.py` and checked in CTN's CI job, so CTN carries no hand-written wire.
+The generator writes Go only so far and understands the subset of JSON Schema the engine's validator
+does; ctx and ctn operations follow the same pattern, one contract at a time.
+
+*Hosts, 2026-12-15:* a product does not assume ext hosts it. CTN calls `cto.admission/v1` through whatever
+host runs it, and when run alone it hosts the call itself over the engine's execution graph
+(`graphcall`), reaching the installed CTO package by the same plan and approval. No product knows ext.
+
 **Phase 3: remove the Go imports of product contract packages.** About 35 files outside the
 products (`tests/crosslang`, `examples/`, `cmd/ext/testdata`) and the adapters in the xallet
 repositories import `src/ctx/system`, `src/ctx/web`, `src/ctn/contract/*` and `src/cto/sandbox`.

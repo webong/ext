@@ -317,9 +317,10 @@ consumer (decision 7).
 
 - **The contract.** `cto.admission/v1`, operation `run`. The request names the command the
   consumer selected and trusted (absolute path, arguments, environment, working directory), the
-  boundaries it accepts, its `Policy` and a timeout. The types, `Admit` and the fixtures
-  (`admit`, `admissionRequest`, `admissionResult` in `src/cto/sandbox/testdata/v1`) are in
-  `src/cto/sandbox`.
+  boundaries it accepts, its `Policy` and a timeout. The wire is the contract in
+  `tests/fixtures/cto/admission/v1` (schema, operations, error codes and cases); `Admit` and
+  its `admit` cases are in `src/cto/sandbox`, whose own `cases.json` still carries the wire cases
+  for consumers that run it whole.
 - **What CTO does.** `src/cto/internal/admission` starts a C execution-graph command node (the runner's
   `run-verified`), reads its one-line report, and calls `Admit`: the report is valid, its
   boundary is accepted, it is sandboxed, and its grant stays within the policy. Only then does
@@ -336,11 +337,16 @@ consumer (decision 7).
   `cto.admission/v1`; the CTO package serves it. ext answers CTN's reverse call by opening the
   provider that the store's package plan binds to that requirement
   (`lib/plugin/src/interface_graph.c`, [the ext command ADR](adr-ext-command.md)). No product
-  imports or launches another by name. Run outside ext, CTN has no route and reports content
-  as unverified.
+  imports or launches another by name. The host need not be ext: any host that honours the plan
+  routes the call. With no host, CTN is the host (decided 2026-12-15): it asks the engine's execution
+  graph, through `pkg/ext-go/cgoengine/plugin/host/graphcall`, to start the installed package that
+  serves `cto.admission/v1`, which must be approved in the package store's trust ledger for that
+  contract, and makes the call itself. The graph, the plan and the approval are the ones every host
+  uses; if no package is installed, approved or unambiguous, CTN reports the content as unverified
+  and nothing runs.
 - **What CTN keeps.** Selecting the evaluator, its trust, the policy it asks for (the
   boundaries `runtime`, `confined`, `container` and `kernel`, and an empty policy: no host
-  access) and the verdict. It keeps its own copy of the wire, held to CTO's fixtures.
+  access) and the verdict. Its wire is generated from the contract (`src/ctn/internal/ctoadmission`), not written by hand.
 
 CTO admits the runner's own evidence; it does not confine the runner. Wrapping a runner in
 `confined` where a driver exists can be added later without changing the contract.

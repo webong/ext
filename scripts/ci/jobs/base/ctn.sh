@@ -5,6 +5,11 @@
 # The shared libraries of lib/plugin and lib/ledger that the Go hosts and the ledger binding load.
 ci_ext_libraries
 
+# The generated binding of cto.admission/v1 is what the contract in tests/fixtures/cto generates
+(
+python3 scripts/contractgen.py go tests/fixtures/cto/admission/v1 --package ctoadmission --out src/ctn/internal/ctoadmission/wire.go --check
+)
+
 # Test the modules
 (
 for module in src/ctn; do

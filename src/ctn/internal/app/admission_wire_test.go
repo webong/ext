@@ -5,41 +5,77 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
+
+	"github.com/webong/ext/src/ctn/internal/ctoadmission"
 )
 
-// CTN keeps its own copy of the cto.admission/v1 wire. These tests hold it to
-// CTO's fixtures: every field CTN sends is one the contract defines, every
-// result the contract defines decodes into CTN's copy, and CTN's request
-// carries the requirements of verification.
-func TestAdmissionWireMatchesCTOFixtures(t *testing.T) {
+// The wire of cto.admission/v1 is the contract in tests/fixtures/cto/admission/v1, and
+// internal/ctoadmission is generated from it. These tests hold the binding to the contract's
+// cases and CTN's request to the requirements of verification.
+func TestAdmissionBindingMatchesContractCases(t *testing.T) {
 	var cases struct {
-		Requests []struct {
-			Request map[string]json.RawMessage `json:"request"`
-			Code    *string                    `json:"code"`
-		} `json:"admissionRequest"`
-		Results []struct {
+		Request []struct {
+			Name    string          `json:"name"`
+			Request json.RawMessage `json:"request"`
+			Code    *string         `json:"code"`
+		} `json:"request"`
+		Result []struct {
 			Name   string          `json:"name"`
 			Result json.RawMessage `json:"result"`
-		} `json:"admissionResult"`
+		} `json:"result"`
 	}
-	data, err := os.ReadFile(admissionFixtures(t))
+	data, err := os.ReadFile(contractCases(t))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := json.Unmarshal(data, &cases); err != nil {
 		t.Fatal(err)
 	}
-	fields := map[string]bool{}
-	for _, c := range cases.Requests {
-		if c.Code == nil {
-			for name := range c.Request {
-				fields[name] = true
-			}
-		}
+	if len(cases.Request) == 0 || len(cases.Result) == 0 {
+		t.Fatal("no cases")
 	}
-	full := admissionRequest{Path: "/p", Args: []string{"a"}, Env: []string{"A=b"}, Dir: "/d", Accept: verificationBoundaries, TimeoutMs: 1, MaxOutputBytes: keptOutputBytes}
-	encoded, err := json.Marshal(full)
+	for _, c := range cases.Request {
+		if c.Code != nil {
+			continue
+		}
+		var request ctoadmission.Request
+		roundTrips(t, c.Name, c.Request, &request)
+	}
+	for _, c := range cases.Result {
+		var result ctoadmission.Result
+		roundTrips(t, c.Name, c.Result, &result)
+	}
+}
+
+// roundTrips decodes raw strictly into value and checks that encoding it again says the same
+// thing: nothing the contract defines is lost, and nothing it does not define is added.
+func roundTrips(t *testing.T, name string, raw json.RawMessage, value any) {
+	t.Helper()
+	decoder := json.NewDecoder(bytes.NewReader(raw))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(value); err != nil {
+		t.Errorf("%s: %v", name, err)
+		return
+	}
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		t.Errorf("%s: %v", name, err)
+		return
+	}
+	var want, got any
+	if json.Unmarshal(raw, &want) != nil || json.Unmarshal(encoded, &got) != nil || !reflect.DeepEqual(want, got) {
+		t.Errorf("%s: encoding changes the case\n  want %s\n  got  %s", name, raw, encoded)
+	}
+}
+
+func TestAdmissionRequestCarriesVerificationRequirements(t *testing.T) {
+	request := ctoadmission.Request{
+		Path: "/p", Args: []string{"a"}, Env: []string{"A=b"}, Dir: "/d",
+		Accept: verificationBoundaries, TimeoutMs: 1, MaxOutputBytes: keptOutputBytes,
+	}
+	encoded, err := json.Marshal(request)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -47,37 +83,24 @@ func TestAdmissionWireMatchesCTOFixtures(t *testing.T) {
 	if err := json.Unmarshal(encoded, &sent); err != nil {
 		t.Fatal(err)
 	}
-	for name := range sent {
-		if !fields[name] {
-			t.Errorf("CTN sends %q, which no valid request fixture has", name)
-		}
-	}
 	if string(sent["policy"]) != "{}" {
 		t.Errorf("verification policy = %s, want the empty policy", sent["policy"])
 	}
-	if len(cases.Results) == 0 {
-		t.Fatal("no result fixtures")
-	}
-	for _, c := range cases.Results {
-		decoder := json.NewDecoder(bytes.NewReader(c.Result))
-		decoder.DisallowUnknownFields()
-		var result admissionResult
-		if err := decoder.Decode(&result); err != nil || len(result.Report) == 0 {
-			t.Errorf("%s: %v", c.Name, err)
-		}
+	if string(sent["accept"]) != `["runtime","confined","container","kernel"]` {
+		t.Errorf("accepted boundaries = %s", sent["accept"])
 	}
 }
 
-// admissionFixtures finds CTO's contract fixtures in the repository, and skips
-// when the module is tested outside it.
-func admissionFixtures(t *testing.T) string {
+// contractCases finds the contract's cases in the repository, and skips when the module is
+// tested outside it.
+func contractCases(t *testing.T) string {
 	t.Helper()
 	dir, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)
 	}
 	for {
-		candidate := filepath.Join(dir, "src", "cto", "sandbox", "testdata", "v1", "cases.json")
+		candidate := filepath.Join(dir, "tests", "fixtures", "cto", "admission", "v1", "cases.json")
 		if _, err := os.Stat(candidate); err == nil {
 			return candidate
 		}

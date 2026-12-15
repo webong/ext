@@ -1,0 +1,19 @@
+{
+  "contract": "cto.admission",
+  "version": "v1",
+  "schema": "schema.json",
+  "operations": [
+    {
+      "name": "run",
+      "request": "Request",
+      "result": "Result"
+    }
+  ],
+  "errors": [
+    "invalid",
+    "denied",
+    "unavailable",
+    "timeout",
+    "canceled"
+  ]
+}

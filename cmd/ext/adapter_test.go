@@ -123,7 +123,7 @@ func TestAdapterAcrossProducts(t *testing.T) {
 			t.Fatal(err)
 		}
 		executable := filepath.Join(packageDir, product+suffix)
-		goBuild(t, executable, "../../src/"+product+"/plugin")
+		goBuild(t, executable, "../../src/"+product)
 		// The release's manifests: ctn requires cto.admission/v1, which cto serves.
 		manifest, err := pkgcmd.ProductManifest(product, "dev", executable)
 		if err != nil {

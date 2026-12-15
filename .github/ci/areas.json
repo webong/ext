@@ -3311,6 +3311,7 @@
             "pkg/ext-go/**",
             "go.work*",
             "tests/fixtures/**",
+            "scripts/contractgen.py",
             "scripts/ci/jobs/lib.sh",
             "scripts/ci/jobs/base/ctn.sh"
           ],

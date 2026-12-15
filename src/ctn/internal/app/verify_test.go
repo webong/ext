@@ -15,6 +15,7 @@ import (
 
 	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	"github.com/webong/ext/src/ctn/internal/ctoadmission"
 )
 
 // evaluatorStore installs a fake evaluator adapter into a temporary shared store and
@@ -113,7 +114,7 @@ type standInCTO struct {
 
 func (c *standInCTO) Call(ctx context.Context, contract plugin.ContractRef, operation string, payload json.RawMessage) (json.RawMessage, error) {
 	c.t.Helper()
-	if contract != admissionContract || operation != "run" {
+	if contract != admissionContract || operation != ctoadmission.OperationRun {
 		c.t.Errorf("CTN called %v %s", contract, operation)
 		return nil, &plugin.RemoteError{Code: "invalid", Message: "wrong operation"}
 	}
@@ -125,7 +126,7 @@ func (c *standInCTO) Call(ctx context.Context, contract plugin.ContractRef, oper
 		string(request["maxOutputBytes"]) != "4096" || string(request["timeoutMs"]) == "0" {
 		c.t.Errorf("CTN's requirements: %s", payload)
 	}
-	var command admissionRequest
+	var command ctoadmission.Request
 	if err := json.Unmarshal(payload, &command); err != nil || !filepath.IsAbs(command.Path) || !filepath.IsAbs(command.Dir) || len(command.Env) == 0 {
 		c.t.Errorf("CTN's command: %s, %v", payload, err)
 	}
@@ -157,7 +158,11 @@ func (c *standInCTO) Call(ctx context.Context, contract plugin.ContractRef, oper
 	stdin.Close()
 	output, _ := io.ReadAll(reader)
 	cmd.Wait()
-	return json.Marshal(admissionResult{Report: json.RawMessage(strings.TrimSpace(line)), ExitCode: cmd.ProcessState.ExitCode(), Stdout: output, Stderr: stderr.Bytes()})
+	var report ctoadmission.Report
+	if err := json.Unmarshal([]byte(line), &report); err != nil {
+		c.t.Fatal(err)
+	}
+	return json.Marshal(ctoadmission.Result{Report: report, ExitCode: cmd.ProcessState.ExitCode(), Stdout: output, Stderr: stderr.Bytes()})
 }
 
 func ran(log string) bool {

@@ -1,9 +1,11 @@
+#include "platform.hpp"
 #include "command_graph.hpp"
 
 #include <atomic>
 #include <chrono>
 #include <csignal>
 #include <cstdlib>
+#include <filesystem>
 #include <iostream>
 #include <map>
 #include <mutex>
@@ -17,8 +19,6 @@
 #include "plan.hpp"
 
 #ifndef _WIN32
-#include <fcntl.h>
-#include <unistd.h>
 extern char** environ;
 #endif
 
@@ -39,48 +39,40 @@ void on_interrupt(int) { g_interrupted = true; }
 class OutputFd {
  public:
   OutputFd(int own_fd, std::ostream& sink, std::mutex& mu) {
-#ifndef _WIN32
     if (own_fd >= 0) {
-      fd_ = own_fd;
+      handle_ = native_handle(own_fd);
+      if (handle_ == -1) throw std::runtime_error("cannot use a standard stream for command output");
       return;
     }
-    int p[2];
-    if (pipe(p) != 0) throw std::runtime_error("cannot create a pipe for command output");
-    fd_ = p[1];
-    int read_fd = p[0];
-    pump_ = std::thread([read_fd, &sink, &mu] {
+    Pipe pipe;
+    if (!make_pipe(&pipe)) throw std::runtime_error("cannot create a pipe for command output");
+    handle_ = pipe.write;
+    const NativeHandle read_end = pipe.read;
+    pump_ = std::thread([read_end, &sink, &mu] {
       char buf[8192];
       for (;;) {
-        ssize_t n = read(read_fd, buf, sizeof buf);
+        const std::int64_t n = read_native(read_end, buf, sizeof buf);
         if (n <= 0) break;
         std::lock_guard<std::mutex> lock(mu);
-        sink.write(buf, n);
+        sink.write(buf, static_cast<std::streamsize>(n));
         sink.flush();
       }
-      close(read_fd);
+      close_native(read_end);
     });
     owned_ = true;
-#else
-    (void)own_fd;
-    (void)sink;
-    (void)mu;
-    throw std::runtime_error("command output is not supported on Windows yet");
-#endif
   }
   ~OutputFd() {
-#ifndef _WIN32
     if (owned_) {
-      close(fd_);
+      close_native(handle_);
       if (pump_.joinable()) pump_.join();
     }
-#endif
   }
   OutputFd(const OutputFd&) = delete;
   OutputFd& operator=(const OutputFd&) = delete;
-  int fd() const { return fd_; }
+  NativeHandle handle() const { return handle_; }
 
  private:
-  int fd_ = -1;
+  NativeHandle handle_ = -1;
   bool owned_ = false;
   std::thread pump_;
 };
@@ -107,7 +99,6 @@ std::string ledger_library_path(const std::string&) {
 
 Json command_environment(const Installed& p, const std::string& engine_path, const std::string& ledger_path) {
   std::map<std::string, std::string> env;
-#ifndef _WIN32
   for (char** e = environ; e && *e; ++e) {
     std::string item = *e;
     std::size_t eq = item.find('=');
@@ -116,7 +107,6 @@ Json command_environment(const Installed& p, const std::string& engine_path, con
     if (key.rfind("EXT_COMMAND_", 0) == 0) continue;
     env[key] = item.substr(eq + 1);
   }
-#endif
   if (!engine_path.empty()) env["EXT_PLUGIN_LIBRARY"] = engine_path;
   if (env["EXT_LEDGER_LIBRARY"].empty() && !ledger_path.empty()) env["EXT_LEDGER_LIBRARY"] = ledger_path;
   env["EXT_COMMAND_ID"] = p.name();
@@ -130,18 +120,18 @@ Json command_environment(const Installed& p, const std::string& engine_path, con
 }
 
 std::string current_dir() {
-  char buf[4096];
-#ifndef _WIN32
-  if (getcwd(buf, sizeof buf)) return buf;
-#endif
-  return ".";
+  std::error_code ec;
+  const std::string cwd = std::filesystem::current_path(ec).string();
+  return ec || cwd.empty() ? "." : cwd;
 }
 
 std::string temp_root() {
   for (const char* name : {"TMPDIR", "TMP", "TEMP"}) {
     if (const char* v = std::getenv(name); v && *v) return v;
   }
-  return "/tmp";
+  std::error_code ec;
+  const std::string temp = std::filesystem::temp_directory_path(ec).string();
+  return ec || temp.empty() ? "/tmp" : temp;
 }
 
 Json contract_ref() {
@@ -192,22 +182,10 @@ std::vector<int> command_fds(const Args& args, const std::vector<std::string>& f
 
 int run_package_command(const CommandContext& ctx, const Installed& installed, const Declared& declared,
                         const Args& args, Streams& io) {
-#ifdef _WIN32
-  io.err << "ext: " << declared.name << ": running package commands is not supported on Windows yet\n";
-  return 1;
-#else
   const PackageStore& store = *ctx.store;
   std::mutex stream_mu;
-  struct sigaction sa {};
-  sa.sa_handler = on_interrupt;
-  sigemptyset(&sa.sa_mask);
-  struct sigaction previous {};
   g_interrupted = false;
-  sigaction(SIGINT, &sa, &previous);
-  struct Restore {
-    struct sigaction prev;
-    ~Restore() { sigaction(SIGINT, &prev, nullptr); }
-  } restore{previous};
+  SignalGuard interrupt({kInterruptSignal}, on_interrupt);
 
   std::optional<Object> graph;
   try {
@@ -221,11 +199,11 @@ int run_package_command(const CommandContext& ctx, const Installed& installed, c
     }
     OutputFd out(io.out_fd, io.out, stream_mu);
     OutputFd err(io.err_fd, io.err, stream_mu);
-    int null_fd = open("/dev/null", O_RDONLY);
-    if (null_fd < 0) throw std::runtime_error("cannot open /dev/null");
+    const NativeHandle null_fd = open_null_device();
+    if (null_fd == -1) throw std::runtime_error("cannot open the null device");
     struct Close {
-      int fd;
-      ~Close() { close(fd); }
+      NativeHandle fd;
+      ~Close() { close_native(fd); }
     } close_null{null_fd};
     const std::vector<int> fds = command_fds(args, declared.fd_flags);
 
@@ -254,9 +232,9 @@ int run_package_command(const CommandContext& ctx, const Installed& installed, c
         launch.set("kind", "command").set("environment", command_environment(p, engine_path, ledger_path));
         Json standard = Json::array();
         if (is_root) {
-          standard.push(io.in_fd >= 0 ? io.in_fd : 0).push(out.fd()).push(err.fd());
+          standard.push(native_handle(io.in_fd >= 0 ? io.in_fd : 0)).push(out.handle()).push(err.handle());
         } else {
-          standard.push(null_fd).push(err.fd()).push(err.fd());
+          standard.push(null_fd).push(err.handle()).push(err.handle());
         }
         launch.set("standard", standard);
         if (is_root && !fds.empty()) {
@@ -419,7 +397,6 @@ int run_package_command(const CommandContext& ctx, const Installed& installed, c
     io.err << "ext: " << declared.name << ": " << e.what() << '\n';
     return 1;
   }
-#endif
 }
 
 }  // namespace ext

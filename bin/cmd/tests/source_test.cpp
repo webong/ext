@@ -7,6 +7,7 @@
 
 #include "bundle.hpp"
 #include "check.hpp"
+#include "platform.hpp"
 #include "engine.hpp"
 #include "fsutil.hpp"
 #include "home.hpp"
@@ -27,7 +28,7 @@ void write(const std::string& path, const std::string& text) { std::ofstream(pat
 
 std::string make_package(const std::string& root, const std::string& id) {
   std::string dir = join_path(root, "src-" + std::to_string(std::hash<std::string>{}(id)));
-  mkdir(dir.c_str(), 0700);
+  ext::make_directory(dir);
   write(join_path(dir, "bin"), "#!/bin/sh\nexit 0\n");
   chmod(join_path(dir, "bin").c_str(), 0700);
   Json digest_in = Json::object();
@@ -67,7 +68,7 @@ int main() {
   try {
     // A catalog holding one package, then imported as a source.
     const std::string catalog = join_path(work, "catalog");
-    mkdir(catalog.c_str(), 0700);
+    ext::make_directory(catalog);
     PackageStore cstore(catalog);
     cstore.install(make_package(work, "demo/tool"), false);
 
@@ -115,7 +116,7 @@ int main() {
 
     // A bundle of the same archive.
     const std::string pack = join_path(work, "pack");
-    mkdir(pack.c_str(), 0700);
+    ext::make_directory(pack);
     const std::string zip = join_path(pack, "tool.zip");
     write_store_zip(cstore.list()[0].directory, zip);
     Json in = Json::object();

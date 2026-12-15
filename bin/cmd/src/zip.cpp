@@ -1,3 +1,4 @@
+#include "platform.hpp"
 #include "zip.hpp"
 
 #include <fcntl.h>
@@ -72,16 +73,16 @@ void walk(const fs::path& dir, const fs::path& root, std::vector<Entry>& out, st
     ent.full = e.path().string();
     ent.name = fs::relative(e.path(), root).generic_string();
     if (out.size() + 1 > kMaxFiles) throw std::runtime_error("catalog package exceeds archive limits");
-    struct stat sb;
-    if (lstat(ent.full.c_str(), &sb) != 0) throw std::runtime_error("cannot stat " + ent.full);
-    ent.size = static_cast<std::uint64_t>(sb.st_size);
+    const FileStat sb = link_stat(ent.full);
+    if (!sb.exists) throw std::runtime_error("cannot stat " + ent.full);
+    ent.size = sb.size;
     if (ent.size > kMaxArchiveBytes - total) throw std::runtime_error("catalog package exceeds archive limits");
     total += ent.size;
     if (!safe_archive_path(ent.name)) throw std::runtime_error("unsafe catalog path");
-    ent.mode = static_cast<std::uint32_t>(0100000 | (sb.st_mode & 0777));
-    std::time_t t = sb.st_mtime;
+    ent.mode = static_cast<std::uint32_t>(0100000 | sb.mode);
+    std::time_t t = static_cast<std::time_t>(sb.mtime);
     std::tm tm{};
-    gmtime_r(&t, &tm);
+    utc_time(t, &tm);
     int year = tm.tm_year + 1900;
     if (year < 1980) {
       ent.dos_date = (1 << 5) | 1;  // 1980-01-01

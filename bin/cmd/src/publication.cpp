@@ -1,3 +1,4 @@
+#include "platform.hpp"
 #include "publication.hpp"
 
 #include <unistd.h>
@@ -32,7 +33,7 @@ std::string rfc3339_nano_now() {
   const long nanos = static_cast<long>(std::chrono::duration_cast<std::chrono::nanoseconds>(now - secs).count());
   const std::time_t t = std::chrono::system_clock::to_time_t(now);
   std::tm tm{};
-  gmtime_r(&t, &tm);
+  utc_time(t, &tm);
   char base[32];
   std::strftime(base, sizeof base, "%Y-%m-%dT%H:%M:%S", &tm);
   char frac[16];

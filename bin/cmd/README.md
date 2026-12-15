@@ -128,8 +128,19 @@ product sets any other variable of its own.
 
 - The HashiCorp (go-plugin gRPC and net/rpc) half of `ext bridge`, as frontend or backend: a
   configuration that selects one is refused with a message saying so.
-- Windows: the sources avoid POSIX-only calls where they can, but running package commands (pipes,
-  descriptors, handles) is POSIX-only for now and says so.
+- Descriptors passed to a command by number (`extra_fds`) on Windows, where the engine has no such
+  channel: a command that declares them is refused with a message saying so.
+
+## Windows
+
+The sources build for Windows (MinGW-w64; MSVC is untested) and use no POSIX-only calls outside
+`src/platform.cpp`, which holds what differs: file facts without following links, directories,
+signals, the pipes and null device a command's standard streams are, and running a build command in
+a job object so nothing it started outlives it. The relay speaks Winsock. HTTPS downloads need
+libcurl, as elsewhere; a build without it refuses `https:` sources and says so.
+
+This path has only been compiled, never run: no Windows machine has exercised it yet, so treat it
+as unverified until the `base/cmd` job has a Windows cell.
 
 `ext package inspect` prints the manifest as the engine returns it.
 

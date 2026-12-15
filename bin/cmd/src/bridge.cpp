@@ -1,3 +1,4 @@
+#include "platform.hpp"
 #include "bridge.hpp"
 
 #include <algorithm>
@@ -18,9 +19,10 @@
 #include "home.hpp"
 #include "sha256.hpp"
 
-#ifndef _WIN32
-#include <unistd.h>
+#ifdef _WIN32
+#include <io.h>
 #endif
+#include <unistd.h>
 
 namespace ext {
 
@@ -287,7 +289,6 @@ void Server::write_frame(const Json& frame) {
   std::string line = frame.dump_go();
   if (line.size() > kMaxFrame) invalid();
   line += '\n';
-#ifndef _WIN32
   for (std::size_t off = 0; off < line.size();) {
     const ssize_t n = ::write(1, line.data() + off, line.size() - off);
     if (n < 0) {
@@ -296,11 +297,9 @@ void Server::write_frame(const Json& frame) {
     }
     off += static_cast<std::size_t>(n);
   }
-#endif
 }
 
 void Server::read_loop() {
-#ifndef _WIN32
   std::string buffer;
   char chunk[65536];
   auto finish = [&](std::optional<Failure> failure) {
@@ -346,7 +345,6 @@ void Server::read_loop() {
     }
     if (buffer.size() > kMaxFrame) return finish(Failure::Invalid);
   }
-#endif
 }
 
 bool Server::allowed(const Json& request) const {
@@ -432,8 +430,9 @@ Json Server::handle(const Json& request) {
 
 int Server::serve() {
 #ifdef _WIN32
-  throw BridgeError(Failure::Unsupported);
-#else
+  _setmode(0, _O_BINARY);  // the frames are bytes, not text
+  _setmode(1, _O_BINARY);
+#endif
   // The reviewed executable's bytes are checked against the pin just before it runs.
   {
     std::string bytes;
@@ -463,15 +462,7 @@ int Server::serve() {
   } catch (const EngineError&) {
     throw BridgeError(Failure::Other);
   }
-  struct sigaction sa {};
-  sa.sa_handler = on_interrupt;
-  sigemptyset(&sa.sa_mask);
-  struct sigaction previous {};
-  sigaction(SIGINT, &sa, &previous);
-  struct Restore {
-    struct sigaction prev;
-    ~Restore() { sigaction(SIGINT, &prev, nullptr); }
-  } restore{previous};
+  SignalGuard interrupt({kInterruptSignal}, on_interrupt);
   struct Close {
     Server& s;
     ~Close() {
@@ -537,7 +528,6 @@ int Server::serve() {
   std::lock_guard<std::mutex> lock(mu_);
   if (read_failure_) throw BridgeError(*read_failure_);
   return 0;
-#endif
 }
 
 const char* kUsage = "Usage of ext bridge:\n  -config string\n    \treviewed bridge configuration (required)\n";

@@ -73,6 +73,7 @@ add_library(ext_cli_core STATIC
   src/plan.cpp
   src/publication.cpp
   src/registry.cpp
+  src/platform.cpp
   src/relay.cpp
   src/resource.cpp
   src/sha256.cpp
@@ -99,6 +100,9 @@ else()
   message(STATUS "ext: libcurl not found; HTTPS downloads disabled")
 endif()
 target_link_libraries(ext_cli_core PUBLIC Threads::Threads)
+if(WIN32)
+  target_link_libraries(ext_cli_core PUBLIC ws2_32)
+endif()
 
 add_executable(ext src/main.cpp)
 target_compile_options(ext PRIVATE ${EXT_CLI_WARN})

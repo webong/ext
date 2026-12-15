@@ -1,3 +1,4 @@
+#include "platform.hpp"
 #include "manage.hpp"
 
 #include <sys/stat.h>
@@ -172,9 +173,9 @@ void Manager::install(bool upgrade, const std::string& dir, Streams& io) {
 void Manager::install_with_manifest(bool upgrade, const std::string& dir, const std::string& manifest_path,
                                     Streams& io) {
   if (manifest_path.empty()) throw std::runtime_error("--manifest requires a package-relative path");
-  struct stat st;
-  if (lstat(dir.c_str(), &st) != 0) throw std::runtime_error(dir + ": " + std::strerror(errno));
-  if (!S_ISDIR(st.st_mode)) throw std::runtime_error("--manifest requires a local package directory");
+  FileStat st = link_stat(dir);
+  if (!st.exists) throw std::runtime_error(dir + ": " + std::strerror(errno));
+  if (!st.is_dir) throw std::runtime_error("--manifest requires a local package directory");
   // The manifest is a regular file reached through plain directories only.
   auto located = [&](const std::string& root) {
     bool ok = safe_archive_path(manifest_path);
@@ -184,11 +185,11 @@ void Manager::install_with_manifest(bool upgrade, const std::string& dir, const 
       const std::size_t slash = manifest_path.find('/', start);
       const bool last = slash == std::string::npos;
       current = join_path(current, manifest_path.substr(start, last ? std::string::npos : slash - start));
-      struct stat part;
-      if (lstat(current.c_str(), &part) != 0) {
+      const FileStat part = link_stat(current);
+      if (!part.exists) {
         throw std::runtime_error("manifest \"" + manifest_path + "\": " + std::strerror(errno));
       }
-      ok = last ? S_ISREG(part.st_mode) : S_ISDIR(part.st_mode);
+      ok = last ? part.is_file : part.is_dir;
       if (last) break;
       start = slash + 1;
     }
@@ -205,7 +206,7 @@ void Manager::install_with_manifest(bool upgrade, const std::string& dir, const 
   copy_tree(dir, stage);
   located(stage);
   const std::string target = join_path(stage, managed);
-  if (lstat(target.c_str(), &st) == 0) {
+  if (link_stat(target).exists) {
     throw std::runtime_error("package already contains \"" + managed + "\", the managed manifest path");
   }
   if (errno != ENOENT) throw std::runtime_error(target + ": " + std::strerror(errno));

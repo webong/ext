@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "home.hpp"
+#include "platform.hpp"
 
 namespace ext {
 
@@ -33,14 +34,14 @@ namespace {
 }  // namespace
 
 std::string read_bounded(const std::string& path, std::uint64_t limit) {
-  struct stat st;
-  if (lstat(path.c_str(), &st) != 0) fail("open", path);
-  if (!S_ISREG(st.st_mode) || static_cast<std::uint64_t>(st.st_size) > limit) {
+  const FileStat st = link_stat(path);
+  if (!st.exists) fail("open", path);
+  if (!st.is_file || st.size > limit) {
     throw std::runtime_error("not a bounded regular file: " + path);
   }
   std::ifstream f(path, std::ios::binary);
   if (!f) fail("open", path);
-  std::string data(static_cast<std::size_t>(st.st_size), '\0');
+  std::string data(static_cast<std::size_t>(st.size), '\0');
   f.read(data.data(), static_cast<std::streamsize>(data.size()));
   if (static_cast<std::size_t>(f.gcount()) != data.size()) throw std::runtime_error("short read of " + path);
   return data;
@@ -48,11 +49,9 @@ std::string read_bounded(const std::string& path, std::uint64_t limit) {
 
 void write_atomic(const std::string& path, const std::string& data) {
   std::string tmpl = join_path(dir_name(path), ".tmp-XXXXXX");
-  std::vector<char> name(tmpl.begin(), tmpl.end());
-  name.push_back('\0');
-  int fd = mkstemp(name.data());
+  std::string tmp = tmpl;
+  int fd = make_temp_file(&tmp);
   if (fd < 0) fail("create", tmpl);
-  const std::string tmp = name.data();
   auto drop = [&] {
     close(fd);
     unlink(tmp.c_str());
@@ -69,7 +68,7 @@ void write_atomic(const std::string& path, const std::string& data) {
     }
     off += static_cast<std::size_t>(n);
   }
-  if (fsync(fd) != 0) {
+  if (!sync_fd(fd)) {
     int e = errno;
     drop();
     errno = e;
@@ -93,13 +92,13 @@ std::string make_temp_dir(const std::string& prefix, const std::string& parent) 
   std::string base = parent;
   if (base.empty()) {
     const char* t = std::getenv("TMPDIR");
-    base = (t && *t) ? t : "/tmp";
+    std::error_code ec;
+    base = (t && *t) ? std::string(t) : fs::temp_directory_path(ec).string();
+    if (base.empty()) base = "/tmp";
   }
-  std::string tmpl = join_path(base, prefix + "XXXXXX");
-  std::vector<char> name(tmpl.begin(), tmpl.end());
-  name.push_back('\0');
-  if (!mkdtemp(name.data())) fail("create temporary directory in", base);
-  return name.data();
+  std::string name = join_path(base, prefix + "XXXXXX");
+  if (!make_temp_directory(&name)) fail("create temporary directory in", base);
+  return name;
 }
 
 void remove_all(const std::string& path) {
@@ -143,14 +142,14 @@ void copy_tree(const std::string& from, const std::string& to) {
     const std::string name = it->path().filename().string();
     const std::string source = it->path().string();
     const std::string target = join_path(to, name);
-    struct stat st;
-    if (lstat(source.c_str(), &st) != 0) fail("stat", source);
-    if (S_ISDIR(st.st_mode)) {
-      if (mkdir(target.c_str(), 0700) != 0) fail("create", target);
+    const FileStat st = link_stat(source);
+    if (!st.exists) fail("stat", source);
+    if (st.is_dir) {
+      if (!make_directory(target, 0700)) fail("create", target);
       copy_tree(source, target);
-    } else if (S_ISREG(st.st_mode)) {
+    } else if (st.is_file) {
       copy_new_file(source, target, std::numeric_limits<std::uint64_t>::max() / 2);
-      if (chmod(target.c_str(), (st.st_mode & S_IXUSR) ? 0700 : 0600) != 0) fail("chmod", target);
+      set_mode(target, st.owner_exec ? 0700 : 0600);
     } else {
       throw std::runtime_error("cannot import " + source + ": not a regular file or directory");
     }
@@ -159,14 +158,18 @@ void copy_tree(const std::string& from, const std::string& to) {
 }
 
 void copy_new_file(const std::string& from, const std::string& to, std::uint64_t limit) {
-  struct stat st;
-  if (stat(from.c_str(), &st) != 0) fail("open", from);
-  if (!S_ISREG(st.st_mode) || static_cast<std::uint64_t>(st.st_size) > limit) {
+  std::error_code status_error;
+  const auto kind = fs::status(from, status_error);
+  if (status_error) {
+    errno = ENOENT;
+    fail("open", from);
+  }
+  if (kind.type() != fs::file_type::regular || fs::file_size(from, status_error) > limit) {
     throw std::runtime_error("invalid archive file");
   }
-  int in = open(from.c_str(), O_RDONLY);
+  int in = open(from.c_str(), O_RDONLY | kOpenBinary);
   if (in < 0) fail("open", from);
-  int out = open(to.c_str(), O_WRONLY | O_CREAT | O_EXCL, 0600);
+  int out = open(to.c_str(), O_WRONLY | O_CREAT | O_EXCL | kOpenBinary, 0600);
   if (out < 0) {
     int e = errno;
     close(in);
@@ -213,7 +216,7 @@ void copy_new_file(const std::string& from, const std::string& to, std::uint64_t
 }
 
 DirLock::DirLock(const std::string& dir, const std::string& what) : dir_(dir) {
-  if (mkdir(dir.c_str(), 0700) != 0) {
+  if (!make_directory(dir, 0700)) {
     throw std::runtime_error(what + ": cannot take " + dir + ": " + std::strerror(errno));
   }
 }

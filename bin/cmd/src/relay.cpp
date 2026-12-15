@@ -1,12 +1,19 @@
+#include "platform.hpp"
 #include "relay.hpp"
 
+#ifdef _WIN32
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <io.h>
+#else
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
-#include <signal.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#endif
+#include <signal.h>
 
 #include <atomic>
 #include <cerrno>
@@ -31,6 +38,91 @@ constexpr int kTotalMs = 35000;
 
 std::atomic<bool> g_interrupted{false};
 void on_interrupt(int) { g_interrupted = true; }
+
+// The few places a socket differs between the systems.
+#ifdef _WIN32
+using Socket = SOCKET;
+constexpr Socket kNoSocket = INVALID_SOCKET;
+void close_socket(Socket s) { closesocket(s); }
+bool set_nonblocking(Socket s) {
+  u_long on = 1;
+  return ioctlsocket(s, FIONBIO, &on) == 0;
+}
+int socket_error() {
+  switch (WSAGetLastError()) {
+    case WSAEWOULDBLOCK: return EAGAIN;
+    case WSAEINPROGRESS: return EINPROGRESS;
+    case WSAEINTR: return EINTR;
+    case WSAECONNREFUSED: return ECONNREFUSED;
+    case WSAECONNRESET: return ECONNRESET;
+    case WSAECONNABORTED: return ECONNABORTED;
+    case WSAETIMEDOUT: return ETIMEDOUT;
+    case WSAENETUNREACH: return ENETUNREACH;
+    case WSAEHOSTUNREACH: return EHOSTUNREACH;
+    case WSAEACCES: return EACCES;
+    default: return EIO;
+  }
+}
+int socket_pending_error(Socket s) {
+  int err = 0;
+  int len = sizeof err;
+  getsockopt(s, SOL_SOCKET, SO_ERROR, reinterpret_cast<char*>(&err), &len);
+  switch (err) {
+    case 0: return 0;
+    case WSAECONNREFUSED: return ECONNREFUSED;
+    case WSAETIMEDOUT: return ETIMEDOUT;
+    case WSAENETUNREACH: return ENETUNREACH;
+    case WSAEHOSTUNREACH: return EHOSTUNREACH;
+    default: return EIO;
+  }
+}
+constexpr short kWantRead = POLLRDNORM;
+constexpr short kWantWrite = POLLWRNORM;
+int poll_socket(Socket s, short events, int ms) {
+  WSAPOLLFD p{s, events, 0};
+  return WSAPoll(&p, 1, ms);
+}
+struct SocketRuntime {
+  SocketRuntime() {
+    WSADATA data;
+    started = WSAStartup(MAKEWORD(2, 2), &data) == 0;
+  }
+  ~SocketRuntime() {
+    if (started) WSACleanup();
+  }
+  bool started = false;
+};
+#else
+using Socket = int;
+constexpr Socket kNoSocket = -1;
+void close_socket(Socket s) { close(s); }
+bool set_nonblocking(Socket s) { return fcntl(s, F_SETFL, fcntl(s, F_GETFL) | O_NONBLOCK) == 0; }
+int socket_error() { return errno; }
+int socket_pending_error(Socket s) {
+  int err = 0;
+  socklen_t len = sizeof err;
+  getsockopt(s, SOL_SOCKET, SO_ERROR, &err, &len);
+  return err;
+}
+constexpr short kWantRead = POLLIN;
+constexpr short kWantWrite = POLLOUT;
+int poll_socket(Socket s, short events, int ms) {
+  struct pollfd p {s, events, 0};
+  return poll(&p, 1, ms);
+}
+struct SocketRuntime {
+  bool started = true;
+};
+#endif
+
+// Standard input. A signal interrupts the read on POSIX so the caller can see the interrupt.
+std::int64_t read_input(char* buffer, std::size_t n) {
+#ifdef _WIN32
+  return read_native(native_handle(0), buffer, n);
+#else
+  return read(0, buffer, n);
+#endif
+}
 
 const char* const kAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -87,7 +179,7 @@ bool base64_decode(const std::string& in, std::string* out) {
 }
 
 // Waits until fd is ready for events or the deadline passes; false on interrupt.
-bool wait_fd(int fd, short events, std::chrono::steady_clock::time_point deadline, bool* timed_out) {
+bool wait_fd(Socket fd, short events, std::chrono::steady_clock::time_point deadline, bool* timed_out) {
   for (;;) {
     if (g_interrupted) return false;
     const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
@@ -95,10 +187,9 @@ bool wait_fd(int fd, short events, std::chrono::steady_clock::time_point deadlin
       *timed_out = true;
       return false;
     }
-    struct pollfd p {fd, events, 0};
-    const int r = poll(&p, 1, static_cast<int>(std::min<long long>(left, 100)));
+    const int r = poll_socket(fd, events, static_cast<int>(std::min<long long>(left, 100)));
     if (r > 0) return true;
-    if (r < 0 && errno != EINTR) return false;
+    if (r < 0 && socket_error() != EINTR) return false;
   }
 }
 
@@ -135,17 +226,19 @@ int run_relay(const Args& args, Streams& io) {
     const long port = std::strtol(port_text.c_str(), nullptr, 10);
     if (port < 1 || port > 65535) throw Failure("invalid command broker endpoint");
 
-    struct sigaction sa {};
-    sa.sa_handler = on_interrupt;
-    sigemptyset(&sa.sa_mask);
-    sigaction(SIGINT, &sa, nullptr);
-    signal(SIGPIPE, SIG_IGN);
+    SignalGuard interrupt({kInterruptSignal}, on_interrupt);
+    ignore_broken_pipe();
+    const SocketRuntime sockets;
+    if (!sockets.started) throw Failure("socket: network is unavailable");
+#ifdef _WIN32
+    for (int stream : {0, 1, 2}) _setmode(stream, _O_BINARY);  // the streams are bytes, not text
+#endif
 
     std::string data;
     {
       char buffer[8192];
       for (;;) {
-        const ssize_t n = read(0, buffer, sizeof buffer);
+        const std::int64_t n = read_input(buffer, sizeof buffer);
         if (n < 0 && errno == EINTR) {
           if (g_interrupted) throw Failure("context canceled");
           continue;
@@ -163,28 +256,27 @@ int run_relay(const Args& args, Streams& io) {
     request.set("args", list);
     if (!data.empty()) request.set("input", base64_encode(data));
 
-    const int fd = socket(AF_INET, SOCK_STREAM, 0);
-    if (fd < 0) throw Failure(std::string("socket: ") + lower_first(std::strerror(errno)));
+    const Socket fd = socket(AF_INET, SOCK_STREAM, 0);
+    if (fd == kNoSocket) throw Failure(std::string("socket: ") + lower_first(std::strerror(socket_error())));
     struct Closer {
-      int fd;
-      ~Closer() { close(fd); }
+      Socket fd;
+      ~Closer() { close_socket(fd); }
     } closer{fd};
-    fcntl(fd, F_SETFL, fcntl(fd, F_GETFL) | O_NONBLOCK);
+    set_nonblocking(fd);
     struct sockaddr_in to {};
     to.sin_family = AF_INET;
     to.sin_port = htons(static_cast<uint16_t>(port));
     inet_pton(AF_INET, "127.0.0.1", &to.sin_addr);
     const auto start = std::chrono::steady_clock::now();
     bool timed_out = false;
-    if (connect(fd, reinterpret_cast<sockaddr*>(&to), sizeof to) != 0 && errno != EINPROGRESS) {
-      throw Failure("dial tcp " + address + ": connect: " + lower_first(std::strerror(errno)));
+    if (connect(fd, reinterpret_cast<sockaddr*>(&to), sizeof to) != 0 && socket_error() != EINPROGRESS &&
+        socket_error() != EAGAIN) {
+      throw Failure("dial tcp " + address + ": connect: " + lower_first(std::strerror(socket_error())));
     }
-    if (!wait_fd(fd, POLLOUT, start + std::chrono::milliseconds(kDialMs), &timed_out)) {
+    if (!wait_fd(fd, kWantWrite, start + std::chrono::milliseconds(kDialMs), &timed_out)) {
       throw Failure(g_interrupted ? "context canceled" : "dial tcp " + address + ": i/o timeout");
     }
-    int err = 0;
-    socklen_t len = sizeof err;
-    getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &len);
+    const int err = socket_pending_error(fd);
     if (err != 0) throw Failure("dial tcp " + address + ": connect: " + lower_first(std::strerror(err)));
 
     if (const char* raw = std::getenv("EXT_SCOPE_SETTINGS"); raw && *raw) {
@@ -211,10 +303,10 @@ int run_relay(const Args& args, Streams& io) {
 
     const auto deadline = start + std::chrono::milliseconds(kTotalMs);
     for (std::size_t off = 0; off < wire.size();) {
-      if (!wait_fd(fd, POLLOUT, deadline, &timed_out)) throw Failure(g_interrupted ? "context canceled" : "i/o timeout");
-      const ssize_t n = send(fd, wire.data() + off, wire.size() - off, 0);
-      if (n < 0 && (errno == EAGAIN || errno == EINTR)) continue;
-      if (n < 0) throw Failure(std::string("write: ") + lower_first(std::strerror(errno)));
+      if (!wait_fd(fd, kWantWrite, deadline, &timed_out)) throw Failure(g_interrupted ? "context canceled" : "i/o timeout");
+      const auto n = send(fd, wire.data() + off, static_cast<int>(wire.size() - off), 0);
+      if (n < 0 && (socket_error() == EAGAIN || socket_error() == EINTR)) continue;
+      if (n < 0) throw Failure(std::string("write: ") + lower_first(std::strerror(socket_error())));
       off += static_cast<std::size_t>(n);
     }
     // The broker answers with one JSON value; read until it parses or the stream ends.
@@ -223,9 +315,9 @@ int run_relay(const Args& args, Streams& io) {
     bool complete = false;
     char buffer[8192];
     while (!complete) {
-      if (!wait_fd(fd, POLLIN, deadline, &timed_out)) throw Failure(g_interrupted ? "context canceled" : "i/o timeout");
-      const ssize_t n = recv(fd, buffer, sizeof buffer, 0);
-      if (n < 0 && (errno == EAGAIN || errno == EINTR)) continue;
+      if (!wait_fd(fd, kWantRead, deadline, &timed_out)) throw Failure(g_interrupted ? "context canceled" : "i/o timeout");
+      const auto n = recv(fd, buffer, sizeof buffer, 0);
+      if (n < 0 && (socket_error() == EAGAIN || socket_error() == EINTR)) continue;
       if (n <= 0) break;
       reply.append(buffer, static_cast<std::size_t>(n));
       if (reply.size() > 2 * kMaxBytes + 1) throw Failure("invalid broker response");

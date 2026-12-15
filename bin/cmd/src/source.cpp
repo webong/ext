@@ -1,3 +1,4 @@
+#include "platform.hpp"
 #include "source.hpp"
 
 #include <sys/stat.h>
@@ -56,8 +57,7 @@ Json SourceManager::load() const {
   std::string text;
   const std::string path = join_path(home_, "sources.json");
   if (!is_regular_file(path)) {
-    struct stat st;
-    if (lstat(path.c_str(), &st) != 0 && errno == ENOENT) return doc;
+    if (!link_stat(path).exists && errno == ENOENT) return doc;
   }
   text = read_bounded(path, kMaxSourcesFile);
   Json parsed = Json::parse(text);
@@ -282,7 +282,7 @@ void SourceManager::import_catalog(const std::string& dir, Streams& io) {
                                "; remove it explicitly before importing again");
     }
     const std::string where = join_path(stage, name);
-    if (mkdir(where.c_str(), 0700) != 0) throw std::runtime_error("cannot create " + where);
+    if (!make_directory(where, 0700)) throw std::runtime_error("cannot create " + where);
     const std::string archive = join_path(where, "package.zip");
     write_store_zip(row.directory, archive);
     Json digest_in = Json::object();

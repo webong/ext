@@ -1,3 +1,4 @@
+#include "platform.hpp"
 #include "serve.hpp"
 
 #include <signal.h>
@@ -141,20 +142,8 @@ int run_package_serve(const PackageStore& store, const Trust& trust, const Args&
   Json contract = Json::object();
   contract.set("name", name).set("version", version);
 
-  struct sigaction sa {};
-  sa.sa_handler = on_signal;
-  sigemptyset(&sa.sa_mask);
-  struct sigaction old_int {}, old_term {};
   g_stop = false;
-  sigaction(SIGINT, &sa, &old_int);
-  sigaction(SIGTERM, &sa, &old_term);
-  struct Restore {
-    struct sigaction i, t;
-    ~Restore() {
-      sigaction(SIGINT, &i, nullptr);
-      sigaction(SIGTERM, &t, nullptr);
-    }
-  } restore{old_int, old_term};
+  SignalGuard stop({kInterruptSignal, kTerminateSignal}, on_signal);
 
   try {
     serve_peer(store, trust, args[0], contract, io);

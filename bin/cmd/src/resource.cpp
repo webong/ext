@@ -1,3 +1,4 @@
+#include "platform.hpp"
 #include "resource.hpp"
 
 #include <algorithm>
@@ -139,10 +140,6 @@ std::vector<Json> parse_grants(const Args& args) {
 }  // namespace
 
 int ResourceManager::run(const Args& args, Streams& io) {
-#ifdef _WIN32
-  io.err << "ext: resource is not supported on Windows yet\n";
-  return 1;
-#else
   if (args.size() >= 3 && (args[0] == "list" || args[0] == "inspect" || args[0] == "call")) {
     std::vector<Json> grants;
     try {
@@ -170,7 +167,6 @@ int ResourceManager::run(const Args& args, Streams& io) {
     return 1;
   }
   return 0;
-#endif
 }
 
 Json ResourceManager::providers() const {
@@ -213,16 +209,8 @@ Json ResourceManager::invoke(const std::string& original_op, const std::string& 
     library_call("resource.request.validate", in);
   }
 
-  struct sigaction sa {};
-  sa.sa_handler = on_interrupt;
-  sigemptyset(&sa.sa_mask);
-  struct sigaction previous {};
   g_interrupted = false;
-  sigaction(SIGINT, &sa, &previous);
-  struct Restore {
-    struct sigaction prev;
-    ~Restore() { sigaction(SIGINT, &prev, nullptr); }
-  } restore{previous};
+  SignalGuard interrupt({kInterruptSignal}, on_interrupt);
 
   PackageWriterLock lock(store_.home());
   const Installed provider = store_.load(id);

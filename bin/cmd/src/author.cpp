@@ -1,10 +1,7 @@
+#include "platform.hpp"
 #include "author.hpp"
 
 #include <fcntl.h>
-#include <poll.h>
-#include <signal.h>
-#include <sys/stat.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
 #include <algorithm>
@@ -25,7 +22,9 @@
 #include "sha256.hpp"
 #include "zip.hpp"
 
+#ifndef _WIN32
 extern char** environ;
+#endif
 
 namespace ext {
 
@@ -64,9 +63,9 @@ void locate(const std::string& root, const std::string& path) {
     const std::size_t slash = path.find('/', start);
     const bool last = slash == std::string::npos;
     current = join_path(current, path.substr(start, last ? std::string::npos : slash - start));
-    struct stat st;
-    if (lstat(current.c_str(), &st) != 0) fail_errno("lstat", current);
-    if (last ? !S_ISREG(st.st_mode) : !S_ISDIR(st.st_mode)) fail("invalid plugin contract: invalid package manifest path");
+    const FileStat st = link_stat(current);
+    if (!st.exists) fail_errno("lstat", current);
+    if (last ? !st.is_file : !st.is_dir) fail("invalid plugin contract: invalid package manifest path");
     if (last) return;
     start = slash + 1;
   }
@@ -95,22 +94,23 @@ struct Budget {
   int files = 0;
   bool source = false;  // a build's source copy rather than declared artifacts
 
-  void copy_file(const std::string& path, const std::string& target, const std::string& rel, const struct stat& info) {
+  void copy_file(const std::string& path, const std::string& target, const std::string& rel, const FileStat& info) {
     const std::int64_t byte_limit = source ? kSourceMaxBytes : kMaxBytes;
     // The opened file must be the one the walk saw.
-    struct stat walked;
-    if (lstat(path.c_str(), &walked) != 0) fail_errno("lstat", path);
-    if (!S_ISREG(walked.st_mode)) fail("artifact changed while copying");
-    int in = open(path.c_str(), O_RDONLY | O_NOFOLLOW);
+    const FileStat walked = link_stat(path);
+    if (!walked.exists) fail_errno("lstat", path);
+    if (!walked.is_file) fail("artifact changed while copying");
+    const std::optional<FileId> walked_id = path_file_id(path);
+    int in = open(path.c_str(), O_RDONLY | kOpenNoFollow | kOpenBinary);
     if (in < 0) fail_errno("open", path);
-    struct stat opened;
-    if (fstat(in, &opened) != 0 || opened.st_ino != walked.st_ino || opened.st_dev != walked.st_dev) {
+    const std::optional<FileId> opened = fd_file_id(in);
+    if (!opened || !walked_id || !(*opened == *walked_id)) {
       close(in);
       fail("artifact changed while copying");
     }
     std::error_code ec;
     fs::create_directories(fs::path(target).parent_path(), ec);
-    int out = open(target.c_str(), O_WRONLY | O_CREAT | O_EXCL, info.st_mode & 0777);
+    int out = open(target.c_str(), O_WRONLY | O_CREAT | O_EXCL | kOpenBinary, info.mode);
     if (out < 0) {
       close(in);
       fail_errno("create", target);
@@ -153,15 +153,15 @@ struct Budget {
   }
 
   void walk(const std::string& path, const std::string& source_root, const std::string& dest) {
-    struct stat st;
-    if (lstat(path.c_str(), &st) != 0) fail_errno("lstat", path);
+    const FileStat st = link_stat(path);
+    if (!st.exists) fail_errno("lstat", path);
     const std::string rel = fs::path(path).lexically_relative(source_root).string();
     const std::string target = join_path(dest, rel);
-    if (S_ISDIR(st.st_mode)) {
+    if (st.is_dir) {
       std::error_code ec;
       fs::create_directories(target, ec);
       if (ec) fail("create " + target + ": " + ec.message());
-      chmod(target.c_str(), 0700);
+      set_mode(target, 0700);
       std::vector<std::string> names;
       for (fs::directory_iterator it(path, ec), end; !ec && it != end; it.increment(ec)) {
         names.push_back(it->path().filename().string());
@@ -172,25 +172,24 @@ struct Budget {
       return;
     }
     if (++files > (source ? kSourceMaxFiles : kMaxFiles)) fail("too many package files");
-    if (source && S_ISLNK(st.st_mode)) {
+    if (source && st.is_symlink) {
       // Recreated, never followed; sealing still refuses symlinked artifacts.
-      char link[4096];
-      const ssize_t n = readlink(path.c_str(), link, sizeof link);
-      if (n < 0) fail_errno("readlink", path);
+      const std::optional<std::string> link = read_symlink(path);
+      if (!link) fail("a symbolic link cannot be copied on this system: " + rel);
       std::error_code ec;
       fs::create_directories(fs::path(target).parent_path(), ec);
-      if (symlink(std::string(link, static_cast<std::size_t>(n)).c_str(), target.c_str()) != 0) fail_errno("symlink", target);
+      if (!make_symlink(*link, target)) fail_errno("symlink", target);
       return;
     }
-    if (!S_ISREG(st.st_mode)) fail("non-regular package artifact: " + rel);
+    if (!st.is_file) fail("non-regular package artifact: " + rel);
     copy_file(path, target, rel, st);
   }
 
   // Copies relative (a file or directory below source) into dest, keeping its place.
   void copy(const std::string& source_root, const std::string& dest, const std::string& relative) {
-    struct stat st;
-    if (lstat(source_root.c_str(), &st) != 0) fail_errno("lstat", source_root);
-    if (!S_ISDIR(st.st_mode)) fail("source must be a real directory");
+    FileStat st = link_stat(source_root);
+    if (!st.exists) fail_errno("lstat", source_root);
+    if (!st.is_dir) fail("source must be a real directory");
     std::string current = source_root;
     std::size_t start = 0;
     for (;;) {
@@ -198,8 +197,9 @@ struct Budget {
       const std::string part = relative.substr(start, slash == std::string::npos ? std::string::npos : slash - start);
       if (part.empty() || part == "..") fail("unsafe artifact path");
       current = join_path(current, part);
-      if (lstat(current.c_str(), &st) != 0) fail_errno("lstat", current);
-      if (S_ISLNK(st.st_mode)) fail("symlink is not a package artifact: " + relative);
+      st = link_stat(current);
+      if (!st.exists) fail_errno("lstat", current);
+      if (st.is_symlink) fail("symlink is not a package artifact: " + relative);
       if (slash == std::string::npos) break;
       start = slash + 1;
     }
@@ -279,7 +279,7 @@ Prepared prepare(const Options& o) {
     std::error_code ec;
     fs::create_directories(fs::path(path).parent_path(), ec);
     write_atomic(path, manifest_wire(m).dump_indent_go() + "\n");
-    chmod(path.c_str(), 0600);
+    set_mode(path, 0600);
     Json verify = Json::object();
     verify.set("manifest", m).set("root", out.staging);
     library_call("package_verify", verify);
@@ -299,21 +299,17 @@ void pack(const Options& o) {
     ~Cleanup() { remove_all(d); }
   } cleanup{p.staging};
   if (o.output.empty()) fail("package output is required");
-  struct stat st;
-  if (lstat(o.output.c_str(), &st) == 0) fail("output already exists");
+  if (link_stat(o.output).exists) fail("output already exists");
   if (errno != ENOENT) fail_errno("lstat", o.output);
   std::error_code ec;
   const fs::path parent = fs::path(o.output).parent_path().empty() ? fs::path(".") : fs::path(o.output).parent_path();
   fs::create_directories(parent, ec);
   if (ec) fail("create " + parent.string() + ": " + ec.message());
-  chmod(parent.c_str(), fs::status(parent).permissions() == fs::perms::none ? 0700 : static_cast<mode_t>(fs::status(parent).permissions()));
-  std::string tmpl = join_path(parent.string(), ".ext-package-XXXXXX");
-  std::vector<char> name(tmpl.begin(), tmpl.end());
-  name.push_back('\0');
-  int fd = mkstemp(name.data());
+  const std::string tmpl = join_path(parent.string(), ".ext-package-XXXXXX");
+  std::string temp = tmpl;
+  const int fd = make_temp_file(&temp);
   if (fd < 0) fail_errno("create", tmpl);
   close(fd);
-  const std::string temp = name.data();
   struct Remove {
     std::string f;
     ~Remove() { unlink(f.c_str()); }
@@ -321,27 +317,17 @@ void pack(const Options& o) {
   unlink(temp.c_str());  // the zip writer creates its file itself
   write_store_zip(p.staging, temp);
   // Link publishes atomically without replacing a concurrent writer's output.
-  if (link(temp.c_str(), o.output.c_str()) != 0) fail_errno("link", o.output);
+  if (!publish_link(temp, o.output)) fail_errno("link", o.output);
 }
 
 // ---- build ----
 
-// The PATH lookup exec.Command does for a bare name.
+// The PATH lookup for a bare name.
 std::string find_executable(const std::string& name) {
-  if (name.find('/') != std::string::npos) return name;
-  const char* path = std::getenv("PATH");
-  std::string dirs = path ? path : "/usr/bin:/bin";
-  for (std::size_t start = 0; start <= dirs.size();) {
-    std::size_t end = dirs.find(':', start);
-    if (end == std::string::npos) end = dirs.size();
-    std::string dir = dirs.substr(start, end - start);
-    if (dir.empty()) dir = ".";
-    const std::string candidate = join_path(dir, name);
-    struct stat st;
-    if (stat(candidate.c_str(), &st) == 0 && S_ISREG(st.st_mode) && access(candidate.c_str(), X_OK) == 0) return candidate;
-    start = end + 1;
-  }
-  fail("package build: exec: \"" + name + "\": executable file not found in $PATH\n");
+  if (name.find('/') != std::string::npos || name.find('\\') != std::string::npos) return name;
+  const std::string found = find_in_path(name);
+  if (found.empty()) fail("package build: exec: \"" + name + "\": executable file not found in $PATH\n");
+  return found;
 }
 
 // Runs the author's explicit command in an isolated source copy, then packs its declared
@@ -358,7 +344,8 @@ void build(Options o, const Args& command) {
   budget.source = true;
   budget.copy(o.source, stage, ".");
 
-  const std::string program = command[0].find('/') != std::string::npos && command[0][0] != '/'
+  const bool relative_path = command[0].find_first_of("/\\") != std::string::npos;
+  const std::string program = relative_path && !fs::path(command[0]).is_absolute()
                                   ? join_path(stage, command[0])
                                   : find_executable(command[0]);
   std::vector<std::string> env;
@@ -371,80 +358,19 @@ void build(Options o, const Args& command) {
                                  "EXT_PACKAGE_OS=" + o.os, "EXT_PACKAGE_ARCH=" + o.arch}) {
     env.push_back(add);
   }
-  std::vector<char*> envp;
-  for (std::string& e : env) envp.push_back(e.data());
-  envp.push_back(nullptr);
-  std::vector<std::string> argv_strings = command;
-  std::vector<char*> argv;
-  for (std::string& a : argv_strings) argv.push_back(a.data());
-  argv.push_back(nullptr);
-
-  int output[2], status_pipe[2];
-  if (pipe(output) != 0 || pipe(status_pipe) != 0) fail_errno("pipe", "");
-  fcntl(status_pipe[1], F_SETFD, FD_CLOEXEC);
-  const pid_t pid = fork();
-  if (pid < 0) fail_errno("fork", "");
-  if (pid == 0) {
-    setpgid(0, 0);
-    if (chdir(stage.c_str()) != 0) {
-      const int e = errno;
-      (void)!write(status_pipe[1], &e, sizeof e);
-      _exit(127);
-    }
-    dup2(output[1], 1);
-    dup2(output[1], 2);
-    close(output[0]);
-    close(output[1]);
-    int devnull = open("/dev/null", O_RDONLY);
-    if (devnull >= 0) dup2(devnull, 0);
-    execve(program.c_str(), argv.data(), envp.data());
-    const int e = errno;
-    (void)!write(status_pipe[1], &e, sizeof e);
-    _exit(127);
+  CaptureOptions run;
+  run.program = program;
+  run.argv = command;
+  run.env = env;
+  run.cwd = stage;
+  run.timeout_seconds = kBuildTimeoutSeconds;
+  run.max_log = kMaxBuildLog;
+  const CaptureResult result = run_captured(run);
+  if (result.exec_errno != 0) {
+    fail("package build: fork/exec " + program + ": " + go_errno(result.exec_errno) + "\n" + result.log);
   }
-  setpgid(pid, pid);
-  close(output[1]);
-  close(status_pipe[1]);
-  std::string log;
-  bool truncated = false;
-  bool timed_out = false;
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(kBuildTimeoutSeconds);
-  for (;;) {
-    const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()).count();
-    if (left <= 0) {
-      timed_out = true;
-      kill(-pid, SIGKILL);
-      break;
-    }
-    struct pollfd p {output[0], POLLIN, 0};
-    const int ready = poll(&p, 1, static_cast<int>(std::min<std::int64_t>(left, 1000)));
-    if (ready < 0 && errno == EINTR) continue;
-    if (ready <= 0) continue;
-    char buffer[8192];
-    const ssize_t n = read(output[0], buffer, sizeof buffer);
-    if (n <= 0) break;  // every writer has closed
-    const std::size_t room = log.size() < kMaxBuildLog ? kMaxBuildLog - log.size() : 0;
-    log.append(buffer, std::min<std::size_t>(room, static_cast<std::size_t>(n)));
-    truncated = truncated || static_cast<std::size_t>(n) > room;
-  }
-  (void)truncated;
-  close(output[0]);
-  int exec_errno = 0;
-  const ssize_t got = read(status_pipe[0], &exec_errno, sizeof exec_errno);
-  close(status_pipe[0]);
-  int status = 0;
-  while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
-  }
-  kill(-pid, SIGKILL);  // nothing a build started outlives it
-  if (got == static_cast<ssize_t>(sizeof exec_errno)) {
-    fail("package build: fork/exec " + program + ": " + go_errno(exec_errno) + "\n" + log);
-  }
-  if (timed_out || WIFSIGNALED(status)) {
-    fail("package build: signal: killed\n" + log);
-  }
-  if (WIFEXITED(status) && WEXITSTATUS(status) != 0) {
-    fail("package build: exit status " + std::to_string(WEXITSTATUS(status)) + "\n" + log);
-  }
+  if (result.killed) fail("package build: signal: killed\n" + result.log);
+  if (result.exit_code != 0) fail("package build: exit status " + std::to_string(result.exit_code) + "\n" + result.log);
   o.source = stage;
   pack(o);
 }
@@ -541,10 +467,10 @@ void seal_executable(const Args& args, Streams& io, int* code) {
       declared = declared || c["name"].str() + "/" + c["version"].str() == protocol;
     }
     if (!declared) fail("invalid plugin contract");
-    struct stat st;
-    if (lstat(binary.c_str(), &st) != 0) fail_errno("lstat", binary);
-    if (!S_ISREG(st.st_mode)) fail("invalid plugin contract");
-    if (lstat(output.c_str(), &st) == 0) fail("invalid plugin contract: output directory exists");
+    const FileStat st = link_stat(binary);
+    if (!st.exists) fail_errno("lstat", binary);
+    if (!st.is_file) fail("invalid plugin contract");
+    if (link_stat(output).exists) fail("invalid plugin contract: output directory exists");
     if (errno != ENOENT) fail_errno("lstat", output);
     const fs::path parent = fs::path(output).parent_path().empty() ? fs::path(".") : fs::path(output).parent_path();
     std::error_code ec;
@@ -557,7 +483,7 @@ void seal_executable(const Args& args, Streams& io, int* code) {
     } cleanup{staging};
     const std::string name = os == "windows" ? "provider.exe" : "provider";
     copy_new_file(binary, join_path(staging, name), static_cast<std::uint64_t>(kMaxArtifactBytes));
-    chmod(join_path(staging, name).c_str(), 0700);
+    set_mode(join_path(staging, name), 0700);
     Json digest_in = Json::object();
     digest_in.set("root", staging).set("path", name).set("tree", false);
     const std::string digest = library_call("artifact_digest", digest_in).str();
@@ -585,7 +511,7 @@ void seal_executable(const Args& args, Streams& io, int* code) {
     if (!safe_archive_path(manifest_path)) fail("invalid plugin contract");
     fs::create_directories(fs::path(path).parent_path(), ec);
     write_atomic(path, wire.dump_indent_go() + "\n");
-    chmod(path.c_str(), 0600);
+    set_mode(path, 0600);
     if (rename(staging.c_str(), output.c_str()) != 0) fail_errno("rename", output);
     io.out << "packed " << identity["id"].str() << " in " << output << '\n';
     *code = 0;
@@ -646,10 +572,6 @@ bool parse_flags(const std::string& sub, const Args& args, Options* o, Args* res
 }  // namespace
 
 int Author::run(const std::string& sub, const Args& args, Streams& io) const {
-#ifdef _WIN32
-  io.err << "ext: package " << sub << " is not supported on Windows yet\n";
-  return 1;
-#else
   if (sub == "pack" && !args.empty() && args[0].rfind("--", 0) == 0) {
     int code = 0;
     seal_executable(args, io, &code);
@@ -727,7 +649,6 @@ int Author::run(const std::string& sub, const Args& args, Streams& io) const {
   }
   io.out << (sub == "build" ? "built" : "packed") << " package " << o.output << '\n';
   return 0;
-#endif
 }
 
 }  // namespace ext

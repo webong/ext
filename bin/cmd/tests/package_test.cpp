@@ -7,6 +7,7 @@
 #include <functional>
 
 #include "check.hpp"
+#include "platform.hpp"
 #include "command_graph.hpp"
 #include "engine.hpp"
 #include "home.hpp"
@@ -27,7 +28,7 @@ void write(const std::string& path, const std::string& text) { std::ofstream(pat
 // A sealed package with one entrypoint and the ext.command contract.
 std::string make_package(const std::string& root, const std::string& id, const std::string& commands) {
   std::string dir = join_path(root, "src-" + std::to_string(std::hash<std::string>{}(id)));
-  mkdir(dir.c_str(), 0700);
+  ext::make_directory(dir);
   write(join_path(dir, "bin"), "#!/bin/sh\nexit 0\n");
   chmod(join_path(dir, "bin").c_str(), 0700);
   Json digest_in = Json::object();
@@ -60,8 +61,8 @@ int main() {
   seal.set("root", src);
   std::string error;
   try {
-    mkdir(home.c_str(), 0700);
-    mkdir(store.root().c_str(), 0700);
+    ext::make_directory(home);
+    ext::make_directory(store.root());
     Installed p = store.install(src, false);
     CHECK_EQ(p.name(), std::string("demo/tool"));
     CHECK_EQ(p.version(), std::string("1.2.3"));

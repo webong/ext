@@ -3420,6 +3420,47 @@
         }
       }
     },
+    "base/cmd": {
+      "tools": [
+        "c"
+      ],
+      "main_paths": null,
+      "jobs": {
+        "cmd": {
+          "pr_paths": [
+            "bin/cmd/**",
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/plugin/**",
+            "lib/ledger/**",
+            "pkg/ext-python/**",
+            "tests/fixtures/**",
+            "scripts/ci/jobs/lib.sh",
+            "scripts/ci/jobs/base/cmd.sh"
+          ],
+          "cells": [
+            {
+              "name": "base/cmd (ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/base/cmd.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {}
+            },
+            {
+              "name": "base/cmd (macos-latest)",
+              "runner": "macos-latest",
+              "script": "scripts/ci/jobs/base/cmd.sh",
+              "vars": {
+                "OS": "macos-latest"
+              },
+              "setup": {}
+            }
+          ]
+        }
+      }
+    },
     "runtime/native": {
       "tools": [
         "go",

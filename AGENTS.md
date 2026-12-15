@@ -90,6 +90,12 @@ belongs to the product that owns it: `src/ctx/system` and `src/ctx/web` (ctx) an
 `src/ctn/contract` (ctn). They are packages of the ctx and ctn modules and version with their
 product, with no tags of their own; adapters and outside consumers import them from there.
 The retired `res/system`, `res/int` and `res/web/host` tags keep serving existing consumers.
+`bin/` holds the executables ext ships, each in its own directory. `bin/cmd` is the C++
+implementation of the `ext` command, built with CMake against `lib/plugin`: it is not a Go
+module and is not listed in `go.work`. It reimplements nothing the engine owns (stores,
+trust, verification, planning, the execution graph); it chooses policy and presents output,
+as `cmd/ext` does, and shares `EXT_HOME` and the trust ledger with it. `cmd/ext` stays the
+released command until `bin/cmd` reaches parity; see `bin/cmd/README.md` for what is ported.
 `examples/` holds runnable teaching examples for every language and binding, grouped by
 purpose (`plugins/`, `ledger/`, `web/`, plus the shell adapter and Android consumer).
 It is a container, not a Go module. Related Go examples have their own unpublished

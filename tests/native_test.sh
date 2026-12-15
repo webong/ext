@@ -48,6 +48,8 @@ export EXT_DOCKER_DESKTOP_CLI="$TEST_ROOT/fake-bin/docker-desktop-cli"
 
 GOCACHE=${GOCACHE:-/tmp/ctx-go-build-cache} GOMODCACHE=${GOMODCACHE:-/tmp/ctx-go-mod-cache} \
   "$ROOT/install.sh" >/dev/null
+GOCACHE=${GOCACHE:-/tmp/ctx-go-build-cache} GOMODCACHE=${GOMODCACHE:-/tmp/ctx-go-mod-cache} \
+  "$ROOT/scripts/install-product.sh" ctx >/dev/null
 ctx() { "$EXT_BIN_DIR/ext" ctx "$@"; }
 
 mkdir -p "$EXT_HOME/catalog/adapters"

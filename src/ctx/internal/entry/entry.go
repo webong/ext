@@ -1,5 +1,7 @@
-// This is the private entrypoint of the installed CTN ext package.
-package main
+// Package entry is the ctx executable. Run on its own it is a command line. Started by ext as an
+// installed package (EXT_COMMAND_ADDR and EXT_COMMAND_TOKEN set) it serves ext.command/v1
+// over the connection ext gives it, so one binary is the CLI and the plugin.
+package entry
 
 import (
 	"context"
@@ -8,17 +10,30 @@ import (
 	"io"
 	"net"
 	"os"
+	"os/signal"
 
 	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
-	"github.com/webong/ext/src/ctn"
+	"github.com/webong/ext/src/ctx/internal/app"
 )
 
-func main() {
-	if err := serve(); err != nil {
-		fmt.Fprintln(os.Stderr, "ctn package:", err)
-		os.Exit(1)
+// Main runs ctx for args (without the program name) and returns the process exit code.
+func Main(args []string, stdout, stderr io.Writer) int {
+	if hosted() {
+		if err := serve(); err != nil {
+			fmt.Fprintln(stderr, "ctx package:", err)
+			return 1
+		}
+		return 0
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	return app.RunContext(ctx, args, stdout, stderr)
+}
+
+// hosted reports whether ext started this process as the guest of an installed package.
+func hosted() bool {
+	return os.Getenv("EXT_COMMAND_ADDR") != "" || os.Getenv("EXT_COMMAND_TOKEN") != ""
 }
 
 func serve() error {
@@ -31,10 +46,7 @@ func serve() error {
 		Identity: plugin.Identity{
 			ID: os.Getenv("EXT_COMMAND_ID"), Revision: os.Getenv("EXT_COMMAND_REVISION"), Version: os.Getenv("EXT_COMMAND_VERSION"),
 		},
-		// The package manifest declares the same descriptor and requires cto.admission/v1,
-		// which ext routes to the CTO package (cmd/ext/internal/pkgcmd.ProductManifest).
 		Contracts: []plugin.Contract{{ContractRef: plugin.ContractRef{Name: "ext.command", Version: "v1"}, Operations: []plugin.Operation{{Name: "run", Progress: true}}}},
-		Reverse:   []plugin.Contract{{ContractRef: plugin.ContractRef{Name: "cto.admission", Version: "v1"}, Operations: []plugin.Operation{{Name: "run"}}}},
 	}
 	guest, err := jsonline.NewFuncGuest(d, func(ctx context.Context, method string, payload json.RawMessage) (any, error) {
 		if method != "ext.command.run" {
@@ -47,12 +59,12 @@ func serve() error {
 		if err := json.Unmarshal(payload, &request); err != nil {
 			return nil, err
 		}
-		if request.Command != "ctn" {
-			return nil, fmt.Errorf("command %q is not served by CTN", request.Command)
+		if request.Command != "ctx" {
+			return nil, fmt.Errorf("command %q is not served by CTX", request.Command)
 		}
 		return struct {
 			Exit int `json:"exit"`
-		}{ctn.RunContext(ctx, request.Args, os.Stdout, os.Stderr)}, nil
+		}{app.RunContext(ctx, request.Args, os.Stdout, os.Stderr)}, nil
 	}, jsonline.FuncOptions{})
 	if err != nil {
 		return err

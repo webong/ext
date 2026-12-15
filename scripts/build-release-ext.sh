@@ -57,7 +57,7 @@ build_bundle() {
     mkdir -p "$package_dir"
     (cd "$ROOT" && CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
       go build -trimpath -ldflags "-s -w -X github.com/webong/ext/src/$product/internal/app.Version=$product_version" \
-      -o "$package_dir/$product$extension" "./src/$product/plugin")
+      -o "$package_dir/$product$extension" "./src/$product")
     (cd "$ROOT" && go run ./cmd/ext/tools/package-product "$product" "$product_version" "$os" "$arch" "$package_dir/$product$extension")
   done
   python3 "$ROOT/scripts/stage-cli-engine.py" verify "$NATIVE/$os/$arch" "$os/$arch" "$bundle/bin/ext-lib"

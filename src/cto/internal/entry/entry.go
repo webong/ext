@@ -1,5 +1,7 @@
-// This is the private entrypoint of the installed CTO ext package.
-package main
+// Package entry is the cto executable. Run on its own it is a command line. Started by ext as an
+// installed package (EXT_COMMAND_ADDR and EXT_COMMAND_TOKEN set) it serves ext.command/v1 and
+// cto.admission/v1 over the connection ext gives it, so one binary is the CLI and the plugin.
+package entry
 
 import (
 	"context"
@@ -10,26 +12,40 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"os/signal"
 	"strings"
 	"time"
 
 	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/processgraph"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
-	"github.com/webong/ext/src/cto"
 	"github.com/webong/ext/src/cto/internal/admission"
+	"github.com/webong/ext/src/cto/internal/app"
 	"github.com/webong/ext/src/cto/internal/processowner"
 	"github.com/webong/ext/src/cto/sandbox"
 )
 
-func main() {
-	if len(os.Args) > 2 && os.Args[1] == "--ext-cto-exec" {
-		os.Exit(cto.RunAs(os.Args[2], os.Args[3:], os.Stdout, os.Stderr))
+// Main runs cto for args (without the program name) and returns the process exit code.
+func Main(args []string, stdout, stderr io.Writer) int {
+	// The confined child of `exec`: the same executable, re-entered under the sandbox's process owner.
+	if len(args) > 1 && args[0] == "--ext-cto-exec" {
+		return app.Run(args[1], args[2:], stdout, stderr)
 	}
-	if err := serve(); err != nil {
-		fmt.Fprintln(os.Stderr, "cto package:", err)
-		os.Exit(1)
+	if hosted() {
+		if err := serve(); err != nil {
+			fmt.Fprintln(stderr, "cto package:", err)
+			return 1
+		}
+		return 0
 	}
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer stop()
+	return run(ctx, "cto", args, stdout, stderr)
+}
+
+// hosted reports whether ext started this process as the guest of an installed package.
+func hosted() bool {
+	return os.Getenv("EXT_COMMAND_ADDR") != "" || os.Getenv("EXT_COMMAND_TOKEN") != ""
 }
 
 func serve() error {
@@ -109,7 +125,7 @@ func admit(ctx context.Context, payload json.RawMessage) (any, error) {
 
 func run(ctx context.Context, name string, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 || args[0] != "exec" {
-		return cto.RunAs(name, args, stdout, stderr)
+		return app.Run(name, args, stdout, stderr)
 	}
 	self, err := os.Executable()
 	if err != nil {

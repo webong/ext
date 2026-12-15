@@ -42,7 +42,7 @@ export EXT_INVENTORY_CLI="$build/ext$suffix"
 export EXT_INVENTORY_CTX="$build/ctx-package"
 mkdir -p "$EXT_INVENTORY_CTX"
 go build -o "$EXT_INVENTORY_CLI" ./cmd/ext
-go build -o "$EXT_INVENTORY_CTX/ctx-guest$suffix" ./src/ctx/plugin
+go build -o "$EXT_INVENTORY_CTX/ctx-guest$suffix" ./src/ctx
 go run ./cmd/ext/tools/package-product ctx acceptance "$(go env GOOS)" "$(go env GOARCH)" "$EXT_INVENTORY_CTX/ctx-guest$suffix"
 # Do not let missing prerequisites or skipped tests turn acceptance green.
 go test ./src/ctx/inventory ./src/ctx/internal/app -run '^(TestInstalledInventoryAcceptance|TestPublicationFixturesOnTheLedger|TestInventoryScanAndView)$' -count=1 -timeout=10m -json |

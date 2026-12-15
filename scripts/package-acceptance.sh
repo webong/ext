@@ -97,7 +97,7 @@ EXT_COMMAND_TEST_CLI="$command_cli" go test ./cmd/ext/internal/pkgcmd -run '^Tes
 
 # CTO keeps admission policy, while C owns admitted runners and the exec wrapper.
 cto_guest="$build_dir/cto-process-guest$example_suffix"
-CGO_ENABLED=0 go build -o "$cto_guest" ./src/cto/plugin
+CGO_ENABLED=0 go build -o "$cto_guest" ./src/cto
 cto_cases=(TestAdmissionCLI/ok-child TestAdmissionCLI/process-child TestAdmissionCLI/slow-child TestAdmissionCLI/fail TestAdmissionCLI/silent)
 if [[ "$(go env GOOS)" != windows ]]; then cto_cases+=(TestAdmissionCLI/cancellation TestAdmissionCLI/wrapper-fd); fi
 EXT_CTO_TEST_CLI="$command_cli" EXT_CTO_TEST_GUEST="$cto_guest" go test ./src/cto/internal/admission -run '^TestAdmissionCLI$' -count=1 -timeout=3m -json | \
@@ -109,7 +109,7 @@ if [[ "$(go env GOOS)" != windows ]]; then
   ctx_package="$build_dir/process-ctx"
   mkdir -p "$ctx_package" "$build_dir/ext-lib"
   cp "$library_path" "$build_dir/ext-lib/"
-  CGO_ENABLED=0 go build -o "$ctx_package/guest" ./src/ctx/plugin
+  CGO_ENABLED=0 go build -o "$ctx_package/guest" ./src/ctx
   go run ./cmd/ext/tools/package-product ctx acceptance "$(go env GOOS)" "$(go env GOARCH)" "$ctx_package/guest"
   EXT_COMMAND_TEST_CLI="$command_cli" EXT_CTX_TEST_PACKAGE="$ctx_package" \
     go test ./src/ctx/internal/app -run '^(TestAdapterExecutionCLI|TestCTXCommandExecutionCLI)$' -count=1 -timeout=3m -json | \

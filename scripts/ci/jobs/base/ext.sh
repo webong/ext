@@ -25,9 +25,9 @@ cd cmd/ext && go test ./...
 )
 ci_import_env
 
-# Build the sole public CLI and its private product package entrypoints.
+# Build the ext command and the three product programs (each is its own CLI and its own Ext package guest).
 (
-go build ./cmd/ext ./src/ctx/plugin ./src/ctn/plugin ./src/cto/plugin
+go build -o /dev/null ./cmd/ext && go build -o /dev/null ./src/ctx && go build -o /dev/null ./src/ctn && go build -o /dev/null ./src/cto
 )
 ci_import_env
 

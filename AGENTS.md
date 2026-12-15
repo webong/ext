@@ -76,8 +76,14 @@ every language's guests and hosts against each other, with `pkg/ext-go` as the h
 listed in `go.work`, are never tagged or published, and no library imports them. `tests/fixtures` holds the language-neutral contract fixtures (`system`
 and `web`) that every platform package and Go run. `src/` is a container; the context manager is the module
 `src/ctx` (with its private code in `src/ctx/internal`), the content manager is
-`src/ctn`, and containment is `src/cto`. Each product exports a reusable Go
-library and ships a private Ext package guest. Only `cmd/ext` ships a public binary. Its `ext bridge --config` command owns the
+`src/ctn`, and containment is `src/cto`. Each product is a program, not a Go library:
+the module root is `package main` and builds the executable `ctx`, `ctn` or `cto`
+(`go build ./src/ctx`). That one binary is its own command line, and when ext
+starts it as an installed package (`EXT_COMMAND_ADDR` and `EXT_COMMAND_TOKEN` set) it serves
+`ext.command/v1` and its capability contracts over `ext.io.pc/v1`; the ext plugin contracts
+are the product's API. The code behind both is private (`internal/entry` and `internal/app`),
+and no product exports `Run`. `ext` is the main installer and combined entry point; the
+product binaries also ship in the release. Its `ext bridge --config` command owns the
 transport bridge executable lifecycle in `cmd/ext/internal/bridgecmd`; ext-go
 retains only the reusable transport libraries. A product
 never imports another product module, and products talk to each other only through Ext.
@@ -102,11 +108,13 @@ purpose (`plugins/`, `ledger/`, `web/`, plus the shell adapter and Android consu
 It is a container, not a Go module. Related Go examples have their own unpublished
 modules listed in `go.work`; they consume the public libraries. Conformance examples,
 fixtures and test helpers stay with their owning packages or in `tests/crosslang`.
-The product modules export `ctx.Run`,
-`ctn.Run` and `cto.Run` for Go consumers; the private guests in each product's
-`plugin/` directory adapt those functions to `ext.command/v1`. Ext does not import
-the product modules. Their module paths include `src/`, so external Go consumers
-can import them directly once their module versions are tagged and published.
+The product modules are programs and export no `Run`, `RunContext` or `Version`. Ext does not
+import them, and neither does any other product; programs reach each other through Ext.
+The contract packages inside them (`src/ctx/system`, `src/ctx/web`, `src/ctn/contract`,
+`src/cto/sandbox` and their siblings) are still importable while consumers migrate; the
+direction is that contracts are the JSON schemas and fixtures in `tests/fixtures` that every
+language generates bindings from, and that no Go package of a product is imported from
+outside it. See [products as programs](docs/adr-products-as-programs.md).
 
 The layers, the rules every capability contract follows (fixtures as the contract, capability
 reporting, one vocabulary of error codes, bounds) and the language support tiers are in

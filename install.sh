@@ -1,18 +1,14 @@
 #!/usr/bin/env sh
-# Install the ext CLI and its first-party command packages.
+# Install the ext CLI. The products (ctx, ctn, cto) are separate programs and are not installed here;
+# scripts/install-product.sh installs one from a source checkout.
 set -eu
 
 BIN_DIR=${EXT_BIN_DIR:-"$HOME/.local/bin"}
 CONFIG_DIR=${EXT_HOME:-"$HOME/.config/ext"}
 VERSION=${EXT_VERSION:-}
-SETUP=
-ADAPTERS=
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --version) VERSION=${2:?--version needs a value}; shift ;;
-    --all|--minimal|--interactive) SETUP=${1#--} ;;
-    --adapters) SETUP=adapters; ADAPTERS=${2:?--adapters needs a value}; shift ;;
-    --adapters=*) SETUP=adapters; ADAPTERS=${1#--adapters=} ;;
     --ext) ;; # accepted by older source-install instructions
     *) printf 'ext: unknown installer option: %s\n' "$1" >&2; exit 2 ;;
   esac
@@ -28,7 +24,7 @@ if [ -f "$ROOT/cmd/ext/main.go" ] && [ "${EXT_INSTALL_SOURCE:-1}" = 1 ]; then
   command -v go >/dev/null 2>&1 || { printf 'ext: Go is required for source installation\n' >&2; exit 1; }
   OS=$(go env GOOS)
   ARCH=$(go env GOARCH)
-  mkdir -p "$BUNDLE/bin/ext-packages"
+  mkdir -p "$BUNDLE/bin"
   (cd "$ROOT" && CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o "$BUNDLE/bin/ext" ./cmd/ext)
   command -v cmake >/dev/null 2>&1 || { printf 'ext: CMake and a C compiler are required for source installation\n' >&2; exit 1; }
   cmake -S "$ROOT/lib/plugin" -B "$TMP/engine" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
@@ -42,12 +38,6 @@ if [ -f "$ROOT/cmd/ext/main.go" ] && [ "${EXT_INSTALL_SOURCE:-1}" = 1 ]; then
   case "$OS" in darwin) LEDGER=libext_ledger.dylib;; linux) LEDGER=libext_ledger.so;; esac
   cp -L "$TMP/ledger/$LEDGER" "$BUNDLE/bin/ext-lib/$LEDGER"
   cp "$ROOT/lib/ledger/interface.json" "$BUNDLE/bin/ext-lib/ledger-interface.json"
-  for product in ctx ctn cto; do
-    package_dir="$BUNDLE/bin/ext-packages/ext%2f$product"
-    mkdir -p "$package_dir"
-    (cd "$ROOT" && CGO_ENABLED=0 go build -trimpath -ldflags '-s -w' -o "$package_dir/$product" "./src/$product/plugin")
-    (cd "$ROOT" && go run ./cmd/ext/tools/package-product "$product" dev "$OS" "$ARCH" "$package_dir/$product")
-  done
 else
   command -v curl >/dev/null 2>&1 || { printf 'ext: curl is required for remote installation\n' >&2; exit 1; }
   OS=$(uname -s | tr '[:upper:]' '[:lower:]')
@@ -75,14 +65,12 @@ else
   tar -C "$TMP" -xzf "$TMP/$ASSET"
 fi
 
-[ -x "$BUNDLE/bin/ext" ] && [ -d "$BUNDLE/bin/ext-packages" ] || {
-  printf 'ext: bundle is missing the CLI or product packages\n' >&2; exit 1;
-}
+[ -x "$BUNDLE/bin/ext" ] || { printf 'ext: bundle is missing the CLI\n' >&2; exit 1; }
 [ -d "$BUNDLE/bin/ext-lib" ] || { printf 'ext: bundle is missing the canonical engine\n' >&2; exit 1; }
 case "$OS" in darwin) LEDGER=libext_ledger.dylib;; linux) LEDGER=libext_ledger.so;; esac
 [ -f "$BUNDLE/bin/ext-lib/$LEDGER" ] || { printf 'ext: bundle is missing the C ledger\n' >&2; exit 1; }
 EXT_HOME="$TMP/verify-home" EXT_PLUGIN_LIBRARY= EXT_LEDGER_LIBRARY= "$BUNDLE/bin/ext" package plan >/dev/null
-EXT_HOME="$TMP/verify-home" EXT_PLUGIN_LIBRARY= EXT_LEDGER_LIBRARY= "$BUNDLE/bin/ext" ctx graph status >/dev/null
+EXT_HOME="$TMP/verify-home" EXT_PLUGIN_LIBRARY= EXT_LEDGER_LIBRARY= "$BUNDLE/bin/ext" version >/dev/null
 mkdir -p "$BIN_DIR" "$CONFIG_DIR"
 if [ -e "$BIN_DIR/ext" ] && ! "$BIN_DIR/ext" version >/dev/null 2>&1; then
   printf 'ext: %s exists and is not an ext executable\n' "$BIN_DIR/ext" >&2; exit 1
@@ -91,32 +79,6 @@ cp "$BUNDLE/bin/ext" "$BIN_DIR/ext"
 chmod +x "$BIN_DIR/ext"
 mkdir -p "$BIN_DIR/ext-lib"
 cp "$BUNDLE/bin/ext-lib/"* "$BIN_DIR/ext-lib/"
-rm -rf "$BIN_DIR/ext-packages"
-cp -R "$BUNDLE/bin/ext-packages" "$BIN_DIR/ext-packages"
 EXT_HOME="$CONFIG_DIR" "$BIN_DIR/ext" commands >/dev/null
 
-if [ -n "$SETUP" ]; then
-  # The adapters live in their own repositories (xallet/tab, zip, vat and tip). EXT_ADAPTERS names a
-  # directory of them, one per adapter, as scripts/adapters.sh lays out; a source checkout that
-  # still holds adapters/ is used otherwise.
-  adapters_dir=
-  if [ -n "${EXT_ADAPTERS:-}" ]; then
-    adapters_dir=$EXT_ADAPTERS
-  elif [ -f "$ROOT/cmd/ext/main.go" ]; then
-    adapters_dir=$ROOT/adapters
-  fi
-  if [ -n "$adapters_dir" ] && [ -d "$adapters_dir" ]; then
-    mkdir -p "$CONFIG_DIR/catalog/adapters"
-    for source in "$adapters_dir"/*; do
-      [ -d "$source" ] || continue
-      # -L: ext's package loader refuses symbolic links, so linked adapters are copied as files.
-      cp -RL "$source" "$CONFIG_DIR/catalog/adapters/$(basename "$source")"
-    done
-  fi
-  case "$SETUP" in
-    all|minimal) EXT_HOME="$CONFIG_DIR" EXT_BIN_DIR="$BIN_DIR" "$BIN_DIR/ext" ctx setup "--$SETUP" ;;
-    adapters) EXT_HOME="$CONFIG_DIR" EXT_BIN_DIR="$BIN_DIR" "$BIN_DIR/ext" ctx setup --adapters "$ADAPTERS" ;;
-    interactive) EXT_HOME="$CONFIG_DIR" EXT_BIN_DIR="$BIN_DIR" "$BIN_DIR/ext" ctx setup ;;
-  esac
-fi
-printf 'Installed ext and its CTX, CTN and CTO packages in %s\n' "$BIN_DIR"
+printf 'Installed ext in %s\n' "$BIN_DIR"

@@ -30,7 +30,7 @@ suffix=; [[ $(go env GOOS) != windows ]] || suffix=.exe
 cli="$build/ext$suffix"
 go build -o "$cli" ./cmd/ext
 mkdir -p "$build/ctx-package"
-go build -o "$build/ctx-package/ctx-guest$suffix" ./src/ctx/plugin
+go build -o "$build/ctx-package/ctx-guest$suffix" ./src/ctx
 go run ./cmd/ext/tools/package-product ctx acceptance "$(go env GOOS)" "$(go env GOARCH)" "$build/ctx-package/ctx-guest$suffix"
 # Fresh fixture even if builds are reused.
 fixture_parent=$(mktemp -d "$build/run.XXXXXX")

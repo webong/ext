@@ -1,0 +1,76 @@
+# ADR: CTX, CTN and CTO are programs, not Go libraries
+
+Status: accepted 2026-12-15. Phase 1 is done in the source; phases 2 and 3 are the direction.
+
+## Context
+
+CTX, CTN and CTO were Go modules whose root packages exported `Run`, `RunContext` and `Version`,
+with a private `plugin/` guest beside them that adapted `Run` to `ext.command/v1`. Their contract
+packages (`src/ctx/system`, `src/ctx/web`, `src/ctn/contract`, `src/cto/sandbox` and siblings) were
+imported by adapters, tests and examples. That made each product a library first and a program
+second, and made the Go import path a second API next to the Ext contracts.
+
+## Decision
+
+1. **Each product is a program.** The module root of `src/ctx`, `src/ctn` and `src/cto` is
+   `package main`. `go build ./src/<product>` builds the executable. No product exports `Run`,
+   `RunContext` or `Version`; the code is private (`internal/entry`, `internal/app`).
+2. **One binary, three ways in.** The command line is the default. When ext starts it as an installed
+   package (`EXT_COMMAND_ADDR` or `EXT_COMMAND_TOKEN` set) it serves `ext.command/v1` and the
+   capability contracts it declares (`cto.admission/v1` for CTO) over `ext.io.pc/v1`. There is no
+   second server: **the ext plugin contracts are the API.**
+3. **Standalone binaries ship.** `ctx`, `ctn` and `cto` are built into the release next to `ext`,
+   and `ext ctx`, `ext ctn`, `ext cto` and `ext sandbox` still dispatch through the package store.
+4. **Contracts are schemas, not Go packages** (direction). The contract of a capability is its JSON
+   schema and the fixtures in `tests/fixtures`; every language, Go included, generates its binding
+   from them (`ext bundle bind`). Product-owned Go packages are not imported from outside the
+   product.
+5. **Go stays the language** of the three programs.
+
+## What changed in phase 1
+
+- `src/<product>/main.go` is the program. `src/<product>/internal/entry` chooses command line or
+  guest. The `plugin/` directories and `ctx.go`, `ctn.go`, `cto.go` are gone.
+- Release builds, installers, acceptance scripts and the `base/ext` CI job build `./src/<product>`.
+- A standalone `ctn` has no route to CTO, so `ctn verify` reports content as unverified, as for any
+  host that supplies no reverse caller. Through ext the route is the package plan's.
+
+## The installer installs ext alone (decided 2026-12-15)
+
+`install.sh` and `install.ps1` build or download `ext` and its engine and ledger libraries, and
+nothing else. They no longer bundle, verify or install `ctx`, `ctn` or `cto`, accept the adapter
+selection options (`--all`, `--minimal`, `--interactive`, `--adapters`) or generate ctx's shell
+completion. A product is installed on its own with `scripts/install-product.sh` (or `.ps1`) from a
+source checkout, as an Ext package that is also a program.
+
+That leaves work that lived behind `ctx` only because the installer called it. It has to move into
+the `ext` CLI (`bin/cmd`) or the core libraries, so that ext does not need a product to install,
+verify or manage itself:
+
+| Today in ctx | Used by | Belongs in |
+|---|---|---|
+| `ctx setup`, `--adapters`, the adapter catalog copy | the installer's adapter selection | `ext` (package and source commands choose adapters by capability) |
+| `ctx adapter ls|available|add|refresh|inspect|trust|doctor|remove` | adapter management (`ext ctx adapter`) | `ext package` and `ext source`, over `adaptercmd` in ext-go |
+| `ctx adapter build|pack|index|install|test` | adapter authoring and registries | `ext package pack|build|index` (already in `bin/cmd`) |
+| `ctx graph status` | the installer's ledger check | `ext` (a status or doctor command over `lib/ledger`) |
+| `ctx completion`, `ctx hook` | shell integration | `ext` (completion for its own commands); `ctx hook` stays with ctx's contexts |
+| `ctx program ...` | recording which installer owns a program | inventory, once it is an `ext` workflow ([inventory ADR](adr-inventory.md)) |
+
+What stays in ctx is what is about contexts: `set`, `clear`, `profile`, `env`, `resolve`, `run`,
+managers, browser and credential sharing, clipboard and actions. The split is not done: each row is a
+migration with its own tests, and until it lands `ext ctx ...` is the way to reach those commands.
+
+## Not done yet
+
+**Phase 2: capability contracts as the product API.** CTX, CTN and CTO each serve only
+`ext.command/v1` (and `cto.admission/v1`). Their operations (inventory, content verification, sandbox
+checks and the rest) are reached today by running a command and reading its output. Each needs a
+declared contract with a schema and fixtures, served by the same binary, so a program calls them
+through Ext rather than by scraping a command line.
+
+**Phase 3: remove the Go imports of product contract packages.** About 35 files outside the
+products (`tests/crosslang`, `examples/`, `cmd/ext/testdata`) and the adapters in the xallet
+repositories import `src/ctx/system`, `src/ctx/web`, `src/ctn/contract/*` and `src/cto/sandbox`.
+Each needs the contract written down as schema and fixtures first, then a generated binding in
+place of the import. The packages inside a product can then become private. `src/ctx/internal/arch`
+should enforce it once the last outside importer is gone.

@@ -20,14 +20,12 @@ the detailed API reference.
 ## Entry points and compatibility
 
 `ext` is the only public executable. Adapter management
-runs through `ext adapter …`; `ext ctx adapter …` exposes the same
-commands with CTX's project selection. `ext ctn …` consumes installed capabilities;
-`ext ctn adapter ls` lists adapters but does not install them. Both management
-entry points call `pkg/ext-go/engine/plugin/host/adapter/adaptercmd`.
+runs through `ext package …` and `ext source …`. `ext ctx …` and `ext ctn …` consume installed
+capabilities; `ext ctn adapter ls` lists adapters but does not install them.
 
 `ext package doctor NAME` checks package integrity, trust and target compatibility
-without executing the adapter. `ext ctx adapter doctor NAME` retains CTX's project selection
-and invocation policy through a callback into the shared command.
+without executing the adapter. `ctx doctor` runs each selected adapter's own diagnostics with the
+project's selection.
 
 These are ext adapters regardless of which product invokes them. Availability
 requires a compatible declared capability, the configured adapter home, package
@@ -568,7 +566,7 @@ configuration are decided by the selected adapter's CLI.
 
 The optional `claude_code` and `codex` packages install `claude` and `codex`
 shims. Put ctx's bin directory before the vendor CLI directory on `PATH`, then
-activate them with `ctx setup --adapters claude_code,codex`. `ctx run claude
+install and trust them with `ext package`. `ctx run claude
 --version` and `ctx run codex --version` reach the installed CLIs. To install
 project hooks, provide a handler executable; ctx passes the event name as its
 first argument and preserves the vendor's JSON stdin/stdout, stderr, and exit
@@ -845,9 +843,8 @@ context when launching their underlying tool.
 ## Lifecycle
 
 ~~~sh
-ext adapter available
-ext adapter add example
-ext adapter refresh
+ext source import-catalog ./catalog
+ext source list
 ext package test ./example
 ext package install ./example
 ext package inspect example
@@ -929,12 +926,10 @@ ext package install --source example
 ext package trust example
 ~~~
 
-The optional installer-provided catalog lives under `$EXT_HOME/catalog/adapters`
-(or `EXT_CATALOG_HOME`). A default core-only installation has no catalog.
-Request adapter selection with the installer to obtain it; `ctx setup` and
-`ext adapter add` then copy selected catalog packages into the active adapter
-store and trust their checksums. Catalog membership is installer metadata, not
-a privilege or manifest property.
+A catalog is an `ext source`: `ext source import-catalog <directory>` reviews a directory of
+packages as a named source, and `ext package install --source <name>` installs from it. Neither
+the installer nor `ext source refresh` installs or trusts anything. Catalog membership is
+source metadata, not a privilege or manifest property.
 
 Direct `ext package install ./directory` installation does not imply trust. Trust
 records a checksum over every file in the adapter directory. Any subsequent

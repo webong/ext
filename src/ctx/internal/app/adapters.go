@@ -21,7 +21,6 @@ import (
 
 	"github.com/webong/ext/pkg/ext-go/core/dirlock"
 	modpkg "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter/adaptercmd"
 	"github.com/webong/ext/src/ctx/internal/config"
 )
 
@@ -36,30 +35,6 @@ func sortedDependencySpaces(dependencies map[string]modpkg.Dependency) []string 
 	}
 	sort.Strings(spaces)
 	return spaces
-}
-
-func adapterCommand(resolver *config.Resolver, args []string, stdout, stderr io.Writer) int {
-	if len(args) > 0 {
-		switch args[0] {
-		case "install", "trust", "remove", "add", "refresh":
-			release, err := acquireAdapterWriter()
-			if err != nil {
-				return reportError(stderr, err)
-			}
-			defer func() { _ = release() }()
-		}
-	}
-	return (adaptercmd.Options{Name: "ctx", RunCommand: func(command *exec.Cmd) error {
-		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
-		defer cancel()
-		return adaptersnapshot.RunSource(ctx, command)
-	}, Doctor: func(candidate *modpkg.Adapter, stdout, stderr io.Writer) int {
-		selection, err := adapterSelection(resolver, candidate)
-		if err != nil {
-			return reportError(stderr, err)
-		}
-		return invokeAdapter(resolver, candidate, "doctor", selection, nil, "", stdout, stderr)
-	}}).Run(args, stdout, stderr)
 }
 
 func runAdapterTool(resolver *config.Resolver, tool string, args []string, stdout, stderr io.Writer) int {

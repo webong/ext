@@ -49,12 +49,14 @@ verify or manage itself:
 
 | Today in ctx | Used by | Belongs in |
 |---|---|---|
-| `ctx setup`, `--adapters`, the adapter catalog copy | the installer's adapter selection | `ext` (package and source commands choose adapters by capability) |
-| `ctx adapter ls|available|add|refresh|inspect|trust|doctor|remove` | adapter management (`ext ctx adapter`) | `ext package` and `ext source`, over `adaptercmd` in ext-go |
-| `ctx adapter build|pack|index|install|test` | adapter authoring and registries | `ext package pack|build|index` (already in `bin/cmd`) |
+| `ctx setup`, `ctx adapter ...` | the installer's adapter selection, adapter management | **Done 2026-12-15:** removed from ctx. `ext package` and `ext source` manage adapters; `ctx doctor` still runs adapters with the project's selection |
 | `ctx graph status` | the installer's ledger check | `ext` (a status or doctor command over `lib/ledger`) |
 | `ctx completion`, `ctx hook` | shell integration | `ext` (completion for its own commands); `ctx hook` stays with ctx's contexts |
 | `ctx program ...` | recording which installer owns a program | inventory, once it is an `ext` workflow ([inventory ADR](adr-inventory.md)) |
+
+Launchers an adapter declares (`commands` in its legacy manifest, copied beside `ext` on trust) are no longer
+installed by anything: ctx did it and `ext` knows no product metadata. Declared-launcher installation is open
+work, to be done from the sealed package's own declarations.
 
 What stays in ctx is what is about contexts: `set`, `clear`, `profile`, `env`, `resolve`, `run`,
 managers, browser and credential sharing, clipboard and actions. The split is not done: each row is a

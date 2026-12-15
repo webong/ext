@@ -1,7 +1,7 @@
 # ext adapter management and product consumption
 
-Status: implemented. `ext package` and `ext ctx adapter` use the same
-shared library management command.
+Status: implemented. Adapter management is `ext package` and `ext source`. CTX
+and CTN have no adapter commands of their own (changed 2026-12-15).
 
 ## Ownership
 
@@ -24,7 +24,6 @@ exposed directly through the `adapter` builtin:
 | --- | --- |
 | `ext package install <source>` | Install an ext adapter |
 | `ext package build`, `pack`, `inspect`, `trust`, `verify`, `remove` | Build, package, review, and manage ext adapters |
-| `ext ctx adapter …` | CTX's project-aware adapter management |
 | `ext ctx …` | Consume capabilities for project contexts |
 | `ext ctn …` | Consume capabilities for content workflows |
 | `ext ctn adapter ls` | List installed adapters and their trust state; read-only |
@@ -74,8 +73,7 @@ suffixes are serialized names and are unchanged.
 `pkg/ext-go/engine/plugin/host/adapter/adaptercmd` owns the management command,
 catalog activation and refresh, and declared launcher installation. It is part
 of the standard-library-only engine module and imports no product code.
-Generic package authoring uses `engine/plugin/package/author`, not this handler. The installed CTX package calls
-the same implementation with CTX diagnostics and its project-aware doctor callback.
+Generic package authoring uses `engine/plugin/package/author`, not this handler.
 
 `ext package doctor NAME` checks integrity, trust and target compatibility without
 invoking a guest. CTX supplies selection and invocation policy for its own

@@ -12,8 +12,8 @@ invocation. CTX, CTN and CTO are products built on Ext and installed as Ext pack
 product owns its own selection and command dispatch. Adapters are ext adapters,
 not owned by the interface invoking them. `ext` is the main installer and combined
 entry point and the only public executable; the products consume declared capabilities
-through it. Current adapter management uses `ext package` or `ext ctx adapter`, backed by
-`pkg/ext-go/engine/plugin/host/adapter/adaptercmd`; `ext ctn adapter ls` is read-only. See
+through it. Adapter management is `ext package` and `ext source`; no product has an adapter command of its own, and
+CTX and CTN only consume the adapters installed. `ext ctn adapter ls` is read-only. See
 [adapter management](docs/adr-adapter-management.md).
 
 Adapters may use any language that implements their Ext contract. Release them

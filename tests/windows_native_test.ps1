@@ -70,8 +70,19 @@ try {
     & (Join-Path $root 'scripts\install-product.ps1') -BinDir $bin ctx
     Assert-Success 'ctx product installation'
     $env:EXT_BIN_DIR = $bin
-    & (Join-Path $bin 'ext.exe') ctx setup --all
-    Assert-Success 'adapter setup'
+    # Adapters are Ext packages: ext installs and trusts each one, and ctx only consumes them.
+    Get-ChildItem $adaptersDir -Directory | ForEach-Object {
+        # An adapter source directory is unsealed: pack it, then install the archive under its digest.
+        $archive = Join-Path $testRoot "pkg-$($_.Name).zip"
+        if (Test-Path $archive) { Remove-Item $archive -Force }
+        & (Join-Path $bin 'ext.exe') package pack $_.FullName --output $archive | Out-Null
+        Assert-Success "pack adapter $($_.Name)"
+        $digest = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
+        & (Join-Path $bin 'ext.exe') package install $archive --sha256 $digest | Out-Null
+        Assert-Success "install adapter $($_.Name)"
+        & (Join-Path $bin 'ext.exe') package trust $_.Name | Out-Null
+        Assert-Success "trust adapter $($_.Name)"
+    }
     & (Join-Path $bin 'ext.exe') ctx completion powershell | Set-Content -Encoding UTF8 (Join-Path $config 'ctx-completion.ps1')
     Assert-Success 'completion generation'
     $completionTokens = $null; $completionErrors = $null
@@ -189,7 +200,7 @@ echo %*
         $fixtureAdapters = @('aws', 'gcloud', 'kube', 'postgres', 'mysql', 'firefox', 'docker')
         Get-ChildItem (Join-Path $config 'adapters') -Directory | ForEach-Object {
             if ($fixtureAdapters -notcontains $_.Name) {
-                & $ctx adapter remove $_.Name | Out-Null
+                & (Join-Path $bin 'ext.exe') package remove $_.Name | Out-Null
                 Assert-Success "remove unexercised adapter $($_.Name)"
             }
         }

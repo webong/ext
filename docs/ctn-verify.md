@@ -24,8 +24,7 @@ adapters; CTN still applies its own capability and isolation checks before use.
   the evaluator offers must be, because the adapter chooses which runs. A `host` evaluator such
   as `jvm`, a `restricted` one, an evaluator that reports nothing, and output that cannot be
   read all mean the content is not run.
-- **The evaluator must be trusted**, with `ext package trust NAME` (or
-  `ext ctx adapter trust NAME`), like any ext adapter.
+- **The evaluator must be trusted**, with `ext package trust NAME`, like any ext adapter.
 - **The evaluator is chosen by the file's extension** (`.wasm` is `wasm`; `.evm` and `.hex`
   are `evm`), or named with `--engine`. Anything else needs `--engine`.
 - **`--timeout`** (default 30 seconds) is passed to the evaluator, and `ctn` adds its own

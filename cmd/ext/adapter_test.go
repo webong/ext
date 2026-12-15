@@ -180,23 +180,22 @@ self_contained = "true"
 	run(ext, 2, "unknown command", "adapter")
 	run(ext, 2, "usage: ext package", "package")
 	run(ext, 0, "ext package trust wasm", "package", "install", source)
-	run(ext, 0, "untrusted", "ctx", "adapter", "ls")
+	run(ext, 0, "untrusted", "package", "list")
 	run(ext, 0, "untrusted", "ctn", "adapter", "ls")
-	// A separate product guest must respect the same package writer as the CLI.
+	// Every package change takes the package writer, and fails while another holds it.
 	lockPath := filepath.Join(home, ".package-write.lock")
 	if err := os.Mkdir(lockPath, 0700); err != nil {
 		t.Fatal(err)
 	}
 	for _, args := range [][]string{
-		{"ctx", "adapter", "install", source},
-		{"ctx", "adapter", "trust", "wasm"},
-		{"ctx", "adapter", "remove", "wasm"},
-		{"ctx", "adapter", "add", "wasm"},
-		{"ctx", "adapter", "refresh"},
+		{"package", "install", source},
+		{"package", "trust", "wasm"},
+		{"package", "untrust", "wasm"},
+		{"package", "remove", "wasm"},
 	} {
 		run(ext, 1, "writer unavailable", args...)
 	}
-	run(ext, 0, "untrusted", "ctx", "adapter", "ls")
+	run(ext, 0, "untrusted", "package", "list")
 	if err := os.Remove(lockPath); err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +339,7 @@ rmdir "$EXT_HOME/.package-write.lock"
 	// Products consume the current shared store; the migration command is gone.
 	run(ext, 2, "usage: ext package", "package", "migrate")
 	run(ext, 0, "PASS", "ctn", "verify", file)
-	run(ext, 0, "trusted", "ctx", "adapter", "ls")
+	run(ext, 0, "wasm", "package", "list")
 	installed := filepath.Join(home, "packages", "wasm", "evaluator"+suffix)
 	f, err := os.OpenFile(installed, os.O_APPEND|os.O_WRONLY, 0)
 	if err != nil {

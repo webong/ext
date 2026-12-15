@@ -86,12 +86,12 @@ func TestVerifyWithNoHostReachesCTOThroughTheGraph(t *testing.T) {
 	}
 }
 
-func TestVerifyWithNoHostRefusesUnapprovedContainment(t *testing.T) {
+func TestVerifyWithNoHostRefusesUnapprovedControl(t *testing.T) {
 	_, install := evaluatorStore(t)
 	log := install("wasm", "wasm", hostOnly, "exit 0", true)
 	installCTO(t, false)
 	code, stdout, _ := verifyWith(t, nil, contentFile(t, "x.wasm", "x"))
-	if code != exitUnverified || !strings.Contains(stdout, "no containment service") || !strings.Contains(stdout, "not approved") || ran(log) {
+	if code != exitUnverified || !strings.Contains(stdout, "no control service") || !strings.Contains(stdout, "not approved") || ran(log) {
 		t.Fatalf("%d %q ran=%v", code, stdout, ran(log))
 	}
 }

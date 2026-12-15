@@ -19,7 +19,7 @@ import (
 // CTN runs an evaluator only through CTO's cto.admission/v1, which ext routes to
 // the CTO package because CTN's package requires it (docs/adr-sandboxing.md,
 // section 9). CTO reads the runner's sandbox report and decides; CTN states what
-// it accepts; containment says how the call reaches CTO. The wire is the contract in tests/fixtures/cto/admission/v1, and
+// it accepts; control says how the call reaches CTO. The wire is the contract in tests/fixtures/cto/admission/v1, and
 // internal/ctoadmission is generated from it (scripts/contractgen.py): CTN imports
 // nothing of CTO.
 var admissionContract = plugin.ContractRef{Name: ctoadmission.ContractName, Version: ctoadmission.ContractVersion}
@@ -42,7 +42,7 @@ var verificationBoundaries = []ctoadmission.Boundary{
 type evaluatorBackend struct {
 	adapter *adapter.Adapter
 	prefix  string
-	// caller reaches cto.admission/v1 (see containment).
+	// caller reaches cto.admission/v1 (see control).
 	caller plugin.ReverseCaller
 }
 
@@ -52,7 +52,7 @@ func (b *evaluatorBackend) Name() string {
 
 func (b *evaluatorBackend) Run(ctx context.Context, file, selection string, timeout time.Duration) (content.Run, error) {
 	if b.caller == nil {
-		return content.Run{}, errNoContainment
+		return content.Run{}, errNoControl
 	}
 	command, err := b.adapter.Command(adapter.Invocation{
 		Operation: runVerified,

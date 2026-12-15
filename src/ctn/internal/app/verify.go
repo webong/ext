@@ -92,7 +92,7 @@ func verifyCommand(ctx context.Context, args []string, stdout, stderr io.Writer)
 	}
 
 	// Build the content backend and policy from the evaluator adapter.
-	backend := &evaluatorBackend{adapter: chosen, prefix: prefix, caller: containment(ctx)}
+	backend := &evaluatorBackend{adapter: chosen, prefix: prefix, caller: control(ctx)}
 	policy := &evaluatorPolicy{store: store}
 
 	// Run verification through the reusable content module.

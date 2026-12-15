@@ -15,24 +15,24 @@ import (
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
 )
 
-// containment returns what reaches cto.admission/v1. When a host runs ctn as one of its packages
+// control returns what reaches cto.admission/v1. When a host runs ctn as one of its packages
 // it routes the call: the host is ext or any other that honours the package plan, and ctn knows
 // nothing of which. With no host, ctn is the host: it asks the engine's execution graph to start
 // the installed, approved package that serves the contract and makes the call itself. Either way
 // the provider is whichever package the store's plan names; ctn imports and launches none by name.
-func containment(ctx context.Context) plugin.ReverseCaller {
+func control(ctx context.Context) plugin.ReverseCaller {
 	if caller := plugin.ReverseFrom(ctx); caller != nil {
 		return caller
 	}
-	return graphContainment{}
+	return graphControl{}
 }
 
-type graphContainment struct{}
+type graphControl struct{}
 
-func (graphContainment) Call(ctx context.Context, contract plugin.ContractRef, operation string, payload json.RawMessage) (json.RawMessage, error) {
+func (graphControl) Call(ctx context.Context, contract plugin.ContractRef, operation string, payload json.RawMessage) (json.RawMessage, error) {
 	lib, path, err := engineLibrary()
 	if err != nil {
-		return nil, fmt.Errorf("%w: %v", errNoContainment, err)
+		return nil, fmt.Errorf("%w: %v", errNoControl, err)
 	}
 	environment := os.Environ()
 	if path != "" {
@@ -40,13 +40,13 @@ func (graphContainment) Call(ctx context.Context, contract plugin.ContractRef, o
 	}
 	raw, err := graphcall.Call(ctx, graphcall.Options{Library: lib, Root: home.Packages(), Environment: environment}, contract, operation, payload)
 	if errors.Is(err, graphcall.ErrNoProvider) || errors.Is(err, graphcall.ErrNotApproved) || errors.Is(err, graphcall.ErrAmbiguous) {
-		return nil, fmt.Errorf("%w: %v (install a package that serves %s with ext package install, then ext package trust)", errNoContainment, err, contract.Name+"/"+contract.Version)
+		return nil, fmt.Errorf("%w: %v (install a package that serves %s with ext package install, then ext package trust)", errNoControl, err, contract.Name+"/"+contract.Version)
 	}
 	return raw, err
 }
 
-// errNoContainment means nothing could be asked to admit a runner, so nothing ran.
-var errNoContainment = errors.New("no containment service")
+// errNoControl means nothing could be asked to admit a runner, so nothing ran.
+var errNoControl = errors.New("no control service")
 
 // engineLibrary opens the plugin engine: EXT_PLUGIN_LIBRARY, a library the program was built
 // with, or ext-lib beside the executable, where the release bundle lays it out.

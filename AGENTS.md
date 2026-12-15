@@ -77,7 +77,7 @@ listed in `go.work`, are never tagged or published, and no library imports them.
 `web` and `cto`) that every platform package and Go run; a caller's binding of a contract is generated
 from it (`scripts/contractgen.py`), as CTN's `cto.admission/v1` wire is. `src/` is a container; the context manager is the module
 `src/ctx` (with its private code in `src/ctx/internal`), the content manager is
-`src/ctn`, and containment is `src/cto`. Each product is a program, not a Go library:
+`src/ctn`, and control is `src/cto`. Each product is a program, not a Go library:
 the module root is `package main` and builds the executable `ctx`, `ctn` or `cto`
 (`go build ./src/ctx`). That one binary is its own command line, and when ext
 starts it as an installed package (`EXT_COMMAND_ADDR` and `EXT_COMMAND_TOKEN` set) it serves

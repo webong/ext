@@ -239,11 +239,11 @@ func TestVerifyRunsNothingThatCTORefuses(t *testing.T) {
 	})
 }
 
-func TestVerifyOutsideExtHasNoContainment(t *testing.T) {
+func TestVerifyOutsideExtHasNoControl(t *testing.T) {
 	_, install := evaluatorStore(t)
 	log := install("wasm", "wasm", sandboxed, "exit 0", true)
 	code, stdout, _ := verifyWith(t, nil, contentFile(t, "x.wasm", "x"))
-	if code != exitUnverified || !strings.Contains(stdout, "no containment service") || ran(log) {
+	if code != exitUnverified || !strings.Contains(stdout, "no control service") || ran(log) {
 		t.Fatalf("%d %q", code, stdout)
 	}
 }

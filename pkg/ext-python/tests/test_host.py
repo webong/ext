@@ -13,7 +13,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
-from ext_io import plugin  # noqa: E402
+from ext_io import guest  # noqa: E402
 
 FIXTURES = os.path.join(HERE, "..", "..", "..", "lib", "pledge", "testdata", "v1")
 REQUIRED = os.environ.get("EXT_HOST_REQUIRED") == "1"
@@ -45,7 +45,7 @@ class GuestImportTest(unittest.TestCase):
         # The guest stays dependency free: importing it does not import the host.
         import subprocess
 
-        code = "import sys; sys.path.insert(0, %r); from ext_io import plugin; print('ext_io.host' in sys.modules)" % os.path.join(HERE, "..")
+        code = "import sys; sys.path.insert(0, %r); from ext_io import guest; print('ext_io.host' in sys.modules)" % os.path.join(HERE, "..")
         out = subprocess.run([sys.executable, "-c", code], capture_output=True, check=True, text=True)
         self.assertEqual(out.stdout.strip(), "False")
 
@@ -102,7 +102,7 @@ class HostCasesTest(unittest.TestCase):
         outcome, value = "result", None
         try:
             value = h.call(contract, step["call"], step.get("payload"), step.get("timeoutMs", 3000) / 1000.0)
-        except plugin.RemoteError as e:
+        except guest.RemoteError as e:
             outcome, value = "error", e
         except host.HostError as e:
             outcome, value = "status", e.status
@@ -243,7 +243,7 @@ class ReverseServicesTest(unittest.TestCase):
         if operation == "empty":
             return None
         if operation == "errok":
-            raise plugin.RemoteError("policy", "refused for you", retry_after_ms=5)
+            raise guest.RemoteError("policy", "refused for you", retry_after_ms=5)
         raise RuntimeError("a private failure")
 
     def run_mode(self, mode, serve=True):

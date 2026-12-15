@@ -2,15 +2,14 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Tests;
+namespace EXT\IO\Tests;
 
-use ExtIO\Plugin;
-use ExtIO\Plugin\Frames;
-use ExtIO\Plugin\Guest;
-use ExtIO\Plugin\Json;
-use ExtIO\Plugin\Limiter;
-use ExtIO\Plugin\Link;
-use ExtIO\Plugin\ProtocolError;
+use EXT\IO\Guest;
+use EXT\IO\Guest\Frames;
+use EXT\IO\Guest\Json;
+use EXT\IO\Guest\Limiter;
+use EXT\IO\Guest\Link;
+use EXT\IO\Guest\ProtocolError;
 
 /**
  * The shared fixtures for progress events and reverse calls (lib/pledge/testdata/v1), which the
@@ -109,18 +108,18 @@ final class FixtureTest extends TestCase
         $root = self::fixture('model-cases.json');
         self::assertTrue(\count($root->descriptors) > 100);
         foreach ($root->descriptors as $case) {
-            $got = self::accepts(static fn () => Plugin\validateDescriptor(Json::decode($case->descriptor)));
+            $got = self::accepts(static fn () => Guest\validateDescriptor(Json::decode($case->descriptor)));
             if ($got !== $case->valid) {
                 $this->note('descriptor', $case, 'accepted ' . var_export($got, true) . ': ' . $case->descriptor);
             }
         }
         $selected = $root->requestDescriptor;
-        Plugin\validateDescriptor($selected);
+        Guest\validateDescriptor($selected);
         self::assertTrue(\count($root->requests) > 100);
         foreach ($root->requests as $case) {
             $ran = [];
-            $guest = new Guest($selected, static function () use (&$ran) {
-                $ran[] = Plugin\currentCall();
+            $guest = new Guest\Guest($selected, static function () use (&$ran) {
+                $ran[] = Guest\currentCall();
                 return null;
             });
             $link = new Link(fopen('php://memory', 'r+b'), fopen('php://memory', 'w+b'));
@@ -150,7 +149,7 @@ final class FixtureTest extends TestCase
     public function testTheConformanceDescriptorsLoad(): void
     {
         foreach (['descriptor.json', 'frames-descriptor.json', 'descriptor-frames.json'] as $name) {
-            Plugin\loadDescriptor(self::FIXTURES . '/' . $name);
+            Guest\loadDescriptor(self::FIXTURES . '/' . $name);
         }
         // invalid.json lists documents that every decoder refuses.
         foreach (self::fixture('invalid.json') as $raw) {

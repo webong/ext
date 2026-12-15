@@ -7,10 +7,10 @@ native build. Hosts use the Go `pkg/ext-go/engine/plugin/host/process` backend (
 A Ruby program can also host plugins itself with the opt-in [host SDK](#host-sdk-extiohost) on the C engine.
 
 ```ruby
-require "ext_io/plugin"
+require "ext_io/guest"
 
-ExtIO::Plugin.serve_stdio("plugin.json") do |contract, operation, payload|   # or a descriptor Hash
-  raise ExtIO::Plugin::RemoteError.new("busy", "try later", retry_after_ms: 250) if operation == "busy"
+EXT::IO::Guest.serve_stdio("plugin.json") do |contract, operation, payload|   # or a descriptor Hash
+  raise EXT::IO::Guest::RemoteError.new("busy", "try later", retry_after_ms: 250) if operation == "busy"
 
   payload                      # any JSON value: Hash, Array, String, Symbol, Integer, Float, true, false, nil
 end
@@ -25,7 +25,7 @@ Add `lib` to the load path (`ruby -I pkg/ext-ruby/lib`), build and install the g
 (`gem install --local ext-io-X.Y.Z.gem`; the gems are not on RubyGems yet), or take it with Bundler from
 the `dist/ext-ruby` branch: `gem "ext-io", git: "https://github.com/webong/ext", tag: "ext-ruby-X.Y.Z"`. Requiring `"ext_io"` alone loads no area.
 
-- `ExtIO::Plugin.serve_stdio(descriptor, handler = nil, max_call_seconds: 30, redact_errors: false, &block)`:
+- `EXT::IO::Guest.serve_stdio(descriptor, handler = nil, max_call_seconds: 30, redact_errors: false, &block)`:
   serves until EOF. `descriptor` is a Hash or the path of an `ext.io/v1` `plugin.json` (its
   runtime descriptor is derived from identity and contracts) or a bare descriptor file. The handler is the second argument or the
   block: anything that responds to `call(contract, operation, payload)`.
@@ -37,7 +37,7 @@ the `dist/ext-ruby` branch: `gem "ext-io", git: "https://github.com/webong/ext",
   `SystemStackError`) becomes `provider_error` with its message cut to 4096 bytes; that text
   reaches the host, so pass `redact_errors: true` to send a generic `operation_failed` instead.
   Signals, `exit` and `NoMemoryError` still end the guest.
-- `ExtIO::Plugin.current_call`: request id, contract, operation, surface and absolute `deadline`
+- `EXT::IO::Guest.current_call`: request id, contract, operation, surface and absolute `deadline`
   (a `Time`) for the in-flight call. Calls are sequential and cannot be interrupted, so long
   handlers should check `remaining` (seconds, a Float).
 - `load_descriptor(path)`, `validate_descriptor(hash)`: both raise `ArgumentError`. A descriptor
@@ -54,22 +54,22 @@ guest may call are the descriptor's `reverse` list. Both go through `current_cal
 
 ```ruby
 handler = lambda do |contract, operation, payload|
-  call = ExtIO::Plugin.current_call
+  call = EXT::IO::Guest.current_call
   # Events reach the host in order, before the result. DROPPED is routine: the rate limit the
   # host set dropped it and counts it for the next event.
-  call.progress(ExtIO::Plugin::Progress.log("starting"))
-  call.progress(ExtIO::Plugin::Progress.fraction(1, 3))
+  call.progress(EXT::IO::Guest::Progress.log("starting"))
+  call.progress(EXT::IO::Guest::Progress.fraction(1, 3))
   # The host's refusal or error raises RemoteError with its code (denied, busy, too_large,
   # expired, ...).
   call.reverse.call(["host.svc", "v1"], "sign", payload)
 end
 ```
 
-`call.progress` returns `ExtIO::Plugin::SENT` or `DROPPED` and raises `FrameError` whose `code` is
+`call.progress` returns `EXT::IO::Guest::SENT` or `DROPPED` and raises `FrameError` whose `code` is
 `unsupported` (the operation did not declare progress, the host asked for no events, or there is
 no frame channel: stop reporting), `invalid` (the event breaks the rules; nothing is sent) or
 `closed` (the call is over). `call.progress_limits` is the rate the host set, and
-`ExtIO::Plugin.split_progress_text` cuts a long line into events that each fit. This guest reads
+`EXT::IO::Guest.split_progress_text` cuts a long line into events that each fit. This guest reads
 *inline*: it has no reader of its own, so the thread that waits for the host's answer reads the
 connection itself. The host sends nothing but that answer during a call, so this suffices, with
 limits: one reverse call at a time, from the handler's thread (`call.reverse.concurrent` is false
@@ -90,23 +90,23 @@ frames are written compactly with everything outside printable ASCII escaped, by
 the Python SDK writes them. Standard output carries only protocol frames: file descriptor 1 (and
 so `$stdout`, `STDOUT` and child processes) is redirected to standard error.
 
-## Host SDK (`ExtIO::Host`)
+## Host SDK (`EXT::IO::Host`)
 
-`ExtIO::Host` (`require "ext_io/host"`) runs plugins from Ruby through the C engine (`lib/pledge`),
+`EXT::IO::Host` (`require "ext_io/host"`) runs plugins from Ruby through the C engine (`lib/pledge`),
 which does what a host must get right: admission, the handshake check against the descriptor,
 request and response validation, deadlines and the session's lifecycle. It is opt-in and separate
 from the guest, as the gem `ext-io-host` (`ext-io-host.gemspec`): one native extension,
-`ExtIO::Host::Native` (`ext/ext_io_host`), which loads the engine's shared library (`libext_pledge_host`,
+`EXT::IO::Host::Native` (`ext/ext_io_host`), which loads the engine's shared library (`libext_pledge_host`,
 from an `ext-pledge-vX.Y.Z` release or a CMake build of `lib/pledge`) at run time, so it is built
 against the Ruby headers and `ext_pledge_host.h` only. Outside a checkout, install it with
 `gem install ext-io-host -- --with-ext_pledge_host-dir=<unpacked ext-pledge release>` (or set
 `EXT_HOST_INCLUDE`). `scripts/ext-ruby-host.sh <dir>` builds the extension into
-`<dir>/ext_io/host/native.<so|bundle>` for `-I <dir>`. Requiring `"ext_io/plugin"` loads neither.
+`<dir>/ext_io/host/native.<so|bundle>` for `-I <dir>`. Requiring `"ext_io/guest"` loads neither.
 
 ```ruby
 require "ext_io/host"
 
-engine = ExtIO::Host::Engine.new        # EXT_HOST_LIBRARY, or libext_pledge_host on the loader path
+engine = EXT::IO::Host::Engine.new        # EXT_HOST_LIBRARY, or libext_pledge_host on the loader path
 engine.process(descriptor, "/opt/plugins/echo/1.0.0/echo") do |host|   # destroyed after the block
   host.start
   host.call({ "name" => "ext.echo", "version" => "v1" }, "echo", { "value" => 7 })  # => {"value"=>7}
@@ -128,8 +128,8 @@ end
   `invoke(envelope, timeout: 3.0)` (JSON strings in and out), `drain(timeout)`, `close`, `state`,
   `stderr`, `destroy`, `destroyed?`. With a block, `process` and `shared_library` yield the host and
   destroy it afterwards; garbage collection frees an unreachable one.
-- A domain error raises `ExtIO::Plugin::RemoteError` (also `ExtIO::Host::RemoteError`); a host
-  failure raises `ExtIO::Host::HostError`, whose `status` is the engine's status by name
+- A domain error raises `EXT::IO::Guest::RemoteError` (also `EXT::IO::Host::RemoteError`); a host
+  failure raises `EXT::IO::Host::HostError`, whose `status` is the engine's status by name
   (`denied`, `closed`, `timeout` ...).
 
 Every call that can block runs on a native helper thread while the calling Ruby thread waits
@@ -146,10 +146,10 @@ never on an engine thread.
 
 - `host.serve(authorize:, handle:, timeout:, max_payload_bytes:, max_in_flight:)`, before `start`,
   offers the plugin the operations its descriptor lists under `reverse`. The hooks get an
-  `ExtIO::Host::ReverseCall` (`request`, `remaining`); `handle` returns a JSON value, or raises
+  `EXT::IO::Host::ReverseCall` (`request`, `remaining`); `handle` returns a JSON value, or raises
   `RemoteError` for an error the plugin receives unchanged. A request made between calls waits for
   the next call or `host.serve_reverse(timeout)`, which returns true once it served one.
-- `ExtIO::Host::Registry.new(engine)` composes guests: `host.attach(registry, authorize:)` (in place
+- `EXT::IO::Host::Registry.new(engine)` composes guests: `host.attach(registry, authorize:)` (in place
   of `serve`) makes a host a source whose plugin's reverse calls are served by forward calls to the
   hosts `registry.register(contract, host)` names, along the edges `registry.route(from, to)`
   declares. Undeclared edges are `reverse_undeclared`, unregistered targets `reverse_unavailable`,
@@ -207,7 +207,7 @@ all of this on Ruby 3.1 through the latest.
 `Engine#package_writer` holds the C engine's cooperating writer for an Ext home:
 
 ```ruby
-engine = ExtIO::Host::Engine.new
+engine = EXT::IO::Host::Engine.new
 result = engine.package_writer("/path/to/ext-home") do
   # Plan, publish and update approval in this scope.
   :done

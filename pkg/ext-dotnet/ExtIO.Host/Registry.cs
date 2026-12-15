@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
 
-namespace ExtIO.Host;
+namespace EXT.IO.Host;
 
 /// <summary>
 /// One reverse request a plugin made, for the hook that serves it: <see cref="Request"/> is the

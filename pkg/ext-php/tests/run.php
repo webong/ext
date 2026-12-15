@@ -25,7 +25,7 @@ $passed = 0;
 $started = microtime(true);
 foreach (glob(__DIR__ . '/*Test.php') as $file) {
     require_once $file;
-    $class = 'ExtIO\\Tests\\' . basename($file, '.php');
+    $class = 'EXT\\IO\\Tests\\' . basename($file, '.php');
     foreach (get_class_methods($class) as $method) {
         if (!str_starts_with($method, 'test') || ($filter !== '' && !str_contains("$class::$method", $filter))) {
             continue;

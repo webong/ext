@@ -9,7 +9,7 @@
 #include "ext_pledge_host.h"
 #include "ext_wamr.h"
 
-#define CLASS "io/github/webong/ext/plugin/"
+#define CLASS "io/ext/plugin/"
 
 typedef struct {
   JavaVM *vm;
@@ -164,7 +164,7 @@ static void free_binding(JNIEnv *env, binding *b) {
   free(b);
 }
 
-JNIEXPORT jlong JNICALL Java_io_github_webong_ext_pledge_WamrNative_create(
+JNIEXPORT jlong JNICALL Java_io_ext_plugin_WamrNative_create(
     JNIEnv *env, jclass cls, jbyteArray module, jbyteArray descriptor, jint memory_pages,
     jint stack, jlong instruction_limit, jint max_diagnostic, jboolean want_diagnostic,
     jobject owner) {
@@ -231,14 +231,14 @@ JNIEXPORT jlong JNICALL Java_io_github_webong_ext_pledge_WamrNative_create(
 
 static ext_pledge_host *host_of(jlong handle) { return ((session *)(intptr_t)handle)->host; }
 
-JNIEXPORT void JNICALL Java_io_github_webong_ext_pledge_WamrNative_start(
+JNIEXPORT void JNICALL Java_io_ext_plugin_WamrNative_start(
     JNIEnv *env, jclass cls, jlong handle, jint timeout_ms) {
   (void)cls;
   ext_pledge_status status = ext_pledge_host_start(host_of(handle), (uint32_t)timeout_ms);
   if (status != EXT_PLEDGE_OK) throw_status(env, status);
 }
 
-JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_WamrNative_invoke(
+JNIEXPORT jbyteArray JNICALL Java_io_ext_plugin_WamrNative_invoke(
     JNIEnv *env, jclass cls, jlong handle, jbyteArray request, jint timeout_ms) {
   (void)cls;
   jsize n = (*env)->GetArrayLength(env, request);
@@ -261,14 +261,14 @@ JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_WamrNative_invoke(
   return result;
 }
 
-JNIEXPORT void JNICALL Java_io_github_webong_ext_pledge_WamrNative_close(
+JNIEXPORT void JNICALL Java_io_ext_plugin_WamrNative_close(
     JNIEnv *env, jclass cls, jlong handle) {
   (void)env;
   (void)cls;
   ext_pledge_host_close(host_of(handle));
 }
 
-JNIEXPORT void JNICALL Java_io_github_webong_ext_pledge_WamrNative_destroy(
+JNIEXPORT void JNICALL Java_io_ext_plugin_WamrNative_destroy(
     JNIEnv *env, jclass cls, jlong handle) {
   (void)cls;
   session *s = (session *)(intptr_t)handle;
@@ -278,7 +278,7 @@ JNIEXPORT void JNICALL Java_io_github_webong_ext_pledge_WamrNative_destroy(
   free(s);
 }
 
-JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_WamrNative_inspect(
+JNIEXPORT jbyteArray JNICALL Java_io_ext_plugin_WamrNative_inspect(
     JNIEnv *env, jclass cls, jbyteArray module, jint memory_pages, jint stack,
     jlong instruction_limit, jint timeout_ms) {
   (void)cls;
@@ -358,7 +358,7 @@ static ext_pledge_host_services services_of(binding *b, jint timeout_ms, jint ma
   return services;
 }
 
-JNIEXPORT void JNICALL Java_io_github_webong_ext_pledge_WamrNative_serve(
+JNIEXPORT void JNICALL Java_io_ext_plugin_WamrNative_serve(
     JNIEnv *env, jclass cls, jlong handle, jint timeout_ms, jint max_payload, jint max_in_flight) {
   (void)cls;
   session *s = (session *)(intptr_t)handle;
@@ -367,7 +367,7 @@ JNIEXPORT void JNICALL Java_io_github_webong_ext_pledge_WamrNative_serve(
   if (status != EXT_PLEDGE_OK) throw_status(env, status);
 }
 
-JNIEXPORT void JNICALL Java_io_github_webong_ext_pledge_WamrNative_attach(
+JNIEXPORT void JNICALL Java_io_ext_plugin_WamrNative_attach(
     JNIEnv *env, jclass cls, jlong registry, jlong handle, jint timeout_ms, jint max_payload, jint max_in_flight) {
   (void)cls;
   session *s = (session *)(intptr_t)handle;
@@ -376,7 +376,7 @@ JNIEXPORT void JNICALL Java_io_github_webong_ext_pledge_WamrNative_attach(
   if (status != EXT_PLEDGE_OK) throw_status(env, status);
 }
 
-JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_WamrNative_call(
+JNIEXPORT jbyteArray JNICALL Java_io_ext_plugin_WamrNative_call(
     JNIEnv *env, jclass cls, jlong handle, jbyteArray input, jint timeout_ms) {
   (void)cls;
   jsize n = (*env)->GetArrayLength(env, input);
@@ -403,7 +403,7 @@ JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_WamrNative_call(
   return result;
 }
 
-JNIEXPORT jlong JNICALL Java_io_github_webong_ext_pledge_WamrNative_registryCreate(JNIEnv *env, jclass cls) {
+JNIEXPORT jlong JNICALL Java_io_ext_plugin_WamrNative_registryCreate(JNIEnv *env, jclass cls) {
   (void)cls;
   ext_pledge_registry *r = NULL;
   ext_pledge_status status = ext_pledge_registry_create(&r);
@@ -414,7 +414,7 @@ JNIEXPORT jlong JNICALL Java_io_github_webong_ext_pledge_WamrNative_registryCrea
   return (jlong)(intptr_t)r;
 }
 
-JNIEXPORT void JNICALL Java_io_github_webong_ext_pledge_WamrNative_registryDestroy(JNIEnv *env, jclass cls, jlong registry) {
+JNIEXPORT void JNICALL Java_io_ext_plugin_WamrNative_registryDestroy(JNIEnv *env, jclass cls, jlong registry) {
   (void)env;
   (void)cls;
   ext_pledge_registry_destroy((ext_pledge_registry *)(intptr_t)registry);
@@ -422,7 +422,7 @@ JNIEXPORT void JNICALL Java_io_github_webong_ext_pledge_WamrNative_registryDestr
 
 /* A Java String as modified UTF-8 is not UTF-8 for supplementary characters, but names are
  * identifiers (ASCII), and anything else is refused by the engine as invalid. */
-JNIEXPORT void JNICALL Java_io_github_webong_ext_pledge_WamrNative_registryRegister(
+JNIEXPORT void JNICALL Java_io_ext_plugin_WamrNative_registryRegister(
     JNIEnv *env, jclass cls, jlong registry, jstring name, jstring version, jlong handle) {
   (void)cls;
   const char *n = (*env)->GetStringUTFChars(env, name, NULL), *v = (*env)->GetStringUTFChars(env, version, NULL);
@@ -432,7 +432,7 @@ JNIEXPORT void JNICALL Java_io_github_webong_ext_pledge_WamrNative_registryRegis
   if (status != EXT_PLEDGE_OK) throw_status(env, status);
 }
 
-JNIEXPORT void JNICALL Java_io_github_webong_ext_pledge_WamrNative_registryUnregister(
+JNIEXPORT void JNICALL Java_io_ext_plugin_WamrNative_registryUnregister(
     JNIEnv *env, jclass cls, jlong registry, jstring name, jstring version) {
   (void)cls;
   const char *n = (*env)->GetStringUTFChars(env, name, NULL), *v = (*env)->GetStringUTFChars(env, version, NULL);
@@ -442,7 +442,7 @@ JNIEXPORT void JNICALL Java_io_github_webong_ext_pledge_WamrNative_registryUnreg
   if (status != EXT_PLEDGE_OK) throw_status(env, status);
 }
 
-JNIEXPORT void JNICALL Java_io_github_webong_ext_pledge_WamrNative_registryRoute(
+JNIEXPORT void JNICALL Java_io_ext_plugin_WamrNative_registryRoute(
     JNIEnv *env, jclass cls, jlong registry, jobjectArray names) {
   (void)cls;
   const char *text[6] = {0};

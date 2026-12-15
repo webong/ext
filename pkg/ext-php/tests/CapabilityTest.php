@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Tests;
+namespace EXT\IO\Tests;
 
-use ExtIO\Plugin\Capability\Router;
-use ExtIO\Plugin\Capability\Shape;
-use ExtIO\Plugin\Guest;
-use ExtIO\Plugin\RemoteError;
+use EXT\IO\Guest\Capability\Router;
+use EXT\IO\Guest\Capability\Shape;
+use EXT\IO\Guest\Guest;
+use EXT\IO\Guest\RemoteError;
 
 final class CapabilityTest extends TestCase
 {
@@ -133,7 +133,7 @@ final class CapabilityTest extends TestCase
             $r = $this->call('ext.stream', 'read', $bad);
             self::assertSame('invalid_input', $r['error']['code'], self::show($bad));
         }
-        self::assertSame('{}', \ExtIO\Plugin\Json::encode($this->call('ext.stream', 'close', ['id' => 's1'])['payload']));
+        self::assertSame('{}', \EXT\IO\Guest\Json::encode($this->call('ext.stream', 'close', ['id' => 's1'])['payload']));
         self::assertSame(['s1'], $this->closed);
         self::assertSame('invalid_input', $this->call('ext.stream', 'close', ['id' => ''])['error']['code']);
     }

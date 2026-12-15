@@ -1,13 +1,13 @@
 package dev.ext.consumer;
 
 import android.content.Context;
-import io.github.webong.ext.plugin.Contract;
-import io.github.webong.ext.plugin.Descriptor;
-import io.github.webong.ext.plugin.Guest;
-import io.github.webong.ext.plugin.Identity;
-import io.github.webong.ext.plugin.Operation;
-import io.github.webong.ext.plugin.RemoteError;
-import io.github.webong.ext.plugin.webview.WebViewPluginHost;
+import io.ext.plugin.Contract;
+import io.ext.plugin.Descriptor;
+import io.ext.plugin.Guest;
+import io.ext.plugin.Identity;
+import io.ext.plugin.Operation;
+import io.ext.plugin.RemoteError;
+import io.ext.plugin.webview.WebViewPluginHost;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;

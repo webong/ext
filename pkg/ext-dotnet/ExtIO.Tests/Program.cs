@@ -5,7 +5,7 @@
 //   dotnet run --project pkg/ext-dotnet/ExtIO.Tests [fixtures-dir]
 using System.Text;
 using System.Text.Json.Nodes;
-using ExtIO.Plugin;
+using EXT.IO.Guest;
 
 var fixtures = args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, "../../../../../../lib/pledge/testdata/v1");
 JsonNode Fixture(string name) => JsonNode.Parse(File.ReadAllText(Path.Combine(fixtures, name)))!;

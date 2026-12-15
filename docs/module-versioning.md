@@ -63,7 +63,7 @@ by a new version. Tag a version only after a dry run of it has passed on `main`.
 | `ext-python` | `ext-python-vX.Y.Z` | `pkg/ext-python` | the `ext-io` wheel and sdist | PyPI, when enabled | `version` in `pyproject.toml` |
 | `ext-rust` | `ext-rust-vX.Y.Z` | `pkg/ext-rust` | the `ext-io` crate | crates.io, when enabled | `version` in `Cargo.toml` |
 | `ext-ts` | `ext-ts-vX.Y.Z` | `pkg/ext-ts` | the `ext-io` npm tarball | npm, when enabled | `version` in `package.json` |
-| `ext-ruby` | `ext-ruby-vX.Y.Z` | `pkg/ext-ruby` | the gems `ext-io` and `ext-io-host` | none yet | `VERSION` in `lib/ext_io/plugin/version.rb` |
+| `ext-ruby` | `ext-ruby-vX.Y.Z` | `pkg/ext-ruby` | the gems `ext-io` and `ext-io-host` | none yet | `VERSION` in `lib/ext_io/guest/version.rb` |
 | `ext-php` | `ext-php-vX.Y.Z` | `pkg/ext-php` | a Composer zip of `webong/ext-io`, with the version set, for an `artifact` repository | none yet | the tag (`composer.json` names no version) |
 | `ext-lua` | `ext-lua-vX.Y.Z` | `pkg/ext-lua` | the pure-Lua `ext-io` rock, both rockspecs, and a source archive the `ext-io-host` rock builds from | none yet | the rockspecs' version and `source.tag` |
 | Go modules | `<module dir>/vX.Y.Z` | `pkg/ext-go/*`, `src/ctn`, `src/cto` | module versions the go command resolves; no GitHub release | the Go module proxy | the tag |
@@ -258,8 +258,10 @@ and the .NET packages are `ExtIO` and `ExtIO.Host`. The host parts that Ruby and
 separate packages, `ext-io-host`, so that a guest needs no native build.
 
 **One namespace per area.** A package offers each area of ext as a namespace: `ext_io::plugin` behind the
-Cargo feature `plugin` (on by default), `ext_io.plugin`, the subpaths `ext-io/plugin`, `ext-io/plugin/node`
-and `ext-io/plugin/engine`, `ExtIO::Plugin` and `ExtIO\Plugin`. Only `plugin` exists. The names `system`,
+Cargo feature `plugin` (on by default) and the subpaths `ext-io/plugin`, `ext-io/plugin/node` and
+`ext-io/plugin/engine`, which hold both sides; the SDKs that split the sides name them `guest` and `host`
+(`ext_io.guest` and `ext_io.host`, `EXT::IO::Guest` and `EXT::IO::Host`, `EXT\IO\Guest` and `EXT\IO\Host`,
+`EXT.IO.Guest` and `EXT.IO.Host`). Only the plugin area exists. The names `system`,
 `web` and `int` are reserved, but no area is scheduled: those libraries are Go with Swift, Java and .NET
 platform code and export no C ABI. An area is added when a consumer in one of these languages needs it,
 preferably as the Go implementation served over `ext.io.pc/v1` with a thin typed wrapper, and as an optional

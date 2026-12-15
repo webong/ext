@@ -23,18 +23,18 @@ cat >"$pkg/hello" <<EOF
 #!$PY
 import os, sys
 sys.path.insert(0, "$SDK")
-from ext_io import plugin
+from ext_io import guest
 
 def handler(contract, operation, payload):
-    call = plugin.current_call()
+    call = guest.current_call()
     if payload["command"] == "hi":
-        call.progress(plugin.Progress.out(" ".join(payload["args"]) + "\n"))
+        call.progress(guest.Progress.out(" ".join(payload["args"]) + "\n"))
         return {"exit": 0}
     if payload["command"] == "bye":
-        call.progress(plugin.Progress.err("bye\n"))
+        call.progress(guest.Progress.err("bye\n"))
         return {"exit": 4}
     if payload["command"] == "where":
-        call.progress(plugin.Progress.out(payload["dir"] + "\n"))
+        call.progress(guest.Progress.out(payload["dir"] + "\n"))
         return {"exit": 0}
     if payload["command"] == "sleep":
         with open(payload["args"][0], "w") as f:
@@ -42,9 +42,9 @@ def handler(contract, operation, payload):
         import time
         time.sleep(60)
         return {"exit": 0}
-    raise plugin.RemoteError("unknown", "unknown command")
+    raise guest.RemoteError("unknown", "unknown command")
 
-plugin.serve_stdio(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ext.json"), handler)
+guest.serve_stdio(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ext.json"), handler)
 EOF
 chmod 755 "$pkg/hello"
 

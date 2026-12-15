@@ -1,12 +1,12 @@
 package dev.ext.consumer;
 
-import io.github.webong.ext.web.Bookmarklet;
-import io.github.webong.ext.web.Cookie;
-import io.github.webong.ext.web.CookieException;
-import io.github.webong.ext.web.CookieRules;
-import io.github.webong.ext.web.Site;
-import io.github.webong.ext.web.Userscript;
-import io.github.webong.ext.web.UserscriptRecord;
+import io.ext.web.Bookmarklet;
+import io.ext.web.Cookie;
+import io.ext.web.CookieException;
+import io.ext.web.CookieRules;
+import io.ext.web.Site;
+import io.ext.web.Userscript;
+import io.ext.web.UserscriptRecord;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;

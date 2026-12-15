@@ -5,9 +5,9 @@
 # Check its package without running it:
 #   ext package test examples/plugins/ruby/echo --manifest plugin.json
 $LOAD_PATH.unshift(File.expand_path("../../../../pkg/ext-ruby/lib", __dir__)) # not needed once the gem is installed
-require "ext_io/plugin"
+require "ext_io/guest"
 
-P = ExtIO::Plugin
+P = EXT::IO::Guest
 
 router = P::Capability::Router.new
 router.health { { status: "healthy", ready: true } }

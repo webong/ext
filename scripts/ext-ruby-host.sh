@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds ExtIO::Host::Native, the native extension under the Ruby host (pkg/ext-ruby/ext), for one
+# Builds EXT::IO::Host::Native, the native extension under the Ruby host (pkg/ext-ruby/ext), for one
 # Ruby into <out-dir>/ext_io/host/native.<so|bundle>; put <out-dir> on the load path (RUBYLIB or
 # -I) to load it. It needs the Ruby headers and ext_pledge_host.h only: the extension loads the engine's
 # shared library at run time.

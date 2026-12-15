@@ -5,9 +5,9 @@ declare(strict_types=1);
 // JSON-line bridge for the shared native peer cases. The controller owns policy.
 require_once dirname(__DIR__) . '/autoload.php';
 
-use ExtIO\Host\Engine;
-use ExtIO\Host\HostError;
-use ExtIO\Plugin\Json;
+use EXT\IO\Host\Engine;
+use EXT\IO\Host\HostError;
+use EXT\IO\Guest\Json;
 
 $engine = new Engine(getenv('EXT_PLEDGE_LIBRARY'));
 $handles = [];

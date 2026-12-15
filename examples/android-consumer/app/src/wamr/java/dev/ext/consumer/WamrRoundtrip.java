@@ -1,7 +1,7 @@
 package dev.ext.consumer;
 
 import android.content.Context;
-import io.github.webong.ext.plugin.WamrPluginHost;
+import io.ext.plugin.WamrPluginHost;
 import java.nio.charset.StandardCharsets;
 
 /** Hosts the reactor in-process on WAMR and echoes through it. */

@@ -128,7 +128,7 @@ public sealed class AppWebViewHost : IDisposable
             Unregister(target);
     }
 
-    /// <summary>Creates the descriptor passed to ExtIO.Host for the app's own provider identity.</summary>
+    /// <summary>Creates the descriptor passed to EXT.IO.Host for the app's own provider identity.</summary>
     public static JsonObject CreateDescriptor(JsonObject identity) => new()
     {
         ["apiVersion"] = "ext.io.pc/v1",

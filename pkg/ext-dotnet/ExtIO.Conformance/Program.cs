@@ -7,7 +7,7 @@
 // reports progress and calls its host. It reads inline, so it answers the operations that need a
 // reader of its own (idle, collect, burst) with the public error "unsupported".
 using System.Text.Json.Nodes;
-using ExtIO.Plugin;
+using EXT.IO.Guest;
 
 if (args.Length != 2 || args[0] is not ("conformance" or "frames"))
 {

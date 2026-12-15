@@ -1,7 +1,7 @@
 # Mobile extension artifacts
 
 Swift `ExtWeb.ExtensionArtifacts` and Java
-`io.github.webong.ext.web.ExtensionArtifacts` implement the portable artifact
+`io.ext.web.ExtensionArtifacts` implement the portable artifact
 workflows of Go's `src/ctx/web/artifact/extension`. They ship through the existing mobile
 SDKs; their implementation lives in `src/ctx/web`.
 

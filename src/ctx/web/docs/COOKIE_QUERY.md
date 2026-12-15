@@ -1,6 +1,6 @@
 # Mobile cookie query orchestration
 
-Swift `ExtWeb.CookieQuery` and Java `io.github.webong.ext.web.CookieQuery` port
+Swift `ExtWeb.CookieQuery` and Java `io.ext.web.CookieQuery` port
 Go's `Get` workflow. All implementation code is in `src/ctx/web`. The host supplies
 an authorized backend; the library does not choose browsers, inspect another
 app's storage, grant permissions, or depend on CTX/plugin adapters.

@@ -9,7 +9,7 @@ run time, so it carries no native code of its own. `net8.0`, any OS the engine i
 
 ```csharp
 using System.Text.Json.Nodes;
-using ExtIO.Host;
+using EXT.IO.Host;
 
 var engine = new Engine();                      // EXT_HOST_LIBRARY, or libext_pledge_host on the loader path
 using var host = engine.Process(descriptor, "/opt/plugins/echo/1.0.0/echo");

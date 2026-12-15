@@ -7,7 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 
-namespace ExtIO.Plugin;
+namespace EXT.IO.Guest;
 
 /// <summary>The peer violated the framing or envelope rules; the stream is unusable.</summary>
 public sealed class ProtocolError : Exception

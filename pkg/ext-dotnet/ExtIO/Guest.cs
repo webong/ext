@@ -3,7 +3,7 @@ using System.Numerics;
 using System.Text;
 using System.Text.Json.Nodes;
 
-namespace ExtIO.Plugin;
+namespace EXT.IO.Guest;
 
 /// <summary>
 /// A domain handler: given the contract name, the operation and the request payload, it returns a
@@ -59,7 +59,7 @@ public sealed class CallInfo
     /// <c>invalid</c> for an event that breaks the rules (nothing is sent), <c>closed</c> once the
     /// call is over.
     /// </summary>
-    public ProgressResult Progress(ExtIO.Plugin.Progress e) =>
+    public ProgressResult Progress(EXT.IO.Guest.Progress e) =>
         Reporter is null ? throw new FrameError("unsupported", "no progress channel on this call") : Reporter.Report(e);
 }
 
@@ -354,8 +354,8 @@ public sealed class Guest
                 if (rate is { } rt && op.Progress)
                 {
                     info.ProgressLimits = new ProgressLimits(
-                        rt.Item1 > 0 ? rt.Item1 : ExtIO.Plugin.Progress.DefaultEvents,
-                        rt.Item2 > 0 ? rt.Item2 : ExtIO.Plugin.Progress.DefaultBytes);
+                        rt.Item1 > 0 ? rt.Item1 : EXT.IO.Guest.Progress.DefaultEvents,
+                        rt.Item2 > 0 ? rt.Item2 : EXT.IO.Guest.Progress.DefaultBytes);
                     reporter = new Frames.Reporter(link, requestId, info.ProgressLimits);
                     info.Reporter = reporter;
                 }

@@ -11,7 +11,7 @@
 --- The engine does the work a host must get right: admission, the handshake check against the
 --- descriptor, request and response validation, deadlines and the session's lifecycle. This
 --- module only moves bytes and policy decisions across a small C module, ext_io.host.core, which
---- loads the engine's shared library (libext_pledge_host) at run time. Requiring ext_io.plugin (the
+--- loads the engine's shared library (libext_pledge_host) at run time. Requiring ext_io.guest (the
 --- guest) never loads either.
 ---
 --- Guests may be JSON-line child processes (Engine:process) or libraries that export the C ABI of
@@ -19,13 +19,13 @@
 --- with its full access.
 local core = require("ext_io.host.core")
 local json = require("ext_io.json")
-local plugin_core = require("ext_io.plugin.core")
+local guest_core = require("ext_io.guest.core")
 
 local host = {
   ABI_VERSION = core.ABI_VERSION,
   STATUS_NAMES = core.STATUS_NAMES, -- 0-based: STATUS_NAMES[0] == "ok"
-  remote_error = plugin_core.remote_error,
-  is_remote_error = plugin_core.is_remote_error,
+  remote_error = guest_core.remote_error,
+  is_remote_error = guest_core.is_remote_error,
 }
 
 --- A host failure: the engine's status by name (status: "denied", "closed" ...), its number
@@ -221,7 +221,7 @@ function Host:call(contract, operation, payload, timeout)
   if e ~= nil and e ~= json.null then
     local retry = e.retryAfterMilliseconds
     error(setmetatable({ code = e.code, message = e.message,
-      retry_after_ms = retry ~= json.null and retry or nil }, plugin_core.RemoteError), 0)
+      retry_after_ms = retry ~= json.null and retry or nil }, guest_core.RemoteError), 0)
   end
   local result = response.payload
   if result == json.null then return nil end
@@ -288,7 +288,7 @@ local function reverse_handle(handle)
       if result == nil then return false, "null" end
       return false, json.encode(result)
     end
-    if plugin_core.is_remote_error(result) then
+    if guest_core.is_remote_error(result) then
       local e = json.object({ code = result.code, message = result.message }, { "code", "message" })
       if result.retry_after_ms and result.retry_after_ms ~= 0 then
         e.retryAfterMilliseconds = result.retry_after_ms

@@ -8,16 +8,16 @@ Pure-Lua guest for `ext.io.pc/v1` over JSON lines: no C modules and no native bu
 also host plugins itself with the opt-in [host SDK](#host-sdk-ext_iohost) on the C engine.
 
 ```lua
-local plugin = require("ext_io.plugin")
+local guest = require("ext_io.guest")
 
 local function handler(contract, operation, payload)
   if operation == "busy" then
-    error(plugin.remote_error("busy", "try later", 250))
+    error(guest.remote_error("busy", "try later", 250))
   end
   return payload                        -- any JSON value; nil is null
 end
 
-plugin.serve_stdio("plugin.json", handler)   -- or a descriptor table
+guest.serve_stdio("plugin.json", handler)   -- or a descriptor table
 ```
 
 The example uses `plugin.json`; callers choose the manifest filename. `serve_stdio` accepts the manifest or a bare descriptor file by
@@ -84,11 +84,11 @@ may call are the descriptor's `reverse` list. Both go through `current_call()`:
 
 ```lua
 local function handler(contract, operation, payload)
-  local call = plugin.current_call()
+  local call = guest.current_call()
   -- Events reach the host in order, before the result. DROPPED is routine: the rate limit the
   -- host set dropped it and counts it for the next event.
-  call:progress(plugin.Progress.log("starting"))
-  call:progress(plugin.Progress.fraction(1, 3))
+  call:progress(guest.Progress.log("starting"))
+  call:progress(guest.Progress.fraction(1, 3))
   -- The host's refusal or error raises a RemoteError with its code (denied, busy, too_large,
   -- expired, ...).
   return call.reverse:call({ "host.svc", "v1" }, "sign", payload)
@@ -119,7 +119,7 @@ the call is answered and the session ends. `guest:invoke(request)` on its own ha
 ## Time
 
 Deadlines are epoch seconds on the wall clock. Standard Lua has no sub-second wall clock and this
-package loads no C module, so `ext_io.plugin.clock` picks its source once: on LuaJIT the built-in
+package loads no C module, so `ext_io.guest.clock` picks its source once: on LuaJIT the built-in
 FFI calls `clock_gettime` (`GetSystemTimeAsFileTime` and `QueryPerformanceCounter` on Windows);
 elsewhere it is `os.time()`, whole seconds, so a deadline is honoured to within a second and the
 progress rate limit refills once a second. `plugin.clock.source` says which. A guest with a better
@@ -147,7 +147,7 @@ get right: admission, the handshake check against the descriptor, request and re
 deadlines and the session's lifecycle. It is opt-in and separate from the guest: one C module,
 `ext_io.host.core`, which loads the engine's shared library (`libext_pledge_host`, from an `ext-pledge-vX.Y.Z`
 release or a CMake build of `lib/pledge`) at run time, so it is built against the Lua headers and
-`ext_pledge_host.h` only. Requiring `ext_io.plugin` loads neither. The rock is `ext-io-host`
+`ext_pledge_host.h` only. Requiring `ext_io.guest` loads neither. The rock is `ext-io-host`
 (`ext-io-host-0.1.0-1.rockspec`, built from a checkout); `scripts/ext-lua-host.sh <dir>` builds the
 module for one interpreter into `<dir>/ext_io/host/core.so` (`core.dll` on Windows, where it links
 against the interpreter's Lua library and is built by gcc from MSYS2 or, with `CC=cl`, by MSVC).

@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Host;
+namespace EXT\IO\Host;
 
-use ExtIO\Plugin\Json;
-use ExtIO\Plugin\RemoteError;
+use EXT\IO\Guest\Json;
+use EXT\IO\Guest\RemoteError;
 
 /**
  * One session with one plugin. Use Engine::process() or Engine::sharedLibrary().

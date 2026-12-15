@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Host;
+namespace EXT\IO\Host;
 
-use ExtIO\Plugin\Json;
+use EXT\IO\Guest\Json;
 
 /**
  * The C engine (lib/pledge), loaded through PHP FFI from a path, EXT_HOST_LIBRARY, or
  * libext_pledge_host on the loader path.
  *
- *     $engine = new ExtIO\Host\Engine();
+ *     $engine = new EXT\IO\Host\Engine();
  *     $host = $engine->process($descriptor, '/opt/plugins/echo/1.0.0/echo');
  *     $host->start();
  *     $host->call(['name' => 'ext.echo', 'version' => 'v1'], 'echo', ['value' => 7]);
@@ -20,7 +20,7 @@ use ExtIO\Plugin\Json;
  * descriptor, request and response validation, deadlines and the session's lifecycle. This class
  * only moves bytes and policy decisions across FFI, so it needs the FFI extension (enabled for
  * the CLI by default; ffi.enable=true elsewhere) and the engine's shared library. Autoloading
- * ExtIO\Plugin (the guest) never loads it. An engine is never unloaded.
+ * EXT\IO\Guest (the guest) never loads it. An engine is never unloaded.
  */
 final class Engine
 {

@@ -11,7 +11,7 @@
 
 #include "ext_pledge_host.h"
 
-#define CLASS "io/github/webong/ext/plugin/"
+#define CLASS "io/ext/plugin/"
 
 /* The kinds of whole-root answer, as NativeEngine names them. */
 enum { REPORT_IDS, REPORT_LIST, REPORT_VERIFY, REPORT_UNVERIFIED };
@@ -69,7 +69,7 @@ static ext_pledge_store_limits limits_of(jlong max_artifact_bytes, jint max_tree
   return limits;
 }
 
-JNIEXPORT jlong JNICALL Java_io_github_webong_ext_pledge_NativeEngine_storeWriterAcquire(
+JNIEXPORT jlong JNICALL Java_io_ext_plugin_NativeEngine_storeWriterAcquire(
     JNIEnv *env, jclass cls, jbyteArray home) {
   (void)cls;
   char *path = c_string(env, home);
@@ -80,7 +80,7 @@ JNIEXPORT jlong JNICALL Java_io_github_webong_ext_pledge_NativeEngine_storeWrite
   if (status) { throw_status(env, status); return 0; }
   return (jlong)(intptr_t)writer;
 }
-JNIEXPORT void JNICALL Java_io_github_webong_ext_pledge_NativeEngine_storeWriterClose(
+JNIEXPORT void JNICALL Java_io_ext_plugin_NativeEngine_storeWriterClose(
     JNIEnv *env, jclass cls, jlong handle) {
   (void)cls;
   if (!handle) return;
@@ -90,7 +90,7 @@ JNIEXPORT void JNICALL Java_io_github_webong_ext_pledge_NativeEngine_storeWriter
   if (status) throw_status(env, status);
 }
 
-JNIEXPORT jlong JNICALL Java_io_github_webong_ext_pledge_NativeEngine_storeOpen(
+JNIEXPORT jlong JNICALL Java_io_ext_plugin_NativeEngine_storeOpen(
     JNIEnv *env, jclass cls, jbyteArray root, jlong max_artifact_bytes, jint max_tree_files,
     jlong max_tree_bytes, jbyteArray manifest_path) {
   (void)cls;
@@ -110,14 +110,14 @@ JNIEXPORT jlong JNICALL Java_io_github_webong_ext_pledge_NativeEngine_storeOpen(
   return (jlong)(intptr_t)store;
 }
 
-JNIEXPORT void JNICALL Java_io_github_webong_ext_pledge_NativeEngine_storeClose(
+JNIEXPORT void JNICALL Java_io_ext_plugin_NativeEngine_storeClose(
     JNIEnv *env, jclass cls, jlong handle) {
   (void)env;
   (void)cls;
   if (handle) ext_pledge_store_close((ext_pledge_store *)(intptr_t)handle);
 }
 
-JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_NativeEngine_storePut(
+JNIEXPORT jbyteArray JNICALL Java_io_ext_plugin_NativeEngine_storePut(
     JNIEnv *env, jclass cls, jlong handle, jint how, jbyteArray source, jint flags) {
   (void)cls;
   char *path = c_string(env, source);
@@ -136,7 +136,7 @@ JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_NativeEngine_store
 }
 
 /* id may be NULL: any package. max_archive_bytes 0 is the engine's default. */
-JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_NativeEngine_storeInstallArchive(
+JNIEXPORT jbyteArray JNICALL Java_io_ext_plugin_NativeEngine_storeInstallArchive(
     JNIEnv *env, jclass cls, jlong handle, jbyteArray archive, jbyteArray sha256, jbyteArray id,
     jint flags, jlong max_archive_bytes) {
   (void)cls;
@@ -163,7 +163,7 @@ JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_NativeEngine_store
   return take(env, status, &manifest);
 }
 
-JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_NativeEngine_storeReceipt(
+JNIEXPORT jbyteArray JNICALL Java_io_ext_plugin_NativeEngine_storeReceipt(
     JNIEnv *env, jclass cls, jlong handle, jbyteArray id) {
   (void)cls;
   char *name = c_string(env, id);
@@ -174,7 +174,7 @@ JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_NativeEngine_store
   return take(env, status, &receipt);
 }
 
-JNIEXPORT void JNICALL Java_io_github_webong_ext_pledge_NativeEngine_storeRemove(
+JNIEXPORT void JNICALL Java_io_ext_plugin_NativeEngine_storeRemove(
     JNIEnv *env, jclass cls, jlong handle, jbyteArray id) {
   (void)cls;
   char *name = c_string(env, id);
@@ -184,7 +184,7 @@ JNIEXPORT void JNICALL Java_io_github_webong_ext_pledge_NativeEngine_storeRemove
   if (status != EXT_PLEDGE_OK) throw_status(env, status);
 }
 
-JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_NativeEngine_storeLoad(
+JNIEXPORT jbyteArray JNICALL Java_io_ext_plugin_NativeEngine_storeLoad(
     JNIEnv *env, jclass cls, jlong handle, jbyteArray id) {
   (void)cls;
   char *name = c_string(env, id);
@@ -195,7 +195,7 @@ JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_NativeEngine_store
   return take(env, status, &manifest);
 }
 
-JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_NativeEngine_storeReport(
+JNIEXPORT jbyteArray JNICALL Java_io_ext_plugin_NativeEngine_storeReport(
     JNIEnv *env, jclass cls, jlong handle, jint kind) {
   (void)cls;
   ext_pledge_store *store = (ext_pledge_store *)(intptr_t)handle;
@@ -212,7 +212,7 @@ JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_NativeEngine_store
 }
 
 /* os and arch may be NULL: the platform the engine was built for. */
-JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_NativeEngine_storeResolve(
+JNIEXPORT jbyteArray JNICALL Java_io_ext_plugin_NativeEngine_storeResolve(
     JNIEnv *env, jclass cls, jlong handle, jbyteArray id, jbyteArray contract, jbyteArray version,
     jbyteArray protocol, jbyteArray reviewed_digest, jbyteArray os, jbyteArray arch) {
   (void)cls;
@@ -240,7 +240,7 @@ JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_NativeEngine_store
   return take(env, status, &out);
 }
 
-JNIEXPORT jlong JNICALL Java_io_github_webong_ext_pledge_NativeEngine_layeredOpen(
+JNIEXPORT jlong JNICALL Java_io_ext_plugin_NativeEngine_layeredOpen(
     JNIEnv *env, jclass cls, jobjectArray roots, jlong max_artifact_bytes, jint max_tree_files,
     jlong max_tree_bytes, jbyteArray manifest_path) {
   (void)cls;
@@ -282,7 +282,7 @@ JNIEXPORT jlong JNICALL Java_io_github_webong_ext_pledge_NativeEngine_layeredOpe
   return (jlong)(intptr_t)layered;
 }
 
-JNIEXPORT void JNICALL Java_io_github_webong_ext_pledge_NativeEngine_layeredClose(
+JNIEXPORT void JNICALL Java_io_ext_plugin_NativeEngine_layeredClose(
     JNIEnv *env, jclass cls, jlong handle) {
   (void)env;
   (void)cls;
@@ -290,7 +290,7 @@ JNIEXPORT void JNICALL Java_io_github_webong_ext_pledge_NativeEngine_layeredClos
 }
 
 /* layer[0] receives the position of the root that served the package. */
-JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_NativeEngine_layeredLoad(
+JNIEXPORT jbyteArray JNICALL Java_io_ext_plugin_NativeEngine_layeredLoad(
     JNIEnv *env, jclass cls, jlong handle, jbyteArray id, jintArray layer) {
   (void)cls;
   char *name = c_string(env, id);
@@ -306,7 +306,7 @@ JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_NativeEngine_layer
   return take(env, status, &manifest);
 }
 
-JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_NativeEngine_layeredReport(
+JNIEXPORT jbyteArray JNICALL Java_io_ext_plugin_NativeEngine_layeredReport(
     JNIEnv *env, jclass cls, jlong handle, jint kind) {
   (void)cls;
   ext_pledge_layered *layered = (ext_pledge_layered *)(intptr_t)handle;

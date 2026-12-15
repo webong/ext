@@ -41,7 +41,7 @@ cat >"$pkg/guest" <<EOF
 #!$PY
 import os, sys
 sys.path.insert(0, "$SDK")
-from ext_io import plugin
+from ext_io import guest
 
 ME = {"id": "example/resources", "revision": "r1", "version": "1.0.0"}
 
@@ -52,12 +52,12 @@ def handler(contract, operation, payload):
     if contract == "example.record":
         r = payload["resource"]
         if r["id"] == "denied-on-call":
-            raise plugin.RemoteError("denied", "resource no longer authorized")
+            raise guest.RemoteError("denied", "resource no longer authorized")
         return "value:" + r["id"] + ":" + payload["input"]
     if operation == "inspect":
         r = payload["resource"]
         if r["id"] == "missing":
-            raise plugin.RemoteError("not_found", "resource not found")
+            raise guest.RemoteError("not_found", "resource not found")
         schema = {"type": "object", "required": ["resource", "input"],
                   "properties": {"resource": {"type": "object", "additionalProperties": True},
                                  "input": {"type": "string"}}, "additionalProperties": False}
@@ -65,12 +65,12 @@ def handler(contract, operation, payload):
                 "operation": "read", "input": schema, "output": {"type": "string"}}]}
     cursor = payload.get("cursor")
     if cursor == "expired":
-        raise plugin.RemoteError("expired", "continuation token expired")
+        raise guest.RemoteError("expired", "continuation token expired")
     if cursor == "page2":
         return {"items": [ref("two")]}
     return {"items": [ref("one")], "next": "page2"}
 
-plugin.serve_stdio(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ext.json"), handler)
+guest.serve_stdio(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ext.json"), handler)
 EOF
 chmod 755 "$pkg/guest"
 if command -v sha256sum >/dev/null 2>&1; then sha=$(sha256sum "$pkg/guest" | cut -d' ' -f1)

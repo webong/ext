@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Tests;
+namespace EXT\IO\Tests;
 
-use ExtIO\Plugin\Json;
+use EXT\IO\Guest\Json;
 
 /** The assertions the tests use. */
 abstract class TestCase

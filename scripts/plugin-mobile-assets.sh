@@ -45,7 +45,7 @@ def java_literal(text):
 
 def java():
     out = ['// ' + HEADER.format(', '.join(assets.values())),
-           'package io.github.webong.ext.plugin.webview;', '',
+           'package io.ext.plugin.webview;', '',
            '/** The page assets the Android host embeds. */',
            'final class GeneratedAssets {',
            '    private GeneratedAssets() {}', '']
@@ -58,13 +58,13 @@ def java():
 
 targets = {
     'pkg/ext-darwin/Sources/ExtPluginWebView/GeneratedAssets.swift': swift(),
-    'pkg/ext-android/src/android/java/io/github/webong/ext/plugin/webview/GeneratedAssets.java': java(),
+    'pkg/ext-android/src/android/java/io/ext/plugin/webview/GeneratedAssets.java': java(),
 }
 # The standalone web runners embed only the canonical bundle shim.
 assets = {'shim': 'src/ctx/web/engine/bundle/shim.js'}
 sources = {'shim': sources['shim']}
 targets['pkg/ext-darwin/web/Sources/ExtWebKit/BundleAssets.swift'] = swift().replace('enum GeneratedAssets', 'enum BundleAssets')
-targets['pkg/ext-android/web/src/android/java/io/github/webong/ext/web/android/BundleAssets.java'] = java().replace('io.github.webong.ext.plugin.webview', 'io.github.webong.ext.web.android').replace('GeneratedAssets', 'BundleAssets')
+targets['pkg/ext-android/web/src/android/java/io/ext/web/android/BundleAssets.java'] = java().replace('io.ext.plugin.webview', 'io.ext.web.android').replace('GeneratedAssets', 'BundleAssets')
 stale = []
 for path, content in targets.items():
     try:

@@ -1,4 +1,4 @@
-/* ExtIO::Host::Native: the native extension under the Ruby host (lib/ext_io/host.rb).
+/* EXT::IO::Host::Native: the native extension under the Ruby host (lib/ext_io/host.rb).
  *
  * It loads the C engine's shared library (libext_pledge_host) at run time, so it is built against the
  * Ruby headers and ext_pledge_host.h only and links to no engine. It moves bytes and policy decisions:
@@ -76,7 +76,7 @@ static const char *status_name(ext_pledge_status s) {
   return s >= 0 && (size_t)s < sizeof status_names / sizeof *status_names ? status_names[s] : "unknown";
 }
 
-/* Raises ExtIO::Host::HostError.new(code, status, action). */
+/* Raises EXT::IO::Host::HostError.new(code, status, action). */
 NORETURN(static void raise_status(ext_pledge_status s, const char *action));
 static void raise_status(ext_pledge_status s, const char *action) {
   VALUE e = rb_funcall(eHostError, id_new, 3, INT2NUM(s), rb_str_new_cstr(status_name(s)),
@@ -91,7 +91,7 @@ typedef struct {
 } engine_t;
 
 static const rb_data_type_t engine_type = {
-    "ExtIO::Host::Native::Engine",
+    "EXT::IO::Host::Native::Engine",
     {NULL, RUBY_TYPED_NEVER_FREE, NULL, NULL, {0}},
     0, 0, RUBY_TYPED_FREE_IMMEDIATELY,
 };
@@ -204,7 +204,7 @@ static void writer_free(void *ptr) {
   xfree(w);
 }
 static const rb_data_type_t writer_type = {
-  "ExtIO::Host::Native::PackageWriter",
+  "EXT::IO::Host::Native::PackageWriter",
   {NULL, writer_free, NULL, NULL, {0}},
   0, 0, RUBY_TYPED_FREE_IMMEDIATELY,
 };
@@ -240,7 +240,7 @@ static void peer_free(void *ptr) {
   xfree(p);
 }
 static const rb_data_type_t peer_type = {
-  "ExtIO::Host::Native::Peer",
+  "EXT::IO::Host::Native::Peer",
   {NULL, peer_free, NULL, NULL, {0}},
   0, 0, RUBY_TYPED_FREE_IMMEDIATELY,
 };
@@ -418,7 +418,7 @@ static void host_free(void *p) {
 }
 
 static const rb_data_type_t host_type = {
-    "ExtIO::Host::Native::Host",
+    "EXT::IO::Host::Native::Host",
     {host_mark, host_free, NULL, NULL, {0}},
     0, 0, 0,
 };
@@ -1074,7 +1074,7 @@ static void registry_free(void *p) {
   xfree(holder);
 }
 static const rb_data_type_t registry_type = {
-    "ExtIO::Host::Native::Registry",
+    "EXT::IO::Host::Native::Registry",
     {registry_mark, registry_free, NULL, NULL, {0}},
     0, 0, 0,
 };
@@ -1197,8 +1197,9 @@ static VALUE host_attach(VALUE self, VALUE registry, VALUE authorize, VALUE time
 }
 
 RUBY_FUNC_EXPORTED void Init_native(void) {
-  VALUE mExtIO = rb_define_module("ExtIO");
-  VALUE mHost = rb_define_module_under(mExtIO, "Host");
+  VALUE mEXT = rb_define_module("EXT");
+  VALUE mIO = rb_define_module_under(mEXT, "IO");
+  VALUE mHost = rb_define_module_under(mIO, "Host");
   VALUE names = rb_ary_new();
   size_t i;
   id_new = rb_intern("new");

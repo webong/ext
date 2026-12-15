@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace ExtIO.Host;
+namespace EXT.IO.Host;
 
 // The parts of lib/pledge/include/ext_pledge_host.h (host ABI 2) this binding uses, as blittable structs
 // and unmanaged function pointers resolved from one loaded engine. The ABI version check and the

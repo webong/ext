@@ -8,7 +8,7 @@
 using System.Numerics;
 using System.Text.Json.Nodes;
 
-namespace ExtIO.Plugin;
+namespace EXT.IO.Guest;
 
 public static class Capability
 {

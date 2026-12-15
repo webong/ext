@@ -178,10 +178,10 @@ The JSON-line guest SDKs (`pkg/ext-python`, `pkg/ext-ruby`, `pkg/ext-php`, `pkg/
 `ExtIO` in `pkg/ext-dotnet`) are written in their own language only: they speak `ext.io.pc/v1` as JSON lines over stdio,
 need no C or native build, and are checked against the same fixtures. A host binding for one of
 them binds `lib/pledge` through that language's own native extension mechanism, not a generated
-wrapper, as the Python `ext_io.host` does with `ctypes`, the Ruby `ExtIO::Host` with a native
-extension, the Lua `ext_io.host` with a C module (`ext_io.host.core`) and the .NET `ExtIO.Host`
+wrapper, as the Python `ext_io.host` does with `ctypes`, the Ruby `EXT::IO::Host` with a native
+extension, the Lua `ext_io.host` with a C module (`ext_io.host.core`) and the .NET `EXT.IO.Host`
 (`pkg/ext-dotnet`) with P/Invoke, each loading the engine's shared library at run time, and the PHP
-`ExtIO\Host` with PHP FFI; importing the guest never loads it. Every host runs
+`EXT\IO\Host` with PHP FFI; importing the guest never loads it. Every host runs
 the shared host cases (`lib/pledge/testdata/v1/host-cases.json`, `scripts/host-cases.sh`), which
 the pure-Go host is held to as well. See [hosts in every language](docs/adr-hosts-in-every-language.md).
 The C engine in `lib/pledge` is the main plugin engine: every binding outside Go hosts on it. A new
@@ -253,7 +253,7 @@ The reusable libraries are:
 
 - `src/ctx/web` for ctx's Go web contracts: browser management, the kit browser adapters serve the browser protocols with, and the portable web artifact rules. Native WKWebView, Android WebView and WebView2 libraries live in `pkg/ext-darwin/web`, `pkg/ext-android/web` and `pkg/ext-windows/web`; `src/ctx/web` owns the Ext-facing web capability and shared fixtures.
 - `pkg/ext-web` for the JavaScript/TypeScript library that runs inside a browser extension: peer messaging, in-browser management, workspace helpers, a userscript registry, a page bridge and themes. It is built and tested with Node, is `private: true` under the npm name `ext-web`, and depends on neither the plugin engine nor any Go code.
-- `lib/pledge` for the portable C plugin engine shared by the language bindings under `pkg/` (`ext-go`, `ext-rust`, `ext-zig`, `ext-ts`) and the mobile SDKs. The JSON-line guest SDKs (`ext-python`, `ext-ruby`, `ext-php`, `ext-lua`, and the .NET `ExtIO`) do not link it; the Python and Lua hosts (`ext_io.host`), the Ruby host (`ExtIO::Host`, gem `ext-io-host`), the PHP host (`ExtIO\Host`, through FFI) and the .NET host (`ExtIO.Host`, `pkg/ext-dotnet`) load its shared library at run time.
+- `lib/pledge` for the portable C plugin engine shared by the language bindings under `pkg/` (`ext-go`, `ext-rust`, `ext-zig`, `ext-ts`) and the mobile SDKs. The JSON-line guest SDKs (`ext-python`, `ext-ruby`, `ext-php`, `ext-lua`, and the .NET `ExtIO`) do not link it; the Python and Lua hosts (`ext_io.host`), the Ruby host (`EXT::IO::Host`, gem `ext-io-host`), the PHP host (`EXT\IO\Host`, through FFI) and the .NET host (`EXT.IO.Host`, package `ExtIO.Host`) load its shared library at run time.
 - `src/ctx/system` for ctx's Go system contracts (clipboard, capture, surface, credentials, per-user services). Native Apple, Android, .NET and Linux system libraries live under `act` and `net` in their platform packages; mobile bindings to the C ledger live in `pkg/ext-darwin` and `pkg/ext-android`. `src/ctx/system` owns the Ext-facing contracts, fixtures and guests. No resource chooses product policy or authorization.
 - `lib/ledger` for the ledger in C, the main implementation: the store over its file layout (`lib/ledger/testdata/store/v1/ledger.json`) or SQLite, held to the same fixtures.
 - `src/ctn/contract` for ctn's Go intelligence contracts (inference, model, perception, realtime). Native Core ML, Android model and .NET inference libraries live under `int/model` in `pkg/ext-darwin`, `pkg/ext-android` and `pkg/ext-windows`. The Core ML and ONNX Runtime provider guests live in `xallet.app/tab/coreml` and `xallet.app/tab/onnxruntime`; CTN chooses providers, models, credentials and policy.
@@ -346,7 +346,7 @@ same module names, so an app depends on one of them, or on `pkg/ext-darwin` from
 written there, and the web code (the cookie, userscript and bookmarklet rules), which is not:
 `src/ctx/web` is a container whose Go module is `src/ctx/web`; the native web libraries are the iOS module (`pkg/ext-darwin/web`, the SwiftPM packages `ExtWeb`
 and `ExtWebKit`) and the Android module (`pkg/ext-android/web`, the Java packages
-`io.github.webong.ext.web` and `io.github.webong.ext.web.android`) of the same web library.
+`io.ext.web` and `io.ext.web.android`) of the same web library.
 Portable rules are checked against one set of fixtures; native workspace targets and source sets
 remain separate from those portable rules. The native mobile web libraries in `pkg/ext-darwin/web` and `pkg/ext-android/web` import nothing of
 the plugin code or the C engine and build and test with Swift or a JDK/Android SDK

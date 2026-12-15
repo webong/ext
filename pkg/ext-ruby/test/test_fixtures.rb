@@ -7,7 +7,7 @@ require_relative "helper"
 
 class FixtureTest < Minitest::Test
   include TestHelper
-  F = ExtIO::Plugin::Frames
+  F = EXT::IO::Guest::Frames
 
   # Collects the first few so a failure says what diverged.
   class Mismatches

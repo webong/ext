@@ -11,7 +11,7 @@ The engine does the work a host must get right: admission, the handshake check
 against the descriptor, request and response validation, deadlines, and the
 session's lifecycle. This module only moves bytes and policy decisions across
 ``ctypes``, so it is standard library only, but it needs the engine's shared
-library, ``libext_pledge_host``. Importing ``ext_io.plugin`` (the guest) never loads it.
+library, ``libext_pledge_host``. Importing ``ext_io.guest`` (the guest) never loads it.
 
 Guests may be JSON-line child processes (``Engine.process``) or libraries that
 export the C ABI of ``ext_pledge_guest.h`` (``Engine.shared_library``). Native code in a
@@ -25,7 +25,7 @@ import os
 import sys
 import weakref
 
-from ..plugin import RemoteError
+from ..guest import RemoteError
 
 __all__ = [
     "Engine", "Host", "HostError", "PackageWriter", "Peer", "Registry", "RemoteError",

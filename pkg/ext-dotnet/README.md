@@ -9,6 +9,6 @@ live in [`pkg/ext-windows`](../ext-windows/README.md).
 
 ## Release
 
-`ExtIO` and `ExtIO.Host` are released as the NuGet packages of those names, at the version of the
+`ExtIO` and `ExtIO.Host` (namespaces `EXT.IO.Guest` and `EXT.IO.Host`) are released as the NuGet packages of those names, at the version of the
 `ext-dotnet-vX.Y.Z` tag: the .NET language package, built and tested on Linux. The Windows libraries in `pkg/ext-windows` are the separate
 `ext-windows` package. See [module versioning](../../docs/module-versioning.md).

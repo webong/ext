@@ -1,6 +1,6 @@
 # Mobile browser-management protocol
 
-`BrowserManagement` in Swift `ExtWeb` and Java `io.github.webong.ext.web` ports
+`BrowserManagement` in Swift `ExtWeb` and Java `io.ext.web` ports
 `contract.Request`, `Response`, the operation vocabulary, statuses, and endpoint
 validation. All code lives in `src/ctx/web`; the existing platform SDK source links
 ship it without an extra dependency.

@@ -4,7 +4,7 @@
 $LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
 require "ext_io/host"
 
-engine = ExtIO::Host::Engine.new(ENV.fetch("EXT_PLEDGE_LIBRARY"))
+engine = EXT::IO::Host::Engine.new(ENV.fetch("EXT_PLEDGE_LIBRARY"))
 handles = {}
 STDOUT.sync = true
 
@@ -16,12 +16,12 @@ begin
     input = command.fetch("input", {}).transform_keys(&:to_sym)
     begin
       result = if method == "open"
-                 raise ExtIO::Host::HostError.new(18, "exists", "peer open") if handles.key?(name)
+                 raise EXT::IO::Host::HostError.new(18, "exists", "peer open") if handles.key?(name)
 
                  handles[name] = engine.peer(**input)
                  nil
                else
-                 peer = handles[name] || raise(ExtIO::Host::HostError.new(10, "not_found", "peer lookup"))
+                 peer = handles[name] || raise(EXT::IO::Host::HostError.new(10, "not_found", "peer lookup"))
                  case method
                  when "start", "events", "answer"
                    peer.public_send(method, **input)
@@ -30,11 +30,11 @@ begin
                  when "close"
                    handles.delete(name).close
                  else
-                   raise ExtIO::Host::HostError.new(1, "invalid", "peer driver method")
+                   raise EXT::IO::Host::HostError.new(1, "invalid", "peer driver method")
                  end
                end
       puts JSON.generate(status: "ok", result: result)
-    rescue ExtIO::Host::HostError => e
+    rescue EXT::IO::Host::HostError => e
       puts JSON.generate(status: e.status, diagnostic: e.message)
     end
   end

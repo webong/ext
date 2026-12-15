@@ -7,7 +7,7 @@ Ruby, PHP, Lua or .NET's own `ExtIO.Host`) can run it as a process. It uses the 
 
 ```csharp
 using System.Text.Json.Nodes;
-using ExtIO.Plugin;
+using EXT.IO.Guest;
 
 Guest.ServeStdio("plugin.json", (contract, operation, payload) => operation switch
 {

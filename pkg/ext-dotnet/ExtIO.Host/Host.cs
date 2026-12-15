@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace ExtIO.Host;
+namespace EXT.IO.Host;
 
 /// <summary>A host failure: the engine's status by name (<see cref="Status"/>: "denied", "closed" ...).</summary>
 public sealed class HostException : Exception

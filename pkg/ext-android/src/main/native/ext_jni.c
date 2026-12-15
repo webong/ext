@@ -13,7 +13,7 @@
 #define EXT_JNI_PEERS 1
 #endif
 
-#define CLASS "io/github/webong/ext/plugin/"
+#define CLASS "io/ext/plugin/"
 
 typedef struct {
   JavaVM *vm;
@@ -89,7 +89,7 @@ typedef struct {
   binding b;
 } session;
 
-JNIEXPORT jlong JNICALL Java_io_github_webong_ext_pledge_NativeEngine_create(
+JNIEXPORT jlong JNICALL Java_io_ext_plugin_NativeEngine_create(
     JNIEnv *env, jclass cls, jbyteArray descriptor, jint max_call_ms, jobject guest) {
   (void)cls;
   jsize n = (*env)->GetArrayLength(env, descriptor);
@@ -126,7 +126,7 @@ JNIEXPORT jlong JNICALL Java_io_github_webong_ext_pledge_NativeEngine_create(
 
 static ext_pledge_guest *guest_of(jlong handle) { return ((session *)(intptr_t)handle)->guest; }
 
-JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_NativeEngine_descriptor(
+JNIEXPORT jbyteArray JNICALL Java_io_ext_plugin_NativeEngine_descriptor(
     JNIEnv *env, jclass cls, jlong handle) {
   (void)cls;
   ext_pledge_buffer out = {0};
@@ -141,7 +141,7 @@ JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_NativeEngine_descr
   return result;
 }
 
-JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_NativeEngine_invoke(
+JNIEXPORT jbyteArray JNICALL Java_io_ext_plugin_NativeEngine_invoke(
     JNIEnv *env, jclass cls, jlong handle, jbyteArray request, jint timeout_ms, jobject state) {
   (void)cls;
   jsize n = (*env)->GetArrayLength(env, request);
@@ -168,7 +168,7 @@ JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_NativeEngine_invok
   return result;
 }
 
-JNIEXPORT jint JNICALL Java_io_github_webong_ext_pledge_NativeEngine_validateJson(
+JNIEXPORT jint JNICALL Java_io_ext_plugin_NativeEngine_validateJson(
     JNIEnv *env, jclass cls, jbyteArray data) {
   (void)cls;
   jsize n = (*env)->GetArrayLength(env, data);
@@ -180,7 +180,7 @@ JNIEXPORT jint JNICALL Java_io_github_webong_ext_pledge_NativeEngine_validateJso
   return status;
 }
 
-JNIEXPORT jint JNICALL Java_io_github_webong_ext_pledge_NativeEngine_endpoint(
+JNIEXPORT jint JNICALL Java_io_ext_plugin_NativeEngine_endpoint(
     JNIEnv *env, jclass cls, jstring operation, jbyteArray data) {
   (void)cls;
   const char *op = (*env)->GetStringUTFChars(env, operation, NULL);
@@ -200,7 +200,7 @@ JNIEXPORT jint JNICALL Java_io_github_webong_ext_pledge_NativeEngine_endpoint(
   return status;
 }
 
-JNIEXPORT void JNICALL Java_io_github_webong_ext_pledge_NativeEngine_destroy(
+JNIEXPORT void JNICALL Java_io_ext_plugin_NativeEngine_destroy(
     JNIEnv *env, jclass cls, jlong handle) {
   (void)cls;
   session *s = (session *)(intptr_t)handle;
@@ -227,7 +227,7 @@ static char *peer_input(JNIEnv *env, jbyteArray input, jsize *size) {
 }
 #endif
 
-JNIEXPORT jlong JNICALL Java_io_github_webong_ext_pledge_NativeEngine_peerOpen(
+JNIEXPORT jlong JNICALL Java_io_ext_plugin_NativeEngine_peerOpen(
     JNIEnv *env, jclass cls, jbyteArray configuration) {
   (void)cls;
 #ifdef EXT_JNI_PEERS
@@ -246,7 +246,7 @@ JNIEXPORT jlong JNICALL Java_io_github_webong_ext_pledge_NativeEngine_peerOpen(
 #endif
 }
 
-JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_NativeEngine_peerCall(
+JNIEXPORT jbyteArray JNICALL Java_io_ext_plugin_NativeEngine_peerCall(
     JNIEnv *env, jclass cls, jlong handle, jstring operation, jbyteArray args) {
   (void)cls;
 #ifdef EXT_JNI_PEERS
@@ -283,7 +283,7 @@ JNIEXPORT jbyteArray JNICALL Java_io_github_webong_ext_pledge_NativeEngine_peerC
 #endif
 }
 
-JNIEXPORT void JNICALL Java_io_github_webong_ext_pledge_NativeEngine_peerClose(
+JNIEXPORT void JNICALL Java_io_ext_plugin_NativeEngine_peerClose(
     JNIEnv *env, jclass cls, jlong handle) {
   (void)cls;
 #ifdef EXT_JNI_PEERS

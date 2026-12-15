@@ -1,7 +1,7 @@
 -- The capability contracts (ext.health, ext.configuration, ext.stream) and their Router.
-local plugin = require("ext_io.plugin")
+local plugin = require("ext_io.guest")
 local json = require("ext_io.json")
-local cap = require("ext_io.plugin.capability")
+local cap = require("ext_io.guest.capability")
 local t = require("support")
 
 local tests = {}

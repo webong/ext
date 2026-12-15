@@ -96,7 +96,7 @@ tar -xzf "$out/ext-lua-$VERSION.tar.gz" -C "$work"
 (cd "$work/ext-lua-$VERSION/pkg/ext-lua" && luarocks make --tree "$tree" --deps-mode=none "ext-io-host-$VERSION-1.rockspec")
 eval "$(luarocks path --tree "$tree")"
 cd "$work"
-lua -e 'local p = require("ext_io.plugin"); assert(p.API_VERSION == "ext.io.pc/v1"); require("ext_io.host"); print("loads ext_io.plugin and ext_io.host")'
+lua -e 'local p = require("ext_io.guest"); assert(p.API_VERSION == "ext.io.pc/v1"); require("ext_io.host"); print("loads ext_io.guest and ext_io.host")'
 )
 ci_import_env
 

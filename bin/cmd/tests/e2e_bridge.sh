@@ -21,13 +21,13 @@ cat >"$g/guest" <<EOF
 #!$PY
 import os, sys
 sys.path.insert(0, "$SDK")
-from ext_io import plugin
+from ext_io import guest
 
 def handler(contract, operation, payload):
     if operation == "echo":
         return {"echo": payload}
     if operation == "boom":
-        raise plugin.RemoteError("not_found", "nothing here")
+        raise guest.RemoteError("not_found", "nothing here")
     if operation == "hang":
         import time
         time.sleep(60)
@@ -35,7 +35,7 @@ def handler(contract, operation, payload):
         return {"pid": os.getpid()}
     return None
 
-plugin.serve_stdio(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ext.json"), handler)
+guest.serve_stdio(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ext.json"), handler)
 EOF
 chmod 755 "$g/guest"
 OPS='[{"name":"echo"},{"name":"boom"},{"name":"hang"},{"name":"pid"},{"name":"secret"}]'

@@ -1,7 +1,7 @@
 using System.Diagnostics;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
-using ExtIO.Host;
+using EXT.IO.Host;
 using Webong.Ext.System.Windows;
 
 internal static class PackagePeerFixture

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Tests;
+namespace EXT\IO\Tests;
 
 /**
  * A child process, for the tests that need a guest or a host on the other side: input goes in on

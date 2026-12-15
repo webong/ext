@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Host;
+namespace EXT\IO\Host;
 
-use ExtIO\Plugin\Json;
+use EXT\IO\Guest\Json;
 
 /** A live peer handle. Drain events and answer their tickets on the PHP thread. */
 final class Peer

@@ -7,16 +7,16 @@ declare(strict_types=1);
 
 require __DIR__ . '/../autoload.php';
 
-use ExtIO\Plugin;
-use ExtIO\Plugin\FrameError;
-use ExtIO\Plugin\Progress;
-use ExtIO\Plugin\RemoteError;
+use EXT\IO\Guest;
+use EXT\IO\Guest\FrameError;
+use EXT\IO\Guest\Progress;
+use EXT\IO\Guest\RemoteError;
 
 final class ServeFramesGuest
 {
     public const HOST = ['host.svc', 'v1'];
 
-    public static ?Plugin\ReverseCaller $kept = null;
+    public static ?Guest\ReverseCaller $kept = null;
 
     public static function descriptor(): array
     {
@@ -43,16 +43,16 @@ final class ServeFramesGuest
 
     public static function handle(string $contract, string $operation, mixed $payload): mixed
     {
-        $call = Plugin\currentCall();
+        $call = Guest\currentCall();
         switch ($operation) {
             case 'events':
                 $first = $call->progress(Progress::log('a'));
                 $second = $call->progress(Progress::fraction(1, 2));
-                return ['sent' => [$first === Plugin\SENT, $second === Plugin\SENT]];
+                return ['sent' => [$first === Guest\SENT, $second === Guest\SENT]];
             case 'flood':
                 $dropped = 0;
                 for ($i = 0; $i < 300; $i++) {
-                    if ($call->progress(Progress::log('x')) === Plugin\DROPPED) {
+                    if ($call->progress(Progress::log('x')) === Guest\DROPPED) {
                         $dropped++;
                     }
                 }
@@ -113,7 +113,7 @@ final class ServeFramesGuest
 
 if (realpath($_SERVER['SCRIPT_FILENAME'] ?? '') === __FILE__) {
     try {
-        Plugin\serveStdio(ServeFramesGuest::descriptor(), ServeFramesGuest::handle(...), redactErrors: true);
+        Guest\serveStdio(ServeFramesGuest::descriptor(), ServeFramesGuest::handle(...), redactErrors: true);
     } catch (Throwable $e) {
         fwrite(STDERR, 'ended: ' . get_class($e) . ': ' . $e->getMessage() . "\n");
         exit(3);

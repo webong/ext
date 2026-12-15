@@ -2,12 +2,11 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Tests;
+namespace EXT\IO\Tests;
 
-use ExtIO\Plugin;
-use ExtIO\Plugin\Frames;
-use ExtIO\Plugin\Guest;
-use ExtIO\Plugin\Json;
+use EXT\IO\Guest;
+use EXT\IO\Guest\Frames;
+use EXT\IO\Guest\Json;
 
 require_once __DIR__ . '/serve_frames_guest.php';
 
@@ -247,7 +246,7 @@ final class ServeFramesTest extends TestCase
             while (($left = $host->recv(0.5)) !== null) {
                 self::assertTrue(property_exists($left, 'frame') || $left->id !== $id, "$what: answered " . Json::encode($left));
             }
-            self::assertSame('ExtIO\Plugin\ProtocolError', $host->finish(), $what);
+            self::assertSame('EXT\IO\Guest\ProtocolError', $host->finish(), $what);
         }
     }
 
@@ -266,7 +265,7 @@ final class ServeFramesTest extends TestCase
 
     public function testAGuestInvokedDirectlyHasNoFrames(): void
     {
-        $guest = new Guest(\ServeFramesGuest::descriptor(), \ServeFramesGuest::handle(...), redactErrors: true);
+        $guest = new Guest\Guest(\ServeFramesGuest::descriptor(), \ServeFramesGuest::handle(...), redactErrors: true);
         $request = static fn (string $operation) => self::obj([
             'apiVersion' => 'ext.io.pc/v1', 'id' => '1', 'plugin' => ['id' => 'php/frames', 'revision' => 'r1'],
             'contract' => ['name' => 'test.frames', 'version' => 'v1'], 'operation' => $operation,
@@ -283,19 +282,19 @@ final class ServeFramesTest extends TestCase
             $host = new FramesHost(false);
             $host->send(self::hello($extra));
             self::assertNull($host->recv(0.5));
-            self::assertSame('ExtIO\Plugin\ProtocolError', $host->finish(), Json::encode($extra));
+            self::assertSame('EXT\IO\Guest\ProtocolError', $host->finish(), Json::encode($extra));
         }
     }
 
     public function testTextIsCutOnCharacters(): void
     {
-        $pieces = Plugin\splitProgressText(str_repeat('é', 1500) . "\xED\xA0\x80"); // 3000 bytes, then three bytes that are not UTF-8
+        $pieces = Guest\splitProgressText(str_repeat('é', 1500) . "\xED\xA0\x80"); // 3000 bytes, then three bytes that are not UTF-8
         self::assertSame(str_repeat('é', 1500) . "\u{FFFD}\u{FFFD}\u{FFFD}", implode('', $pieces));
         foreach ($pieces as $p) {
             self::assertTrue(\strlen($p) <= 2048 && preg_match('//u', $p) === 1);
         }
         self::assertSame(2, \count($pieces));
-        self::assertSame([], Plugin\splitProgressText(''));
-        self::assertSame(['abc'], Plugin\splitProgressText('abc'));
+        self::assertSame([], Guest\splitProgressText(''));
+        self::assertSame(['abc'], Guest\splitProgressText('abc'));
     }
 }

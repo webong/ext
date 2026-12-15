@@ -8,8 +8,8 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
-from ext_io import plugin  # noqa: E402
-from ext_io.plugin import guest as g  # noqa: E402
+from ext_io import guest  # noqa: E402
+from ext_io.guest import guest as g  # noqa: E402
 
 IDENT = {"id": "example/p", "revision": "r1"}
 DESC = {
@@ -44,7 +44,7 @@ def handler(contract, op, payload):
     if op == "boom":
         raise RuntimeError("x" * 5000)
     if op == "busy":
-        raise plugin.RemoteError("busy", "later", retry_after_ms=250)
+        raise guest.RemoteError("busy", "later", retry_after_ms=250)
     if op == "noisy":
         print("stray output")
         return "ok"
@@ -68,11 +68,11 @@ def hello(**kw):
 
 def run(stream_bytes, **kw):
     out = io.BytesIO()
-    guest = plugin.Guest(DESC, handler, **kw)
+    instance = guest.Guest(DESC, handler, **kw)
     err = None
     try:
-        plugin.serve(guest, io.BytesIO(stream_bytes), out)
-    except plugin.ProtocolError as exc:
+        guest.serve(instance, io.BytesIO(stream_bytes), out)
+    except guest.ProtocolError as exc:
         err = exc
     return [json.loads(line) for line in out.getvalue().splitlines()], err
 
@@ -91,9 +91,9 @@ class GuestTest(unittest.TestCase):
             self.assertEqual(out, [])
 
     def test_empty_result_is_null(self):
-        guest = plugin.Guest(DESC, lambda c, o, p: None)
-        self.assertEqual(guest.invoke(req())["payload"], None)
-        self.assertIn("payload", guest.invoke(req()))
+        instance = guest.Guest(DESC, lambda c, o, p: None)
+        self.assertEqual(instance.invoke(req())["payload"], None)
+        self.assertIn("payload", instance.invoke(req()))
 
     def test_request_validation(self):
         cases = [
@@ -106,62 +106,62 @@ class GuestTest(unittest.TestCase):
             req(deadline="0001-01-01T00:00:00Z"),
             req(op="session.hello"),
         ]
-        guest = plugin.Guest(DESC, handler)
+        instance = guest.Guest(DESC, handler)
         for r in cases:
-            resp = guest.invoke(r)
+            resp = instance.invoke(r)
             self.assertEqual(resp["error"]["code"], "invalid_request", r)
             self.assertNotIn("payload", resp)
-        self.assertEqual(guest.invoke(req(op="seen", surface="observation"))["payload"], {"v": 1})
-        self.assertEqual(guest.invoke(req(op="seen", surface="other"))["error"]["code"], "invalid_request")
+        self.assertEqual(instance.invoke(req(op="seen", surface="observation"))["payload"], {"v": 1})
+        self.assertEqual(instance.invoke(req(op="seen", surface="other"))["error"]["code"], "invalid_request")
 
     def test_missing_deadline_is_invalid_request(self):
         r = req()
         del r["deadline"]
-        self.assertEqual(plugin.Guest(DESC, handler).invoke(r)["error"]["code"], "invalid_request")
+        self.assertEqual(guest.Guest(DESC, handler).invoke(r)["error"]["code"], "invalid_request")
 
     def test_expired_deadline(self):
-        resp = plugin.Guest(DESC, handler).invoke(req(deadline="2000-01-01T00:00:00Z"))
+        resp = guest.Guest(DESC, handler).invoke(req(deadline="2000-01-01T00:00:00Z"))
         self.assertEqual(resp["error"]["code"], "provider_error")
 
     def test_deadline_offsets_and_fractions(self):
         for stamp in ("2999-01-01T00:00:00.123456789Z", "2999-01-01T05:30:00+05:30", "2999-01-01T00:00:00.5-07:00"):
-            self.assertEqual(plugin.Guest(DESC, handler).invoke(req(deadline=stamp))["payload"], {"v": 1}, stamp)
+            self.assertEqual(guest.Guest(DESC, handler).invoke(req(deadline=stamp))["payload"], {"v": 1}, stamp)
 
     def test_errors(self):
-        guest = plugin.Guest(DESC, handler)
-        busy = guest.invoke(req("busy"))["error"]
+        instance = guest.Guest(DESC, handler)
+        busy = instance.invoke(req("busy"))["error"]
         self.assertEqual(busy, {"code": "busy", "message": "later", "retryAfterMilliseconds": 250})
-        boom = guest.invoke(req("boom"))["error"]
+        boom = instance.invoke(req("boom"))["error"]
         self.assertEqual(boom["code"], "provider_error")
         self.assertEqual(len(boom["message"]), 4096)
-        redacted = plugin.Guest(DESC, handler, redact_errors=True).invoke(req("boom"))["error"]
+        redacted = guest.Guest(DESC, handler, redact_errors=True).invoke(req("boom"))["error"]
         self.assertEqual(redacted, {"code": "operation_failed", "message": "plugin operation failed"})
-        multibyte = plugin.Guest(DESC, lambda c, o, p: 1 / 0 if False else (_ for _ in ()).throw(RuntimeError("é" * 4000)))
+        multibyte = guest.Guest(DESC, lambda c, o, p: 1 / 0 if False else (_ for _ in ()).throw(RuntimeError("é" * 4000)))
         self.assertLessEqual(len(multibyte.invoke(req())["error"]["message"].encode()), 4096)
 
     def test_remote_error_validation(self):
         for args in (("Bad", "m"), ("ok", "x" * 4097), ("ok", "m", -1), ("ok", "m", g.MAX_RETRY_AFTER_MS + 1), ("ok", "m", True)):
             with self.assertRaises(ValueError):
-                plugin.RemoteError(*args)
-        plugin.RemoteError("ok", "m", g.MAX_RETRY_AFTER_MS)
+                guest.RemoteError(*args)
+        guest.RemoteError("ok", "m", g.MAX_RETRY_AFTER_MS)
 
     def test_unserializable_result_is_an_error(self):
-        resp = plugin.Guest(DESC, lambda c, o, p: object()).invoke(req())
+        resp = guest.Guest(DESC, lambda c, o, p: object()).invoke(req())
         self.assertEqual(resp["error"]["code"], "provider_error")
-        resp = plugin.Guest(DESC, lambda c, o, p: float("nan")).invoke(req())
+        resp = guest.Guest(DESC, lambda c, o, p: float("nan")).invoke(req())
         self.assertEqual(resp["error"]["code"], "provider_error")
 
     def test_current_call(self):
         seen = {}
 
         def h(c, o, p):
-            info = plugin.current_call()
+            info = guest.current_call()
             seen.update(op=info.operation, id=info.request_id, ok=info.remaining() > 0)
             return None
 
-        plugin.Guest(DESC, h).invoke(req())
+        guest.Guest(DESC, h).invoke(req())
         self.assertEqual(seen, {"op": "echo", "id": "c1", "ok": True})
-        self.assertIsNone(plugin.current_call())
+        self.assertIsNone(guest.current_call())
 
     def test_strict_json_ends_stream(self):
         bad = [
@@ -199,9 +199,9 @@ class GuestTest(unittest.TestCase):
         self.assertIsNotNone(err)
 
     def test_oversize_response_becomes_error(self):
-        guest = plugin.Guest(DESC, lambda c, o, p: "x" * g.MAX_FRAME_BYTES)
+        instance = guest.Guest(DESC, lambda c, o, p: "x" * g.MAX_FRAME_BYTES)
         out = io.BytesIO()
-        plugin.serve(guest, io.BytesIO(frames(hello(), req())), out)
+        guest.serve(instance, io.BytesIO(frames(hello(), req())), out)
         lines = out.getvalue().splitlines()
         self.assertEqual(json.loads(lines[1])["error"]["code"], "response_too_large")
 
@@ -214,12 +214,12 @@ class GuestTest(unittest.TestCase):
             pkg = os.path.join(d, "plugin.json")
             dump(bare, DESC)
             dump(pkg, {**DESC, "apiVersion": "ext.io/v1", "kind": "package", "artifacts": []})
-            self.assertEqual(plugin.load_descriptor(bare), DESC)
-            self.assertEqual(plugin.load_descriptor(pkg), DESC)
-            self.assertIsInstance(plugin.Guest(pkg, handler), plugin.Guest)
+            self.assertEqual(guest.load_descriptor(bare), DESC)
+            self.assertEqual(guest.load_descriptor(pkg), DESC)
+            self.assertIsInstance(guest.Guest(pkg, handler), guest.Guest)
             dump(pkg, {"apiVersion": "other", "descriptor": DESC})
             with self.assertRaises(ValueError):
-                plugin.load_descriptor(pkg)
+                guest.load_descriptor(pkg)
 
     def test_descriptor_validation(self):
         def mutate(f):
@@ -239,17 +239,17 @@ class GuestTest(unittest.TestCase):
         ]
         for d in bad:
             with self.assertRaises(ValueError):
-                plugin.validate_descriptor(d)
+                guest.validate_descriptor(d)
         with self.assertRaises(ValueError):
-            plugin.Guest(bad[0], handler)
+            guest.Guest(bad[0], handler)
 
 
 class StdioTest(unittest.TestCase):
     def test_stdout_carries_only_frames(self):
         script = (
-            "import sys; sys.path.insert(0, %r); from ext_io import plugin\n"
+            "import sys; sys.path.insert(0, %r); from ext_io import guest\n"
             "def h(c, o, p):\n    print('noise on stdout'); import os; os.write(1, b'raw noise\\n'); return 'ok'\n"
-            "plugin.serve_stdio(%r, h)\n" % (os.path.join(HERE, ".."), DESC)
+            "guest.serve_stdio(%r, h)\n" % (os.path.join(HERE, ".."), DESC)
         )
         proc = subprocess.run([sys.executable, "-I", "-c", script], input=frames(hello(), req()), capture_output=True, timeout=30)
         self.assertEqual(proc.returncode, 0, proc.stderr)

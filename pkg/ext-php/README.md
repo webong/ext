@@ -1,6 +1,6 @@
 # ext for PHP (`webong/ext-io`): plugin guest SDK
 
-> **Why `ext-io`:** the bare name `ext` is taken on the registries, so `ext-io` is the one package for all of ext's APIs, one namespace per area. Only `ExtIO\Plugin` is built so far; `ExtIO\System`, `ExtIO\Web` and `ExtIO\Int` are planned.
+> **Why `ext-io`:** the bare name `ext` is taken on the registries, so `ext-io` is the one package for all of ext's APIs, one namespace per area. Only `EXT\IO\Guest` is built so far; `EXT\IO\System`, `EXT\IO\Web` and `EXT\IO\Int` are planned.
 
 A guest for `ext.io.pc/v1` over JSON lines that needs only `ext-json` (PHP 8.1+), with no
 Composer dependencies and no native build.
@@ -8,11 +8,11 @@ Hosts use the Go `pkg/ext-go/engine/plugin/host/process` backend (or any JSON-li
 A PHP program can also host plugins itself with the opt-in [host SDK](#host-sdk-extiohost) on the C engine.
 
 ```php
-use ExtIO\Plugin;
+use EXT\IO\Guest;
 
-Plugin\serveStdio('plugin.json', function (string $contract, string $operation, mixed $payload): mixed {
+Guest\serveStdio('plugin.json', function (string $contract, string $operation, mixed $payload): mixed {
     if ($operation === 'busy') {
-        throw new Plugin\RemoteError('busy', 'try later', 250);
+        throw new Guest\RemoteError('busy', 'try later', 250);
     }
     return $payload;                    // any JSON-encodable value
 });
@@ -21,7 +21,7 @@ Plugin\serveStdio('plugin.json', function (string $contract, string $operation, 
 The example uses `plugin.json`; callers choose the manifest filename. `serveStdio` accepts the manifest or a bare descriptor file by
 structure.
 
-Install it with Composer (`composer require webong/ext-io`, PSR-4 `ExtIO\` → `src/`), or without
+Install it with Composer (`composer require webong/ext-io`, PSR-4 `EXT\IO\` → `src/`), or without
 Composer `require 'path/to/pkg/ext-php/autoload.php';`. Until it is on Packagist, an `ext-php-vX.Y.Z` GitHub
 release carries `ext-io-php-X.Y.Z.zip`: put it in a directory and name that directory as a Composer
 repository of type `artifact`; or name `https://github.com/webong/ext` as a `vcs` repository and require
@@ -68,11 +68,11 @@ guest may call are the descriptor's `reverse` list. Both go through `currentCall
 ```php
 function handler(string $contract, string $operation, mixed $payload): mixed
 {
-    $call = Plugin\currentCall();
+    $call = Guest\currentCall();
     // Events reach the host in order, before the result. DROPPED is routine: the rate limit the
     // host set dropped it and counts it for the next event.
-    $call->progress(Plugin\Progress::log('starting'));
-    $call->progress(Plugin\Progress::fraction(1, 3));
+    $call->progress(Guest\Progress::log('starting'));
+    $call->progress(Guest\Progress::fraction(1, 3));
     // The host's refusal or error throws RemoteError with its code (denied, busy, too_large,
     // expired, ...).
     return $call->reverse->call(['host.svc', 'v1'], 'sign', $payload);
@@ -117,17 +117,17 @@ and child processes still reach standard error through descriptor 1.
 - `RemoteError` and `FrameError` carry their string code in `getCode()`; a `RemoteError` message
   must be UTF-8.
 
-## Host SDK (`ExtIO\Host`)
+## Host SDK (`EXT\IO\Host`)
 
-`ExtIO\Host` runs plugins from PHP through the C engine (`lib/pledge`), which does what a host must
+`EXT\IO\Host` runs plugins from PHP through the C engine (`lib/pledge`), which does what a host must
 get right: admission, the handshake check against the descriptor, request and response validation,
 deadlines and the session's lifecycle. It is opt-in: it needs the FFI extension (`ext-ffi`, which
 the CLI may use with the default `ffi.enable=preload`; elsewhere set `ffi.enable=true`) and the
 engine's shared library (`libext_pledge_host`, from an `ext-pledge-vX.Y.Z` release or a CMake build of
-`lib/pledge`), and no compiled extension of its own. Autoloading `ExtIO\Plugin` never loads it.
+`lib/pledge`), and no compiled extension of its own. Autoloading `EXT\IO\Guest` never loads it.
 
 ```php
-use ExtIO\Host\Engine;
+use EXT\IO\Host\Engine;
 
 $engine = new Engine();                 // EXT_HOST_LIBRARY, or libext_pledge_host on the loader path
 $host = $engine->process($descriptor, '/opt/plugins/echo/1.0.0/echo');
@@ -151,7 +151,7 @@ $host->destroy();
   payload as `Json::decode` gives it), `invoke($envelope, $timeout)` (JSON strings in and out),
   `drain($timeout)`, `close()`, `state()`, `stderr()`, `destroy()`, `destroyed()`. A host that goes
   away is destroyed too.
-- A domain error throws `ExtIO\Plugin\RemoteError`; a host failure throws `ExtIO\Host\HostError`,
+- A domain error throws `EXT\IO\Guest\RemoteError`; a host failure throws `EXT\IO\Host\HostError`,
   whose `status` is the engine's status by name (`denied`, `closed`, `timeout` ...).
 
 The engine runs policies on the thread making the call, which is PHP's own, inside the FFI call to
@@ -166,10 +166,10 @@ so their hooks are FFI callbacks too, inside the FFI call of an engine call that
 
 - `$h->serve($authorize, $handle, $timeout, $maxPayloadBytes, $maxInFlight)`, before `start()`,
   offers the plugin the operations its descriptor lists under `reverse`. The hooks get an
-  `ExtIO\Host\ReverseCall` (`request`, `remaining`); `$handle` returns a value, or throws
+  `EXT\IO\Host\ReverseCall` (`request`, `remaining`); `$handle` returns a value, or throws
   `RemoteError` for an error the plugin receives unchanged. A request made between calls waits for
   the next call or `$h->serveReverse($timeout)`, which returns true once it served one.
-- `new ExtIO\Host\Registry($engine)` composes guests: `$h->attach($registry, $authorize)` (in place of
+- `new EXT\IO\Host\Registry($engine)` composes guests: `$h->attach($registry, $authorize)` (in place of
   `serve()`) makes a host a source whose plugin's reverse calls are served by forward calls to the
   hosts `$registry->register($contract, $h)` names, along the edges `$registry->route($from, $to)`
   declares. Undeclared edges are `reverse_undeclared`, unregistered targets `reverse_unavailable`,
@@ -221,7 +221,7 @@ A C library exposing `package_writer` lets PHP participate in the same writer
 boundary as the CLI and CTX:
 
 ```php
-$engine = new ExtIO\Host\Engine();
+$engine = new EXT\IO\Host\Engine();
 $result = $engine->withPackageWriter('/path/to/ext-home', function () use ($engine) {
     // Plan, publish and update approval within this workflow.
     return 'done';

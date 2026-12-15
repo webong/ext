@@ -11,7 +11,7 @@ using System.Numerics;
 using System.Text;
 using System.Text.Json.Nodes;
 
-namespace ExtIO.Plugin;
+namespace EXT.IO.Guest;
 
 /// <summary>What <see cref="CallInfo.Progress"/> returns.</summary>
 public enum ProgressResult

@@ -22,7 +22,7 @@ final class ClipboardTests: XCTestCase {
     private func clipboard(timeout: TimeInterval) throws -> SystemClipboard {
         let policy = ClipboardPolicy(maxBytes: 1024, allowedFormats: ["public.utf8-plain-text"], allowRead: true, allowWrite: true)
 #if os(iOS)
-        let board = try XCTUnwrap(UIPasteboard(name: UIPasteboard.Name(rawValue: "io.github.webong.ext.clipboard.bound"), create: true))
+        let board = try XCTUnwrap(UIPasteboard(name: UIPasteboard.Name(rawValue: "io.ext.clipboard.bound"), create: true))
         return try SystemClipboard(policy: policy, board: board, timeout: timeout)
 #else
         return try SystemClipboard(policy: policy, timeout: timeout)
@@ -81,7 +81,7 @@ final class ClipboardTests: XCTestCase {
     @MainActor
     func testNativeClipboardRoundTrip() throws {
         let format = "public.utf8-plain-text"
-        let name = UIPasteboard.Name(rawValue: "io.github.webong.ext.clipboard.tests")
+        let name = UIPasteboard.Name(rawValue: "io.ext.clipboard.tests")
         let board = try XCTUnwrap(UIPasteboard(name: name, create: true))
         defer { UIPasteboard.remove(withName: name) }
         let clipboard = try SystemClipboard(policy: ClipboardPolicy(
@@ -121,7 +121,7 @@ final class ClipboardTests: XCTestCase {
     /// one process session and conditionally write in another.
     @MainActor
     func testNamedPasteboardGenerationIsSharedAcrossInstances() throws {
-        let boardName = NSPasteboard.Name(rawValue: "io.github.webong.ext.clipboard.tests.\(UUID().uuidString)")
+        let boardName = NSPasteboard.Name(rawValue: "io.ext.clipboard.tests.\(UUID().uuidString)")
         let board = NSPasteboard(name: boardName)
         defer { board.releaseGlobally() }
         let format = "public.utf8-plain-text"

@@ -14,14 +14,14 @@
         "ext-json": "*"
     },
     "suggest": {
-        "ext-ffi": "for the host SDK (ExtIO\\Host), which runs plugins through the ext C engine's shared library, libext_pledge_host"
+        "ext-ffi": "for the host SDK (EXT\\IO\\Host), which runs plugins through the ext C engine's shared library, libext_pledge_host"
     },
     "autoload": {
         "psr-4": {
-            "ExtIO\\": "src/"
+            "EXT\\IO\\": "src/"
         },
         "files": [
-            "src/Plugin/functions.php"
+            "src/Guest/functions.php"
         ]
     },
     "scripts": {

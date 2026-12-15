@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Host;
+namespace EXT\IO\Host;
 
-use ExtIO\Plugin\Json;
+use EXT\IO\Guest\Json;
 
 /** A cooperating writer backed by the C package_writer object. Close explicitly
  * in finally, or use Engine::withPackageWriter(). Store/trust APIs do not acquire

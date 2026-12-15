@@ -4,20 +4,20 @@
 and network-observation packages do not depend on each other. Java is the API, and
 Kotlin calls it directly.
 
-- **Plugin** (`io.github.webong.ext.plugin`): author an `ext.io.pc/v1` guest on the JVM over a small JNI
+- **Plugin** (`io.ext.plugin`): author an `ext.io.pc/v1` guest on the JVM over a small JNI
   library that binds the guest half of the shared [C engine](../../lib/pledge/README.md), keep reviewed
   `ext.io/v1` packages in the engine's package store, and host a WebAssembly reactor in a WebView or
   in WAMR.
-- **Web** (`io.github.webong.ext.web`): the cookie, userscript and bookmarklet rules of
+- **Web** (`io.ext.web`): the cookie, userscript and bookmarklet rules of
   [`src/ctx/web`](../../src/ctx/web/docs/OVERVIEW.md), in plain Java with no native code, run against the same fixtures as
   Go. The code is `pkg/ext-android/web`; this AAR ships it. See Web rules.
-- **System** (`io.github.webong.ext.system`): bounded display metadata and the
+- **System** (`io.ext.system`): bounded display metadata and the
   calling application's visible window and view structure, plus permission-state
   observation, from `pkg/ext-android/act/capture/surface` and this package's resource binding.
   The Java resource observer binds the C ledger collector and decodes its wire
   record. The collector reports unavailable memory, storage or battery values
   without inventing them.
-- **Network** (`io.github.webong.ext.network`): bounded local interfaces,
+- **Network** (`io.ext.network`): bounded local interfaces,
   assigned addresses, routes and DNS configuration from `pkg/ext-android/net`.
 
 The web package lives in [`pkg/ext-android/web`](web/README.md), imports nothing of the plugin
@@ -105,7 +105,7 @@ events until the engine reports it closed.
 
 ## Web rules
 
-`io.github.webong.ext.web` is the Android module of [`src/ctx/web`](../../src/ctx/web/docs/OVERVIEW.md): the cookie,
+`io.ext.web` is the Android module of [`src/ctx/web`](../../src/ctx/web/docs/OVERVIEW.md): the cookie,
 userscript and bookmarklet rules in plain Java, with no dependency, no native code and no use of the plugin
 package. Its code, its tests and its usage are in [`pkg/ext-android/web`](web/README.md); the AAR
 of this package carries its classes beside the plugin ones.
@@ -317,22 +317,22 @@ scripts/web-android.sh          # the web part (pkg/ext-android/web); needs a JD
 
 ## Clipboard
 
-The AAR ships `io.github.webong.ext.clipboard` and
-`io.github.webong.ext.clipboard.android.SystemClipboard` from
+The AAR ships `io.ext.clipboard` and
+`io.ext.clipboard.android.SystemClipboard` from
 [`act/clipboard`](act/clipboard/README.md). The binding provides bounded,
 generation-checked access to the app-visible Android system clipboard without
 transport or approval UI.
 
-The AAR also ships `io.github.webong.ext.system` and
+The AAR also ships `io.ext.system` and
 its native surface, accessibility, and permission observers. Android public APIs
 expose displays and the calling app's window and view tree; these observers do
 not enumerate other applications, prompt, capture, or send input.
 
 ## Share and keyboard extensions
 
-The AAR ships `io.github.webong.ext.system.share` and
-`io.github.webong.ext.system.keyboard`, with the
-`io.github.webong.ext.system.android.SystemShare` and `SystemKeyboard` bindings
+The AAR ships `io.ext.system.share` and
+`io.ext.system.keyboard`, with the
+`io.ext.system.android.SystemShare` and `SystemKeyboard` bindings
 from [`pkg/ext-android/act/share`](act/share/README.md). `SystemShare`
 normalizes `ACTION_SEND` and `ACTION_SEND_MULTIPLE` intents and copies
 attachments into a caller-supplied directory; `SystemKeyboard` adapts an
@@ -341,8 +341,8 @@ event schema, extension registry, application identity, or launch policy.
 
 ## Network observation
 
-The AAR ships `io.github.webong.ext.network` and
-`io.github.webong.ext.network.android.SystemNetworkObserver` from
+The AAR ships `io.ext.network` and
+`io.ext.network.android.SystemNetworkObserver` from
 [`src/ctx/system/service/network`](net/README.md). It reads interfaces and assigned
 addresses through the runtime, and reads local routes and DNS configuration
 through `ConnectivityManager` when `ACCESS_NETWORK_STATE` is granted. It does
@@ -358,7 +358,7 @@ JDK is present.
 
 ## Hosting a plugin in a WebView
 
-`io.github.webong.ext.plugin.webview.WebViewPluginHost` runs a WebAssembly reactor
+`io.ext.plugin.webview.WebViewPluginHost` runs a WebAssembly reactor
 ([the ABI](../../docs/plugin-reactor-abi.md)) in a hidden `WebView`, the phone's own web
 engine. This is the first route of [the mobile decision](../../docs/adr-mobile-wasm.md),
 with `restricted` isolation: no network, files or process, but the browser's rules and
@@ -481,7 +481,7 @@ code, so a native plugin must ship inside the signed app bundle or package.
 
 ## Browser workspace
 
-The AAR includes `io.github.webong.ext.web.android.BrowserWorkspace` from
+The AAR includes `io.ext.web.android.BrowserWorkspace` from
 [`pkg/ext-android/web`](web/WORKSPACE.md). It provides
 a native page and navigation/state callbacks, using `src/ctx/web` for reviewed
 userscript preparation. Document-start scripts require the consuming app to add
@@ -490,7 +490,7 @@ itself has no AndroidX dependency. The SDK ships the necessary R8 consumer rules
 
 ## Serving an app-owned WebView
 
-`io.github.webong.ext.plugin.webview.AppWebViewHost` serves the shared
+`io.ext.plugin.webview.AppWebViewHost` serves the shared
 [`web.view/v1` contract](../../tests/fixtures/web/app-view/v1/README.md) for an
 explicitly registered view. Add `androidx.webkit:webkit:1.16.0` or later and use
 an installed WebView provider that reports `JS_INJECTION_IN_FRAME_AND_WORLD`.

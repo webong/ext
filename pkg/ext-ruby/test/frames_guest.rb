@@ -5,10 +5,10 @@
 # answers the operations that need a reader of its own (idle, collect, burst) with the public
 # error "unsupported".
 $LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
-require "ext_io/plugin"
+require "ext_io/guest"
 
 module FramesGuest
-  P = ExtIO::Plugin
+  P = EXT::IO::Guest
   DESCRIPTOR = File.expand_path("../../../lib/pledge/testdata/v1/frames-descriptor.json", __dir__)
   HOST = ["host.svc", "v1"].freeze
 
@@ -77,4 +77,4 @@ module FramesGuest
   end
 end
 
-ExtIO::Plugin.serve_stdio(FramesGuest::DESCRIPTOR, FramesGuest.method(:handle), redact_errors: true) if $PROGRAM_NAME == __FILE__
+EXT::IO::Guest.serve_stdio(FramesGuest::DESCRIPTOR, FramesGuest.method(:handle), redact_errors: true) if $PROGRAM_NAME == __FILE__

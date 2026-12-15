@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Host;
+namespace EXT\IO\Host;
 
 /**
  * A guest registry (ext_registry_* in ext_pledge_host.h): a reverse call one guest makes is served by a

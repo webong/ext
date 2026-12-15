@@ -6,7 +6,7 @@
 // builds everything and runs it: dotnet run --project pkg/ext-dotnet/ExtIO.Host.Tests [fixtures-dir].
 using System.Text;
 using System.Text.Json.Nodes;
-using ExtIO.Host;
+using EXT.IO.Host;
 
 if (args is ["--peer-driver"])
 {

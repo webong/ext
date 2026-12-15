@@ -47,12 +47,12 @@ cat >"$prov/guest" <<EOS
 #!$PY
 import os, sys
 sys.path.insert(0, "$SDK")
-from ext_io import plugin
+from ext_io import guest
 
 def handler(contract, operation, payload):
     return "value"
 
-plugin.serve_stdio(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ext.json"), handler)
+guest.serve_stdio(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ext.json"), handler)
 EOS
 chmod 755 "$prov/guest"
 cat >"$prov/ext.json" <<EOS

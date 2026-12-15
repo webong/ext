@@ -11,14 +11,14 @@ declare(strict_types=1);
 
 require __DIR__ . '/../../../../pkg/ext-php/autoload.php'; // or Composer's vendor/autoload.php
 
-use ExtIO\Plugin;
-use ExtIO\Plugin\Capability\Router;
-use ExtIO\Plugin\Progress;
-use ExtIO\Plugin\RemoteError;
+use EXT\IO\Guest;
+use EXT\IO\Guest\Capability\Router;
+use EXT\IO\Guest\Progress;
+use EXT\IO\Guest\RemoteError;
 
 $health = (new Router())->health(static fn () => ['status' => 'healthy', 'ready' => true]);
 
-Plugin\serveStdio(__DIR__ . '/plugin.json', static function (string $contract, string $operation, mixed $payload) use ($health): mixed {
+Guest\serveStdio(__DIR__ . '/plugin.json', static function (string $contract, string $operation, mixed $payload) use ($health): mixed {
     if ($contract === 'ext.health') {
         return $health($contract, $operation, $payload);
     }
@@ -28,12 +28,12 @@ Plugin\serveStdio(__DIR__ . '/plugin.json', static function (string $contract, s
         case 'busy':
             throw new RemoteError('busy', 'try later', 250);
         case 'count':
-            $call = Plugin\currentCall();
+            $call = Guest\currentCall();
             $n = \is_int($payload) ? $payload : 3;
             for ($i = 1; $i <= $n; $i++) {
                 try {
                     $call->progress(Progress::fraction($i, $n));
-                } catch (Plugin\FrameError) {
+                } catch (Guest\FrameError) {
                     break; // the host asked for no events
                 }
             }

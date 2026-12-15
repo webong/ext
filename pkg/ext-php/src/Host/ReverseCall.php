@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Host;
+namespace EXT\IO\Host;
 
 /**
  * One reverse request a plugin made, for the hook that serves it: $request is the Request as the

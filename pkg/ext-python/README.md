@@ -1,26 +1,26 @@
 # ext for Python (`ext-io`): plugin guest and host SDK
 
-> **Why `ext-io`:** the bare name `ext` is taken on crates.io, PyPI and npm, so `ext-io` is the one package for all of ext's APIs, one namespace per area. Only `plugin` is built; `system`, `web` and `int` are reserved names, added when someone needs them.
+> **Why `ext-io`:** the bare name `ext` is taken on crates.io, PyPI and npm, so `ext-io` is the one package for all of ext's APIs, one namespace per area. Only `guest` and `host` are built; `system`, `web` and `int` are reserved names, added when someone needs them.
 
 Standard-library-only guest for `ext.io.pc/v1` over JSON lines (Python 3.8+).
 Any ext host runs it, including the Go `pkg/ext-go/engine/plugin/host/process` backend and the Python host
 below, or any JSON-line client.
 
 ```python
-from ext_io import plugin
+from ext_io import guest
 
 def handler(contract, operation, payload):
     if operation == "busy":
-        raise plugin.RemoteError("busy", "try later", retry_after_ms=250)
+        raise guest.RemoteError("busy", "try later", retry_after_ms=250)
     return payload                      # any JSON-serializable value
 
-plugin.serve_stdio("plugin.json", handler)   # or a descriptor dict
+guest.serve_stdio("plugin.json", handler)   # or a descriptor dict
 ```
 
 The example uses `plugin.json`; callers choose the manifest filename. `serve_stdio` accepts the manifest or a bare descriptor file by structure, so only the
 file name in your code changes.
 
-Import `ext_io.plugin` from this directory (add it to `PYTHONPATH`, or `pip install` it).
+Import `ext_io.guest` from this directory (add it to `PYTHONPATH`, or `pip install` it).
 
 - `serve_stdio(descriptor, handler, max_call_seconds=30, redact_errors=False)`:
   serves until EOF. `descriptor` is a dict or the path of an `ext.io/v1`
@@ -44,11 +44,11 @@ guest may call are the descriptor's `reverse` list. Both go through `current_cal
 
 ```python
 def handler(contract, operation, payload):
-    call = plugin.current_call()
+    call = guest.current_call()
     # Events reach the host in order, before the result. DROPPED is routine: the rate limit the
     # host set dropped it and counts it for the next event.
-    call.progress(plugin.Progress.log("starting"))
-    call.progress(plugin.Progress.fraction(1, 3))
+    call.progress(guest.Progress.log("starting"))
+    call.progress(guest.Progress.fraction(1, 3))
     # The host's refusal or error raises RemoteError with its code (denied, busy, too_large,
     # expired, ...).
     return call.reverse.call(("host.svc", "v1"), "sign", payload)
@@ -98,14 +98,14 @@ deadlines and the session's lifecycle. The module only moves bytes and policy de
 `libext_pledge_host`. Take it from an `ext-pledge-vX.Y.Z` release (`lib/libext_pledge_host.so`, `lib/libext_pledge_host.dylib`
 or `bin/ext_pledge_host.dll` in the archive for your platform), or build it with
 `cmake -S lib/pledge -B build -DEXT_BUILD_SHARED=ON`, and point `EXT_HOST_LIBRARY` at it, or pass its path
-to `Engine`. Importing the guest (`ext_io.plugin`)
+to `Engine`. Importing the guest (`ext_io.guest`)
 never loads the host.
 
 ```python
-from ext_io import host, plugin
+from ext_io import guest, host
 
 engine = host.Engine()                                   # EXT_HOST_LIBRARY, or the loader path
-descriptor = plugin.load_descriptor("plugin.json")
+descriptor = guest.load_descriptor("plugin.json")
 contract = {"name": "ext.echo", "version": "v1"}
 
 # A JSON-line guest, started as a child process (an absolute path, no shell).
@@ -120,7 +120,7 @@ with engine.shared_library(descriptor, "/opt/plugins/echo/1.0.0/libecho.so") as 
     h.start()
     try:
         h.call(contract, "busy")
-    except plugin.RemoteError as e:                       # a domain error from the plugin
+    except guest.RemoteError as e:                       # a domain error from the plugin
         print(e.code, e.message)
     except host.HostError as e:                           # a host failure: e.status is "denied", "closed" ...
         print(e.status)
@@ -129,7 +129,7 @@ with engine.shared_library(descriptor, "/opt/plugins/echo/1.0.0/libecho.so") as 
 - `verify(descriptor)` runs before the guest starts and `authorize(request)` before each call;
   each returns True to allow, gets the JSON as a dict, and an exception denies. They run on the
   calling thread and must not call back into the host.
-- `call` returns the payload, or raises `plugin.RemoteError` for a domain error and
+- `call` returns the payload, or raises `guest.RemoteError` for a domain error and
   `host.HostError` for a host failure. `invoke` sends and returns complete envelopes as bytes.
 - Calls may come from several threads; the engine serializes them for a process or a shared
   library, and `ctypes` releases the GIL while a call runs. `close` aborts, `drain` waits for the
@@ -140,7 +140,7 @@ with engine.shared_library(descriptor, "/opt/plugins/echo/1.0.0/libecho.so") as 
   `start`, offers the plugin the operations its descriptor lists under `reverse`. The engine admits
   or refuses each request with a stable code; `authorize(call)` and `handle(call)` get a
   `host.ReverseCall` (`request`, `remaining`, `canceled()`) on an engine thread. `handle` returns a
-  JSON value, or raises `plugin.RemoteError` for an error the plugin receives unchanged.
+  JSON value, or raises `guest.RemoteError` for an error the plugin receives unchanged.
 - `host.Registry(engine)` composes guests: `h.attach(registry, authorize)` (in place of `serve`)
   makes a host a source whose plugin's reverse calls are served by forward calls to the hosts
   `registry.register(contract, h)` names, along the edges `registry.route(source, target)`

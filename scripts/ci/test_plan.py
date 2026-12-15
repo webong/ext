@@ -64,7 +64,7 @@ class CIPlanTests(unittest.TestCase):
             "pkg/ext-php/src/Host.php": {"core/php/sdk", "core/php/hosts"},
             "pkg/ext-lua/ext_io/host.lua": {"core/lua/sdk", "core/lua/rock", "core/lua/hosts"},
             "pkg/ext-dotnet/ExtIO/Plugin.cs": {"core/dotnet/sdk", "core/dotnet/hosts"},
-            "pkg/ext-python/ext_io/plugin.py": {"core/python/sdk", "core/python/hosts", "base/cmd"},
+            "pkg/ext-python/ext_io/guest/guest.py": {"core/python/sdk", "core/python/hosts", "base/cmd"},
             "pkg/ext-ts/test.mjs": {"core/es/sdk"},
             "pkg/ext-rust/src/lib.rs": {"core/rust", "core/interop/go-engine", "core/interop/c-engine", "runtime/wamr/jdk"},
             "pkg/ext-zig/src/root.zig": {"core/zig", "core/interop/go-engine", "core/interop/c-engine"},
@@ -91,7 +91,7 @@ class CIPlanTests(unittest.TestCase):
 
     def test_language_sdk_checks_belong_to_core(self):
         for paths, labels, job in [
-            (["pkg/ext-python/ext_io/plugin.py"], [], "core/python/sdk"),
+            (["pkg/ext-python/ext_io/guest/guest.py"], [], "core/python/sdk"),
             (["pkg/ext-ts/test.mjs"], [], "core/es/sdk"),
             ([], ["tool:python"], "core/python/sdk"),
             ([], ["tool:es"], "core/es/sdk"),

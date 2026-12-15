@@ -1,6 +1,6 @@
 # frozen_string_literal: true
 
-# Builds ExtIO::Host::Native (ext_io/host/native), the extension under the Ruby host. It needs the
+# Builds EXT::IO::Host::Native (ext_io/host/native), the extension under the Ruby host. It needs the
 # Ruby headers and the C engine's ext_pledge_host.h only: the engine's shared library is loaded at run
 # time. The header is found with --with-ext_pledge_host-include=DIR or --with-ext_pledge_host-dir=DIR (an
 # unpacked ext-pledge release), EXT_HOST_INCLUDE, the package's own include (dist/ext-ruby carries the

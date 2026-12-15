@@ -620,3 +620,24 @@ environment for a host that streams the adapter itself. Go reaches both through 
 (`RunPackage`, `PrepareAdapter`). The ctx model moved, as private code, to `src/ctx/internal/adapter`,
 and CTN reads the little it needs in `src/ctn/internal/adapter`. Packing, indexing, installing from
 a source and Go builds of adapters are `ext package`'s.
+
+### Language namespaces drop github/webong; the guest side is `guest` (2026-12-15)
+
+The Java packages and JNI symbols of `pkg/ext-android` (and the consumer examples) moved from
+`io.github.webong.ext` to `io.ext`, with the source trees from `io/github/webong/ext` to `io/ext`. The
+SDK namespaces now name ext alone, and the SDKs that split the two sides call them `guest` and `host`:
+*plugin* is the word for both sides, so it no longer names the guest one.
+
+| SDK | Guest, was | Guest, now | Host, now |
+| --- | --- | --- | --- |
+| Python | `ext_io.plugin` | `ext_io.guest` | `ext_io.host` |
+| Lua | `ext_io.plugin` | `ext_io.guest` | `ext_io.host` |
+| Ruby | `ExtIO::Plugin` (`ext_io/plugin`) | `EXT::IO::Guest` (`ext_io/guest`) | `EXT::IO::Host` |
+| PHP | `ExtIO\Plugin` | `EXT\IO\Guest` | `EXT\IO\Host` |
+| .NET | `ExtIO.Plugin` | `EXT.IO.Guest` | `EXT.IO.Host` |
+
+The guest type keeps its name (`guest.Guest`, `EXT::IO::Guest::Guest`, `EXT\IO\Guest\Guest`,
+`EXT.IO.Guest.Guest`). Java's `io.ext.plugin`, Rust's `ext_io::plugin` and the TypeScript `ext-io/plugin`
+subpaths hold both sides and keep the word. Package names are unchanged: the Composer package
+`webong/ext-io`, the gems `ext-io` and `ext-io-host`, the rocks, the PyPI package `ext-io` and the NuGet
+packages `ExtIO` and `ExtIO.Host`. Go module paths still start with `github.com/webong/ext`.

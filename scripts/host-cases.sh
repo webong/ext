@@ -2,7 +2,7 @@
 # Runs the shared host cases (lib/pledge/testdata/v1/host-cases.json) on every host that has a
 # runner: the pure-Go host, the oracle (tests/crosslang TestHostCases, with cgo and without it, where
 # the C ABI library is loaded through purego), and the hosts that bind the
-# C engine (pkg/ext-python and pkg/ext-lua ext_io.host, pkg/ext-ruby ExtIO::Host, pkg/ext-php ExtIO\Host,
+# C engine (pkg/ext-python and pkg/ext-lua ext_io.host, pkg/ext-ruby EXT::IO::Host, pkg/ext-php EXT\IO\Host,
 # pkg/ext-dotnet ExtIO.Host). It builds the engine's shared library and the reference
 # guest twice: as a JSON-line child process and as a C ABI library.
 #

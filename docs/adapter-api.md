@@ -530,7 +530,9 @@ use a different path, event set, and template format while using the same ctx
 commands.
 
 The package includes a `claude` launcher file that delegates to
-`ctx run claude "$@"`. When trusted, ctx installs that launcher beside `ctx`.
+`ctx run claude "$@"`, declared as a file artifact in the package's `ext.launcher/v1`
+metadata (`{"launchers":[{"name":"claude","artifact":"launcher"}]}`). When the package is
+trusted, `ext package trust` installs that launcher beside `ext`.
 It locates the real CLI with the shim directory excluded from `PATH` and passes
 its absolute path in `EXT_ADAPTER_REAL_COMMAND`, preventing recursive shim
 calls. Computer commands do not require a project selection; the adapter still

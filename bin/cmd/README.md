@@ -101,6 +101,9 @@ need it.
   typed Go binding from the description of a library's interface. Both find the module through
   `go env`, and write where the flags, `EXT_GO_DIR`, `ext-go.json` or the default
   (`internal/extlib/<library>`) say.
+- Launchers: a package that declares `ext.launcher/v1` (named file artifacts) has them copied beside
+  `ext` (or into `EXT_BIN_DIR`) when it is trusted, and removed on `untrust` and `remove`. A file ext
+  did not install is never replaced; what ext wrote is recorded in `<home>/.package-launchers.json`.
 - The command-scope relay: with `EXT_SCOPE_ADDR` and `EXT_SCOPE_TOKEN` set, `ext` sends its
   arguments, stdin and settings to the host's broker and mirrors the reply.
 - Discovery of installed (trusted) and bundled (`ext-packages/` beside the executable) packages.

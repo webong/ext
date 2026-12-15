@@ -70,8 +70,10 @@ suffixes are serialized names and are unchanged.
 
 ## Shared implementation
 
-`pkg/ext-go/engine/plugin/host/adapter/adaptercmd` owns the management command,
-catalog activation and refresh, and declared launcher installation. It is part
+`pkg/ext-go/engine/plugin/host/adapter/adaptercmd` owns the management command used by
+the deprecated Go `ext`; the `ext` command is the C++ one in `bin/cmd`, which manages
+adapters with `ext package` and `ext source` and installs declared launchers
+(`ext.launcher/v1`) when a package is trusted. The library is part
 of the standard-library-only engine module and imports no product code.
 Generic package authoring uses `engine/plugin/package/author`, not this handler.
 

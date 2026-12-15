@@ -54,9 +54,12 @@ verify or manage itself:
 | `ctx completion`, `ctx hook` | shell integration | `ext` (completion for its own commands); `ctx hook` stays with ctx's contexts |
 | `ctx program ...` | recording which installer owns a program | inventory, once it is an `ext` workflow ([inventory ADR](adr-inventory.md)) |
 
-Launchers an adapter declares (`commands` in its legacy manifest, copied beside `ext` on trust) are no longer
-installed by anything: ctx did it and `ext` knows no product metadata. Declared-launcher installation is open
-work, to be done from the sealed package's own declarations.
+Launchers are done too. A package declares them in the metadata key `ext.launcher/v1`
+(`{"launchers":[{"name":"claude","artifact":"launcher"}]}`, with an optional `os` per entry), each naming a file
+artifact of the sealed package, so its digest is part of what the user trusts. `ext package trust` copies them
+beside `ext` (`EXT_BIN_DIR` overrides), `untrust` and `remove` take them away, and a file ext did not install is
+never replaced. The legacy `commands` metadata under `ctx.adapter/v1` is not read: an adapter that ships a
+launcher adds the `ext.launcher/v1` declaration, which is owned by ext and names no product.
 
 What stays in ctx is what is about contexts: `set`, `clear`, `profile`, `env`, `resolve`, `run`,
 managers, browser and credential sharing, clipboard and actions. The split is not done: each row is a

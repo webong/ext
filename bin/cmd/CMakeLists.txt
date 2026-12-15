@@ -64,6 +64,7 @@ add_library(ext_cli_core STATIC
   src/ledger.cpp
   src/libcmd.cpp
   src/json.cpp
+  src/launcher.cpp
   src/lock.cpp
   src/manage.cpp
   src/native.cpp
@@ -165,6 +166,9 @@ if(EXT_CLI_BUILD_TESTS)
   add_test(NAME ext_cli_e2e_author
     COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e_author.sh" "$<TARGET_FILE:ext>")
   set_tests_properties(ext_cli_e2e_author PROPERTIES SKIP_RETURN_CODE 77)
+  add_test(NAME ext_cli_e2e_launcher
+    COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e_launcher.sh" "$<TARGET_FILE:ext>")
+  set_tests_properties(ext_cli_e2e_launcher PROPERTIES SKIP_RETURN_CODE 77)
 endif()
 
 install(TARGETS ext RUNTIME DESTINATION bin)

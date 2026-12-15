@@ -14,6 +14,7 @@
 #include "download.hpp"
 #include "fsutil.hpp"
 #include "home.hpp"
+#include "launcher.hpp"
 #include "lock.hpp"
 #include "plan.hpp"
 #include "source.hpp"
@@ -128,6 +129,7 @@ int Manager::run(const Args& args, Streams& io) {
         trust_package(id, io);
       } else if (sub == "untrust") {
         trust_.revoke(id);
+        remove_launchers(store_.home(), id);
         io.out << id << " is no longer trusted\n";
       } else if (sub == "remove") {
         remove(id, force, io);
@@ -250,14 +252,23 @@ void Manager::install_archive(const std::string& archive, const std::string& sha
 void Manager::trust_package(const std::string& id, Streams& io) {
   check_requirements(store_);
   Installed p = store_.load(id);
+  // Read the declaration and check the launchers' targets before approving anything.
+  declared_launchers(p);
   trust_.trust(store_, p);
   io.out << "trusted " << p.name() << ' ' << p.version() << '\n';
+  const std::vector<std::string> launchers = install_launchers(store_.home(), p);
+  if (!launchers.empty()) {
+    io.out << "launchers installed in " << launcher_directory() << ':';
+    for (const std::string& name : launchers) io.out << ' ' << name;
+    io.out << '\n';
+  }
 }
 
 void Manager::remove(const std::string& id, bool force, Streams& io) {
   if (!force) check_removal(store_, id);
   store_.remove(id);
   trust_.revoke(id);
+  remove_launchers(store_.home(), id);
   io.out << "removed " << id << '\n';
 }
 

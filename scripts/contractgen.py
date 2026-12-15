@@ -16,7 +16,7 @@ in the schema, which the implementation's tests check the cases against.
 --check writes nothing and exits 1 when the file is not what the generator would write.
 The schema subset it understands is the one pkg/ext-go/engine/plugin/validate/jsonschema
 validates: objects with properties and required, arrays, strings (with enum, or format
-"base64" for bytes), integers, booleans and local $ref.
+"base64" for bytes), integers, booleans, free-form objects (json.RawMessage) and local $ref.
 """
 import argparse
 import json
@@ -61,6 +61,8 @@ def go_type(node, where):
         return "int" if maximum is not None and maximum <= 2**31 - 1 else "int64"
     if t == "array":
         return "[]" + go_type(node["items"], where + "[]")
+    if t == "object" and "properties" not in node:
+        return "json.RawMessage"
     raise Fail("%s: unsupported schema %s" % (where, json.dumps(node)[:80]))
 
 
@@ -130,7 +132,10 @@ def generate(directory, package, source):
             emit_struct(go_name, node, defs, out)
         else:
             raise Fail("%s: unsupported definition" % name)
-    return "".join(out)
+    text = "".join(out)
+    if "json.RawMessage" in text:
+        text = text.replace("package %s\n\n" % package, 'package %s\n\nimport "encoding/json"\n\n' % package, 1)
+    return text
 
 
 def gofmt(text):

@@ -15,6 +15,7 @@ import (
 
 	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	"github.com/webong/ext/src/ctn/internal/ctnverify"
 	"github.com/webong/ext/src/ctn/internal/ctoadmission"
 )
 
@@ -192,10 +193,10 @@ func TestVerifyJSONCarriesTheVerdictAndTheDigest(t *testing.T) {
 	_, install := evaluatorStore(t)
 	install("wasm", "wasm", sandboxed, "exit 0", true)
 	code, stdout, _ := verify(t, "--json", contentFile(t, "a.wasm", "payload"))
-	var v verdict
+	var v ctnverify.Result
 	if err := json.Unmarshal([]byte(stdout), &v); err != nil || code != 0 || v.Verdict != "PASS" || v.Isolation != "sandboxed" ||
 		!strings.Contains(string(v.Sandbox), `"driver":"fixture"`) ||
-		!strings.HasPrefix(v.SHA256, "239f59ed55e7") || len(v.SHA256) != 64 {
+		!strings.HasPrefix(v.Sha256, "239f59ed55e7") || len(v.Sha256) != 64 {
 		t.Fatalf("%d %+v %v", code, v, err)
 	}
 }
@@ -208,7 +209,7 @@ func TestVerifyReportsContentThatFailsWithItsOwnExitStatus(t *testing.T) {
 		t.Fatalf("%d %q", code, stdout)
 	}
 	code, stdout, _ = verify(t, "--json", contentFile(t, "bad2.wasm", "x"))
-	var v verdict
+	var v ctnverify.Result
 	if json.Unmarshal([]byte(stdout), &v); v.ExitCode != 7 || code != exitFail {
 		t.Fatalf("the content's own status must be reported: %d %+v", code, v)
 	}

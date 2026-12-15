@@ -2,7 +2,14 @@ package entry
 
 import (
 	"bytes"
+	"encoding/json"
+	"errors"
+	"os"
+	"path/filepath"
+	"reflect"
 	"testing"
+
+	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
 )
 
 func TestMainIsTheCommand(t *testing.T) {
@@ -26,5 +33,51 @@ func TestHostedNeedsAConnection(t *testing.T) {
 	}
 	if out.Len() != 0 {
 		t.Fatalf("a guest wrote to stdout: %q", out.String())
+	}
+}
+
+// The guest declares what src/ctn/package.json seals into the package manifest; the handshake
+// refuses a guest that differs.
+func TestDescriptorIsThePackageDeclaration(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", "package.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var declared struct {
+		Contracts []any `json:"contracts"`
+		Reverse   []any `json:"reverse"`
+	}
+	if err := json.Unmarshal(data, &declared); err != nil {
+		t.Fatal(err)
+	}
+	d := descriptor()
+	for name, pair := range map[string][2]any{"contracts": {d.Contracts, declared.Contracts}, "reverse": {d.Reverse, declared.Reverse}} {
+		raw, err := json.Marshal(pair[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got any
+		if err := json.Unmarshal(raw, &got); err != nil {
+			t.Fatal(err)
+		}
+		if !reflect.DeepEqual(got, pair[1]) {
+			t.Errorf("%s: guest declares %s, package.json declares %v", name, raw, pair[1])
+		}
+	}
+}
+
+func TestVerifyServesTheContractsErrorCodes(t *testing.T) {
+	t.Setenv("EXT_HOME", t.TempDir())
+	for name, test := range map[string]struct{ payload, code string }{
+		"malformed":     {`{"file":`, "invalid"},
+		"unknown field": {`{"file":"/x.wasm","timeoutMs":1000,"args":[]}`, "invalid"},
+		"relative":      {`{"file":"x.wasm","timeoutMs":1000}`, "invalid"},
+		"unreadable":    {`{"file":"/nonexistent/x.wasm","timeoutMs":1000}`, "invalid"},
+	} {
+		_, err := verify(t.Context(), json.RawMessage(test.payload))
+		var remote *plugin.RemoteError
+		if !errors.As(err, &remote) || remote.Code != test.code {
+			t.Errorf("%s: %v, want code %s", name, err, test.code)
+		}
 	}
 }

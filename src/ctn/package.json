@@ -11,6 +11,15 @@
           "progress": true
         }
       ]
+    },
+    {
+      "name": "ctn.verify",
+      "version": "v1",
+      "operations": [
+        {
+          "name": "run"
+        }
+      ]
     }
   ],
   "reverse": [

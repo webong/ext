@@ -68,7 +68,7 @@ migration with its own tests, and until it lands `ext ctx ...` is the way to rea
 ## Not done yet
 
 **Phase 2: capability contracts as the product API.** CTX, CTN and CTO each serve only
-`ext.command/v1` (and `cto.admission/v1`). Their operations (inventory, content verification, sandbox
+`ext.command/v1` (and `cto.admission/v1`, `ctn.verify/v1`). Their operations (inventory, sandbox
 checks and the rest) are reached today by running a command and reading its output. Each needs a
 declared contract with a schema and fixtures, served by the same binary, so a program calls them
 through Ext rather than by scraping a command line.
@@ -79,6 +79,13 @@ CTO is held to it, and CTN's copy of the wire is now `src/ctn/internal/ctoadmiss
 schema by `scripts/contractgen.py` and checked in CTN's CI job, so CTN carries no hand-written wire.
 The generator writes Go only so far and understands the subset of JSON Schema the engine's validator
 does; ctx and ctn operations follow the same pattern, one contract at a time.
+
+*Second contract done, 2026-12-15:* `ctn.verify/v1` (`tests/fixtures/ctn/verify/v1`, [README](../tests/fixtures/ctn/README.md))
+is content verification as an operation: a request names the content, optionally the evaluator and
+selection, and a timeout; the result is the verdict, the content's digest and what confined it. `ctn verify`
+is a thin command line over the same `app.Verify` that the package serves, and `src/ctn/package.json` declares
+the contract. Content that could not be checked is an `UNSUPPORTED` verdict, not an error. The generator now
+also understands a free-form object (generated as `json.RawMessage`), which carries CTO's report.
 
 *Packaging, 2026-12-15:* each product declares its package (identity, contracts, the commands it serves, and
 for CTN the reverse call and requirement on `cto.admission/v1`) in `src/<product>/package.json`.

@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "ctn.verify/v1. The validator in pkg/ext-go/engine/plugin/validate/jsonschema checks every fixture against it. Which evaluator runs which kind of content, and what confinement it needs, stay the implementation's.",
+  "$defs": {
+    "Verdict": {
+      "type": "string",
+      "enum": [
+        "PASS",
+        "FAIL",
+        "UNSUPPORTED",
+        "TIMEOUT"
+      ],
+      "description": "What running the content showed. UNSUPPORTED means nothing could be checked, for example because no evaluator or no control service was available; the content did not run."
+    },
+    "Request": {
+      "type": "object",
+      "properties": {
+        "file": {
+          "type": "string",
+          "pattern": "^(/|\\\\\\\\|[A-Za-z]:[\\\\/])",
+          "maxLength": 4096,
+          "description": "Absolute path of the content, on the machine that serves the contract."
+        },
+        "engine": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The evaluator to use. Absent, the file's extension chooses one."
+        },
+        "selection": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The evaluator's own selection, such as a rule set or a runtime."
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600000,
+          "description": "Stop the content after this long."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "file",
+        "timeoutMs"
+      ]
+    },
+    "Result": {
+      "type": "object",
+      "properties": {
+        "verdict": {
+          "$ref": "#/$defs/Verdict"
+        },
+        "file": {
+          "type": "string",
+          "maxLength": 4096
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Digest of the content that was checked."
+        },
+        "engine": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "selection": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "isolation": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "boundary": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The boundary the control service reported, when it admitted the evaluator."
+        },
+        "sandbox": {
+          "type": "object",
+          "description": "The control service's report, as it returned it."
+        },
+        "exitCode": {
+          "type": "integer"
+        },
+        "millis": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 4000
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "verdict",
+        "file",
+        "sha256",
+        "exitCode",
+        "millis"
+      ]
+    }
+  }
+}

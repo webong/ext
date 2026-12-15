@@ -133,7 +133,9 @@ product sets any other variable of its own.
 ## Not supported
 
 - The HashiCorp (go-plugin gRPC and net/rpc) half of `ext bridge`, as frontend or backend: a
-  configuration that selects one is refused with a message saying so.
+  configuration that selects one is refused with a message saying so. It is served by
+  `ext-hashicorp-bridge` (`pkg/ext-go/hashicorp/cmd/ext-hashicorp-bridge`), which reads the same
+  `ext.bridge/v1` configuration.
 - Descriptors passed to a command by number (`extra_fds`) on Windows, where the engine has no such
   channel: a command that declares them is refused with a message saying so.
 

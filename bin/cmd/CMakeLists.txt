@@ -92,7 +92,12 @@ target_link_libraries(ext_cli_core PUBLIC EXT::host_static EXT::ledger_static)
 find_package(Threads REQUIRED)
 # HTTPS downloads use the system's libcurl when there is one (nothing is vendored);
 # without it, ext still builds and refuses a remote archive with a clear message.
-find_package(CURL QUIET)
+option(EXT_CLI_REQUIRE_HTTPS "Fail the configure step when HTTPS downloads cannot be built (a release sets it)" OFF)
+if(EXT_CLI_REQUIRE_HTTPS)
+  find_package(CURL REQUIRED)
+else()
+  find_package(CURL QUIET)
+endif()
 if(CURL_FOUND)
   target_compile_definitions(ext_cli_core PUBLIC EXT_HAVE_CURL=1)
   target_link_libraries(ext_cli_core PUBLIC CURL::libcurl)

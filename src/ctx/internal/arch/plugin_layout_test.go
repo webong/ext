@@ -70,6 +70,9 @@ func TestPluginGoModulesRequireOnlyTheirParts(t *testing.T) {
 	}
 }
 
+// bridgeProgram is ext-hashicorp-bridge, the one program under a backend that may use the C engine.
+const bridgeProgram = "pkg/ext-go/hashicorp/cmd/ext-hashicorp-bridge"
+
 // Runtime backends and CTN's provider bridges reach the engine module and
 // nothing of the C engine. A wazero, gRPC, or CTN bridge user needs no C toolchain.
 func TestBackendsNeverImportTheCEngine(t *testing.T) {
@@ -77,6 +80,14 @@ func TestBackendsNeverImportTheCEngine(t *testing.T) {
 	for _, dir := range []string{"pkg/ext-go/wasm", "pkg/ext-go/hashicorp", "pkg/ext-go/yaegi", "pkg/ext-go/cengine", "pkg/ext-go/core", "src/ctn/inference", "src/ctn/model", "src/ctn/perception", "src/ctn/realtime"} {
 		forbidden := []string{pluginPrefix + "/cgoengine", pluginPrefix + "/c2goengine", pluginPrefix + "/plugin", pluginPrefix}
 		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, entry fs.DirEntry, walkErr error) error {
+			if walkErr == nil && entry.IsDir() && filepath.ToSlash(path) == filepath.ToSlash(filepath.Join(root, bridgeProgram)) {
+				// A program that joins the HashiCorp backend to the C engine. It is its own module, so
+				// the backend's module graph keeps no C engine binding.
+				if _, err := os.Stat(filepath.Join(path, "go.mod")); err != nil {
+					t.Errorf("%s must be its own module: %v", bridgeProgram, err)
+				}
+				return fs.SkipDir
+			}
 			if walkErr != nil || entry.IsDir() || filepath.Ext(path) != ".go" {
 				return walkErr
 			}

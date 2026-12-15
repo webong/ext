@@ -16,6 +16,8 @@ The same native jobs build `ext` itself (`bin/cmd`, C++) for their platform and 
 (`<native>/<os>/<arch>/ext`, `ext.exe` on Windows); the macOS job builds one universal binary for both
 darwin targets. There is no cross-compilation and no Go `ext`. `build-release-ext.sh` copies that binary
 into each archive and builds only the product programs (Go) and seals them with `scripts/package-product.py`.
+A release's native job configures `ext` with `EXT_CLI_REQUIRE_HTTPS`, so a missing libcurl fails the build
+(vcpkg's static libcurl on Windows) instead of producing an `ext` that refuses remote archives.
 
 `build-release-ext.sh` requires all six CLI targets by default, before compiling
 or emitting archives. The release prepare job explicitly clears any target

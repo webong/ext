@@ -85,7 +85,9 @@ starts it as an installed package (`EXT_COMMAND_ADDR` and `EXT_COMMAND_TOKEN` se
 are the product's API. The code behind both is private (`internal/entry` and `internal/app`),
 and no product exports `Run`. `ext` is the main installer and combined entry point; the
 product binaries also ship in the release. Its `ext bridge --config` command owns the
-transport bridge executable lifecycle in `bin/cmd`; ext-go
+JSON-line transport bridge in `bin/cmd`; the HashiCorp half is `ext-hashicorp-bridge`, a program in its own
+nested module under `pkg/ext-go/hashicorp/cmd` (it needs the C engine, which the backend module never
+imports) that a project installs as a Go tool. ext-go otherwise
 retains only the reusable transport libraries. A product
 never imports another product module, and products talk to each other only through Ext.
 CTO is one module; its sandbox contract `src/cto/sandbox` is a package of it, and CTN reaches it

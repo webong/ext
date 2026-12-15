@@ -97,16 +97,19 @@ where callers have different authority.
 
 ## HashiCorp bridge executable
 
-`ext bridge` (implemented in `bin/cmd`) exposes a reviewed Ext guest as a JSON-line command; the host uses its normal
-Ext JSON-line binding and does not embed another runtime. The C++ `ext` serves JSON-line frontends and
-backends only. The HashiCorp half (go-plugin gRPC and net/rpc, as frontend or backend), which the removed Go
-command served, is not implemented, and a configuration that selects it is refused; the diagram below is the
-design for it.
+`ext bridge` (implemented in `bin/cmd`) serves JSON-line frontends and backends. The HashiCorp half (go-plugin
+gRPC and net/rpc, as frontend or backend) is `ext-hashicorp-bridge`, a Go program in the HashiCorp module
+(`pkg/ext-go/hashicorp/cmd/ext-hashicorp-bridge`, its own module so the backend keeps no C engine binding). It
+reads the same `ext.bridge/v1` configuration and is installed as a Go tool:
+`go get -tool github.com/webong/ext/pkg/ext-go/hashicorp/cmd/ext-hashicorp-bridge`, then
+`go tool ext-hashicorp-bridge --config …`. It runs its sessions on the canonical C engine (`EXT_PLUGIN_LIBRARY`,
+or `ext-lib/` beside the executable; `ext bundle fetch -lib ext_plugin` brings one in). A host in any language
+uses its normal Ext JSON-line binding and does not embed the Go runtime.
 
 ```text
 Host in any language
   → ext.io.pc/v1 JSON lines
-  → ext bridge
+  → ext-hashicorp-bridge
   → HashiCorp gRPC or net/rpc
   → guest implementing the selected Ext domain contract
 ```
@@ -114,7 +117,7 @@ Host in any language
 Invoke:
 
 ```sh
-ext bridge --config /absolute/path/bridge.json
+ext-hashicorp-bridge --config /absolute/path/bridge.json
 ```
 
 Configuration uses `ext.bridge/v1` and is reviewed local launch policy. The
@@ -148,11 +151,11 @@ Use immutable artifact paths. The bridge does not expand descriptor permissions
 from request data. The child environment is explicit; go-plugin adds its native
 handshake/authentication variables. Standard output is protocol-only.
 
-Invoke `ext bridge --config /absolute/path/bridge.json`; an explicit configuration
+Invoke `ext-hashicorp-bridge --config /absolute/path/bridge.json`; an explicit configuration
 is required. Launchers that cannot supply arguments can use a private wrapper
 that executes that command. A validated configuration snapshot is sent privately
 to the worker, avoiding a second read of mutable launch policy. Workers re-enter
-`ext bridge --watch-parent`; this internal mode uses inherited file descriptors.
+`ext-hashicorp-bridge --watch-parent`; this internal mode uses inherited file descriptors.
 
 The Unix executable uses a parent-liveness pipe and a small worker subprocess.
 The worker owns the actual go-plugin client and doubles as the watchdog. On

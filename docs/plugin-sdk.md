@@ -345,7 +345,7 @@ tradeoffs. Ordinary Go builds do not depend on this C engine.
 
 Go, C and language-native SDK hosts can coexist behind the same contract.
 `pkg/ext-go/engine/plugin/interop` plans explicit direct/bridged routes; `pkg/ext-go/engine/plugin/transport/bridge` exposes a
-verified backend as an Endpoint. `ext bridge` connects JSON-line hosts
+verified backend as an Endpoint. `ext-hashicorp-bridge` connects JSON-line hosts
 to HashiCorp gRPC/net/rpc guests, while HashiCorp servers can expose relay
 Endpoints in the reverse direction. See [interoperability](plugin-interoperability.md)
 for configuration, ownership and the tested host/guest matrix. This extends

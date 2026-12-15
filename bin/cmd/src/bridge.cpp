@@ -580,11 +580,11 @@ int run_bridge(const Args& args, Streams& io) {
     }
     Config config = parse_config(text);
     if (config.frontend == "hashicorp-grpc" || config.frontend == "hashicorp-netrpc") {
-      io.err << "ext bridge: stopped: the HashiCorp frontends are not supported\n";
+      io.err << "ext bridge: stopped: the HashiCorp frontends are served by ext-hashicorp-bridge, not by ext\n";
       return 1;
     }
     if (config.hashicorp_backend) {
-      io.err << "ext bridge: stopped: HashiCorp backends are not supported\n";
+      io.err << "ext bridge: stopped: HashiCorp backends are served by ext-hashicorp-bridge, not by ext\n";
       return 1;
     }
     return Server(std::move(config)).serve();

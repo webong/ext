@@ -47,7 +47,7 @@ An area is named `<workflow>/<name>`, and the workflow it names runs its jobs:
 | `base/ext` | the `ext` command on each OS: package acceptance, the product package entrypoints, the Windows source installer on Windows, and the installer and native integration tests elsewhere |
 | `base/ctx` | the context manager (`src/ctx`, with its web, system and ledger contracts) and its examples, on each OS |
 | `base/ctn` | the content manager (`src/ctn`) and its intelligence contracts, with the race detector |
-| `base/cmd` | the C++ `ext` command (`bin/cmd`): a CMake build against `lib/pledge` and `lib/ledger`, its unit tests and its end-to-end scripts on the real binary, on Linux and macOS |
+| `base/cmd` | the C++ `ext` command (`bin/cmd`): a CMake build against `lib/pledge` and `lib/ledger`, its unit tests and its end-to-end scripts on the real binary, on Linux (and on macOS with `ci:full`) |
 | `base/cto` | control (`src/cto`, with its sandbox contract `src/cto/sandbox`) |
 | `runtime/native` | the native platform guests on Linux and Windows: the Linux network library and guest, the Windows network and clipboard guests, the .NET ML library and the ONNX guests (`native`); the Swift, Java and .NET platform libraries, Android and iOS packaging with each platform's web module (`android-package`, `ios-package`: its port checked against Go's answers, and the WebKit workspace on iOS), the dist branches, the standalone modules and the real desktop session |
 | `runtime/wamr` | the WAMR hosts on the JDK, Apple platforms and the Android emulator |
@@ -110,8 +110,9 @@ standalone-module check, which needs published sibling versions) runs only on a 
 
 A cell can be marked `"on_request": true` too. These are macOS cells that repeat what another macOS
 cell already checks: the static linkage where the dynamic one runs (Rust, Zig, ES, interop
-`c-engine`), the JSON-line SDKs where their hosts run (Ruby, PHP, Lua, .NET), plain-JVM Java, and the
-Go-engine interop suite. A push to `main` then asks GitHub for 25 macOS runners instead of 36.
+`c-engine`), the JSON-line SDKs where their hosts run (Ruby, PHP, Lua, .NET), plain-JVM Java, the
+Go-engine interop suite, and the `ext` command's own tests (`base/cmd`), whose binary `base/ext`
+builds and drives on macOS while `base/cmd` runs the tests on Linux. A push to `main` then asks GitHub for 25 macOS runners instead of 36.
 Starting 36 at once had left some cells waiting long enough for GitHub to cancel them. They run
 with `ci:full`, and a job must keep at least one cell that is not on request (`plan.py --check`).
 

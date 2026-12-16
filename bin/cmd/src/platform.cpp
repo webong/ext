@@ -21,6 +21,7 @@
 #include <signal.h>
 #include <sys/stat.h>
 #include <windows.h>
+#include <bcrypt.h>
 #else
 #include <fcntl.h>
 #include <poll.h>
@@ -54,6 +55,28 @@ char** environment_strings() {
   return _environ;
 #else
   return environ;
+#endif
+}
+
+bool random_bytes(void* out, std::size_t n) {
+#ifdef _WIN32
+  return BCryptGenRandom(nullptr, static_cast<PUCHAR>(out), static_cast<ULONG>(n), BCRYPT_USE_SYSTEM_PREFERRED_RNG) >= 0;
+#else
+  const int fd = ::open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+  if (fd < 0) return false;
+  auto* p = static_cast<unsigned char*>(out);
+  while (n > 0) {
+    const ssize_t r = ::read(fd, p, n);
+    if (r < 0 && errno == EINTR) continue;
+    if (r <= 0) {
+      ::close(fd);
+      return false;
+    }
+    p += r;
+    n -= static_cast<std::size_t>(r);
+  }
+  ::close(fd);
+  return true;
 #endif
 }
 

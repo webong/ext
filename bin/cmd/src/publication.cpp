@@ -5,7 +5,6 @@
 #include <chrono>
 #include <cstdio>
 #include <ctime>
-#include <fstream>
 
 namespace ext {
 
@@ -13,9 +12,7 @@ namespace {
 
 std::string random_token() {
   unsigned char bytes[16] = {};
-  std::ifstream urandom("/dev/urandom", std::ios::binary);
-  urandom.read(reinterpret_cast<char*>(bytes), sizeof bytes);
-  if (!urandom) throw std::runtime_error("random: cannot read entropy");
+  if (!random_bytes(bytes, sizeof bytes)) throw std::runtime_error("random: cannot read entropy");
   static const char* hex = "0123456789abcdef";
   std::string out;
   for (unsigned char b : bytes) {

@@ -108,7 +108,7 @@ else()
 endif()
 target_link_libraries(ext_cli_core PUBLIC Threads::Threads)
 if(WIN32)
-  target_link_libraries(ext_cli_core PUBLIC ws2_32)
+  target_link_libraries(ext_cli_core PUBLIC ws2_32 bcrypt)
 endif()
 
 add_executable(ext src/main.cpp)

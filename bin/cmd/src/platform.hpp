@@ -89,6 +89,9 @@ bool publish_link(const std::string& from, const std::string& to);
 bool replace_file(const std::string& from, const std::string& to);
 // The process environment: KEY=VALUE strings, ending in a null pointer.
 char** environment_strings();
+
+// Fills out with n bytes from the system's cryptographic random source; false when it has none.
+bool random_bytes(void* out, std::size_t n);
 // UTC broken-down time.
 bool utc_time(std::time_t t, std::tm* out);
 

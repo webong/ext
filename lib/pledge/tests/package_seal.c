@@ -212,11 +212,19 @@ static void portable(void) {
 static void interface(void) {
   const char *const tree[] = {"run", "x", NULL};
   files(tree);
-  char input[2048];
+  /* The root goes into JSON: a Windows path's backslashes are escaped. */
+  char escaped[2 * sizeof root];
+  size_t e = 0;
+  for (const char *p = root; *p; p++) {
+    if (*p == '\\' || *p == '"') escaped[e++] = '\\';
+    escaped[e++] = *p;
+  }
+  escaped[e] = '\0';
+  char input[4096];
   int n = snprintf(input, sizeof input,
                    "{\"root\":\"%s\",\"os\":\"linux\",\"arch\":\"arm64\",\"manifest\":" HEAD
                    "\"artifacts\":[{\"name\":\"run\",\"path\":\"run\"}]}}",
-                   root);
+                   escaped);
   assert(n > 0 && (size_t)n < sizeof input);
   char *out = NULL;
   size_t len = 0;

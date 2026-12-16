@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/packages"
 	"io"
 	"os"
 	"path/filepath"
@@ -150,7 +151,7 @@ func stageGuest(guest, directory string) (packagekit.Manifest, error) {
 	if err := errors.Join(err, destination.Close()); err != nil {
 		return packagekit.Manifest{}, err
 	}
-	manifest, err := packagekit.ExecutableManifest("example/agenda", "", []pledge.Contract{{
+	manifest, err := packages.ExecutableManifest("example/agenda", "", []pledge.Contract{{
 		ContractRef: contract,
 		Operations:  []pledge.Operation{{Name: "install"}, {Name: "verify"}},
 	}}, path)

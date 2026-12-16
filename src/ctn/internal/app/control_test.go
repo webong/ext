@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	sealer "github.com/webong/ext/pkg/ext-go/cgoengine/pledge/packages"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,7 +13,6 @@ import (
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
-	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"github.com/webong/ext/src/ctn/internal/ctoadmission"
 )
 
@@ -37,7 +37,7 @@ func installCTO(t *testing.T, approve bool) {
 		{ContractRef: pledge.ContractRef{Name: "ext.command", Version: "v1"}, Operations: []pledge.Operation{{Name: "run", Progress: true}}},
 		{ContractRef: pledge.ContractRef{Name: ctoadmission.ContractName, Version: ctoadmission.ContractVersion}, Operations: []pledge.Operation{{Name: ctoadmission.OperationRun}}},
 	}
-	manifest, err := packagekit.ExecutableManifest("ext/cto", "dev", contracts, executable)
+	manifest, err := sealer.ExecutableManifest("ext/cto", "dev", contracts, executable)
 	if err != nil {
 		t.Fatal(err)
 	}

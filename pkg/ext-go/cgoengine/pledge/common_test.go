@@ -5,7 +5,6 @@ import (
 	"encoding/hex"
 	"errors"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -56,7 +55,7 @@ func TestSHA256AndDigestsAgreeWithTheStandardLibrary(t *testing.T) {
 		t.Fatalf("file digest %q (%v), want %q", got, err, want)
 	}
 	for _, dir := range []string{"vendor", "vendor/lib"} {
-		want, err := packagekit.TreeDigest(root, dir)
+		want, err := plugin.TreeDigest(root, dir)
 		if err != nil {
 			t.Fatal(err)
 		}

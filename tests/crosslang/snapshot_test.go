@@ -2,6 +2,7 @@ package crosslang_test
 
 import (
 	"errors"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/packages"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,7 +11,6 @@ import (
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
-	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"github.com/webong/ext/tests/crosslang/internal/pledgebind"
 )
 
@@ -21,7 +21,7 @@ func TestReviewedPackageSnapshot(t *testing.T) {
 	if err := os.WriteFile(binary, []byte("reviewed executable"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	m, err := packagekit.ExecutableManifest("example/snapshot", "1.0.0", []plugin.Contract{{ContractRef: plugin.ContractRef{Name: "example", Version: "v1"}, Operations: []plugin.Operation{{Name: "read"}}}}, binary)
+	m, err := packages.ExecutableManifest("example/snapshot", "1.0.0", []plugin.Contract{{ContractRef: plugin.ContractRef{Name: "example", Version: "v1"}, Operations: []plugin.Operation{{Name: "read"}}}}, binary)
 	if err != nil {
 		t.Fatal(err)
 	}

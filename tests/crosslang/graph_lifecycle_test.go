@@ -3,6 +3,7 @@ package crosslang_test
 import (
 	"encoding/json"
 	"errors"
+	sealer "github.com/webong/ext/pkg/ext-go/cgoengine/pledge/packages"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -152,7 +153,7 @@ func TestExtGraphLiveProcess(t *testing.T) {
 		if err := os.WriteFile(path, artifact, 0700); err != nil {
 			t.Fatal(err)
 		}
-		m, err := packagekit.ExecutableManifest(id, "", descriptor.Contracts, path)
+		m, err := sealer.ExecutableManifest(id, "", descriptor.Contracts, path)
 		if err != nil {
 			t.Fatal(err)
 		}

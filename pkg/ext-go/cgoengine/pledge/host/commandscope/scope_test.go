@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/packages"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -41,7 +42,7 @@ func TestNativeCommandScope(t *testing.T) {
 	if err := os.WriteFile(executable, []byte("#!/bin/sh\nif [ \"${1:-}\" = wait ]; then printf ready; exec /bin/sleep 60; fi\nprintf scoped\n"), 0700); err != nil {
 		t.Fatal(err)
 	}
-	manifest, err := packagekit.ExecutableManifest("scope-fixture", "1.0.0", []plugin.Contract{{ContractRef: plugin.ContractRef{Name: "scope.test", Version: "v1"}, Operations: []plugin.Operation{{Name: "read"}}}}, executable)
+	manifest, err := packages.ExecutableManifest("scope-fixture", "1.0.0", []plugin.Contract{{ContractRef: plugin.ContractRef{Name: "scope.test", Version: "v1"}, Operations: []plugin.Operation{{Name: "read"}}}}, executable)
 	if err != nil {
 		t.Fatal(err)
 	}

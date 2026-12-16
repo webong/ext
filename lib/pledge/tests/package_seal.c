@@ -191,6 +191,23 @@ static void per_target(void) {
   ext_pledge_free(text);
 }
 
+/* With no target nothing is dropped or stamped: a portable package. */
+static void portable(void) {
+  const char *const tree[] = {"a.py", "a", "vendor/b.py", "b", NULL};
+  files(tree);
+  const char *manifest = HEAD
+      "\"artifacts\":[{\"name\":\"a.py\",\"path\":\"a.py\"},{\"name\":\"vendor\",\"path\":\"vendor\",\"kind\":\"tree\"}]}";
+  ext_pledge_buffer out = {0};
+  assert(seal(manifest, NULL, "", "", &out) == EXT_PLEDGE_OK);
+  char a[65], want[256];
+  sha("a", 1, a);
+  snprintf(want, sizeof want, "{\"name\":\"a.py\",\"path\":\"a.py\",\"sha256\":\"%s\"}", a);
+  assert(strstr((const char *)out.data, want) && !strstr((const char *)out.data, "\"os\""));
+  ext_pledge_buffer_free(&out);
+  assert(seal(manifest, NULL, "linux", "", &out) == EXT_PLEDGE_INVALID);
+  assert(seal(manifest, NULL, "", "amd64", &out) == EXT_PLEDGE_INVALID);
+}
+
 /* The library interface reaches the same operation. */
 static void interface(void) {
   const char *const tree[] = {"run", "x", NULL};
@@ -217,6 +234,7 @@ int main(void) {
   filters_digests_and_stamps();
   refusals();
   per_target();
+  portable();
   interface();
   puts("package_seal ok");
   return 0;

@@ -85,7 +85,7 @@ func TestArtifactDigestDifferential(t *testing.T) {
 	os.Symlink(filepath.Join(root, "vendor"), filepath.Join(root, "linkdir"))
 
 	for _, rel := range []string{"source.txt", "vendor/a.txt", "vendor/lib/b.txt"} {
-		want, err := packagekit.FileDigest(filepath.Join(root, filepath.FromSlash(rel)))
+		want, err := plugin.ArtifactDigest(root, rel, false)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -94,7 +94,7 @@ func TestArtifactDigestDifferential(t *testing.T) {
 		}
 	}
 	for _, rel := range []string{"vendor", "vendor/lib"} {
-		want, err := packagekit.TreeDigest(root, rel)
+		want, err := plugin.TreeDigest(root, rel)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -103,7 +103,7 @@ func TestArtifactDigestDifferential(t *testing.T) {
 		}
 	}
 	for _, rel := range []string{"empty", "missing", "source.txt", "linkdir", "linkdir/lib", "vendor/a.txt", "../escape", "/abs", "a\\b", "", "a//b", "CON", "a/", "é\xff"} {
-		_, goErr := packagekit.TreeDigest(root, rel)
+		_, goErr := plugin.TreeDigest(root, rel)
 		_, cErr := ArtifactDigest(root, rel, true)
 		if goErr == nil || cErr == nil {
 			t.Errorf("tree %q: Go %v, C %v: both must fail", rel, goErr, cErr)

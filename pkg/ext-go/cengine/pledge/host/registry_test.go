@@ -14,7 +14,6 @@ import (
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 )
@@ -71,10 +70,7 @@ func installRelay(t *testing.T, cases plugintest.RegistryCases, name string) sto
 		t.Fatal(err)
 	}
 	d := cases.RelayDescriptor(name)
-	m, err := packagekit.ExecutableManifest(d.Identity.ID, d.Identity.Version, d.Contracts, filepath.Join(src, exe))
-	if err != nil {
-		t.Fatal(err)
-	}
+	m := executableManifest(t, d.Identity.ID, d.Identity.Version, d.Contracts, filepath.Join(src, exe))
 	m.Descriptor = d
 	if err := store.WriteManifest(src, m); err != nil {
 		t.Fatal(err)

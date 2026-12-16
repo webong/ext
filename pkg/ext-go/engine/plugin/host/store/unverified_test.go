@@ -5,7 +5,6 @@ import (
 	"fmt"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"os"
 	"path/filepath"
 	"sort"
@@ -237,10 +236,7 @@ func bigTree(tb testing.TB, files int) string {
 	if err := os.WriteFile(filepath.Join(root, "provider.py"), []byte("print(1)"), 0o600); err != nil {
 		tb.Fatal(err)
 	}
-	m, err := packagekit.SourceManifest("example/big", "1.0.0", treeContracts, root, []string{"provider.py", "vendor"})
-	if err != nil {
-		tb.Fatal(err)
-	}
+	m := sourceManifest(tb, "example/big", root, []string{"provider.py", "vendor"})
 	if err := store.WriteManifest(root, m); err != nil {
 		tb.Fatal(err)
 	}

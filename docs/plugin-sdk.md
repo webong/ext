@@ -198,8 +198,8 @@ handler with `plugin.ReverseFrom(ctx)`, which implements `author.Caller`; use
 `plugin.SessionReverseFrom(ctx)` for work that outlives the call. An operation
 that declares `progress` reports with `plugin.ProgressFrom(ctx)`, and the host
 reads it with `Session.CallProgress`. A package author declares host operations with
-`Manifest.WithReverse` (ExecutableManifest and SourceManifest take the
-operations' `Progress` flags in the contracts); a manifest generator writes the
+`Manifest.WithReverse` (`ExecutableManifest` and `SourceManifest` in `cgoengine/pledge/packages`
+take the operations' `Progress` flags in the contracts); a manifest generator writes the
 descriptor's `reverse` list and each operation's `progress` flag. A loopback
 data endpoint is declared with `engine/plugin/endpoint`. See the
 [design record](adr-plugin-reverse-progress-endpoints.md); the C engine and the

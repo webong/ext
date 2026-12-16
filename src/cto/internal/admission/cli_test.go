@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/packages"
 	"net"
 	"os"
 	"os/exec"
@@ -94,7 +95,7 @@ func TestAdmissionCLI(t *testing.T) {
 		if id == "test/cto" {
 			contracts = append(contracts, admissionContract)
 		}
-		m, err := packagekit.ExecutableManifest(id, "1.0.0", contracts, path)
+		m, err := packages.ExecutableManifest(id, "1.0.0", contracts, path)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -548,7 +548,8 @@ EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_package_template(const uint8_t 
  * must match (EXT_PLEDGE_MISMATCH), and no artifact may be or hold manifest_path (NULL:
  * "ext.json"). An empty revision becomes the digest of the sole entrypoint's artifact or, with
  * none or several, the SHA-256 of the canonical manifest as sealed so far. os and arch are
- * required, [a-z0-9][a-z0-9_]*. *sealed is the sealed manifest in its canonical form, the bytes
+ * [a-z0-9][a-z0-9_]*, or both "" for a portable package: then no artifact is dropped and none is
+ * given a target (here and in ext_pledge_package_template). *sealed is the sealed manifest in its canonical form, the bytes
  * the revision covers: compact JSON in the package manifest's field order, HTML-safe, as
  * encoding/json writes it. Writing it beside the artifacts is the caller's; free it with
  * ext_pledge_buffer_free. */

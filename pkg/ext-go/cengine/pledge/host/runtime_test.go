@@ -12,7 +12,6 @@ import (
 	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
-	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 )
 
 func TestReviewedRuntimeLaunchesSourceGuest(t *testing.T) {
@@ -33,10 +32,7 @@ func TestReviewedRuntimeLaunchesSourceGuest(t *testing.T) {
 	if err := copyRuntimeTestBinary(runner); err != nil {
 		t.Fatal(err)
 	}
-	runtimeManifest, err := packagekit.SourceManifest("example/runtime", "1.0.0", contracts, runtimeSource, []string{"vendor"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	runtimeManifest := sourceManifest(t, "example/runtime", "1.0.0", contracts, runtimeSource, []string{"vendor"})
 	if err := store.WriteManifest(runtimeSource, runtimeManifest); err != nil {
 		t.Fatal(err)
 	}
@@ -55,10 +51,7 @@ func TestReviewedRuntimeLaunchesSourceGuest(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(source, "script.py"), []byte("# source guest\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	manifest, err := packagekit.SourceManifest("example/host", "1.0.0", contracts, source, []string{"script.py"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	manifest := sourceManifest(t, "example/host", "1.0.0", contracts, source, []string{"script.py"})
 	manifest.Descriptor.Identity.Revision = "child" // TestMain serves this fixed identity.
 	if err := store.WriteManifest(source, manifest); err != nil {
 		t.Fatal(err)

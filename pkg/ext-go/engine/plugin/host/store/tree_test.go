@@ -42,10 +42,7 @@ func treePackage(t *testing.T, mutate func(root string)) string {
 	if mutate != nil {
 		mutate(root)
 	}
-	m, err := packagekit.SourceManifest("example/tree", "1.0.0", treeContracts, root, []string{"provider.py", "vendor"})
-	if err != nil {
-		t.Fatal(err)
-	}
+	m := sourceManifest(t, "example/tree", root, []string{"provider.py", "vendor"})
 	if err := store.WriteManifest(root, m); err != nil {
 		t.Fatal(err)
 	}

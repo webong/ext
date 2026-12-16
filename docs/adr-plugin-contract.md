@@ -209,8 +209,9 @@ do not count toward the 4096-artifact limit. A tree may hold only regular files
 and directories; symbolic links and special files are rejected, so an author
 materializes links when staging. It must not overlap another artifact. An entrypoint may
 name a tree, as the `go-source` runtime of `pkg/ext-go/yaegi` does, except under
-the `process` runtime, which starts a single executable file. `packagekit.SourceManifest` turns a directory path into a tree
-artifact, `packagekit.TreeDigest(root, dir)` computes its digest, and
+the `process` runtime, which starts a single executable file. `SourceManifest` in `cgoengine/pledge/packages`
+turns a directory path into a tree artifact, `cgoengine/pledge.TreeDigest(root, dir)` has the engine compute its
+digest, and
 `Installed.ArtifactPath(name)` returns the verified directory.
 
 `store.Limits` bounds a tree: `MaxTreeFiles` (default 250000), `MaxTreeBytes`
@@ -273,13 +274,12 @@ Guests use `jsonline.ServeFunc(ctx, descriptor, fn, options)`, where fn receives
 remote error whose message (cut to 4096 bytes on a character boundary) reaches
 the host; `RedactErrors` sends a generic message instead.
 
-`packagekit.ExecutableManifest` and `packagekit.SourceManifest` build manifests
-from files; `store.WriteManifest` writes one beside its artifacts. The executable
-form pins the running GOOS/GOARCH and a `sha256:` revision of the file, and
-declares entrypoint `main` for the `process` runtime (`process.Profile`) speaking
-`ext.io.pc/v1`. The source form lists files as artifacts named by their paths
-(artifact names are lower-case) with a revision over the sorted path and digest
-pairs. `packagekit.LoadDescriptor` reads a descriptor from a manifest or a
+`ExecutableManifest` and `SourceManifest` in `cgoengine/pledge/packages` build manifests
+from files, sealed by the engine (lib/pledge's `package_seal`); `store.WriteManifest` writes one
+beside its artifacts. The executable form is sealed for the running GOOS/GOARCH, so the file's
+digest is its revision, and declares entrypoint `main` for the `process` runtime (`process.Profile`)
+speaking `ext.io.pc/v1`. The source form is a portable package (no target): it lists files as
+artifacts named by their paths, and its revision is the digest of its canonical manifest. `packagekit.LoadDescriptor` reads a descriptor from a manifest or a
 bare descriptor file.
 
 ## JSON-line binding

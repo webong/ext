@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	sealer "github.com/webong/ext/pkg/ext-go/cgoengine/pledge/packages"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -203,12 +204,12 @@ func buildAgendaRecoveryGuest(t *testing.T, packageDir string, wasi bool) {
 	var manifest packagekit.Manifest
 	var err error
 	if wasi {
-		manifest, err = packagekit.SourceManifest("agenda/fixture", "", contracts, packageDir, []string{name})
+		manifest, err = sealer.SourceManifest("agenda/fixture", "", contracts, packageDir, []string{name})
 		manifest.Entrypoints = []packagekit.Entrypoint{{
 			Name: "main", Runtime: wasm.Profile().Name, Artifact: name, Protocols: []string{plugin.APIVersion},
 		}}
 	} else {
-		manifest, err = packagekit.ExecutableManifest("agenda/fixture", "", contracts, binary)
+		manifest, err = sealer.ExecutableManifest("agenda/fixture", "", contracts, binary)
 	}
 	if err != nil {
 		t.Fatal(err)

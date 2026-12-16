@@ -351,7 +351,7 @@ func (m Manifest) VerifyArtifacts(root string) error {
 			}
 		}
 		if a.Kind == ArtifactTree {
-			digest, err := TreeDigest(root, a.Path)
+			digest, err := plugin.TreeDigest(root, a.Path)
 			if err != nil {
 				return err
 			}

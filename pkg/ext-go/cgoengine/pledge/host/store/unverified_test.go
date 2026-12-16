@@ -4,8 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/packages"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"os"
 	"path/filepath"
 	"sort"
@@ -237,7 +237,7 @@ func bigTree(tb testing.TB, files int) string {
 	if err := os.WriteFile(filepath.Join(root, "provider.py"), []byte("print(1)"), 0o600); err != nil {
 		tb.Fatal(err)
 	}
-	m, err := packagekit.SourceManifest("example/big", "1.0.0", treeContracts, root, []string{"provider.py", "vendor"})
+	m, err := packages.SourceManifest("example/big", "1.0.0", treeContracts, root, []string{"provider.py", "vendor"})
 	if err != nil {
 		tb.Fatal(err)
 	}

@@ -313,7 +313,8 @@ are checked under `engine/plugin/validate` (`schema`, `jsonschema`). The groups 
 `validate` import neither `host` nor `guest` nor each other, and `host` and `guest` never import each
 other (`src/ctx/internal/arch` enforces it). `package` (declared name `packagekit`, since `package` is a Go keyword) and `plugintest` stay at
 the top because both sides use them. `cgoengine/pledge/packages` covers manifests over the
-engine, and `cgoengine/pledge/host` and `cgoengine/pledge/host/store` are engine-routed variants of `engine/plugin/host` and
+engine in every build (validation, resolution, verification, and sealing an executable or source package;
+`packagekit` itself computes no digest for an author), and `cgoengine/pledge/host` and `cgoengine/pledge/host/store` are engine-routed variants of `engine/plugin/host` and
 `engine/plugin/host/store` with an identical exported API (a rule `src/ctx/internal/arch` enforces), so
 swapping the import never needs a code change.
 `packagekit` has no dependency on the ledger. `lib/pledge` owns execution-graph

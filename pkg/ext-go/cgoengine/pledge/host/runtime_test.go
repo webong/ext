@@ -3,6 +3,7 @@ package host_test
 import (
 	"context"
 	"errors"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/packages"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -12,7 +13,6 @@ import (
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
-	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 )
 
 func TestReviewedRuntimeLaunchesSourceGuest(t *testing.T) {
@@ -33,7 +33,7 @@ func TestReviewedRuntimeLaunchesSourceGuest(t *testing.T) {
 	if err := copyRuntimeTestBinary(runner); err != nil {
 		t.Fatal(err)
 	}
-	runtimeManifest, err := packagekit.SourceManifest("example/runtime", "1.0.0", contracts, runtimeSource, []string{"vendor"})
+	runtimeManifest, err := packages.SourceManifest("example/runtime", "1.0.0", contracts, runtimeSource, []string{"vendor"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +55,7 @@ func TestReviewedRuntimeLaunchesSourceGuest(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(source, "script.py"), []byte("# source guest\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	manifest, err := packagekit.SourceManifest("example/host", "1.0.0", contracts, source, []string{"script.py"})
+	manifest, err := packages.SourceManifest("example/host", "1.0.0", contracts, source, []string{"script.py"})
 	if err != nil {
 		t.Fatal(err)
 	}

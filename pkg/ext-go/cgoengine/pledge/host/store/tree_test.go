@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/packages"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"os"
@@ -42,7 +43,7 @@ func treePackage(t *testing.T, mutate func(root string)) string {
 	if mutate != nil {
 		mutate(root)
 	}
-	m, err := packagekit.SourceManifest("example/tree", "1.0.0", treeContracts, root, []string{"provider.py", "vendor"})
+	m, err := packages.SourceManifest("example/tree", "1.0.0", treeContracts, root, []string{"provider.py", "vendor"})
 	if err != nil {
 		t.Fatal(err)
 	}

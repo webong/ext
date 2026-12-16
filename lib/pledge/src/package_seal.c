@@ -344,6 +344,7 @@ ext_pledge_status ext_manifest_canonical(yyjson_val *m, ext_pledge_buffer *out) 
 
 /* ---- sealing ---- */
 
+/* A target is os and arch, both [a-z0-9][a-z0-9_]*, or both empty for a portable package. */
 static int target_name(const char *s) {
   if (!s || !((*s >= 'a' && *s <= 'z') || (*s >= '0' && *s <= '9')))
     return 0;
@@ -351,6 +352,10 @@ static int target_name(const char *s) {
     if (!((*s >= 'a' && *s <= 'z') || (*s >= '0' && *s <= '9') || *s == '_'))
       return 0;
   return 1;
+}
+
+static int target(const char *os, const char *arch) {
+  return os && arch && ((!*os && !*arch) || (target_name(os) && target_name(arch)));
 }
 
 static int set_str(yyjson_mut_doc *d, yyjson_mut_val *obj, const char *name, const char *s) {
@@ -430,8 +435,8 @@ static ext_pledge_status for_target(yyjson_val *template, const char *os, const 
   size_t i, n;
   yyjson_val *a;
   yyjson_arr_foreach(yyjson_obj_get(template, "artifacts"), i, n, a) {
-    if ((filled(a, "os") && strcmp(str_of(a, "os"), os)) ||
-        (filled(a, "arch") && strcmp(str_of(a, "arch"), arch)))
+    if (*os && ((filled(a, "os") && strcmp(str_of(a, "os"), os)) ||
+                (filled(a, "arch") && strcmp(str_of(a, "arch"), arch))))
       continue;
     if (!yyjson_mut_arr_append(artifacts, yyjson_val_mut_copy(d, a)) ||
         !yyjson_mut_arr_add_strcpy(d, names, str_of(a, "name"))) {
@@ -495,9 +500,9 @@ static ext_pledge_status seal(yyjson_val *template, const char *root, const char
       goto out;
     }
     /* A package is sealed for one target, and a registry files it under that target, so an
-     * artifact that names none is recorded as the target's. */
-    if (!set_str(d, a, "sha256", hex) || (!*mut_str(a, "os") && !set_str(d, a, "os", os)) ||
-        (!*mut_str(a, "arch") && !set_str(d, a, "arch", arch))) {
+     * artifact that names none is recorded as the target's; a portable package records none. */
+    if (!set_str(d, a, "sha256", hex) || (*os && !*mut_str(a, "os") && !set_str(d, a, "os", os)) ||
+        (*arch && !*mut_str(a, "arch") && !set_str(d, a, "arch", arch))) {
       s = EXT_PLEDGE_NOMEM;
       goto out;
     }
@@ -556,7 +561,7 @@ ext_pledge_status ext_pledge_package_seal(const uint8_t *manifest, size_t len, c
   *sealed = (ext_pledge_buffer){0};
   if (!manifest_path)
     manifest_path = "ext.json";
-  if (!manifest || !root || !target_name(os) || !target_name(arch) ||
+  if (!manifest || !root || !target(os, arch) ||
       !ext_portable_path(manifest_path, strlen(manifest_path)))
     return EXT_PLEDGE_INVALID;
   yyjson_doc *doc = ext_parse(manifest, len);
@@ -573,7 +578,7 @@ ext_pledge_status ext_pledge_package_template(const uint8_t *manifest, size_t le
   if (!out)
     return EXT_PLEDGE_INVALID;
   *out = (ext_pledge_buffer){0};
-  if (!manifest || !target_name(os) || !target_name(arch))
+  if (!manifest || !target(os, arch))
     return EXT_PLEDGE_INVALID;
   yyjson_doc *doc = ext_parse(manifest, len);
   yyjson_val *m = yyjson_doc_get_root(doc);

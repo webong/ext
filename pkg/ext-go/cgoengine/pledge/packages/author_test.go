@@ -1,9 +1,11 @@
-package packagekit_test
+package packages_test
 
 import (
 	"encoding/json"
 	"errors"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
+	cgoengine "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/packages"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"os"
 	"path/filepath"
@@ -22,12 +24,12 @@ func TestExecutableManifest(t *testing.T) {
 	if err := os.WriteFile(exe, []byte("binary"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	m, err := packagekit.ExecutableManifest("example/p", "1.2.3", contracts(), exe)
+	m, err := packages.ExecutableManifest("example/p", "1.2.3", contracts(), exe)
 	if err != nil {
 		t.Fatal(err)
 	}
-	digest, _ := packagekit.FileDigest(exe)
-	if m.Name() != "example/p" || m.Version() != "1.2.3" || m.Descriptor.Identity.Revision != "sha256:"+digest {
+	digest, _ := cgoengine.FileDigest(exe)
+	if m.Name() != "example/p" || m.Version() != "1.2.3" || m.Descriptor.Identity.Revision != digest {
 		t.Fatalf("identity: %+v", m.Descriptor.Identity)
 	}
 	if len(m.Artifacts) != 1 || m.Artifacts[0].Name != "executable" || m.Artifacts[0].Path != "provider" || m.Artifacts[0].OS != runtime.GOOS || m.Artifacts[0].Arch != runtime.GOARCH {
@@ -43,13 +45,13 @@ func TestExecutableManifest(t *testing.T) {
 	if err := os.WriteFile(exe, []byte("binary2"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	m2, err := packagekit.ExecutableManifest("example/p", "1.2.3", contracts(), exe)
+	m2, err := packages.ExecutableManifest("example/p", "1.2.3", contracts(), exe)
 	if err != nil || m2.Descriptor.Identity.Revision == m.Descriptor.Identity.Revision {
 		t.Fatalf("revision did not change: %v", err)
 	}
 	// The input contracts are not aliased by the manifest.
 	in := contracts()
-	m3, _ := packagekit.ExecutableManifest("example/p", "", in, exe)
+	m3, _ := packages.ExecutableManifest("example/p", "", in, exe)
 	in[0].Operations[0].Name = "changed"
 	if m3.Descriptor.Contracts[0].Operations[0].Name != "echo" {
 		t.Fatal("manifest aliases caller contracts")
@@ -58,18 +60,18 @@ func TestExecutableManifest(t *testing.T) {
 
 func TestExecutableManifestRejects(t *testing.T) {
 	dir := t.TempDir()
-	if _, err := packagekit.ExecutableManifest("example/p", "", contracts(), filepath.Join(dir, "missing")); err == nil {
+	if _, err := packages.ExecutableManifest("example/p", "", contracts(), filepath.Join(dir, "missing")); err == nil {
 		t.Fatal("accepted a missing executable")
 	}
-	if _, err := packagekit.ExecutableManifest("example/p", "", contracts(), dir); err == nil {
+	if _, err := packages.ExecutableManifest("example/p", "", contracts(), dir); err == nil {
 		t.Fatal("accepted a directory")
 	}
 	exe := filepath.Join(dir, "provider")
 	os.WriteFile(exe, []byte("x"), 0o700)
-	if _, err := packagekit.ExecutableManifest("Bad ID", "", contracts(), exe); err == nil {
+	if _, err := packages.ExecutableManifest("Bad ID", "", contracts(), exe); err == nil {
 		t.Fatal("accepted an invalid ID")
 	}
-	if _, err := packagekit.ExecutableManifest("example/p", "", nil, exe); err == nil {
+	if _, err := packages.ExecutableManifest("example/p", "", nil, exe); err == nil {
 		t.Fatal("accepted no contracts")
 	}
 }
@@ -81,42 +83,43 @@ func TestSourceManifest(t *testing.T) {
 		os.MkdirAll(filepath.Dir(path), 0o700)
 		os.WriteFile(path, []byte(body), 0o600)
 	}
-	a, err := packagekit.SourceManifest("example/src", "0.1.0", contracts(), root, []string{"provider.py", "lib/util.py"})
+	a, err := packages.SourceManifest("example/src", "0.1.0", contracts(), root, []string{"provider.py", "lib/util.py"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	b, err := packagekit.SourceManifest("example/src", "0.1.0", contracts(), root, []string{"lib/util.py", "provider.py"})
+	b, err := packages.SourceManifest("example/src", "0.1.0", contracts(), root, []string{"lib/util.py", "provider.py"})
 	if err != nil || a.Descriptor.Identity.Revision != b.Descriptor.Identity.Revision {
 		t.Fatalf("revision must not depend on file order: %v", err)
 	}
-	if !a.SourceOnly() || len(a.Artifacts) != 2 || a.Artifacts[0].Name != a.Artifacts[0].Path || !strings.HasPrefix(a.Descriptor.Identity.Revision, "sha256:") {
+	if !a.SourceOnly() || len(a.Artifacts) != 2 || a.Artifacts[0].Name != a.Artifacts[0].Path || len(a.Descriptor.Identity.Revision) != 64 || a.Artifacts[0].OS != "" {
 		t.Fatalf("manifest: %+v", a)
 	}
 	os.WriteFile(filepath.Join(root, "provider.py"), []byte("print(2)"), 0o600)
-	c, _ := packagekit.SourceManifest("example/src", "0.1.0", contracts(), root, []string{"provider.py", "lib/util.py"})
+	c, _ := packages.SourceManifest("example/src", "0.1.0", contracts(), root, []string{"provider.py", "lib/util.py"})
 	if c.Descriptor.Identity.Revision == a.Descriptor.Identity.Revision {
 		t.Fatal("content change did not change the revision")
 	}
 	for name, files := range map[string][]string{"none": nil, "duplicate": {"provider.py", "provider.py"}, "escape": {"../x"}, "absolute": {"/etc/passwd"}, "missing": {"nope.py"}, "backslash": {`lib\util.py`}} {
-		if _, err := packagekit.SourceManifest("example/src", "", contracts(), root, files); err == nil {
+		if _, err := packages.SourceManifest("example/src", "", contracts(), root, files); err == nil {
 			t.Fatalf("%s accepted", name)
 		}
 	}
 }
 
+// LoadDescriptor is packagekit's; a sealed manifest is its input here.
 func TestLoadDescriptorFromManifestOrBareFile(t *testing.T) {
 	dir := t.TempDir()
 	exe := filepath.Join(dir, "provider")
 	os.WriteFile(exe, []byte("x"), 0o700)
-	m, _ := packagekit.ExecutableManifest("example/p", "", contracts(), exe)
-	raw, _ := jsonMarshal(m)
+	m, _ := packages.ExecutableManifest("example/p", "", contracts(), exe)
+	raw, _ := json.Marshal(m)
 	manifestPath := filepath.Join(dir, "plugin.json")
 	os.WriteFile(manifestPath, raw, 0o600)
 	d, err := packagekit.LoadDescriptor(manifestPath)
 	if err != nil || d.Identity != m.Descriptor.Identity {
 		t.Fatalf("manifest: %+v %v", d, err)
 	}
-	bare, _ := jsonMarshal(m.Descriptor)
+	bare, _ := json.Marshal(m.Descriptor)
 	barePath := filepath.Join(dir, "descriptor.json")
 	os.WriteFile(barePath, bare, 0o600)
 	d, err = packagekit.LoadDescriptor(barePath)
@@ -139,14 +142,14 @@ func TestSourceManifestTreeArtifact(t *testing.T) {
 		os.MkdirAll(filepath.Dir(path), 0o700)
 		os.WriteFile(path, []byte(body), 0o600)
 	}
-	m, err := packagekit.SourceManifest("example/t", "", contracts(), root, []string{"vendor", "provider.py"})
+	m, err := packages.SourceManifest("example/t", "", contracts(), root, []string{"vendor", "provider.py"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(m.Artifacts) != 2 || m.Artifacts[0].Kind != "" || m.Artifacts[1].Kind != packagekit.ArtifactTree || m.Artifacts[1].Path != "vendor" {
 		t.Fatalf("artifacts: %+v", m.Artifacts)
 	}
-	digest, err := packagekit.TreeDigest(root, "vendor")
+	digest, err := cgoengine.TreeDigest(root, "vendor")
 	if err != nil || digest != m.Artifacts[1].SHA256 {
 		t.Fatalf("digest: %q %v", digest, err)
 	}
@@ -158,7 +161,7 @@ func TestSourceManifestTreeArtifact(t *testing.T) {
 		t.Fatalf("tamper: %v", err)
 	}
 	// A manifest with a tree survives JSON and keeps its kind.
-	raw, _ := jsonMarshal(m)
+	raw, _ := json.Marshal(m)
 	back, err := packagekit.Decode(raw)
 	if err != nil || back.Artifacts[1].Kind != packagekit.ArtifactTree {
 		t.Fatalf("round trip: %+v %v", back.Artifacts, err)
@@ -172,38 +175,38 @@ func TestTreeRulesRejected(t *testing.T) {
 	os.WriteFile(filepath.Join(root, "vendor", "a"), []byte("a"), 0o600)
 	os.WriteFile(filepath.Join(root, "vendor", "sub", "b"), []byte("b"), 0o600)
 	os.WriteFile(filepath.Join(root, "main.py"), []byte("x"), 0o600)
-	if _, err := packagekit.SourceManifest("example/t", "", contracts(), root, []string{"empty"}); err == nil {
+	if _, err := packages.SourceManifest("example/t", "", contracts(), root, []string{"empty"}); err == nil {
 		t.Fatal("empty tree accepted")
 	}
-	if _, err := packagekit.SourceManifest("example/t", "", contracts(), root, []string{"vendor", "vendor/a"}); err == nil {
+	if _, err := packages.SourceManifest("example/t", "", contracts(), root, []string{"vendor", "vendor/a"}); err == nil {
 		t.Fatal("file inside a listed tree accepted")
 	}
-	if _, err := packagekit.SourceManifest("example/t", "", contracts(), root, []string{"vendor", "vendor/sub"}); err == nil {
+	if _, err := packages.SourceManifest("example/t", "", contracts(), root, []string{"vendor", "vendor/sub"}); err == nil {
 		t.Fatal("nested trees accepted")
 	}
-	if _, err := packagekit.TreeDigest(root, "main.py"); err == nil {
+	if _, err := cgoengine.TreeDigest(root, "main.py"); err == nil {
 		t.Fatal("file accepted as a tree")
 	}
-	if _, err := packagekit.TreeDigest(root, "../escape"); err == nil {
+	if _, err := cgoengine.TreeDigest(root, "../escape"); err == nil {
 		t.Fatal("escaping tree accepted")
 	}
 	if runtime.GOOS != "windows" {
 		os.Symlink(filepath.Join(root, "vendor"), filepath.Join(root, "link"))
-		if _, err := packagekit.TreeDigest(root, "link"); err == nil {
+		if _, err := cgoengine.TreeDigest(root, "link"); err == nil {
 			t.Fatal("symlinked tree accepted")
 		}
 		os.Symlink(filepath.Join(root, "main.py"), filepath.Join(root, "vendor", "sym"))
-		if _, err := packagekit.TreeDigest(root, "vendor"); err == nil {
+		if _, err := cgoengine.TreeDigest(root, "vendor"); err == nil {
 			t.Fatal("tree with a symlink accepted")
 		}
 	}
-	m, err := packagekit.SourceManifest("example/t", "", contracts(), root, []string{"main.py"})
+	m, err := packages.SourceManifest("example/t", "", contracts(), root, []string{"main.py"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	// A process entrypoint cannot name a tree; another runtime may.
 	os.Remove(filepath.Join(root, "vendor", "sym"))
-	tree, _ := packagekit.TreeDigest(root, "vendor")
+	tree, _ := cgoengine.TreeDigest(root, "vendor")
 	m.Artifacts = append(m.Artifacts, packagekit.Artifact{Name: "vendor", Path: "vendor", Kind: packagekit.ArtifactTree, SHA256: tree})
 	m.Entrypoints = []packagekit.Entrypoint{{Name: "main", Runtime: "process", Artifact: "vendor", Protocols: []string{plugin.APIVersion}}}
 	if err := m.Validate(); err == nil {
@@ -226,7 +229,7 @@ func TestWithReverseDeclaresHostOperations(t *testing.T) {
 		t.Fatal(err)
 	}
 	contracts := []plugin.Contract{{ContractRef: plugin.ContractRef{Name: "work", Version: "v1"}, Operations: []plugin.Operation{{Name: "run", Progress: true}}}}
-	m, err := packagekit.ExecutableManifest("p", "1", contracts, exe)
+	m, err := packages.ExecutableManifest("p", "1", contracts, exe)
 	if err != nil {
 		t.Fatal(err)
 	}

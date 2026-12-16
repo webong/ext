@@ -84,7 +84,6 @@ var (
 	SessionReverseFrom     = plugin.SessionReverseFrom
 	WithReverse            = plugin.WithReverse
 	WithSessionReverse     = plugin.WithSessionReverse
-	TreeDigest             = plugin.TreeDigest
 	ValidateRequest        = plugin.ValidateRequest
 )
 

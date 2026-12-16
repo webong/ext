@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/packages"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -15,7 +16,6 @@ import (
 
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
-	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 )
 
 func invokeHost(t *testing.T, root string, want int, args ...string) []byte {
@@ -92,7 +92,7 @@ func TestApprovedArtifact(t *testing.T) {
 				t.Fatal(err)
 			}
 			contract := pledge.ContractRef{Name: "example.artifact", Version: "v1"}
-			m, err := packagekit.ExecutableManifest("example/artifact", "", []pledge.Contract{{ContractRef: contract, Operations: []pledge.Operation{{Name: "inspect"}, {Name: "execute"}, {Name: "verify"}}}}, guest)
+			m, err := packages.ExecutableManifest("example/artifact", "", []pledge.Contract{{ContractRef: contract, Operations: []pledge.Operation{{Name: "inspect"}, {Name: "execute"}, {Name: "verify"}}}}, guest)
 			if err != nil {
 				t.Fatal(err)
 			}

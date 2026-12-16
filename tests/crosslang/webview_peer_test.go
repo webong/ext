@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	sealer "github.com/webong/ext/pkg/ext-go/cgoengine/pledge/packages"
 	"io"
 	"os"
 	"os/exec"
@@ -23,7 +24,6 @@ import (
 	"github.com/webong/ext/pkg/ext-go/cengine/pledge/peer"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
-	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	webcontract "github.com/webong/ext/src/ctx/web/contract"
 )
 
@@ -237,7 +237,7 @@ func openLocalGuestFixture(t *testing.T, ctx context.Context, root, guest string
 		ContractRef: pledge.ContractRef{Name: "example.local", Version: "v1"},
 		Operations:  []pledge.Operation{{Name: "status"}},
 	}
-	pkg, err := packagekit.ExecutableManifest("local-guest", "1.0.0", []pledge.Contract{contract}, executable)
+	pkg, err := sealer.ExecutableManifest("local-guest", "1.0.0", []pledge.Contract{contract}, executable)
 	if err != nil {
 		t.Fatal(err)
 	}

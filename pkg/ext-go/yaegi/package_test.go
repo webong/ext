@@ -29,7 +29,7 @@ func install(t *testing.T) store.Installed {
 			t.Fatal(err)
 		}
 	}
-	digest, err := packagekit.TreeDigest(source, "guest")
+	digest, err := plugin.TreeDigest(source, "guest")
 	if err != nil {
 		t.Fatal(err)
 	}

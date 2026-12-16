@@ -270,7 +270,7 @@ func TestTreeIntegrityDifferential(t *testing.T) {
 	}
 	manifestFor := func(path string) packagekit.Manifest {
 		m := packageFixture("example/a")
-		digest, err := packagekit.TreeDigest(root, path)
+		digest, err := cgoengine.TreeDigest(root, path)
 		if err != nil {
 			digest = strings.Repeat("0", 64)
 		}

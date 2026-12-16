@@ -7,9 +7,9 @@ import (
 	"fmt"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/packages"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 	"os"
 	"path/filepath"
@@ -68,7 +68,7 @@ func installExecutable(t *testing.T) store.Installed {
 	if err := os.WriteFile(filepath.Join(src, name), body, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	m, err := packagekit.ExecutableManifest("example/host", "1.0.0", contracts, filepath.Join(src, name))
+	m, err := packages.ExecutableManifest("example/host", "1.0.0", contracts, filepath.Join(src, name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +172,7 @@ func TestOpenRejections(t *testing.T) {
 	// A source-only package has no executable to start.
 	src := t.TempDir()
 	os.WriteFile(filepath.Join(src, "main.py"), []byte("x"), 0o600)
-	m, err := packagekit.SourceManifest("example/src", "", contracts, src, []string{"main.py"})
+	m, err := packages.SourceManifest("example/src", "", contracts, src, []string{"main.py"})
 	if err != nil {
 		t.Fatal(err)
 	}

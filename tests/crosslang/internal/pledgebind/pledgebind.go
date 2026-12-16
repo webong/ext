@@ -226,7 +226,8 @@ func (x *Library) PackageRun(in LibraryPackageRunInput) (json.RawMessage, error)
 // PackageSeal runs package_seal on the library. Seal a package template for one target, reading
 // its artifacts in place under root and writing nothing: the template is taken for the target as
 // package_template takes it; each kept artifact gets its digest (the directory digest for kind
-// tree) and the target's os and arch when it names none; a digest the template gives must match
+// tree) and the target's os and arch when it names none (os and arch both empty seal a portable
+// package: nothing is dropped and no target is recorded); a digest the template gives must match
 // (mismatch); no artifact may be or hold manifest_path (default ext.json); an empty revision
 // becomes the digest of the sole entrypoint's artifact, or with none or several the SHA-256 of the
 // canonical manifest as sealed so far. The output is the sealed manifest in its canonical form,

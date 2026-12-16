@@ -163,6 +163,6 @@ int main() {
   }
   CHECK(error.empty());
   if (!error.empty()) std::fprintf(stderr, "unexpected: %s\n", error.c_str());
-  system(("rm -rf '" + work + "'").c_str());
+  remove_all(work);
   return finish();
 }

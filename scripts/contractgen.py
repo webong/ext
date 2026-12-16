@@ -157,7 +157,8 @@ def main():
     p.add_argument("--check", action="store_true")
     a = p.parse_args()
     root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-    source = os.path.relpath(os.path.abspath(a.contract), root)
+    # The path is named in the generated header, the same on every system.
+    source = os.path.relpath(os.path.abspath(a.contract), root).replace(os.sep, "/")
     try:
         text = gofmt(generate(a.contract, a.package, source))
     except Fail as e:
@@ -173,7 +174,7 @@ def main():
             return 1
         return 0
     os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
-    with open(a.out, "w") as f:
+    with open(a.out, "w", newline="\n") as f:
         f.write(text)
     return 0
 

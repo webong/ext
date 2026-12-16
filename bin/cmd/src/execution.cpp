@@ -1,4 +1,5 @@
 #include "execution.hpp"
+#include "fsutil.hpp"
 
 #include <chrono>
 
@@ -62,14 +63,13 @@ std::unique_ptr<ExecutionGraph> ExecutionGraph::open(const PackageStore& store, 
 
   Json root = Json::object();
   root.set("identity", selected->second["identity"]).set("contract", options.contract);
-  const char* tmp = std::getenv("TMPDIR");
   Json config = Json::object();
   config.set("object", "execution_graph")
       .set("packages", rows)
       .set("os", platform_os())
       .set("arch", platform_arch())
       .set("max_hosts", 128)
-      .set("temp_root", tmp && *tmp ? tmp : "/tmp")
+      .set("temp_root", temp_root())
       .set("root", root)
       .set("layout", PackageStore::layout());
   g->root_ = std::make_unique<Object>(Object::open(config));

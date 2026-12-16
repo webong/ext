@@ -86,14 +86,17 @@ void write_atomic(const std::string& path, const std::string& data) {
   }
 }
 
-std::string make_temp_dir(const std::string& prefix, const std::string& parent) {
-  std::string base = parent;
-  if (base.empty()) {
-    const char* t = std::getenv("TMPDIR");
-    std::error_code ec;
-    base = (t && *t) ? std::string(t) : fs::temp_directory_path(ec).string();
-    if (base.empty()) base = "/tmp";
+std::string temp_root() {
+  for (const char* name : {"TMPDIR", "TMP", "TEMP"}) {
+    if (const char* v = std::getenv(name); v && *v) return v;
   }
+  std::error_code ec;
+  const std::string temp = fs::temp_directory_path(ec).string();
+  return ec || temp.empty() ? "/tmp" : temp;
+}
+
+std::string make_temp_dir(const std::string& prefix, const std::string& parent) {
+  const std::string base = parent.empty() ? temp_root() : parent;
   std::string name = join_path(base, prefix + "XXXXXX");
   if (!make_temp_directory(&name)) fail("create temporary directory in", base);
   return name;

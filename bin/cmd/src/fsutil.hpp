@@ -12,6 +12,8 @@ namespace ext {
 std::string read_bounded(const std::string& path, std::uint64_t limit);
 // Writes data to a temporary file beside path, syncs it and renames it over path.
 void write_atomic(const std::string& path, const std::string& data);
+// The system temporary directory: TMPDIR, TMP or TEMP, else what the system names (/tmp).
+std::string temp_root();
 // A new private directory under parent (the system temporary directory when empty).
 std::string make_temp_dir(const std::string& prefix, const std::string& parent = "");
 void remove_all(const std::string& path);

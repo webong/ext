@@ -1,5 +1,6 @@
 #include "platform.hpp"
 #include "command_graph.hpp"
+#include "fsutil.hpp"
 
 #include <atomic>
 #include <chrono>
@@ -119,15 +120,6 @@ std::string current_dir() {
   std::error_code ec;
   const std::string cwd = std::filesystem::current_path(ec).string();
   return ec || cwd.empty() ? "." : cwd;
-}
-
-std::string temp_root() {
-  for (const char* name : {"TMPDIR", "TMP", "TEMP"}) {
-    if (const char* v = std::getenv(name); v && *v) return v;
-  }
-  std::error_code ec;
-  const std::string temp = std::filesystem::temp_directory_path(ec).string();
-  return ec || temp.empty() ? "/tmp" : temp;
 }
 
 Json contract_ref() {

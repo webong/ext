@@ -318,6 +318,11 @@ int main(void) {
     const char *bad = "{\"packages_root\":\"x\"}";
     assert(ext_pledge_call(0, "package_run", bad, strlen(bad), &out, &n) == EXT_PLEDGE_INVALID);
   }
+  free(w.root);
+  free(w.home);
+  free(w.packages);
+  free(w.temp);
+  free(w.trust);
   printf("package run tests passed\n");
   return 0;
 }

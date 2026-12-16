@@ -214,6 +214,12 @@ bool publish_link(const std::string& from, const std::string& to) {
   return false;
 }
 
+bool replace_file(const std::string& from, const std::string& to) {
+  if (MoveFileExW(widen(from).c_str(), widen(to).c_str(), MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH)) return true;
+  errno = errno_of(GetLastError());
+  return false;
+}
+
 bool utc_time(std::time_t t, std::tm* out) { return gmtime_s(out, &t) == 0; }
 
 struct SignalGuard::Saved {
@@ -405,6 +411,8 @@ std::optional<std::string> read_symlink(const std::string& path) {
 bool make_symlink(const std::string& target, const std::string& link) { return symlink(target.c_str(), link.c_str()) == 0; }
 
 bool publish_link(const std::string& from, const std::string& to) { return link(from.c_str(), to.c_str()) == 0; }
+
+bool replace_file(const std::string& from, const std::string& to) { return rename(from.c_str(), to.c_str()) == 0; }
 
 bool utc_time(std::time_t t, std::tm* out) { return gmtime_r(&t, out) != nullptr; }
 

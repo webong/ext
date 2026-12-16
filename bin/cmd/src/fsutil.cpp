@@ -78,7 +78,7 @@ void write_atomic(const std::string& path, const std::string& data) {
     errno = e;
     fail("close", tmp);
   }
-  if (rename(tmp.c_str(), path.c_str()) != 0) {
+  if (!replace_file(tmp, path)) {
     int e = errno;
     unlink(tmp.c_str());
     errno = e;

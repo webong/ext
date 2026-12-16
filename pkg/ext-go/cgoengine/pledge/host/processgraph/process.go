@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"strings"
 	"sync"
 	"time"
 
@@ -116,7 +117,14 @@ func start(object *library.Object, cmd *exec.Cmd, artifact string, externalLiven
 		return nil, e
 	}
 	args := append([]string{}, cmd.Args[1:]...)
-	env := append([]string{}, cmd.Environ()...)
+	// The engine takes KEY=VALUE entries only. Windows also keeps each drive's current directory
+	// in the environment, as "=C:=C:\dir", which is no variable and the engine refuses.
+	env := make([]string, 0, len(cmd.Environ()))
+	for _, kv := range cmd.Environ() {
+		if !strings.HasPrefix(kv, "=") {
+			env = append(env, kv)
+		}
+	}
 	config := map[string]any{"executable": cmd.Path, "arguments": args, "environment": env, "standard": []uintptr{in.Fd(), out.Fd(), failure.Fd()}}
 	if externalLiveness {
 		config["external_liveness"] = true

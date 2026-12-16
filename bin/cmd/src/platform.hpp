@@ -85,6 +85,8 @@ std::optional<std::string> read_symlink(const std::string& path);
 bool make_symlink(const std::string& target, const std::string& link);
 // Gives `to` a second name of `from` that fails when `to` exists (an atomic publish).
 bool publish_link(const std::string& from, const std::string& to);
+// Renames `from` to `to`, replacing a file already there (Windows' rename refuses to); errno on failure.
+bool replace_file(const std::string& from, const std::string& to);
 // The process environment: KEY=VALUE strings, ending in a null pointer.
 char** environment_strings();
 // UTC broken-down time.

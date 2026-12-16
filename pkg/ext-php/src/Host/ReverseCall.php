@@ -11,7 +11,5 @@ namespace EXT\IO\Host;
  */
 final class ReverseCall
 {
-    public function __construct(public readonly mixed $request, public readonly float $remaining)
-    {
-    }
+    public function __construct(public readonly mixed $request, public readonly float $remaining) {}
 }

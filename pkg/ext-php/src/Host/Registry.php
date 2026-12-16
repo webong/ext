@@ -81,8 +81,14 @@ final class Registry
         $keep = [];
         $edge = $this->ffi->new('ext_pledge_registry_edge');
         $edge->struct_size = \FFI::sizeof($edge);
-        $fields = ['from_name' => $from['name'], 'from_version' => $from['version'], 'from_operation' => $from['operation'],
-            'to_name' => $to['name'], 'to_version' => $to['version'], 'to_operation' => $to['operation']];
+        $fields = [
+            'from_name' => $from['name'],
+            'from_version' => $from['version'],
+            'from_operation' => $from['operation'],
+            'to_name' => $to['name'],
+            'to_version' => $to['version'],
+            'to_operation' => $to['operation']
+        ];
         foreach ($fields as $field => $value) {
             $c = $this->ffi->new('char[' . (\strlen((string) $value) + 1) . ']');
             \FFI::memcpy($c, (string) $value, \strlen((string) $value));

@@ -64,7 +64,7 @@ final class Host
     private function policy(?callable $decide): \Closure
     {
         if ($decide === null) {
-            return static fn ($user, $json, $len): int => 0;
+            return static fn($user, $json, $len): int => 0;
         }
         return function ($user, $json, $len) use ($decide): int {
             $this->inPolicy = true;

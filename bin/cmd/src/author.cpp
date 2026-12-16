@@ -2,7 +2,6 @@
 #include "author.hpp"
 
 #include <fcntl.h>
-#include <unistd.h>
 
 #include <algorithm>
 #include <cerrno>
@@ -18,10 +17,6 @@
 #include "fsutil.hpp"
 #include "home.hpp"
 #include "zip.hpp"
-
-#ifndef _WIN32
-extern char** environ;
-#endif
 
 namespace ext {
 
@@ -331,7 +326,7 @@ void build(Options o, const Args& command) {
                                   : find_executable(command[0]);
   std::vector<std::string> env;
   const std::set<std::string> drop{"GOWORK", "GOOS", "GOARCH", "EXT_PACKAGE_OS", "EXT_PACKAGE_ARCH"};
-  for (char** e = environ; e && *e; ++e) {
+  for (char** e = environment_strings(); e && *e; ++e) {
     const std::string entry = *e;
     if (!drop.count(entry.substr(0, entry.find('=')))) env.push_back(entry);
   }

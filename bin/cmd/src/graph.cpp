@@ -1,6 +1,7 @@
 #include "graph.hpp"
 
-#include <sys/stat.h>
+#include "platform.hpp"
+
 
 #include <chrono>
 #include <ostream>

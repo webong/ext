@@ -1,6 +1,5 @@
 #include "launcher.hpp"
 
-#include <unistd.h>
 
 #include <cerrno>
 #include <cstdlib>

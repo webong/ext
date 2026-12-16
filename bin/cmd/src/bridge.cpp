@@ -19,10 +19,6 @@
 #include "home.hpp"
 #include "sha256.hpp"
 
-#ifdef _WIN32
-#include <io.h>
-#endif
-#include <unistd.h>
 
 namespace ext {
 

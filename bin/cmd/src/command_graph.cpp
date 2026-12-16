@@ -18,10 +18,6 @@
 #include "nativelib.hpp"
 #include "plan.hpp"
 
-#ifndef _WIN32
-extern char** environ;
-#endif
-
 namespace ext {
 
 namespace {
@@ -99,7 +95,7 @@ std::string ledger_library_path(const std::string&) {
 
 Json command_environment(const Installed& p, const std::string& engine_path, const std::string& ledger_path) {
   std::map<std::string, std::string> env;
-  for (char** e = environ; e && *e; ++e) {
+  for (char** e = environment_strings(); e && *e; ++e) {
     std::string item = *e;
     std::size_t eq = item.find('=');
     if (eq == std::string::npos) continue;

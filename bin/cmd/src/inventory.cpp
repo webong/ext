@@ -13,10 +13,6 @@
 #include "ledger.hpp"
 #include "platform.hpp"
 
-#ifndef _WIN32
-extern char** environ;
-#endif
-
 namespace ext {
 
 const char* const kInventoryUsage =
@@ -114,7 +110,7 @@ Outcome run_adapter(const PackageStore& store, const Trust& trust, const std::st
   in.set("trust", approval);
   in.set("contract", kContract).set("version", kVersion).set("protocol", kProtocol).set("operation", kOperation);
   Json environment = Json::array();
-  for (char** e = environ; e && *e; ++e)
+  for (char** e = environment_strings(); e && *e; ++e)
     if (**e != '=') environment.push(std::string(*e));  // Windows keeps per-drive directories as "=C:=..."
   in.set("environment", environment);
   Json adapter = Json::object();

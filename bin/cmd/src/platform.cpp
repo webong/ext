@@ -49,6 +49,14 @@ bool has_template_suffix(const std::string& t) { return t.size() >= 6 && t.compa
 
 }  // namespace
 
+char** environment_strings() {
+#ifdef _WIN32
+  return _environ;
+#else
+  return environ;
+#endif
+}
+
 int make_temp_file(std::string* path_template) {
   if (!has_template_suffix(*path_template)) {
     errno = EINVAL;

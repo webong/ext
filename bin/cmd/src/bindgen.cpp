@@ -10,6 +10,13 @@
 #include <sstream>
 #include <vector>
 
+// GCC and Clang check a format string against its arguments; MSVC has no such attribute.
+#if defined(__GNUC__)
+#define EXT_PRINTF_FORMAT(f, a) __attribute__((format(printf, f, a)))
+#else
+#define EXT_PRINTF_FORMAT(f, a)
+#endif
+
 namespace ext {
 
 namespace {
@@ -301,7 +308,7 @@ class Generator {
   std::string body_, decls_;
   std::map<std::string, std::string> types_;
 
-  void printf(const char* format, ...) __attribute__((format(printf, 2, 3))) {
+  void printf(const char* format, ...) EXT_PRINTF_FORMAT(2, 3) {
     va_list args;
     va_start(args, format);
     va_list copy;

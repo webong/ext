@@ -1,7 +1,6 @@
 #include "platform.hpp"
 #include "publication.hpp"
 
-#include <unistd.h>
 
 #include <chrono>
 #include <cstdio>

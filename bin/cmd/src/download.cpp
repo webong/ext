@@ -1,7 +1,8 @@
 #include "download.hpp"
 
+#include "platform.hpp"
+
 #include <fcntl.h>
-#include <unistd.h>
 
 #include <cerrno>
 #include <cstring>

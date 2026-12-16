@@ -4,6 +4,27 @@
 #pragma once
 
 #include <fcntl.h>
+#include <sys/stat.h>
+#include <sys/types.h>
+
+// The descriptor calls (open, read, write, close, unlink, getpid and the rest) and stat: MSVC has
+// them in its own headers and no unistd.h, nor ssize_t or the S_IS* tests.
+#if defined(_MSC_VER)
+#include <direct.h>
+#include <io.h>
+#include <process.h>
+
+#include <cstddef>
+using ssize_t = std::ptrdiff_t;
+#ifndef S_ISDIR
+#define S_ISDIR(m) (((m) & _S_IFMT) == _S_IFDIR)
+#endif
+#ifndef S_ISREG
+#define S_ISREG(m) (((m) & _S_IFMT) == _S_IFREG)
+#endif
+#else
+#include <unistd.h>
+#endif
 
 #include <cstdint>
 #include <ctime>
@@ -64,6 +85,8 @@ std::optional<std::string> read_symlink(const std::string& path);
 bool make_symlink(const std::string& target, const std::string& link);
 // Gives `to` a second name of `from` that fails when `to` exists (an atomic publish).
 bool publish_link(const std::string& from, const std::string& to);
+// The process environment: KEY=VALUE strings, ending in a null pointer.
+char** environment_strings();
 // UTC broken-down time.
 bool utc_time(std::time_t t, std::tm* out);
 

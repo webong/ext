@@ -1,7 +1,7 @@
 #include "index.hpp"
 
-#include <sys/stat.h>
-#include <unistd.h>
+#include "platform.hpp"
+
 
 #include <algorithm>
 #include <cctype>

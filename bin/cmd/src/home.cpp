@@ -1,6 +1,7 @@
 #include "home.hpp"
 
-#include <sys/stat.h>
+#include "platform.hpp"
+
 
 #include <cerrno>
 #include <cstdlib>
@@ -16,7 +17,6 @@
 #elif defined(_WIN32)
 #include <windows.h>
 #else
-#include <unistd.h>
 #include <climits>
 #endif
 

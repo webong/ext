@@ -171,7 +171,7 @@ func ctxGoConnect(handle C.uintptr_t, timeout C.uint32_t, caller C.uintptr_t, em
 	reverse := b.reverse
 	b.mu.Unlock()
 	// A backend that carries reverse frames is told where to send them before the
-	// handshake, as plugin.Open does.
+	// handshake, as the Go session did (plugintest/refhost).
 	if rb, ok := backend.(plugin.ReverseBackend); ok && reverse {
 		rb.SetReverse(b)
 	}

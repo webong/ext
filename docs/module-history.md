@@ -678,4 +678,61 @@ bridges (`inference`, `model`, `perception`, `realtime`) no longer export `Packa
 `ExecutablePackage`, since a bridge links no C: each gives its `Descriptor` and `Protocol`, and ctn's
 `package` commands seal through the routed store. The architecture rule now asks the routed packages to
 cover their references rather than match them. The pure-Go store and trust file remain as references for
-the backends that must not link the engine (`yaegi` and `cengine/pledge/host`).
+the backends that must not link the engine (`yaegi` and `cengine/pledge/host`). `cengine/pledge/host` was
+later removed: it had no importers outside its own tests, and `cgoengine/pledge/host` is the one host.
+
+### core keeps only the WebAssembly contract (2026-12-16)
+
+`core/driver` moved to `cengine/driver`, beside the drivers it chooses among (the import path changes;
+the API does not). `core/dirlock` is removed: the package-writer lock is the engine's `package_writer`
+object, the same `.package-write.lock` directory, which ctx and ctn now take through
+`cengine/pledge.AcquirePackageWriter` (it fails with `ErrPackageWriterBusy`). `core` now holds only
+`core/wasm`, and only the `wasm` module requires it.
+
+### The ledger records move to cengine/ledger (2026-12-16)
+
+`engine/ledger`, `engine/ledger/observation`, `engine/ledger/supervisor` and `engine/ledger/ledgertest`
+moved into the `cengine` module: the records, errors and `Store` interface are now declared in
+`cengine/ledger` itself (which had re-exported them as aliases, so code that used `cengine/ledger`
+needs no change), and the others are `cengine/ledger/observation`, `cengine/ledger/supervisor` and
+`cengine/ledger/ledgertest`. No guest or runtime backend used them, so `engine` no longer carries
+them. Users of the old paths change the import; the names and types are the same.
+
+### Host conventions move to cengine/pledge (2026-12-16)
+
+`engine/plugin/host/home` moved to `cengine/pledge/home` unchanged. The trust state that hosts read
+(`State`, `Untrusted`, `Trusted`, `Changed`) is now `cengine/pledge/trust`, and
+`cgoengine/pledge.TrustStateOf` returns it; ctx and ctn take it from there. `engine/plugin/host/trust`
+keeps the pure-Go trust file and its own `State` only for the pure-Go store, until that store is
+removed. `engine/plugin/host/storelayout` stays in `engine` for now: the pure-Go store, and the routed
+store's archive extraction that still calls into it, take a `storelayout.Layout`, and `engine` cannot
+import `cengine`.
+
+### The pure-Go store and trust file are removed (2026-12-16)
+
+`engine/plugin/host/store` and `engine/plugin/host/trust` are gone. The package store in Go is
+`cgoengine/pledge/host/store`, on the engine; it keeps `Download`, `NewDownloadClient`, `ExtractArchive` and
+`SafeArchivePath` as Go (moved from the pure-Go store, with the archive fixture writer
+`TestWriteArchiveFixtures`), since the engine leaves fetching to its caller. `engine/plugin/host/storelayout`
+moved to `cengine/pledge/storelayout` unchanged. `yaegi.PackageOptions` takes the manifest and a
+`yaegi.Package` (`Verify`, `ArtifactPath`), which the routed store's `Installed` satisfies, instead of the
+pure-Go store's `Installed`. The tests that compared the C store with the pure-Go one were removed; the ones
+that checked the engine alone (closed stores, refused arguments and roots, scoped trust, the store digest)
+stay, written against the engine only. `engine/plugin/host/process` stays for now: it is still the
+transport of many tests and of the guest checks in `plugintest`.
+
+### The Go session becomes a test harness (2026-12-16)
+
+`plugin.Open`, `plugin.Session` and the reverse session moved out of `engine/plugin` into the test
+harness `engine/plugin/plugintest/refhost` (`refhost.Open`, `refhost.Session`), and the JSON-line process
+launcher `engine/plugin/host/process` moved to `engine/plugin/plugintest/refhost/process`. `engine/plugin`
+keeps the data model a session takes (`Options`, `State`, `ReverseOptions`) and has no host session: hosts
+use `cgoengine/pledge` (`Open`, `OpenProcess`). Only tests, `plugintest`'s guest checks and the `go` engine
+of `pkg/ext-go/bench` import the harness, which `src/ctx/internal/arch` enforces. The session checks in
+`plugintest/enginetest` no longer run the Go session beside the engine under test: they hold it to the
+outcomes in `enginetest/session-expectations.json`, recorded from the C engine (`EXT_UPDATE_FIXTURES=1`
+records them again), and `TestRefhostMeetsTheRecordedSessionOutcomes` keeps the harness to the same
+recording. They lost their `MatchGo` suffix (`SessionErrorCauses`, `OpenErrorCauses`, `DrainErrorCauses` and
+the four observer checks); the instance checks, which compare with the Go guest SDK's manager, keep it.
+CTN's bridge tests open the C session. Guest SDK and backend tests keep running on the harness without the
+C library.

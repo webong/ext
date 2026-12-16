@@ -48,7 +48,7 @@ requirement once and have it mean the same thing on every path.
 
 | Guest runtime | Boundary | Policy today |
 | --- | --- | --- |
-| `process` (`engine/plugin/host/process`) and the C engine's process launch | None beyond the OS user | The environment is scrubbed to `PATH` (plus `SystemRoot` on Windows), retained stderr is capped, and canceling a call kills the child. Filesystem, network and resources are those of the user. |
+| The C engine's process launch (and the test-only Go launcher `engine/plugin/plugintest/refhost/process`) | None beyond the OS user | The environment is scrubbed to `PATH` (plus `SystemRoot` on Windows), retained stderr is capped, and canceling a call kills the child. Filesystem, network and resources are those of the user. |
 | WASI (`pkg/ext-go/wasm/runtime`, `pkg/ext-go/wasm`) | Runtime | Linear memory is limited (4096 pages by default). Directories, environment and arguments are explicit grants. The guest closes when its context is done. There is no fuel: CPU is bounded only by deadlines, and a blocking host callback cannot be interrupted. |
 | yaegi (`go-source`), native Go, C shared library (`cshared`) | None: the guest runs in the host's process | yaegi checks imports against an allowlist. That is a policy inside the host's own authority, not a boundary. |
 | go-plugin (`pkg/ext-go/hashicorp`) | None beyond the OS user | As for `process`. |
@@ -339,7 +339,7 @@ consumer (decision 7).
   (`lib/pledge/src/interface_graph.c`, [the ext command ADR](adr-ext-command.md)). No product
   imports or launches another by name. The host need not be ext: any host that honours the plan
   routes the call. With no host, CTN is the host (decided 2026-12-15): it asks the engine's execution
-  graph, through `pkg/ext-go/cgoengine/pledge/host/graphcall`, to start the installed package that
+  graph, through `pkg/ext-go/cengine/pledge/graphcall`, to start the installed package that
   serves `cto.admission/v1`, which must be approved in the package store's trust ledger for that
   contract, and makes the call itself. The graph, the plan and the approval are the ones every host
   uses; if no package is installed, approved or unambiguous, CTN reports the content as unverified

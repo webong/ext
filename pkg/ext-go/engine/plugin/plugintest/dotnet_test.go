@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost/process"
 )
 
 // The .NET guest SDK (pkg/ext-dotnet/ExtIO) must pass the same suite through the

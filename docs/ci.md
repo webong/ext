@@ -89,7 +89,7 @@ Each language's jobs take `lib/pledge` from the build stage; `scripts/pledge-cen
 `scripts/plugin-crosslang.sh` take the bindings, hosts and checks to run from the environment, and
 run everything when none are given.
 Every `core/*` job lists `lib/ledger/**` in its paths, so a change to the C ledger runs the SDKs that
-bind it as well as `engine/ledger`.
+bind it as well as the `engine/ledger` area.
 The PHP, Lua, Python, .NET, and TypeScript SDKs have their own path rules. Shared engine changes
 and conformance fixtures can select several suites. Jobs with `pr_platform_paths` can select their
 native runners for those paths when a PR has no explicit platform label.

@@ -61,9 +61,9 @@ Notes:
 
 - Cymonkey does not use the root `res/web` package (ctx's `browser` alias), so `manage/cookie` is not needed.
 - The progress helpers that moved from `res/web/contract` to `artifact/extension` are not used by Cymonkey.
-- If Cymonkey wants the engine-routed (C engine) behavior it swaps `engine/plugin/host` and `engine/plugin/host/store` for
-  `pkg/ext-go/cgoengine/pledge/host` and `.../host/store`, which have an identical API. Pure Go (`engine`) is the
-  baseline and needs no C toolchain.
+- Installed packages are opened with `pkg/ext-go/cgoengine/pledge/host` and `.../host/store`, which run on the C
+  engine (through purego when cgo is off). The pure-Go store was removed on 2026-12-16; `engine` keeps the
+  plugin data model and the guest SDK.
 - Ext's modules declare `go 1.26.0`; Cymonkey's `go 1.26.5` is fine.
 - `GOWORK=off` builds of ext modules now work against the tags. Cymonkey has no `go.work`; its sub-modules
   are joined by local replacements, so update each sub-module's `go.mod` and keep the replacements consistent.

@@ -122,22 +122,22 @@ func TestInstanceObserverEventsMatchGo(t *testing.T) {
 	enginetest.InstanceObserverEventsMatchGo(t, cgoEngine)
 }
 
-func TestSessionErrorCausesMatchGo(t *testing.T) { enginetest.SessionErrorCausesMatchGo(t, cgoEngine) }
+func TestSessionErrorCauses(t *testing.T) { enginetest.SessionErrorCauses(t, cgoEngine) }
 
-func TestOpenErrorCausesMatchGo(t *testing.T) { enginetest.OpenErrorCausesMatchGo(t, cgoEngine) }
+func TestOpenErrorCauses(t *testing.T) { enginetest.OpenErrorCauses(t, cgoEngine) }
 
-func TestDrainErrorCausesMatchGo(t *testing.T) { enginetest.DrainErrorCausesMatchGo(t, cgoEngine) }
+func TestDrainErrorCauses(t *testing.T) { enginetest.DrainErrorCauses(t, cgoEngine) }
 
-func TestSessionObserverEventsMatchGo(t *testing.T) {
-	enginetest.SessionObserverEventsMatchGo(t, cgoEngine)
+func TestSessionObserverEvents(t *testing.T) {
+	enginetest.SessionObserverEvents(t, cgoEngine)
 }
 
-func TestOpenObserverEventsMatchGo(t *testing.T) { enginetest.OpenObserverEventsMatchGo(t, cgoEngine) }
+func TestOpenObserverEvents(t *testing.T) { enginetest.OpenObserverEvents(t, cgoEngine) }
 
-func TestDrainObserverEventsMatchGo(t *testing.T) {
-	enginetest.DrainObserverEventsMatchGo(t, cgoEngine)
+func TestDrainObserverEvents(t *testing.T) {
+	enginetest.DrainObserverEvents(t, cgoEngine)
 }
 
-func TestProcessObserverEventsMatchGo(t *testing.T) {
-	enginetest.ProcessObserverEventsMatchGo(t, cgoEngine)
+func TestProcessObserverEvents(t *testing.T) {
+	enginetest.ProcessObserverEvents(t, cgoEngine)
 }

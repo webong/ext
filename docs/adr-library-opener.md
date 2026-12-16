@@ -36,7 +36,7 @@ plugin, so what crosses to it is the plugin protocol. That is a plugin backend, 
 
 | Module | Role | Requires |
 | --- | --- | --- |
-| `pkg/ext-go/core` | The switcher. `core/driver` picks how a program runs each library of `lib/`: `go` (its pure-Go implementation in `engine`) or one of the C drivers, `cgo`, `c2go` and `purego`. `Choose` takes one by name, by `EXT_ENGINE` or as the best available one that fits, in the order cgo, c2go, purego, go; a name that cannot be served is an error, never another driver. | nothing |
+| `pkg/ext-go/core` | The switcher (moved on 2026-12-16 to `cengine/driver`, beside the drivers it chooses among; `core` keeps only the WebAssembly host contract). `core/driver` picks how a program runs each library of `lib/`: `go` (its pure-Go implementation in `engine`) or one of the C drivers, `cgo`, `c2go` and `purego`. `Choose` takes one by name, by `EXT_ENGINE` or as the best available one that fits, in the order cgo, c2go, purego, go; a name that cannot be served is an error, never another driver. | nothing |
 | `pkg/ext-go/cengine` | The C side. It serves the C drivers (purego, cgo, ccgo): `cgoengine` and `c2goengine` register with it. `cengine/library` is the opener purego needs: it finds, fetches, verifies and opens a built copy of the C library once per canonical path and binds its exports; the engine never touches files. `cengine/cguest` loads C ABI guests and exchanges frames as bytes, knowing nothing of the plugin protocol; `cguest/backend` and `cguest/guest` supply plugin integration. | purego, `core` for shared contracts |
 
 A library's Go binding takes its interface from whichever driver reaches it, and is driven by or
@@ -184,7 +184,7 @@ there by purego or cgo. `js/wasm` and the architectures purego does not reach ge
    build-time drivers.
 7. The native ledger binding lives in `pkg/ext-go/cengine/ledger`; CTX uses
    `Bind`, `Library.OpenStore` and `NewGraph` there. Shared records
-   live in `engine/ledger`. Engine never depends back on cengine. Cengine may consume core or engine.
+   live there too (they were in `engine/ledger` until 2026-12-16). Engine never depends back on cengine. Cengine may consume core or engine.
 
 ### CTX ledger adoption
 
@@ -194,7 +194,7 @@ CTX now reaches `lib/ledger` through `pkg/ext-go/cengine/ledger.Bind`,
 `Library.Objects` exposes the remaining described C operations. Additional driver
 implementations remain a separate migration step.
 
-Ledger-owned wire records live in `engine/ledger/observation`; CTX owns host-selection policy. The Go recorder and SQLite store implementations were removed. The former recorder wrapper module has also been removed; consumers use `cengine/ledger.NewGraph` with an explicitly opened native store. The Go `NewMemory` implementation and Go supervisor have also been removed; use the native memory backend and `cengine/ledger/supervisor.OpenNative`.
+Ledger-owned wire records live in `cengine/ledger/observation`; CTX owns host-selection policy. The Go recorder and SQLite store implementations were removed. The former recorder wrapper module has also been removed; consumers use `cengine/ledger.NewGraph` with an explicitly opened native store. The Go `NewMemory` implementation and Go supervisor have also been removed; use the native memory backend and `cengine/ledger/supervisor.OpenNative`.
 CTX's `graphapi` owns location and upgrade policy, while collection, recording,
 resolution of stored inventory, storage and reconciliation execute in C.
 
@@ -235,9 +235,10 @@ Go's default host now uses `cengine/pledge`: process backends and external Go
 transports share the C session. The described `events` backend carries
 connect/invoke/close, progress and reverse frames; Go retains transport work and
 application policy. A described registry owns routing and cycle detection in C.
-`engine/plugin/host` is removed and its consumers use `cengine/pledge/host`.
+`engine/plugin/host` is removed and its consumers use `cgoengine/pledge/host`.
 The old Go session remains as a differential-test oracle, not a production
-fallback. Backend packages prepare transports; the caller selects the host.
+fallback. (2026-12-16: it is now the test harness `engine/plugin/plugintest/refhost`,
+and the session checks compare engines with recorded outcomes instead of with it.) Backend packages prepare transports; the caller selects the host.
 
 The translated ledger uses the C portable profile on 64-bit Linux and macOS.
 It implements memory/file stores, watches, recorder projections and canonical

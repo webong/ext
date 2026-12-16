@@ -36,7 +36,7 @@ same Ext descriptor and request/response validation.
 
 ## Host
 
-Use `plugin.Open` with the consumer's trust verifier and per-call authorizer.
+Use `pledge.Open` (`cgoengine/pledge`) with the consumer's trust verifier and per-call authorizer.
 Inside its `Connect` callback, create a dedicated `goplugin.Client` with the
 same native handshake and `hashicorp.Plugin{}` in its `Plugins` map, then call
 `hashicorp.Connect(ctx, client)`. The supplied runnable example shows the full

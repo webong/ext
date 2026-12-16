@@ -13,7 +13,7 @@ provide their own domain contracts and trust decisions.
 2. Register the handler with `author.Register` and provide guest authorization.
 3. Create a guest with `Registry.Guest`.
 4. Choose a small entry point for the runtime below.
-5. On the host, use `plugin.Open` with reviewed metadata, verification,
+5. On the host, use `pledge.Open` (`cgoengine/pledge`) with reviewed metadata, verification,
    authorization, and the chosen backend's `Open` or `Connect` function.
 6. Call the same typed method using `author.Call`.
 
@@ -93,7 +93,7 @@ factory must have exactly that signature. Each factory invocation must return
 an independent backend and its `Close` must release any owned resources. For a
 guest that owns instance/stream managers, return a backend whose `Close` closes
 those too. The factory context bounds startup and must not become the guest's
-lifetime context; `plugin.Open` cancels its startup context after the handshake.
+lifetime context; `pledge.Open` cancels its startup context after the handshake.
 
 Loading runs Go package initializers before the Ext handshake. Native Go has no
 isolation from the host. Loader initialization cannot be canceled, handlers
@@ -112,7 +112,7 @@ JSON-line hello/request/response protocol. Stdout is exclusively protocol data.
 
 `wasm.Open` creates a dedicated wazero runtime and persistent command per
 backend. It compiles the supplied verified bytes; Ext does not choose file paths
-or grant permissions from module metadata. `plugin.Open` establishes readiness
+or grant permissions from module metadata. `pledge.Open` establishes readiness
 through the usual exact handshake, so start failures and protocol mismatches
 fail admission. The backend lifetime is independent of the startup context.
 

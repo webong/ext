@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost"
 	"io"
 	"os"
 	"os/exec"
@@ -96,10 +97,10 @@ func fixtureClient(t *testing.T, transport hc.Protocol) *hc.Client {
 	return client
 }
 
-func openFixture(t *testing.T, client *hc.Client, d plugin.Descriptor) (*plugin.Session, error) {
+func openFixture(t *testing.T, client *hc.Client, d plugin.Descriptor) (*refhost.Session, error) {
 	t.Helper()
 	verified := false
-	return plugin.Open(context.Background(), d, plugin.Options{
+	return refhost.Open(context.Background(), d, plugin.Options{
 		Verify: func(context.Context, plugin.Descriptor) error { verified = true; return nil },
 		Connect: func(ctx context.Context, _ plugin.Descriptor) (plugin.Backend, error) {
 			if !verified {

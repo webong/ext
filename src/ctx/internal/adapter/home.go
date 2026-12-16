@@ -1,6 +1,6 @@
 package adapter
 
-import hosthome "github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
+import hosthome "github.com/webong/ext/pkg/ext-go/cengine/pledge/home"
 
 // ConfigHome is the root of ext's per-user state, shared by every product so
 // that ctx and ctn see the same installed adapters and the same trust

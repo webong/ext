@@ -149,7 +149,9 @@ guarantees are narrower. A language moves up a tier when a consumer depends on i
 ### Go ledger API location
 
 The C ledger's Go API is `pkg/ext-go/cengine/ledger`. CTX binds the C
-library there. `engine/ledger` owns the shared records, contracts and validation. The dependency
-order is `core -> engine -> cengine`; engine never imports the native binding.
+library there, and the same package owns the shared records, contracts and validation
+(`cengine/ledger/observation`, `cengine/ledger/supervisor` and `cengine/ledger/ledgertest` beside it;
+they moved from `engine/ledger` on 2026-12-16). The dependency order is `engine -> cengine`; engine
+never imports the native binding.
 See [CTX ledger adoption](adr-library-opener.md#ctx-ledger-adoption) for storage
 cutover details.

@@ -1,8 +1,8 @@
 package app
 
 import (
+	hosttrust "github.com/webong/ext/pkg/ext-go/cengine/pledge/trust"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
-	hosttrust "github.com/webong/ext/pkg/ext-go/engine/plugin/host/trust"
 )
 
 // packageTrust is a package trust file, read and written by the engine (lib/pledge's

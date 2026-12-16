@@ -9,14 +9,14 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/trust"
 	cgo "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/trust"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 )
 
-func TestInstalledStoreDigestMatchesGo(t *testing.T) {
+// The digest of an installed package is stable, and an unlisted file fails it.
+func TestInstalledStoreDigest(t *testing.T) {
 	root := filepath.Join(t.TempDir(), "store")
 	source := t.TempDir()
 	body := []byte("one")
@@ -38,23 +38,23 @@ func TestInstalledStoreDigestMatchesGo(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(source, "plugin.json"), raw, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s, err := store.New(root, store.Limits{})
+	c, err := cgo.OpenPackageStore(root, cgo.PackageStoreLimits{})
 	if err != nil {
 		t.Fatal(err)
 	}
-	installed, err := s.Install(source)
-	if err != nil {
+	defer c.Close()
+	if _, err := c.Install(source, false); err != nil {
 		t.Fatal(err)
 	}
-	want, err := installed.Digest()
-	if err != nil {
-		t.Fatal(err)
+	want, err := cgo.StoreDigest(root, "example/a")
+	if err != nil || len(want) != 64 {
+		t.Fatalf("digest = %q, %v", want, err)
 	}
 	got, err := cgo.StoreDigest(root, "example/a")
 	if err != nil || got != want {
-		t.Fatalf("C/pure Go digest = %q, %v; want %q", got, err, want)
+		t.Fatalf("second digest = %q, %v; want %q", got, err, want)
 	}
-	if err := os.WriteFile(filepath.Join(installed.Directory, "extra"), []byte("x"), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(root, "example%2fa", "extra"), []byte("x"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	_, err = cgo.StoreDigest(root, "example/a")
@@ -62,46 +62,34 @@ func TestInstalledStoreDigestMatchesGo(t *testing.T) {
 		t.Fatalf("unlisted file accepted: %v", err)
 	}
 }
-func TestScopedTrustInteroperatesWithGoReference(t *testing.T) {
+
+// Trust records are scoped: a record in one scope says nothing about another, a
+// changed digest is Changed, and revoking one scope keeps the others.
+func TestScopedTrust(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "trust.json")
 	first := sha256.Sum256([]byte("first"))
 	second := sha256.Sum256([]byte("second"))
 	a, b := hex.EncodeToString(first[:]), hex.EncodeToString(second[:])
-	ref, err := trust.New(path)
-	if err != nil {
+	check := func(stage, scope, digest string, want trust.State) {
+		t.Helper()
+		got, err := cgo.TrustStateOf(path, scope, "example/a", digest)
+		if err != nil || got != want {
+			t.Fatalf("%s: %s = %v, %v; want %v", stage, scope, got, err, want)
+		}
+	}
+	check("initial", "ext.command/v1", a, trust.Untrusted)
+	if err := cgo.TrustRecord(path, "ext.command/v1", "example/a", a); err != nil {
 		t.Fatal(err)
 	}
-	state, err := cgo.TrustStateOf(path, "ext.command/v1", "example/a", a)
-	if err != nil || state != trust.Untrusted {
-		t.Fatalf("initial state = %v, %v", state, err)
-	}
-	if err := ref.Record("ext.command/v1", "example/a", a); err != nil {
-		t.Fatal(err)
-	}
-	state, err = cgo.TrustStateOf(path, "ext.command/v1", "example/a", a)
-	if err != nil || state != trust.Trusted {
-		t.Fatalf("Go record in C = %v, %v", state, err)
-	}
-	state, err = cgo.TrustStateOf(path, "ext.command/v1", "example/a", b)
-	if err != nil || state != trust.Changed {
-		t.Fatalf("changed digest = %v, %v", state, err)
-	}
+	check("recorded", "ext.command/v1", a, trust.Trusted)
+	check("changed digest", "ext.command/v1", b, trust.Changed)
+	check("other scope", "inference.provider/v1", b, trust.Untrusted)
 	if err := cgo.TrustRecord(path, "inference.provider/v1", "example/a", b); err != nil {
 		t.Fatal(err)
-	}
-	state, err = ref.StateOf("inference.provider/v1", "example/a", b)
-	if err != nil || state != trust.Trusted {
-		t.Fatalf("C record in Go = %v, %v", state, err)
 	}
 	if err := cgo.TrustRevoke(path, "ext.command/v1", "example/a"); err != nil {
 		t.Fatal(err)
 	}
-	state, err = ref.StateOf("ext.command/v1", "example/a", a)
-	if err != nil || state != trust.Untrusted {
-		t.Fatalf("revoked state = %v, %v", state, err)
-	}
-	state, err = ref.StateOf("inference.provider/v1", "example/a", b)
-	if err != nil || state != trust.Trusted {
-		t.Fatalf("other scope lost = %v, %v", state, err)
-	}
+	check("revoked", "ext.command/v1", a, trust.Untrusted)
+	check("other scope kept", "inference.provider/v1", b, trust.Trusted)
 }

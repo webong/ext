@@ -20,10 +20,27 @@ type Library struct{ api *library.Described }
 // Objects exposes the canonical C library interface for operations beyond sessions.
 func (lib *Library) Objects() *library.Described { return lib.api }
 
+// Prefix and ABIVersion name the interface this binding speaks: the four functions every driver
+// of lib/pledge carries (ext_pledge_open, _call, _close and _abi_version).
+const (
+	Prefix     = "ext_pledge"
+	ABIVersion = 1
+)
+
+// Bind binds a shared library loaded through purego.
 func Bind(native *library.Library) (*Library, error) {
-	i, e := library.BindInterface(native, "ext_pledge", 1)
+	i, e := library.BindInterface(native, Prefix, ABIVersion)
 	if e != nil {
 		return nil, e
+	}
+	return BindInterface(i)
+}
+
+// BindInterface binds the engine through any driver of its interface: purego (Bind), the linked
+// C library (cgo) or its translation (c2go). Everything the binding does goes through it.
+func BindInterface(i *library.Interface) (*Library, error) {
+	if i == nil || i.Prefix() != Prefix {
+		return nil, errors.New("pledge: an ext_pledge interface is required")
 	}
 	d, e := library.Describe(i)
 	if e != nil {

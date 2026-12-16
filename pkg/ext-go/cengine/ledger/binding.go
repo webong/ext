@@ -1,5 +1,9 @@
 // Package ledger binds the canonical C ledger through its described library
-// interface. Store and recorder operations execute in C; Go retains wire types.
+// interface, and owns the records, errors and Store interface of the generic,
+// namespaced, directed graph store it serves. Store and recorder operations
+// execute in C. The contract every driver follows is written as data in
+// lib/ledger/testdata/store/v1: the entities, the naming, secret and size rules,
+// the error codes, the SQLite table layout and the operation cases.
 package ledger
 
 import (
@@ -9,8 +13,8 @@ import (
 	"sync"
 	"time"
 
+	wire "github.com/webong/ext/pkg/ext-go/cengine/ledger/observation"
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	wire "github.com/webong/ext/pkg/ext-go/engine/ledger/observation"
 )
 
 type Library struct{ api *library.Described }

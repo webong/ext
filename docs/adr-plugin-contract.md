@@ -23,7 +23,7 @@ Consumers define domain contracts, payloads, authorization, configuration,
 discovery, package distribution, trust decisions, and endpoint authentication.
 The library supplies the generic mechanics around them: `pkg/ext-go/cgoengine/pledge/host/store`
 installs, upgrades, lists, removes and re-verifies packages, and
-`pkg/ext-go/engine/plugin/host/process` launches process plugins (see below).
+the C engine launches process plugins (`cgoengine/pledge.OpenProcess`, see below).
 Product and native mechanisms selected through Ext belong in adapters, outside ext (see [adapter repositories](adapter-repositories.md)).
 Portable integrity and plugin runtime implementations belong in the library.
 A descriptor, graph
@@ -107,14 +107,14 @@ responses and public errors. The handler still owns domain authorization.
 `plugin.NewGuest` accepts a descriptor and `GuestOptions`; the same guest can
 be served by `jsonline.ServeGuest`, `hashicorp.Plugin`, a native Go factory,
 a WASI command, or the C ABI guest bridge. The host continues to
-use `plugin.Open` and `Session.Call` for every implementation. RPC bindings
+use one session (`pledge.Open` and `Session.Call`, from `cgoengine/pledge`) for every implementation. RPC bindings
 may invoke guest handlers concurrently, so handlers must synchronize mutable
 state. Transport shutdown does not itself destroy a shared guest endpoint.
 
 New backends implement `Backend` on the host side and bind `Endpoint` on the
 guest side. They preserve identity checking, cancellation, envelope limits,
 per-call authorization, and error semantics. They do not add a provider switch
-to `plugin.Open`. Distinct domain APIs retain their own declared contracts.
+to the session's `Open`. Distinct domain APIs retain their own declared contracts.
 
 Native execution inside the host cannot be forcibly terminated. Native Go
 loaders/initializers are synchronous and handlers must honor contexts. C ABI
@@ -242,8 +242,11 @@ because `cmd.exe` batch files expand `%`-sequences.
 
 ## Process backend
 
+(2026-12-16: hosts launch a process plugin through the C engine with `pledge.OpenProcess`,
+which keeps the rules below; the Go launcher described here is the test harness
+`engine/plugin/plugintest/refhost/process`.)
 `process.Start(ctx, Command)` launches the consumer's command and returns a
-`plugin.Backend` for `plugin.Open` over the child's stdin and stdout with the
+`plugin.Backend` for a session over the child's stdin and stdout with the
 JSON-line binding. `Command.Path` and `Args` are the whole launch decision, so
 a consumer can run a managed interpreter over a package script. The child gets
 a scrubbed environment, `PATH` plus `SystemRoot` on Windows plus explicit
@@ -252,7 +255,7 @@ a scrubbed environment, `PATH` plus `SystemRoot` on Windows plus explicit
 failure or `Close` kills and reaps the process, and a closed process answers
 `plugin.ErrClosed` thereafter. Frames are limited to 24 MiB. Remote errors
 carry `retryAfterMilliseconds`, bounded by `plugin.MaxRetryAfterMilliseconds`
-(one year). Verification and authorization stay with `plugin.Open`.
+(one year). Verification and authorization stay with the session.
 
 ## Host helper, dotted methods and authoring
 

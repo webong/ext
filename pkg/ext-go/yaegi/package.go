@@ -6,21 +6,30 @@ import (
 	goruntime "runtime"
 
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 )
 
+// Package is an installed package, as the caller's package store reports it:
+// Verify checks it again against its manifest, and ArtifactPath locates one of
+// its artifacts. cgoengine/pledge/host/store.Installed is one. The backend opens
+// no store of its own.
+type Package interface {
+	Verify() error
+	ArtifactPath(name string) (string, error)
+}
+
 // PackageOptions prepares verified source loading for a caller-selected host.
-// entrypoint names it; empty selects the first entrypoint whose runtime is
-// Runtime. The entrypoint's artifact must be a tree.
+// manifest is the installed package's; entrypoint names one of its entrypoints,
+// and empty selects the first whose runtime is Runtime. The entrypoint's
+// artifact must be a tree.
 //
-// Like cengine/pledge/host.Open, it re-verifies the installed package before anything
+// Like cgoengine/pledge/host.Open, it re-verifies the installed package before anything
 // is evaluated: session.Verify runs after that check, and the source is then
 // read once and held to the artifact's digest. session.Connect is replaced.
 // The caller still owns package trust and operation authorization
 // (session.Authorize).
-func PackageOptions(installed store.Installed, entrypoint string, options Options, session plugin.Options) (plugin.Options, error) {
-	artifact, err := selectSource(installed.Manifest, entrypoint)
+func PackageOptions(manifest packagekit.Manifest, installed Package, entrypoint string, options Options, session plugin.Options) (plugin.Options, error) {
+	artifact, err := selectSource(manifest, entrypoint)
 	if err != nil {
 		return plugin.Options{}, err
 	}

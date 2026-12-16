@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -153,7 +154,7 @@ func runHostCase(t *testing.T, ref plugin.ContractRef, d plugin.Descriptor, c ho
 	if c.Authorize == "deny" {
 		authorize = func(context.Context, plugin.Request) error { return plugin.ErrDenied }
 	}
-	s, err := plugin.Open(context.Background(), d, plugin.Options{
+	s, err := refhost.Open(context.Background(), d, plugin.Options{
 		Verify: verify, Authorize: authorize, Timeout: 5 * time.Second,
 		Connect: func(ctx context.Context, _ plugin.Descriptor) (plugin.Backend, error) { return connect(ctx) },
 	})

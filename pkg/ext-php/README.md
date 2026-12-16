@@ -4,7 +4,7 @@
 
 A guest for `ext.io.pc/v1` over JSON lines that needs only `ext-json` (PHP 8.1+), with no
 Composer dependencies and no native build.
-Hosts use the Go `pkg/ext-go/engine/plugin/host/process` backend (or any JSON-line client) to run it.
+Hosts use the Go `pkg/ext-go/cgoengine/pledge` process host (`OpenProcess`, or any JSON-line client) to run it.
 A PHP program can also host plugins itself with the opt-in [host SDK](#host-sdk-extiohost) on the C engine.
 
 ```php

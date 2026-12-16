@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"io"
 
-	hosttrust "github.com/webong/ext/pkg/ext-go/engine/plugin/host/trust"
+	hosttrust "github.com/webong/ext/pkg/ext-go/cengine/pledge/trust"
 	"github.com/webong/ext/src/ctn/internal/adapter"
 )
 

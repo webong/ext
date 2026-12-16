@@ -10,12 +10,11 @@ import (
 	"os"
 	"path/filepath"
 
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/home"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/storelayout"
+	hosttrust "github.com/webong/ext/pkg/ext-go/cengine/pledge/trust"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
-	hosttrust "github.com/webong/ext/pkg/ext-go/engine/plugin/host/trust"
 	ml "github.com/webong/ext/src/ctn/contract/model"
 	mlplugin "github.com/webong/ext/src/ctn/model"
 )
@@ -212,8 +211,14 @@ func runTensorProvider(ctx context.Context, id, root string, ref ml.Reference, i
 	if err != nil {
 		return nil, err
 	}
+	executable, err := filepath.Abs(selected.Path)
+	if err != nil {
+		return nil, err
+	}
 	descriptor := selected.Package.Manifest.Descriptor
-	session, err := pledge.Open(ctx, descriptor, pledge.Options{
+	// The C engine launches the provider after Verify passes.
+	launch := pledge.LaunchOptions{ProcessOptions: pledge.ProcessOptions{Executable: executable, Arguments: []string{"run"}, Environment: os.Environ()}}
+	session, err := pledge.OpenProcess(ctx, descriptor, launch, pledge.Options{
 		Verify: func(ctx context.Context, d pledge.Descriptor) error {
 			current, currentDigest, err := resolveModelProvider(id)
 			if err != nil || currentDigest != digest || current.Artifact != selected.Artifact || filepath.Clean(current.Path) != filepath.Clean(selected.Path) {
@@ -232,9 +237,6 @@ func runTensorProvider(ctx context.Context, id, root string, ref ml.Reference, i
 				return pledge.ErrDenied
 			}
 			return nil
-		},
-		Connect: func(ctx context.Context, _ pledge.Descriptor) (pledge.Backend, error) {
-			return process.Start(ctx, process.Command{Path: selected.Path, Args: []string{"run"}, Env: os.Environ()})
 		},
 		Authorize: func(ctx context.Context, request pledge.Request) error {
 			if request.Contract != mlplugin.ContractRef || request.Operation != "infer" {

@@ -8,11 +8,10 @@ import (
 	"runtime"
 	"testing"
 
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/home"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/storelayout"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/trust"
 	"github.com/webong/ext/src/ctx/system/capture/surface"
 )
 
@@ -57,11 +56,7 @@ func TestSurfaceBackendRequiresTrustedInstalledGuest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	file, err := trust.New(filepath.Join(home.Packages(), ".package-trust.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := file.Record("ext.command/v1", id, digest); err != nil {
+	if err := pledge.TrustRecord(filepath.Join(home.Packages(), ".package-trust.json"), "ext.command/v1", id, digest); err != nil {
 		t.Fatal(err)
 	}
 	backend, closeBackend, err := openSurfaceBackend(context.Background())

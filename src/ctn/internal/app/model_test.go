@@ -15,7 +15,6 @@ import (
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
 	ml "github.com/webong/ext/src/ctn/contract/model"
 	mlplugin "github.com/webong/ext/src/ctn/model"
 )
@@ -237,7 +236,7 @@ func testDirectModelPeer(t *testing.T, packageRoot, id string, request mlplugin.
 			t.Fatal(err)
 		}
 		p, err := host.Open(ctx, entry.Package, host.Options{
-			Launch: &process.Command{Path: entry.Path, Args: []string{"run"}, Env: os.Environ()},
+			Launch: &host.Command{Path: entry.Path, Args: []string{"run"}, Env: os.Environ()},
 			Verify: func(context.Context) error {
 				_, err := resolve()
 				return err

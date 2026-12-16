@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/webong/ext/pkg/ext-go/core/dirlock"
+	cpledge "github.com/webong/ext/pkg/ext-go/cengine/pledge"
 	ml "github.com/webong/ext/src/ctn/contract/model"
 	inferencebridge "github.com/webong/ext/src/ctn/inference"
 	perceptionbridge "github.com/webong/ext/src/ctn/perception"
@@ -30,7 +30,7 @@ func TestProviderMutationsCoordinateWithPackageWriter(t *testing.T) {
 				t.Setenv(override, filepath.Join(t.TempDir(), "packages"))
 			}
 			path := filepath.Join(home, ".package-write.lock")
-			release, err := dirlock.Acquire(path)
+			release, err := holdWriter(path)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -70,7 +70,7 @@ func TestProviderMutationsCoordinateWithPackageWriter(t *testing.T) {
 				}
 				// The failed mutation must relinquish its ownership, allowing both a
 				// competing writer and the next command to proceed.
-				unlock, err := dirlock.Acquire(path)
+				unlock, err := holdWriter(path)
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -106,7 +106,7 @@ func TestProviderSessionsCoordinateWithPackageWriter(t *testing.T) {
 		},
 	}
 	path := filepath.Join(home, ".package-write.lock")
-	release, err := dirlock.Acquire(path)
+	release, err := holdWriter(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func TestProviderSessionsCoordinateWithPackageWriter(t *testing.T) {
 			if err := call(context.Background()); err == nil {
 				t.Fatal("missing package accepted")
 			}
-			unlock, err := dirlock.Acquire(path)
+			unlock, err := holdWriter(path)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -140,4 +140,14 @@ func TestProviderSessionsCoordinateWithPackageWriter(t *testing.T) {
 			}
 		})
 	}
+}
+
+// holdWriter takes the package-writer lock at path (<home>/.package-write.lock) through the engine,
+// as a competing writer would.
+func holdWriter(path string) (func() error, error) {
+	lib, err := cpledge.Default()
+	if err != nil {
+		return nil, err
+	}
+	return lib.AcquirePackageWriter(filepath.Dir(path))
 }

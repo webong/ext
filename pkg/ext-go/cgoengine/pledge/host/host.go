@@ -13,7 +13,6 @@ import (
 	cgoengine "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
 	"path/filepath"
 	"strings"
 	"time"
@@ -29,6 +28,23 @@ const DrainTimeout = 5 * time.Second
 // plugin.ReverseOptions, so a host need not import the root package for it.
 type ReverseOptions = plugin.ReverseOptions
 
+// Command is how the C engine starts a package's process.
+type Command struct {
+	// Path is the executable, a regular file; a relative path is resolved
+	// against the host's working directory.
+	Path string
+	// Args are the arguments after the executable name.
+	Args []string
+	// Dir is the working directory; empty is the package directory.
+	Dir string
+	// Env adds "KEY=value" entries to the scrubbed base environment (PATH,
+	// plus SystemRoot on Windows); an entry named PATH replaces it. The host's
+	// environment is never inherited.
+	Env []string
+	// StderrBytes bounds the retained stderr; zero retains 4096 bytes.
+	StderrBytes int
+}
+
 // Options supplies the admission policy and launch choice.
 type Options struct {
 	// Verify runs after package verification and before process launch. Use it
@@ -39,9 +55,8 @@ type Options struct {
 	// with the script). When nil, the package's first entrypoint artifact is
 	// started with no arguments. Dir defaults to the package directory, not the
 	// caller's working directory: a plugin that runs commands for the user needs
-	// Dir set explicitly. This is the same type contract/host takes; the engine
-	// does not use KillGrace.
-	Launch *process.Command
+	// Dir set explicitly.
+	Launch *Command
 	// Authorize runs before every call. When nil, any operation the reviewed
 	// descriptor declares is allowed.
 	Authorize func(context.Context, plugin.Request) error
@@ -77,7 +92,7 @@ type Process struct {
 // cancelling it after Open returns does not stop the plugin or its calls. Close
 // ends the process, and each Call takes its own context.
 func Open(ctx context.Context, installed store.Installed, options Options) (*Process, error) {
-	var launch process.Command
+	var launch Command
 	if options.Launch != nil {
 		launch = *options.Launch
 		if launch.Path == "" {

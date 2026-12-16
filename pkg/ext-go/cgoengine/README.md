@@ -22,24 +22,24 @@ re-exported so a program imports this package alone. The common API is `Open`,
 `GuestFromRegistry`, `ResolveRoute`, `ValidateSchema`, `CheckSchema`,
 `DirectoryDigest`, `ArtifactDigest` and `SHA256`. Subpackages:
 
-- [`host/processgraph`](host/processgraph): ordinary commands on the C execution graph.
-  `exec.Cmd` is a launch specification only; C owns process lifetime.
 - [`host/commandscope`](host/commandscope): reviewed dependency snapshots and an
   authenticated shell-call broker. `Run` executes a reviewed artifact through the
-  same native process nodes; consumers supply selection and authorization policy.
-- [`host/graphcall`](host/graphcall): one call to an installed, approved provider through the
-  engine's execution graph, hosted by the caller. A program that needs a capability another package
-  serves uses it when no host routes the call for it; the plan decides which package provides it.
+  same native process nodes (`cengine/pledge/processgraph`); consumers supply selection and
+  authorization policy.
 - [`packages`](packages): validate, resolve and verify `ext.io/v1` manifests.
-- [`host`](host): open an installed package as a running plugin; the same API as
-  [`cengine/pledge/host`](../cengine/pledge/host), over the engine's process runtime and sessions.
+- [`pledge/linked`](pledge/linked): the cgo driver of the engine's library interface, for
+  `cengine/pledge.BindInterface` (build tag `ext_pledge_cgo`; headers and library come from
+  `CGO_CFLAGS` and `CGO_LDFLAGS`). Unlike the `ext_cengine` binding it is a transport only.
+- [`host`](host): open an installed package as a running plugin, over the engine's process runtime
+  and sessions.
 - [`host/store`](host/store): the installed package store, with layered roots, `Verify` and
   `ListUnverified` (a manifest-only listing that hashes nothing; the result is unverified, see the
-  [`engine` README](../engine/README.md#listing-installed-packages)); the same
-  API as [`engine/plugin/host/store`](../engine/host/store), routed through the engine's digests and validation.
+  [listing installed packages](#listing-installed-packages) below), routed through the engine's digests and
+  validation. It is the only package store in Go: the pure-Go one was removed on 2026-12-16. `Download` and
+  `ExtractArchive` are Go here, since the engine leaves fetching to its caller.
 
-The old `engine/plugin/host` package has moved to `cengine/pledge/host`.
-Both package-host entry points run C-owned sessions and registry routes.
+The old `engine/plugin/host` package has moved to `host`, which runs C-owned sessions and registry
+routes.
 The store APIs remain separately importable.
 
 Manifest validation and plan resolution in the C engine are bounded by the manifest size: they sort
@@ -134,3 +134,76 @@ interface. A missing native library is an error, never a Go implementation fallb
 A driver describes this access to the C library. Yaegi, WASM, and HashiCorp are
 plugin backends: they describe guest execution and consume `engine/plugin` types,
 which retain identity through the existing `engine/plugin` aliases.
+
+## The package store
+
+`host/store` owns installation, replacement, removal, and verification for sealed
+packages, through the engine. `CopyOptions.PreserveExecutableArtifacts` is an explicit option for
+hosts whose packages include executable helpers outside the declared entrypoint;
+ordinary installs keep those files non-executable.
+
+### Installing from a pinned archive
+
+`Store.InstallArchive` installs a package, or upgrades the installed one of the same ID, from a
+zip, `.tar.gz` or plain tar named by a local path or an HTTPS URL and pinned by its SHA-256:
+
+```go
+installed, err := s.InstallArchive(ctx, store.Archive{
+    Source: "https://example.com/releases/reader-1.2.0.tar.gz",
+    SHA256: "…", // required
+    ID:     "example/reader", // optional: the package the archive must hold
+}, store.ArchiveOptions{})
+```
+
+The format is read from the content, not the name, and an unrecognized one is `ErrUnsupported`.
+Formats that need a dependency (zstd, xz) are not supported. The archive is checked against the digest before
+anything is extracted; extraction is bounded by the store's `Limits` (`MaxArchiveBytes`,
+`MaxTreeFiles`, `MaxTreeBytes`, `MaxArtifactBytes`) and refuses links, special files, absolute paths
+and paths that leave the destination. The manifest may sit at the top of the archive or in one
+top-level directory. What was extracted is then installed like a directory, so it is verified
+against its manifest.
+
+A successful install writes a `Receipt` (`Store.Receipt`) under `.receipts` in the root: the archive
+digest and the package revision it produced. A repeated call with the same digest returns the
+installed package without reading or downloading the archive, once that package has verified again.
+
+`Download`, `NewDownloadClient` and `ExtractArchive` are the same steps on their own. The default
+client follows at most `MaxDownloadRedirects` redirects, to HTTPS URLs without user information or a
+fragment only, and removes `Authorization`, `Cookie` and `Referer` from a redirected request; pass
+your own through `ArchiveOptions.Client`. The store runs the install in the C engine
+(`ext_pledge_store_install_archive`: the digest check, the extraction, the install or upgrade and the
+receipt), which the other language bindings share; it downloads an HTTPS source in Go first, since the
+engine leaves fetching to its caller. `ExtractArchive` and `Download` are Go.
+
+What an archive install and a download must do is fixed as fixtures every language's store runs:
+`lib/pledge/testdata/v1/archive-cases.json` with the archives beside it, and `download-cases.json`.
+`TestArchiveCases` and `TestDownloadCases` hold the store to them;
+`EXT_UPDATE_FIXTURES=1 go test -run TestWriteArchiveFixtures ./pledge/host/store` rewrites them.
+
+### The package manifest
+
+A package directory holds `plugin.json`, the `ext.io/v1` manifest, and exactly the artifacts it lists
+(`store.ManifestName`). A `package.json` is an ordinary file there: ship one as an artifact, or carry a Node
+tree with its own. Manifests named `package.json`, as in releases before v0.4.0, are not read.
+
+### Listing installed packages
+
+`host/store` has two ways to enumerate a root. `List` and `Load` verify every package, hashing each
+artifact, and fail closed on the first bad one. `ListUnverified` (also on `store.NewLayered`) reads
+only each package's manifest, so its cost does not depend on artifact size, and reports packages it
+could not read as `Check` values beside the good ones instead of failing the whole listing:
+
+```go
+packages, problems, err := s.ListUnverified()
+for _, p := range packages {
+    fmt.Println(p.Name(), p.Version(), p.Supports("example.read", "v1"), p.IsExecutable())
+}
+for _, c := range problems { // every c.Err is non-nil
+    log.Printf("%s (%s): %v", c.ID, c.Directory, c.Err)
+}
+```
+
+The result is **unverified**: use it to show what is installed, never to launch it. Content is checked
+only by `Installed.Verify`, `host.Open` and `ArtifactPath`, against the manifest read at listing time,
+and `host.Open` refuses a package whose content changed. With a 20,000-file tree package installed a
+listing takes about 80 microseconds where `List` takes 1.7 s.

@@ -17,7 +17,7 @@ for (engine, size, concurrency), values in sorted(groups.items(), key=lambda p:(
 print('''
 Both paths run the same Go JSON-line echo guest with empty environment and ten
 warmup calls. Calls include host request encoding and response decoding. The
-C path uses the shared engine through cgo; the Go path uses plugin.Session and
+C path uses the shared engine through cgo; the Go path uses the test-harness Go session (plugintest/refhost) and
 the existing JSON-line backend. These are end-to-end implementation comparisons,
 not isolated FFI costs or evidence that one language is intrinsically faster.
 

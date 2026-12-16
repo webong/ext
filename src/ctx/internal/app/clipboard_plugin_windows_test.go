@@ -8,11 +8,10 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/home"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/storelayout"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/trust"
 )
 
 func TestWindowsClipboardGuestHandshake(t *testing.T) {
@@ -55,11 +54,7 @@ func TestWindowsClipboardGuestHandshake(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	file, err := trust.New(filepath.Join(home.Packages(), ".package-trust.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := file.Record(clipboardTrustScope, clipboardGuestID("windows"), digest); err != nil {
+	if err := pledge.TrustRecord(filepath.Join(home.Packages(), ".package-trust.json"), clipboardTrustScope, clipboardGuestID("windows"), digest); err != nil {
 		t.Fatal(err)
 	}
 	backend, closeBackend, err := openClipboardBackend(context.Background())

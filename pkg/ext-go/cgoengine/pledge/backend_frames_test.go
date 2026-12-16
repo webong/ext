@@ -6,12 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost"
 	"reflect"
 	"testing"
 	"time"
 
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost/process"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/inprocess"
 )
 
@@ -72,7 +73,7 @@ func openCBackendReverse(t *testing.T, mode string, reverse *plugin.ReverseOptio
 func openGoInProcessReverseIn(t *testing.T, ctx context.Context, mode string, reverse *plugin.ReverseOptions) (reverseSession, error) {
 	t.Helper()
 	options := inProcessOptions(t, reverse)
-	s, err := plugin.Open(ctx, reverseDescriptor(), options)
+	s, err := refhost.Open(ctx, reverseDescriptor(), options)
 	if err != nil {
 		return nil, err
 	}
@@ -119,7 +120,7 @@ func openCBackend(t *testing.T, mode string) (progressSession, error) {
 
 func openGoInProcess(t *testing.T, mode string) (progressSession, error) {
 	t.Helper()
-	s, err := plugin.Open(context.Background(), progressDescriptor(), inProcessProgress())
+	s, err := refhost.Open(context.Background(), progressDescriptor(), inProcessProgress())
 	if err != nil {
 		return nil, err
 	}

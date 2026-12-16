@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost"
 	"sync"
 	"testing"
 	"time"
@@ -44,9 +45,11 @@ type Host interface {
 }
 type OpenHost func(context.Context, plugin.Descriptor, plugin.Options) (Host, error)
 
+// Run runs the suite with refhost, the Go test-harness session, as the host. Run it against the C
+// engine with RunWithHost.
 func Run(t *testing.T, factory Factory) {
 	RunWithHost(t, factory, func(ctx context.Context, d plugin.Descriptor, o plugin.Options) (Host, error) {
-		return plugin.Open(ctx, d, o)
+		return refhost.Open(ctx, d, o)
 	})
 }
 func RunWithHost(t *testing.T, factory Factory, openHost OpenHost) {

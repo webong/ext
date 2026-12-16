@@ -6,6 +6,7 @@ import (
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/author"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/stream"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/inprocess"
 	"sync/atomic"
 	"testing"
@@ -32,7 +33,7 @@ func TestPullAndScope(t *testing.T) {
 	}
 	g, _ := r.Guest(author.Options{Authorize: func(context.Context, plugin.Request) error { return nil }})
 	b, _ := inprocess.New(g)
-	s, err := plugin.Open(context.Background(), r.Descriptor(), plugin.Options{Verify: func(context.Context, plugin.Descriptor) error { return nil }, Authorize: func(context.Context, plugin.Request) error { return nil }, Connect: func(context.Context, plugin.Descriptor) (plugin.Backend, error) { return b, nil }})
+	s, err := refhost.Open(context.Background(), r.Descriptor(), plugin.Options{Verify: func(context.Context, plugin.Descriptor) error { return nil }, Authorize: func(context.Context, plugin.Request) error { return nil }, Connect: func(context.Context, plugin.Descriptor) (plugin.Backend, error) { return b, nil }})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -4,8 +4,8 @@ package adaptersnapshot
 import (
 	"context"
 	"fmt"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/processgraph"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/commandscope"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/processgraph"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"os"
 	"os/exec"
@@ -14,9 +14,9 @@ import (
 	"runtime"
 
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
+	cpledge "github.com/webong/ext/pkg/ext-go/cengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/storelayout"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
-	"github.com/webong/ext/pkg/ext-go/core/dirlock"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
 	adapter "github.com/webong/ext/src/ctx/internal/adapter"
 )
 
@@ -42,7 +42,11 @@ func Prepare(ctx context.Context, owner *adapter.Store, candidate *adapter.Adapt
 	case <-ctx.Done():
 		return fail(ctx.Err())
 	}
-	release, err := dirlock.Acquire(filepath.Join(filepath.Dir(owner.Home), ".package-write.lock"))
+	writer, err := cpledge.Default()
+	if err != nil {
+		return fail(err)
+	}
+	release, err := writer.AcquirePackageWriter(filepath.Dir(owner.Home))
 	if err != nil {
 		return fail(err)
 	}

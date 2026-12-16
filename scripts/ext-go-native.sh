@@ -51,14 +51,15 @@ done
 [[ -n "$ledger_path" ]] || { echo "Required C ledger library missing in $ledger" >&2; exit 1; }
 export EXT_PLEDGE_LIBRARY="$library_path" EXT_LEDGER_LIBRARY="$ledger_path"
 
-# The plugin binding: sessions, the registry and the command scope.
-go test ./pkg/ext-go/cengine/pledge -count=1 -json | python3 scripts/check-go-test-results.py TestNativeSession TestNativeSessionPreservesCallerContextAndTransportError TestNativeRegistryReleasesClosedTargets
+# The plugin binding: one Go API (cengine/pledge) held to the same checks (pledgetest) through
+# each driver of the engine's interface, purego here and the linked C library below.
+go test ./pkg/ext-go/cengine/pledge -count=1 -json | python3 scripts/check-go-test-results.py TestPuregoDriver/Engine/SessionErrorCauses TestPuregoDriver/Engine/ProcessObserverEvents TestPuregoDriver/RegistryReleasesClosedTargets TestPuregoDriver/SessionPreservesCallerContextAndTransportError TestPuregoDriver
 go test ./pkg/ext-go/cgoengine/pledge -run '^TestSharedLibrarySessionServesReverseCallsAndProgress$' -count=1 -json | python3 scripts/check-go-test-results.py TestSharedLibrarySessionServesReverseCallsAndProgress
-go test ./pkg/ext-go/cengine/pledge/host -count=1 -json | python3 scripts/check-go-test-results.py TestRegistryCases
+go test ./pkg/ext-go/cgoengine/pledge/host -count=1 -json | python3 scripts/check-go-test-results.py TestRegistryCases
 EXT_PLEDGE_BUILD="$(dirname "$library_path")" go test ./pkg/ext-go/cengine/library -run "^TestCommandScopeDescription$" -count=1 -json | python3 scripts/check-go-test-results.py TestCommandScopeDescription
 process_cases=(TestCommandNodes/binary-stdio TestCommandNodes/exit TestCommandNodes/cancellation TestCommandNodes/closed TestCommandNodes/start-failure TestCommandNodes/writer-error)
 if [[ "$(go env GOOS)" != windows ]]; then process_cases+=(TestCommandNodes/extra-file); fi
-go test ./pkg/ext-go/cgoengine/pledge/host/processgraph -count=1 -json | \
+go test ./pkg/ext-go/cengine/pledge/processgraph -count=1 -json | \
   python3 scripts/check-go-test-results.py "${process_cases[@]}" TestCommandPipe
 
 go test ./pkg/ext-go/cgoengine/pledge/host/commandscope -count=1 -json | python3 scripts/check-go-test-results.py TestNativeCommandScope
@@ -77,4 +78,12 @@ case "$(go env GOOS)" in
     if command -v cygpath >/dev/null 2>&1; then ledger_run_path="$(cygpath -u "$(dirname "$ledger_path")"):$PATH"; fi ;;
 esac
 PATH="$ledger_run_path" CGO_ENABLED=1 CGO_CFLAGS="-I$repo/lib/ledger/include" CGO_LDFLAGS="$ledger_link" go test -tags ext_ledger_cgo ./pkg/ext-go/cgoengine/ledger -run '^TestLinkedLedgerConformance$' -count=1 -json | python3 scripts/check-go-test-results.py TestLinkedLedgerConformance
+pledge_link="$library_path"
+pledge_run_path="$PATH"
+case "$(go env GOOS)" in
+  darwin|linux) pledge_link="$pledge_link -Wl,-rpath,$(dirname "$library_path")" ;;
+  windows) pledge_run_path="$(dirname "$library_path"):$PATH"
+    if command -v cygpath >/dev/null 2>&1; then pledge_run_path="$(cygpath -u "$(dirname "$library_path")"):$PATH"; fi ;;
+esac
+PATH="$pledge_run_path" CGO_ENABLED=1 CGO_CFLAGS="-I$repo/lib/pledge/include" CGO_LDFLAGS="$pledge_link" go test -tags ext_pledge_cgo ./pkg/ext-go/cgoengine/pledge/linked -run '^TestLinkedDriver$' -count=1 -json | python3 scripts/check-go-test-results.py TestLinkedDriver TestLinkedDriver/Engine/ProcessObserverEvents
 echo "ext-go native binding tests passed"

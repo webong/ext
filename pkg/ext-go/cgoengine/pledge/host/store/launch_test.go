@@ -5,8 +5,9 @@ import (
 	"encoding/json"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/package"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost/process"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 	"os"
 	"path/filepath"
@@ -71,7 +72,7 @@ func TestInstalledEntrypointLaunches(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer proc.Close()
-	s, err := plugin.Open(context.Background(), launchDescriptor, plugin.Options{
+	s, err := refhost.Open(context.Background(), launchDescriptor, plugin.Options{
 		Verify:    func(context.Context, plugin.Descriptor) error { return p.Verify() },
 		Authorize: func(context.Context, plugin.Request) error { return nil },
 		Connect:   func(context.Context, plugin.Descriptor) (plugin.Backend, error) { return proc, nil },

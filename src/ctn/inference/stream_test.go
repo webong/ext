@@ -70,7 +70,7 @@ func open(t *testing.T, p domain.Provider) *bridge.Client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := plugin.Open(ctx, *d, plugin.Options{Verify: func(context.Context, plugin.Descriptor) error { return nil }, Connect: func(context.Context, plugin.Descriptor) (plugin.Backend, error) { return b, nil }, Authorize: auth})
+	s, err := bridge.Open(ctx, *d, plugin.Options{Verify: func(context.Context, plugin.Descriptor) error { return nil }, Connect: func(context.Context, plugin.Descriptor) (plugin.Backend, error) { return b, nil }, Authorize: auth})
 	if err != nil {
 		t.Fatal(err)
 	}

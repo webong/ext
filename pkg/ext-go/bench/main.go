@@ -10,6 +10,7 @@ import (
 	cgoengine "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 	"io"
 	"os"
@@ -126,7 +127,7 @@ func run() error {
 			return nil
 		}
 	case "go":
-		s, err := plugin.Open(ctx, d, plugin.Options{Verify: func(context.Context, plugin.Descriptor) error { return nil }, Authorize: func(context.Context, plugin.Request) error { return nil }, Connect: func(context.Context, plugin.Descriptor) (plugin.Backend, error) { return launch(path) }})
+		s, err := refhost.Open(ctx, d, plugin.Options{Verify: func(context.Context, plugin.Descriptor) error { return nil }, Authorize: func(context.Context, plugin.Request) error { return nil }, Connect: func(context.Context, plugin.Descriptor) (plugin.Backend, error) { return launch(path) }})
 		if err != nil {
 			return fail("open and handshake", err)
 		}

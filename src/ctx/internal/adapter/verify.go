@@ -5,8 +5,8 @@ import (
 	"sort"
 	"strings"
 
+	hosttrust "github.com/webong/ext/pkg/ext-go/cengine/pledge/trust"
 	pledge "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
-	hosttrust "github.com/webong/ext/pkg/ext-go/engine/plugin/host/trust"
 )
 
 // TrustState is how an installed adapter's content compares with the digest

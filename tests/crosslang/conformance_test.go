@@ -128,7 +128,7 @@ type processConn struct {
 }
 
 // Close kills the guest before it closes the pipes, as the engine's own process host does
-// (engine/plugin/host/process). On Windows a pipe is not pollable, so closing the read end waits for the
+// (engine/plugin/plugintest/refhost/process). On Windows a pipe is not pollable, so closing the read end waits for the
 // client's pending Read to return; that Read returns only once the guest writes or exits. Closing
 // first therefore hung until the test timed out whenever a call was abandoned mid-read (the
 // late-call-fails case). Killing first ends the guest, which ends the Read.

@@ -61,7 +61,9 @@ both engines):
 ## The host
 
 ```go
-options, err := yaegi.PackageOptions(installed, "", yaegi.Options{
+// installed is the package as the caller's store reports it, such as a
+// cgoengine/pledge/host/store.Installed.
+options, err := yaegi.PackageOptions(installed.Manifest, installed, "", yaegi.Options{
 	Packages: append([]string{"net/url"}, yaegi.DefaultPackages...),
 	Timeout:  50 * time.Millisecond,
 }, plugin.Options{Verify: trust, Authorize: authorize})
@@ -70,7 +72,8 @@ if err != nil { return err }
 session, err := host.Open(ctx, installed.Manifest.Descriptor, options)
 ```
 
-`PackageOptions` re-verifies the installed package before anything is evaluated, then runs the caller's
+`PackageOptions` takes the package as a `yaegi.Package` (`Verify` and `ArtifactPath`), so the backend opens
+no store of its own. It re-verifies the installed package before anything is evaluated, then runs the caller's
 `Verify`, then reads the tree once into memory, holds what it read to the artifact's digest and
 evaluates that. `Open(ctx, dir, digest, options)` is the same below the session, for use inside a
 `plugin.Options.Connect` of the host's own.

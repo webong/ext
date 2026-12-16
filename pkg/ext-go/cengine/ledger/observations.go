@@ -1,7 +1,7 @@
-// Shared contracts are defined in engine/ledger; aliases preserve type identity.
+// The observation wire records are defined in cengine/ledger/observation; aliases preserve type identity.
 package ledger
 
-import shared "github.com/webong/ext/pkg/ext-go/engine/ledger/observation"
+import shared "github.com/webong/ext/pkg/ext-go/cengine/ledger/observation"
 
 const Namespace = shared.Namespace
 

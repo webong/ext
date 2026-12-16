@@ -3,6 +3,7 @@ package model_test
 import (
 	"context"
 	"errors"
+	cpledge "github.com/webong/ext/pkg/ext-go/cengine/pledge"
 	"os"
 	"runtime"
 	"testing"
@@ -41,7 +42,7 @@ func TestTensorContractRejectsInvalidInput(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	s, err := plugin.Open(ctx, *d, plugin.Options{
+	s, err := openC(ctx, *d, plugin.Options{
 		Verify:    func(context.Context, plugin.Descriptor) error { return nil },
 		Connect:   func(context.Context, plugin.Descriptor) (plugin.Backend, error) { return b, nil },
 		Authorize: auth,
@@ -91,4 +92,13 @@ func TestWireFixtures(t *testing.T) {
 	if len(response.Outputs) != 1 || len(response.Outputs[0].Float32()) != 2 || response.Outputs[0].Float32()[1] != 3 {
 		t.Fatalf("fixture outputs: %+v", response.Outputs)
 	}
+}
+
+// openC opens a session through the C engine.
+func openC(ctx context.Context, d plugin.Descriptor, o plugin.Options) (*cpledge.Session, error) {
+	lib, err := cpledge.Default()
+	if err != nil {
+		return nil, err
+	}
+	return lib.Open(ctx, d, o)
 }

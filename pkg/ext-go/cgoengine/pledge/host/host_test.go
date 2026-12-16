@@ -9,7 +9,8 @@ import (
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/packages"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost/process"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 	"os"
 	"path/filepath"
@@ -95,7 +96,7 @@ func TestOpenAndCallExecutablePackage(t *testing.T) {
 	if path, err := installed.Executable(); err != nil || filepath.Dir(path) != installed.Directory {
 		t.Fatalf("executable: %q %v", path, err)
 	}
-	p, err := host.Open(context.Background(), installed, host.Options{Launch: &process.Command{Path: mustExecutable(t, installed), Env: []string{"HOST_TEST_CHILD=1"}}})
+	p, err := host.Open(context.Background(), installed, host.Options{Launch: &host.Command{Path: mustExecutable(t, installed), Env: []string{"HOST_TEST_CHILD=1"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +133,7 @@ func TestLaunchOverrideAndAuthorize(t *testing.T) {
 	exe := mustExecutable(t, installed)
 	var denied []string
 	p, err := host.Open(context.Background(), installed, host.Options{
-		Launch: &process.Command{Path: exe, Args: []string{"-test.run=^$", "script.py"}, Env: []string{"HOST_TEST_CHILD=1"}},
+		Launch: &host.Command{Path: exe, Args: []string{"-test.run=^$", "script.py"}, Env: []string{"HOST_TEST_CHILD=1"}},
 		Authorize: func(_ context.Context, r plugin.Request) error {
 			if r.Operation == "fail" {
 				denied = append(denied, r.Operation)
@@ -159,7 +160,7 @@ func TestLaunchOverrideAndAuthorize(t *testing.T) {
 func TestOpenRejections(t *testing.T) {
 	installed := installExecutable(t)
 	exe := mustExecutable(t, installed)
-	if _, err := host.Open(context.Background(), installed, host.Options{Launch: &process.Command{}}); !errors.Is(err, plugin.ErrInvalid) {
+	if _, err := host.Open(context.Background(), installed, host.Options{Launch: &host.Command{}}); !errors.Is(err, plugin.ErrInvalid) {
 		t.Fatalf("empty launch path: %v", err)
 	}
 	// A package whose content changed after install never starts.
@@ -219,7 +220,7 @@ func envKeys(env []string) []string {
 	return keys
 }
 
-// The C engine's launch must match pkg/ext-go/engine/plugin/host/process: working directory
+// The C engine's launch must match the Go launcher (pkg/ext-go/engine/plugin/plugintest/refhost/process): working directory
 // defaulting to the package directory, a scrubbed environment of PATH plus the
 // caller's entries, and bounded retained stderr.
 func TestLaunchMatchesGoProcess(t *testing.T) {
@@ -227,7 +228,7 @@ func TestLaunchMatchesGoProcess(t *testing.T) {
 	exe := mustExecutable(t, installed)
 	env := []string{"HOST_TEST_CHILD=1", "HOST_TEST_NOISE=1", "EXTRA=1"}
 
-	p, err := host.Open(context.Background(), installed, host.Options{Launch: &process.Command{Path: exe, Env: env, StderrBytes: 100}})
+	p, err := host.Open(context.Background(), installed, host.Options{Launch: &host.Command{Path: exe, Env: env, StderrBytes: 100}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,7 +280,7 @@ func TestLaunchPathEnvironmentOverrideAndRejections(t *testing.T) {
 	// Keep the host's directories on PATH so a binary that loads DLLs from them
 	// still starts; the point is that the caller's value replaces the base.
 	custom := "custom" + string(os.PathListSeparator) + os.Getenv("PATH")
-	p, err := host.Open(context.Background(), installed, host.Options{Launch: &process.Command{Path: exe, Env: []string{"HOST_TEST_CHILD=1", "PATH=" + custom}}})
+	p, err := host.Open(context.Background(), installed, host.Options{Launch: &host.Command{Path: exe, Env: []string{"HOST_TEST_CHILD=1", "PATH=" + custom}}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -300,13 +301,13 @@ func TestLaunchPathEnvironmentOverrideAndRejections(t *testing.T) {
 	if paths != 1 {
 		t.Errorf("want one PATH entry, got %d", paths)
 	}
-	for _, bad := range []process.Command{{Path: filepath.Join(installed.Directory, "missing")}, {Path: installed.Directory}} {
+	for _, bad := range []host.Command{{Path: filepath.Join(installed.Directory, "missing")}, {Path: installed.Directory}} {
 		bad := bad
 		if _, err := host.Open(context.Background(), installed, host.Options{Launch: &bad}); err == nil {
 			t.Errorf("launch %q accepted", bad.Path)
 		}
 	}
-	if _, err := host.Open(context.Background(), installed, host.Options{Launch: &process.Command{Path: exe, Env: []string{"NOEQUALS"}}}); err == nil {
+	if _, err := host.Open(context.Background(), installed, host.Options{Launch: &host.Command{Path: exe, Env: []string{"NOEQUALS"}}}); err == nil {
 		t.Error("malformed environment entry accepted")
 	}
 }
@@ -316,7 +317,7 @@ func TestLaunchPathEnvironmentOverrideAndRejections(t *testing.T) {
 func goReference(t *testing.T, installed store.Installed, exe string, env []string, stderrBytes int, out *diag) string {
 	t.Helper()
 	var proc *process.Process
-	session, err := plugin.Open(context.Background(), installed.Manifest.Descriptor, plugin.Options{
+	session, err := refhost.Open(context.Background(), installed.Manifest.Descriptor, plugin.Options{
 		Verify:    func(context.Context, plugin.Descriptor) error { return installed.Verify() },
 		Authorize: func(context.Context, plugin.Request) error { return nil },
 		Timeout:   host.DefaultTimeout,
@@ -393,7 +394,7 @@ func TestOptionsEnvAddsToLaunchEnvAndRefusesDuplicates(t *testing.T) {
 	installed := installExecutable(t)
 	exe := mustExecutable(t, installed)
 	p, err := host.Open(context.Background(), installed, host.Options{
-		Launch: &process.Command{Path: exe, Env: []string{"HOST_TEST_CHILD=1"}},
+		Launch: &host.Command{Path: exe, Env: []string{"HOST_TEST_CHILD=1"}},
 		Env:    []string{"EXTRA=1"},
 	})
 	if err != nil {
@@ -414,7 +415,7 @@ func TestOptionsEnvAddsToLaunchEnvAndRefusesDuplicates(t *testing.T) {
 		t.Fatalf("both Launch.Env and Options.Env must reach the child: %v", out.Env)
 	}
 	for name, options := range map[string]host.Options{
-		"repeated across the lists": {Launch: &process.Command{Path: exe, Env: []string{"A=1"}}, Env: []string{"A=2"}},
+		"repeated across the lists": {Launch: &host.Command{Path: exe, Env: []string{"A=1"}}, Env: []string{"A=2"}},
 		"repeated within Env":       {Env: []string{"A=1", "A=2"}},
 		"no equals sign":            {Env: []string{"NOEQUALS"}},
 		"empty name":                {Env: []string{"=x"}},

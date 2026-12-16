@@ -323,7 +323,7 @@ host, err := cgoengine.NewWithBackend(descriptor, cgoengine.BackendOptions{
 
 The policies take validated JSON bytes. The factory runs after verification,
 and C checks its handshake against the selection. The same boundary accepts
-other Go `plugin.Backend` implementations without nesting a Go `plugin.Session`.
+other Go `plugin.Backend` implementations without nesting another session.
 This provides backend reachability, not a claim that those runtimes are ported
 into C. Backend contexts preserve the Go caller's values, bounded by per-call deadlines
 and backend lifetime cancellation. Local Go error causes remain available to

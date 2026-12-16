@@ -5,8 +5,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/processgraph"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/commandscope"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/processgraph"
 	"github.com/webong/ext/src/ctx/internal/adapterenv"
 	"github.com/webong/ext/src/ctx/internal/adaptersnapshot"
 	"io"
@@ -18,7 +18,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/webong/ext/pkg/ext-go/core/dirlock"
+	cpledge "github.com/webong/ext/pkg/ext-go/cengine/pledge"
 	modpkg "github.com/webong/ext/src/ctx/internal/adapter"
 	"github.com/webong/ext/src/ctx/internal/config"
 )
@@ -465,5 +465,9 @@ func reportErrorCode(stderr io.Writer, err error, code int) int {
 // The compatibility commands share the package writer lock with ext package.
 // Keep it across dependency checks, content changes, trust and shim changes.
 func acquireAdapterWriter() (func() error, error) {
-	return dirlock.Acquire(filepath.Join(filepath.Dir(modpkg.Home()), ".package-write.lock"))
+	lib, err := cpledge.Default()
+	if err != nil {
+		return nil, err
+	}
+	return lib.AcquirePackageWriter(filepath.Dir(modpkg.Home()))
 }

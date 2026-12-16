@@ -16,7 +16,7 @@ import (
 func TestBackendLibrariesUseSharedContracts(t *testing.T) {
 	contracts := map[string]bool{pluginPrefix + "/engine/plugin": true, pluginPrefix + "/engine/plugin/interop": true}
 	allowed := map[string]map[string]bool{
-		"yaegi/package.go": {pluginPrefix + "/engine/plugin/host/store": true, pluginPrefix + "/engine/plugin/package": true},
+		"yaegi/package.go": {pluginPrefix + "/engine/plugin/package": true},
 		"yaegi/yaegi.go":   {pluginPrefix + "/engine/plugin/transport/inprocess": true},
 		"wasm/wasm.go":     {pluginPrefix + "/engine/plugin/transport/jsonline": true},
 	}

@@ -1,10 +1,7 @@
 package arch_test
 
 import (
-	"bytes"
-	"go/ast"
 	"go/parser"
-	"go/printer"
 	"go/token"
 	"io/fs"
 	"os"
@@ -25,7 +22,7 @@ import (
 //	wasm        the engine binding for pkg/ext-go/core/wasm; needs engine and src/ctx/web
 //	hashicorp   the RPC backend uses the engine contracts
 //	yaegi       the Go source interpreter backend; needs engine and yaegi only, never cgoengine
-//	core        driver selection, the wasm contract and dirlock; standard library only
+//	core        the wasm contract; standard library only
 //	cengine     the C side: library opens the built copy purego needs, cguest exchanges bytes
 //	            with C ABI guests; its guest and ledger bindings consume the engine contracts
 //	(umbrella)  pkg/ext-go itself, the one module that may require them all
@@ -34,14 +31,14 @@ const pluginPrefix = "github.com/webong/ext/pkg/ext-go"
 // A module's allowed requirements among the repository's own modules.
 var pluginRequires = map[string][]string{
 	"pkg/ext-go/engine":     {},
-	"pkg/ext-go/cgoengine":  {"pkg/ext-go/core", "pkg/ext-go/engine", "pkg/ext-go/cengine"},
-	"pkg/ext-go/c2goengine": {"pkg/ext-go/core", "pkg/ext-go/engine", "pkg/ext-go/cengine"},
+	"pkg/ext-go/cgoengine":  {"pkg/ext-go/engine", "pkg/ext-go/cengine"},
+	"pkg/ext-go/c2goengine": {"pkg/ext-go/engine", "pkg/ext-go/cengine"},
 	"pkg/ext-go/wasm":       {"pkg/ext-go/core", "pkg/ext-go/engine"},
-	"pkg/ext-go/hashicorp":  {"pkg/ext-go/core", "pkg/ext-go/engine"},
-	"pkg/ext-go/yaegi":      {"pkg/ext-go/core", "pkg/ext-go/engine"},
+	"pkg/ext-go/hashicorp":  {"pkg/ext-go/engine"},
+	"pkg/ext-go/yaegi":      {"pkg/ext-go/engine"},
 	"pkg/ext-go/core":       {},
-	"pkg/ext-go/cengine":    {"pkg/ext-go/core", "pkg/ext-go/engine"},
-	"pkg/ext-go":            {"pkg/ext-go/engine", "pkg/ext-go/cgoengine", "pkg/ext-go/c2goengine", "pkg/ext-go/wasm", "pkg/ext-go/hashicorp", "pkg/ext-go/core", "pkg/ext-go/cengine"},
+	"pkg/ext-go/cengine":    {"pkg/ext-go/engine"},
+	"pkg/ext-go":            {"pkg/ext-go/engine", "pkg/ext-go/cgoengine", "pkg/ext-go/c2goengine", "pkg/ext-go/wasm", "pkg/ext-go/hashicorp", "pkg/ext-go/cengine"},
 }
 
 var requireLine = regexp.MustCompile(`(?m)^\s*(?:require\s+)?(github\.com/webong/ext/\S+)\s+v\S+`)
@@ -116,12 +113,12 @@ func TestYaegiBackendRequiresOnlyYaegi(t *testing.T) {
 		if len(fields) < 2 || !strings.HasPrefix(fields[1], "v") || !strings.Contains(fields[0], ".") {
 			continue
 		}
-		if fields[0] != "github.com/traefik/yaegi" && fields[0] != pluginPrefix+"/engine" && fields[0] != pluginPrefix+"/core" {
+		if fields[0] != "github.com/traefik/yaegi" && fields[0] != pluginPrefix+"/engine" {
 			got = append(got, fields[0])
 		}
 	}
 	if len(got) > 0 {
-		t.Errorf("pkg/ext-go/yaegi requires %v; it may require only core, engine and github.com/traefik/yaegi", got)
+		t.Errorf("pkg/ext-go/yaegi requires %v; it may require only engine and github.com/traefik/yaegi", got)
 	}
 }
 
@@ -195,105 +192,6 @@ func TestSandboxContractUsesOnlyTheStandardLibrary(t *testing.T) {
 	}
 }
 
-// engine/plugin/host/store and cengine/pledge/host are the pure-Go and native references an
-// application takes without cgoengine; cgoengine/pledge/host and cgoengine/pledge/host/store
-// are the same packages routed through the engine. Moving onto the engine must never need a
-// code change, so the routed package exports everything its reference does. It may export
-// more: what only the engine does, such as sealing a package (store.SealExecutable), has no
-// pure-Go copy.
-func TestEngineVariantsKeepTheSameAPI(t *testing.T) {
-	root := repoRoot(t)
-	for _, name := range []string{"host", "host/store"} {
-		base := "pkg/ext-go/engine/plugin"
-		if name == "host" {
-			base = "pkg/ext-go/cengine/pledge"
-		}
-		pure := exportedAPI(t, filepath.Join(root, base, name))
-		engine := exportedAPI(t, filepath.Join(root, "pkg/ext-go/cgoengine/pledge", name))
-		for line := range pure {
-			if !engine[line] {
-				t.Errorf("%s: in engine but not in cgoengine: %s", name, line)
-			}
-		}
-		if len(pure) == 0 {
-			t.Errorf("%s: no exported declarations found", name)
-		}
-	}
-}
-
-// exportedAPI describes every exported declaration of a package's non-test files:
-// functions and methods with their signatures, types with their exported fields,
-// constants and variables by name.
-func exportedAPI(t *testing.T, dir string) map[string]bool {
-	t.Helper()
-	fset := token.NewFileSet()
-	pkgs, err := parser.ParseDir(fset, dir, func(fi fs.FileInfo) bool { return !strings.HasSuffix(fi.Name(), "_test.go") }, 0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	render := func(n any) string {
-		var b bytes.Buffer
-		if err := printer.Fprint(&b, fset, n); err != nil {
-			t.Fatal(err)
-		}
-		return strings.Join(strings.Fields(b.String()), " ")
-	}
-	out := map[string]bool{}
-	for _, pkg := range pkgs {
-		for _, file := range pkg.Files {
-			for _, decl := range file.Decls {
-				switch d := decl.(type) {
-				case *ast.FuncDecl:
-					if !d.Name.IsExported() {
-						continue
-					}
-					recv := ""
-					if d.Recv != nil {
-						recv = render(d.Recv.List[0].Type)
-						if !ast.IsExported(strings.TrimLeft(strings.SplitN(recv, "[", 2)[0], "*")) {
-							continue
-						}
-						recv = "(" + recv + ") "
-					}
-					out["func "+recv+d.Name.Name+strings.TrimPrefix(render(d.Type), "func")] = true
-				case *ast.GenDecl:
-					for _, spec := range d.Specs {
-						switch s := spec.(type) {
-						case *ast.TypeSpec:
-							if !s.Name.IsExported() {
-								continue
-							}
-							line := "type " + s.Name.Name
-							if st, ok := s.Type.(*ast.StructType); ok {
-								var fields []string
-								for _, f := range st.Fields.List {
-									for _, n := range f.Names {
-										if n.IsExported() {
-											fields = append(fields, n.Name+" "+render(f.Type))
-										}
-									}
-								}
-								sort.Strings(fields)
-								line += " struct{" + strings.Join(fields, "; ") + "}"
-							} else {
-								line += " " + render(s.Type)
-							}
-							out[line] = true
-						case *ast.ValueSpec:
-							for _, n := range s.Names {
-								if n.IsExported() {
-									out[d.Tok.String()+" "+n.Name] = true
-								}
-							}
-						}
-					}
-				}
-			}
-		}
-	}
-	return out
-}
-
 // The plugin engine is layered. transport (how frames travel) and validate (how values are
 // checked) are leaves: they import neither host nor guest, and not each other. host (what runs
 // plugins on a machine) and guest (what a plugin implementation uses) build on them but never
@@ -334,7 +232,7 @@ func TestEngineGroupsKeepTheirLayering(t *testing.T) {
 	}
 }
 
-// core/driver and the generic C tooling stay independent of plugin behavior.
+// The driver selection (cengine/driver) and the generic C tooling stay independent of plugin behavior.
 // The native guest and ledger bindings may consume shared contracts; generic loading stays independent.
 func TestSwitcherAndCSideKnowNoLibrary(t *testing.T) {
 	root := repoRoot(t)
@@ -343,13 +241,83 @@ func TestSwitcherAndCSideKnowNoLibrary(t *testing.T) {
 	if matches, _ := filepath.Glob(filepath.Join(root, "pkg/ext-go/core", "*.go")); len(matches) > 0 {
 		t.Errorf("pkg/ext-go/core has Go files at its root (%v); the core module has no root package", matches)
 	}
-	// The plugin and ledger contracts belong to the engine module.
-	for _, moved := range []string{"plugin", "ledger"} {
+	// The plugin contracts belong to the engine module, and the ledger records to the binding
+	// that serves them: no guest or runtime backend uses them, so the stdlib-only engine
+	// does not carry them.
+	for moved, home := range map[string]string{"plugin": "pkg/ext-go/engine/plugin", "ledger": "pkg/ext-go/cengine/ledger"} {
 		if _, err := os.Stat(filepath.Join(root, "pkg/ext-go/core", moved)); err == nil {
-			t.Errorf("pkg/ext-go/core/%s exists; the %s contracts live in pkg/ext-go/engine/%s", moved, moved, moved)
+			t.Errorf("pkg/ext-go/core/%s exists; it lives in %s", moved, home)
 		}
 	}
-	for dir, own := range map[string]string{"pkg/ext-go/core/driver": pluginPrefix + "/core/driver", "pkg/ext-go/cengine": pluginPrefix + "/cengine/"} {
+	if _, err := os.Stat(filepath.Join(root, "pkg/ext-go/engine/ledger")); err == nil {
+		t.Error("pkg/ext-go/engine/ledger exists; the ledger records, observation and supervisor records and ledgertest live in pkg/ext-go/cengine/ledger")
+	}
+	// Ext's per-user roots are a host convention, beside the engine binding that uses them.
+	if _, err := os.Stat(filepath.Join(root, "pkg/ext-go/engine/plugin/host/home")); err == nil {
+		t.Error("pkg/ext-go/engine/plugin/host/home exists; it lives in pkg/ext-go/cengine/pledge/home")
+	}
+	// The package store, its manifest layout and the trust file are the engine's: Go reaches them
+	// through cgoengine/pledge/host/store and cengine/pledge (storelayout, trust), and keeps no
+	// pure-Go copy beside them.
+	for moved, home := range map[string]string{
+		"store":       "the engine-routed pkg/ext-go/cgoengine/pledge/host/store",
+		"trust":       "the engine's trust services and pkg/ext-go/cengine/pledge/trust",
+		"storelayout": "pkg/ext-go/cengine/pledge/storelayout",
+	} {
+		if _, err := os.Stat(filepath.Join(root, "pkg/ext-go/engine/plugin/host", moved)); err == nil {
+			t.Errorf("pkg/ext-go/engine/plugin/host/%s exists; it lives in %s", moved, home)
+		}
+	}
+	// engine has no host session: the Go session and its process launcher are the test harness
+	// engine/plugin/plugintest/refhost, which only tests import.
+	for gone, home := range map[string]string{
+		"pkg/ext-go/engine/plugin/session.go":         "pkg/ext-go/engine/plugin/plugintest/refhost",
+		"pkg/ext-go/engine/plugin/reverse_session.go": "pkg/ext-go/engine/plugin/plugintest/refhost",
+		"pkg/ext-go/engine/plugin/host/process":       "pkg/ext-go/engine/plugin/plugintest/refhost/process",
+	} {
+		if _, err := os.Stat(filepath.Join(root, gone)); err == nil {
+			t.Errorf("%s exists; it is the test harness %s", gone, home)
+		}
+	}
+	refhost := pluginPrefix + "/engine/plugin/plugintest/refhost"
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			return walkErr
+		}
+		if entry.IsDir() {
+			if name := entry.Name(); name == "node_modules" || name == ".git" || name == "testdata" || strings.HasPrefix(name, ".") && path != root {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if filepath.Ext(path) != ".go" || strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
+		if err != nil {
+			return nil
+		}
+		rel, _ := filepath.Rel(root, path)
+		rel = filepath.ToSlash(rel)
+		for _, imp := range file.Imports {
+			name, _ := strconv.Unquote(imp.Path.Value)
+			if (name == refhost || strings.HasPrefix(name, refhost+"/")) && !strings.Contains(rel, "/plugintest/") && !strings.HasPrefix(rel, "pkg/ext-go/bench/") {
+				t.Errorf("%s imports %s; the Go session is a test harness, and hosts use cgoengine/pledge", rel, name)
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Driver selection lives where the drivers register, and the package-writer lock is the
+	// engine's (cengine/pledge.AcquirePackageWriter): neither comes back to core.
+	for moved, home := range map[string]string{"driver": "pkg/ext-go/cengine/driver", "dirlock": "the engine's package_writer (cengine/pledge.AcquirePackageWriter)"} {
+		if _, err := os.Stat(filepath.Join(root, "pkg/ext-go/core", moved)); err == nil {
+			t.Errorf("pkg/ext-go/core/%s exists; it lives in %s", moved, home)
+		}
+	}
+	for dir, own := range map[string]string{"pkg/ext-go/cengine": pluginPrefix + "/cengine/"} {
 		err := filepath.WalkDir(filepath.Join(root, dir), func(path string, entry fs.DirEntry, walkErr error) error {
 			if walkErr == nil && entry.IsDir() && (path == filepath.Join(root, "pkg/ext-go/cengine/cguest/backend") || path == filepath.Join(root, "pkg/ext-go/cengine/cguest/guest") || path == filepath.Join(root, "pkg/ext-go/cengine/ledger") || path == filepath.Join(root, "pkg/ext-go/cengine/pledge")) {
 				return filepath.SkipDir

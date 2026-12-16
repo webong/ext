@@ -152,7 +152,7 @@ interface_test="$(dirname "$resolve_test")/ext_interface_test"
 registry_test="$(dirname "$resolve_test")/ext_registry_test"
 [[ -f "$registry_test" ]] || registry_test="$registry_test.exe"
 "$registry_test" "$repo/lib/pledge/testdata/v1/registry-cases.json"
-go test ./pkg/ext-go/engine/plugin/host/store -run '^TestResolveEntrypoint' -count=1
+go test ./pkg/ext-go/cgoengine/pledge/host/store -run '^TestResolveEntrypoint' -count=1
 case "$(go env GOOS)" in
   darwin|linux)
     go test ./pkg/ext-go/cengine/pledge/peer -count=1 -timeout=1m -json | python3 scripts/check-go-test-results.py \
@@ -174,7 +174,7 @@ if [[ "$(go env GOOS)" != windows ]]; then
 fi
 
 # Shared writer coordination, including product-owned catalog setup helpers.
-go test ./pkg/ext-go/core/dirlock -count=1
+go test ./pkg/ext-go/cengine/pledge -run '^TestPuregoDriver$/^PackageWriter$' -count=1 -json | python3 scripts/check-go-test-results.py TestPuregoDriver/PackageWriter
 go test ./src/ctn/internal/app -run '^(TestProviderMutationsCoordinateWithPackageWriter|TestProviderSessionsCoordinateWithPackageWriter|TestInferenceProviderRequiresTrustedPackage|TestPerceptionProviderPackageTrustAndCall|TestModelRunThroughTrustedProviderPackage)$' -count=1 -json | python3 scripts/check-go-test-results.py \
   TestProviderMutationsCoordinateWithPackageWriter TestProviderSessionsCoordinateWithPackageWriter TestPerceptionProviderPackageTrustAndCall/cancel-owned-session TestInferenceProviderRequiresTrustedPackage TestPerceptionProviderPackageTrustAndCall TestModelRunThroughTrustedProviderPackage
 
@@ -185,4 +185,4 @@ fs_test="$(dirname "$resolve_test")/ext_fs_write_test"
 [[ -f "$fs_test" ]] || fs_test="$fs_test.exe"
 "$fs_test" "$build_dir/writer-fs"
 
-go test ./pkg/ext-go/engine/ledger/observation -run "^TestRecorderWireRecords$" -count=1 -json | python3 scripts/check-go-test-results.py TestRecorderWireRecords
+go test ./pkg/ext-go/cengine/ledger/observation -run "^TestRecorderWireRecords$" -count=1 -json | python3 scripts/check-go-test-results.py TestRecorderWireRecords

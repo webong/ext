@@ -108,8 +108,8 @@ module proxy.
 
 | Module | Holds | Requires |
 | --- | --- | --- |
-| `pkg/ext-go/core` | driver selection (`core/driver`), the WebAssembly host contract (`core/wasm`) and the directory lock (`core/dirlock`); no root package | standard library only |
-| `pkg/ext-go/engine` | the shared plugin model and contracts (`engine/plugin`), the shared ledger records (`engine/ledger`), the pure-Go engine kept as a conformance reference, and the guest SDK | standard library only |
+| `pkg/ext-go/core` | the WebAssembly host contract (`core/wasm`); no root package. Driver selection moved to `cengine/driver` and the directory lock to the engine (2026-12-16) | standard library only |
+| `pkg/ext-go/engine` | the shared plugin model and contracts (`engine/plugin`) and the guest SDK; no host session (the Go session is the test harness `engine/plugin/plugintest/refhost` since 2026-12-16) | standard library only |
 | `pkg/ext-go/cengine` | the C side of every library of `lib/`: loading (`library`), fetching and binding (`fetch`, `bind`, `libcmd`), C ABI guests (`cguest`) and the ledger binding (`ledger`) | `engine`; purego |
 | `pkg/ext-go/cgoengine` | the Go entry point to the C plugin engine, through cgo or purego | `engine`, `cengine` |
 | `pkg/ext-go/c2goengine` | the binding of `lib/pledge` translated to Go by ccgo; the translation itself is fetched, not committed | `core`, `engine`, `cengine`; `modernc.org/libc` |

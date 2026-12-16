@@ -11,8 +11,9 @@
 #endif
 
 /* The package store: install, upgrade, replace, remove and load. The rules are
- * those of the Go store (engine/plugin/host/store) and the two are held together by
- * differential tests. A package is installed by copying it into a staging
+ * held by tests/store_lifecycle.c and by the Go store's tests, which run on this one
+ * (pkg/ext-go/cgoengine/pledge/host/store); the pure-Go store they were first
+ * written against has been removed. A package is installed by copying it into a staging
  * directory below the root, verifying the copy, and renaming it into place; an
  * upgrade moves the old directory aside first and puts it back if the new one
  * cannot take its place. */
@@ -1541,9 +1542,9 @@ ext_pledge_status ext_pledge_store_list_unverified(ext_pledge_store *store, ext_
   return report(&store, 1, 2, listing);
 }
 
-/* Entrypoint resolution (ext_pledge_store_resolve_entrypoint). The rules are those of
- * the Go store's ResolveEntrypoint (engine/plugin/host/store/discovery.go), which the
- * differential tests hold this to. The platform is named as Go names it: a
+/* Entrypoint resolution (ext_pledge_store_resolve_entrypoint). The rules are those
+ * the former pure-Go store's ResolveEntrypoint followed; tests/store_resolve.c holds
+ * this to them. The platform is named as Go names it: a
  * manifest's artifact "os" and "arch" and the ".<os>" suffix of an entrypoint
  * name use runtime.GOOS and runtime.GOARCH values. */
 static const char *build_os(void) {

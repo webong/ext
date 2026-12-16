@@ -372,56 +372,6 @@ func (l *Limiter) Pending() uint64 {
 	return n
 }
 
-// callbackSink applies the host-side limits as a backstop and calls fn. It is
-// the sink a Session installs for CallProgress.
-type callbackSink struct {
-	limiter *Limiter
-	fn      func(Progress)
-	mu      sync.Mutex
-}
-
-func newCallbackSink(l ProgressLimits, fn func(Progress)) *callbackSink {
-	return &callbackSink{limiter: NewLimiter(l, nil), fn: fn}
-}
-
-func (s *callbackSink) Deliver(p Progress) (bool, error) {
-	if err := p.Validate(); err != nil {
-		return false, err
-	}
-	// A guest reports its own drops; the count it sends is added to ours.
-	sent := p.Dropped
-	if p.Kind == "log" && p.Text == "" && p.Stream == "" && sent > 0 {
-		// A marker carries only a count. It is folded into the total reported by
-		// the next event or the final marker, and is not itself rate-limited.
-		s.limiter.Carry(sent)
-		return true, nil
-	}
-	dropped, ok := s.limiter.Admit(p)
-	if !ok {
-		s.limiter.Carry(sent) // the dropped event's own count must not vanish with it
-		return false, nil
-	}
-	p.Dropped = sent + dropped
-	s.call(p)
-	return true, nil
-}
-
-// finish delivers a final marker for events never reported.
-func (s *callbackSink) finish() {
-	if n := s.limiter.Pending(); n > 0 {
-		s.call(Progress{Kind: "log", Dropped: n})
-	}
-}
-
-func (s *callbackSink) call(p Progress) {
-	if s.fn == nil {
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.fn(p)
-}
-
 // ReverseOptions configures the services a host offers to its plugin.
 type ReverseOptions struct {
 	// Handle serves a reverse call that Authorize allowed. The context derives
@@ -440,16 +390,6 @@ type ReverseOptions struct {
 	// MaxInFlight bounds concurrent reverse calls; zero uses
 	// DefaultReverseInFlight.
 	MaxInFlight int
-}
-
-func (o ReverseOptions) validate() error {
-	if o.Handle == nil || o.Authorize == nil {
-		return ErrDenied
-	}
-	if o.Timeout < 0 || o.MaxPayloadBytes < 0 || o.MaxPayloadBytes > MaxFrameBytes || o.MaxInFlight < 0 || o.MaxInFlight > 1024 {
-		return ErrInvalid
-	}
-	return nil
 }
 
 // ReverseResult is the host's answer to a reverse request.

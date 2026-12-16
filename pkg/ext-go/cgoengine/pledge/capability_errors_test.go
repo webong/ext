@@ -11,6 +11,7 @@ import (
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/author"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/capability"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/instance"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/inprocess"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/validate/schema"
 	"testing"
@@ -100,7 +101,7 @@ func capabilityRig(t *testing.T, c bool, health func(context.Context) (capabilit
 		}
 		backend, _ = inprocess.New(g)
 		open = func() (author.Caller, error) {
-			s, err := plugin.Open(context.Background(), r.Descriptor(), options)
+			s, err := refhost.Open(context.Background(), r.Descriptor(), options)
 			if s != nil {
 				closers = append(closers, func() { s.Abort() })
 			}

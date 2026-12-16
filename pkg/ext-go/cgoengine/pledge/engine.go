@@ -393,7 +393,7 @@ func (h *Host) callProgress(ctx context.Context, contract plugin.ContractRef, op
 var operationName = regexp.MustCompile(`^[a-z0-9][a-z0-9._/-]{0,255}$`)
 
 // eventCode names how a call ended in an observer event, as the Go session names it
-// (contract/observe.go); TestSessionObserverEventsMatchGo keeps the two in step.
+// (contract/observe.go); TestSessionObserverEvents holds it to the recorded events.
 func eventCode(err error) string {
 	if err == nil {
 		return "ok"

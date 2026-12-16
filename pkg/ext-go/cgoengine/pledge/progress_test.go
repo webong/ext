@@ -6,13 +6,14 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost"
 	"os"
 	"reflect"
 	"testing"
 	"time"
 
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost/process"
 )
 
 // progressSession is the part of a session the progress comparison uses.
@@ -47,7 +48,7 @@ func openGo(t *testing.T, mode string) (progressSession, error) {
 	options.Connect = func(ctx context.Context, _ plugin.Descriptor) (plugin.Backend, error) {
 		return process.Start(ctx, process.Command{Path: exe, Env: []string{guestEnv + "=" + mode}})
 	}
-	s, err := plugin.Open(context.Background(), progressDescriptor(), options)
+	s, err := refhost.Open(context.Background(), progressDescriptor(), options)
 	if err != nil {
 		return nil, err
 	}

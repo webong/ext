@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost"
 	"net"
 	"strings"
 	"sync"
@@ -34,7 +35,7 @@ func reverseDescriptor() plugin.Descriptor {
 }
 
 type rig struct {
-	session *plugin.Session
+	session *refhost.Session
 	stop    func()
 }
 
@@ -47,7 +48,7 @@ func open(t *testing.T, ctx context.Context, d plugin.Descriptor, handler plugin
 	}
 	served := make(chan error, 1)
 	go func() { served <- ServeGuest(ctx, server, guest) }()
-	session, err := plugin.Open(ctx, d, plugin.Options{
+	session, err := refhost.Open(ctx, d, plugin.Options{
 		Verify:    func(context.Context, plugin.Descriptor) error { return nil },
 		Connect:   func(context.Context, plugin.Descriptor) (plugin.Backend, error) { return NewClient(host), nil },
 		Authorize: func(context.Context, plugin.Request) error { return nil },
@@ -259,7 +260,7 @@ func TestReverseHandlerEndsWithItsCall(t *testing.T) {
 
 // rawGuest speaks the guest side by hand so tests can send frames a correct
 // guest never would.
-func rawGuest(t *testing.T, d plugin.Descriptor, reverse *plugin.ReverseOptions) (*plugin.Session, *bufio.Reader, net.Conn) {
+func rawGuest(t *testing.T, d plugin.Descriptor, reverse *plugin.ReverseOptions) (*refhost.Session, *bufio.Reader, net.Conn) {
 	t.Helper()
 	host, guest := net.Pipe()
 	reader := bufio.NewReader(guest)
@@ -274,7 +275,7 @@ func rawGuest(t *testing.T, d plugin.Descriptor, reverse *plugin.ReverseOptions)
 		data, _ := json.Marshal(plugin.Response{APIVersion: plugin.APIVersion, ID: hello.ID, Payload: payload})
 		_ = writeFrame(guest, data)
 	}()
-	session, err := plugin.Open(context.Background(), d, plugin.Options{
+	session, err := refhost.Open(context.Background(), d, plugin.Options{
 		Verify:    func(context.Context, plugin.Descriptor) error { return nil },
 		Connect:   func(context.Context, plugin.Descriptor) (plugin.Backend, error) { return NewClient(host), nil },
 		Authorize: func(context.Context, plugin.Request) error { return nil },
@@ -424,7 +425,7 @@ func TestOutstandingProgressNeverFollowsTheResponse(t *testing.T) {
 }
 
 // openInProcess opens a session over the in-process backend.
-func openInProcess(t *testing.T, ctx context.Context, d plugin.Descriptor, handler plugin.Handler, reverse *plugin.ReverseOptions) *plugin.Session {
+func openInProcess(t *testing.T, ctx context.Context, d plugin.Descriptor, handler plugin.Handler, reverse *plugin.ReverseOptions) *refhost.Session {
 	t.Helper()
 	guest, err := plugin.NewGuest(d, plugin.GuestOptions{Handler: handler})
 	if err != nil {
@@ -434,7 +435,7 @@ func openInProcess(t *testing.T, ctx context.Context, d plugin.Descriptor, handl
 	if err != nil {
 		t.Fatal(err)
 	}
-	session, err := plugin.Open(ctx, d, plugin.Options{
+	session, err := refhost.Open(ctx, d, plugin.Options{
 		Verify:    func(context.Context, plugin.Descriptor) error { return nil },
 		Connect:   func(context.Context, plugin.Descriptor) (plugin.Backend, error) { return backend, nil },
 		Authorize: func(context.Context, plugin.Request) error { return nil },
@@ -590,13 +591,13 @@ func TestHandlerSeesTheHostsProgressLimits(t *testing.T) {
 			return json.RawMessage(`1`), nil
 		}
 	}
-	opens := map[string]func(chan<- seen) *plugin.Session{
-		"over the wire": func(out chan<- seen) *plugin.Session {
+	opens := map[string]func(chan<- seen) *refhost.Session{
+		"over the wire": func(out chan<- seen) *refhost.Session {
 			r := open(t, context.Background(), reverseDescriptor(), record(out), nil)
 			t.Cleanup(r.stop)
 			return r.session
 		},
-		"in process": func(out chan<- seen) *plugin.Session {
+		"in process": func(out chan<- seen) *refhost.Session {
 			return openInProcess(t, context.Background(), reverseDescriptor(), record(out), nil)
 		},
 	}

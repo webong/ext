@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
+	hosttrust "github.com/webong/ext/pkg/ext-go/cengine/pledge/trust"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
-	hosttrust "github.com/webong/ext/pkg/ext-go/engine/plugin/host/trust"
 	"github.com/webong/ext/src/ctn/internal/adapter"
 	"github.com/webong/ext/src/ctn/internal/content"
 	"github.com/webong/ext/src/ctn/internal/ctoadmission"

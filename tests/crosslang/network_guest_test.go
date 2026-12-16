@@ -9,11 +9,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/storelayout"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
 	contract "github.com/webong/ext/pkg/ext-go/engine/plugin"
-	hostprocess "github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
+	hostprocess "github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost/process"
 )
 
 func TestNetworkResourceGuest(t *testing.T) {

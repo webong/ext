@@ -113,7 +113,7 @@ Host side (`contract`, `contract/host`):
   carry through: a host that is itself a plugin can answer a child's reverse call
   by making its own reverse call upstream, and deadlines nest child < this call
   < the top call. A session-scoped handler's context is derived without
-  cancellation from the context given to `plugin.Open` (values kept), canceled
+  cancellation from the context given to the session's `Open` (values kept), canceled
   when the session ends.
 - A host that sets no `Reverse` denies every reverse call.
 

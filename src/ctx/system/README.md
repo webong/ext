@@ -118,9 +118,9 @@ frames finite PCM16 data.
 The graph store, the recorder that writes what these collectors find into it, and the
 process supervisor are the ledger: [`lib/ledger`](../../../lib/ledger/README.md) in C and
 [`pkg/ext-go/cengine/ledger`](../../../pkg/ext-go/cengine/ledger/README.md) for its Go binding.
-The Go ledger uses its own wire records in `engine/ledger/observation` and does not require this module. Nothing here depends on the ledger. The path `res/graph` was used briefly
+The Go ledger uses its own wire records in `cengine/ledger/observation` and does not require this module. Nothing here depends on the ledger. The path `res/graph` was used briefly
 for an earlier form of this module (v0.1.x, deprecated), and then for the Go graph module until it moved
-into `pkg/ext-go/engine/ledger`.
+into `pkg/ext-go/engine/ledger` (now `pkg/ext-go/cengine/ledger`).
 See the migration table in [module history](../../../docs/module-history.md#migration).
 
 See [host discovery](../../../docs/host-discovery.md) and the

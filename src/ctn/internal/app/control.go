@@ -10,9 +10,9 @@ import (
 	"runtime"
 
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/graphcall"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/home"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/graphcall"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
 )
 
 // control returns what reaches cto.admission/v1. When a host runs ctn as one of its packages

@@ -4,20 +4,49 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost"
 	"os"
 	"path/filepath"
 	"testing"
 
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest"
 	"github.com/webong/ext/pkg/ext-go/yaegi"
 )
 
-// install seals the conformance guest as a package whose go-source
-// entrypoint names a tree, installs it and returns it.
-func install(t *testing.T) store.Installed {
+// installedTree is a package as a store reports it: Verify holds every tree
+// artifact to its digest again, as an installed package's Verify does.
+type installedTree struct {
+	manifest  packagekit.Manifest
+	directory string
+}
+
+func (p installedTree) Verify() error {
+	for _, a := range p.manifest.Artifacts {
+		digest, err := plugin.TreeDigest(p.directory, a.Path)
+		if err != nil {
+			return err
+		}
+		if digest != a.SHA256 {
+			return plugin.ErrMismatch
+		}
+	}
+	return nil
+}
+
+func (p installedTree) ArtifactPath(name string) (string, error) {
+	for _, a := range p.manifest.Artifacts {
+		if a.Name == name {
+			return filepath.Join(p.directory, filepath.FromSlash(a.Path)), nil
+		}
+	}
+	return "", plugin.ErrNotFound
+}
+
+// install lays out the conformance guest as a package whose go-source
+// entrypoint names a tree.
+func install(t *testing.T) installedTree {
 	t.Helper()
 	source := t.TempDir()
 	guest := filepath.Join(source, "guest")
@@ -39,18 +68,10 @@ func install(t *testing.T) store.Installed {
 		Artifacts:   []packagekit.Artifact{{Name: "guest", Path: "guest", Kind: packagekit.ArtifactTree, SHA256: digest}},
 		Entrypoints: []packagekit.Entrypoint{{Name: "main", Runtime: yaegi.Runtime, Artifact: "guest", Protocols: []string{plugin.APIVersion}}},
 	}
-	if err := store.WriteManifest(source, m); err != nil {
+	if err := m.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	s, err := store.New(t.TempDir(), store.Limits{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	installed, err := s.Install(source)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return installed
+	return installedTree{manifest: m, directory: source}
 }
 
 func TestOpenPackage(t *testing.T) {
@@ -77,7 +98,7 @@ func TestOpenPackage(t *testing.T) {
 	}
 
 	// The installed package is re-verified before anything is evaluated.
-	if err := os.WriteFile(filepath.Join(installed.Directory, "guest", "guest.go"), []byte("package main\n"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(installed.directory, "guest", "guest.go"), []byte("package main\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	_, err = openPackage(context.Background(), installed, "main", yaegi.Options{}, plugin.Options{
@@ -97,17 +118,17 @@ func TestOpenPackageSelectsGoSource(t *testing.T) {
 	if _, err := openPackage(context.Background(), installed, "other", yaegi.Options{}, plugin.Options{}); !errors.Is(err, plugin.ErrNotFound) {
 		t.Fatalf("missing entrypoint: %v", err)
 	}
-	installed.Manifest.Entrypoints[0].Runtime = "process"
+	installed.manifest.Entrypoints[0].Runtime = "process"
 	if _, err := openPackage(context.Background(), installed, "", yaegi.Options{}, plugin.Options{}); !errors.Is(err, plugin.ErrNotFound) {
 		t.Fatalf("no go-source entrypoint: %v", err)
 	}
 }
 
 // The fixture oracle is chosen by the test; the backend no longer owns a host.
-func openPackage(ctx context.Context, p store.Installed, entry string, o yaegi.Options, session plugin.Options) (*plugin.Session, error) {
-	opts, err := yaegi.PackageOptions(p, entry, o, session)
+func openPackage(ctx context.Context, p installedTree, entry string, o yaegi.Options, session plugin.Options) (*refhost.Session, error) {
+	opts, err := yaegi.PackageOptions(p.manifest, p, entry, o, session)
 	if err != nil {
 		return nil, err
 	}
-	return plugin.Open(ctx, p.Manifest.Descriptor, opts)
+	return refhost.Open(ctx, p.manifest.Descriptor, opts)
 }

@@ -9,7 +9,6 @@ import (
 
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
 )
 
 // RuntimeOptions binds a source plugin to a separately installed, reviewed
@@ -79,7 +78,7 @@ func OpenRuntime(ctx context.Context, installed store.Installed, runtime Runtime
 		}
 		return nil
 	}
-	options.Launch = &process.Command{
+	options.Launch = &Command{
 		Path: path,
 		Args: append([]string{script}, runtime.Arguments...),
 		Dir:  installed.Directory,

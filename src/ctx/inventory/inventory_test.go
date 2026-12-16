@@ -14,7 +14,6 @@ import (
 
 	native "github.com/webong/ext/pkg/ext-go/cengine/ledger"
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	ledger "github.com/webong/ext/pkg/ext-go/engine/ledger"
 	contract "github.com/webong/ext/src/ctx/system/service/inventory"
 )
 
@@ -247,7 +246,7 @@ func show(v any) string {
 	return string(data)
 }
 
-// TestGraphShape checks the namespace, the keys and the edges a report leaves in the ledger.
+// TestGraphShape checks the namespace, the keys and the edges a report leaves in the native.
 func TestGraphShape(t *testing.T) {
 	store := stores(t)["memory"]()
 	report := []byte(`{"version":1,"scopes":[{"id":"default","kind":"environment","coverage":{"state":"complete"},"observed_at":"2026-12-03T10:00:00Z"}],
@@ -344,4 +343,4 @@ func TestNeverScanned(t *testing.T) {
 }
 
 var _ Store = (*native.NativeStore)(nil)
-var _ = ledger.Schema{}
+var _ = native.Schema{}

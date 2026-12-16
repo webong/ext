@@ -11,12 +11,11 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/home"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/storelayout"
+	hosttrust "github.com/webong/ext/pkg/ext-go/cengine/pledge/trust"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
-	hosttrust "github.com/webong/ext/pkg/ext-go/engine/plugin/host/trust"
 	domain "github.com/webong/ext/src/ctn/contract/perception"
 	bridge "github.com/webong/ext/src/ctn/perception"
 )
@@ -218,8 +217,14 @@ func withPerceptionClient(ctx context.Context, id string, fn func(*bridge.Client
 	if err != nil {
 		return err
 	}
+	path, err := filepath.Abs(selected.Path)
+	if err != nil {
+		return err
+	}
 	descriptor := bridge.Descriptor(pledge.Identity{ID: id, Revision: executable, Version: selected.Package.Version()})
-	session, err := pledge.Open(ctx, descriptor, pledge.Options{
+	// The C engine launches the provider after Verify passes.
+	launch := pledge.LaunchOptions{ProcessOptions: pledge.ProcessOptions{Executable: path, Arguments: []string{"run"}, Environment: os.Environ()}}
+	session, err := pledge.OpenProcess(ctx, descriptor, launch, pledge.Options{
 		Verify: func(_ context.Context, d pledge.Descriptor) error {
 			fresh, err := store.NewWithLayout(home.Intelligence(), store.Limits{}, storelayout.Ext())
 			if err != nil {
@@ -238,9 +243,6 @@ func withPerceptionClient(ctx context.Context, id string, fn func(*bridge.Client
 				return pledge.ErrDenied
 			}
 			return nil
-		},
-		Connect: func(ctx context.Context, _ pledge.Descriptor) (pledge.Backend, error) {
-			return process.Start(ctx, process.Command{Path: selected.Path, Args: []string{"run"}, Env: os.Environ()})
 		},
 		Authorize: func(ctx context.Context, _ pledge.Request) error { return ctx.Err() },
 		Timeout:   30 * time.Second,

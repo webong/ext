@@ -31,13 +31,13 @@ func (r *EventLog) Text() string {
 	return strings.Join(r.events, "\n  ")
 }
 
-// SessionObserverEventsMatchGo drives the scenarios of TestSessionErrorCausesMatchGo
-// through the C-backed and the pure-Go session with an observer, and requires the same
-// events in the same order: the stage, the identity, the contract and operation (blank when
-// they are not valid names), the request id and the code.
-func SessionObserverEventsMatchGo(t *testing.T, e Engine) {
+// SessionObserverEvents drives the scenarios of SessionErrorCauses through the engine's
+// session with an observer, and requires the recorded events in order: the stage, the
+// identity, the contract and operation (blank when they are not valid names), the request id
+// and the code.
+func SessionObserverEvents(t *testing.T, e Engine) {
 	if e.Open == nil {
-		t.Skip("the engine has no session to compare")
+		t.Skip("the engine has no session")
 	}
 	for _, sc := range errorScenarios() {
 		t.Run(sc.name, func(t *testing.T) {
@@ -58,24 +58,19 @@ func SessionObserverEventsMatchGo(t *testing.T, e Engine) {
 				s.Abort()
 				return rec.Text()
 			}
-			goOut := collect(func(ctx context.Context, d plugin.Descriptor, o plugin.Options) (Session, error) {
-				return plugin.Open(ctx, d, o)
-			})
 			cOut := collect(func(ctx context.Context, d plugin.Descriptor, o plugin.Options) (Session, error) {
 				return e.Open(ctx, d, o)
 			})
-			if goOut != cOut {
-				t.Fatalf("observer events differ\n go:\n  %s\n c:\n  %s", goOut, cOut)
-			}
+			expect(t, "SessionObserverEvents/"+sc.name, cOut)
 		})
 	}
 }
 
-// OpenObserverEventsMatchGo does the same for the ways admitting a plugin can fail: the
+// OpenObserverEvents does the same for the ways admitting a plugin can fail: the
 // verify, connect and handshake events, and their codes.
-func OpenObserverEventsMatchGo(t *testing.T, e Engine) {
+func OpenObserverEvents(t *testing.T, e Engine) {
 	if e.Open == nil {
-		t.Skip("the engine has no session to compare")
+		t.Skip("the engine has no session")
 	}
 	for _, c := range openErrorCases() {
 		t.Run(c.name, func(t *testing.T) {
@@ -99,13 +94,6 @@ func OpenObserverEventsMatchGo(t *testing.T, e Engine) {
 				}
 				return Causes(err) + "\n  " + rec.Text()
 			}
-			goOut := run(func(ctx context.Context, d plugin.Descriptor, o plugin.Options) (Session, error) {
-				s, err := plugin.Open(ctx, d, o)
-				if err != nil {
-					return nil, err
-				}
-				return s, nil
-			})
 			cOut := run(func(ctx context.Context, d plugin.Descriptor, o plugin.Options) (Session, error) {
 				s, err := e.Open(ctx, d, o)
 				if err != nil {
@@ -113,18 +101,16 @@ func OpenObserverEventsMatchGo(t *testing.T, e Engine) {
 				}
 				return s, nil
 			})
-			if goOut != cOut {
-				t.Fatalf("observer events differ\n go:\n  %s\n c:\n  %s", goOut, cOut)
-			}
+			expect(t, "OpenObserverEvents/"+c.name, cOut)
 		})
 	}
 }
 
-// DrainObserverEventsMatchGo reports a call refused while the session drains, and the call
+// DrainObserverEvents checks a call refused while the session drains, and the call
 // that was in flight when the drain began.
-func DrainObserverEventsMatchGo(t *testing.T, e Engine) {
+func DrainObserverEvents(t *testing.T, e Engine) {
 	if e.Open == nil {
-		t.Skip("the engine has no session to compare")
+		t.Skip("the engine has no session")
 	}
 	run := func(open func(context.Context, plugin.Descriptor, plugin.Options) (Session, error)) string {
 		release := make(chan struct{})
@@ -158,13 +144,8 @@ func DrainObserverEventsMatchGo(t *testing.T, e Engine) {
 		close(release)
 		return fmt.Sprintf("inflight=%s during=%s close=%s\n  %s", <-inflight, during, <-closed, rec.Text())
 	}
-	goOut := run(func(ctx context.Context, d plugin.Descriptor, o plugin.Options) (Session, error) {
-		return plugin.Open(ctx, d, o)
-	})
 	cOut := run(func(ctx context.Context, d plugin.Descriptor, o plugin.Options) (Session, error) {
 		return e.Open(ctx, d, o)
 	})
-	if goOut != cOut {
-		t.Fatalf("observer events differ\n go:\n  %s\n c:\n  %s", goOut, cOut)
-	}
+	expect(t, "DrainObserverEvents", cOut)
 }

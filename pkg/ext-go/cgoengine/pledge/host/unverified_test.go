@@ -8,7 +8,6 @@ import (
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
 	"os"
 	"path/filepath"
 	"testing"
@@ -33,7 +32,7 @@ func TestOpenFailsClosedOnUnverifiedListing(t *testing.T) {
 		return listed[0]
 	}
 	override := func(path string) host.Options {
-		return host.Options{Launch: &process.Command{Path: path, Env: []string{"HOST_TEST_CHILD=1"}}}
+		return host.Options{Launch: &host.Command{Path: path, Env: []string{"HOST_TEST_CHILD=1"}}}
 	}
 	exe := mustExecutable(t, installed)
 

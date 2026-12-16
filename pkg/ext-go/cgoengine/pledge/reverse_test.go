@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost"
 	"reflect"
 	"strings"
 	"sync"
@@ -14,7 +15,7 @@ import (
 	"time"
 
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost/process"
 )
 
 // The reverse-call comparison runs one guest through the pure-Go session and the
@@ -177,7 +178,7 @@ func openGoReverseIn(t *testing.T, ctx context.Context, mode string, reverse *pl
 	options.Connect = func(ctx context.Context, _ plugin.Descriptor) (plugin.Backend, error) {
 		return process.Start(ctx, process.Command{Path: exe, Env: []string{guestEnv + "=" + mode}})
 	}
-	s, err := plugin.Open(ctx, reverseDescriptor(), options)
+	s, err := refhost.Open(ctx, reverseDescriptor(), options)
 	if err != nil {
 		return nil, err
 	}

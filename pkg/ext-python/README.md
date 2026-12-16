@@ -3,7 +3,7 @@
 > **Why `ext-io`:** the bare name `ext` is taken on crates.io, PyPI and npm, so `ext-io` is the one package for all of ext's APIs, one namespace per area. Only `guest` and `host` are built; `system`, `web` and `int` are reserved names, added when someone needs them.
 
 Standard-library-only guest for `ext.io.pc/v1` over JSON lines (Python 3.8+).
-Any ext host runs it, including the Go `pkg/ext-go/engine/plugin/host/process` backend and the Python host
+Any ext host runs it, including the Go `pkg/ext-go/cgoengine/pledge` process host (`OpenProcess`) and the Python host
 below, or any JSON-line client.
 
 ```python

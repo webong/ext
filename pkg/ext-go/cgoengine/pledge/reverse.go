@@ -25,8 +25,8 @@ import (
 // only the host's policy, Authorize and Handle, which are Go values.
 type reverseBinding struct{ options plugin.ReverseOptions }
 
-// validateReverse checks ReverseOptions as plugin.Open does (reverse.go in the
-// contract module): both hooks are required, and the bounds are in range.
+// validateReverse checks ReverseOptions as the Go session does
+// (plugintest/refhost): both hooks are required, and the bounds are in range.
 func validateReverse(o *plugin.ReverseOptions) error {
 	if o.Handle == nil || o.Authorize == nil {
 		return plugin.ErrDenied

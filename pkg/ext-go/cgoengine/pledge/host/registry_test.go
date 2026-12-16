@@ -14,7 +14,6 @@ import (
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 )
@@ -111,7 +110,7 @@ type registryHost struct {
 func (h *registryHost) open(name string, denyForward, denyReverse bool) (*host.Process, error) {
 	installed := h.installed[name]
 	p, err := host.Open(context.Background(), installed, host.Options{
-		Launch:    &process.Command{Path: mustExecutable(h.t, installed), Env: []string{relayEnv + "=" + name, relayCasesEnv + "=" + h.path}},
+		Launch:    &host.Command{Path: mustExecutable(h.t, installed), Env: []string{relayEnv + "=" + name, relayCasesEnv + "=" + h.path}},
 		Authorize: allowOrDeny(denyForward),
 		Reverse:   &host.ReverseOptions{Authorize: allowOrDeny(denyReverse)},
 		Registry:  h.registry,
@@ -206,7 +205,7 @@ func TestRegistryConfiguration(t *testing.T) {
 	}
 	// A source needs reverse options with Authorize and without its own Handle.
 	installed := h.installed["a"]
-	launch := &process.Command{Path: mustExecutable(t, installed), Env: []string{relayEnv + "=a", relayCasesEnv + "=" + h.path}}
+	launch := &host.Command{Path: mustExecutable(t, installed), Env: []string{relayEnv + "=a", relayCasesEnv + "=" + h.path}}
 	if _, err := host.Open(context.Background(), installed, host.Options{Launch: launch, Registry: h.registry}); !errors.Is(err, plugin.ErrDenied) {
 		t.Errorf("Open without Reverse = %v", err)
 	}

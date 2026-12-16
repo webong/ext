@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost"
 	"reflect"
 	"strings"
 	"sync"
@@ -275,10 +276,11 @@ func eventually(cond func() bool) bool {
 	return cond()
 }
 
-// RunFrames runs the frames suite against guests the pure-Go session hosts.
+// RunFrames runs the frames suite against guests that refhost, the Go test-harness session, hosts.
+// Run it against the C engine with RunFramesWithHost.
 func RunFrames(t *testing.T, factory Factory, opts FramesOptions) {
 	RunFramesWithHost(t, factory, func(ctx context.Context, d plugin.Descriptor, o plugin.Options) (FramesHost, error) {
-		return plugin.Open(ctx, d, o)
+		return refhost.Open(ctx, d, o)
 	}, opts)
 }
 

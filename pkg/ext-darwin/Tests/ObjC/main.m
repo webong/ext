@@ -102,9 +102,9 @@ static void TestWebView(NSData *module) {
     __block NSData *descriptor = nil;
     [host handshakeWithTimeout:10 completion:^(NSData *data, NSError *error) { descriptor = data; done = YES; }];
     Spin(&done, 20);
-    CHECK([Text(descriptor) containsString:@"ctx/conformance"], @"web view descriptor %@", Text(descriptor));
+    CHECK([Text(descriptor) containsString:@"ext/conformance"], @"web view descriptor %@", Text(descriptor));
     done = NO;
-    NSString *body = @"{\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"1\",\"plugin\":{\"id\":\"ctx/conformance\",\"revision\":\"fixture-1\"},"
+    NSString *body = @"{\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"1\",\"plugin\":{\"id\":\"ext/conformance\",\"revision\":\"fixture-1\"},"
                      @"\"contract\":{\"name\":\"ext.conformance\",\"version\":\"v1\"},\"operation\":\"echo\",\"deadline\":\"2099-01-01T00:00:00Z\",\"payload\":{\"v\":7}}";
     __block NSData *reply = nil;
     [host invoke:[body dataUsingEncoding:NSUTF8StringEncoding] timeout:10 completion:^(NSData *data, NSError *error) { reply = data; done = YES; }];

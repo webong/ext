@@ -242,7 +242,7 @@ Test("policies see JSON", () =>
         h.Start();
         Check(Same(h.Call(echoName, echoVersion, "echo", Value(1)), Value(1)), "echo");
     }
-    Check(seenVerify == "ctx/conformance" && seenOperation == "echo" && Same(seenPayload, Value(1)), "policies");
+    Check(seenVerify == "ext/conformance" && seenOperation == "echo" && Same(seenPayload, Value(1)), "policies");
 });
 
 Test("a throwing policy denies and keeps the session", () =>

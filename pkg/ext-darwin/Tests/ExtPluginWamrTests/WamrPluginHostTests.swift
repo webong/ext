@@ -26,7 +26,7 @@ final class WamrPluginHostTests: XCTestCase {
         let formatter = ISO8601DateFormatter()
         formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
         let when = formatter.string(from: deadline ?? Date().addingTimeInterval(30))
-        var body = #"{"apiVersion":"ext.io.pc/v1","id":"\#(id)","plugin":{"id":"ctx/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"\#(operation)","deadline":"\#(when)""#
+        var body = #"{"apiVersion":"ext.io.pc/v1","id":"\#(id)","plugin":{"id":"ext/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"\#(operation)","deadline":"\#(when)""#
         if let payload { body += #","payload":\#(payload)"# }
         return Data((body + "}").utf8)
     }
@@ -35,7 +35,7 @@ final class WamrPluginHostTests: XCTestCase {
 
     func testInspectionReturnsTheModulesOwnDescriptor() throws {
         let descriptor = text(try WamrPluginHost.descriptor(of: try reactor()))
-        XCTAssertTrue(descriptor.contains(#""id":"ctx/conformance""#), descriptor)
+        XCTAssertTrue(descriptor.contains(#""id":"ext/conformance""#), descriptor)
         XCTAssertTrue(descriptor.contains(#""name":"public-error""#), descriptor)
     }
 

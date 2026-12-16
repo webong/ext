@@ -94,7 +94,7 @@ are supported.
 
 ## What was verified
 
-Run, with the Rust SDK's conformance reactor (id `ctx/conformance`, contract
+Run, with the Rust SDK's conformance reactor (id `ext/conformance`, contract
 `ext.conformance` v1), `scripts/plugin-wamr.sh` and `tests/wamr_test.c`:
 
 | Where | Result |

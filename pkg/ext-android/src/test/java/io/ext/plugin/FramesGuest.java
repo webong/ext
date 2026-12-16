@@ -25,7 +25,7 @@ public final class FramesGuest {
                 new Operation("fail"), new Operation("errok"), new Operation("errretryok"), new Operation("big"),
                 new Operation("hold"));
         Descriptor descriptor = new Descriptor(
-                new Identity("ctx/frames", "fixture-1"),
+                new Identity("ext/frames", "fixture-1"),
                 List.of(new Contract("ext.frames", "v1", List.of(
                         Operation.reporting("stream"), Operation.reporting("flood"), Operation.reporting("limits"),
                         Operation.reporting("split"), new Operation("plain"), new Operation("call"),

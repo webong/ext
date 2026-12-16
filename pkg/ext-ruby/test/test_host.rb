@@ -164,7 +164,7 @@ class HostTest < Minitest::Test
       h.start
       assert_equal({ "value" => 1 }, h.call(@contract, "echo", { "value" => 1 }))
     end
-    assert_equal({ verify: "ctx/conformance", authorize: ["echo", { "value" => 1 }] }, seen)
+    assert_equal({ verify: "ext/conformance", authorize: ["echo", { "value" => 1 }] }, seen)
   end
 
   def test_a_raising_policy_denies_and_keeps_the_session

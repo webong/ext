@@ -40,7 +40,7 @@ func FramesDescriptor() plugin.Descriptor {
 	}
 	return plugin.Descriptor{
 		APIVersion: plugin.APIVersion,
-		Identity:   plugin.Identity{ID: "ctx/frames", Revision: "fixture-1"},
+		Identity:   plugin.Identity{ID: "ext/frames", Revision: "fixture-1"},
 		Contracts: []plugin.Contract{{ContractRef: FramesContract, Operations: append(
 			ops(true, "stream", "flood", "limits", "split"),
 			ops(false, "plain", "call", "twice", "idle", "collect", "burst")...)}},

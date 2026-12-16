@@ -154,7 +154,7 @@ enum GuestFailure: Error {
 
 let signing = Operation(name: "sign", surface: "signing")
 let descriptor = Descriptor(
-    identity: Identity(id: "ctx/frames", revision: "fixture-1"),
+    identity: Identity(id: "ext/frames", revision: "fixture-1"),
     contracts: [
         Contract(
             name: "ext.frames", version: "v1",

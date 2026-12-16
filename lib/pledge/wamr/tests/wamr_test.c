@@ -14,7 +14,7 @@
 #include <unistd.h>
 
 /* Runs the WAMR backend against a real reactor: the Rust SDK's conformance guest
- * (id ctx/conformance, contract ext.conformance v1, operations echo, wait,
+ * (id ext/conformance, contract ext.conformance v1, operations echo, wait,
  * private-error, public-error), given as argv[1]. */
 
 typedef struct { uint8_t *data; size_t len; } captured;
@@ -61,7 +61,7 @@ static char *request(const char *operation, const char *payload, unsigned deadli
   size_t cap = strlen(payload) + 400;
   char *r = malloc(cap);
   snprintf(r, cap,
-           "{\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"1\",\"plugin\":{\"id\":\"ctx/conformance\","
+           "{\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"1\",\"plugin\":{\"id\":\"ext/conformance\","
            "\"revision\":\"fixture-1\"},\"contract\":{\"name\":\"ext.conformance\",\"version\":\"v1\"},"
            "\"operation\":\"%s\",\"payload\":%s,\"deadline\":\"%s\"}",
            operation, payload, deadline);
@@ -266,7 +266,7 @@ int main(int argc, char **argv) {
   /* The handshake returns the guest's descriptor. */
   live l = start(module, n, defaults, &connected, &d);
   assert(connected == EXT_PLEDGE_OK);
-  assert(strstr((char *)d.data, "ext.conformance") && strstr((char *)d.data, "ctx/conformance"));
+  assert(strstr((char *)d.data, "ext.conformance") && strstr((char *)d.data, "ext/conformance"));
 
   /* A call echoes, including non-ASCII text and an exact large number. */
   char *q = request("echo", "{\"text\":\"h\\u00e9llo \\ud83d\\ude42\",\"big\":12345678901234567890}", 10000);

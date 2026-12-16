@@ -15,7 +15,7 @@ import (
 func descriptor() plugin.Descriptor {
 	return plugin.Descriptor{
 		APIVersion: plugin.APIVersion,
-		Identity:   plugin.Identity{ID: "ctx/conformance", Revision: "fixture-1"},
+		Identity:   plugin.Identity{ID: "ext/conformance", Revision: "fixture-1"},
 		Contracts: []plugin.Contract{{
 			ContractRef: plugin.ContractRef{Name: "ext.conformance", Version: "v1"},
 			Operations:  []plugin.Operation{{Name: "echo"}, {Name: "wait"}, {Name: "private-error"}, {Name: "public-error"}},

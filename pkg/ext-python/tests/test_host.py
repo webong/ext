@@ -146,7 +146,7 @@ class HostTest(unittest.TestCase):
         with self.eng.process(self.descriptor, self.guest, verify=verify, authorize=authorize) as h:
             h.start()
             self.assertEqual(h.call(self.contract, "echo", {"value": 1}), {"value": 1})
-        self.assertEqual(seen, {"verify": "ctx/conformance", "authorize": ("echo", {"value": 1})})
+        self.assertEqual(seen, {"verify": "ext/conformance", "authorize": ("echo", {"value": 1})})
 
     def test_a_raising_policy_denies(self):
         def authorize(_):

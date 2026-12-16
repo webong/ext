@@ -192,7 +192,7 @@ final class HostTest extends TestCase
         $h->start();
         self::assertJson(['value' => 1], $h->call($contract, 'echo', ['value' => 1]));
         $h->destroy();
-        self::assertJson(['verify' => 'ctx/conformance', 'authorize' => ['echo', ['value' => 1]]], $seen);
+        self::assertJson(['verify' => 'ext/conformance', 'authorize' => ['echo', ['value' => 1]]], $seen);
     }
 
     public function testThrowingPolicyDeniesAndKeepsTheSession(): void

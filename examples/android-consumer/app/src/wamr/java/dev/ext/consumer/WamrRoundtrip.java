@@ -13,7 +13,7 @@ public final class WamrRoundtrip {
         byte[] descriptor = WamrPluginHost.descriptorOf(module, 30_000, null);
         try (WamrPluginHost host = new WamrPluginHost(module, descriptor)) {
             host.start(30_000);
-            String body = Roundtrips.request("ctx/conformance", "fixture-1", "ext.conformance", "echo", "{\"big\":12345678901234567890}");
+            String body = Roundtrips.request("ext/conformance", "fixture-1", "ext.conformance", "echo", "{\"big\":12345678901234567890}");
             return new String(host.invoke(body.getBytes(StandardCharsets.UTF_8), 15_000), StandardCharsets.UTF_8);
         }
     }

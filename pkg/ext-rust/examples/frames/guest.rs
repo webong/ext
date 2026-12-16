@@ -51,7 +51,7 @@ fn number(input: &Value, key: &str, default: u64) -> u64 {
 
 pub fn run(mode: Mode) -> std::result::Result<(), Box<dyn std::error::Error>> {
     let mut registry = Registry::new(Identity {
-        id: "ctx/frames".into(),
+        id: "ext/frames".into(),
         revision: "fixture-1".into(),
         version: String::new(),
     })?;

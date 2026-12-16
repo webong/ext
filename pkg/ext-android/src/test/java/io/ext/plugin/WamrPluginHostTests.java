@@ -124,7 +124,7 @@ public final class WamrPluginHostTests {
     }
 
     static byte[] request(String operation, String payload, String id, Instant deadline) {
-        String body = "{\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"" + id + "\",\"plugin\":{\"id\":\"ctx/conformance\","
+        String body = "{\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"" + id + "\",\"plugin\":{\"id\":\"ext/conformance\","
                 + "\"revision\":\"fixture-1\"},\"contract\":{\"name\":\"ext.conformance\",\"version\":\"v1\"},"
                 + "\"operation\":\"" + operation + "\",\"deadline\":\"" + deadline + "\""
                 + (payload == null ? "" : ",\"payload\":" + payload) + "}";
@@ -137,7 +137,7 @@ public final class WamrPluginHostTests {
 
     static void inspection() throws Exception {
         String descriptor = text(WamrPluginHost.descriptorOf(module, 30_000, null));
-        require(descriptor.contains("\"id\":\"ctx/conformance\""), descriptor);
+        require(descriptor.contains("\"id\":\"ext/conformance\""), descriptor);
         require(descriptor.contains("\"name\":\"public-error\""), descriptor);
     }
 

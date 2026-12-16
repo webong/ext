@@ -8,7 +8,7 @@ import Foundation
 struct PrivateFailure: Error {}
 
 let conformanceDescriptor = Descriptor(
-    identity: Identity(id: "ctx/conformance", revision: "fixture-1"),
+    identity: Identity(id: "ext/conformance", revision: "fixture-1"),
     contracts: [Contract(
         name: "ext.conformance", version: "v1",
         operations: ["echo", "wait", "private-error", "public-error"].map { Operation(name: $0) })])

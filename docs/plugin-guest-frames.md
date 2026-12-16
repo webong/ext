@@ -87,7 +87,7 @@ them with `EXT_UPDATE_FIXTURES=1`. Each SDK reproduces every outcome, as for
 ## The frames conformance guest
 
 `lib/pledge/testdata/v1/frames-descriptor.json` is the descriptor every language's
-frames guest serves (identity `ctx/frames`, revision `fixture-1`); `plugintest.FramesGuest`
+frames guest serves (identity `ext/frames`, revision `fixture-1`); `plugintest.FramesGuest`
 is the reference. `plugintest.RunFrames` hosts a guest process through the Go session,
 and `tests/crosslang` runs the same suite through the C engine too, over a Go
 client and with the engine owning the process (`TestFramesGuests`; a language

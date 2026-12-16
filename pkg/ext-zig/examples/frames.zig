@@ -10,7 +10,7 @@ const host_ref: w.Ref = .{ .name = "host.svc", .version = "v1" };
 const frames_ref: w.Ref = .{ .name = "ext.frames", .version = "v1" };
 fn allow(_: w.Request) !void {}
 pub fn factory(a: w.Allocator) !sdk.author.Guest {
-    var r = try sdk.author.Registry.init(a, .{ .id = "ctx/frames", .revision = "fixture-1" });
+    var r = try sdk.author.Registry.init(a, .{ .id = "ext/frames", .revision = "fixture-1" });
     defer r.deinit();
     inline for (.{
         .{ "stream", true },

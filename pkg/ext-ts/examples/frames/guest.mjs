@@ -105,7 +105,7 @@ const handlers = {
     }
 };
 
-const registry = new Registry({ id: 'ctx/frames', revision: 'fixture-1' });
+const registry = new Registry({ id: 'ext/frames', revision: 'fixture-1' });
 for (const [name, progress] of [['stream', true], ['flood', true], ['limits', true], ['split', true], ['plain', false], ['call', false], ['twice', false], ['idle', false], ['collect', false], ['burst', false]])
     registry.register({ contract: FRAMES, operation: progress ? { name, progress } : { name }, input: any, output: any }, handlers[name]);
 registry.declareReverse(HOST, ['sign', 'secret', 'empty', 'fail', 'errok', 'errretryok', 'big', 'hold'].map(name => name === 'sign' ? { name, surface: 'signing' } : { name }));

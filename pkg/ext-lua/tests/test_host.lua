@@ -203,7 +203,7 @@ case("policies see JSON", function()
   h:start()
   t.eq(h:call(echo, "echo", { value = 1 }), { value = 1 })
   h:destroy()
-  t.eq(seen, { verify = "ctx/conformance", operation = "echo", payload = { value = 1 } })
+  t.eq(seen, { verify = "ext/conformance", operation = "echo", payload = { value = 1 } })
 end)
 
 case("a raising policy denies and keeps the session", function()

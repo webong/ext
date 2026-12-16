@@ -456,7 +456,7 @@ type requestCase struct {
 	Bytes    int  `json:"bytes,omitempty"`
 }
 
-const modelDescriptor = `{"apiVersion":"ext.io.pc/v1","identity":{"id":"ctx/conformance","revision":"fixture-1"},"contracts":[{"name":"ext.conformance","version":"v1","operations":[{"name":"echo"},{"name":"long","progress":true},{"name":"wait","progress":false}]}],"reverse":[{"name":"host.svc","version":"v1","operations":[{"name":"sign"},{"name":"slow","surface":"observation"}]}]}`
+const modelDescriptor = `{"apiVersion":"ext.io.pc/v1","identity":{"id":"ext/conformance","revision":"fixture-1"},"contracts":[{"name":"ext.conformance","version":"v1","operations":[{"name":"echo"},{"name":"long","progress":true},{"name":"wait","progress":false}]}],"reverse":[{"name":"host.svc","version":"v1","operations":[{"name":"sign"},{"name":"slow","surface":"observation"}]}]}`
 
 func buildModelCases() []byte {
 	judgeDescriptor := func(raw string) bool {
@@ -508,25 +508,25 @@ func buildModelCases() []byte {
 		}
 		requests = append(requests, c)
 	}
-	const requestBase = `{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ctx/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z","payload":{"n":1},"progress":{"eventsPerSecond":7,"bytesPerSecond":900}}`
+	const requestBase = `{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ext/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z","payload":{"n":1},"progress":{"eventsPerSecond":7,"bytesPerSecond":900}}`
 	addRequest("a request that carries a rate", requestBase)
 	for i, raw := range []string{
-		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ctx/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z","progress":{}}`,
-		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ctx/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z","progress":{"eventsPerSecond":7}}`,
-		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ctx/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z","progress":{"bytesPerSecond":900}}`,
-		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ctx/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z","progress":{"eventsPerSecond":0,"bytesPerSecond":0}}`,
-		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ctx/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z","progress":{"eventsPerSecond":-5,"bytesPerSecond":-5}}`,
-		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ctx/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z","progress":{"eventsPerSecond":1048576,"bytesPerSecond":1073741824}}`,
-		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ctx/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z","progress":null}`,
-		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ctx/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z"}`,
-		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ctx/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"echo","deadline":"2099-01-01T00:00:00Z","progress":{"eventsPerSecond":7}}`,
-		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ctx/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"wait","deadline":"2099-01-01T00:00:00Z","progress":{"eventsPerSecond":7}}`,
-		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ctx/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z","parent":"1"}`,
-		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ctx/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z","progress":{"eventsPerSecond":7,"eventsPerSecond":8}}`,
-		`["ext.io.pc/v1","1",{"id":"ctx/conformance","revision":"fixture-1"},{"name":"ext.conformance","version":"v1"},"long","2099-01-01T00:00:00Z"]`,
-		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":["ctx/conformance","fixture-1"],"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z"}`,
-		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ctx/conformance","revision":"fixture-1"},"contract":["ext.conformance","v1"],"operation":"long","deadline":"2099-01-01T00:00:00Z"}`,
-		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ctx/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z","progress":[7,900]}`,
+		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ext/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z","progress":{}}`,
+		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ext/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z","progress":{"eventsPerSecond":7}}`,
+		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ext/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z","progress":{"bytesPerSecond":900}}`,
+		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ext/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z","progress":{"eventsPerSecond":0,"bytesPerSecond":0}}`,
+		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ext/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z","progress":{"eventsPerSecond":-5,"bytesPerSecond":-5}}`,
+		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ext/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z","progress":{"eventsPerSecond":1048576,"bytesPerSecond":1073741824}}`,
+		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ext/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z","progress":null}`,
+		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ext/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z"}`,
+		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ext/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"echo","deadline":"2099-01-01T00:00:00Z","progress":{"eventsPerSecond":7}}`,
+		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ext/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"wait","deadline":"2099-01-01T00:00:00Z","progress":{"eventsPerSecond":7}}`,
+		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ext/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z","parent":"1"}`,
+		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ext/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z","progress":{"eventsPerSecond":7,"eventsPerSecond":8}}`,
+		`["ext.io.pc/v1","1",{"id":"ext/conformance","revision":"fixture-1"},{"name":"ext.conformance","version":"v1"},"long","2099-01-01T00:00:00Z"]`,
+		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":["ext/conformance","fixture-1"],"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z"}`,
+		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ext/conformance","revision":"fixture-1"},"contract":["ext.conformance","v1"],"operation":"long","deadline":"2099-01-01T00:00:00Z"}`,
+		`{"apiVersion":"ext.io.pc/v1","id":"1","plugin":{"id":"ext/conformance","revision":"fixture-1"},"contract":{"name":"ext.conformance","version":"v1"},"operation":"long","deadline":"2099-01-01T00:00:00Z","progress":[7,900]}`,
 	} {
 		addRequest(fmt.Sprintf("hand-made %d", i+1), raw)
 	}

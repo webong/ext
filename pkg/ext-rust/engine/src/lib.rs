@@ -800,7 +800,7 @@ mod tests {
         .unwrap();
         let request = |id: &str, operation: &str, deadline: &str| {
             format!(
-                "{{\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"{id}\",\"plugin\":{{\"id\":\"ctx/conformance\",\"revision\":\"fixture-1\"}},\"contract\":{{\"name\":\"ext.conformance\",\"version\":\"v1\"}},\"operation\":\"{operation}\"{deadline}}}"
+                "{{\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"{id}\",\"plugin\":{{\"id\":\"ext/conformance\",\"revision\":\"fixture-1\"}},\"contract\":{{\"name\":\"ext.conformance\",\"version\":\"v1\"}},\"operation\":\"{operation}\"{deadline}}}"
             )
         };
         let deadline = ",\"deadline\":\"2099-01-01T00:00:00Z\"";

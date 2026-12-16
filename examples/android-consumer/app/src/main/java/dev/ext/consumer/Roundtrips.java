@@ -66,7 +66,7 @@ public final class Roundtrips {
         try {
             host.start(120_000).get(130, TimeUnit.SECONDS);
             host.handshake(10_000).get(15, TimeUnit.SECONDS);
-            String body = request("ctx/conformance", "fixture-1", "ext.conformance", "echo", "{\"big\":12345678901234567890}");
+            String body = request("ext/conformance", "fixture-1", "ext.conformance", "echo", "{\"big\":12345678901234567890}");
             return new String(host.invoke(body.getBytes(StandardCharsets.UTF_8), 15_000).get(20, TimeUnit.SECONDS),
                     StandardCharsets.UTF_8);
         } finally {

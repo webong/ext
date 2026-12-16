@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 fn factory() -> Result<Guest> {
     let mut r = Registry::new(Identity {
-        id: "ctx/reactor-reverse".into(),
+        id: "ext/reactor-reverse".into(),
         revision: "fixture-1".into(),
         version: String::new(),
     })?;

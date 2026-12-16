@@ -641,3 +641,18 @@ The guest type keeps its name (`guest.Guest`, `EXT::IO::Guest::Guest`, `EXT\IO\G
 subpaths hold both sides and keep the word. Package names are unchanged: the Composer package
 `webong/ext-io`, the gems `ext-io` and `ext-io-host`, the rocks, the PyPI package `ext-io` and the NuGet
 packages `ExtIO` and `ExtIO.Host`. Go module paths still start with `github.com/webong/ext`.
+
+### Sealing is the engine's (2026-12-16)
+
+Sealing a package had three copies: `ext package pack|build|test` and `pack --descriptor` in
+`bin/cmd/src/author.cpp` (with its own canonical manifest writer for the default revision), ctx's
+`Seal` for adapter templates, and an unused Go `engine/plugin/package/author`. `lib/pledge` now owns it
+as `ext_pledge_package_seal` (library operation `package_seal`): target filtering, artifact digests,
+the target recorded on every artifact, the revision rule and the canonical manifest, which it returns.
+The C++ command copies the declared files and writes the result, and ctx keeps only its template
+conventions (dropping the other platform's launcher, listing the unlisted files, marking directories
+as trees) before calling `pledge.SealPackage`. `engine/plugin/package/author` is removed. Two of ctx's
+results changed to match the one rule: an adapter's revision is the bare digest of its launcher (it was
+`sha256:<digest>`), and a declarative adapter's is the digest of its canonical manifest (it was the
+digest of its `program_roots` file); and every file of a sealed adapter now carries the target, not
+only its launcher.

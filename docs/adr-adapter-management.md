@@ -75,8 +75,10 @@ The `ext` command is the C++ one in `bin/cmd`, which manages adapters with `ext 
 `ext source` and installs declared launchers (`ext.launcher/v1`) when a package is trusted.
 Language bindings carry no adapter manager: Go reaches the engine through `cgoengine/pledge`
 (`RunPackage`, `PrepareAdapter`), and each product reads the adapter metadata it gives meaning
-to itself (ctx in `src/ctx/internal/adapter`, ctn in `src/ctn/internal/adapter`). Generic package
-authoring uses `engine/plugin/package/author`.
+to itself (ctx in `src/ctx/internal/adapter`, ctn in `src/ctn/internal/adapter`). Sealing a package
+is the engine's too: `lib/pledge`'s `package_seal` (`ext_pledge_package_seal`) digests the artifacts,
+records the target and sets the revision, and `ext package pack|build|test` and Go's
+`pledge.SealPackage` both call it.
 
 `ext package doctor NAME` checks integrity, trust and target compatibility without
 invoking a guest. CTX supplies selection and invocation policy for its own

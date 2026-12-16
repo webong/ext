@@ -74,7 +74,8 @@ need it.
   anything is published.
 - `ext package pack | build | test | doctor`: `pack <dir>` seals the declared artifacts for one
   target into a new zip (never overwriting), `pack --descriptor` seals one executable into a
-  directory, `build` runs an explicit command (never a shell) in a copy of the source and packs
+  directory (sealing, the digests and the revision, is lib/pledge's `package_seal`; ext copies the
+  declared files into a private directory and writes the sealed manifest), `build` runs an explicit command (never a shell) in a copy of the source and packs
   the result, `test` checks without writing and `doctor` reports an installed package. The zip
   holds its files uncompressed (no deflate is vendored).
 - `ext package serve <id> <contract>@<version>` publishes one contract of an installed package as a

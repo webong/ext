@@ -82,10 +82,11 @@ func TestSealListsEveryFileAndStampsThePlatform(t *testing.T) {
 	if launcher := paths["ctx-echo"]; launcher.OS != "linux" || launcher.Arch != "amd64" {
 		t.Errorf("launcher platform %s/%s", launcher.OS, launcher.Arch)
 	}
-	if helper := paths["ctx-echo-share"]; helper.OS != "" {
-		t.Errorf("a helper is not a launcher but has platform %q", helper.OS)
+	// A package is sealed for one target, so every file it ships is the target's.
+	if helper := paths["ctx-echo-share"]; helper.OS != "linux" || helper.Arch != "amd64" {
+		t.Errorf("helper platform %s/%s", helper.OS, helper.Arch)
 	}
-	if want := "sha256:" + paths["ctx-echo"].SHA256; pm.Descriptor.Identity.Revision != want {
+	if want := paths["ctx-echo"].SHA256; pm.Descriptor.Identity.Revision != want {
 		t.Errorf("revision %q, want %q", pm.Descriptor.Identity.Revision, want)
 	}
 	if !sealed(pm) {

@@ -115,6 +115,7 @@ if [[ "$run_c" == 1 ]]; then
   "$build_dir/sanitize/ext_store_resolve_test" "$build_dir/sanitize/store-resolve"
   "$build_dir/sanitize/ext_store_archive_test" lib/pledge/testdata/v1 "$build_dir/sanitize/store-archive"
   "$build_dir/sanitize/ext_package_run_test"
+  "$build_dir/sanitize/ext_package_seal_test"
   "$build_dir/sanitize/ext_trust_test" "$build_dir/sanitize/trust.json"
   "$build_dir/sanitize/ext_interface_test" "$build_dir/sanitize/interface"
   cmake -S lib/pledge -B "$build_dir/thread-sanitize" -DCMAKE_BUILD_TYPE=Debug -DEXT_THREAD_SANITIZE=ON
@@ -139,6 +140,7 @@ if [[ "$run_c" == 1 ]]; then
   "$build_dir/thread-sanitize/ext_store_resolve_test" "$build_dir/thread-sanitize/store-resolve"
   "$build_dir/thread-sanitize/ext_store_archive_test" lib/pledge/testdata/v1 "$build_dir/thread-sanitize/store-archive"
   "$build_dir/thread-sanitize/ext_package_run_test"
+  "$build_dir/thread-sanitize/ext_package_seal_test"
   "$build_dir/thread-sanitize/ext_trust_test" "$build_dir/thread-sanitize/trust.json"
   "$build_dir/thread-sanitize/ext_interface_test" "$build_dir/thread-sanitize/interface"
 fi

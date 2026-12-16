@@ -10,6 +10,7 @@
 #include "interface_peer.h"
 #include "interface_store.h"
 #include "package_run.h"
+#include "package_seal.h"
 #include "fs.h"
 #include "sync.h"
 #include "wire.h"
@@ -474,6 +475,8 @@ static ext_pledge_status call_library(const char *op, yyjson_val *in, const char
     return ext_interface_package_run(in, out, out_len);
   if (!strcmp(op, "adapter_invocation"))
     return ext_interface_adapter_invocation(in, out, out_len);
+  if (!strcmp(op, "package_seal"))
+    return ext_interface_package_seal(in, out, out_len);
   if (!strcmp(op, "code_name")) {
     uint64_t code = 0;
     if (!raw_uint(yyjson_obj_get(in, "code"), &code) || code > INT32_MAX)

@@ -529,6 +529,23 @@ EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_directory_digest(const char *ro
  * nonzero the directory digest of a tree that holds at least one file. */
 EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_artifact_digest(const char *root, const char *path,
                                             int tree, uint8_t out[32]);
+/* Seal a package template for one target: manifest is the template (an ext.json whose digests
+ * and revision may be empty) and root the directory that holds its artifacts, which are read in
+ * place and never followed through a symbolic link; nothing is copied or written. An artifact that
+ * names another os or arch is dropped, with the entrypoints and assets that use it. Each kept
+ * artifact gets its digest (the directory digest for kind "tree") and, when it names none, the
+ * target's os and arch: a package is sealed for one target. A digest the template already gives
+ * must match (EXT_PLEDGE_MISMATCH), and no artifact may be or hold manifest_path (NULL:
+ * "ext.json"). An empty revision becomes the digest of the sole entrypoint's artifact or, with
+ * none or several, the SHA-256 of the canonical manifest as sealed so far. os and arch are
+ * required, [a-z0-9][a-z0-9_]*. *sealed is the sealed manifest in its canonical form, the bytes
+ * the revision covers: compact JSON in the package manifest's field order, HTML-safe, as
+ * encoding/json writes it. Writing it beside the artifacts is the caller's; free it with
+ * ext_pledge_buffer_free. */
+EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_package_seal(const uint8_t *manifest, size_t len,
+                                                              const char *root, const char *manifest_path,
+                                                              const char *os, const char *arch,
+                                                              ext_pledge_buffer *sealed);
 /* Package trust is scoped by a host-defined purpose (for example one
  * contract). Installing a package never records trust. A changed digest is
  * distinct from a package that has never been reviewed. The host owns the

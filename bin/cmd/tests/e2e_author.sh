@@ -93,7 +93,7 @@ import json, sys
 p = sys.argv[1]; m = json.load(open(p)); m["artifacts"][0]["sha256"] = "1" * 64; json.dump(m, open(p, "w"))
 PY
 if command -v python3 >/dev/null 2>&1; then
-  expect "pack refuses a digest mismatch" 1 "" "artifact main digest mismatch" -- package pack "$work/mm" --output "$work/mm.zip" --os linux --arch amd64
+  expect "pack refuses a digest mismatch" 1 "" "does not match the digest the manifest gives" -- package pack "$work/mm" --output "$work/mm.zip" --os linux --arch amd64
 fi
 [ ! -e "$work/sl.zip" ] || { echo "FAIL a refused pack left output"; fails=$((fails + 1)); }
 

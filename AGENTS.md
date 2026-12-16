@@ -293,8 +293,9 @@ executables use the same plugin library. `pkg/ext-go/engine` owns the
 adapter process protocol and adapter descriptor helpers (`engine/plugin`), and holds the pure-Go package store and host (`engine/plugin/host`, `engine/plugin/host/store`).
 Ext's binding has no adapter manager: the package store, digests, trust and the adapter
 contract's arguments and environment are `lib/pledge`'s (`package_run` runs an adapter operation
-once from a private copy; `adapter_invocation` lays one out for a host that streams it), and Go
-reaches them through `cgoengine/pledge` (`RunPackage`, `PrepareAdapter`). Each product reads the
+once from a private copy; `adapter_invocation` lays one out for a host that streams it;
+`package_seal` seals a template for one target, for `ext package pack` and every binding alike), and Go
+reaches them through `cgoengine/pledge` (`RunPackage`, `PrepareAdapter`, `SealPackage`). Each product reads the
 adapter metadata it gives meaning to itself: ctx in `src/ctx/internal/adapter`, ctn in
 `src/ctn/internal/adapter`. Adapters and other Go
 programs import `pkg/ext-go/cgoengine/pledge`, a Go entry point to the plugin engine: it

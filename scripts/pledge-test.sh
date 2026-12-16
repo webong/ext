@@ -60,6 +60,7 @@ echo "== native tests"
 "$build/plugin/ext_store_resolve_test$exe" "$(winpath "$build/store-resolve")"
 "$build/plugin/ext_store_archive_test$exe" "$(winpath "$root/lib/pledge/testdata/v1")" "$(winpath "$build/store-archive")"
 "$build/plugin/ext_package_run_test$exe"
+"$build/plugin/ext_package_seal_test$exe"
 "$build/plugin/ext_trust_test$exe" "$(winpath "$build/trust.json")"
 "$build/plugin/ext_interface_test$exe" "$(winpath "$build/interface")"
 

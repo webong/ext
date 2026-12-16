@@ -95,6 +95,19 @@ environment and starts it, after its own review and trust check. Only the `argv`
 read a forwarded `--` as a parameter name), and a `.cmd` or `.bat` one under cmd. Go reaches it through `RunPackage` in
 `pkg/ext-go/cengine/pledge`.
 
+`ext_pledge_package_seal` (library operation `package_seal`) seals a package template for one target,
+reading its artifacts in place and writing nothing: artifacts that name another `os` or `arch` are
+dropped with the entrypoints and assets that use them, each kept artifact gets its digest (the
+directory digest for a `tree`) and the target when it names none, and an empty revision becomes the
+digest of the sole entrypoint's artifact or, with none or several, the SHA-256 of the canonical
+manifest as sealed so far. A digest or revision the template already gives is never replaced (a
+wrong digest is `MISMATCH`), and no artifact may be or hold the manifest. The result is the sealed
+manifest in its canonical form, the bytes the revision covers: compact JSON in the package
+manifest's field order, empty optional fields left out, metadata keys sorted, HTML-safe escapes, as
+`encoding/json` writes it. Staging the files and writing the manifest stay with the caller: `ext
+package pack|build|test` copies the declared artifacts into a private directory and seals there, and
+Go reaches it through `SealPackage` in `pkg/ext-go/cgoengine/pledge`.
+
 ## What is implemented
 
 - Experimental versioned [host embedding API](include/ext_pledge_host.h).

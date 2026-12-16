@@ -424,15 +424,15 @@ func parseKeyValues(input io.Reader) (map[string]string, error) {
 	return values, scanner.Err()
 }
 
-// Seal turns the template in directory into a sealed manifest and writes it
-// in the same file. The artifacts the template declares must exist; every other
-// regular file in the directory is added as an artifact too, in path order, so the
-// sealed manifest lists exactly the files the directory holds and a first-party
-// adapter keeps shipping the helper binaries built beside its launcher. Seal
-// computes each digest (a declared directory is a tree artifact), stamps the
-// platform on the launchers when target is set, and sets the revision to the
-// digest of the first launcher. For a target it first drops the launcher of the
-// other kind (see pruneToTarget); the dropped launcher's file is not listed.
+// Seal turns the template in directory into a sealed manifest for target and
+// writes it in the same file. The artifacts the template declares must exist;
+// every other regular file in the directory is added as an artifact too, in path
+// order, so the sealed manifest lists exactly the files the directory holds and a
+// first-party adapter keeps shipping the helper binaries built beside its
+// launcher, and a declared directory is a tree artifact. It first drops the
+// launcher of the other kind (see pruneToTarget); the dropped launcher's file is
+// not listed. Sealing itself is the engine's (pledge.SealPackage): the digests,
+// the target on every artifact, and the revision, the digest of the launcher.
 func Seal(directory string, target Target) (packagekit.Manifest, error) {
 	manifestPath, err := storelayout.Ext().Locate(directory)
 	if err != nil {
@@ -445,22 +445,16 @@ func Seal(directory string, target Target) (packagekit.Manifest, error) {
 	if sealed(pm) {
 		return pm, errors.New("adapter manifest is already sealed")
 	}
+	if len(pm.Entrypoints) == 0 && metadataProgramRoots(pm) == "" {
+		return pm, errors.New("adapter declares no executable")
+	}
 	pm, dropped := pruneToTarget(pm, target)
-	launchers := map[string]bool{}
-	for _, entry := range pm.Entrypoints {
-		launchers[entry.Artifact] = true
-	}
-	roots := ""
-	if len(pm.Entrypoints) == 0 {
-		roots = metadataProgramRoots(pm)
-	}
 	declared := map[string]bool{strings.ToLower(manifestPath): true}
 	var trees []string
 	for i := range pm.Artifacts {
 		artifact := &pm.Artifacts[i]
 		declared[strings.ToLower(artifact.Path)] = true
-		path := filepath.Join(directory, filepath.FromSlash(artifact.Path))
-		info, err := os.Lstat(path)
+		info, err := os.Lstat(filepath.Join(directory, filepath.FromSlash(artifact.Path)))
 		if err != nil {
 			return pm, fmt.Errorf("artifact %s: %w", artifact.Name, err)
 		}
@@ -468,17 +462,8 @@ func Seal(directory string, target Target) (packagekit.Manifest, error) {
 		case info.IsDir():
 			artifact.Kind = packagekit.ArtifactTree
 			trees = append(trees, strings.ToLower(artifact.Path)+"/")
-			artifact.SHA256, err = packagekit.TreeDigest(directory, artifact.Path)
-		case info.Mode().IsRegular():
-			artifact.SHA256, err = packagekit.FileDigest(path)
-		default:
-			err = errors.New("not a regular file or directory")
-		}
-		if err != nil {
-			return pm, fmt.Errorf("artifact %s: %w", artifact.Name, err)
-		}
-		if launchers[artifact.Name] || artifact.Path == roots {
-			artifact.OS, artifact.Arch = target.OS, target.Arch
+		case !info.Mode().IsRegular():
+			return pm, fmt.Errorf("artifact %s: not a regular file or directory", artifact.Name)
 		}
 	}
 	var extras []string
@@ -511,36 +496,21 @@ func Seal(directory string, target Target) (packagekit.Manifest, error) {
 	}
 	sort.Strings(extras)
 	for index, name := range extras {
-		digest, err := packagekit.FileDigest(filepath.Join(directory, filepath.FromSlash(name)))
-		if err != nil {
-			return pm, fmt.Errorf("file %s: %w", name, err)
-		}
-		pm.Artifacts = append(pm.Artifacts, packagekit.Artifact{Name: "extra-" + strconv.Itoa(index+1), Path: name, SHA256: digest})
+		pm.Artifacts = append(pm.Artifacts, packagekit.Artifact{Name: "extra-" + strconv.Itoa(index+1), Path: name})
 	}
-	// An adapter is identified by the digest of what it runs; a declarative one
-	// runs nothing, so the file of patterns it is made of stands in for it.
-	revisionPath := ""
-	switch {
-	case len(pm.Entrypoints) > 0:
-		for _, artifact := range pm.Artifacts {
-			if artifact.Name == pm.Entrypoints[0].Artifact {
-				revisionPath = artifact.Path
-			}
-		}
-	case roots != "":
-		revisionPath = roots
-	default:
-		return pm, errors.New("adapter declares no executable")
-	}
-	for _, artifact := range pm.Artifacts {
-		if artifact.Path == revisionPath {
-			pm.Descriptor.Identity.Revision = "sha256:" + artifact.SHA256
-		}
-	}
-	if err := pm.Validate(); err != nil {
+	template, err := json.Marshal(pm)
+	if err != nil {
 		return pm, err
 	}
-	return pm, writeManifest(directory, manifestPath, pm)
+	raw, err := pledge.SealPackage(pledge.SealOptions{Manifest: template, Root: directory, ManifestPath: manifestPath, OS: target.OS, Arch: target.Arch})
+	if err != nil {
+		return pm, err
+	}
+	var out packagekit.Manifest
+	if err := pledge.Decode(raw, &out); err != nil {
+		return pm, err
+	}
+	return out, writeManifest(directory, manifestPath, out)
 }
 
 // pruneToTarget drops the launcher that does not apply to target and returns the

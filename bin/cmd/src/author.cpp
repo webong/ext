@@ -10,16 +10,13 @@
 #include <cstring>
 #include <filesystem>
 #include <limits>
-#include <map>
 #include <ostream>
 #include <regex>
 #include <set>
 
-#include "canonical.hpp"
 #include "engine.hpp"
 #include "fsutil.hpp"
 #include "home.hpp"
-#include "sha256.hpp"
 #include "zip.hpp"
 
 #ifndef _WIN32
@@ -214,80 +211,52 @@ struct Prepared {
   Json manifest;
 };
 
-bool reserves(const std::string& manifest_path, const std::string& artifact_path, bool tree) {
-  auto lower = [](std::string s) {
-    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return s;
-  };
-  const std::string m = lower(manifest_path), a = lower(artifact_path);
-  return m == a || (tree && m.rfind(a + "/", 0) == 0);
+// What sealing refused, said for the author.
+[[noreturn]] void seal_failed(const EngineError& e) {
+  if (e.code == "mismatch") fail("an artifact does not match the digest the manifest gives for it");
+  if (e.code == "invalid") fail("invalid plugin contract: the package cannot be sealed");
+  throw;
 }
 
-// Copies only declared artifacts, filters explicit targets and seals a private staging
-// directory. Existing hashes and revisions are never silently replaced. The caller removes staging.
+// Seals the template in root for the target with the library (package_seal) and writes the sealed
+// manifest there. root holds the artifacts; the sealed manifest is returned.
+Json seal_in(const Json& manifest, const std::string& root, const std::string& manifest_path, const std::string& os,
+             const std::string& arch) {
+  Json in = Json::object();
+  in.set("manifest", manifest).set("root", root).set("manifest_path", manifest_path).set("os", os).set("arch", arch);
+  Json sealed;
+  try {
+    sealed = library_call("package_seal", in);
+  } catch (const EngineError& e) {
+    seal_failed(e);
+  }
+  const std::string path = join_path(root, manifest_path);
+  std::error_code ec;
+  fs::create_directories(fs::path(path).parent_path(), ec);
+  write_atomic(path, sealed.dump_indent_go() + "\n");
+  set_mode(path, 0600);
+  return sealed;
+}
+
+// Copies only the declared artifacts for the target into a private staging directory and seals
+// it there. Existing hashes and revisions are never silently replaced. The caller removes staging.
 Prepared prepare(const Options& o) {
   static const std::regex target("^[a-z0-9][a-z0-9_]*$");
   if (!std::regex_match(o.os, target) || !std::regex_match(o.arch, target)) fail("invalid package target");
-  Json m = read_manifest(o.source, o.manifest_path);
+  const Json m = read_manifest(o.source, o.manifest_path);
   Prepared out;
   out.staging = make_temp_dir("ext-package-author-");
   try {
-    std::set<std::string> kept;
-    Json artifacts = Json::array();
     Budget budget;
-    for (const Json& original : m["artifacts"].is_array() ? m["artifacts"].as_array() : Json::Array{}) {
-      Json a = original;
+    for (const Json& a : m["artifacts"].is_array() ? m["artifacts"].as_array() : Json::Array{}) {
       if ((!a["os"].str().empty() && a["os"].str() != o.os) || (!a["arch"].str().empty() && a["arch"].str() != o.arch)) continue;
-      const bool tree = a["kind"].str() == "tree";
-      if (reserves(o.manifest_path, a["path"].str(), tree)) fail("artifact overlaps manifest");
       budget.copy(o.source, out.staging, a["path"].str());
-      Json in = Json::object();
-      in.set("root", out.staging).set("path", a["path"].str()).set("tree", tree);
-      const std::string digest = library_call("artifact_digest", in).str();
-      if (!a["sha256"].str().empty() && a["sha256"].str() != digest) fail("artifact " + a["name"].str() + " digest mismatch");
-      a.set("sha256", digest);
-      // A package is sealed for one target, and a registry index files it under that
-      // target, so an artifact that names none is recorded as the target's.
-      if (a["os"].str().empty()) a.set("os", o.os);
-      if (a["arch"].str().empty()) a.set("arch", o.arch);
-      kept.insert(a["name"].str());
-      artifacts.push(a);
     }
-    m.set("artifacts", artifacts);
-    Json entrypoints = Json::array(), assets = Json::array();
-    for (const Json& e : m["entrypoints"].is_array() ? m["entrypoints"].as_array() : Json::Array{}) {
-      if (kept.count(e["artifact"].str())) entrypoints.push(e);
-    }
-    for (const Json& a : m["assets"].is_array() ? m["assets"].as_array() : Json::Array{}) {
-      if (kept.count(a["artifact"].str())) assets.push(a);
-    }
-    m.set("entrypoints", entrypoints).set("assets", assets);
-    if (m["identity"]["revision"].str().empty()) {
-      std::string revision;
-      if (entrypoints.as_array().size() == 1) {
-        for (const Json& a : artifacts.as_array()) {
-          if (a["name"].str() == entrypoints.as_array()[0]["artifact"].str()) revision = a["sha256"].str();
-        }
-      } else {
-        // The default revision covers the manifest as sealed so far (an empty revision included).
-        revision = sha256_hex(manifest_wire(m).dump_go());
-      }
-      m.ref("identity").set("revision", revision);
-    }
-    library_call("package.validate", m);
-    const std::string path = join_path(out.staging, o.manifest_path);
-    std::error_code ec;
-    fs::create_directories(fs::path(path).parent_path(), ec);
-    write_atomic(path, manifest_wire(m).dump_indent_go() + "\n");
-    set_mode(path, 0600);
-    Json verify = Json::object();
-    verify.set("manifest", m).set("root", out.staging);
-    library_call("package_verify", verify);
+    out.manifest = seal_in(m, out.staging, o.manifest_path, o.os, o.arch);
   } catch (...) {
     remove_all(out.staging);
     throw;
   }
-  out.manifest = m;
   return out;
 }
 
@@ -484,14 +453,12 @@ void seal_executable(const Args& args, Streams& io, int* code) {
     const std::string name = os == "windows" ? "provider.exe" : "provider";
     copy_new_file(binary, join_path(staging, name), static_cast<std::uint64_t>(kMaxArtifactBytes));
     set_mode(join_path(staging, name), 0700);
-    Json digest_in = Json::object();
-    digest_in.set("root", staging).set("path", name).set("tree", false);
-    const std::string digest = library_call("artifact_digest", digest_in).str();
-    Json manifest = Json::object();
+    if (!safe_archive_path(manifest_path)) fail("invalid plugin contract");
+    // The template the library seals: one argv entrypoint, so the revision is the binary's digest.
     Json identity = descriptor["identity"];
-    identity.set("revision", digest);
+    identity.set("revision", "");
     Json artifact = Json::object();
-    artifact.set("name", "main").set("path", name).set("sha256", digest).set("os", os).set("arch", arch);
+    artifact.set("name", "main").set("path", name).set("os", os).set("arch", arch);
     Json entry = Json::object();
     Json protocols = Json::array();
     protocols.push(protocol);
@@ -499,19 +466,15 @@ void seal_executable(const Args& args, Streams& io, int* code) {
     Json artifacts = Json::array(), entrypoints = Json::array();
     artifacts.push(artifact);
     entrypoints.push(entry);
+    Json manifest = Json::object();
     manifest.set("apiVersion", "ext.io/v1")
+        .set("kind", "package")
         .set("artifacts", artifacts)
         .set("entrypoints", entrypoints)
         .set("identity", identity)
         .set("contracts", descriptor["contracts"]);
     if (descriptor["reverse"].is_array()) manifest.set("reverse", descriptor["reverse"]);
-    const Json wire = manifest_wire(manifest);
-    library_call("package.validate", wire);
-    const std::string path = join_path(staging, manifest_path);
-    if (!safe_archive_path(manifest_path)) fail("invalid plugin contract");
-    fs::create_directories(fs::path(path).parent_path(), ec);
-    write_atomic(path, wire.dump_indent_go() + "\n");
-    set_mode(path, 0600);
+    seal_in(manifest, staging, manifest_path, os, arch);
     if (rename(staging.c_str(), output.c_str()) != 0) fail_errno("rename", output);
     io.out << "packed " << identity["id"].str() << " in " << output << '\n';
     *code = 0;

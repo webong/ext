@@ -130,8 +130,12 @@ std::string clean_path(const std::string& path) {
   return out.empty() ? "." : out;
 }
 
+bool is_absolute_path(const std::string& path) {
+  return !path.empty() && (path[0] == '/' || fs::path(path).is_absolute());
+}
+
 std::string absolute_path(const std::string& path) {
-  if (!path.empty() && path[0] == '/') return clean_path(path);
+  if (is_absolute_path(path)) return clean_path(path);
   char buf[4096];
   std::string cwd = getcwd(buf, sizeof buf) ? buf : ".";
   return clean_path(cwd + "/" + path);

@@ -20,6 +20,8 @@ void remove_all(const std::string& path);
 // An absolute, lexically cleaned path ("." and ".." resolved without touching the disk).
 // strerror in lower case ("no such file or directory").
 std::string go_errno(int code);
+// Rooted at "/", or absolute in the host's own terms (a drive or a UNC path on Windows).
+bool is_absolute_path(const std::string& path);
 std::string absolute_path(const std::string& path);
 // Lexically cleaned, keeping relative paths relative.
 std::string clean_path(const std::string& path);

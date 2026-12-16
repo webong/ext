@@ -154,7 +154,7 @@ bool Peer::valid() const {
     return false;
   }
   return std::regex_match(session()["id"].str(), session_id) && !session()["namespace"].str().empty() &&
-         !advertisement["socket"].str().empty() && advertisement["socket"].str()[0] == '/';
+         is_absolute_path(advertisement["socket"].str());
 }
 
 Directory::Directory(std::string ledger_path) : path_(absolute_path(ledger_path)) {}

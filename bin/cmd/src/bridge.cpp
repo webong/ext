@@ -159,7 +159,7 @@ Config parse_config(const std::string& text) {
     c.executable = (*jsonline)["executable"].str();
     c.sha256 = (*jsonline)["sha256"].str();
     static const std::regex hex64("^[0-9a-fA-F]{64}$");
-    if (!std::regex_match(c.sha256, hex64) || c.executable.empty() || c.executable[0] != '/' ||
+    if (!std::regex_match(c.sha256, hex64) || !is_absolute_path(c.executable) ||
         c.executable.size() > 4096 || has_nul(c.executable)) {
       invalid();
     }

@@ -412,19 +412,19 @@ static int filter_users(yyjson_mut_doc *d, yyjson_mut_val *m, const char *name, 
   return yyjson_mut_obj_add_val(d, m, name, out);
 }
 
-static ext_pledge_status seal(yyjson_val *template, const char *root, const char *manifest_path,
-                              const char *os, const char *arch, ext_pledge_buffer *sealed) {
-  ext_pledge_status s = template_valid(template);
-  if (s)
-    return s;
+/* The template for one target: artifacts that name another os or arch are dropped with the
+ * entrypoints and assets that use them, so targets may give their artifacts the same name or path.
+ * What is left is checked as sealing will leave it, with placeholders for the digests and the
+ * revision, and must still run something on the target when the template has entrypoints. */
+static ext_pledge_status for_target(yyjson_val *template, const char *os, const char *arch,
+                                    yyjson_mut_doc **out) {
+  *out = NULL;
   yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
   yyjson_mut_val *m = d ? yyjson_val_mut_copy(d, template) : NULL;
   yyjson_mut_val *artifacts = d ? yyjson_mut_arr(d) : NULL, *names = d ? yyjson_mut_arr(d) : NULL;
-  yyjson_doc *done = NULL;
-  ext_pledge_buffer wire = {0};
   if (!m || !artifacts || !names) {
-    s = EXT_PLEDGE_NOMEM;
-    goto out;
+    yyjson_mut_doc_free(d);
+    return EXT_PLEDGE_NOMEM;
   }
   yyjson_mut_doc_set_root(d, m);
   size_t i, n;
@@ -433,8 +433,54 @@ static ext_pledge_status seal(yyjson_val *template, const char *root, const char
     if ((filled(a, "os") && strcmp(str_of(a, "os"), os)) ||
         (filled(a, "arch") && strcmp(str_of(a, "arch"), arch)))
       continue;
-    const char *path = str_of(a, "path");
-    int tree = !strcmp(str_of(a, "kind"), "tree");
+    if (!yyjson_mut_arr_append(artifacts, yyjson_val_mut_copy(d, a)) ||
+        !yyjson_mut_arr_add_strcpy(d, names, str_of(a, "name"))) {
+      yyjson_mut_doc_free(d);
+      return EXT_PLEDGE_NOMEM;
+    }
+  }
+  if (yyjson_obj_get(template, "artifacts")) {
+    yyjson_mut_obj_remove_key(m, "artifacts");
+    if (!yyjson_mut_obj_add_val(d, m, "artifacts", artifacts)) {
+      yyjson_mut_doc_free(d);
+      return EXT_PLEDGE_NOMEM;
+    }
+  }
+  if ((yyjson_obj_get(template, "entrypoints") && !filter_users(d, m, "entrypoints", names)) ||
+      (yyjson_obj_get(template, "assets") && !filter_users(d, m, "assets", names))) {
+    yyjson_mut_doc_free(d);
+    return EXT_PLEDGE_NOMEM;
+  }
+  ext_pledge_status s = EXT_PLEDGE_OK;
+  if (nonempty(yyjson_obj_get(template, "entrypoints")) && !yyjson_mut_arr_size(yyjson_mut_obj_get(m, "entrypoints")))
+    s = EXT_PLEDGE_UNSUPPORTED; /* nothing in the template runs on this target */
+  yyjson_doc *check = s ? NULL : yyjson_mut_doc_imut_copy(d, NULL);
+  if (!s)
+    s = check ? template_valid(yyjson_doc_get_root(check)) : EXT_PLEDGE_NOMEM;
+  yyjson_doc_free(check);
+  if (s) {
+    yyjson_mut_doc_free(d);
+    return s;
+  }
+  *out = d;
+  return EXT_PLEDGE_OK;
+}
+
+static ext_pledge_status seal(yyjson_val *template, const char *root, const char *manifest_path,
+                              const char *os, const char *arch, ext_pledge_buffer *sealed) {
+  yyjson_mut_doc *d = NULL;
+  ext_pledge_status s = for_target(template, os, arch, &d);
+  if (s)
+    return s;
+  yyjson_mut_val *m = yyjson_mut_doc_get_root(d);
+  yyjson_mut_val *artifacts = yyjson_mut_obj_get(m, "artifacts");
+  yyjson_doc *done = NULL;
+  ext_pledge_buffer wire = {0};
+  size_t i, n;
+  yyjson_mut_val *a;
+  yyjson_mut_arr_foreach(artifacts, i, n, a) {
+    const char *path = mut_str(a, "path");
+    int tree = !strcmp(mut_str(a, "kind"), "tree");
     if (ext_path_fold_equal(manifest_path, path) || (tree && ext_path_fold_tree_contains(path, manifest_path))) {
       s = EXT_PLEDGE_INVALID; /* the artifact is, or holds, the manifest */
       goto out;
@@ -444,25 +490,17 @@ static ext_pledge_status seal(yyjson_val *template, const char *root, const char
     if ((s = ext_pledge_artifact_digest(root, path, tree, sum)))
       goto out;
     ext_hash_hex(sum, hex);
-    if (filled(a, "sha256") && strcmp(str_of(a, "sha256"), hex)) {
+    if (*mut_str(a, "sha256") && strcmp(mut_str(a, "sha256"), hex)) {
       s = EXT_PLEDGE_MISMATCH; /* a digest the template gives is never replaced */
       goto out;
     }
-    yyjson_mut_val *copy = yyjson_val_mut_copy(d, a);
     /* A package is sealed for one target, and a registry files it under that target, so an
      * artifact that names none is recorded as the target's. */
-    if (!copy || !set_str(d, copy, "sha256", hex) || (!filled(a, "os") && !set_str(d, copy, "os", os)) ||
-        (!filled(a, "arch") && !set_str(d, copy, "arch", arch)) || !yyjson_mut_arr_append(artifacts, copy) ||
-        !yyjson_mut_arr_add_strcpy(d, names, str_of(a, "name"))) {
+    if (!set_str(d, a, "sha256", hex) || (!*mut_str(a, "os") && !set_str(d, a, "os", os)) ||
+        (!*mut_str(a, "arch") && !set_str(d, a, "arch", arch))) {
       s = EXT_PLEDGE_NOMEM;
       goto out;
     }
-  }
-  yyjson_mut_obj_remove_key(m, "artifacts");
-  if (!yyjson_mut_obj_add_val(d, m, "artifacts", artifacts) || !filter_users(d, m, "entrypoints", names) ||
-      !filter_users(d, m, "assets", names)) {
-    s = EXT_PLEDGE_NOMEM;
-    goto out;
   }
   yyjson_mut_val *identity = yyjson_mut_obj_get(m, "identity");
   if (!*mut_str(identity, "revision")) {
@@ -530,7 +568,62 @@ ext_pledge_status ext_pledge_package_seal(const uint8_t *manifest, size_t len, c
   return s;
 }
 
-/* ---- the library interface: package_seal ---- */
+ext_pledge_status ext_pledge_package_template(const uint8_t *manifest, size_t len, const char *os,
+                                              const char *arch, ext_pledge_buffer *out) {
+  if (!out)
+    return EXT_PLEDGE_INVALID;
+  *out = (ext_pledge_buffer){0};
+  if (!manifest || !target_name(os) || !target_name(arch))
+    return EXT_PLEDGE_INVALID;
+  yyjson_doc *doc = ext_parse(manifest, len);
+  yyjson_val *m = yyjson_doc_get_root(doc);
+  if (!yyjson_is_obj(m)) {
+    yyjson_doc_free(doc);
+    return EXT_PLEDGE_INVALID;
+  }
+  yyjson_mut_doc *d = NULL;
+  ext_pledge_status s = for_target(m, os, arch, &d);
+  yyjson_doc_free(doc);
+  if (s)
+    return s;
+  yyjson_doc *done = yyjson_mut_doc_imut_copy(d, NULL);
+  yyjson_mut_doc_free(d);
+  s = done ? ext_manifest_canonical(yyjson_doc_get_root(done), out) : EXT_PLEDGE_NOMEM;
+  yyjson_doc_free(done);
+  return s;
+}
+
+/* ---- the library interface: package_template and package_seal ---- */
+
+/* Hands a buffer to the library interface as a NUL-terminated string. */
+static ext_pledge_status hand_out(ext_pledge_buffer *b, char **out, size_t *out_len) {
+  char *copy = malloc(b->len + 1);
+  if (!copy) {
+    ext_pledge_buffer_free(b);
+    return EXT_PLEDGE_NOMEM;
+  }
+  memcpy(copy, b->data, b->len);
+  copy[b->len] = 0;
+  *out = copy, *out_len = b->len;
+  ext_pledge_buffer_free(b);
+  return EXT_PLEDGE_OK;
+}
+
+ext_pledge_status ext_interface_package_template(yyjson_val *in, char **out, size_t *out_len) {
+  yyjson_val *manifest = yyjson_obj_get(in, "manifest");
+  if (!yyjson_is_obj(manifest))
+    return EXT_PLEDGE_INVALID;
+  size_t n = 0;
+  char *m = yyjson_val_write(manifest, 0, &n);
+  if (!m)
+    return EXT_PLEDGE_NOMEM;
+  ext_pledge_buffer b = {0};
+  ext_pledge_status s = ext_pledge_package_template((const uint8_t *)m, n, yyjson_get_str(yyjson_obj_get(in, "os")),
+                                                    yyjson_get_str(yyjson_obj_get(in, "arch")), &b);
+  free(m);
+  return s ? s : hand_out(&b, out, out_len);
+}
+
 
 ext_pledge_status ext_interface_package_seal(yyjson_val *in, char **out, size_t *out_len) {
   yyjson_val *manifest = yyjson_obj_get(in, "manifest");
@@ -547,16 +640,5 @@ ext_pledge_status ext_interface_package_seal(yyjson_val *in, char **out, size_t 
                                                 yyjson_get_str(yyjson_obj_get(in, "os")),
                                                 yyjson_get_str(yyjson_obj_get(in, "arch")), &b);
   free(m);
-  if (s)
-    return s;
-  char *copy = malloc(b.len + 1);
-  if (!copy) {
-    ext_pledge_buffer_free(&b);
-    return EXT_PLEDGE_NOMEM;
-  }
-  memcpy(copy, b.data, b.len);
-  copy[b.len] = 0;
-  *out = copy, *out_len = b.len;
-  ext_pledge_buffer_free(&b);
-  return EXT_PLEDGE_OK;
+  return s ? s : hand_out(&b, out, out_len);
 }

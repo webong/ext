@@ -72,10 +72,12 @@ need it.
   `install | upgrade --source <name>` and `--manifest <path>`. An archive, local or `https://`, is
   extracted into a scratch store first so its effect on the installed set is previewed before
   anything is published.
-- `ext package pack | build | test | doctor`: `pack <dir>` seals the declared artifacts for one
+- `ext package pack | build | seal | test | doctor`: `pack <dir>` seals the declared artifacts for one
   target into a new zip (never overwriting), `pack --descriptor` seals one executable into a
   directory (sealing, the digests and the revision, is lib/pledge's `package_seal`; ext copies the
-  declared files into a private directory and writes the sealed manifest), `build` runs an explicit command (never a shell) in a copy of the source and packs
+  declared files into a private directory and writes the sealed manifest), `seal <dir>` seals the
+  template in a directory in place for one target (`--version` records the identity's version), which
+  is how a build seals what it just built, `build` runs an explicit command (never a shell) in a copy of the source and packs
   the result, `test` checks without writing and `doctor` reports an installed package. The zip
   holds its files uncompressed (no deflate is vendored).
 - `ext package serve <id> <contract>@<version>` publishes one contract of an installed package as a
@@ -125,7 +127,7 @@ descriptors beyond the flag parsing (which is unit-tested), the environment gues
 (`EXT_PLEDGE_LIBRARY`, `EXT_LEDGER_LIBRARY`, `EXT_COMMAND_*`, `EXT_HOST_EXECUTABLE`), the exit code
 141 of a closed pipe, and dependency checks at launch for packages with `requires`.
 
-`tests/e2e_products.sh` builds ctx, ctn and cto, seals them with `scripts/package-product.py` and checks that
+`tests/e2e_products.sh` builds ctx, ctn and cto, seals them with `ext package seal` and checks that
 `ext` discovers and dispatches to them and refuses a changed executable.
 
 ## What the host does not know

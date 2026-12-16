@@ -1,6 +1,6 @@
 #!/bin/sh
-# End to end for "ext package pack | build | test | doctor": a directory is sealed for a
-# target into a new zip, the zip installs and verifies through the engine, a build runs its
+# End to end for "ext package pack | build | seal | test | doctor": a directory is sealed for a
+# target into a new zip or in place, the zip installs and verifies through the engine, a build runs its
 # command in a copy of the source and packs what it produced, one executable is sealed into a
 # directory, and the refusals (existing output, symlinked or mismatched artifacts, bad flags,
 # a failing build command) leave nothing behind.
@@ -145,6 +145,39 @@ expect "index repeats a platform" 1 "" "repeats platform" -- package index "$wor
 mkdir "$work/idx2"
 cp "$work/idx/a-linux.zip" "$work/idx2/a.zip"
 expect "index needs archives beside it" 1 "" "URL-safe filename beside the index" -- package index "$work/idx/elsewhere.json" "$work/idx2/a.zip"
+
+# seal <dir> seals a template in place. One artifact name serves every target, with its own path on
+# each, and --version records the identity's version.
+built="$work/built"
+mkdir -p "$built"
+echo unix >"$built/tool"
+echo windows >"$built/tool.exe"
+echo kept >"$built/notes.txt"
+cat >"$built/ext.json" <<'JSON'
+{"apiVersion":"ext.io/v1","kind":"package",
+ "identity":{"id":"example/built","revision":"r1","version":"dev"},
+ "contracts":[{"name":"ext.command","version":"v1","operations":[{"name":"run"}]}],
+ "artifacts":[{"name":"exe","path":"tool","os":"darwin"},{"name":"exe","path":"tool","os":"linux"},
+              {"name":"exe","path":"tool.exe","os":"windows"}],
+ "entrypoints":[{"name":"main","runtime":"process","artifact":"exe","protocols":["ext.io.pc/v1"]}]}
+JSON
+cp "$built/ext.json" "$work/built.template.json"
+expect "test a per-target template" 0 "valid for windows/arm64" "" -- package test "$built" --os windows --arch arm64
+expect "a target the template does not run on" 1 "" "declares nothing that runs on freebsd/amd64" -- package test "$built" --os freebsd --arch amd64
+expect "seal writes no zip" 2 "" "flag provided but not defined: -output" -- package seal "$built" --output "$work/no.zip"
+expect "seal needs a directory" 2 "" "requires a directory or package ID" -- package seal
+expect "seal in place" 0 "sealed package example/built 2.0.0 for windows/amd64" "" -- package seal "$built" --os windows --arch amd64 --version 2.0.0
+grep -q '"path": "tool.exe"' "$built/ext.json" && ! grep -q '"path": "tool",' "$built/ext.json" && grep -q '"version": "2.0.0"' "$built/ext.json" \
+  || { echo "FAIL sealed the wrong target's artifact or version"; sed 's/^/     /' "$built/ext.json"; fails=$((fails + 1)); }
+[ -f "$built/notes.txt" ] && [ -f "$built/tool" ] || { echo "FAIL seal moved a file"; fails=$((fails + 1)); }
+expect "a sealed manifest seals again" 0 "sealed package" "" -- package seal "$built" --os windows --arch amd64
+# A directory that holds only what its manifest declares installs once sealed.
+alone="$work/alone"
+mkdir -p "$alone"
+echo unix >"$alone/tool"
+cp "$work/built.template.json" "$alone/ext.json"
+expect "seal for linux" 0 "for linux/arm64" "" -- package seal "$alone" --os linux --arch arm64
+expect "a sealed directory installs" 0 "installed example/built dev" "" -- package install "$alone"
 
 [ $fails -eq 0 ] || { echo "$fails e2e_author check(s) failed" >&2; exit 1; }
 echo "e2e_author passed"

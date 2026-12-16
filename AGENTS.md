@@ -294,7 +294,8 @@ adapter process protocol and adapter descriptor helpers (`engine/plugin`), and h
 Ext's binding has no adapter manager: the package store, digests, trust and the adapter
 contract's arguments and environment are `lib/pledge`'s (`package_run` runs an adapter operation
 once from a private copy; `adapter_invocation` lays one out for a host that streams it;
-`package_seal` seals a template for one target, for `ext package pack` and every binding alike), and Go
+`package_seal` seals a template for one target, for `ext package pack|seal`, the products' release
+build and every binding alike), and Go
 reaches them through `cgoengine/pledge` (`RunPackage`, `PrepareAdapter`, `SealPackage`). Each product reads the
 adapter metadata it gives meaning to itself: ctx in `src/ctx/internal/adapter`, ctn in
 `src/ctn/internal/adapter`. Adapters and other Go

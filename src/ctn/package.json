@@ -1,6 +1,38 @@
 {
-  "id": "ext/ctn",
-  "revision": "command-v1",
+  "apiVersion": "ext.io/v1",
+  "kind": "package",
+  "identity": {
+    "id": "ext/ctn",
+    "revision": "command-v1",
+    "version": "dev"
+  },
+  "artifacts": [
+    {
+      "name": "executable",
+      "path": "ctn",
+      "os": "darwin"
+    },
+    {
+      "name": "executable",
+      "path": "ctn",
+      "os": "linux"
+    },
+    {
+      "name": "executable",
+      "path": "ctn.exe",
+      "os": "windows"
+    }
+  ],
+  "entrypoints": [
+    {
+      "name": "main",
+      "runtime": "process",
+      "artifact": "executable",
+      "protocols": [
+        "ext.io.pc/v1"
+      ]
+    }
+  ],
   "contracts": [
     {
       "name": "ext.command",
@@ -42,10 +74,14 @@
       "operation": "run"
     }
   ],
-  "commands": [
-    {
-      "name": "ctn",
-      "transport": "socket"
+  "metadata": {
+    "ext.command/v1": {
+      "commands": [
+        {
+          "name": "ctn",
+          "transport": "socket"
+        }
+      ]
     }
-  ]
+  }
 }

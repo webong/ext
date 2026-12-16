@@ -39,6 +39,17 @@ for target in $TARGETS; do
 done
 rm -rf "$verify"
 
+# Each product is sealed for its target by this runner's own ext (ext package seal, lib/pledge's
+# package_seal), laid out as a bundle is so it finds its engine beside it.
+host=$(go env GOHOSTOS)/$(go env GOHOSTARCH)
+case "$host" in windows/*) host_ext=ext.exe ;; *) host_ext=ext ;; esac
+[ -f "$NATIVE/$host/$host_ext" ] || { printf 'ext: no native ext for this runner (%s) to seal the products with\n' "$host" >&2; exit 1; }
+sealer=$(mktemp -d "$OUTPUT/.ext-sealer.XXXXXX")
+trap 'rm -rf "$sealer"' EXIT INT TERM
+cp "$NATIVE/$host/$host_ext" "$sealer/$host_ext"
+python3 "$ROOT/scripts/stage-cli-engine.py" verify "$NATIVE/$host" "$host" "$sealer/ext-lib"
+SEAL="$sealer/$host_ext"
+
 build_bundle() {
   os=$1
   arch=$2
@@ -59,7 +70,8 @@ build_bundle() {
     (cd "$ROOT" && CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
       go build -trimpath -ldflags "-s -w -X github.com/webong/ext/src/$product/internal/app.Version=$product_version" \
       -o "$package_dir/$product$extension" "./src/$product")
-    python3 "$ROOT/scripts/package-product.py" "$product" "$product_version" "$os" "$arch" "$package_dir/$product$extension"
+    cp "$ROOT/src/$product/package.json" "$package_dir/ext.json"
+    EXT_OFFLINE=1 "$SEAL" package seal "$package_dir" --os "$os" --arch "$arch" --version "$product_version" >/dev/null
   done
   python3 "$ROOT/scripts/stage-cli-engine.py" verify "$NATIVE/$os/$arch" "$os/$arch" "$bundle/bin/ext-lib"
   cp "$ROOT/LICENSE" "$bundle/"

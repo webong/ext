@@ -224,17 +224,29 @@ func (x *Library) PackageRun(in LibraryPackageRunInput) (json.RawMessage, error)
 }
 
 // PackageSeal runs package_seal on the library. Seal a package template for one target, reading
-// its artifacts in place under root and writing nothing: artifacts that name another os or arch
-// are dropped with the entrypoints and assets that use them; each kept artifact gets its digest
-// (the directory digest for kind tree) and the target's os and arch when it names none; a digest
-// the template gives must match (mismatch); no artifact may be or hold manifest_path (default
-// ext.json); an empty revision becomes the digest of the sole entrypoint's artifact, or with none
-// or several the SHA-256 of the canonical manifest as sealed so far. The output is the sealed
-// manifest in its canonical form, the bytes the revision covers (the package manifest's field
-// order, compact, HTML-safe); writing it is the caller's.
+// its artifacts in place under root and writing nothing: the template is taken for the target as
+// package_template takes it; each kept artifact gets its digest (the directory digest for kind
+// tree) and the target's os and arch when it names none; a digest the template gives must match
+// (mismatch); no artifact may be or hold manifest_path (default ext.json); an empty revision
+// becomes the digest of the sole entrypoint's artifact, or with none or several the SHA-256 of the
+// canonical manifest as sealed so far. The output is the sealed manifest in its canonical form,
+// the bytes the revision covers (the package manifest's field order, compact, HTML-safe); writing
+// it is the caller's.
 func (x *Library) PackageSeal(in LibraryPackageSealInput) (json.RawMessage, error) {
 	var out json.RawMessage
 	err := x.o.CallWith("package_seal", in, &out, nil)
+	return out, err
+}
+
+// PackageTemplate runs package_template on the library. The package template for one target,
+// reading nothing: artifacts that name another os or arch are dropped with the entrypoints and
+// assets that use them, so different targets' artifacts may share a name or a path; what is left
+// is checked as package_seal will leave it (invalid), and a template with entrypoints must keep
+// one for the target (unsupported). The output is that template in canonical form, its declared
+// artifacts the target's.
+func (x *Library) PackageTemplate(in LibraryPackageTemplateInput) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("package_template", in, &out, nil)
 	return out, err
 }
 
@@ -1210,6 +1222,13 @@ type LibraryPackageSealInput struct {
 	ManifestPath string          `json:"manifest_path,omitempty"`
 	OS           string          `json:"os"`
 	Root         string          `json:"root"`
+}
+
+// LibraryPackageTemplateInput is the JSON object the description gives for it.
+type LibraryPackageTemplateInput struct {
+	Arch     string          `json:"arch"`
+	Manifest json.RawMessage `json:"manifest"`
+	OS       string          `json:"os"`
 }
 
 // LibraryPackageVerifyInput is the JSON object the description gives for it.

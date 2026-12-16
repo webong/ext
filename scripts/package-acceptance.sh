@@ -99,8 +99,9 @@ if [[ "$(go env GOOS)" != windows ]]; then
   ctx_package="$build_dir/process-ctx"
   mkdir -p "$ctx_package" "$build_dir/ext-lib"
   cp "$library_path" "$build_dir/ext-lib/"
-  CGO_ENABLED=0 go build -o "$ctx_package/guest" ./src/ctx
-  python3 scripts/package-product.py ctx acceptance "$(go env GOOS)" "$(go env GOARCH)" "$ctx_package/guest"
+  CGO_ENABLED=0 go build -o "$ctx_package/ctx" ./src/ctx
+  cp src/ctx/package.json "$ctx_package/ext.json"
+  "$command_cli" package seal "$ctx_package" --version acceptance >/dev/null
   EXT_COMMAND_TEST_CLI="$command_cli" EXT_CTX_TEST_PACKAGE="$ctx_package" \
     go test ./src/ctx/internal/app -run '^(TestAdapterExecutionCLI|TestCTXCommandExecutionCLI)$' -count=1 -timeout=3m -json | \
     python3 scripts/check-go-test-results.py TestAdapterExecutionCLI/binary TestAdapterExecutionCLI/nested TestAdapterExecutionCLI/exit TestAdapterExecutionCLI/cancellation TestAdapterExecutionCLI/revoked-provider TestCTXCommandExecutionCLI/binary TestCTXCommandExecutionCLI/shell-exit TestCTXCommandExecutionCLI/cancellation TestCTXCommandExecutionCLI/terminal

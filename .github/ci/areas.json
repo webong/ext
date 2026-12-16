@@ -3097,7 +3097,6 @@
           "pr_paths": [
             "bin/cmd/**",
             "scripts/build-ext-cli.sh",
-            "scripts/package-product.py",
             "src/**",
             "examples/agenda/go/**",
             "examples/plugins/go/**",

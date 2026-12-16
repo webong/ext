@@ -9,6 +9,16 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 if (-not $Products) { $Products = @('ctx', 'ctn', 'cto') }
 if (-not (Get-Command go -ErrorAction SilentlyContinue)) { throw 'Go is required to build a product.' }
+# ext seals each product (ext package seal); EXT_CLI names one, else the installed one is used.
+$ext = $env:EXT_CLI
+if (-not $ext) {
+    $ext = Join-Path $BinDir 'ext.exe'
+    if (-not (Test-Path $ext)) {
+        $found = Get-Command ext -ErrorAction SilentlyContinue
+        if (-not $found) { throw 'Install ext first (install.ps1); it seals each product.' }
+        $ext = $found.Source
+    }
+}
 $architecture = (& go env GOARCH).Trim()
 Push-Location $root
 try {
@@ -21,8 +31,9 @@ try {
         $env:CGO_ENABLED = '0'
         & go build -trimpath -ldflags '-s -w' -o $guest "./src/$product"
         if ($LASTEXITCODE -ne 0) { throw "Building $product failed." }
-        & python scripts/package-product.py $product dev windows $architecture $guest
-        if ($LASTEXITCODE -ne 0) { throw "Packaging $product failed." }
+        Copy-Item (Join-Path $root "src\$product\package.json") (Join-Path $packageDir 'ext.json')
+        & $ext package seal $packageDir --os windows --arch $architecture --version dev | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "Sealing $product failed." }
         Write-Host "Installed $product as an Ext package in $BinDir\ext-packages"
     }
 } finally { Pop-Location }

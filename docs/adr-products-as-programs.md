@@ -88,9 +88,11 @@ the contract. Content that could not be checked is an `UNSUPPORTED` verdict, not
 also understands a free-form object (generated as `json.RawMessage`), which carries CTO's report.
 
 *Packaging, 2026-12-15:* each product declares its package (identity, contracts, the commands it serves, and
-for CTN the reverse call and requirement on `cto.admission/v1`) in `src/<product>/package.json`.
-`scripts/package-product.py` adds the version, target and executable digest and writes the `ext.json` that
-seals it, for the release bundle, the source installer and the acceptance scripts. The Go `cmd/ext` that
+for CTN the reverse call and requirement on `cto.admission/v1`) in `src/<product>/package.json`, a package
+template whose `executable` is `<product>` on darwin and linux and `<product>.exe` on windows. The release
+bundle, the source installer and the acceptance scripts copy it beside the built program as `ext.json` and
+run `ext package seal <dir> --os <os> --arch <arch> --version <version>`, which seals it with lib/pledge's
+`package_seal` (2026-12-16; `scripts/package-product.py` did this in Python before). The Go `cmd/ext` that
 used to write these manifests is removed: the C++ `ext` is the only implementation, with no Go fallback.
 
 *Hosts, 2026-12-15:* a product does not assume ext hosts it. CTN calls `cto.admission/v1` through whatever

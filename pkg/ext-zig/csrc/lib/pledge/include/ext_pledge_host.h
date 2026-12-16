@@ -529,10 +529,20 @@ EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_directory_digest(const char *ro
  * nonzero the directory digest of a tree that holds at least one file. */
 EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_artifact_digest(const char *root, const char *path,
                                             int tree, uint8_t out[32]);
-/* Seal a package template for one target: manifest is the template (an ext.json whose digests
- * and revision may be empty) and root the directory that holds its artifacts, which are read in
- * place and never followed through a symbolic link; nothing is copied or written. An artifact that
- * names another os or arch is dropped, with the entrypoints and assets that use it. Each kept
+/* The package template for one target: manifest is the template (an ext.json whose digests and
+ * revision may be empty). An artifact that names another os or arch is dropped, with the
+ * entrypoints and assets that use it, so the artifacts of different targets may share a name or a
+ * path. What is left is checked as ext_pledge_package_seal will leave it (EXT_PLEDGE_INVALID), and
+ * a template with entrypoints must keep one for the target (EXT_PLEDGE_UNSUPPORTED). Nothing is
+ * read from disk. *out is that template in the canonical form below, with the declared artifacts
+ * for the target; free it with ext_pledge_buffer_free. */
+EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_package_template(const uint8_t *manifest, size_t len,
+                                                                  const char *os, const char *arch,
+                                                                  ext_pledge_buffer *out);
+/* Seal a package template for one target: manifest is the template and root the directory that
+ * holds its artifacts, which are read in place and never followed through a symbolic link; nothing
+ * is copied or written. The template is first taken for the target as
+ * ext_pledge_package_template does. Each kept
  * artifact gets its digest (the directory digest for kind "tree") and, when it names none, the
  * target's os and arch: a package is sealed for one target. A digest the template already gives
  * must match (EXT_PLEDGE_MISMATCH), and no artifact may be or hold manifest_path (NULL:

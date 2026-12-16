@@ -144,6 +144,53 @@ static void refusals(void) {
   assert(!out.data);
 }
 
+/* Targets may give their artifacts the same name or path: the template is checked for one target. */
+static void per_target(void) {
+  const char *const tree[] = {"tool", "unix", "tool.exe", "MZ", NULL};
+  files(tree);
+  const char *manifest = HEAD
+      "\"artifacts\":[{\"name\":\"exe\",\"path\":\"tool\",\"os\":\"darwin\"},"
+      "{\"name\":\"exe\",\"path\":\"tool\",\"os\":\"linux\"},"
+      "{\"name\":\"exe\",\"path\":\"tool.exe\",\"os\":\"windows\"}],"
+      "\"entrypoints\":[{\"name\":\"main\",\"runtime\":\"process\",\"artifact\":\"exe\",\"protocols\":[\"ext.io.pc/v1\"]}]}";
+  ext_pledge_buffer out = {0};
+  char unix_sum[65], windows_sum[65], want[256];
+  sha("unix", 4, unix_sum);
+  sha("MZ", 2, windows_sum);
+  assert(seal(manifest, NULL, "linux", "arm64", &out) == EXT_PLEDGE_OK);
+  snprintf(want, sizeof want, "\"artifacts\":[{\"name\":\"exe\",\"path\":\"tool\",\"sha256\":\"%s\",\"os\":\"linux\",\"arch\":\"arm64\"}]",
+           unix_sum);
+  assert(strstr((const char *)out.data, want) && strstr((const char *)out.data, unix_sum));
+  ext_pledge_buffer_free(&out);
+  assert(seal(manifest, NULL, "windows", "amd64", &out) == EXT_PLEDGE_OK);
+  snprintf(want, sizeof want, "\"path\":\"tool.exe\",\"sha256\":\"%s\",\"os\":\"windows\"", windows_sum);
+  assert(strstr((const char *)out.data, want) && !strstr((const char *)out.data, "\"path\":\"tool\","));
+  ext_pledge_buffer_free(&out);
+  /* Nothing runs on a target the template does not name. */
+  assert(seal(manifest, NULL, "freebsd", "amd64", &out) == EXT_PLEDGE_UNSUPPORTED);
+  /* The template for a target, read from no disk. */
+  assert(ext_pledge_package_template((const uint8_t *)manifest, strlen(manifest), "darwin", "arm64", &out) ==
+         EXT_PLEDGE_OK);
+  const char *darwin = "\"artifacts\":[{\"name\":\"exe\",\"path\":\"tool\",\"sha256\":\"\",\"os\":\"darwin\"}]";
+  assert(strstr((const char *)out.data, darwin));
+  ext_pledge_buffer_free(&out);
+  assert(ext_pledge_package_template((const uint8_t *)manifest, strlen(manifest), "plan9", "amd64", &out) ==
+         EXT_PLEDGE_UNSUPPORTED);
+  /* Within one target a name is still declared once. */
+  const char *twice = HEAD "\"artifacts\":[{\"name\":\"exe\",\"path\":\"a\"},{\"name\":\"exe\",\"path\":\"b\",\"os\":\"linux\"}]}";
+  assert(ext_pledge_package_template((const uint8_t *)twice, strlen(twice), "linux", "amd64", &out) == EXT_PLEDGE_INVALID);
+  assert(ext_pledge_package_template((const uint8_t *)twice, strlen(twice), "darwin", "amd64", &out) == EXT_PLEDGE_OK);
+  ext_pledge_buffer_free(&out);
+  char input[2048];
+  int n = snprintf(input, sizeof input, "{\"os\":\"windows\",\"arch\":\"arm64\",\"manifest\":%s}", manifest);
+  assert(n > 0 && (size_t)n < sizeof input);
+  char *text = NULL;
+  size_t len = 0;
+  assert(ext_pledge_call(0, "package_template", input, (size_t)n, &text, &len) == EXT_PLEDGE_OK);
+  assert(strstr(text, "\"path\":\"tool.exe\"") && !strstr(text, "\"path\":\"tool\","));
+  ext_pledge_free(text);
+}
+
 /* The library interface reaches the same operation. */
 static void interface(void) {
   const char *const tree[] = {"run", "x", NULL};
@@ -169,6 +216,7 @@ static void interface(void) {
 int main(void) {
   filters_digests_and_stamps();
   refusals();
+  per_target();
   interface();
   puts("package_seal ok");
   return 0;

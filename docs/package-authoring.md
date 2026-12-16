@@ -8,7 +8,7 @@ invoke an operation named `doctor` based on a package's identity or capability.
 ## Directory packing
 
 The CLI defaults to `ext.json`; this is a host convention, not a schema rule.
-Use `--manifest metadata/package.json` with `pack`, `build` or `test` to choose
+Use `--manifest metadata/package.json` with `pack`, `build`, `seal` or `test` to choose
 a different relative filename. The archive retains that path. An installing
 host must select the same layout.
 
@@ -30,10 +30,28 @@ output is never overwritten and the source directory is not modified.
 Artifact `os` and `arch` fields select targets. Empty fields mean portable;
 Ext does not infer platforms from filenames or tool-adapter metadata. Entries
 and assets referring to excluded artifacts are excluded too. Declare concrete
-targets on native executables. A single entrypoint's artifact hash supplies a
+targets on native executables. Different targets' artifacts may share a name or
+a path, since only one target's are ever sealed together, so one entrypoint can
+run `tool` on darwin and linux and `tool.exe` on windows. A template whose
+entrypoints all use other targets' artifacts is refused for that target. A single entrypoint's artifact hash supplies a
 missing revision, matching guests that report their executable hash. For other
 packages a missing revision is derived from the manifest with sealed artifacts;
 an explicitly supplied revision is preserved.
+
+## Sealing in place
+
+When a build has already put the artifacts beside the template, seal the
+directory itself rather than packing a copy:
+
+```sh
+cp package.json ./out/ext.json
+ext package seal ./out --os linux --arch amd64 --version 1.4.0
+```
+
+`seal` replaces the template with the sealed manifest and leaves every other
+file where it is. `--version` (also accepted by `pack`, `build` and `test`)
+records the identity's version, which a template cannot know. The release
+bundle seals ctx, ctn and cto this way, from `src/<product>/package.json`.
 
 ## Builds in any language
 

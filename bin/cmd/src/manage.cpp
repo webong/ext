@@ -34,6 +34,7 @@ const char* const kManageUsage =
     "[--os target --arch target]\n"
     "       ext package pack <directory> --output <zip> [--os target --arch target]\n"
     "       ext package build <directory> --output <zip> [--os target --arch target] -- <command> [args...]\n"
+    "       ext package seal <directory> [--os target --arch target] [--version version] [--manifest path]\n"
     "       ext package test <directory> [--os target --arch target]\n"
     "       ext package doctor <installed-id>\n"
     "       ext package graph migrate --store <path> [--backend=file|sqlite]\n"
@@ -71,7 +72,7 @@ int Manager::run(const Args& args, Streams& io) {
               "installs or trusts\n";
     return 2;
   }
-  if (sub == "build" || sub == "pack" || sub == "test" || sub == "doctor") {
+  if (sub == "build" || sub == "pack" || sub == "seal" || sub == "test" || sub == "doctor") {
     return Author(store_, trust_).run(sub, rest, io);
   }
   if (sub == "index") return run_package_index(rest, io);

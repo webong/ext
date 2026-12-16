@@ -656,3 +656,12 @@ results changed to match the one rule: an adapter's revision is the bare digest 
 `sha256:<digest>`), and a declarative adapter's is the digest of its canonical manifest (it was the
 digest of its `program_roots` file); and every file of a sealed adapter now carries the target, not
 only its launcher.
+
+The fourth copy, `scripts/package-product.py`, wrote the products' `ext.json` in Python for the release
+bundle, the source installers and the acceptance scripts. It is removed: `src/<product>/package.json` is
+now a package template, and those scripts run `ext package seal <dir> --version <version>`, which seals
+a template in a directory in place. For the one template to serve every target, `lib/pledge` takes a
+template for its target before checking it (`ext_pledge_package_template`, library operation
+`package_template`), so targets' artifacts may share a name or path, and a template that keeps no
+entrypoint for the target is `UNSUPPORTED`. `ext package pack|build|test` check templates that way too
+(they checked every target's artifacts together), and take `--version`.

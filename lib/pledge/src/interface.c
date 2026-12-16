@@ -475,6 +475,8 @@ static ext_pledge_status call_library(const char *op, yyjson_val *in, const char
     return ext_interface_package_run(in, out, out_len);
   if (!strcmp(op, "adapter_invocation"))
     return ext_interface_adapter_invocation(in, out, out_len);
+  if (!strcmp(op, "package_template"))
+    return ext_interface_package_template(in, out, out_len);
   if (!strcmp(op, "package_seal"))
     return ext_interface_package_seal(in, out, out_len);
   if (!strcmp(op, "code_name")) {

@@ -1,6 +1,38 @@
 {
-  "id": "ext/cto",
-  "revision": "command-v1",
+  "apiVersion": "ext.io/v1",
+  "kind": "package",
+  "identity": {
+    "id": "ext/cto",
+    "revision": "command-v1",
+    "version": "dev"
+  },
+  "artifacts": [
+    {
+      "name": "executable",
+      "path": "cto",
+      "os": "darwin"
+    },
+    {
+      "name": "executable",
+      "path": "cto",
+      "os": "linux"
+    },
+    {
+      "name": "executable",
+      "path": "cto.exe",
+      "os": "windows"
+    }
+  ],
+  "entrypoints": [
+    {
+      "name": "main",
+      "runtime": "process",
+      "artifact": "executable",
+      "protocols": [
+        "ext.io.pc/v1"
+      ]
+    }
+  ],
   "contracts": [
     {
       "name": "ext.command",
@@ -22,22 +54,26 @@
       ]
     }
   ],
-  "commands": [
-    {
-      "name": "cto",
-      "transport": "socket",
-      "fdFlags": [
-        "--launch-fd",
-        "--status-fd"
-      ]
-    },
-    {
-      "name": "sandbox",
-      "transport": "socket",
-      "fdFlags": [
-        "--launch-fd",
-        "--status-fd"
+  "metadata": {
+    "ext.command/v1": {
+      "commands": [
+        {
+          "name": "cto",
+          "transport": "socket",
+          "fdFlags": [
+            "--launch-fd",
+            "--status-fd"
+          ]
+        },
+        {
+          "name": "sandbox",
+          "transport": "socket",
+          "fdFlags": [
+            "--launch-fd",
+            "--status-fd"
+          ]
+        }
       ]
     }
-  ]
+  }
 }

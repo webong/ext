@@ -37,10 +37,9 @@ constexpr std::int64_t kMaxArtifactBytes = 4ll << 30;
 constexpr std::size_t kMaxManifestBytes = 16u << 20;
 constexpr std::size_t kMaxBuildLog = 1u << 20;
 constexpr int kBuildTimeoutSeconds = 10 * 60;
-const std::string kZero(64, '0');
 
 struct Options {
-  std::string source, output, os, arch, manifest_path = "ext.json";
+  std::string source, output, os, arch, version, manifest_path = "ext.json";
 };
 
 [[noreturn]] void fail(const std::string& text) { throw std::runtime_error(text); }
@@ -68,20 +67,26 @@ void locate(const std::string& root, const std::string& path) {
   }
 }
 
-// Full validation with placeholders for what sealing fills in, before any artifact is opened.
-Json read_manifest(const std::string& source, const std::string& manifest_path) {
-  locate(source, manifest_path);
-  const std::string text = read_bounded(join_path(source, manifest_path), kMaxManifestBytes);
-  Json m = Json::parse(text);
-  Json check = m;
-  if (check["identity"]["revision"].str().empty()) check.ref("identity").set("revision", kZero);
-  if (check["artifacts"].is_array()) {
-    for (Json& a : check.ref("artifacts").as_array()) {
-      if (a["sha256"].str().empty()) a.set("sha256", kZero);
-    }
+// The template for the target (package_template): checked as sealing will leave it, before any
+// artifact is opened, and holding only the target's artifacts.
+Json read_manifest(const Options& o) {
+  static const std::regex target("^[a-z0-9][a-z0-9_]*$");
+  if (!std::regex_match(o.os, target) || !std::regex_match(o.arch, target)) fail("invalid package target");
+  locate(o.source, o.manifest_path);
+  Json m = Json::parse(read_bounded(join_path(o.source, o.manifest_path), kMaxManifestBytes));
+  if (!o.version.empty()) {
+    if (!m["identity"].is_object()) fail("invalid plugin contract: the package declares no identity");
+    m.ref("identity").set("version", o.version);
   }
-  library_call("package.validate", check);
-  return m;
+  Json in = Json::object();
+  in.set("manifest", m).set("os", o.os).set("arch", o.arch);
+  try {
+    return library_call("package_template", in);
+  } catch (const EngineError& e) {
+    if (e.code == "unsupported") fail("the package declares nothing that runs on " + o.os + "/" + o.arch);
+    if (e.code == "invalid") fail("invalid plugin contract: the package manifest is not valid for " + o.os + "/" + o.arch);
+    throw;
+  }
 }
 
 // ---- copying declared artifacts ----
@@ -241,15 +246,12 @@ Json seal_in(const Json& manifest, const std::string& root, const std::string& m
 // Copies only the declared artifacts for the target into a private staging directory and seals
 // it there. Existing hashes and revisions are never silently replaced. The caller removes staging.
 Prepared prepare(const Options& o) {
-  static const std::regex target("^[a-z0-9][a-z0-9_]*$");
-  if (!std::regex_match(o.os, target) || !std::regex_match(o.arch, target)) fail("invalid package target");
-  const Json m = read_manifest(o.source, o.manifest_path);
+  const Json m = read_manifest(o);
   Prepared out;
   out.staging = make_temp_dir("ext-package-author-");
   try {
     Budget budget;
     for (const Json& a : m["artifacts"].is_array() ? m["artifacts"].as_array() : Json::Array{}) {
-      if ((!a["os"].str().empty() && a["os"].str() != o.os) || (!a["arch"].str().empty() && a["arch"].str() != o.arch)) continue;
       budget.copy(o.source, out.staging, a["path"].str());
     }
     out.manifest = seal_in(m, out.staging, o.manifest_path, o.os, o.arch);
@@ -258,6 +260,16 @@ Prepared prepare(const Options& o) {
     throw;
   }
   return out;
+}
+
+// Seals the template in source in place, against the artifacts beside it: the sealed manifest
+// replaces the template. Nothing is copied, installed or trusted.
+Json seal_dir(const Options& o) {
+  const FileStat st = link_stat(o.source);
+  if (!st.exists) fail_errno("lstat", o.source);
+  if (!st.is_dir) fail("source must be a real directory");
+  const Json m = read_manifest(o);
+  return seal_in(m, o.source, o.manifest_path, o.os, o.arch);
 }
 
 // Writes a new zip. It never overwrites existing output or installs or trusts a package.
@@ -303,7 +315,7 @@ std::string find_executable(const std::string& name) {
 // outputs. The command is executed directly, never interpreted by an implicit shell.
 void build(Options o, const Args& command) {
   if (command.empty()) fail("build requires an explicit command after --");
-  read_manifest(o.source, o.manifest_path);
+  read_manifest(o);
   const std::string stage = make_temp_dir("ext-package-build-");
   struct Cleanup {
     std::string d;
@@ -493,7 +505,8 @@ bool parse_flags(const std::string& sub, const Args& args, Options* o, Args* res
                             ":\n  -arch string\n    \ttarget architecture (default \"" + o->arch +
                             "\")\n  -manifest string\n    \tpackage-relative manifest path (default \"ext.json\")\n"
                             "  -os string\n    \ttarget operating system (default \"" + o->os +
-                            "\")\n  -output string\n    \tnew package ZIP\n";
+                            "\")\n" + (sub == "seal" || sub == "test" ? "" : "  -output string\n    \tnew package ZIP\n") +
+                            "  -version string\n    \tidentity version to record (default: the manifest's)\n";
   std::size_t i = 0;
   for (; i < args.size(); ++i) {
     const std::string& a = args[i];
@@ -510,11 +523,13 @@ bool parse_flags(const std::string& sub, const Args& args, Options* o, Args* res
       value = name.substr(eq + 1);
       name = name.substr(0, eq);
     }
-    std::string* target = name == "manifest" ? &o->manifest_path
-                          : name == "output" ? &o->output
-                          : name == "os"     ? &o->os
-                          : name == "arch"   ? &o->arch
-                                             : nullptr;
+    const bool writes_zip = sub == "pack" || sub == "build";
+    std::string* target = name == "manifest"              ? &o->manifest_path
+                          : name == "output" && writes_zip ? &o->output
+                          : name == "os"                   ? &o->os
+                          : name == "arch"                 ? &o->arch
+                          : name == "version"              ? &o->version
+                                                           : nullptr;
     if (!target) {
       io.err << (name == "h" || name == "help" ? "" : "flag provided but not defined: -" + name + "\n") << usage;
       return false;
@@ -595,6 +610,13 @@ int Author::run(const std::string& sub, const Args& args, Streams& io) const {
     return 2;
   }
   try {
+    if (sub == "seal") {
+      const Json sealed = seal_dir(o);
+      const std::string version = sealed["identity"]["version"].str();
+      io.out << "sealed package " << sealed["identity"]["id"].str() << (version.empty() ? "" : " " + version) << " for "
+             << o.os << '/' << o.arch << " in " << o.source << '\n';
+      return 0;
+    }
     if (sub == "pack") {
       pack(o);
     } else if (sub == "build") {

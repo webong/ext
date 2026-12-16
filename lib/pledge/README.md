@@ -95,9 +95,14 @@ environment and starts it, after its own review and trust check. Only the `argv`
 read a forwarded `--` as a parameter name), and a `.cmd` or `.bat` one under cmd. Go reaches it through `RunPackage` in
 `pkg/ext-go/cengine/pledge`.
 
-`ext_pledge_package_seal` (library operation `package_seal`) seals a package template for one target,
-reading its artifacts in place and writing nothing: artifacts that name another `os` or `arch` are
-dropped with the entrypoints and assets that use them, each kept artifact gets its digest (the
+`ext_pledge_package_template` (library operation `package_template`) takes a package template for one
+target, reading nothing: artifacts that name another `os` or `arch` are dropped with the entrypoints
+and assets that use them, so different targets' artifacts may share a name or a path (one
+`executable` that is `tool` on darwin and linux and `tool.exe` on windows), and what is left is checked
+as sealing will leave it. A template with entrypoints that keeps none for the target is
+`UNSUPPORTED`. `ext_pledge_package_seal` (library operation `package_seal`) seals a package template
+for one target, reading its artifacts in place and writing nothing: it takes the template for the
+target the same way, and each kept artifact gets its digest (the
 directory digest for a `tree`) and the target when it names none, and an empty revision becomes the
 digest of the sole entrypoint's artifact or, with none or several, the SHA-256 of the canonical
 manifest as sealed so far. A digest or revision the template already gives is never replaced (a

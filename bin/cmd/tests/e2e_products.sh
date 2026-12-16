@@ -1,6 +1,6 @@
 #!/bin/sh
 # End to end for the first-party products as Ext packages: ctx, ctn and cto are built as
-# standalone programs, sealed with scripts/package-product.py from their src/<product>/package.json,
+# standalone programs, sealed by ext package seal from their src/<product>/package.json template,
 # and laid out beside ext the way a release bundle does. ext discovers them as bundled packages,
 # dispatches to them over the plugin system, and each runs on its own as well.
 #
@@ -10,7 +10,6 @@ set -eu
 EXT=$1
 ROOT=$2
 command -v go >/dev/null 2>&1 || { echo "e2e_products: go is required to build the products" >&2; exit 77; }
-PY=$(command -v python3) || { echo "e2e_products: python3 is required" >&2; exit 77; }
 
 work=$(mktemp -d "${TMPDIR:-/tmp}/ext-e2e-products.XXXXXX")
 trap 'rm -rf "$work"' EXIT INT TERM
@@ -29,7 +28,8 @@ for product in ctx ctn cto; do
     cat "$work/build.log" >&2
     exit 77
   fi
-  "$PY" "$ROOT/scripts/package-product.py" "$product" 0.0.0-test "$goos" "$goarch" "$dir/$product"
+  cp "$ROOT/src/$product/package.json" "$dir/ext.json"
+  "$EXT" package seal "$dir" --os "$goos" --arch "$goarch" --version 0.0.0-test </dev/null >/dev/null
 done
 
 export EXT_HOME="$work/home"

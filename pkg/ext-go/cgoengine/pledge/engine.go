@@ -11,7 +11,7 @@ package pledge
 #cgo CFLAGS: -I${SRCDIR}
 #cgo !ext_cengine_shared CFLAGS: -DEXT_PLEDGE_HOST_STATIC
 #cgo !ext_cengine_shared LDFLAGS: -lext_pledge_host_static -lpthread -lm
-#cgo windows,!ext_cengine_shared LDFLAGS: -lbcrypt -ladvapi32
+#cgo windows,!ext_cengine_shared LDFLAGS: -lbcrypt -ladvapi32 -lws2_32
 #cgo linux,!ext_cengine_shared LDFLAGS: -ldl
 #cgo ext_cengine_shared LDFLAGS: -lext_pledge_host
 #include "ext_go_bridge.h"

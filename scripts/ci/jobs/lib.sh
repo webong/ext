@@ -142,8 +142,12 @@ ci_install_zig() {
     actual=$(shasum -a 256 "$RUNNER_TEMP/zig.$format" | cut -d ' ' -f 1)
   fi
   test "$actual" = "$digest"
-  if [[ "$format" == zip ]]; then
+  if [[ "$format" == zip ]] && command -v unzip >/dev/null 2>&1; then
     unzip -q "$RUNNER_TEMP/zig.zip" -d "$RUNNER_TEMP"
+  elif [[ "$format" == zip ]]; then
+    # The Windows runners' Git Bash has no unzip; PowerShell expands the archive.
+    powershell -NoProfile -NonInteractive -Command \
+      "Expand-Archive -LiteralPath '$RUNNER_TEMP/zig.zip' -DestinationPath '$RUNNER_TEMP' -Force"
   else
     tar -xf "$RUNNER_TEMP/zig.tar.xz" -C "$RUNNER_TEMP"
   fi
@@ -182,7 +186,7 @@ MSYS2
 ci_ext_libraries() {
   local plugin="${EXT_PLEDGE_BUILD_DIR:-}" ledger="${EXT_LEDGER_BUILD_DIR:-}" candidate
   if [ -z "$plugin" ]; then
-    plugin="$RUNNER_TEMP/ext-libraries/plugin"
+    plugin="$RUNNER_TEMP/ext-libraries/pledge"
     cmake -S lib/pledge -B "$plugin" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
     cmake --build "$plugin" --target ext_pledge_host_shared --config Release -j 4
   fi

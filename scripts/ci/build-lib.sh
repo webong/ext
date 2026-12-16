@@ -5,7 +5,7 @@
 #
 #   scripts/ci/build-lib.sh OUT ARCHIVE
 #
-# OUT/plugin is lib/pledge's Release build with its shared library (EXT_BUILD_SHARED=ON), all
+# OUT/pledge is lib/pledge's Release build with its shared library (EXT_BUILD_SHARED=ON), all
 # targets: the static and shared host libraries, so one build serves both linkages, and the test
 # programs the suites run as guests. OUT/ledger is lib/ledger's Release build with its shared
 # library and tests. These are the flags scripts/pledge-cengine.sh and
@@ -17,8 +17,8 @@ cd "$(dirname "$0")/../.."
 out="$1" archive="$2"
 mkdir -p "$out"
 export CC="${CC:-clang}"
-cmake -S lib/pledge -B "$out/plugin" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
-cmake --build "$out/plugin" -j 4
+cmake -S lib/pledge -B "$out/pledge" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
+cmake --build "$out/pledge" -j 4
 cmake -S lib/ledger -B "$out/ledger" -DCMAKE_BUILD_TYPE=Release -DEXT_LEDGER_SHARED=ON -DEXT_LEDGER_TESTS=ON
 cmake --build "$out/ledger" --config Release -j 4
 # An artifact keeps no file modes, so the builds travel as a tar archive. Object files stay

@@ -665,3 +665,17 @@ template for its target before checking it (`ext_pledge_package_template`, libra
 `package_template`), so targets' artifacts may share a name or path, and a template that keeps no
 entrypoint for the target is `UNSUPPORTED`. `ext package pack|build|test` check templates that way too
 (they checked every target's artifacts together), and take `--version`.
+
+### Products install and trust through the engine (2026-12-16)
+
+ctx and ctn opened, installed and verified packages with the pure-Go `engine/plugin/host/store` and read
+trust with the Go `engine/plugin/host/trust` file, beside the engine-routed `cgoengine/pledge/host/store`
+and the engine's trust calls. They, the agenda examples and `tests/crosslang` now use the routed store, and
+products read and record trust with `TrustStateOf`, `TrustRecord` and `TrustRevoke`. Two more sealing
+copies went with it: the Go store's `SealExecutable` (now only on the routed store, sealed by
+`package_seal`) and `src/ctn/inference.PackageExecutable`, which hashed and wrote its own manifest. CTN's
+bridges (`inference`, `model`, `perception`, `realtime`) no longer export `PackageExecutable` or
+`ExecutablePackage`, since a bridge links no C: each gives its `Descriptor` and `Protocol`, and ctn's
+`package` commands seal through the routed store. The architecture rule now asks the routed packages to
+cover their references rather than match them. The pure-Go store and trust file remain as references for
+the backends that must not link the engine (`yaegi` and `cengine/pledge/host`).

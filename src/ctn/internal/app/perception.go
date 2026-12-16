@@ -12,9 +12,9 @@ import (
 	"time"
 
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
 	hosttrust "github.com/webong/ext/pkg/ext-go/engine/plugin/host/trust"
 	domain "github.com/webong/ext/src/ctn/contract/perception"
@@ -49,7 +49,7 @@ func perceptionCommand(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "ctn: perception package needs ID VERSION BINARY OUTPUT_DIR")
 			return 2
 		}
-		manifest, err := bridge.PackageExecutable(bridge.ExecutablePackage{ID: values[0], Version: values[1], Binary: values[2], OutputDir: values[3], OS: *goos, Arch: *goarch})
+		manifest, err := sealProvider(bridge.Descriptor(pledge.Identity{ID: values[0], Version: values[1]}), bridge.Protocol, values[2], values[3], *goos, *goarch)
 		if err != nil {
 			fmt.Fprintln(stderr, err)
 			return 1

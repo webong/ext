@@ -16,9 +16,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
 	hosttrust "github.com/webong/ext/pkg/ext-go/engine/plugin/host/trust"
 	inference "github.com/webong/ext/src/ctn/contract/inference"
@@ -78,7 +78,7 @@ func inferencePackageCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "ctn: inference package requires ID VERSION BINARY OUTPUT_DIR")
 		return 2
 	}
-	manifest, err := ginference.PackageExecutable(ginference.ExecutablePackage{ID: values[0], Version: values[1], Binary: values[2], OutputDir: values[3], OS: *goos, Arch: *goarch})
+	manifest, err := sealProvider(ginference.Descriptor(ginference.Identity{ID: values[0], Version: values[1]}), ginference.Protocol, values[2], values[3], *goos, *goarch)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
@@ -139,8 +139,8 @@ func inferencePackageRoot() string {
 
 const inferenceTrustScope = "inference.provider/v1"
 
-func inferenceTrustFile() (*hosttrust.File, error) {
-	return hosttrust.New(filepath.Join(home.Packages(), ".package-trust.json"))
+func inferenceTrustFile() (packageTrust, error) {
+	return packageTrust{filepath.Join(home.Packages(), ".package-trust.json")}, nil
 }
 
 func inferenceTrustCommand(args []string, stdout, stderr io.Writer) int {

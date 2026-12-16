@@ -15,7 +15,7 @@ import (
 	"time"
 
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
 )
 
 func invokeHost(t *testing.T, root string, want int, args ...string) []byte {

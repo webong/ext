@@ -138,7 +138,7 @@ func TestModelRunThroughTrustedProviderPackage(t *testing.T) {
 	}
 	packageDir := filepath.Join(t.TempDir(), "package")
 	var stdout, stderr bytes.Buffer
-	if _, err := mlplugin.PackageExecutable(mlplugin.ExecutablePackage{ID: "onnxruntime", Version: "1.0.0", Binary: binary, OutputDir: packageDir}); err != nil {
+	if _, err := sealProvider(mlplugin.Descriptor(pledge.Identity{ID: "onnxruntime", Version: "1.0.0"}), mlplugin.Protocol, binary, packageDir, "", ""); err != nil {
 		t.Fatal(err)
 	}
 	stdout.Reset()

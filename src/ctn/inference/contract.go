@@ -22,6 +22,9 @@ const ContractName = "inference.provider"
 // ContractVersion is the contract version.
 const ContractVersion = "v1"
 
+// Protocol is the contract and version a provider's entrypoint speaks.
+const Protocol = ContractName + "/" + ContractVersion
+
 // ContractRef is the exact contract reference for inference.provider/v1.
 var ContractRef = plugin.ContractRef{Name: ContractName, Version: ContractVersion}
 

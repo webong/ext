@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/trust"
 	"github.com/webong/ext/src/ctx/internal/nativeprocess"
@@ -83,11 +83,7 @@ func trustedSurfaceEntrypoint(s *store.Store) (store.Entrypoint, error) {
 	if err != nil {
 		return store.Entrypoint{}, err
 	}
-	file, err := trust.New(filepath.Join(home.Packages(), ".package-trust.json"))
-	if err != nil {
-		return store.Entrypoint{}, err
-	}
-	state, err := file.StateOf("ext.command/v1", id, digest)
+	state, err := pledge.TrustStateOf(filepath.Join(home.Packages(), ".package-trust.json"), "ext.command/v1", id, digest)
 	if err != nil {
 		return store.Entrypoint{}, err
 	}

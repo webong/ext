@@ -1,4 +1,4 @@
-package inference_test
+package app
 
 import (
 	"os"
@@ -6,18 +6,18 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
 	ginference "github.com/webong/ext/src/ctn/inference"
 )
 
-func TestPackageExecutableInstallsAndResolves(t *testing.T) {
+func TestSealProviderInstallsAndResolves(t *testing.T) {
 	root := t.TempDir()
 	binary := filepath.Join(root, "guest")
 	if err := os.WriteFile(binary, []byte("guest executable"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	packageDir := filepath.Join(root, "package")
-	manifest, err := ginference.PackageExecutable(ginference.ExecutablePackage{ID: "sample", Version: "1.0.0", Binary: binary, OutputDir: packageDir})
+	manifest, err := sealProvider(ginference.Descriptor(ginference.Identity{ID: "sample", Version: "1.0.0"}), ginference.Protocol, binary, packageDir, "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -40,18 +40,18 @@ func TestPackageExecutableInstallsAndResolves(t *testing.T) {
 	if selected.Path == "" || selected.Package.Version() != manifest.Version() {
 		t.Fatalf("wrong selection: %+v", selected)
 	}
-	if _, err := ginference.PackageExecutable(ginference.ExecutablePackage{ID: "sample", Version: "1.0.0", Binary: binary, OutputDir: packageDir}); err == nil {
+	if _, err := sealProvider(ginference.Descriptor(ginference.Identity{ID: "sample", Version: "1.0.0"}), ginference.Protocol, binary, packageDir, "", ""); err == nil {
 		t.Fatal("overwrote existing package")
 	}
 }
 
-func TestPackageExecutableCrossTarget(t *testing.T) {
+func TestSealProviderCrossTarget(t *testing.T) {
 	root := t.TempDir()
 	binary := filepath.Join(root, "guest")
 	if err := os.WriteFile(binary, []byte("cross target"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	manifest, err := ginference.PackageExecutable(ginference.ExecutablePackage{ID: "cross", Version: "1", Binary: binary, OutputDir: filepath.Join(root, "package"), OS: "windows", Arch: "amd64"})
+	manifest, err := sealProvider(ginference.Descriptor(ginference.Identity{ID: "cross", Version: "1"}), ginference.Protocol, binary, filepath.Join(root, "package"), "windows", "amd64")
 	if err != nil {
 		t.Fatal(err)
 	}

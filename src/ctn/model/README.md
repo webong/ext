@@ -17,8 +17,10 @@ implementations can use any language that supports Ext's plugin protocol.
 
 ## Use from an Ext host
 
-1. Build a provider guest, then seal its executable with `PackageExecutable`
-   and install the package with the Ext package store. The executable's entry
+1. Build a provider guest, then seal its executable with its `Descriptor`
+   (`ext package pack --descriptor`, or `SealExecutable` in
+   `cgoengine/pledge/host/store`, both sealed by the engine) and install the
+   package with the Ext package store. The executable's entry
    takes the `run` argument. Ext provides native guests for
    [Core ML](https://github.com/xallet/tab/tree/main/coreml/README.md) on macOS and [ONNX Runtime](../../../pkg/ext-windows/int/model/README.md)
    on Windows and [Linux](../contract/model/linux/README.md).

@@ -195,10 +195,12 @@ func TestSandboxContractUsesOnlyTheStandardLibrary(t *testing.T) {
 	}
 }
 
-// engine/plugin/host and engine/plugin/host/store are the pure-Go implementations an
-// application takes with the engine module alone; cgoengine/pledge/host and
-// cgoengine/pledge/host/store are the same packages routed through the engine. Swapping one import for the other must never
-// need a code change, so their exported surfaces must be identical.
+// engine/plugin/host/store and cengine/pledge/host are the pure-Go and native references an
+// application takes without cgoengine; cgoengine/pledge/host and cgoengine/pledge/host/store
+// are the same packages routed through the engine. Moving onto the engine must never need a
+// code change, so the routed package exports everything its reference does. It may export
+// more: what only the engine does, such as sealing a package (store.SealExecutable), has no
+// pure-Go copy.
 func TestEngineVariantsKeepTheSameAPI(t *testing.T) {
 	root := repoRoot(t)
 	for _, name := range []string{"host", "host/store"} {
@@ -211,11 +213,6 @@ func TestEngineVariantsKeepTheSameAPI(t *testing.T) {
 		for line := range pure {
 			if !engine[line] {
 				t.Errorf("%s: in engine but not in cgoengine: %s", name, line)
-			}
-		}
-		for line := range engine {
-			if !pure[line] {
-				t.Errorf("%s: in cgoengine but not in engine: %s", name, line)
 			}
 		}
 		if len(pure) == 0 {

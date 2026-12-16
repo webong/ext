@@ -11,9 +11,9 @@ import (
 	"path/filepath"
 
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
 	hosttrust "github.com/webong/ext/pkg/ext-go/engine/plugin/host/trust"
 	ml "github.com/webong/ext/src/ctn/contract/model"
@@ -166,8 +166,8 @@ func modelProviderCommand(args []string, stdout, stderr io.Writer) int {
 	}
 }
 
-func modelTrustFile() (*hosttrust.File, error) {
-	return hosttrust.New(filepath.Join(home.Packages(), ".package-trust.json"))
+func modelTrustFile() (packageTrust, error) {
+	return packageTrust{filepath.Join(home.Packages(), ".package-trust.json")}, nil
 }
 
 func resolveModelProvider(id string) (store.Entrypoint, string, error) {

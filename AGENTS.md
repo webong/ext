@@ -314,9 +314,12 @@ are checked under `engine/plugin/validate` (`schema`, `jsonschema`). The groups 
 other (`src/ctx/internal/arch` enforces it). `package` (declared name `packagekit`, since `package` is a Go keyword) and `plugintest` stay at
 the top because both sides use them. `cgoengine/pledge/packages` covers manifests over the
 engine in every build (validation, resolution, verification, and sealing an executable or source package;
-`packagekit` itself computes no digest for an author), and `cgoengine/pledge/host` and `cgoengine/pledge/host/store` are engine-routed variants of `engine/plugin/host` and
-`engine/plugin/host/store` with an identical exported API (a rule `src/ctx/internal/arch` enforces), so
-swapping the import never needs a code change.
+`packagekit` itself computes no digest for an author), and `cgoengine/pledge/host` and `cgoengine/pledge/host/store` are engine-routed variants of `cengine/pledge/host` and
+`engine/plugin/host/store` that export everything those do (a rule `src/ctx/internal/arch` enforces), so
+moving onto the engine never needs a code change; what only the engine does, such as `store.SealExecutable`,
+exists on the routed side alone. Products, examples and `tests/crosslang` use the routed store, and products
+read and record package trust through the engine (`TrustStateOf`, `TrustRecord`, `TrustRevoke`); the pure-Go
+store and trust file stay as references for the backends that may not link the engine (`yaegi`, `cengine`).
 `packagekit` has no dependency on the ledger. `lib/pledge` owns execution-graph
 snapshots; `bin/cmd` publishes those observations through
 `lib/ledger`. The umbrella module has no separate plan-to-graph conversion API. Runtime backends

@@ -368,7 +368,6 @@ std::string seal_usage() {
 
 void seal_executable(const Args& args, Streams& io, int* code) {
   std::string descriptor_path, protocol, binary, output, os = platform_os(), arch = platform_arch(), manifest_path = "ext.json";
-  bool os_given = false, arch_given = false;
   std::size_t i = 0;
   for (; i < args.size(); ++i) {
     std::string a = args[i];
@@ -407,11 +406,7 @@ void seal_executable(const Args& args, Streams& io, int* code) {
       value = args[++i];
     }
     *target = value;
-    os_given = os_given || name == "os";
-    arch_given = arch_given || name == "arch";
   }
-  (void)os_given;
-  (void)arch_given;
   if (i < args.size() || descriptor_path.empty() || protocol.empty() || binary.empty() || output.empty()) {
     io.err << "ext: package pack requires --descriptor, --protocol, --binary and --output\n";
     *code = 2;

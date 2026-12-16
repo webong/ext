@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	pledge "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
-	sharedstore "github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
+	sharedstore "github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 )

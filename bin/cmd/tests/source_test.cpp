@@ -106,7 +106,11 @@ int main() {
     CHECK_EQ(run_source(sources, {"refresh", name}, &out, &err), 0);
     CHECK(contains(out, "refresh source"));
     std::string text = *read_file(join_path(home, "sources.json"));
-    write(join_path(home, "sources.json"), text.substr(0, text.find("\"sha256\": \"") + 11) + "0" + text.substr(text.find("\"sha256\": \"") + 12));
+    // Change the digest's first character, whatever it is.
+    std::string changed = text;
+    const std::size_t digit = changed.find("\"sha256\": \"") + 11;
+    changed[digit] = changed[digit] == '0' ? '1' : '0';
+    write(join_path(home, "sources.json"), changed);
     CHECK_EQ(run_source(sources, {"list"}, &out, &err), 1);
     CHECK(contains(err, "snapshot digest changed"));
     write(join_path(home, "sources.json"), text);

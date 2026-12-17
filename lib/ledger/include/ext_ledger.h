@@ -27,7 +27,11 @@
 extern "C" {
 #endif
 
-#if defined(_WIN32) && !defined(EXT_LEDGER_STATIC)
+/* EXT_LEDGER_STATIC exports nothing, so a shared library that links the static
+ * library in keeps its API to itself and cannot clash with Ext's own copy. */
+#if defined(EXT_LEDGER_STATIC)
+#define EXT_LEDGER_API
+#elif defined(_WIN32)
 #ifdef EXT_LEDGER_BUILD
 #define EXT_LEDGER_API __declspec(dllexport)
 #else

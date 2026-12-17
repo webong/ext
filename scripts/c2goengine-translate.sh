@@ -30,11 +30,13 @@ echo "== the translation with its binding, held to the differential checks"
 # shellcheck disable=SC2086 # an optional flag
 (cd pkg/ext-go/c2goengine && go test -tags ext_c2go -count=1 ${EXT_C2GO_RACE:-} ./...)
 # Where the translation has the library interface (64-bit Linux and macOS), the driver checks must run:
-# a missing or skipped one fails.
+# a failed one, or a missing or skipped one of those named, fails. The parent is not named: its
+# case-folding check stands aside on a toolchain whose Unicode is not the engine's pinned version.
 case "$goos/$goarch" in
   darwin/amd64|darwin/arm64|linux/amd64|linux/arm64)
     (cd pkg/ext-go/c2goengine && go test -tags ext_c2go -count=1 -json -run '^(TestTranslatedDriver|TestDefaultChoosesTheTranslation)$' ./pledge) |
-      python3 scripts/check-go-test-results.py TestTranslatedDriver TestTranslatedDriver/Engine/ProcessObserverEvents TestDefaultChoosesTheTranslation ;;
+      python3 scripts/check-go-test-results.py TestTranslatedDriver/Engine/SessionErrorCauses TestTranslatedDriver/Engine/ProcessObserverEvents \
+        TestTranslatedDriver/RegistryReleasesClosedTargets TestTranslatedDriver/RunPackage TestTranslatedDriver/PackageWriter TestDefaultChoosesTheTranslation ;;
 esac
 
 if [[ -z "$version" ]]; then

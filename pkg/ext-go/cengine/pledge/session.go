@@ -414,6 +414,14 @@ func (s *Session) call(ctx context.Context, contract engine.ContractRef, operati
 	select {
 	case r = <-finished:
 	case <-ctx.Done():
+		// A call abandoned in flight fails the session, as the engine fails it when the same
+		// deadline ends there first; recorded before the abort, which would otherwise leave the
+		// state to read as closed.
+		s.mu.Lock()
+		if s.terminal == "" {
+			s.terminal = engine.StateFailed
+		}
+		s.mu.Unlock()
 		_ = s.Abort()
 		return nil, ctx.Err()
 	}

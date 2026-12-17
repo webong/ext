@@ -85,5 +85,8 @@ case "$(go env GOOS)" in
   windows) pledge_run_path="$(dirname "$library_path"):$PATH"
     if command -v cygpath >/dev/null 2>&1; then pledge_run_path="$(cygpath -u "$(dirname "$library_path")"):$PATH"; fi ;;
 esac
-PATH="$pledge_run_path" CGO_ENABLED=1 CGO_CFLAGS="-I$repo/lib/pledge/include" CGO_LDFLAGS="$pledge_link" go test -tags ext_pledge_cgo ./pkg/ext-go/cgoengine/pledge/linked -run '^(TestLinkedDriver|TestDefaultChoosesTheLinkedDriver)$' -count=1 -json | python3 scripts/check-go-test-results.py TestLinkedDriver/Engine/SessionErrorCauses TestLinkedDriver/Engine/ProcessObserverEvents TestLinkedDriver/RunPackage TestDefaultChoosesTheLinkedDriver
+# RunPackage runs POSIX shell scripts, so it skips on Windows.
+linked_cases=(TestLinkedDriver/Engine/SessionErrorCauses TestLinkedDriver/Engine/ProcessObserverEvents TestLinkedDriver/RegistryReleasesClosedTargets TestLinkedDriver/PackageWriter TestDefaultChoosesTheLinkedDriver)
+if [[ "$(go env GOOS)" != windows ]]; then linked_cases+=(TestLinkedDriver/RunPackage); fi
+PATH="$pledge_run_path" CGO_ENABLED=1 CGO_CFLAGS="-I$repo/lib/pledge/include" CGO_LDFLAGS="$pledge_link" go test -tags ext_pledge_cgo ./pkg/ext-go/cgoengine/pledge/linked -run '^(TestLinkedDriver|TestDefaultChoosesTheLinkedDriver)$' -count=1 -json | python3 scripts/check-go-test-results.py "${linked_cases[@]}"
 echo "ext-go native binding tests passed"

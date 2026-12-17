@@ -80,7 +80,7 @@ static const char *str(yyjson_val *v, const char *k) {
   return s && strlen(s) == yyjson_get_len(value) ? s : NULL;
 }
 static int64_t now(void) { return ext_mono_ns() / 1000000; }
-static yyjson_doc *clone(yyjson_val *v) {
+static yyjson_doc *clone_value(yyjson_val *v) {
   size_t n = 0;
   char *s = yyjson_val_write(v, 0, &n);
   if (!s)
@@ -562,7 +562,7 @@ ext_pledge_status ext_interface_peer_open(yyjson_val *config,
   pthread_mutex_init(&h->mu, NULL);
   h->mode = m;
   h->state = "idle";
-  h->config = clone(config);
+  h->config = clone_value(config);
   h->events = ext_interface_events_new();
   ext_pledge_status s = EXT_PLEDGE_OK;
   if (!h->config || !h->events) {
@@ -649,7 +649,7 @@ ext_pledge_status ext_interface_peer_open(yyjson_val *config,
       s = EXT_PLEDGE_INVALID;
       goto fail;
     }
-    h->ad = clone(ad);
+    h->ad = clone_value(ad);
     memcpy(h->digest, digest, 65);
   }
   *out = h;
@@ -681,7 +681,7 @@ ext_pledge_status ext_interface_peer_call(ext_interface_peer *h, const char *op,
            timeout > 7000))
         s = EXT_PLEDGE_INVALID;
       if (!s) {
-        h->input = clone(in);
+        h->input = clone_value(in);
         h->state = h->mode ? "running" : "starting";
         if (!h->input)
           s = EXT_PLEDGE_NOMEM;

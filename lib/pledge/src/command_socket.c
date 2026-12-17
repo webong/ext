@@ -67,10 +67,13 @@ static int again(void) {
   return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR;
 #endif
 }
+/* Waits for fd. ext_command_socket_kill shuts the socket down, which ends a
+ * POSIX poll at once, so it waits the caller's whole timeout there; Windows
+ * keeps the bounded slices. */
 static int ready_socket(socket_t fd, int write, int timeout) {
+#ifdef _WIN32
   if (timeout < 0 || timeout > 50)
     timeout = 50;
-#ifdef _WIN32
   fd_set reads, writes;
   FD_ZERO(&reads);
   FD_ZERO(&writes);

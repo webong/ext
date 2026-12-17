@@ -4,6 +4,7 @@
 #include "peer_io.h"
 #include "platform.h"
 #include "progress.h"
+#include "reactor.h"
 #include "runtime.h"
 #include "wire.h"
 #include <stdlib.h>
@@ -55,6 +56,9 @@ struct ext_interface_peer {
   pthread_t worker;
   ext_runtime *runtime;
   int started, stop, forced, mode, active_conns;
+  /* Signalled once stop is set, so the server's accept wait ends at once. */
+  ext_notifier wake;
+  int has_wake;
   const char *state;
   ext_pledge_status code;
   ext_interface_host *events;
@@ -107,6 +111,12 @@ static ext_pledge_status named(const char *name) {
       if (!strcmp(name, ext_pledge_code_name(i)))
         return (ext_pledge_status)i;
   return EXT_PLEDGE_IO;
+}
+/* Asks the worker to stop; the caller holds h->mu. */
+static void request_stop(ext_interface_peer *h) {
+  h->stop = 1;
+  if (h->has_wake)
+    ext_notifier_signal(&h->wake);
 }
 static int canceled(void *p) {
   ext_interface_peer *h = p;
@@ -372,6 +382,20 @@ static void *server(void *p) {
       if (s)
         break;
     }
+    /* Sleep until a client arrives, stop is asked or the registration is due
+     * for renewal; without a notifier, fall back to a short tick. */
+    int64_t due = renew - now();
+    ext_pledge_status ready =
+        h->has_wake ? ext_peer_accept_wait(h->listener,
+                                           (intptr_t)ext_notifier_fd(&h->wake),
+                                           due > 0 ? (int)due : 0)
+                    : (pause_tick(), EXT_PLEDGE_OK);
+    if (ready == EXT_PLEDGE_TIMEOUT)
+      continue;
+    if (ready) {
+      s = ready;
+      break;
+    }
     ext_peer_handle fd = EXT_PEER_INVALID;
     ext_pledge_status a = ext_peer_accept(h->listener, &fd);
     if (!a) {
@@ -401,7 +425,6 @@ static void *server(void *p) {
       }
     } else if (a != EXT_PLEDGE_TIMEOUT && a != EXT_PLEDGE_DENIED)
       s = a;
-    pause_tick();
   }
   pthread_mutex_lock(&h->mu);
   h->stop = 1;
@@ -563,6 +586,7 @@ ext_pledge_status ext_interface_peer_open(yyjson_val *config,
     return EXT_PLEDGE_NOMEM;
   pthread_mutex_init(&h->mu, NULL);
   pthread_cond_init(&h->conn_cv, NULL);
+  h->has_wake = ext_notifier_init(&h->wake) == EXT_PLEDGE_OK;
   h->mode = m;
   h->state = "idle";
   h->config = clone_value(config);
@@ -698,7 +722,7 @@ ext_pledge_status ext_interface_peer_call(ext_interface_peer *h, const char *op,
       }
     }
   } else if (!strcmp(op, "stop")) {
-    h->stop = 1;
+    request_stop(h);
     if (!h->started || !strcmp(h->state, "done") || !strcmp(h->state, "failed"))
       h->state = "closed";
   } else if (strcmp(op, "status"))
@@ -724,7 +748,7 @@ void ext_interface_peer_shutdown(ext_interface_peer *h) {
   if (!h)
     return;
   pthread_mutex_lock(&h->mu);
-  h->stop = 1;
+  request_stop(h);
   pthread_mutex_unlock(&h->mu);
   if (h->events)
     ext_interface_host_shutdown(h->events);
@@ -746,6 +770,8 @@ void ext_interface_peer_free(ext_interface_peer *h) {
   if (h->ledger)
     close_ledger(h->ledger);
   ext_runtime_release(h->runtime);
+  if (h->has_wake)
+    ext_notifier_destroy(&h->wake);
   pthread_cond_destroy(&h->conn_cv);
   pthread_mutex_destroy(&h->mu);
   free(h);

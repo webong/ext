@@ -1629,7 +1629,10 @@ static void *reader_main(void *arg) {
       failure = EXT_PLEDGE_CLOSED;
       break;
     }
-    ext_pledge_status waited = ext_channel_wait(h->channel, 0, 100);
+    /* Closing the host kills the channel, which ends this wait at once (the
+     * socket is shut down, or on Windows the channel's condition is signalled),
+     * so an idle host does not wake to look: the timeout is only a backstop. */
+    ext_pledge_status waited = ext_channel_wait(h->channel, 0, 60000);
     if (waited == EXT_PLEDGE_TIMEOUT)
       continue;
     ptrdiff_t r = waited == EXT_PLEDGE_OK ? ext_channel_read(h->channel,

@@ -201,6 +201,20 @@ ext_pledge_status ext_peer_accept(ext_peer_listener *listener, ext_peer_handle *
   return result;
 }
 
+ext_pledge_status ext_peer_accept_wait(ext_peer_listener *listener,
+                                       intptr_t wake, int timeout_ms) {
+  /* With no connection pending, ext_peer_accept starts one. */
+  if (!listener->pending)
+    return EXT_PLEDGE_OK;
+  HANDLE handles[2] = {listener->accept.hEvent, (HANDLE)wake};
+  DWORD count = wake == -1 || !wake ? 1 : 2;
+  DWORD r = WaitForMultipleObjects(count, handles, FALSE,
+                                   timeout_ms < 0 ? INFINITE : (DWORD)timeout_ms);
+  if (r == WAIT_FAILED)
+    return EXT_PLEDGE_IO;
+  return r == WAIT_OBJECT_0 ? EXT_PLEDGE_OK : EXT_PLEDGE_TIMEOUT;
+}
+
 static int64_t remaining(int64_t until) {
   return until - ext_mono_ns() / 1000000;
 }

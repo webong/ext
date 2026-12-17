@@ -192,8 +192,16 @@ int main(int argc, char **argv) {
              ext_mono_ns() / 1000000 + 1000, NULL, NULL, &refused) == EXT_PLEDGE_INVALID);
 #endif
   assert(ext_pledge_close(directory) == EXT_PLEDGE_OK);
+  // stop wakes the server's accept wait: it does not sleep until the next
+  // renewal, a second away, before it withdraws.
+  int64_t asked = ext_mono_ns() / 1000000;
   discard(server, "stop", "{}");
   yyjson_doc_free(wait_state(server, 0, "closed"));
+  int64_t took = ext_mono_ns() / 1000000 - asked;
+  if (took >= 500) {
+    fprintf(stderr, "stop took %lld ms\n", (long long)took);
+    abort();
+  }
   assert(!endpoint_exists(socket));
   assert(ext_pledge_close(server) == EXT_PLEDGE_OK);
   free(socket);

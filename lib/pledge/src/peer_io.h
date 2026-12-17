@@ -27,6 +27,13 @@ ext_pledge_status ext_peer_listen(ext_peer_listener **);
 const char *ext_peer_endpoint(ext_peer_listener *);
 void ext_peer_unlisten(ext_peer_listener *);
 ext_pledge_status ext_peer_accept(ext_peer_listener *, ext_peer_handle *);
+/* Waits up to timeout_ms (negative: without limit) until ext_peer_accept is
+ * worth trying or wake signals. wake is a descriptor (POSIX) or event handle
+ * (Windows), such as ext_notifier_fd gives, or -1 for none. EXT_PLEDGE_OK means
+ * try ext_peer_accept; EXT_PLEDGE_TIMEOUT means the time passed or wake
+ * signalled, and the caller checks why. */
+ext_pledge_status ext_peer_accept_wait(ext_peer_listener *, intptr_t wake,
+                                       int timeout_ms);
 ext_pledge_status ext_peer_connect(const char *path, int64_t until,
                                    ext_peer_canceled, void *, ext_peer_handle *);
 void ext_peer_close(ext_peer_handle);

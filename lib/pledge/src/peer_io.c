@@ -171,6 +171,14 @@ ext_pledge_status ext_peer_accept(ext_peer_listener *listener, int *out) {
   }
   return s;
 }
+ext_pledge_status ext_peer_accept_wait(ext_peer_listener *listener,
+                                       intptr_t wake, int timeout_ms) {
+  struct pollfd p[2] = {{listener->fd, POLLIN, 0}, {(int)wake, POLLIN, 0}};
+  int n = poll(p, wake >= 0 ? 2 : 1, timeout_ms);
+  if (n < 0)
+    return errno == EINTR ? EXT_PLEDGE_TIMEOUT : EXT_PLEDGE_IO;
+  return n > 0 && p[0].revents ? EXT_PLEDGE_OK : EXT_PLEDGE_TIMEOUT;
+}
 ext_pledge_status ext_peer_connect(const char *path, int64_t until,
                                    ext_peer_canceled cancel, void *ctx,
                                    int *out) {

@@ -76,6 +76,26 @@ final class AudioPeerTests: XCTestCase {
         await peer.close()
     }
 
+    func testOpenAfterExpiryWaitsForTheExpiredStreamToClose() async throws {
+        let first = TestStream(closeDelay: 300_000_000)
+        let second = TestStream()
+        let factory = StreamFactory([first, second])
+        let peer = try AudioPeer(identity: identity, endpoints: [playback], grant: AudioGrant(playback: [playback.id]),
+                                 authorize: { _ in }) { _, _, ended in factory.open(ended) }
+        var short = opening(playback.id)
+        short["max_duration_ms"] = 100
+        let opened = try await call(peer, "open_playback", short)
+        let id = try XCTUnwrap(try payload(opened)["session_id"] as? String)
+        try await Task.sleep(nanoseconds: 175_000_000)
+        let expired = try await call(peer, "stop", ["session_id": id])
+        XCTAssertEqual(code(expired), "not_found")
+        let next = try await call(peer, "open_playback", opening(playback.id))
+        XCTAssertNil(code(next), "\(next)")
+        XCTAssertTrue(first.closed)
+        await peer.close()
+        XCTAssertTrue(second.closed)
+    }
+
     private func call(_ peer: AudioPeer, _ operation: String, _ args: [String: Any]) async throws -> [String: Any] {
         let plugin = try JSONSerialization.jsonObject(with: JSONEncoder().encode(identity))
         let contract = try JSONSerialization.jsonObject(with: JSONEncoder().encode(AudioPeer.contract))
@@ -113,14 +133,21 @@ private final class TestStream: AudioStream, @unchecked Sendable {
     private var sample: Data?
     private var packets: [Data] = []
     private var stopped = false
+    private let closeDelay: UInt64
 
-    init(sample: Data? = nil) { self.sample = sample }
+    init(sample: Data? = nil, closeDelay: UInt64 = 0) {
+        self.sample = sample
+        self.closeDelay = closeDelay
+    }
 
     var writes: [Data] { lock.withLock { packets } }
     var closed: Bool { lock.withLock { stopped } }
     func read() -> Data? { lock.withLock { defer { sample = nil }; return sample } }
     func write(_ pcm: Data) { lock.withLock { packets.append(pcm) } }
-    func close() async { lock.withLock { stopped = true } }
+    func close() async {
+        if closeDelay > 0 { try? await Task.sleep(nanoseconds: closeDelay) }
+        lock.withLock { stopped = true }
+    }
 }
 
 private final class StreamFactory: @unchecked Sendable {

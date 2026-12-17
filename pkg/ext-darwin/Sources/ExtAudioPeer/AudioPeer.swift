@@ -229,7 +229,7 @@ private actor AudioSessions {
     private var timers: [String: Task<Void, Never>] = [:]
     private var reserved = Set<AudioDirection>()
     private var opening: [String: Task<any AudioStream, Error>] = [:]
-    private var closing: [String: Task<Void, Never>] = [:]
+    private var closing: [String: (direction: AudioDirection, release: Task<Void, Never>)] = [:]
     private var closeWaiters: [CheckedContinuation<Void, Never>] = []
     private var closed = false
 
@@ -300,7 +300,7 @@ private actor AudioSessions {
         closed = true
         for task in opening.values { task.cancel() }
         for id in Array(sessions.keys) { await stop(id) }
-        for task in Array(closing.values) { await task.value }
+        for pending in Array(closing.values) { await pending.release.value }
         if !opening.isEmpty {
             await withCheckedContinuation { closeWaiters.append($0) }
         }
@@ -316,6 +316,11 @@ private actor AudioSessions {
               grant.permits(endpoint) else { throw failure("denied", "audio endpoint not approved") }
         if let authorizeEndpoint, !(await authorizeEndpoint(call, endpoint)) {
             throw failure("denied", "host declined audio endpoint")
+        }
+        // A session that expired or was stopped is gone from `sessions` before its stream has closed;
+        // its direction stays reserved until then, so an open right after it waits for that close.
+        while let pending = closing.values.first(where: { $0.direction == direction }) {
+            await pending.release.value
         }
         guard !closed else { throw failure("canceled", "audio service closed") }
         try Task.checkCancellation()
@@ -423,11 +428,19 @@ private actor AudioSessions {
         opening[id]?.cancel()
         guard let active = sessions.removeValue(forKey: id) else { return }
         timers.removeValue(forKey: id)?.cancel()
-        let release = Task.detached { await active.stream.close() }
-        closing[id] = release
+        let direction = active.endpoint.direction
+        // The release frees the direction itself, so whoever awaits it finds the direction free.
+        let release = Task { [weak self] in
+            await Task.detached { await active.stream.close() }.value
+            await self?.finishClosing(id, direction: direction)
+        }
+        closing[id] = (direction, release)
         await release.value
+    }
+
+    private func finishClosing(_ id: String, direction: AudioDirection) {
         closing.removeValue(forKey: id)
-        reserved.remove(active.endpoint.direction)
+        reserved.remove(direction)
     }
 
     private func milliseconds(_ value: Int) -> UInt64 { UInt64(value) * 1_000_000 }

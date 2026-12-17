@@ -55,14 +55,14 @@ export EXT_PLEDGE_LIBRARY="$library_path" EXT_LEDGER_LIBRARY="$ledger_path"
 # each driver of the engine's interface, purego here and the linked C library below.
 go test ./pkg/ext-go/cengine/pledge -count=1 -json | python3 scripts/check-go-test-results.py TestPuregoDriver/Engine/SessionErrorCauses TestPuregoDriver/Engine/ProcessObserverEvents TestPuregoDriver/RegistryReleasesClosedTargets TestPuregoDriver/SessionPreservesCallerContextAndTransportError TestPuregoDriver
 go test ./pkg/ext-go/cgoengine/pledge -run '^TestSharedLibrarySessionServesReverseCallsAndProgress$' -count=1 -json | python3 scripts/check-go-test-results.py TestSharedLibrarySessionServesReverseCallsAndProgress
-go test ./pkg/ext-go/cgoengine/pledge/host -count=1 -json | python3 scripts/check-go-test-results.py TestRegistryCases
+go test ./pkg/ext-go/cengine/pledge/host -count=1 -json | python3 scripts/check-go-test-results.py TestRegistryCases
 EXT_PLEDGE_BUILD="$(dirname "$library_path")" go test ./pkg/ext-go/cengine/library -run "^TestCommandScopeDescription$" -count=1 -json | python3 scripts/check-go-test-results.py TestCommandScopeDescription
 process_cases=(TestCommandNodes/binary-stdio TestCommandNodes/exit TestCommandNodes/cancellation TestCommandNodes/closed TestCommandNodes/start-failure TestCommandNodes/writer-error)
 if [[ "$(go env GOOS)" != windows ]]; then process_cases+=(TestCommandNodes/extra-file); fi
 go test ./pkg/ext-go/cengine/pledge/processgraph -count=1 -json | \
   python3 scripts/check-go-test-results.py "${process_cases[@]}" TestCommandPipe
 
-go test ./pkg/ext-go/cgoengine/pledge/host/commandscope -count=1 -json | python3 scripts/check-go-test-results.py TestNativeCommandScope
+go test ./pkg/ext-go/cengine/pledge/host/commandscope -count=1 -json | python3 scripts/check-go-test-results.py TestNativeCommandScope
 EXT_PLEDGE_BUILD="$(dirname "$library_path")" go test ./pkg/ext-go/cengine/library -run '^TestDescribedPackageWriter$' -count=1 -timeout=2m
 
 # The ledger binding: the supervisor, the native ledger, and the same ledger through a linked C

@@ -11,7 +11,7 @@ import (
 
 // Package is an installed package, as the caller's package store reports it:
 // Verify checks it again against its manifest, and ArtifactPath locates one of
-// its artifacts. cgoengine/pledge/host/store.Installed is one. The backend opens
+// its artifacts. cengine/pledge/host/store.Installed is one. The backend opens
 // no store of its own.
 type Package interface {
 	Verify() error
@@ -23,7 +23,7 @@ type Package interface {
 // and empty selects the first whose runtime is Runtime. The entrypoint's
 // artifact must be a tree.
 //
-// Like cgoengine/pledge/host.Open, it re-verifies the installed package before anything
+// Like cengine/pledge/host.Open, it re-verifies the installed package before anything
 // is evaluated: session.Verify runs after that check, and the source is then
 // read once and held to the artifact's digest. session.Connect is replaced.
 // The caller still owns package trust and operation authorization

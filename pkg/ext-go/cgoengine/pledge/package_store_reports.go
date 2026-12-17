@@ -1,3 +1,5 @@
+//go:build ext_cengine && cgo && (darwin || linux || windows)
+
 package pledge
 
 import "encoding/json"

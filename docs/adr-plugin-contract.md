@@ -21,7 +21,7 @@ browser fallback, or built-in permission vocabulary.
 
 Consumers define domain contracts, payloads, authorization, configuration,
 discovery, package distribution, trust decisions, and endpoint authentication.
-The library supplies the generic mechanics around them: `pkg/ext-go/cgoengine/pledge/host/store`
+The library supplies the generic mechanics around them: `pkg/ext-go/cengine/pledge/host/store`
 installs, upgrades, lists, removes and re-verifies packages, and
 the C engine launches process plugins (`cgoengine/pledge.OpenProcess`, see below).
 Product and native mechanisms selected through Ext belong in adapters, outside ext (see [adapter repositories](adapter-repositories.md)).
@@ -209,7 +209,7 @@ do not count toward the 4096-artifact limit. A tree may hold only regular files
 and directories; symbolic links and special files are rejected, so an author
 materializes links when staging. It must not overlap another artifact. An entrypoint may
 name a tree, as the `go-source` runtime of `pkg/ext-go/yaegi` does, except under
-the `process` runtime, which starts a single executable file. `SourceManifest` in `cgoengine/pledge/packages`
+the `process` runtime, which starts a single executable file. `SourceManifest` in `cengine/pledge/packages`
 turns a directory path into a tree artifact, `cgoengine/pledge.TreeDigest(root, dir)` has the engine compute its
 digest, and
 `Installed.ArtifactPath(name)` returns the verified directory.
@@ -277,7 +277,7 @@ Guests use `jsonline.ServeFunc(ctx, descriptor, fn, options)`, where fn receives
 remote error whose message (cut to 4096 bytes on a character boundary) reaches
 the host; `RedactErrors` sends a generic message instead.
 
-`ExecutableManifest` and `SourceManifest` in `cgoengine/pledge/packages` build manifests
+`ExecutableManifest` and `SourceManifest` in `cengine/pledge/packages` build manifests
 from files, sealed by the engine (lib/pledge's `package_seal`); `store.WriteManifest` writes one
 beside its artifacts. The executable form is sealed for the running GOOS/GOARCH, so the file's
 digest is its revision, and declares entrypoint `main` for the `process` runtime (`process.Profile`)

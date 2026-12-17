@@ -2,7 +2,7 @@
 
 `src/ctn/contract/inference` defines the portable provider contract. CTN's plugin
 integration in `src/ctn/inference` serves a provider guest and packages its
-executable. The package store in `pkg/ext-go/cgoengine/pledge/host/store` (the engine's) verifies sealed
+executable. The package store in `pkg/ext-go/cengine/pledge/host/store` (the engine's) verifies sealed
 packages, matches contracts, and selects the executable for the current
 platform. The scoped trust ledger pins reviewed digests; `lib/pledge` owns its format, and Go reads and
 writes it through the engine (`cgoengine/pledge.TrustStateOf`, `TrustRecord` and `TrustRevoke`,

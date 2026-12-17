@@ -3,7 +3,7 @@ package crosslang_test
 import (
 	"encoding/json"
 	"errors"
-	sealer "github.com/webong/ext/pkg/ext-go/cgoengine/pledge/packages"
+	sealer "github.com/webong/ext/pkg/ext-go/cengine/pledge/packages"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,7 +13,7 @@ import (
 
 	graphledger "github.com/webong/ext/pkg/ext-go/cengine/ledger"
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/store"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest"
 )

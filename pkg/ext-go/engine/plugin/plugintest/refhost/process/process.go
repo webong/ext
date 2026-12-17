@@ -1,7 +1,7 @@
 // Package process starts a plugin as a child process and binds it to the
 // JSON-line protocol over its stdin and stdout, as a plugin.Backend. It is a test
 // transport, beside the refhost harness: programs let the C engine start and own
-// the child (cengine/pledge's OpenProcess, cgoengine/pledge/host). It chooses no
+// the child (cengine/pledge's OpenProcess, cengine/pledge/host). It chooses no
 // executable: the test supplies the whole command. It was
 // engine/plugin/host/process until 2026-12-16.
 package process

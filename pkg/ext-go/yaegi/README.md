@@ -62,7 +62,7 @@ both engines):
 
 ```go
 // installed is the package as the caller's store reports it, such as a
-// cgoengine/pledge/host/store.Installed.
+// cengine/pledge/host/store.Installed.
 options, err := yaegi.PackageOptions(installed.Manifest, installed, "", yaegi.Options{
 	Packages: append([]string{"net/url"}, yaegi.DefaultPackages...),
 	Timeout:  50 * time.Millisecond,

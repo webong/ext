@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/store"
 	ginference "github.com/webong/ext/src/ctn/inference"
 )
 

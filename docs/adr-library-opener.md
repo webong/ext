@@ -241,7 +241,7 @@ Go's default host now uses `cengine/pledge`: process backends and external Go
 transports share the C session. The described `events` backend carries
 connect/invoke/close, progress and reverse frames; Go retains transport work and
 application policy. A described registry owns routing and cycle detection in C.
-`engine/plugin/host` is removed and its consumers use `cgoengine/pledge/host`.
+`engine/plugin/host` is removed and its consumers use `cengine/pledge/host`.
 The old Go session remains as a differential-test oracle, not a production
 fallback. (2026-12-16: it is now the test harness `engine/plugin/plugintest/refhost`,
 and the session checks compare engines with recorded outcomes instead of with it.) Backend packages prepare transports; the caller selects the host.

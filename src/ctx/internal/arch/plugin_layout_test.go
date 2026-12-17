@@ -257,15 +257,23 @@ func TestSwitcherAndCSideKnowNoLibrary(t *testing.T) {
 		t.Error("pkg/ext-go/engine/plugin/host/home exists; it lives in pkg/ext-go/cengine/pledge/home")
 	}
 	// The package store, its manifest layout and the trust file are the engine's: Go reaches them
-	// through cgoengine/pledge/host/store and cengine/pledge (storelayout, trust), and keeps no
+	// through cengine/pledge/host/store and cengine/pledge (storelayout, trust), and keeps no
 	// pure-Go copy beside them.
 	for moved, home := range map[string]string{
-		"store":       "the engine-routed pkg/ext-go/cgoengine/pledge/host/store",
+		"store":       "the engine-routed pkg/ext-go/cengine/pledge/host/store",
 		"trust":       "the engine's trust services and pkg/ext-go/cengine/pledge/trust",
 		"storelayout": "pkg/ext-go/cengine/pledge/storelayout",
 	} {
 		if _, err := os.Stat(filepath.Join(root, "pkg/ext-go/engine/plugin/host", moved)); err == nil {
 			t.Errorf("pkg/ext-go/engine/plugin/host/%s exists; it lives in %s", moved, home)
+		}
+	}
+	// The installed-package host, its store and command scope, and the package helpers are
+	// cengine/pledge's, over the engine any driver binds; cgoengine keeps only its cgo drivers and
+	// the compatibility root.
+	for _, moved := range []string{"host", "packages"} {
+		if _, err := os.Stat(filepath.Join(root, "pkg/ext-go/cgoengine/pledge", moved)); err == nil {
+			t.Errorf("pkg/ext-go/cgoengine/pledge/%s exists; it lives in pkg/ext-go/cengine/pledge/%s", moved, moved)
 		}
 	}
 	// engine has no host session: the Go session and its process launcher are the test harness

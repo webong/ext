@@ -178,7 +178,7 @@ reviewed descriptor in `ConnectOptions.Verify`, and grant only the
 operations allowed by `ConnectOptions.Authorize`. The consumer session uses
 the C plugin engine. The publisher supplies its own authorization policy
 and handler. Open installed local plugins in the same process using the
-existing [`cgoengine/pledge/host`](../pkg/ext-go/cgoengine/pledge/host) APIs.
+existing [`cengine/pledge/host`](../pkg/ext-go/cengine/pledge/host) APIs.
 
 In Swift, create a `PeerHost` for the ledger. It forwards the C peer's directory
 events to the statically linked C ledger. Publish a `PeerService` with

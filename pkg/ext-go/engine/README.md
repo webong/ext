@@ -15,10 +15,10 @@ The ledger records (`engine/ledger` and its `observation`, `supervisor` and `led
 packages) moved to `cengine/ledger` beside the native binding on 2026-12-16; no guest or
 runtime backend uses them. No C loader remains in this module.
 
-`cgoengine/pledge/host.OpenRuntime` starts a source plugin under a separately installed runtime
+`cengine/pledge/host.OpenRuntime` starts a source plugin under a separately installed runtime
 package. The caller supplies the reviewed runtime digest and explicit runtime
 and script artifacts; both packages are reverified immediately before launch.
-`cgoengine/pledge/host.OpenRuntime` exposes the same API. A runtime tree can include
+`cengine/pledge/host.OpenRuntime` exposes the same API. A runtime tree can include
 an interpreter and its dependencies without creating another package store.
 
 Two packages sit at the top level because they belong to no single side: `package` (the package
@@ -32,7 +32,7 @@ four groups:
 - `validate`: how values are checked. `validate/schema` (the contract's bounded schema vocabulary)
   and `validate/jsonschema` (an offline JSON Schema subset).
 - `host`: what a Go program needs to start a plugin itself. The installed-package host and store are
-  the engine's (`cgoengine/pledge/host` and `cgoengine/pledge/host/store`), which also launches
+  the engine's (`cengine/pledge/host` and `cengine/pledge/host/store`), which also launches
   process plugins; `plugin/interop` resolves which backend serves a request; `host/nativego` loads a Go plugin built
   as a shared library.
 - `guest`: what a plugin implementation uses. `guest/author` (typed operations and guest
@@ -42,7 +42,7 @@ four groups:
 
 `transport` and `validate` are leaves; `host` and `guest` build on them and never import each other.
 
-The package store is the engine's: [`cgoengine/pledge/host/store`](../cgoengine/pledge/host/store), with
+The package store is the engine's: [`cengine/pledge/host/store`](../cengine/pledge/host/store), with
 its manifest layout in `cengine/pledge/storelayout` (see the [`cgoengine` README](../cgoengine/README.md#the-package-store)).
 The pure-Go store was removed on 2026-12-16.
 

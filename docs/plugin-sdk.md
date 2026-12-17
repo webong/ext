@@ -198,7 +198,7 @@ handler with `plugin.ReverseFrom(ctx)`, which implements `author.Caller`; use
 `plugin.SessionReverseFrom(ctx)` for work that outlives the call. An operation
 that declares `progress` reports with `plugin.ProgressFrom(ctx)`, and the host
 reads it with `Session.CallProgress`. A package author declares host operations with
-`Manifest.WithReverse` (`ExecutableManifest` and `SourceManifest` in `cgoengine/pledge/packages`
+`Manifest.WithReverse` (`ExecutableManifest` and `SourceManifest` in `cengine/pledge/packages`
 take the operations' `Progress` flags in the contracts); a manifest generator writes the
 descriptor's `reverse` list and each operation's `progress` flag. A loopback
 data endpoint is declared with `engine/plugin/endpoint`. See the
@@ -209,7 +209,7 @@ separate-connection approach the other SDKs still use.
 A host composes plugins with a guest registry: a reverse call one plugin makes is
 served by a forward call to another plugin, along an edge the host declares, so an
 edge needs no hand-written case in a `Handle`. In Go, `host.NewRegistry()` (in
-`engine/plugin/host` and `cgoengine/pledge/host`, with the same API) takes `Register(contract,
+`engine/plugin/host` and `cengine/pledge/host`, with the same API) takes `Register(contract,
 process)` for each process that serves a contract and `Route(fromContract,
 fromOperation, toContract, toOperation)` for each edge; a process opened with
 `Options.Registry` (and `Options.Reverse` for its `Authorize` and bounds, with no

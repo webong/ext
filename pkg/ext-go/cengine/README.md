@@ -14,7 +14,7 @@ then. See [the library opener decision record](../../../docs/adr-library-opener.
 | `cguest` | Loads C ABI guests (the `ext_pledge_guest_*` exports, with `cguest/abi` for the ABI's constants) once per canonical path, never unloads them, and exchanges frames with them as bytes, one call at a time. It knows nothing of the plugin protocol: [`cguest/backend`](cguest/README.md) makes it a plugin backend. |
 | `cguest/backend` | Adapts the loader to `engine/plugin.Backend`, with Ext protocol validation, deadlines and errors. |
 | `cguest/guest` | Exports a Go plugin guest through the C ABI for `-buildmode=c-shared`. |
-| `plugin`, `plugin/host` | Go policies and transports over C-owned sessions and registry routes, including process and event backends. |
+| `pledge` | The one Go API of lib/pledge over any driver: sessions, registries, the package store, trust, digests and sealing (`Default` binds the engine through the driver the program holds). `pledge/host` opens an installed package as a running plugin, `pledge/host/store` is the installed package store, `pledge/host/commandscope` the command scope and `pledge/packages` the manifest helpers; they moved here from `cgoengine/pledge` on 2026-12-17. |
 | `ledger`, `ledger/supervisor` | Bind the canonical C ledger and its supervisor using the shared engine contracts. |
 
 The module requires purego and `core` for shared contracts.

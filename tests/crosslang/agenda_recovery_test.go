@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	sealer "github.com/webong/ext/pkg/ext-go/cgoengine/pledge/packages"
+	sealer "github.com/webong/ext/pkg/ext-go/cengine/pledge/packages"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -17,7 +17,7 @@ import (
 
 	graphledger "github.com/webong/ext/pkg/ext-go/cengine/ledger"
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/store"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"github.com/webong/ext/pkg/ext-go/wasm"

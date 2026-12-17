@@ -750,3 +750,15 @@ program carries, then `ext-lib` beside the executable. ctx (`graphapi`, `nativep
 `adaptersnapshot`) and cto (`processowner`) use the bindings' `Default` in place of their own copies of
 that search; ctn keeps purego's copy because it hands the file to the packages it starts. The `go`
 driver name is gone with the pure-Go host: `EXT_ENGINE=go` is an unknown driver.
+
+### The host, store and package helpers move to cengine/pledge (2026-12-17)
+
+`cgoengine/pledge/host` (with `host/store` and `host/commandscope`) and `cgoengine/pledge/packages` moved
+to `cengine/pledge/host` and `cengine/pledge/packages`, unchanged in API. They run on the engine
+`cengine/pledge.Default` binds, through whichever driver the program holds, instead of on
+`cgoengine/pledge`. `cengine/pledge` gained the package store (`OpenPackageStore`,
+`OpenLayeredPackageStore` and their records), `StoreDigest`, the trust calls, `EngineValue`,
+`VerifyPackage`, `DirectoryDigest`, `ArtifactDigest`, `FileDigest`, `TreeDigest` and `SealPackage`;
+`cgoengine/pledge`'s default build forwards its names to them. `host.Registry` makes the engine's
+registry on first use. The package tests that ran only in the `ext_cengine` build
+(`TestNamedDependencyFixtures`, `TestPackageDifferential`) now run on the interface.

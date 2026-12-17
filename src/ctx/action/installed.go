@@ -8,7 +8,7 @@ import (
 	"fmt"
 
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/commandscope"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/commandscope"
 	"github.com/webong/ext/src/ctx/internal/adapter"
 	"github.com/webong/ext/src/ctx/internal/adapterenv"
 	"github.com/webong/ext/src/ctx/internal/adaptersnapshot"

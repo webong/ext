@@ -292,13 +292,13 @@ Product adapter engines and stores that are reused across adapters
 `xallet.app/tip/secret_service/store`) live in the adapter repositories.
 ctx does not import them: it loads adapters as installed ext packages. Product adapter
 executables use the same plugin library. `pkg/ext-go/engine` owns the
-adapter process protocol and adapter descriptor helpers (`engine/plugin`), and holds the Go shared-library loader (`engine/plugin/host/nativego`); the C engine launches process plugins, and the Go child-process launcher is test-only (`engine/plugin/plugintest/refhost/process`). The pure-Go package store and trust file were removed on 2026-12-16; the store is the engine's (`cgoengine/pledge/host/store`), and its manifest layout, per-user roots and trust state are `cengine/pledge/storelayout`, `cengine/pledge/home` and `cengine/pledge/trust`.
+adapter process protocol and adapter descriptor helpers (`engine/plugin`), and holds the Go shared-library loader (`engine/plugin/host/nativego`); the C engine launches process plugins, and the Go child-process launcher is test-only (`engine/plugin/plugintest/refhost/process`). The pure-Go package store and trust file were removed on 2026-12-16; the store is the engine's (`cengine/pledge/host/store`), and its manifest layout, per-user roots and trust state are `cengine/pledge/storelayout`, `cengine/pledge/home` and `cengine/pledge/trust`.
 Ext's binding has no adapter manager: the package store, digests, trust and the adapter
 contract's arguments and environment are `lib/pledge`'s (`package_run` runs an adapter operation
 once from a private copy; `adapter_invocation` lays one out for a host that streams it;
 `package_seal` seals a template for one target, for `ext package pack|seal`, the products' release
 build and every binding alike), and Go
-reaches them through `cgoengine/pledge` (`RunPackage`, `PrepareAdapter`, `SealPackage`). Each product reads the
+reaches them through `cengine/pledge` (`RunPackage`, `AdapterCommand`, `SealPackage`; `cgoengine/pledge` forwards its package-level names). Each product reads the
 adapter metadata it gives meaning to itself: ctx in `src/ctx/internal/adapter`, ctn in
 `src/ctn/internal/adapter`. Adapters and other Go
 programs import `pkg/ext-go/cgoengine/pledge`, a Go entry point to the plugin engine: it
@@ -307,16 +307,16 @@ routes on the C engine (`ext_cengine` and cgo) or through the shared C library v
 builds. There is no separate `pkg/plugin` module: its code is
 `pkg/ext-go/engine/plugin`. What a Go program needs to run plugins on a machine is grouped under `engine/plugin/host`:
 `nativego` (loading a Go plugin built as a shared library); route resolution is `engine/plugin/interop`, and opening an
-installed package is `cgoengine/pledge/host`. What a plugin implementation uses is grouped under
+installed package is `cengine/pledge/host`. What a plugin implementation uses is grouped under
 `engine/plugin/guest`: `author`, `capability`, `instance` and `stream`; the `Guest` type stays in
 `engine/plugin` itself beside the `Options` a host session takes. How frames travel is grouped under `engine/plugin/transport` (`jsonline`, `inprocess`, `bridge`) and how values
 are checked under `engine/plugin/validate` (`schema`, `jsonschema`). The groups are layered: `transport` and
 `validate` import neither `host` nor `guest` nor each other, and `host` and `guest` never import each
 other (`src/ctx/internal/arch` enforces it). `package` (declared name `packagekit`, since `package` is a Go keyword) and `plugintest` stay at
-the top because both sides use them. `cgoengine/pledge/packages` covers manifests over the
+the top because both sides use them. `cengine/pledge/packages` covers manifests over the
 engine in every build (validation, resolution, verification, and sealing an executable or source package;
-`packagekit` itself computes no digest for an author). `cgoengine/pledge/host` is the one host that opens
-an installed package as a running plugin, and `cgoengine/pledge/host/store` is the one installed package
+`packagekit` itself computes no digest for an author). `cengine/pledge/host` is the one host that opens
+an installed package as a running plugin, and `cengine/pledge/host/store` is the one installed package
 store, routed through the engine (its `Download` and `ExtractArchive` are Go, since the engine leaves
 fetching to its caller). Products, examples and `tests/crosslang` use it, and products
 read and record package trust through the engine (`TrustStateOf`, `TrustRecord`, `TrustRevoke`, reporting a
@@ -328,7 +328,7 @@ snapshots; `bin/cmd` publishes those observations through
 (`pkg/ext-go/hashicorp`, `pkg/ext-go/wasm`) import `pkg/ext-go/engine`. The C ABI
 backend in `pkg/ext-go/cengine/cguest/backend` imports `engine/plugin` too. All implement
 the same backend contract, defined in `engine/plugin`. Hosts reach manifests, the installed
-store, trust and adapter invocation in `lib/pledge` through `cgoengine/pledge`; a product keeps
+store, trust and adapter invocation in `lib/pledge` through `cengine/pledge` (with its `host`, `host/store`, `host/commandscope` and `packages`); a product keeps
 only its own metadata, selection and commands.
 
 A published Go module contains only its own directory, and ext-go carries no C: `pkg/ext-go/cgoengine`
@@ -465,7 +465,7 @@ Production Go sessions use the C host. `cengine/pledge` binds its described
 session and registry interfaces; the default `cgoengine/pledge` host delegates
 to it, including in no-cgo builds. Provision the native library explicitly or
 through the executable's bundle. There is no production Go-host fallback.
-`engine/plugin/host` moved to `cgoengine/pledge/host`; the old Go session is the
+`engine/plugin/host` moved to `cengine/pledge/host`; the old Go session is the
 test harness `engine/plugin/plugintest/refhost` (2026-12-16). Runtime backends supply
 transports and do not choose a session. `yaegi.PackageOptions` prepares source loading for a
 caller-owned host; `bridge.New` wraps a caller-owned session.

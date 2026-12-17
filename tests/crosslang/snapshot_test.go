@@ -2,14 +2,14 @@ package crosslang_test
 
 import (
 	"errors"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/packages"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/packages"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/host/store"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/store"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/tests/crosslang/internal/pledgebind"
 )

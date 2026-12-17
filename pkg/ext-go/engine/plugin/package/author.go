@@ -9,7 +9,7 @@ import (
 
 // ExecutableRuntime is the entrypoint runtime that runs an executable artifact;
 // the process backend's Profile uses the same name. Sealing a package (its
-// digests, revision and target) is the engine's: see cgoengine/pledge/packages.
+// digests, revision and target) is the engine's: see cengine/pledge/packages.
 const ExecutableRuntime = "process"
 
 // Name is the package identity ID.

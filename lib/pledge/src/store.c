@@ -12,7 +12,7 @@
 
 /* The package store: install, upgrade, replace, remove and load. The rules are
  * held by tests/store_lifecycle.c and by the Go store's tests, which run on this one
- * (pkg/ext-go/cgoengine/pledge/host/store); the pure-Go store they were first
+ * (pkg/ext-go/cengine/pledge/host/store); the pure-Go store they were first
  * written against has been removed. A package is installed by copying it into a staging
  * directory below the root, verifying the copy, and renaming it into place; an
  * upgrade moves the old directory aside first and puts it back if the new one

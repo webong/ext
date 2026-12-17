@@ -152,7 +152,7 @@ interface_test="$(dirname "$resolve_test")/ext_interface_test"
 registry_test="$(dirname "$resolve_test")/ext_registry_test"
 [[ -f "$registry_test" ]] || registry_test="$registry_test.exe"
 "$registry_test" "$repo/lib/pledge/testdata/v1/registry-cases.json"
-go test ./pkg/ext-go/cgoengine/pledge/host/store -run '^TestResolveEntrypoint' -count=1
+go test ./pkg/ext-go/cengine/pledge/host/store -run '^TestResolveEntrypoint' -count=1
 case "$(go env GOOS)" in
   darwin|linux)
     go test ./pkg/ext-go/cengine/pledge/peer -count=1 -timeout=1m -json | python3 scripts/check-go-test-results.py \

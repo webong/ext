@@ -154,7 +154,7 @@ func (f fixture) install(t *testing.T, id, mode string, command bool) {
 	f.options.Environment = append(f.options.Environment, "EXT_GRAPHCALL_PROVIDER="+mode, "EXT_GRAPHCALL_ID="+id)
 }
 
-// seal has the engine seal template for this platform, as cgoengine/pledge/packages
+// seal has the engine seal template for this platform, as cengine/pledge/packages
 // does (this module cannot import it).
 func (f fixture) seal(t *testing.T, template packagekit.Manifest, root string) packagekit.Manifest {
 	t.Helper()

@@ -32,7 +32,7 @@ This ADR complements, rather than replaces, these foundations:
 | Typed methods, validation and descriptor generation | `pkg/ext-go/engine/plugin/guest/author` | Authoring primitives; not yet a complete scaffold generator |
 | Runtime and language interoperability | [Hosts in every language](adr-hosts-in-every-language.md), [runtime guide](plugin-runtimes.md) | Supported host/guest bindings and their conformance checks |
 | Sealed adapter packages | [Adapter package ADR](adr-adapter-package.md) | Adapters use the existing package format |
-| Archive install and receipts | [Engine parity evidence](plugin-engine-parity.md#evidence-for-the-current-increment), `cgoengine/pledge/host/store` (the engine's store, with Go download and extraction) | Pinned archives, bounded extraction, artifact verification and install receipts |
+| Archive install and receipts | [Engine parity evidence](plugin-engine-parity.md#evidence-for-the-current-increment), `cengine/pledge/host/store` (the engine's store, with Go download and extraction) | Pinned archives, bounded extraction, artifact verification and install receipts |
 | Fetching native libraries for Go builds | [Library opener ADR](adr-library-opener.md) | Native build dependencies, a distinct workflow from installing an extension |
 
 The archive work is the distribution stage of the authoring experience. It

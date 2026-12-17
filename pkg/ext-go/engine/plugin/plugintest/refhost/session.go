@@ -2,7 +2,7 @@
 // SDK, the transports and the runtime backends (yaegi, wasm, hashicorp) drive guests through it in
 // their own tests, which cannot link the C engine. It is not a production host and no engine is
 // compared with it: programs open sessions through the C engine (cengine/pledge and
-// cgoengine/pledge/host). It was plugin.Open and plugin.Session until 2026-12-16.
+// cengine/pledge/host). It was plugin.Open and plugin.Session until 2026-12-16.
 package refhost
 
 import (

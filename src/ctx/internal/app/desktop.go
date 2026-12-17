@@ -10,7 +10,7 @@ import (
 	"time"
 
 	ledgerbinding "github.com/webong/ext/pkg/ext-go/cengine/ledger"
-	ledgerwire "github.com/webong/ext/pkg/ext-go/engine/ledger/observation"
+	ledgerwire "github.com/webong/ext/pkg/ext-go/cengine/ledger/observation"
 	"github.com/webong/ext/src/ctx/internal/graphapi"
 	systemsurface "github.com/webong/ext/src/ctx/system/capture/surface"
 )

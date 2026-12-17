@@ -1,5 +1,5 @@
 {
-  "about": "CI areas and cells. Each area is named <workflow>/<name> for the workflow that runs it: engine/* for the C libraries in lib/, core/* for every language SDK, base/* for the products built on them (ext, ctx, ctn, cto), runtime/* for the native platform packages. A cell is named <area> (...) and runs scripts/ci/jobs/<area>.sh in a one-job area; otherwise it is named <area> (<job>, ...) and runs scripts/ci/jobs/<area>/<job>.sh. Engine, Core, Base and Runtime share a matrix runner. A job marked lib takes lib/plugin and lib/ledger from the run's build stage (scripts/ci/build-lib.sh), one build per runner, on Linux and macOS. PRs select jobs by changed paths or tool labels. Shared CI paths select all relevant jobs. Jobs can use their own paths and target parts of a suite. Main and ci:full use the full suites.",
+  "about": "CI areas and cells. Each area is named <workflow>/<name> for the workflow that runs it: engine/* for the C libraries in lib/, core/* for every language SDK, base/* for the products built on them (ext, ctx, ctn, cto), runtime/* for the native platform packages. A cell is named <area> (...) and runs scripts/ci/jobs/<area>.sh in a one-job area; otherwise it is named <area> (<job>, ...) and runs scripts/ci/jobs/<area>/<job>.sh. Engine, Core, Base and Runtime share a matrix runner. A job marked lib takes lib/pledge and lib/ledger from the run's build stage (scripts/ci/build-lib.sh), one build per runner, on Linux and macOS. PRs select jobs by changed paths or tool labels. Shared CI paths select all relevant jobs. Jobs can use their own paths and target parts of a suite. Main and ci:full use the full suites.",
   "platforms": [
     "linux",
     "macos",
@@ -39,36 +39,36 @@
     "scripts/ci/build-lib.sh"
   ],
   "areas": {
-    "engine/plugin": {
+    "engine/pledge": {
       "tools": [
         "c"
       ],
       "main_paths": [
         "util/yyjson/**",
         "util/sha256/**",
-        "lib/plugin/**",
+        "lib/pledge/**",
         "pkg/ext-go/**",
         "examples/plugins/go/**",
-        "scripts/ci/jobs/engine/plugin/**",
-        "scripts/plugin-engine-test.sh"
+        "scripts/ci/jobs/engine/pledge/**",
+        "scripts/pledge-test.sh"
       ],
       "pr_paths": [
         "util/yyjson/**",
         "util/sha256/**",
-        "lib/plugin/**",
+        "lib/pledge/**",
         "pkg/ext-go/**",
         "examples/plugins/go/**",
-        "scripts/ci/jobs/engine/plugin/**",
-        "scripts/plugin-engine-test.sh"
+        "scripts/ci/jobs/engine/pledge/**",
+        "scripts/pledge-test.sh"
       ],
       "jobs": {
         "fuzz": {
           "on_request": true,
           "cells": [
             {
-              "name": "engine/plugin (fuzz, ubuntu-latest)",
+              "name": "engine/pledge (fuzz, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/engine/plugin/fuzz.sh",
+              "script": "scripts/ci/jobs/engine/pledge/fuzz.sh",
               "vars": {
                 "OS": "ubuntu-latest"
               },
@@ -79,26 +79,26 @@
         "posix": {
           "cells": [
             {
-              "name": "engine/plugin (posix, ubuntu-latest)",
+              "name": "engine/pledge (posix, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/engine/plugin/posix.sh",
+              "script": "scripts/ci/jobs/engine/pledge/posix.sh",
               "vars": {
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
             {
-              "name": "engine/plugin (posix, macos-latest)",
+              "name": "engine/pledge (posix, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/engine/plugin/posix.sh",
+              "script": "scripts/ci/jobs/engine/pledge/posix.sh",
               "vars": {
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -107,14 +107,14 @@
         "windows": {
           "cells": [
             {
-              "name": "engine/plugin (windows, windows-latest)",
+              "name": "engine/pledge (windows, windows-latest)",
               "runner": "windows-latest",
-              "script": "scripts/ci/jobs/engine/plugin/windows.sh",
+              "script": "scripts/ci/jobs/engine/pledge/windows.sh",
               "vars": {
                 "OS": "windows-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "msys2_msystem": "MINGW64",
                 "msys2_install": "mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja"
@@ -125,14 +125,14 @@
         "windows-arm64": {
           "cells": [
             {
-              "name": "engine/plugin (windows-arm64, windows-11-arm)",
+              "name": "engine/pledge (windows-arm64, windows-11-arm)",
               "runner": "windows-11-arm",
-              "script": "scripts/ci/jobs/engine/plugin/windows-arm64.sh",
+              "script": "scripts/ci/jobs/engine/pledge/windows-arm64.sh",
               "vars": {
                 "OS": "windows-11-arm"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "msys2_msystem": "CLANGARM64",
                 "msys2_install": "mingw-w64-clang-aarch64-clang mingw-w64-clang-aarch64-cmake mingw-w64-clang-aarch64-ninja mingw-w64-clang-aarch64-winpthreads"
@@ -144,14 +144,14 @@
         "windows-msvc": {
           "cells": [
             {
-              "name": "engine/plugin (windows-msvc, windows-latest)",
+              "name": "engine/pledge (windows-msvc, windows-latest)",
               "runner": "windows-latest",
-              "script": "scripts/ci/jobs/engine/plugin/windows-msvc.sh",
+              "script": "scripts/ci/jobs/engine/pledge/windows-msvc.sh",
               "vars": {
                 "OS": "windows-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "msvc": "true"
               },
@@ -248,7 +248,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -340,7 +340,7 @@
       "main_paths": [
         "util/yyjson/**",
         "util/sha256/**",
-        "lib/plugin/**",
+        "lib/pledge/**",
         "pkg/ext-go/c2goengine/**",
         "pkg/ext-go/engine/plugin/plugintest/enginetest/**",
         "scripts/ci/jobs/engine/c2go/**"
@@ -348,7 +348,7 @@
       "pr_paths": [
         "util/yyjson/**",
         "util/sha256/**",
-        "lib/plugin/**",
+        "lib/pledge/**",
         "pkg/ext-go/c2goengine/**",
         "pkg/ext-go/engine/plugin/plugintest/enginetest/**",
         "scripts/ci/jobs/engine/c2go/**"
@@ -364,7 +364,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -383,12 +383,12 @@
                 "RACE": "-race"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               },
               "artifact": {
                 "name": "translation-linux-amd64",
-                "path": "pkg/ext-go/c2goengine/plugin/internal/ccgo/generated_linux_amd64.go",
+                "path": "pkg/ext-go/c2goengine/pledge/internal/ccgo/generated_linux_amd64.go",
                 "always": true,
                 "if_no_files_found": "ignore",
                 "retention_days": 14
@@ -405,12 +405,12 @@
                 "RACE": "-race"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               },
               "artifact": {
                 "name": "translation-linux-arm64",
-                "path": "pkg/ext-go/c2goengine/plugin/internal/ccgo/generated_linux_arm64.go",
+                "path": "pkg/ext-go/c2goengine/pledge/internal/ccgo/generated_linux_arm64.go",
                 "always": true,
                 "if_no_files_found": "ignore",
                 "retention_days": 14
@@ -427,12 +427,12 @@
                 "RACE": ""
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               },
               "artifact": {
                 "name": "translation-darwin-arm64",
-                "path": "pkg/ext-go/c2goengine/plugin/internal/ccgo/generated_darwin_arm64.go",
+                "path": "pkg/ext-go/c2goengine/pledge/internal/ccgo/generated_darwin_arm64.go",
                 "always": true,
                 "if_no_files_found": "ignore",
                 "retention_days": 14
@@ -449,12 +449,12 @@
                 "RACE": ""
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               },
               "artifact": {
                 "name": "translation-darwin-amd64",
-                "path": "pkg/ext-go/c2goengine/plugin/internal/ccgo/generated_darwin_amd64.go",
+                "path": "pkg/ext-go/c2goengine/pledge/internal/ccgo/generated_darwin_amd64.go",
                 "always": true,
                 "if_no_files_found": "ignore",
                 "retention_days": 14
@@ -473,14 +473,14 @@
                 "RACE": ""
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "msys2_msystem": "MINGW64",
                 "msys2_install": "mingw-w64-x86_64-gcc"
               },
               "artifact": {
                 "name": "translation-windows-amd64",
-                "path": "pkg/ext-go/c2goengine/plugin/internal/ccgo/generated_windows_amd64.go",
+                "path": "pkg/ext-go/c2goengine/pledge/internal/ccgo/generated_windows_amd64.go",
                 "always": true,
                 "if_no_files_found": "ignore",
                 "retention_days": 14
@@ -501,14 +501,14 @@
                 "RACE": ""
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "msys2_msystem": "CLANGARM64",
                 "msys2_install": "mingw-w64-clang-aarch64-clang"
               },
               "artifact": {
                 "name": "translation-windows-arm64",
-                "path": "pkg/ext-go/c2goengine/plugin/internal/ccgo/generated_windows_arm64.go",
+                "path": "pkg/ext-go/c2goengine/pledge/internal/ccgo/generated_windows_arm64.go",
                 "always": true,
                 "if_no_files_found": "ignore",
                 "retention_days": 14
@@ -531,7 +531,7 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "go.work*",
             "tests/crosslang/**",
             "scripts/ci/jobs/core/go/sdk.sh",
@@ -549,7 +549,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -560,7 +560,7 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "lib/ledger/**",
             "pkg/ext-go/**",
             "go.work*",
@@ -579,7 +579,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -591,7 +591,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -603,7 +603,7 @@
                 "OS": "windows-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -614,7 +614,7 @@
           "main_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -640,7 +640,7 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
             "examples/ledger/go/**",
@@ -665,7 +665,7 @@
                 "TARGETS": "go"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -678,7 +678,7 @@
                 "TARGETS": "go"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -691,7 +691,7 @@
                 "TARGETS": "go"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -704,7 +704,7 @@
                 "TARGETS": "go"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -714,7 +714,7 @@
           "main_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -740,7 +740,7 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
             "examples/ledger/go/**",
@@ -765,7 +765,7 @@
                 "TARGETS": "go"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "msys2_msystem": "MINGW64",
                 "msys2_install": "mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja make"
@@ -780,7 +780,7 @@
                 "TARGETS": "go"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "msvc": "true"
               },
@@ -792,7 +792,7 @@
           "main_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -816,7 +816,7 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
             "examples/ledger/go/**",
@@ -838,7 +838,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -850,7 +850,7 @@
                 "OS": "ubuntu-24.04-arm"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -862,7 +862,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -874,7 +874,7 @@
                 "OS": "macos-15-intel"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -886,7 +886,7 @@
                 "OS": "windows-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "msys2_msystem": "MINGW64",
                 "msys2_install": "mingw-w64-x86_64-gcc"
@@ -900,7 +900,7 @@
                 "OS": "windows-11-arm"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "msys2_msystem": "CLANGARM64",
                 "msys2_install": "mingw-w64-clang-aarch64-clang"
@@ -922,11 +922,11 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "go.work*",
             "tests/crosslang/testdata/**",
             "pkg/ext-go/cgoengine/**",
-            "scripts/plugin-cengine.sh",
+            "scripts/pledge-cengine.sh",
             "scripts/plugin-crosslang.sh",
             "scripts/ci/jobs/lib.sh",
             "pkg/ext-rust/**",
@@ -945,7 +945,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "rust": "1.98.1",
                 "rust_targets": "wasm32-wasip1",
@@ -961,7 +961,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "rust": "1.98.1",
                 "rust_targets": "wasm32-wasip1",
@@ -978,7 +978,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "rust": "1.98.1",
                 "rust_targets": "wasm32-wasip1",
@@ -994,7 +994,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "rust": "1.98.1",
                 "rust_targets": "wasm32-wasip1",
@@ -1017,11 +1017,11 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "go.work*",
             "tests/crosslang/testdata/**",
             "pkg/ext-go/cgoengine/**",
-            "scripts/plugin-cengine.sh",
+            "scripts/pledge-cengine.sh",
             "scripts/plugin-crosslang.sh",
             "scripts/ci/jobs/lib.sh",
             "pkg/ext-zig/**",
@@ -1039,7 +1039,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -1052,7 +1052,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               },
               "on_request": true
@@ -1066,7 +1066,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -1088,7 +1088,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -1108,11 +1108,11 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "go.work*",
             "tests/crosslang/testdata/**",
             "pkg/ext-go/cgoengine/**",
-            "scripts/plugin-cengine.sh",
+            "scripts/pledge-cengine.sh",
             "scripts/plugin-crosslang.sh",
             "scripts/ci/jobs/lib.sh",
             "pkg/ext-ts/engine/**",
@@ -1130,7 +1130,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "node": "22"
               }
@@ -1144,7 +1144,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "node": "22"
               },
@@ -1159,7 +1159,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "node": "22"
               }
@@ -1173,7 +1173,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "node": "22"
               }
@@ -1188,7 +1188,7 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "go.work*",
             "tests/crosslang/**",
             "scripts/lang/common.sh",
@@ -1209,7 +1209,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "node": "22"
               }
@@ -1229,14 +1229,14 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "go.work*",
             "tests/crosslang/testdata/**",
             "pkg/ext-go/cgoengine/**",
-            "pkg/ext-go/cengine/plugin/peer/**",
+            "pkg/ext-go/cengine/pledge/peer/**",
             "scripts/check-peer-cases.py",
             "scripts/peer-cases-macos.sh",
-            "scripts/plugin-cengine.sh",
+            "scripts/pledge-cengine.sh",
             "scripts/plugin-crosslang.sh",
             "scripts/ci/jobs/lib.sh",
             "pkg/ext-darwin/**",
@@ -1274,7 +1274,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -1292,11 +1292,11 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "go.work*",
             "tests/crosslang/testdata/**",
             "pkg/ext-go/cgoengine/**",
-            "scripts/plugin-cengine.sh",
+            "scripts/pledge-cengine.sh",
             "scripts/plugin-crosslang.sh",
             "scripts/ci/jobs/lib.sh",
             "pkg/ext-android/**",
@@ -1314,7 +1314,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "java": "17"
               }
@@ -1327,7 +1327,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "java": "17"
               },
@@ -1352,7 +1352,7 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "go.work*",
             "tests/crosslang/**",
             "scripts/lang/common.sh",
@@ -1370,7 +1370,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -1381,7 +1381,7 @@
           "main_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -1411,7 +1411,7 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
             "examples/ledger/go/**",
@@ -1438,7 +1438,7 @@
                 "TARGETS": "python"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "python": "3.8"
               }
@@ -1453,7 +1453,7 @@
                 "TARGETS": "python"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "python": "3.13"
               }
@@ -1468,7 +1468,7 @@
                 "TARGETS": "python"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "python": "3.13"
               }
@@ -1483,7 +1483,7 @@
                 "TARGETS": "python"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "python": "3.13"
               }
@@ -1494,7 +1494,7 @@
           "main_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -1524,7 +1524,7 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
             "examples/ledger/go/**",
@@ -1550,7 +1550,7 @@
                 "TARGETS": "python"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "python": "3.13",
                 "msys2_msystem": "MINGW64",
@@ -1566,7 +1566,7 @@
                 "TARGETS": "python"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "python": "3.13",
                 "msvc": "true"
@@ -1590,7 +1590,7 @@
             "ruby"
           ],
           "main_paths": [
-            "lib/plugin/testdata/**",
+            "lib/pledge/testdata/**",
             "pkg/ext-go/engine/**",
             "pkg/ext-ruby/**",
             "examples/plugins/ruby/**",
@@ -1599,7 +1599,7 @@
             "tests/crosslang/**"
           ],
           "pr_paths": [
-            "lib/plugin/testdata/**",
+            "lib/pledge/testdata/**",
             "pkg/ext-go/engine/**",
             "pkg/ext-ruby/**",
             "examples/plugins/ruby/**",
@@ -1621,7 +1621,7 @@
               },
               "setup": {
                 "ruby": "3.1",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -1635,7 +1635,7 @@
               },
               "setup": {
                 "ruby": "3.2",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -1649,7 +1649,7 @@
               },
               "setup": {
                 "ruby": "3.3",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -1663,7 +1663,7 @@
               },
               "setup": {
                 "ruby": "3.4",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -1677,7 +1677,7 @@
               },
               "setup": {
                 "ruby": "4.0",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -1691,7 +1691,7 @@
               },
               "setup": {
                 "ruby": "3.4",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               },
               "on_request": true
@@ -1703,7 +1703,7 @@
           "main_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -1733,7 +1733,7 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
             "examples/ledger/go/**",
@@ -1762,7 +1762,7 @@
                 "TARGETS": "ruby"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "ruby": "3.1"
               }
@@ -1777,7 +1777,7 @@
                 "TARGETS": "ruby"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "ruby": "3.4"
               }
@@ -1792,7 +1792,7 @@
                 "TARGETS": "ruby"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "ruby": "4.0"
               }
@@ -1807,7 +1807,7 @@
                 "TARGETS": "ruby"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "ruby": "3.4"
               }
@@ -1818,7 +1818,7 @@
           "main_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -1848,7 +1848,7 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
             "examples/ledger/go/**",
@@ -1876,7 +1876,7 @@
                 "TARGETS": "ruby"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "msys2_msystem": "MINGW64",
                 "msys2_install": "mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja make mingw-w64-x86_64-ruby"
@@ -1891,7 +1891,7 @@
                 "TARGETS": "ruby"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "ruby": "3.4",
                 "msvc": "true"
@@ -1916,7 +1916,7 @@
           ],
           "main_paths": null,
           "pr_paths": [
-            "lib/plugin/testdata/**",
+            "lib/pledge/testdata/**",
             "pkg/ext-go/engine/**",
             "pkg/ext-php/**",
             "examples/plugins/php/**",
@@ -1939,7 +1939,7 @@
                 "php": "8.1",
                 "php_extensions": "json",
                 "php_tools": "composer",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -1955,7 +1955,7 @@
                 "php": "8.4",
                 "php_extensions": "json",
                 "php_tools": "composer",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -1971,7 +1971,7 @@
                 "php": "8.4",
                 "php_extensions": "json",
                 "php_tools": "composer",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               },
               "on_request": true
@@ -1988,7 +1988,7 @@
                 "php": "8.4",
                 "php_extensions": "json",
                 "php_tools": "composer",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -1999,7 +1999,7 @@
           "main_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -2029,7 +2029,7 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
             "examples/ledger/go/**",
@@ -2057,7 +2057,7 @@
                 "TARGETS": "php"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "php": "8.1",
                 "php_extensions": "ffi, json",
@@ -2074,7 +2074,7 @@
                 "TARGETS": "php"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "php": "8.4",
                 "php_extensions": "ffi, json",
@@ -2091,7 +2091,7 @@
                 "TARGETS": "php"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "php": "8.4",
                 "php_extensions": "ffi, json",
@@ -2108,7 +2108,7 @@
                 "TARGETS": "php"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "php": "8.4",
                 "php_extensions": "ffi, json",
@@ -2121,7 +2121,7 @@
           "main_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -2151,7 +2151,7 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
             "examples/ledger/go/**",
@@ -2178,7 +2178,7 @@
                 "TARGETS": "php"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "php": "8.4",
                 "php_extensions": "ffi, json",
@@ -2196,7 +2196,7 @@
                 "TARGETS": "php"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "php": "8.4",
                 "php_extensions": "ffi, json",
@@ -2222,7 +2222,7 @@
             "lua"
           ],
           "main_paths": [
-            "lib/plugin/testdata/**",
+            "lib/pledge/testdata/**",
             "pkg/ext-go/engine/**",
             "pkg/ext-lua/**",
             "examples/plugins/lua/**",
@@ -2233,7 +2233,7 @@
             "tests/crosslang/**"
           ],
           "pr_paths": [
-            "lib/plugin/testdata/**",
+            "lib/pledge/testdata/**",
             "pkg/ext-go/engine/**",
             "pkg/ext-lua/**",
             "examples/plugins/lua/**",
@@ -2255,7 +2255,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "5.1.5",
                 "lua_build_cache": "true"
@@ -2270,7 +2270,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "5.2.4",
                 "lua_build_cache": "true"
@@ -2285,7 +2285,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "5.3.6",
                 "lua_build_cache": "true"
@@ -2300,7 +2300,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "5.4.9",
                 "lua_build_cache": "true"
@@ -2315,7 +2315,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "5.5.1",
                 "lua_build_cache": "true"
@@ -2330,7 +2330,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "luajit-2.1",
                 "lua_build_cache": "true"
@@ -2345,7 +2345,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "5.4.9",
                 "lua_build_cache": "true"
@@ -2361,7 +2361,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "luajit-2.1",
                 "lua_build_cache": "true"
@@ -2375,7 +2375,7 @@
             "lua"
           ],
           "main_paths": [
-            "lib/plugin/testdata/**",
+            "lib/pledge/testdata/**",
             "pkg/ext-go/engine/**",
             "pkg/ext-lua/**",
             "examples/plugins/lua/**",
@@ -2386,7 +2386,7 @@
             "tests/crosslang/**"
           ],
           "pr_paths": [
-            "lib/plugin/testdata/**",
+            "lib/pledge/testdata/**",
             "pkg/ext-go/engine/**",
             "pkg/ext-lua/**",
             "examples/plugins/lua/**",
@@ -2419,7 +2419,7 @@
           "main_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -2449,7 +2449,7 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
             "examples/ledger/go/**",
@@ -2478,7 +2478,7 @@
                 "TARGETS": "lua"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "5.1.5",
                 "lua_build_cache": "false"
@@ -2494,7 +2494,7 @@
                 "TARGETS": "lua"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "5.4.9",
                 "lua_build_cache": "false"
@@ -2510,7 +2510,7 @@
                 "TARGETS": "lua"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "luajit-2.1",
                 "lua_build_cache": "false"
@@ -2526,7 +2526,7 @@
                 "TARGETS": "lua"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "5.5.1",
                 "lua_build_cache": "false"
@@ -2538,7 +2538,7 @@
           "main_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -2568,7 +2568,7 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
             "examples/ledger/go/**",
@@ -2596,7 +2596,7 @@
                 "TARGETS": "lua"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "msys2_msystem": "MINGW64",
                 "msys2_install": "mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja make mingw-w64-x86_64-lua"
@@ -2611,7 +2611,7 @@
                 "TARGETS": "lua"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "5.4.9",
                 "lua_build_cache": "false",
@@ -2636,7 +2636,7 @@
             "csharp"
           ],
           "main_paths": [
-            "lib/plugin/testdata/**",
+            "lib/pledge/testdata/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/engine/**",
             "scripts/ci/jobs/core/dotnet/sdk.sh",
@@ -2644,7 +2644,7 @@
             "tests/crosslang/**"
           ],
           "pr_paths": [
-            "lib/plugin/testdata/**",
+            "lib/pledge/testdata/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/engine/**",
             "scripts/ci/jobs/core/dotnet/sdk.sh",
@@ -2663,7 +2663,7 @@
               },
               "setup": {
                 "dotnet": "8.0.x",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -2676,7 +2676,7 @@
               },
               "setup": {
                 "dotnet": "8.0.x",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               },
               "on_request": true
@@ -2688,7 +2688,7 @@
           "main_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -2718,7 +2718,7 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
             "examples/ledger/go/**",
@@ -2744,7 +2744,7 @@
                 "TARGETS": "csharp"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -2758,7 +2758,7 @@
                 "TARGETS": "csharp"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -2772,7 +2772,7 @@
                 "TARGETS": "csharp"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -2786,7 +2786,7 @@
                 "TARGETS": "csharp"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -2797,7 +2797,7 @@
           "main_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -2827,7 +2827,7 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
             "examples/ledger/go/**",
@@ -2853,7 +2853,7 @@
                 "TARGETS": "csharp"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x",
                 "msys2_msystem": "MINGW64",
@@ -2869,7 +2869,7 @@
                 "TARGETS": "csharp"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x",
                 "msvc": "true"
@@ -2897,7 +2897,7 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "go.work*",
             "pkg/ext-go/**",
             "examples/plugins/go/**",
@@ -2910,7 +2910,7 @@
             "pkg/ext-python/tests/frames_guest.py",
             "tests/crosslang/**",
             "scripts/plugin-crosslang.sh",
-            "scripts/plugin-cengine.sh",
+            "scripts/pledge-cengine.sh",
             "scripts/plugin-wasi-core.sh",
             "scripts/plugin-mobile-assets.sh",
             "scripts/ext-zig-sync.sh",
@@ -2927,7 +2927,7 @@
               },
               "setup": {
                 "java": "17",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "rust": "1.98.1",
                 "rust_targets": "wasm32-wasip1",
@@ -2944,7 +2944,7 @@
               },
               "setup": {
                 "java": "17",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "rust": "1.98.1",
                 "rust_targets": "wasm32-wasip1",
@@ -2960,7 +2960,7 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "go.work*",
             "pkg/ext-go/**",
             "examples/plugins/go/**",
@@ -2973,7 +2973,7 @@
             "pkg/ext-python/tests/frames_guest.py",
             "tests/crosslang/**",
             "scripts/plugin-crosslang.sh",
-            "scripts/plugin-cengine.sh",
+            "scripts/pledge-cengine.sh",
             "scripts/plugin-wasi-core.sh",
             "scripts/plugin-mobile-assets.sh",
             "scripts/ext-zig-sync.sh",
@@ -2991,7 +2991,7 @@
               },
               "setup": {
                 "java": "17",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "rust": "1.98.1",
                 "rust_targets": "wasm32-wasip1",
@@ -3016,7 +3016,7 @@
               },
               "setup": {
                 "java": "17",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "rust": "1.98.1",
                 "rust_targets": "wasm32-wasip1",
@@ -3042,7 +3042,7 @@
               },
               "setup": {
                 "java": "17",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "rust": "1.98.1",
                 "rust_targets": "wasm32-wasip1",
@@ -3067,7 +3067,7 @@
               },
               "setup": {
                 "java": "17",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "rust": "1.98.1",
                 "rust_targets": "wasm32-wasip1",
@@ -3083,70 +3083,6 @@
               }
             }
           ]
-        },
-        "bridge": {
-          "lib": true,
-          "tools": [
-            "go",
-            "c",
-            "es",
-            "rust",
-            "zig"
-          ],
-          "pr_paths": [
-            "util/yyjson/**",
-            "util/sha256/**",
-            "lib/plugin/**",
-            "go.work*",
-            "cmd/ext/internal/bridgecmd/**",
-            "pkg/ext-go/engine/**",
-            "pkg/ext-go/hashicorp/**",
-            "pkg/ext-go/cgoengine/**",
-            "pkg/ext-go/cengine/**",
-            "pkg/ext-go/core/**",
-            "pkg/ext-rust/**",
-            "pkg/ext-zig/**",
-            "pkg/ext-ts/examples/cengine/**",
-            "tests/crosslang/testdata/go-guest/**",
-            "scripts/plugin-interop.sh",
-            "scripts/plugin-cengine.sh",
-            "scripts/ci/jobs/core/interop/bridge.sh",
-            "lib/ledger/**"
-          ],
-          "cells": [
-            {
-              "name": "core/interop (bridge, static, ubuntu-latest)",
-              "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/interop/bridge.sh",
-              "vars": {
-                "LINKAGE": "static",
-                "OS": "ubuntu-latest"
-              },
-              "setup": {
-                "go": "1.26.x",
-                "go_cache": "true",
-                "rust": "1.98.1",
-                "rust_components": "rustfmt, clippy",
-                "node": "22"
-              }
-            },
-            {
-              "name": "core/interop (bridge, dynamic, ubuntu-latest)",
-              "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/interop/bridge.sh",
-              "vars": {
-                "LINKAGE": "dynamic",
-                "OS": "ubuntu-latest"
-              },
-              "setup": {
-                "go": "1.26.x",
-                "go_cache": "true",
-                "rust": "1.98.1",
-                "rust_components": "rustfmt, clippy",
-                "node": "22"
-              }
-            }
-          ]
         }
       }
     },
@@ -3159,7 +3095,8 @@
       "jobs": {
         "ext": {
           "pr_paths": [
-            "cmd/**",
+            "bin/cmd/**",
+            "scripts/build-ext-cli.sh",
             "src/**",
             "examples/agenda/go/**",
             "examples/plugins/go/**",
@@ -3173,7 +3110,7 @@
             "scripts/ci/jobs/base/ext.sh",
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "lib/ledger/**",
             "lib/agenda/**",
             "tests/crosslang/agenda_recovery_test.go",
@@ -3196,7 +3133,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -3209,7 +3146,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -3221,7 +3158,7 @@
                 "OS": "windows-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -3243,7 +3180,7 @@
             "examples/web/go/**",
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "lib/ledger/**",
             "pkg/ext-go/**",
             "go.work*",
@@ -3260,7 +3197,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -3273,7 +3210,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -3285,7 +3222,7 @@
                 "OS": "windows-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -3306,11 +3243,12 @@
             "src/ctn/**",
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "lib/ledger/**",
             "pkg/ext-go/**",
             "go.work*",
             "tests/fixtures/**",
+            "scripts/contractgen.py",
             "scripts/ci/jobs/lib.sh",
             "scripts/ci/jobs/base/ctn.sh"
           ],
@@ -3323,7 +3261,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -3336,7 +3274,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -3348,7 +3286,7 @@
                 "OS": "windows-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -3369,7 +3307,7 @@
             "src/cto/**",
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "lib/ledger/**",
             "pkg/ext-go/**",
             "go.work*",
@@ -3386,7 +3324,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -3399,7 +3337,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -3411,10 +3349,52 @@
                 "OS": "windows-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
+            }
+          ]
+        }
+      }
+    },
+    "base/cmd": {
+      "tools": [
+        "c"
+      ],
+      "main_paths": null,
+      "jobs": {
+        "cmd": {
+          "pr_paths": [
+            "bin/cmd/**",
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/**",
+            "lib/ledger/**",
+            "pkg/ext-python/**",
+            "tests/fixtures/**",
+            "scripts/ci/jobs/lib.sh",
+            "scripts/ci/jobs/base/cmd.sh"
+          ],
+          "cells": [
+            {
+              "name": "base/cmd (ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/base/cmd.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {}
+            },
+            {
+              "name": "base/cmd (macos-latest)",
+              "runner": "macos-latest",
+              "script": "scripts/ci/jobs/base/cmd.sh",
+              "vars": {
+                "OS": "macos-latest"
+              },
+              "setup": {},
+              "on_request": true
             }
           ]
         }
@@ -3437,7 +3417,7 @@
         "pkg/ext-windows/int/model/**",
         "util/yyjson/**",
         "util/sha256/**",
-        "lib/plugin/**",
+        "lib/pledge/**",
         "go.work*",
         "scripts/ci/jobs/runtime/native/native.sh",
         "scripts/adapters.sh",
@@ -3452,7 +3432,7 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**"
+            "lib/pledge/**"
           ],
           "pr_platform_paths": [
             "pkg/ext-android/**",
@@ -3472,7 +3452,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "java": "17",
                 "android_packages": "platform-tools"
@@ -3527,7 +3507,7 @@
                 "OS": "windows-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -3542,7 +3522,7 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**"
+            "lib/pledge/**"
           ],
           "pr_platform_paths": [
             "pkg/ext-darwin/**",
@@ -3564,7 +3544,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -3591,7 +3571,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -3603,7 +3583,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -3629,7 +3609,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               },
               "timeout": 15
@@ -3649,7 +3629,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -3662,7 +3642,7 @@
                 "OS": "windows-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -3683,7 +3663,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "false"
               }
             }
@@ -3719,7 +3699,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -3738,7 +3718,7 @@
         "examples/android-consumer/**",
         "util/yyjson/**",
         "util/sha256/**",
-        "lib/plugin/**",
+        "lib/pledge/**",
         "pkg/ext-android/**",
         "pkg/ext-go/core/**",
         "pkg/ext-go/cengine/**",
@@ -3758,7 +3738,7 @@
         "examples/android-consumer/**",
         "util/yyjson/**",
         "util/sha256/**",
-        "lib/plugin/**",
+        "lib/pledge/**",
         "pkg/ext-android/**",
         "pkg/ext-go/core/**",
         "pkg/ext-go/cengine/**",
@@ -3781,7 +3761,7 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-rust/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -3817,7 +3797,7 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-rust/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -3857,7 +3837,7 @@
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
-            "lib/plugin/**",
+            "lib/pledge/**",
             "pkg/ext-rust/**",
             "pkg/ext-go/core/**",
             "pkg/ext-go/cengine/**",
@@ -3914,7 +3894,7 @@
               },
               "setup": {
                 "node": "22",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "false"
               }
             }

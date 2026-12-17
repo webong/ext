@@ -13,7 +13,7 @@ import (
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 )
 
-const framesDescriptorFixture = "../../../../../lib/plugin/testdata/v1/frames-descriptor.json"
+const framesDescriptorFixture = "../../../../../lib/pledge/testdata/v1/frames-descriptor.json"
 
 // The suite is for guests on a JSON-line transport, which carries frames. The
 // reference guest passes it over an in-memory connection.

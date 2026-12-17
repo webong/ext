@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost/process"
 )
 
 // luaInterpreter is EXT_LUA, or the first Lua interpreter on the path. The Lua guest SDK

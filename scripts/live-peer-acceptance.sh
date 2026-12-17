@@ -10,18 +10,20 @@ else
   build=$(mktemp -d); trap 'rm -rf "$build"' EXIT
 fi
 build=$(cd "$build" && pwd -P)
-cmake -S lib/plugin -B "$build/plugin" -DEXT_BUILD_SHARED=ON
-cmake --build "$build/plugin" --target ext_plugin_host_shared ext_peer_test -j 4
+cmake -S lib/pledge -B "$build/plugin" -DEXT_BUILD_SHARED=ON
+cmake --build "$build/plugin" --target ext_pledge_host_shared ext_peer_test -j 4
 cmake -S lib/ledger -B "$build/ledger" -DEXT_LEDGER_SHARED=ON
 cmake --build "$build/ledger" --target ext_ledger_shared -j 4
 suffix=so; if [[ "$(go env GOOS)" == darwin ]]; then suffix=dylib; fi
-export EXT_PLUGIN_LIBRARY="$build/plugin/libext_plugin_host.$suffix"
+export EXT_PLEDGE_LIBRARY="$build/plugin/libext_pledge_host.$suffix"
 export EXT_LEDGER_LIBRARY="$build/ledger/libext_ledger.$suffix"
-export EXT_ACCEPTANCE_LIBRARY="$EXT_PLUGIN_LIBRARY"
-[[ -f "$EXT_PLUGIN_LIBRARY" && -f "$EXT_LEDGER_LIBRARY" ]]
+export EXT_ACCEPTANCE_LIBRARY="$EXT_PLEDGE_LIBRARY"
+[[ -f "$EXT_PLEDGE_LIBRARY" && -f "$EXT_LEDGER_LIBRARY" ]]
 "$build/plugin/ext_peer_test" "$EXT_LEDGER_LIBRARY" "$build/native-peer-ledger"
-go test ./pkg/ext-go/cengine/plugin/peer -count=1 -timeout=1m -json | python3 scripts/check-go-test-results.py \
+go test ./pkg/ext-go/cengine/pledge/peer -count=1 -timeout=1m -json | python3 scripts/check-go-test-results.py \
  TestPeerPublishConnectAndDetach TestPeerHandshakeAndExpiredLease TestPeerNativeLifecycle TestPeerNativeWireAdmission TestPeerNativeLedgerForwarding TestPeerPublicationCollisionPreservesOwner
 go test ./examples/plugins/go/plugin-peer -count=1 -timeout=1m -json | python3 scripts/check-go-test-results.py TestEmbeddedPeer
 go test ./examples/plugins/go/selected-browser-peer -count=1 -timeout=1m -json | python3 scripts/check-go-test-results.py TestCPeerToBrowserNativePort
-go test ./cmd/ext -run '^TestSameMachinePeers$' -count=1 -timeout=3m -json | python3 scripts/check-go-test-results.py TestSameMachinePeers
+# Independent ext homes on the same machine: the C++ command's end-to-end peer test.
+cli=$(bash scripts/build-ext-cli.sh "$build/cli")
+sh bin/cmd/tests/e2e_peer.sh "$cli" "$repo/pkg/ext-python"

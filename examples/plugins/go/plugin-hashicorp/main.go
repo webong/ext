@@ -14,7 +14,8 @@ import (
 	"io"
 	"os"
 
-	cgoengine "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	cpledge "github.com/webong/ext/pkg/ext-go/cengine/pledge"
+	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/hashicorp"
 )
 
@@ -47,11 +48,11 @@ func run() error {
 		return err
 	}
 	digest := hash.Sum(nil)
-	descriptor := cgoengine.Descriptor{APIVersion: cgoengine.APIVersion, Identity: cgoengine.Identity{ID: "example/echo", Revision: "sha256:" + hex.EncodeToString(digest)}, Contracts: []cgoengine.Contract{{ContractRef: cgoengine.ContractRef{Name: "example.echo", Version: "v1"}, Operations: []cgoengine.Operation{{Name: "echo", Surface: "observation"}}}}}
+	descriptor := plugin.Descriptor{APIVersion: plugin.APIVersion, Identity: plugin.Identity{ID: "example/echo", Revision: "sha256:" + hex.EncodeToString(digest)}, Contracts: []plugin.Contract{{ContractRef: plugin.ContractRef{Name: "example.echo", Version: "v1"}, Operations: []plugin.Operation{{Name: "echo", Surface: "observation"}}}}}
 	if *guestMode {
-		guest, err := cgoengine.NewGuest(descriptor, cgoengine.GuestOptions{Handler: func(_ context.Context, r cgoengine.Request) (json.RawMessage, error) {
+		guest, err := plugin.NewGuest(descriptor, plugin.GuestOptions{Handler: func(_ context.Context, r plugin.Request) (json.RawMessage, error) {
 			if r.Operation != "echo" {
-				return nil, cgoengine.ErrDenied
+				return nil, plugin.ErrDenied
 			}
 			return r.Payload, nil
 		}})
@@ -60,18 +61,25 @@ func run() error {
 		}
 		return hashicorp.Serve(guest, *protocol)
 	}
+	// The data model comes from cgoengine/pledge; the host is the C engine (cengine/pledge),
+	// over whichever driver the program holds: purego with EXT_PLEDGE_LIBRARY, or cgo or c2go
+	// when the program imports one.
+	lib, err := cpledge.Default()
+	if err != nil {
+		return err
+	}
 	ctx := context.Background()
-	session, err := cgoengine.Open(ctx, descriptor, cgoengine.Options{
-		Verify: func(_ context.Context, candidate cgoengine.Descriptor) error {
-			return cgoengine.MatchHandshake(descriptor, candidate)
+	session, err := lib.Open(ctx, descriptor, plugin.Options{
+		Verify: func(_ context.Context, candidate plugin.Descriptor) error {
+			return plugin.MatchHandshake(descriptor, candidate)
 		},
-		Authorize: func(_ context.Context, r cgoengine.Request) error {
+		Authorize: func(_ context.Context, r plugin.Request) error {
 			if r.Operation != "echo" {
-				return cgoengine.ErrDenied
+				return plugin.ErrDenied
 			}
 			return nil
 		},
-		Connect: func(ctx context.Context, _ cgoengine.Descriptor) (cgoengine.Backend, error) {
+		Connect: func(ctx context.Context, _ plugin.Descriptor) (plugin.Backend, error) {
 			process := hashicorp.Process{Executable: executable, SHA256: hex.EncodeToString(digest), Protocol: *protocol, Arguments: []string{"--guest", "--protocol", *protocol}}
 			for _, key := range []string{"SystemRoot", "TMPDIR", "TEMP", "TMP"} {
 				if value := os.Getenv(key); value != "" {

@@ -13,9 +13,9 @@ from release_plan import DEFAULT_WORKFLOW, dry_run_cells
 LANGUAGES = ["go", "rust", "zig", "es", "swift", "java", "python", "ruby", "php", "lua", "dotnet"]
 # The host-case language name of each JSON-line area.
 HOSTS = {"go": "go", "python": "python", "ruby": "ruby", "php": "php", "lua": "lua", "dotnet": "csharp"}
-# The Core jobs that use lib/plugin or lib/ledger builds: they take them from the build stage.
+# The Core jobs that use lib/pledge or lib/ledger builds: they take them from the build stage.
 LIB_JOBS = {"core/go/sdk", "core/go/native", "core/go/hosts", "core/rust", "core/zig", "core/swift", "core/es/engine", "core/es/sdk",
-            "core/interop/go-engine", "core/interop/c-engine", "core/interop/bridge"} | {f"core/{language}/hosts" for language in ("python", "ruby", "php", "lua", "dotnet")}
+            "core/interop/go-engine", "core/interop/c-engine"} | {f"core/{language}/hosts" for language in ("python", "ruby", "php", "lua", "dotnet")}
 
 
 def job_of(cell):
@@ -64,10 +64,10 @@ class CIPlanTests(unittest.TestCase):
             "pkg/ext-php/src/Host.php": {"core/php/sdk", "core/php/hosts"},
             "pkg/ext-lua/ext_io/host.lua": {"core/lua/sdk", "core/lua/rock", "core/lua/hosts"},
             "pkg/ext-dotnet/ExtIO/Plugin.cs": {"core/dotnet/sdk", "core/dotnet/hosts"},
-            "pkg/ext-python/ext_io/plugin.py": {"core/python/sdk", "core/python/hosts"},
+            "pkg/ext-python/ext_io/guest/guest.py": {"core/python/sdk", "core/python/hosts", "base/cmd"},
             "pkg/ext-ts/test.mjs": {"core/es/sdk"},
-            "pkg/ext-rust/src/lib.rs": {"core/rust", "core/interop/go-engine", "core/interop/c-engine", "core/interop/bridge", "runtime/wamr/jdk"},
-            "pkg/ext-zig/src/root.zig": {"core/zig", "core/interop/go-engine", "core/interop/c-engine", "core/interop/bridge"},
+            "pkg/ext-rust/src/lib.rs": {"core/rust", "core/interop/go-engine", "core/interop/c-engine", "runtime/wamr/jdk"},
+            "pkg/ext-zig/src/root.zig": {"core/zig", "core/interop/go-engine", "core/interop/c-engine"},
             "pkg/ext-android/plugin/src/main/java/X.java": {"core/java", "core/interop/go-engine", "core/interop/c-engine", "runtime/wamr/jdk",
                                                              "runtime/native/android-package"},
             "pkg/ext-web/test.mjs": {"runtime/web-js"},
@@ -91,7 +91,7 @@ class CIPlanTests(unittest.TestCase):
 
     def test_language_sdk_checks_belong_to_core(self):
         for paths, labels, job in [
-            (["pkg/ext-python/ext_io/plugin.py"], [], "core/python/sdk"),
+            (["pkg/ext-python/ext_io/guest/guest.py"], [], "core/python/sdk"),
             (["pkg/ext-ts/test.mjs"], [], "core/es/sdk"),
             ([], ["tool:python"], "core/python/sdk"),
             ([], ["tool:es"], "core/es/sdk"),
@@ -114,7 +114,7 @@ class CIPlanTests(unittest.TestCase):
 
     def test_shared_changes_and_full_runs_keep_every_host(self):
         for paths, labels, event in [
-            (["lib/plugin/testdata/v1/host-cases.json"], [], "pull_request"),
+            (["lib/pledge/testdata/v1/host-cases.json"], [], "pull_request"),
             ([], ["ci:full"], "pull_request"),
             (["pkg/ext-ruby/lib/ext_io/host.rb"], [], "push"),
         ]:
@@ -133,24 +133,6 @@ class CIPlanTests(unittest.TestCase):
                 cells = {(cell["vars"]["LINKAGE"], cell["runner"]) for cell in job["cells"] if "LINKAGE" in cell["vars"]}
                 self.assertEqual(cells, {(linkage, runner) for linkage in ("static", "dynamic")
                                          for runner in ("ubuntu-latest", "macos-latest")})
-
-    def test_the_bridge_runs_apart_from_the_crosslang_suite(self):
-        bridge = self.areas["areas"]["core/interop"]["jobs"]["bridge"]
-        self.assertEqual({cell["runner"] for cell in bridge["cells"]}, {"ubuntu-latest"})
-        self.assertEqual({cell["vars"]["LINKAGE"] for cell in bridge["cells"]}, {"static", "dynamic"})
-        for path, runs, skips in [
-            ("cmd/ext/internal/bridgecmd/bridge.go", "core/interop/bridge", "core/interop/c-engine"),
-            ("pkg/ext-go/hashicorp/plugin.go", "core/interop/bridge", None),
-            ("scripts/plugin-interop.sh", "core/interop/bridge", "core/interop/go-engine"),
-            ("tests/crosslang/suite_test.go", "core/interop/go-engine", "core/interop/bridge"),
-            ("tests/crosslang/suite_test.go", "core/interop/c-engine", "core/interop/bridge"),
-            ("pkg/ext-darwin/Package.swift", "core/interop/c-engine", "core/interop/bridge"),
-        ]:
-            with self.subTest(path=path):
-                jobs = self.jobs([path], workflow="core")
-                self.assertIn(runs, jobs)
-                if skips:
-                    self.assertNotIn(skips, jobs)
 
     def test_the_go_engine_suite_runs_once_per_os(self):
         jobs = self.areas["areas"]["core/interop"]["jobs"]
@@ -188,13 +170,13 @@ class CIPlanTests(unittest.TestCase):
 
     def test_base_tests_each_product_on_its_own(self):
         self.assertEqual({name for name in self.areas["areas"] if name.startswith("base/")},
-                         {"base/ext", "base/ctx", "base/ctn", "base/cto"})
+                         {"base/ext", "base/cmd", "base/ctx", "base/ctn", "base/cto"})
         cases = {
             "src/ctx/internal/app/app.go": {"base/ctx", "base/ext"},
             "src/ctx/web/manage/cookie/cookie.go": {"base/ctx", "base/ext"},
             "src/ctn/contract/model/model.go": {"base/ctn", "base/ext"},
             "src/cto/sandbox/policy.go": {"base/cto", "base/ext"},
-            "cmd/ext/main.go": {"base/ext"},
+            "bin/cmd/src/main.cpp": {"base/ext", "base/cmd"},
             "examples/web/go/plugin-webview/main.go": {"base/ctx"},
         }
         for path, expected in cases.items():
@@ -203,11 +185,11 @@ class CIPlanTests(unittest.TestCase):
         self.assertEqual(self.jobs(["src/ctx/internal/app/app.go"], workflow="core"), set())
         # The products' module tests left runtime/native/native, which keeps the ext-go modules.
         native = Path("scripts/ci/jobs/runtime/native/native.sh").read_text()
-        for module in ("cmd/ext", "src/ctx", "src/ctn", "src/cto"):
+        for module in ("src/ctx", "src/ctn", "src/cto"):
             self.assertNotIn(f"cd {module}", native)
             self.assertNotIn(f" {module} ", native.partition("for module in")[2].partition(";")[0] + " ")
         # On Linux and macOS the product cells share their runner's lib build.
-        cells = self.cells(["lib/plugin/src/host.c"], ["platform:linux", "platform:macos"], workflow="base")
+        cells = self.cells(["lib/pledge/src/host.c"], ["platform:linux", "platform:macos"], workflow="base")
         builds = {build["runner"] for build in lib_builds(cells, "base")}
         self.assertEqual(builds, {"ubuntu-latest", "macos-latest"})
         for cell in cells:
@@ -227,7 +209,7 @@ class CIPlanTests(unittest.TestCase):
         acceptance = Path("scripts/package-acceptance.sh").read_text()
         native = Path("scripts/ci/jobs/runtime/native/native.sh").read_text()
         # Each required binding test runs in exactly one place: ext-go-native.sh, not package acceptance.
-        for test in ("TestNativeSession ", "TestSharedLibrarySessionServesReverseCallsAndProgress", "TestRegistryCases",
+        for test in ("TestPuregoDriver/Engine/SessionErrorCauses", "TestLinkedDriver", "TestSharedLibrarySessionServesReverseCallsAndProgress", "TestRegistryCases",
                      "TestCommandScopeDescription", "TestNativeCommandScope", "TestCommandNodes", "TestDescribedPackageWriter",
                      "TestNativeSupervisor", "TestNativeStoreConformance", "TestLinkedLedgerConformance"):
             with self.subTest(test=test):
@@ -244,9 +226,9 @@ class CIPlanTests(unittest.TestCase):
         self.assertIn("swift test --package-path pkg/ext-darwin --scratch-path", Path("scripts/plugin-crosslang.sh").read_text())
 
     def test_swift_runs_shared_peer_cases(self):
-        for path in ("lib/plugin/testdata/v1/peer-cases.json", "scripts/check-peer-cases.py",
+        for path in ("lib/pledge/testdata/v1/peer-cases.json", "scripts/check-peer-cases.py",
                      "scripts/peer-cases-macos.sh", "tests/crosslang/testdata/peer-swift/Package.swift",
-                     "pkg/ext-go/cengine/plugin/peer/native.go"):
+                     "pkg/ext-go/cengine/pledge/peer/native.go"):
             with self.subTest(path=path):
                 self.assertIn("core/swift", self.jobs([path], ["platform:macos"], workflow="core"))
         self.assertIn("scripts/peer-cases-macos.sh", Path("scripts/ci/jobs/core/swift.sh").read_text())
@@ -370,8 +352,8 @@ class CIPlanTests(unittest.TestCase):
     def test_shared_utilities_run_agenda_and_plugin_consumers(self):
         for event in ("pull_request", "push"):
             labels = [f"platform:{platform}" for platform in self.areas["platforms"]]
-            expected = self.jobs(["lib/plugin/src/plugin_sha256.c", "lib/agenda/src/agenda.c"], labels, event)
-            self.assertLessEqual({"engine/agenda/posix", "engine/plugin/posix", "engine/c2go/translate",
+            expected = self.jobs(["lib/pledge/src/pledge_sha256.c", "lib/agenda/src/agenda.c"], labels, event)
+            self.assertLessEqual({"engine/agenda/posix", "engine/pledge/posix", "engine/c2go/translate",
                                   "core/rust", "core/zig", "base/ext", "runtime/wamr/jdk"}, expected)
             for path in ("util/yyjson/yyjson.c", "util/sha256/sha256.c"):
                 with self.subTest(path=path, event=event):
@@ -379,7 +361,7 @@ class CIPlanTests(unittest.TestCase):
 
     def test_core_jobs_take_the_lib_build_of_their_runner(self):
         for event, labels, paths in [("push", [], [".github/ci/areas.json"]), ("pull_request", ["ci:full"], []),
-                                     ("pull_request", [], ["lib/plugin/src/host.c"])]:
+                                     ("pull_request", [], ["lib/pledge/src/host.c"])]:
             with self.subTest(event=event, labels=labels, paths=paths):
                 cells = self.cells(paths, labels, event, "core")
                 builds = lib_builds(cells, "core")

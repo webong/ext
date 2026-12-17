@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-// CTX graph behavior stays on the C binding; graph records come from engine/ledger.
+// CTX graph behavior stays on the C binding (cengine/ledger), which also owns the graph records.
 // No Go SQLite implementation or legacy upgrade reader belongs here.
 func TestCTXGraphUsesNativeLedger(t *testing.T) {
 	root := repoRoot(t)
@@ -55,9 +55,6 @@ func TestCTXGraphUsesNativeLedger(t *testing.T) {
 					return true
 				}
 				pkg := names[id.Name]
-				if pkg == "github.com/webong/ext/pkg/ext-go/engine/ledger" && sel.Sel.Name == "NewMemory" {
-					t.Errorf("%s opens the compatibility Go store", path)
-				}
 				if strings.HasPrefix(entry.Name(), "graph") && strings.HasPrefix(pkg, "github.com/webong/ext/src/ctx/system/") && strings.HasPrefix(sel.Sel.Name, "Discover") {
 					t.Errorf("%s collects graph inventory outside the C ledger", path)
 				}

@@ -96,7 +96,7 @@ deadline. A frame that breaks the rules ends the session: `serveGuest` rejects w
 transport with no frames (`Guest.invoke` called directly) gives `frames.reverse` and
 `frames.sessionReverse` as null.
 
-The shared fixtures (`lib/plugin/testdata/v1/{frame-cases,progress-limiter-cases,model-cases}.json`,
+The shared fixtures (`lib/pledge/testdata/v1/{frame-cases,progress-limiter-cases,model-cases}.json`,
 computed by the Go contract) are reproduced by `frames.test.mjs`, with the exceptions
 that follow from JavaScript numbers: an integer beyond 2^53 is refused where Go
 accepts it, and a count written `1.0` reads as `1`. The list of exceptions is
@@ -111,10 +111,10 @@ is the frames conformance guest of
 The portable entry point and `ext-io/plugin/node` are plain ES modules and need nothing native. The
 `ext-io/plugin/engine` subpath is different: `loadEngine(absoluteAddonPath)` loads a Node-API addon that
 **you build yourself** from `engine/addon.c` (shipped in the package) against the ext engine headers,
-the Node headers and `libext_plugin_host_static` or `libext_plugin_host`. No prebuilt addons are published for any
+the Node headers and `libext_pledge_host_static` or `libext_pledge_host`. No prebuilt addons are published for any
 platform, so installing this package does not give you a working engine binding: `loadEngine` fails
 until you supply an addon. See [engine/README.md](engine/README.md); the repository's
-`scripts/plugin-cengine.sh` builds and exercises both link choices.
+`scripts/pledge-cengine.sh` builds and exercises both link choices.
 
 Through the addon, `PackageStore` also installs a package from a pinned zip, tar.gz or plain tar
 archive (`installArchive`, `receipt`). The subpath exports `download`, an HTTPS download on Node's own

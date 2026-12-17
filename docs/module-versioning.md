@@ -49,8 +49,8 @@ by a new version. Tag a version only after a dry run of it has passed on `main`.
 
 | Package | Tag | Sources | Ships | Registry | Version must equal |
 | --- | --- | --- | --- | --- | --- |
-| `ext` | `ext-vX.Y.Z` | `cmd/ext` and the products | the `ext` binary with the CTX, CTN and CTO packages installed, and the sealed Linux network resource guests | none | the tag |
-| `ext-plugin` | `ext-plugin-vX.Y.Z` | `lib/plugin` | the C plugin engine for Linux, macOS and Windows (shared and static libraries, headers, CMake package) and the ccgo translation, with the citation `ext bundle fetch` reads | none | `project()` `VERSION` in `lib/plugin/CMakeLists.txt` |
+| `ext` | `ext-vX.Y.Z` | `bin/cmd` and the products | the `ext` binary with the CTX, CTN and CTO packages installed, and the sealed Linux network resource guests | none | the tag |
+| `ext-pledge` | `ext-pledge-vX.Y.Z` | `lib/pledge` | the C plugin engine for Linux, macOS and Windows (shared and static libraries, headers, CMake package) and the ccgo translation, with the citation `ext bundle fetch` reads | none | `project()` `VERSION` in `lib/pledge/CMakeLists.txt` |
 | `ext-ledger` | `ext-ledger-vX.Y.Z` | `lib/ledger` | the C ledger for Linux, macOS and Windows, with its interface description and citation | none | `project()` `VERSION` in `lib/ledger/CMakeLists.txt` |
 | `ext-agenda` | `ext-agenda-vX.Y.Z` | `lib/agenda` | the C workflow library for Linux, macOS and Windows, with shared and static libraries, headers, a CMake package, an interface description, and a citation | none | `project()` `VERSION` in `lib/agenda/CMakeLists.txt` |
 | `ext-ios` | `ext-ios-vX.Y.Z` | `pkg/ext-darwin` | the Apple SDK for iOS and the iOS Simulator | SwiftPM, through `dist/ext-ios` | the tag |
@@ -63,7 +63,7 @@ by a new version. Tag a version only after a dry run of it has passed on `main`.
 | `ext-python` | `ext-python-vX.Y.Z` | `pkg/ext-python` | the `ext-io` wheel and sdist | PyPI, when enabled | `version` in `pyproject.toml` |
 | `ext-rust` | `ext-rust-vX.Y.Z` | `pkg/ext-rust` | the `ext-io` crate | crates.io, when enabled | `version` in `Cargo.toml` |
 | `ext-ts` | `ext-ts-vX.Y.Z` | `pkg/ext-ts` | the `ext-io` npm tarball | npm, when enabled | `version` in `package.json` |
-| `ext-ruby` | `ext-ruby-vX.Y.Z` | `pkg/ext-ruby` | the gems `ext-io` and `ext-io-host` | none yet | `VERSION` in `lib/ext_io/plugin/version.rb` |
+| `ext-ruby` | `ext-ruby-vX.Y.Z` | `pkg/ext-ruby` | the gems `ext-io` and `ext-io-host` | none yet | `VERSION` in `lib/ext_io/guest/version.rb` |
 | `ext-php` | `ext-php-vX.Y.Z` | `pkg/ext-php` | a Composer zip of `webong/ext-io`, with the version set, for an `artifact` repository | none yet | the tag (`composer.json` names no version) |
 | `ext-lua` | `ext-lua-vX.Y.Z` | `pkg/ext-lua` | the pure-Lua `ext-io` rock, both rockspecs, and a source archive the `ext-io-host` rock builds from | none yet | the rockspecs' version and `source.tag` |
 | Go modules | `<module dir>/vX.Y.Z` | `pkg/ext-go/*`, `src/ctn`, `src/cto` | module versions the go command resolves; no GitHub release | the Go module proxy | the tag |
@@ -71,7 +71,7 @@ by a new version. Tag a version only after a dry run of it has passed on `main`.
 Every language SDK, and `ext-ios`, `ext-macos` and `ext-zig`, also has a
 [distribution branch](#distribution-branches).
 
-Some tags keep a package's old name, because tags cannot be renamed: `ext-engine-v*` (now `ext-plugin`) and
+Some tags keep a package's old name, because tags cannot be renamed: `ext-engine-v*` and `ext-plugin-v*` (now `ext-pledge`) and
 `ext-dotnet` up to `v0.2.0`, which also held the Windows packages. [Module history](module-history.md) has the
 rest.
 
@@ -108,11 +108,11 @@ module proxy.
 
 | Module | Holds | Requires |
 | --- | --- | --- |
-| `pkg/ext-go/core` | driver selection (`core/driver`), the WebAssembly host contract (`core/wasm`) and the directory lock (`core/dirlock`); no root package | standard library only |
-| `pkg/ext-go/engine` | the shared plugin model and contracts (`engine/plugin`), the shared ledger records (`engine/ledger`), the pure-Go engine kept as a conformance reference, and the guest SDK | standard library only |
+| `pkg/ext-go/core` | the WebAssembly host contract (`core/wasm`); no root package. Driver selection moved to `cengine/driver` and the directory lock to the engine (2026-12-16) | standard library only |
+| `pkg/ext-go/engine` | the shared plugin model and contracts (`engine/plugin`) and the guest SDK; no host session (the Go session is the test harness `engine/plugin/plugintest/refhost` since 2026-12-16) | standard library only |
 | `pkg/ext-go/cengine` | the C side of every library of `lib/`: loading (`library`), fetching and binding (`fetch`, `bind`, `libcmd`), C ABI guests (`cguest`) and the ledger binding (`ledger`) | `engine`; purego |
 | `pkg/ext-go/cgoengine` | the Go entry point to the C plugin engine, through cgo or purego | `engine`, `cengine` |
-| `pkg/ext-go/c2goengine` | the binding of `lib/plugin` translated to Go by ccgo; the translation itself is fetched, not committed | `core`, `engine`, `cengine`; `modernc.org/libc` |
+| `pkg/ext-go/c2goengine` | the binding of `lib/pledge` translated to Go by ccgo; the translation itself is fetched, not committed | `core`, `engine`, `cengine`; `modernc.org/libc` |
 | `pkg/ext-go/wasm` | the wazero implementation of `core/wasm` (`runtime`) and its plugin backend | `core`, `engine`; wazero |
 | `pkg/ext-go/hashicorp` | the go-plugin (gRPC) backend | `engine`; go-plugin, gRPC |
 | `pkg/ext-go/yaegi` | the Go source backend, interpreted by yaegi | `engine`; yaegi |
@@ -120,7 +120,7 @@ module proxy.
 | `src/ctn`, `src/cto` | the CTN and CTO product libraries, with their contracts as packages (`src/ctn/contract`, `src/cto/sandbox`) | ext-go modules |
 | `src/ctx` | the CTX product library, with `src/ctx/system` and `src/ctx/web`; not tagged yet, so `go.work` resolves it from the tree | ext-go modules |
 
-Never tagged: `cmd/ext` (its binary is the `ext` release package), the example modules under `examples/`
+Never tagged: `bin/cmd` (a C++ program, not a Go module; its binary is the `ext` release package), the example modules under `examples/`
 and the test modules under `tests/`. The repository root is the workspace (`go.work`) and holds no module.
 
 Retired paths keep their tags for consumers that still require them: `res/system`, `res/int`, `res/web/host`
@@ -148,7 +148,7 @@ A module's `go` line is the oldest Go that builds it, and it is at least what it
 | `1.25.0` | `core`, `engine`, `cengine`, `cgoengine`, `wasm`, `yaegi` |
 | `1.26.0` | `c2goengine` (its runtime library, `modernc.org/libc`, needs it), `hashicorp` (gRPC and `golang.org/x/net`), the umbrella `pkg/ext-go`, and the products `src/ctx`, `src/ctn`, `src/cto` |
 
-`go.work` declares the highest of them, and CI runs Go 1.26.x.
+`go.work` declares the highest of them, and CI runs Go 1.27.x, whose Unicode tables match the version the engine's case-folding table pins (17.0.0), so the drivers' case-folding check runs in CI rather than standing aside.
 
 #### Releasing a round
 
@@ -230,9 +230,9 @@ its root:
 | `dist/ext-python` | the unpacked sdist | `pip install "ext-io @ git+https://github.com/webong/ext@ext-python-X.Y.Z"` |
 | `dist/ext-rust` | the unpacked crate | `ext-io = { git = "https://github.com/webong/ext", tag = "ext-rust-X.Y.Z" }` |
 | `dist/ext-ts` | the unpacked npm tarball | `npm install github:webong/ext#ext-ts-X.Y.Z` |
-| `dist/ext-ruby` | `pkg/ext-ruby` without its tests, with `ext_plugin_host.h` in `include/` | `gem "ext-io", git: "https://github.com/webong/ext", tag: "ext-ruby-X.Y.Z"`, and `ext-io-host` the same way |
+| `dist/ext-ruby` | `pkg/ext-ruby` without its tests, with `ext_pledge_host.h` in `include/` | `gem "ext-io", git: "https://github.com/webong/ext", tag: "ext-ruby-X.Y.Z"`, and `ext-io-host` the same way |
 | `dist/ext-php` | the Composer zip's tree, with the version in `composer.json` | a `vcs` repository `https://github.com/webong/ext` and `"webong/ext-io": "dev-dist/ext-php"`, or `dev-dist/ext-php#<commit>` |
-| `dist/ext-lua` | `pkg/ext-lua` without its tests, with `ext_plugin_host.h` in `include/` and rockspecs that fetch the branch's tag | `luarocks install https://raw.githubusercontent.com/webong/ext/ext-lua-X.Y.Z/ext-io-X.Y.Z-1.rockspec`, and `ext-io-host` the same way |
+| `dist/ext-lua` | `pkg/ext-lua` without its tests, with `ext_pledge_host.h` in `include/` and rockspecs that fetch the branch's tag | `luarocks install https://raw.githubusercontent.com/webong/ext/ext-lua-X.Y.Z/ext-io-X.Y.Z-1.rockspec`, and `ext-io-host` the same way |
 
 What each branch's tree is, and how it is checked:
 
@@ -258,8 +258,10 @@ and the .NET packages are `ExtIO` and `ExtIO.Host`. The host parts that Ruby and
 separate packages, `ext-io-host`, so that a guest needs no native build.
 
 **One namespace per area.** A package offers each area of ext as a namespace: `ext_io::plugin` behind the
-Cargo feature `plugin` (on by default), `ext_io.plugin`, the subpaths `ext-io/plugin`, `ext-io/plugin/node`
-and `ext-io/plugin/engine`, `ExtIO::Plugin` and `ExtIO\Plugin`. Only `plugin` exists. The names `system`,
+Cargo feature `plugin` (on by default) and the subpaths `ext-io/plugin`, `ext-io/plugin/node` and
+`ext-io/plugin/engine`, which hold both sides; the SDKs that split the sides name them `guest` and `host`
+(`ext_io.guest` and `ext_io.host`, `EXT::IO::Guest` and `EXT::IO::Host`, `EXT\IO\Guest` and `EXT\IO\Host`,
+`EXT.IO.Guest` and `EXT.IO.Host`). Only the plugin area exists. The names `system`,
 `web` and `int` are reserved, but no area is scheduled: those libraries are Go with Swift, Java and .NET
 platform code and export no C ABI. An area is added when a consumer in one of these languages needs it,
 preferably as the Go implementation served over `ext.io.pc/v1` with a thin typed wrapper, and as an optional
@@ -271,5 +273,5 @@ area is a minor version of the whole package, so an area that needs its own cade
 own (for example `ext-io-web`). The packages of different languages version separately and need not match:
 what lets a Rust host call a Python guest is the protocol version, `ext.io.pc/v1`.
 
-These names do not change with the packages: the C ABI (`ext_plugin_guest_*`, `ext_plugin_guest.h`), the
-`ext.io.pc/v1` protocol, and the unpublished `ext-plugin-engine` crate (`pkg/ext-rust/engine`).
+These names do not change with the packages: the C ABI (`ext_pledge_guest_*`, `ext_pledge_guest.h`), the
+`ext.io.pc/v1` protocol, and the unpublished `ext-pledge-engine` crate (`pkg/ext-rust/engine`).

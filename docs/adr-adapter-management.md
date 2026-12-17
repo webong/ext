@@ -1,7 +1,7 @@
 # ext adapter management and product consumption
 
-Status: implemented. `ext package` and `ext ctx adapter` use the same
-shared library management command.
+Status: implemented. Adapter management is `ext package` and `ext source`. CTX
+and CTN have no adapter commands of their own (changed 2026-12-15).
 
 ## Ownership
 
@@ -24,7 +24,6 @@ exposed directly through the `adapter` builtin:
 | --- | --- |
 | `ext package install <source>` | Install an ext adapter |
 | `ext package build`, `pack`, `inspect`, `trust`, `verify`, `remove` | Build, package, review, and manage ext adapters |
-| `ext ctx adapter …` | CTX's project-aware adapter management |
 | `ext ctx …` | Consume capabilities for project contexts |
 | `ext ctn …` | Consume capabilities for content workflows |
 | `ext ctn adapter ls` | List installed adapters and their trust state; read-only |
@@ -53,7 +52,8 @@ isolate installations.
 
 ## Storage and compatibility
 
-The shared library is `pkg/ext-go/engine/plugin/host/adapter`. The default adapter
+The shared implementation is `lib/pledge`: the package store, digests, trust records, and the
+adapter contract's arguments and environment (`package_run`, `adapter_invocation`). The default adapter
 store is the shared `$EXT_HOME/packages` root, with `EXT_ADAPTER_HOME` as an adapter-only
 override. The default home is `~/.config/ext`; old CTX directories are not discovered. See the
 [API reference](adapter-api.md) for home resolution and scoped trust.
@@ -71,11 +71,14 @@ suffixes are serialized names and are unchanged.
 
 ## Shared implementation
 
-`pkg/ext-go/engine/plugin/host/adapter/adaptercmd` owns the management command,
-catalog activation and refresh, and declared launcher installation. It is part
-of the standard-library-only engine module and imports no product code.
-Generic package authoring uses `engine/plugin/package/author`, not this handler. The installed CTX package calls
-the same implementation with CTX diagnostics and its project-aware doctor callback.
+The `ext` command is the C++ one in `bin/cmd`, which manages adapters with `ext package` and
+`ext source` and installs declared launchers (`ext.launcher/v1`) when a package is trusted.
+Language bindings carry no adapter manager: Go reaches the engine through `cgoengine/pledge`
+(`RunPackage`, `PrepareAdapter`), and each product reads the adapter metadata it gives meaning
+to itself (ctx in `src/ctx/internal/adapter`, ctn in `src/ctn/internal/adapter`). Sealing a package
+is the engine's too: `lib/pledge`'s `package_seal` (`ext_pledge_package_seal`) digests the artifacts,
+records the target and sets the revision, and `ext package pack|build|test` and Go's
+`pledge.SealPackage` both call it.
 
 `ext package doctor NAME` checks integrity, trust and target compatibility without
 invoking a guest. CTX supplies selection and invocation policy for its own
@@ -85,10 +88,9 @@ read the shared store and apply its evaluator and isolation policy.
 `ext package` is the host's package-management command. There is no `USED BY` column: capability
 compatibility is not evidence of actual usage.
 
-The cross-product acceptance test in `cmd/ext/adapter_test.go` builds Ext and
-its product packages, installs through Ext, trusts through Ext, and verifies
-content through CTN. It also checks that untrusted and changed
-packages are refused, and that removal through Ext is visible through ext.
+The acceptance tests are `bin/cmd/tests/e2e_products.sh` (the products sealed as packages, dispatched
+through Ext, and a changed executable refused), `bin/cmd/tests/e2e.sh` (install, trust and removal) and
+`src/ctn/internal/app/control_test.go` (content verified through CTN and CTO).
 
 ## Related
 

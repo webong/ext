@@ -10,20 +10,22 @@ import (
 	"strings"
 	"time"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	hosttrust "github.com/webong/ext/pkg/ext-go/cengine/pledge/trust"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/src/ctn/internal/adapter"
 	"github.com/webong/ext/src/ctn/internal/content"
+	"github.com/webong/ext/src/ctn/internal/ctoadmission"
 )
 
 // CTN runs an evaluator only through CTO's cto.admission/v1, which ext routes to
 // the CTO package because CTN's package requires it (docs/adr-sandboxing.md,
 // section 9). CTO reads the runner's sandbox report and decides; CTN states what
-// it accepts. CTN and CTO never import each other, so these are CTN's copies of
-// the wire, held to CTO's fixtures (src/cto/sandbox/testdata/v1).
-var admissionContract = plugin.ContractRef{Name: "cto.admission", Version: "v1"}
+// it accepts; control says how the call reaches CTO. The wire is the contract in tests/fixtures/cto/admission/v1, and
+// internal/ctoadmission is generated from it (scripts/contractgen.py): CTN imports
+// nothing of CTO.
+var admissionContract = pledge.ContractRef{Name: ctoadmission.ContractName, Version: ctoadmission.ContractVersion}
 
 const (
-	admissionOperation = "run"
 	// runVerified is the evaluator operation that sends sandbox evidence and
 	// waits for approval (docs/evaluator-adapters.md).
 	runVerified = "run-verified"
@@ -33,64 +35,36 @@ const (
 
 // verificationBoundaries are the boundaries CTN accepts for verification. A
 // plain or in-process runner is never accepted.
-var verificationBoundaries = []string{"runtime", "confined", "container", "kernel"}
-
-// admissionRequest is CTN's side of a cto.admission/v1 run request. Policy is
-// always empty: verification allows the content no host access at all.
-type admissionRequest struct {
-	Path           string   `json:"path"`
-	Args           []string `json:"args,omitempty"`
-	Env            []string `json:"env,omitempty"`
-	Dir            string   `json:"dir,omitempty"`
-	Accept         []string `json:"accept"`
-	Policy         struct{} `json:"policy"`
-	TimeoutMs      int64    `json:"timeoutMs"`
-	MaxOutputBytes int      `json:"maxOutputBytes,omitempty"`
+var verificationBoundaries = []ctoadmission.Boundary{
+	ctoadmission.BoundaryRuntime, ctoadmission.BoundaryConfined, ctoadmission.BoundaryContainer, ctoadmission.BoundaryKernel,
 }
-
-// admissionResult is CTN's side of a cto.admission/v1 run result. CTN reads the
-// boundary and keeps the report as CTO sent it.
-type admissionResult struct {
-	Report   json.RawMessage `json:"report"`
-	ExitCode int             `json:"exitCode"`
-	Stdout   []byte          `json:"stdout,omitempty"`
-	Stderr   []byte          `json:"stderr,omitempty"`
-	TimedOut bool            `json:"timedOut,omitempty"`
-}
-
-// errNoContainment is returned when ctn runs outside ext, with nothing to route
-// the admission call to.
-var errNoContainment = errors.New("no containment service: run ctn through ext, which routes cto.admission/v1 to the CTO package")
 
 // evaluatorBackend wraps the selected evaluator adapter as a content.Backend.
 type evaluatorBackend struct {
+	store   *adapter.Store
 	adapter *adapter.Adapter
 	prefix  string
-	// caller reaches CTO's cto.admission/v1; nil outside ext.
-	caller plugin.ReverseCaller
+	// caller reaches cto.admission/v1 (see control).
+	caller pledge.ReverseCaller
 }
 
 func (b *evaluatorBackend) Name() string {
-	return b.adapter.Manifest.Name
+	return b.adapter.Name
 }
 
 func (b *evaluatorBackend) Run(ctx context.Context, file, selection string, timeout time.Duration) (content.Run, error) {
 	if b.caller == nil {
-		return content.Run{}, errNoContainment
+		return content.Run{}, errNoControl
 	}
-	command, err := b.adapter.Command(adapter.Invocation{
-		Operation: runVerified,
-		Selection: selection,
-		Arguments: []string{"--timeout", timeout.String(), "--", b.prefix + file},
-	})
+	command, err := b.store.Command(b.adapter, runVerified, selection,
+		[]string{"--timeout", timeout.String(), "--", b.prefix + file})
 	if err != nil {
 		return content.Run{}, err
 	}
-	request := admissionRequest{
-		Path:           command.Path,
-		Args:           command.Args[1:],
-		Env:            command.Env,
-		Dir:            command.Dir,
+	request := ctoadmission.Request{
+		Path:           command.Program,
+		Args:           command.Arguments[1:],
+		Env:            command.Environment,
 		Accept:         verificationBoundaries,
 		MaxOutputBytes: keptOutputBytes,
 	}
@@ -111,7 +85,7 @@ func (b *evaluatorBackend) Run(ctx context.Context, file, selection string, time
 	if !ok {
 		deadline = time.Now().Add(timeout)
 	}
-	request.TimeoutMs = max(time.Until(deadline).Milliseconds(), 1)
+	request.TimeoutMs = int(max(time.Until(deadline).Milliseconds(), 1))
 	payload, err := json.Marshal(request)
 	if err != nil {
 		return content.Run{}, err
@@ -124,31 +98,32 @@ func (b *evaluatorBackend) Run(ctx context.Context, file, selection string, time
 		}
 	})
 	defer stop()
-	raw, err := b.caller.Call(callCtx, admissionContract, admissionOperation, payload)
+	raw, err := b.caller.Call(callCtx, admissionContract, ctoadmission.OperationRun, payload)
 	if err != nil {
-		var remote *plugin.RemoteError
+		var remote *pledge.RemoteError
 		if errors.As(err, &remote) {
 			return content.Run{}, fmt.Errorf("%s", remote.Message)
 		}
 		return content.Run{}, err
 	}
-	var result admissionResult
+	var result ctoadmission.Result
 	if err := json.Unmarshal(raw, &result); err != nil {
 		return content.Run{}, fmt.Errorf("malformed admission result: %w", err)
 	}
-	var report struct {
-		Boundary string `json:"boundary"`
-	}
-	if err := json.Unmarshal(result.Report, &report); err != nil || report.Boundary == "" {
+	if result.Report.Boundary == "" {
 		return content.Run{}, errors.New("admission result carries no report")
+	}
+	sandbox, err := json.Marshal(result.Report)
+	if err != nil {
+		return content.Run{}, err
 	}
 	output := result.Stdout
 	if result.ExitCode != 0 {
 		output = append(append([]byte{}, output...), result.Stderr...)
 	}
 	return content.Run{
-		Boundary: report.Boundary,
-		Sandbox:  result.Report,
+		Boundary: string(result.Report.Boundary),
+		Sandbox:  sandbox,
 		ExitCode: result.ExitCode,
 		Output:   []byte(strings.ToValidUTF8(string(output), "?")),
 		TimedOut: result.TimedOut,
@@ -161,5 +136,9 @@ type evaluatorPolicy struct {
 
 func (p *evaluatorPolicy) IsTrusted(backend content.Backend) bool {
 	b, ok := backend.(*evaluatorBackend)
-	return ok && p.store.AssertTrusted(b.adapter) == nil
+	if !ok {
+		return false
+	}
+	state, err := p.store.TrustState(b.adapter)
+	return err == nil && state == hosttrust.Trusted
 }

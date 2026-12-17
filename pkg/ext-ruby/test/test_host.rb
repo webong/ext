@@ -1,11 +1,11 @@
 # frozen_string_literal: true
 
-# The host SDK (ExtIO::Host) on the C engine.
+# The host SDK (EXT::IO::Host) on the C engine.
 #
 # It needs the native extension on the load path (scripts/ext-ruby-host.sh builds it), the
 # engine's shared library (EXT_HOST_LIBRARY), and the reference guest twice: EXT_GO_GUEST, the
 # JSON-line Go guest, and EXT_GO_SHARED, the same guest as a C ABI library. It runs every case of
-# lib/plugin/testdata/v1/host-cases.json on both. Without them these tests are skipped, or fail
+# lib/pledge/testdata/v1/host-cases.json on both. Without them these tests are skipped, or fail
 # when EXT_HOST_REQUIRED=1. scripts/host-cases.sh builds everything and runs them.
 require_relative "helper"
 require "open3"
@@ -33,14 +33,14 @@ module HostSupport
   end
 
   def engine
-    @engine ||= ExtIO::Host::Engine.new
+    @engine ||= EXT::IO::Host::Engine.new
   end
 end
 
 class GuestImportTest < Minitest::Test
   def test_guest_never_loads_the_host
     lib = File.expand_path("../lib", __dir__)
-    code = "require 'ext_io/plugin'; print $LOADED_FEATURES.any? { |f| f.include?('ext_io/host') }"
+    code = "require 'ext_io/guest'; print $LOADED_FEATURES.any? { |f| f.include?('ext_io/host') }"
     out, status = Open3.capture2(RbConfig.ruby, "-I", lib, "-e", code)
     assert status.success?
     assert_equal "false", out
@@ -89,7 +89,7 @@ class HostCasesTest < Minitest::Test
       got = begin
         h.start(5.0)
         "ok"
-      rescue ExtIO::Host::HostError => e
+      rescue EXT::IO::Host::HostError => e
         e.status
       end
       assert_equal c.fetch("start", "ok"), got, "start"
@@ -114,9 +114,9 @@ class HostCasesTest < Minitest::Test
     outcome, value = "result", nil
     begin
       value = h.call(contract, step["call"], step["payload"], timeout: step.fetch("timeoutMs", 3000) / 1000.0)
-    rescue ExtIO::Host::RemoteError => e
+    rescue EXT::IO::Host::RemoteError => e
       outcome, value = "error", e
-    rescue ExtIO::Host::HostError => e
+    rescue EXT::IO::Host::HostError => e
       outcome, value = "status", e.status
     end
     if step["fails"]
@@ -153,7 +153,7 @@ class HostTest < Minitest::Test
   end
 
   def test_missing_library_is_reported
-    assert_raises(LoadError) { ExtIO::Host::Engine.new("/does/not/exist/libext_plugin_host.so") }
+    assert_raises(LoadError) { EXT::IO::Host::Engine.new("/does/not/exist/libext_pledge_host.so") }
   end
 
   def test_policies_see_json
@@ -164,13 +164,13 @@ class HostTest < Minitest::Test
       h.start
       assert_equal({ "value" => 1 }, h.call(@contract, "echo", { "value" => 1 }))
     end
-    assert_equal({ verify: "ctx/conformance", authorize: ["echo", { "value" => 1 }] }, seen)
+    assert_equal({ verify: "ext/conformance", authorize: ["echo", { "value" => 1 }] }, seen)
   end
 
   def test_a_raising_policy_denies_and_keeps_the_session
     @engine.process(@descriptor, @guest, authorize: ->(_) { raise "policy bug" }) do |h|
       h.start
-      e = assert_raises(ExtIO::Host::HostError) { h.call(@contract, "echo", { "value" => 1 }) }
+      e = assert_raises(EXT::IO::Host::HostError) { h.call(@contract, "echo", { "value" => 1 }) }
       assert_equal "denied", e.status
       assert_equal "ready", h.state
     end
@@ -183,7 +183,7 @@ class HostTest < Minitest::Test
       begin
         h.state
         reentered = "allowed"
-      rescue ExtIO::Host::HostError => e
+      rescue EXT::IO::Host::HostError => e
         reentered = e.status
       end
       true
@@ -205,7 +205,7 @@ class HostTest < Minitest::Test
       ticks = 0
       ticker = Thread.new { loop { ticks += 1; sleep 0.001 } }
       begin
-        assert_raises(ExtIO::Host::HostError, ExtIO::Host::RemoteError) { h.call(@contract, "wait", nil, timeout: 0.3) }
+        assert_raises(EXT::IO::Host::HostError, EXT::IO::Host::RemoteError) { h.call(@contract, "wait", nil, timeout: 0.3) }
         during = ticks
       ensure
         ticker.kill
@@ -247,10 +247,10 @@ class HostTest < Minitest::Test
       started = Process.clock_gettime(Process::CLOCK_MONOTONIC)
       # The call ends at its deadline: the host times out, or the guest's answer at that same
       # deadline arrives first. A child exiting must not end it sooner, or as canceled.
-      e = assert_raises(ExtIO::Host::HostError, ExtIO::Host::RemoteError) { h.call(@contract, "wait", nil, timeout: 0.6) }
+      e = assert_raises(EXT::IO::Host::HostError, EXT::IO::Host::RemoteError) { h.call(@contract, "wait", nil, timeout: 0.6) }
       children.join
       assert_operator Process.clock_gettime(Process::CLOCK_MONOTONIC) - started, :>=, 0.5
-      assert_equal "timeout", e.status if e.is_a?(ExtIO::Host::HostError)
+      assert_equal "timeout", e.status if e.is_a?(EXT::IO::Host::HostError)
     end
   end
 
@@ -287,9 +287,9 @@ class HostTest < Minitest::Test
   end
 
   def test_relative_paths_are_refused
-    e = assert_raises(ExtIO::Host::HostError) { @engine.shared_library(@descriptor, "relative/libguest.so") }
+    e = assert_raises(EXT::IO::Host::HostError) { @engine.shared_library(@descriptor, "relative/libguest.so") }
     assert_equal "invalid", e.status
-    e = assert_raises(ExtIO::Host::HostError) { @engine.process(@descriptor, "relative/guest") }
+    e = assert_raises(EXT::IO::Host::HostError) { @engine.process(@descriptor, "relative/guest") }
     assert_equal "invalid", e.status
   end
 
@@ -299,7 +299,7 @@ class HostTest < Minitest::Test
     h.destroy # once is enough; again is harmless
     h.close
     assert h.destroyed?
-    e = assert_raises(ExtIO::Host::HostError) { h.start }
+    e = assert_raises(EXT::IO::Host::HostError) { h.start }
     assert_equal "closed", e.status
   end
 
@@ -330,8 +330,8 @@ class HostTest < Minitest::Test
 end
 
 # Reverse services and the guest registry, against the engine's scripted guests:
-# EXT_REVERSE_TEST_GUEST (lib/plugin/tests/reverse.c) and EXT_REGISTRY_TEST_GUEST
-# (lib/plugin/tests/registry.c), which scripts/host-cases.sh builds.
+# EXT_REVERSE_TEST_GUEST (lib/pledge/tests/reverse.c) and EXT_REGISTRY_TEST_GUEST
+# (lib/pledge/tests/registry.c), which scripts/host-cases.sh builds.
 module ReverseSupport
   module_function
 
@@ -366,7 +366,7 @@ class ReverseServicesTest < Minitest::Test
                 case call.request["operation"]
                 when "sign" then "signed"
                 when "empty" then nil
-                when "errok" then raise ExtIO::Host::RemoteError.new("policy", "refused for you", retry_after_ms: 5)
+                when "errok" then raise EXT::IO::Host::RemoteError.new("policy", "refused for you", retry_after_ms: 5)
                 else raise "a private failure"
                 end
               }, timeout: 0.15, max_payload_bytes: 64)
@@ -437,7 +437,7 @@ class RegistryTest < Minitest::Test
 
   def test_shared_cases
     @cases["cases"].each do |c|
-      registry = ExtIO::Host::Registry.new(HostSupport.engine)
+      registry = EXT::IO::Host::Registry.new(HostSupport.engine)
       hosts = {}
       begin
         @cases["guests"].each_key do |name|
@@ -469,9 +469,9 @@ class RegistryTest < Minitest::Test
   end
 
   def test_configuration
-    registry = ExtIO::Host::Registry.new(HostSupport.engine)
+    registry = EXT::IO::Host::Registry.new(HostSupport.engine)
     b = relay(registry, "b")
-    status = ->(&blk) { assert_raises(ExtIO::Host::HostError, &blk).status }
+    status = ->(&blk) { assert_raises(EXT::IO::Host::HostError, &blk).status }
     assert_equal "invalid", status.call { registry.register({ "name" => "Not A Name", "version" => "v1" }, b) }
     assert_equal "unsupported", status.call { registry.register({ "name" => "registry.other", "version" => "v1" }, b) }
     registry.register(contract("b"), b)
@@ -493,7 +493,7 @@ class RegistryTest < Minitest::Test
 
   def test_unreachable_hosts_and_registries_are_collected
     3.times do
-      registry = ExtIO::Host::Registry.new(HostSupport.engine)
+      registry = EXT::IO::Host::Registry.new(HostSupport.engine)
       registry.register(contract("b"), relay(registry, "b"))
     end
     GC.start
@@ -515,7 +515,7 @@ class PackageWriterTest < Minitest::Test
       lock = File.join(home, ".package-write.lock")
       error = assert_raises(RuntimeError) do
         @engine.package_writer(home) do
-          assert_equal "exists", assert_raises(ExtIO::Host::HostError) { @engine.package_writer(home) }.status
+          assert_equal "exists", assert_raises(EXT::IO::Host::HostError) { @engine.package_writer(home) }.status
           assert_raises(Errno::EEXIST) { Dir.mkdir(lock) }
           raise "application failure"
         end
@@ -526,14 +526,14 @@ class PackageWriterTest < Minitest::Test
       writer = @engine.package_writer(home)
       File.rename(lock, File.join(home, "old-writer"))
       other = @engine.package_writer(home)
-      assert_equal "mismatch", assert_raises(ExtIO::Host::HostError) { writer.close }.status
+      assert_equal "mismatch", assert_raises(EXT::IO::Host::HostError) { writer.close }.status
       assert File.directory?(lock)
       other.close
       other.close
       refute File.exist?(lock)
       Dir.rmdir(File.join(home, "old-writer"))
       Dir.mkdir(lock)
-      assert_equal "exists", assert_raises(ExtIO::Host::HostError) { @engine.package_writer(home) }.status
+      assert_equal "exists", assert_raises(EXT::IO::Host::HostError) { @engine.package_writer(home) }.status
       Dir.rmdir(lock)
     end
   end
@@ -541,10 +541,10 @@ class PackageWriterTest < Minitest::Test
   def test_abrupt_child_exit_leaves_lock
     Dir.mktmpdir("ext-ruby-writer") do |home|
       lib = File.expand_path("../lib", __dir__)
-      code = 'require "ext_io/host"; writer = ExtIO::Host::Engine.new.package_writer(ARGV[0]); Process.exit!(0)'
+      code = 'require "ext_io/host"; writer = EXT::IO::Host::Engine.new.package_writer(ARGV[0]); Process.exit!(0)'
       out, err, status = Open3.capture3(RbConfig.ruby, "-I", lib, "-e", code, home)
       assert status.success?, "#{out} #{err}"
-      assert_equal "exists", assert_raises(ExtIO::Host::HostError) { @engine.package_writer(home) }.status
+      assert_equal "exists", assert_raises(EXT::IO::Host::HostError) { @engine.package_writer(home) }.status
       assert File.directory?(File.join(home, ".package-write.lock"))
       Dir.rmdir(File.join(home, ".package-write.lock"))
     end

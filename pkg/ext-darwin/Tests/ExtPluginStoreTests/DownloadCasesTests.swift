@@ -4,7 +4,7 @@ import Network
 import Security
 import XCTest
 
-/// The download fixtures every language runs (lib/plugin/testdata/v1/download-cases.json), through
+/// The download fixtures every language runs (lib/pledge/testdata/v1/download-cases.json), through
 /// `ArchiveDownloader` against a local HTTPS server on Network.framework, with a plain HTTP server
 /// beside it that must never receive a request. The server's identity is a self-signed test
 /// certificate for 127.0.0.1, below; the downloader trusts it through `serverTrust`, evaluated at a
@@ -14,7 +14,7 @@ final class DownloadCasesTests: XCTestCase {
     private static var fixtures: URL {
         var url = URL(fileURLWithPath: #filePath)
         for _ in 0..<5 { url.deleteLastPathComponent() }
-        return url.appendingPathComponent("lib/plugin/testdata/v1")
+        return url.appendingPathComponent("lib/pledge/testdata/v1")
     }
 
     /// A PKCS #12 of an EC P-256 key and a self-signed certificate for IP 127.0.0.1 and localhost

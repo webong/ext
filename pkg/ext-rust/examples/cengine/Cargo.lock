@@ -6,9 +6,9 @@ version = 4
 name = "ext-cengine-example"
 version = "0.0.0"
 dependencies = [
- "ext-plugin-engine",
+ "ext-pledge-engine",
 ]
 
 [[package]]
-name = "ext-plugin-engine"
+name = "ext-pledge-engine"
 version = "0.0.0"

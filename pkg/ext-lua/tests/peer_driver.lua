@@ -4,7 +4,7 @@ package.path = root .. "?.lua;" .. root .. "?/init.lua;" .. package.path
 
 local host = require("ext_io.host")
 local json = require("ext_io.json")
-local engine = host.Engine(assert(os.getenv("EXT_PLUGIN_LIBRARY")))
+local engine = host.Engine(assert(os.getenv("EXT_PLEDGE_LIBRARY")))
 local handles = {}
 
 local function dispatch(command)

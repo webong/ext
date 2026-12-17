@@ -11,7 +11,7 @@ import (
 // <prefix>_call (a handle, an operation name and a JSON object in, a JSON value out) and
 // <prefix>_close, with <prefix>_free for what call returns and, when exported, <prefix>_code_name
 // for its error codes. It knows nothing else about the library: ext_ledger's objects and operations
-// are the ledger's, ext_plugin's the plugin engine's.
+// are the ledger's, ext_pledge's the plugin engine's.
 type Interface struct {
 	driver   Driver
 	prefix   string

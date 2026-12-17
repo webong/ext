@@ -8,11 +8,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/trust"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/home"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/store"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/storelayout"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 )
 
 func TestWindowsClipboardGuestHandshake(t *testing.T) {
@@ -23,12 +22,12 @@ func TestWindowsClipboardGuestHandshake(t *testing.T) {
 	t.Setenv("EXT_HOME", t.TempDir())
 	packageDir := filepath.Join(t.TempDir(), "clipboard-package")
 	_, err := store.SealExecutable(store.ExecutablePackage{
-		Descriptor: plugin.Descriptor{
-			APIVersion: plugin.APIVersion,
-			Identity:   plugin.Identity{ID: clipboardGuestID("windows"), Version: "1.0.0"},
-			Contracts: []plugin.Contract{{
+		Descriptor: pledge.Descriptor{
+			APIVersion: pledge.APIVersion,
+			Identity:   pledge.Identity{ID: clipboardGuestID("windows"), Version: "1.0.0"},
+			Contracts: []pledge.Contract{{
 				ContractRef: clipboardContract,
-				Operations: []plugin.Operation{
+				Operations: []pledge.Operation{
 					{Name: "status", Surface: "observation"},
 					{Name: "generation", Surface: "observation"},
 					{Name: "read", Surface: "observation"},
@@ -55,11 +54,7 @@ func TestWindowsClipboardGuestHandshake(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	file, err := trust.New(filepath.Join(home.Packages(), ".package-trust.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := file.Record(clipboardTrustScope, clipboardGuestID("windows"), digest); err != nil {
+	if err := pledge.TrustRecord(filepath.Join(home.Packages(), ".package-trust.json"), clipboardTrustScope, clipboardGuestID("windows"), digest); err != nil {
 		t.Fatal(err)
 	}
 	backend, closeBackend, err := openClipboardBackend(context.Background())

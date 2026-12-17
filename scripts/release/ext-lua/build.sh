@@ -50,12 +50,12 @@ cp "ext-io-$VERSION-1.rockspec" "ext-io-host-$VERSION-1.rockspec" "$out/"
 )
 ci_import_env
 
-# Source archive: pkg/ext-lua and lib/plugin/include as in the repository, without the tests
+# Source archive: pkg/ext-lua and lib/pledge/include as in the repository, without the tests
 (
 set -euo pipefail
 out="$GITHUB_WORKSPACE/dist/ext-lua-$VERSION"
 git archive --format=tar.gz --prefix="ext-lua-$VERSION/" -o "$out/ext-lua-$VERSION.tar.gz" HEAD -- \
-  pkg/ext-lua ':!pkg/ext-lua/tests' lib/plugin/include LICENSE
+  pkg/ext-lua ':!pkg/ext-lua/tests' lib/pledge/include LICENSE
 )
 ci_import_env
 
@@ -66,11 +66,11 @@ set -euo pipefail
 tree="$(mktemp -d)/ext-lua"
 mkdir -p "$tree/include"
 git archive --format=tar HEAD:pkg/ext-lua -- . ':!tests' | tar -x -C "$tree"
-cp lib/plugin/include/ext_plugin_host.h "$tree/include/"
+cp lib/pledge/include/ext_pledge_host.h "$tree/include/"
 for spec in "$tree"/*.rockspec; do
   sed -e "s|tag = \"ext-lua-v$VERSION\"|tag = \"ext-lua-$VERSION\"|" \
       -e '/^  dir = "ext\/pkg\/ext-lua",$/d' \
-      -e 's|incdirs = { "../../lib/plugin/include" }|incdirs = { "include" }|' "$spec" >"$spec.new"
+      -e 's|incdirs = { "../../lib/pledge/include" }|incdirs = { "include" }|' "$spec" >"$spec.new"
   mv "$spec.new" "$spec"
   grep -q "tag = \"ext-lua-$VERSION\"" "$spec" && ! grep -qE '^ *(dir = "ext/pkg/ext-lua"|incdirs = \{ "\.\./\.\./)' "$spec" ||
     { echo "$spec: could not point it at the dist/ext-lua tag" >&2; exit 1; }
@@ -96,7 +96,7 @@ tar -xzf "$out/ext-lua-$VERSION.tar.gz" -C "$work"
 (cd "$work/ext-lua-$VERSION/pkg/ext-lua" && luarocks make --tree "$tree" --deps-mode=none "ext-io-host-$VERSION-1.rockspec")
 eval "$(luarocks path --tree "$tree")"
 cd "$work"
-lua -e 'local p = require("ext_io.plugin"); assert(p.API_VERSION == "ext.io.pc/v1"); require("ext_io.host"); print("loads ext_io.plugin and ext_io.host")'
+lua -e 'local p = require("ext_io.guest"); assert(p.API_VERSION == "ext.io.pc/v1"); require("ext_io.host"); print("loads ext_io.guest and ext_io.host")'
 )
 ci_import_env
 

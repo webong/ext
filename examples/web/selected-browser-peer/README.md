@@ -20,7 +20,7 @@ needs to allow loopback during the run.
 Use `--native` to test from an independent Ext host through the browser's
 Native Messaging connection. Build the [Go bridge](../../plugins/go/selected-browser-peer)
 and export absolute paths to the bridge and the built shared libraries as
-`EXT_SELECTED_PEER_BIN`, `EXT_PLUGIN_LIBRARY`, and `EXT_LEDGER_LIBRARY`.
+`EXT_SELECTED_PEER_BIN`, `EXT_PLEDGE_LIBRARY`, and `EXT_LEDGER_LIBRARY`.
 Chrome's manifest is written inside its temporary user-data directory.
 For Firefox, also set `EXT_NATIVE_MANIFEST_DIR` to the browser's user-level
 Native Messaging manifest directory. The fixture creates and removes a

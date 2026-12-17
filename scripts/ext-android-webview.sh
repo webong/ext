@@ -17,7 +17,7 @@ tools="$(ls -d "$sdk"/build-tools/* 2>/dev/null | sort -V | tail -1)"
 [[ -f "$jar" && -x "$tools/aapt2" && -x "$tools/d8" ]] || { echo "need an Android platform and build-tools under $sdk" >&2; exit 1; }
 adb="$sdk/platform-tools/adb"
 sdkpkg=pkg/ext-android
-package=io.github.webong.ext.plugin.webviewtest
+package=io.ext.plugin.webviewtest
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/ext-android-webview.XXXXXX")"
 emulator_pid=""

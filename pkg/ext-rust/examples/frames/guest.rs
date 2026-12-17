@@ -1,4 +1,4 @@
-//! The frames conformance guest (lib/plugin/testdata/v1/frames-descriptor.json,
+//! The frames conformance guest (lib/pledge/testdata/v1/frames-descriptor.json,
 //! docs/plugin-guest-frames.md): reports progress and calls its host. It serves
 //! standard input and output, natively or as a WASI module; without threads it
 //! answers the operations that need them with the public error "unsupported".
@@ -51,7 +51,7 @@ fn number(input: &Value, key: &str, default: u64) -> u64 {
 
 pub fn run(mode: Mode) -> std::result::Result<(), Box<dyn std::error::Error>> {
     let mut registry = Registry::new(Identity {
-        id: "ctx/frames".into(),
+        id: "ext/frames".into(),
         revision: "fixture-1".into(),
         version: String::new(),
     })?;

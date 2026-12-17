@@ -73,7 +73,7 @@ final class EndpointTests: XCTestCase {
         let fixture = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-            .appendingPathComponent("lib/plugin/testdata/v1/endpoint-cases.json")
+            .appendingPathComponent("lib/pledge/testdata/v1/endpoint-cases.json")
         let text = try String(contentsOf: fixture, encoding: .utf8)
         var total = 0
         var seen = Set<String>()

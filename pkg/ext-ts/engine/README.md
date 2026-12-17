@@ -2,8 +2,8 @@
 
 `loadEngine(absoluteAddonPath)` loads an application-selected Node-API addon.
 Build `addon.c` against the installed engine headers, Node headers and
-`libext_plugin_host_static` (default) or `libext_plugin_host`. The repository's
-`scripts/plugin-cengine.sh` builds and exercises both choices. No prebuilt npm
+`libext_pledge_host_static` (default) or `libext_pledge_host`. The repository's
+`scripts/pledge-cengine.sh` builds and exercises both choices. No prebuilt npm
 binaries are published yet.
 
 The returned `Host` has `open`, `start`, `invoke`, `call`, `drain`, and `close`.
@@ -23,9 +23,9 @@ must account for that when choosing their worker concurrency.
 `new engine.Peer(config)` opens a native directory, server, or client. Use
 `start` and `status` to select a live registration, publish a descriptor, or
 exchange one request with a provider. Poll `events` and answer on the JS thread
-using the application's review and invocation policy. Status and event
-queries run on libuv workers. When running several peer pumps, use short,
-bounded event polls so other native work can share the worker pool. Call
+using the application's review and invocation policy. On POSIX, `events` watches
+the engine's `notify_fd` on libuv's event loop (`uv_poll_t`) instead of blocking
+a libuv worker thread; status and start queries run on libuv workers. Call
 `stop`, answer outstanding events for graceful withdrawal, and await `close`.
 See the [native peer contract](../../../docs/live-peer-native-interface.md).
 
@@ -75,7 +75,7 @@ verifies; `receipt(id)` resolves with it, `{id, revision, artifact_sha256}`, or 
 
 The C engine has no HTTPS, so downloading is this package's. `download(url, destination,
 {maxBytes, headers, ca, agent, signal, timeout})` uses Node's own `https` and follows the rules
-every binding shares (`lib/plugin/testdata/v1/download-cases.json`): only `https` URLs with a
+every binding shares (`lib/pledge/testdata/v1/download-cases.json`): only `https` URLs with a
 host and without user information or a fragment, for the first request and every redirect; at
 most `MAX_REDIRECTS` (5) redirects; `headers` go with the first request only, and
 `Authorization`, `Cookie` and `Referer` are dropped at a redirect; the body is held to `maxBytes`

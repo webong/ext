@@ -86,7 +86,7 @@ func Generate(ctx context.Context, c Config) (Result, error) {
 	c.BindingsDir = resolve(c.BindingsDir)
 	c.Repository = resolve(c.Repository)
 	if c.Library == "" {
-		c.Library = "plugin"
+		c.Library = "pledge"
 	}
 	if c.OutputFile != "" && c.OutputDir != "" {
 		return result, fmt.Errorf("choose OutputFile or OutputDir, not both")
@@ -149,7 +149,7 @@ func Generate(ctx context.Context, c Config) (Result, error) {
 			c.BindingsDir = custom.bindingsPath()
 		}
 	} else {
-		if c.Library != "plugin" && c.Library != "ledger" {
+		if c.Library != "pledge" && c.Library != "ledger" {
 			return result, fmt.Errorf("unknown built-in library %q; supply a recipe for a custom library", c.Library)
 		}
 		root = c.Repository

@@ -2,7 +2,7 @@
 import Foundation
 import XCTest
 
-/// The shared fixtures for progress events and reverse calls (lib/plugin/testdata/v1), which the Go
+/// The shared fixtures for progress events and reverse calls (lib/pledge/testdata/v1), which the Go
 /// contract computes and every SDK reproduces: frames, the sender's rate limiter and the wire model.
 final class FramesFixtureTests: XCTestCase {
     private static let directory: URL = {
@@ -10,7 +10,7 @@ final class FramesFixtureTests: XCTestCase {
         // pkg/ext-darwin/Tests/ExtPluginGuestTests/FramesTests.swift -> the repository root.
         var url = URL(fileURLWithPath: #filePath)
         for _ in 0..<5 { url.deleteLastPathComponent() }
-        return url.appendingPathComponent("lib/plugin/testdata/v1")
+        return url.appendingPathComponent("lib/pledge/testdata/v1")
     }()
 
     private func file(_ name: String) throws -> Data {

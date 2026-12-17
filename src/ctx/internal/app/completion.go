@@ -19,7 +19,7 @@ Register-ArgumentCompleter -Native -CommandName ctx -ScriptBlock {
     param($wordToComplete, $commandAst, $cursorPosition)
 
     $words = @($commandAst.CommandElements | ForEach-Object { $_.Extent.Text })
-    $commands = @('status', 'resolve', 'explain', 'env', 'set', 'clear', 'profile', 'adapter', 'computer', 'manager', 'program', 'default', 'browser', 'credential', 'setup', 'ls', 'open', 'doctor', 'build', 'share:manager', 'share:browser', 'share:computer', 'share:credential', 'graph', 'inventory', 'service', 'clipboard', 'desktop', 'hook', 'plugin', 'run', 'shell', 'real', 'completion', 'version')
+    $commands = @('status', 'resolve', 'explain', 'env', 'set', 'clear', 'profile', 'computer', 'manager', 'program', 'default', 'browser', 'credential', 'ls', 'open', 'doctor', 'build', 'share:manager', 'share:browser', 'share:computer', 'share:credential', 'graph', 'inventory', 'service', 'clipboard', 'desktop', 'hook', 'plugin', 'run', 'shell', 'real', 'completion', 'version')
 
     function Emit-CtxCompletion([string[]]$values) {
         $values | Where-Object { $_ -and $_ -like "$wordToComplete*" } | Sort-Object -Unique | ForEach-Object {
@@ -28,11 +28,11 @@ Register-ArgumentCompleter -Native -CommandName ctx -ScriptBlock {
     }
     function Get-CtxSelectors {
         $values = @('browser')
-        $values += @(& ctx adapter ls 2>$null | ForEach-Object { ($_ -split '\s+')[0] })
+        $values += @(& ext package list 2>$null | Select-Object -Skip 1 | ForEach-Object { ($_ -split '\s+')[0] })
         return $values
     }
     function Get-CtxManagerProviders {
-        @(& ctx adapter ls manager 2>$null | ForEach-Object { ($_ -split '\s+')[0] })
+        @(& ext package list 2>$null | Select-Object -Skip 1 | ForEach-Object { ($_ -split '\s+')[0] })
     }
     function Get-CtxManagerEndpoints {
         $values = @(& ctx ls manager 2>$null)
@@ -40,10 +40,7 @@ Register-ArgumentCompleter -Native -CommandName ctx -ScriptBlock {
         return $values
     }
     function Get-CtxComputerAdapters {
-        @(& ctx adapter ls computer 2>$null | ForEach-Object { ($_ -split '\s+')[0] })
-    }
-    function Get-CtxAvailableAdapters {
-        @(& ctx adapter available 2>$null | Where-Object { $_ -match '\savailable\s' } | ForEach-Object { ($_ -split '\s+')[0] })
+        @(& ext package list 2>$null | Select-Object -Skip 1 | ForEach-Object { ($_ -split '\s+')[0] })
     }
     function Get-CtxProfiles { @(& ctx profile ls 2>$null) }
     if ($words.Count -le 1) { Emit-CtxCompletion $commands; return }
@@ -134,15 +131,6 @@ Register-ArgumentCompleter -Native -CommandName ctx -ScriptBlock {
                 Emit-CtxCompletion (Get-CtxProfiles); return
             }
         }
-        'adapter' {
-            $operations = @('ls', 'available', 'add', 'refresh', 'inspect', 'build', 'pack', 'index', 'install', 'trust', 'test', 'doctor', 'remove')
-            if ($words.Count -le 2) { Emit-CtxCompletion $operations; return }
-            if ($words[2] -in @('inspect', 'trust', 'doctor', 'remove') -and $words.Count -le 3) {
-                Emit-CtxCompletion @(& ctx adapter ls 2>$null | ForEach-Object { ($_ -split '\s+')[0] }); return
-            }
-            if ($words[2] -eq 'add') { Emit-CtxCompletion (Get-CtxAvailableAdapters); return }
-        }
-        'setup' { if ($words.Count -le 2) { Emit-CtxCompletion @('adapters', '--all', '--minimal', '--adapters'); return } }
         'shell' { if ($words.Count -le 2) { Emit-CtxCompletion @('--shell', '--'); return } }
     }
 }

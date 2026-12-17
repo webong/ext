@@ -3,6 +3,7 @@ package perception_test
 import (
 	"context"
 	"encoding/json"
+	cpledge "github.com/webong/ext/pkg/ext-go/cengine/pledge"
 	"os"
 	"testing"
 
@@ -78,7 +79,7 @@ func TestHostGuestRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	session, err := plugin.Open(ctx, *descriptor, plugin.Options{
+	session, err := openC(ctx, *descriptor, plugin.Options{
 		Verify:    func(context.Context, plugin.Descriptor) error { return nil },
 		Authorize: authorize,
 		Connect:   func(context.Context, plugin.Descriptor) (plugin.Backend, error) { return backend, nil },
@@ -97,4 +98,13 @@ func TestHostGuestRoundTrip(t *testing.T) {
 	if err != nil || len(observation.Observations) != 1 || observation.Observations[0].Label != "cat" {
 		t.Fatalf("observation round trip: %+v, %v", observation, err)
 	}
+}
+
+// openC opens a session through the C engine.
+func openC(ctx context.Context, d plugin.Descriptor, o plugin.Options) (*cpledge.Session, error) {
+	lib, err := cpledge.Default()
+	if err != nil {
+		return nil, err
+	}
+	return lib.Open(ctx, d, o)
 }

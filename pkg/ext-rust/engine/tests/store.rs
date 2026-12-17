@@ -3,7 +3,7 @@
 //! The Go package store is the baseline; pkg/ext-go/cgoengine holds the C store to
 //! it, and this checks that the binding reaches the same behavior.
 #![cfg(not(feature = "guest-only"))]
-use ext_plugin_engine::{
+use ext_pledge_engine::{
     directory_digest, sha256,
     store::{Layered, Limits, Platform, Store},
     Error,
@@ -677,7 +677,7 @@ fn an_entrypoint_is_resolved_for_a_reviewed_package_on_a_platform() {
 
 #[test]
 fn writer_scope_coordinates_store_mutations() {
-    use ext_plugin_engine::store::Writer;
+    use ext_pledge_engine::store::Writer;
     let scratch = Scratch::new();
     let home = scratch.join("home");
     let source = scratch.0.join("source");
@@ -713,7 +713,7 @@ fn writer_scope_coordinates_store_mutations() {
 
 #[test]
 fn writer_child_contention() {
-    use ext_plugin_engine::store::Writer;
+    use ext_pledge_engine::store::Writer;
     const KEY: &str = "EXT_RUST_WRITER_CHILD_HOME";
     if let Ok(home) = std::env::var(KEY) {
         assert_eq!(Writer::acquire(&home).unwrap_err(), Error::EXISTS);
@@ -732,7 +732,7 @@ fn writer_child_contention() {
 
 #[test]
 fn writer_encodes_paths() {
-    use ext_plugin_engine::store::Writer;
+    use ext_pledge_engine::store::Writer;
     let scratch = Scratch::new();
     let home = scratch.join("unicode-é");
     Writer::acquire(&home).unwrap().close().unwrap();

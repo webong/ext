@@ -5,12 +5,12 @@ before it builds; decision 8: Go binds the C libraries, like every other languag
 
 ## Context
 
-ext-go is the Go SDK for the libraries of `lib/`: the plugin engine (`lib/plugin`), the ledger
+ext-go is the Go SDK for the libraries of `lib/`: the plugin engine (`lib/pledge`), the ledger
 (`lib/ledger`) and whatever comes next. Each library has a pure-Go implementation in `engine/<library>`,
 and the C library can reach a Go program four ways: linked through cgo, translated to Go by ccgo,
 loaded as a shared library through purego, or not at all (pure Go).
 
-Until now ext-go carried the C itself: `cgoengine/_csrc` is a copy of `lib/plugin`, kept in step by
+Until now ext-go carried the C itself: `cgoengine/_csrc` is a copy of `lib/pledge`, kept in step by
 `scripts/cgoengine-sync.sh` and a drift test, and a cgo build links a static library built from it.
 Each new library would add another copy, and ext-go would grow the package, archive and install logic
 that belongs to ext. ext-go is not ext: ext, ctx and other programs depend on it, and it takes what it
@@ -31,12 +31,12 @@ engine. Its `cguest/backend` and `cguest/guest` packages import `engine/plugin`;
 Running a plugin guest built as a C shared library is not loading a library of `lib/`: the guest is a
 plugin, so what crosses to it is the plugin protocol. That is a plugin backend, `pkg/ext-go/cengine/cguest/backend`, beside
 `yaegi`, `hashicorp` and `wasm`; it speaks `ext.io.pc/v1` over the raw loader `cengine/cguest` and requires
-`engine/plugin` and the local loader. The plugin contract plays no part in how the drivers reach `lib/plugin` or
+`engine/plugin` and the local loader. The plugin contract plays no part in how the drivers reach `lib/pledge` or
 `lib/ledger`, which go through each library's own C API.
 
 | Module | Role | Requires |
 | --- | --- | --- |
-| `pkg/ext-go/core` | The switcher. `core/driver` picks how a program runs each library of `lib/`: `go` (its pure-Go implementation in `engine`) or one of the C drivers, `cgo`, `c2go` and `purego`. `Choose` takes one by name, by `EXT_ENGINE` or as the best available one that fits, in the order cgo, c2go, purego, go; a name that cannot be served is an error, never another driver. | nothing |
+| `pkg/ext-go/core` | The switcher (moved on 2026-12-16 to `cengine/driver`, beside the drivers it chooses among; `core` keeps only the WebAssembly host contract). `core/driver` picks how a program runs each library of `lib/`: `go` (its pure-Go implementation in `engine`) or one of the C drivers, `cgo`, `c2go` and `purego`. `Choose` takes one by name, by `EXT_ENGINE` or as the best available one that fits, in the order cgo, c2go, purego, go; a name that cannot be served is an error, never another driver. | nothing |
 | `pkg/ext-go/cengine` | The C side. It serves the C drivers (purego, cgo, ccgo): `cgoengine` and `c2goengine` register with it. `cengine/library` is the opener purego needs: it finds, fetches, verifies and opens a built copy of the C library once per canonical path and binds its exports; the engine never touches files. `cengine/cguest` loads C ABI guests and exchanges frames as bytes, knowing nothing of the plugin protocol; `cguest/backend` and `cguest/guest` supply plugin integration. | purego, `core` for shared contracts |
 
 A library's Go binding takes its interface from whichever driver reaches it, and is driven by or
@@ -64,16 +64,22 @@ implementation before it loads anything. With `Auto` the order is what the build
 c2go), then purego, then go. A program can name one driver or forbid one, such as purego where the
 operating system refuses code fetched at run time.
 
+*Built on 2026-12-16 as* `library.Register(prefix, driver.CGo|driver.C2Go, d)`, called from the driver
+package's `init`, and `library.Select(prefix, abi, want, shared)`, which each binding's `Default` asks
+with `EXT_ENGINE`; `Borrow` was not needed. The `go` driver is gone with the pure-Go host, so the order is
+cgo, c2go, purego. `library.Shared` is the one place a program looks for purego's copy (the binding's
+environment variable, a provided copy, `ext-lib` beside the executable).
+
 **5. ext-go carries no C: a project fetches it before it builds.** ext-go holds no C source, no
 translation and no built library. A Go project that uses ext-go brings the C library in itself, with
-`ext bundle fetch`, a builtin of the `ext` command the project adds as a Go tool and runs from `go generate`
+`ext bundle fetch`, a builtin of the installed `ext` command, which the project runs from `go generate`
 (Go runs no code of a dependency before or during a build, and the linker fetches nothing, so this is
 a step the project runs first). ext-go is a program SDK and has no command of its own: `ext bundle` is
-served by the shared package `cengine/libcmd` (amended 2026-11-24; it was `cengine/cmd/ext-go`):
+a builtin of the C++ `ext` (`bin/cmd`; amended 2026-12-15, when the Go command was removed and with it
+`cengine/libcmd`):
 
 ```
-go get -tool github.com/webong/ext/cmd/ext
-//go:generate go tool ext bundle fetch -lib plugin -driver cgo
+//go:generate ext bundle fetch -lib pledge -driver cgo
 go generate ./... && go build ./...
 ```
 
@@ -103,14 +109,14 @@ library's release publishes it beside its archives, and the project commits the 
 pin changes only when the project changes it. `cengine` knows no library by name; `ext-go.json` maps
 the project's short names (`plugin`, `ledger`) to its citation files.
 
-**7. Releases publish what the drivers take.** The `ext-plugin-vX.Y.Z` release already publishes one
+**7. Releases publish what the drivers take.** The `ext-pledge-vX.Y.Z` release already publishes one
 archive per platform with the headers, the shared library and the static library, and their SHA-256
-(`scripts/ext-plugin-release.sh`): what cgo and purego take. It gains the citation file, and the ccgo
+(`scripts/ext-pledge-release.sh`): what cgo and purego take. It gains the citation file, and the ccgo
 translation of each platform with its binding (made by `c2goengine/tools` on that platform's runner), so
 the generated translations leave this repository. `lib/ledger` publishes the same way.
 
 **8. Go binds the C libraries, like every other language.** Go hosts and the Go ledger reach
-`lib/plugin` and `lib/ledger` only through their library interfaces, with the cgo, c2go and purego
+`lib/pledge` and `lib/ledger` only through their library interfaces, with the cgo, c2go and purego
 drivers; no hand-written Go copy of the host engine or the ledger is kept beside the C, and the `go`
 driver goes. ccgo is the build that needs no C toolchain and no shared library (Go source translated
 from the C, cross-compiled like any Go), and purego is the cgo-free build over a shared library
@@ -118,8 +124,7 @@ from the C, cross-compiled like any Go), and purego is the cgo-free build over a
 guest SDK (a plugin is JSON lines over stdio, like the Python, Ruby, PHP, Lua and .NET guests) and the
 shared data model (descriptors, requests, responses, manifests). The fixtures stay the contract; the C
 libraries are held to them, so no Go oracle or parity suite is needed. `engine/plugin/host`, the
-pure-Go build of `cgoengine` and `engine/ledger` are retired as their users (ctx, ctn, `cmd/ext`,
-the adapters) move to the drivers; the ccgo gaps (no Apple frameworks, no Win32, no `fork`: on
+pure-Go build of `cgoengine` and `engine/ledger` are retired as their users (ctx, ctn, the adapters) move to the drivers; the ccgo gaps (no Apple frameworks, no Win32, no `fork`: on
 Windows c2go has the services only, and the macOS screen collectors are not translated) are covered
 there by purego or cgo. `js/wasm` and the architectures purego does not reach get no host or ledger.
 
@@ -145,9 +150,9 @@ there by purego or cgo. `js/wasm` and the architectures purego does not reach ge
 3. The library interface, in C first: done for `lib/ledger` (`ext_ledger_open`, `_call`, `_close`,
    `_abi_version`; its typed store and collector functions took the `ext_ledger_store_` and
    `ext_ledger_collect` prefixes to free those names). Next its generic Go binding in `cengine` and the
-   same interface over `engine/ledger`, held to each other; then `lib/plugin`'s: done for the
-   library calls, the package store and the layered view (`ext_plugin_open`, `_call`, `_close`; the
-   pure services moved to `ext_plugin_services_call` and are handle 0); and its host sessions, whose
+   same interface over `engine/ledger`, held to each other; then `lib/pledge`'s: done for the
+   library calls, the package store and the layered view (`ext_pledge_open`, `_call`, `_close`; the
+   pure services moved to `ext_pledge_services_call` and are handle 0); and its host sessions, whose
    callbacks (policies, progress, the observer, reverse calls) are events the binding polls and answers.
    Done for the plugin engine's Go side too, first as a hand-written binding (`engine/plugin/host/clib`,
    since replaced by the generated one); `pkg/ext-go/plugin`, the chooser, is gone. The event loop is
@@ -155,24 +160,24 @@ there by purego or cgo. `js/wasm` and the architectures purego does not reach ge
    carries a sequence number, so a call returns once its events are delivered. The rules stay in C (a
    host's requirements are part of its config) and the code names are identifiers, as the ledger's
    are, so the binding goes by name and only converts Go values.
-   Next, the description: each library describes its interface (lib/plugin's `interface.json`, served
+   Next, the description: each library describes its interface (lib/pledge's `interface.json`, served
    by `describe` on handle 0 and compiled in by CMake), and `cengine/library.Describe` drives any
    library from it, so no library needs hand-written Go: an object is opened by kind, an operation
    called by name, and its events answered by handlers named for their kinds, in the way the
-   description says (`allow`, `result`, `none`, or the call's own when tagged). Done for lib/plugin;
+   description says (`allow`, `result`, `none`, or the call's own when tagged). Done for lib/pledge;
    the ledger's description and typed wrappers generated from a description are `cengine/bind`, run as
-   `ext bundle bind` (done for lib/plugin and lib/ledger, whose generated bindings are compiled and run
+   `ext bundle bind` (done for lib/pledge and lib/ledger, whose generated bindings are compiled and run
    against the built libraries in its tests). The hand-written `engine/plugin/host/clib` is gone:
-   `tests/crosslang` holds lib/plugin's generated binding, held to the differential checks through
+   `tests/crosslang` holds lib/pledge's generated binding, held to the differential checks through
    purego by a session adapter that is test code.
-4. The `ext-plugin` release publishes its citation and the ccgo translations; the first release with
-   the `ext_plugin_` names (after #211) is the first a citation can name. Ready for `ext-plugin-v0.4.0`
+4. The `ext-pledge` release publishes its citation and the ccgo translations; the first release with
+   the `ext_pledge_` names (after #211) is the first a citation can name. Ready for `ext-plugin-v0.4.0`
    and the first `ext-ledger-v0.1.0`: each platform archive carries `interface.json`, and the publish
    job writes `<library>.citation.json` (`scripts/library-citation.py` over the package's
    `scripts/release/<package>/citation.json`: cgo and purego on Linux and macOS, purego on Windows,
    whose MSVC static library cgo cannot link) and attaches it with `<library>.interface.json`. The
    ccgo translations are published from `ext-plugin-v0.4.2` (v0.4.1 failed to package them on Windows): six translate cells make and test each
-   platform's, and publish it with its binding as `ext-plugin-X.Y.Z-c2go-<goos>-<goarch>.tar.gz`, an
+   platform's, and publish it with its binding as `ext-pledge-X.Y.Z-c2go-<goos>-<goarch>.tar.gz`, an
    asset of its own (a citation picks an asset by target and driver).
 5. Done for cgoengine: it stops carrying `_csrc`; its binding compiles against the headers and links the
    library a project fetched, given to cgo as `CGO_CFLAGS` and `CGO_LDFLAGS` (cgo's CFLAGS do not cross
@@ -185,7 +190,7 @@ there by purego or cgo. `js/wasm` and the architectures purego does not reach ge
    build-time drivers.
 7. The native ledger binding lives in `pkg/ext-go/cengine/ledger`; CTX uses
    `Bind`, `Library.OpenStore` and `NewGraph` there. Shared records
-   live in `engine/ledger`. Engine never depends back on cengine. Cengine may consume core or engine.
+   live there too (they were in `engine/ledger` until 2026-12-16). Engine never depends back on cengine. Cengine may consume core or engine.
 
 ### CTX ledger adoption
 
@@ -195,7 +200,7 @@ CTX now reaches `lib/ledger` through `pkg/ext-go/cengine/ledger.Bind`,
 `Library.Objects` exposes the remaining described C operations. Additional driver
 implementations remain a separate migration step.
 
-Ledger-owned wire records live in `engine/ledger/observation`; CTX owns host-selection policy. The Go recorder and SQLite store implementations were removed. The former recorder wrapper module has also been removed; consumers use `cengine/ledger.NewGraph` with an explicitly opened native store. The Go `NewMemory` implementation and Go supervisor have also been removed; use the native memory backend and `cengine/ledger/supervisor.OpenNative`.
+Ledger-owned wire records live in `cengine/ledger/observation`; CTX owns host-selection policy. The Go recorder and SQLite store implementations were removed. The former recorder wrapper module has also been removed; consumers use `cengine/ledger.NewGraph` with an explicitly opened native store. The Go `NewMemory` implementation and Go supervisor have also been removed; use the native memory backend and `cengine/ledger/supervisor.OpenNative`.
 CTX's `graphapi` owns location and upgrade policy, while collection, recording,
 resolution of stored inventory, storage and reconciliation execute in C.
 
@@ -232,13 +237,14 @@ implementations have been removed with its memory store and supervisor.
 
 ### Go host and translated ledger adoption
 
-Go's default host now uses `cengine/plugin`: process backends and external Go
+Go's default host now uses `cengine/pledge`: process backends and external Go
 transports share the C session. The described `events` backend carries
 connect/invoke/close, progress and reverse frames; Go retains transport work and
 application policy. A described registry owns routing and cycle detection in C.
-`engine/plugin/host` is removed and its consumers use `cengine/plugin/host`.
+`engine/plugin/host` is removed and its consumers use `cengine/pledge/host`.
 The old Go session remains as a differential-test oracle, not a production
-fallback. Backend packages prepare transports; the caller selects the host.
+fallback. (2026-12-16: it is now the test harness `engine/plugin/plugintest/refhost`,
+and the session checks compare engines with recorded outcomes instead of with it.) Backend packages prepare transports; the caller selects the host.
 
 The translated ledger uses the C portable profile on 64-bit Linux and macOS.
 It implements memory/file stores, watches, recorder projections and canonical

@@ -3,17 +3,17 @@
 # downloaded engine. The common release workflow uploads release-out/.
 . "$(dirname "$0")/../../ci/jobs/lib.sh"
 (
-version=$(sed -n 's/^project(ext_plugin VERSION \([0-9.]*\) .*/\1/p' lib/plugin/CMakeLists.txt)
+version=$(sed -n 's/^project(ext_pledge VERSION \([0-9.]*\) .*/\1/p' lib/pledge/CMakeLists.txt)
 platform=${MATRIX_PLATFORM:?native platform required}
 build="$RUNNER_TEMP/ext-cli-engine"
-bash scripts/ext-plugin-release.sh "$version" "$platform" "$build"
-stage="$build/stage/ext-plugin-$version-$platform"
+bash scripts/ext-pledge-release.sh "$version" "$platform" "$build"
+stage="$build/stage/ext-pledge-$version-$platform"
 case "$platform" in
-  macos-universal) library="$stage/lib/libext_plugin_host.dylib"; targets="darwin/amd64 darwin/arm64" ;;
-  linux-x86_64) library="$stage/lib/libext_plugin_host.so"; targets="linux/amd64" ;;
-  linux-aarch64) library="$stage/lib/libext_plugin_host.so"; targets="linux/arm64" ;;
-  windows-x86_64) library="$stage/bin/ext_plugin_host.dll"; targets="windows/amd64" ;;
-  windows-aarch64) library="$stage/bin/ext_plugin_host.dll"; targets="windows/arm64" ;;
+  macos-universal) library="$stage/lib/libext_pledge_host.dylib"; targets="darwin/amd64 darwin/arm64" ;;
+  linux-x86_64) library="$stage/lib/libext_pledge_host.so"; targets="linux/amd64" ;;
+  linux-aarch64) library="$stage/lib/libext_pledge_host.so"; targets="linux/arm64" ;;
+  windows-x86_64) library="$stage/bin/ext_pledge_host.dll"; targets="windows/amd64" ;;
+  windows-aarch64) library="$stage/bin/ext_pledge_host.dll"; targets="windows/arm64" ;;
   *) echo "unsupported CLI engine platform $platform" >&2; exit 1 ;;
 esac
 ledger_version=$(sed -n 's/^project(ext_ledger VERSION \([0-9.]*\) .*/\1/p' lib/ledger/CMakeLists.txt)
@@ -27,6 +27,33 @@ esac
 python=$(command -v python3 || command -v python)
 for target in $targets; do
   "$python" scripts/stage-cli-engine.py stage "$library" "$target" "release-out/native/$target" --ledger "$ledger"
+done
+# The ext command itself, built natively for this platform from this commit (ext is C++; there is no
+# cross-compilation). A macOS build is one universal binary that serves both darwin targets.
+cli_version=${GITHUB_REF_NAME:-}
+cli_version=${cli_version#ext-v}
+cli_options="-DCMAKE_BUILD_TYPE=Release -DEXT_CLI_BUILD_TESTS=OFF -DEXT_VERSION=${cli_version:-0.1.0-dev}"
+[ "$platform" != macos-universal ] || cli_options="$cli_options -DCMAKE_OSX_ARCHITECTURES=x86_64;arm64"
+# A release ext must be able to download over HTTPS, so configuring fails when libcurl is missing
+# (EXT_CLI_REQUIRE_HTTPS) instead of building an ext that refuses remote archives.
+cli_options="$cli_options -DEXT_CLI_REQUIRE_HTTPS=ON"
+case "$platform" in
+  linux-*)
+    if ! pkg-config --exists libcurl 2>/dev/null; then sudo apt-get update -qq; sudo apt-get install -y -qq libcurl4-openssl-dev; fi ;;
+  windows-*)
+    # The runner's vcpkg provides libcurl, statically linked against the dynamic runtime like the engine.
+    triplet=x64-windows-static-md; [ "$platform" != windows-aarch64 ] || triplet=arm64-windows-static-md
+    "${VCPKG_INSTALLATION_ROOT:-C:/vcpkg}/vcpkg" install "curl:$triplet"
+    cli_options="$cli_options -DCMAKE_TOOLCHAIN_FILE=${VCPKG_INSTALLATION_ROOT:-C:/vcpkg}/scripts/buildsystems/vcpkg.cmake -DVCPKG_TARGET_TRIPLET=$triplet" ;;
+esac
+cmake -S bin/cmd -B "$build/cli" $cli_options
+cmake --build "$build/cli" --target ext --config Release -j 4
+case "$platform" in
+  windows-*) cli="$build/cli/Release/ext.exe"; [ -f "$cli" ] || cli="$build/cli/ext.exe"; cli_name=ext.exe ;;
+  *) cli="$build/cli/ext"; cli_name=ext ;;
+esac
+for target in $targets; do
+  cp "$cli" "release-out/native/$target/$cli_name"
 done
 case "$platform" in
   linux-x86_64) guest_arch=amd64 ;;

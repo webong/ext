@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Nodes;
 
-namespace ExtIO.Host;
+namespace EXT.IO.Host;
 
 /// <summary>Current native peer state, including the advertisement when ready and terminal result when present.</summary>
 public sealed record PeerStatus(string State, JsonNode? Advertisement, string? Code, JsonNode? Result);

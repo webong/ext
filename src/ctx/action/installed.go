@@ -7,9 +7,9 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/commandscope"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/commandscope"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/src/ctx/internal/adapter"
 	"github.com/webong/ext/src/ctx/internal/adapterenv"
 	"github.com/webong/ext/src/ctx/internal/adaptersnapshot"
 	contract "github.com/webong/ext/src/ctx/system/service/action"
@@ -40,7 +40,7 @@ func OpenInstalled(ctx context.Context, store *adapter.Store, name, project stri
 		return nil, err
 	}
 	selection := Selection{Installer: name, Identity: copied.Package.Descriptor.Identity, Digests: map[string]string{}}
-	needed := map[plugin.Identity]bool{selection.Identity: true}
+	needed := map[pledge.Identity]bool{selection.Identity: true}
 	for changed := true; changed; {
 		changed = false
 		for _, b := range scope.Plan.Bindings {
@@ -56,7 +56,7 @@ func OpenInstalled(ctx context.Context, store *adapter.Store, name, project stri
 			scope.Close()
 			return nil, e
 		}
-		digest, e := plugin.DirectoryDigest(p.Directory)
+		digest, e := pledge.DirectoryDigest(p.Directory)
 		if e != nil {
 			scope.Close()
 			return nil, e

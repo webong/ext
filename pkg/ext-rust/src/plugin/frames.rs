@@ -1,6 +1,6 @@
 //! Progress events and reverse calls on the JSON-line wire: the frames a guest
 //! sends and receives, the rules that judge them (the Go contract's, pinned by
-//! lib/plugin/testdata/v1/frame-cases.json) and the sender's rate limiter (pinned
+//! lib/pledge/testdata/v1/frame-cases.json) and the sender's rate limiter (pinned
 //! by progress-limiter-cases.json). The machinery that carries them is in `serve`.
 use crate::plugin::{
     wire::{self, identifier, ProgressLimits, RemoteError},

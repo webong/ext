@@ -61,16 +61,19 @@ both engines):
 ## The host
 
 ```go
-options, err := yaegi.PackageOptions(installed, "", yaegi.Options{
+// installed is the package as the caller's store reports it, such as a
+// cengine/pledge/host/store.Installed.
+options, err := yaegi.PackageOptions(installed.Manifest, installed, "", yaegi.Options{
 	Packages: append([]string{"net/url"}, yaegi.DefaultPackages...),
 	Timeout:  50 * time.Millisecond,
 }, plugin.Options{Verify: trust, Authorize: authorize})
 if err != nil { return err }
-// host is a caller-opened cengine/plugin.Library.
+// host is a caller-opened cengine/pledge.Library.
 session, err := host.Open(ctx, installed.Manifest.Descriptor, options)
 ```
 
-`PackageOptions` re-verifies the installed package before anything is evaluated, then runs the caller's
+`PackageOptions` takes the package as a `yaegi.Package` (`Verify` and `ArtifactPath`), so the backend opens
+no store of its own. It re-verifies the installed package before anything is evaluated, then runs the caller's
 `Verify`, then reads the tree once into memory, holds what it read to the artifact's digest and
 evaluates that. `Open(ctx, dir, digest, options)` is the same below the session, for use inside a
 `plugin.Options.Connect` of the host's own.
@@ -113,7 +116,7 @@ evaluates that. `Open(ctx, dir, digest, options)` is the same below the session,
 ## Tests
 
 `TestConformance` runs `engine/plugin/plugintest` against the reference guest interpreted from source, and
-`TestHostCases` runs the shared host cases (`lib/plugin/testdata/v1/host-cases.json`, skipped without
+`TestHostCases` runs the shared host cases (`lib/pledge/testdata/v1/host-cases.json`, skipped without
 the repository). The rest cover refused imports, host-chosen packages and symbols, digests, timeouts,
 panics, output and package-variable isolation, and `PackageOptions` over an installed package.
 

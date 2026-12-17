@@ -54,7 +54,7 @@ type Result struct {
 type Backend interface {
 	// Name returns the backend identity.
 	Name() string
-	// Run runs content only after a containment service has admitted the
+	// Run runs content only after a control service has admitted the
 	// prepared runner's sandbox evidence. An error means nothing ran: the
 	// runner was refused or could not be prepared. After admission the
 	// content's own failure is in the returned Run.
@@ -65,7 +65,7 @@ type Backend interface {
 type Run struct {
 	// Boundary is the admitted runner's sandbox boundary.
 	Boundary string
-	// Sandbox is the admitted report, as the containment service returned it.
+	// Sandbox is the admitted report, as the control service returned it.
 	Sandbox json.RawMessage
 	// ExitCode is the content's exit status.
 	ExitCode int

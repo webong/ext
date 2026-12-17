@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
 # base/ext: the ext command on each OS: package acceptance (the staged CLI and guests run outside the
-# workspace against the canonical C engine and ledger), the cmd/ext module, the CLI and the product package
-# entrypoints, the Windows source installer on Windows, and the installer and native integration tests
+# workspace against the canonical C engine and ledger), the product packages, the Windows source installer on Windows, and the installer and native integration tests
 # elsewhere.
 . "$(dirname "$0")/../lib.sh"
 
@@ -19,15 +18,10 @@ python3 -m unittest discover -s scripts -p 'test_stage_cli_engine.py'
 )
 ci_import_env
 
-# Test the cmd/ext module
+# Build the three product programs (each is its own CLI and its own Ext package guest). The ext command
+# is C++ (bin/cmd) and is built and tested by base/cmd.
 (
-cd cmd/ext && go test ./...
-)
-ci_import_env
-
-# Build the sole public CLI and its private product package entrypoints.
-(
-go build ./cmd/ext ./src/ctx/plugin ./src/ctn/plugin ./src/cto/plugin
+go build -o /dev/null ./src/ctx && go build -o /dev/null ./src/ctn && go build -o /dev/null ./src/cto
 )
 ci_import_env
 
@@ -57,7 +51,7 @@ fi
 # job of their own: without the libraries package acceptance exported.
 if [ "$RUNNER_OS" != Windows ]; then
 (
-unset EXT_PLUGIN_LIBRARY EXT_ACCEPTANCE_LIBRARY EXT_LEDGER_LIBRARY
+unset EXT_PLEDGE_LIBRARY EXT_ACCEPTANCE_LIBRARY EXT_LEDGER_LIBRARY
 ./tests/native_test.sh
 ./tests/native_installer_test.sh
 )

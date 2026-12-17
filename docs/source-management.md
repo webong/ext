@@ -39,8 +39,8 @@ runtime provider choice or permission to invoke a plugin.
 The C library owns `catalog.validate` and `catalog.select` and their shared
 fixtures. The CLI owns its source settings and download workflow. It loads the
 engine through the described library interface: an explicitly configured
-`EXT_PLUGIN_LIBRARY`, an embedded provided library, or `ext-lib/ext_plugin_host.dll`,
-`ext-lib/libext_plugin_host.dylib` or `ext-lib/libext_plugin_host.so` beside the executable.
+`EXT_PLEDGE_LIBRARY`, an embedded provided library, or `ext-lib/ext_pledge_host.dll`,
+`ext-lib/libext_pledge_host.dylib` or `ext-lib/libext_pledge_host.so` beside the executable.
 A development build without that library reports an error; it does not fall back
 to new pure-Go host mechanics. CLI release builds now require a same-revision native engine artifact for every
 supported target; installers copy it beside the executable. See

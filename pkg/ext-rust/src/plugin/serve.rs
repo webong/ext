@@ -368,7 +368,7 @@ impl Reverse {
         }
     }
     /// The caller of a WebAssembly reactor's invocation: requests go to the host
-    /// through the ext_plugin.reverse import (docs/plugin-reactor-abi.md).
+    /// through the ext_pledge.reverse import (docs/plugin-reactor-abi.md).
     #[cfg(target_arch = "wasm32")]
     pub(crate) fn reactor(descriptor: Arc<Descriptor>, parent: &str) -> Self {
         Self {
@@ -385,7 +385,7 @@ impl Reverse {
 enum Via {
     /// The connection of a guest process, as a frame on it.
     Channel(Arc<Channel>),
-    /// A reactor's ext_plugin.reverse import, synchronously.
+    /// A reactor's ext_pledge.reverse import, synchronously.
     #[cfg(target_arch = "wasm32")]
     Reactor,
 }

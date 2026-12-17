@@ -1,10 +1,10 @@
 //! The guest registry through the Rust binding: the shared cases
-//! (`lib/plugin/testdata/v1/registry-cases.json`) against the C engine's relay
-//! guest (`lib/plugin/tests/registry.c`), started as `<guest> --guest <cases>
+//! (`lib/pledge/testdata/v1/registry-cases.json`) against the C engine's relay
+//! guest (`lib/pledge/tests/registry.c`), started as `<guest> --guest <cases>
 //! <name>`. Set EXT_REGISTRY_TEST_GUEST to the built `ext_registry_test` and the
 //! tests run, otherwise they are skipped.
 #![cfg(not(feature = "guest-only"))]
-use ext_plugin_engine::{CallOptions, Endpoint, Error, Host, Process, Registry, RegistrySource};
+use ext_pledge_engine::{CallOptions, Endpoint, Error, Host, Process, Registry, RegistrySource};
 use serde_json::Value;
 use std::{process::Command, thread, time::Duration};
 
@@ -20,7 +20,7 @@ fn guest() -> Option<String> {
 
 fn cases_path() -> String {
     let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../lib/plugin/testdata/v1/registry-cases.json");
+        .join("../../../lib/pledge/testdata/v1/registry-cases.json");
     path.canonicalize().unwrap().to_string_lossy().into_owned()
 }
 

@@ -4,12 +4,12 @@ Build with Zig 0.17.0 and a prebuilt C engine:
 
 ```sh
 zig build --build-file pkg/ext-zig/engine/build.zig \
-  -Dengine-include=/absolute/ext/lib/plugin/include \
-  -Dengine-lib=/absolute/lib/plugin/build test
+  -Dengine-include=/absolute/ext/lib/pledge/include \
+  -Dengine-lib=/absolute/lib/pledge/build test
 ```
 
 Add `-Dshared=true` for optional shared linkage. The public module is
-`ext_plugin_engine`. Its `ffi` module is generated from all four C headers by
+`ext_pledge_engine`. Its `ffi` module is generated from all four C headers by
 `translate-c`, so foreign layouts and resource APIs are not manually duplicated.
 `Host`, `Guest`, `Instances`, `Lease`, `Streams`, `Cancellation`, `Buffer`, and service helpers provide the
 common ownership operations. Call `deinit` exactly once after concurrent uses
@@ -39,7 +39,7 @@ registry after its sources. `endpoint.check` and `endpoint.validate` admit loopb
 data endpoints and fail with `error.Invalid`, `error.Denied` or `error.Expired`,
 never text; `error.Protocol` is a plugin that broke the framing. The tests of these
 read `EXT_REVERSE_TEST_GUEST`, `EXT_REVERSE_TEST_DESCRIPTOR` and
-`EXT_ENDPOINT_CASES` (see `scripts/plugin-cengine.sh`) and are skipped without them.
+`EXT_ENDPOINT_CASES` (see `scripts/pledge-cengine.sh`) and are skipped without them.
 
 `Store` is the engine's package store (`ext_store_*`): `install`, `upgrade`, `replace`,
 `remove`, `load` and `ids` over reviewed `ext.io/v1` packages under a root you
@@ -71,8 +71,8 @@ abrupt termination leaves the lock behind.
 the read-only view over several roots in priority order (`init` with a slice of
 `[*:0]const u8` roots, then `load`, which returns a `Served` with the manifest and the
 layer, `list`, `verify` and `listUnverified`). Each report is a `Buffer` of the engine's
-JSON, freed with `deinit`; the shapes are in `ext_plugin_store_list` of
-`lib/plugin/include/ext_plugin_host.h`. `listUnverified` reads no artifact: its result is
+JSON, freed with `deinit`; the shapes are in `ext_pledge_store_list` of
+`lib/pledge/include/ext_pledge_host.h`. `listUnverified` reads no artifact: its result is
 unverified and must not be launched or trusted as it stands. A damaged winner in a layered
 view fails closed instead of falling back to a lower root.
 
@@ -93,7 +93,7 @@ returns the installed `plugin.json`; `Store.receipt` returns the receipt that in
 statuses of `install` and `upgrade`, a digest that differs or an archive of another id is
 `error.Mismatch`, an unsafe or over-limit entry or a zip64 archive `error.Invalid`, a format that is not
 read (zstd, xz, bzip2) `error.Unsupported` and an archive that is not there `error.Missing`.
-`src/archive_tests.zig` runs every case of `lib/plugin/testdata/v1/archive-cases.json`.
+`src/archive_tests.zig` runs every case of `lib/pledge/testdata/v1/archive-cases.json`.
 
 The engine has no HTTPS, so `download.Downloader` fetches an archive with `std.http.Client` under the
 rules every binding follows: `https` only, with a host and without user information or a fragment, for
@@ -107,7 +107,7 @@ download. A refusal by the rules is `error.Invalid`, another status than 200 `er
 other failure `error.Transfer` or `error.DestinationExists`. `src/download_tests.zig` runs every case
 of `download-cases.json` against a local TLS origin, `testdata/origin.py`, which needs `python3` and
 `openssl` and is skipped without `python3`. The fixtures are found through `-Dfixtures`, by default
-`lib/plugin/testdata/v1` of the repository; both tests skip when it is not there.
+`lib/pledge/testdata/v1` of the repository; both tests skip when it is not there.
 
 The guest handler uses the C copying result sink. It must cooperate with its
 remaining time and must not retain borrowed pointers. Instance/stream APIs are

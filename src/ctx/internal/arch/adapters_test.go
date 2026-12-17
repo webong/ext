@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	"github.com/webong/ext/src/ctx/internal/adapter"
 )
 
 // The product adapters live in their own repositories (xallet/tab, zip, vat and

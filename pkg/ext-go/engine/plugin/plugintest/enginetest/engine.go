@@ -1,9 +1,10 @@
-// Package enginetest holds the differential checks that hold an engine of the shared C
-// implementation against the pure-Go engine, which is the oracle: the same documents,
-// requests, schemas and endpoints are judged by both, and the answers must agree. An engine is
-// whatever runs the C engine's services (the cgo binding in pkg/ext-go/cgoengine, and any other
-// build of the same C), so each engine's tests call these checks with their own Engine and
-// nothing else changes.
+// Package enginetest holds the checks every driver of the shared C engine passes. The
+// documents, requests, schemas and endpoints the Go SDK also judges (descriptor and frame
+// validation, schemas, endpoints, instance managers) are judged by both, and the answers must
+// agree. The engine's sessions are held to the outcomes recorded in session-expectations.json:
+// there is no Go session to compare with. An engine is whatever runs the C engine's services
+// (cengine/pledge over any driver), so each driver's tests call these checks with their own
+// Engine and nothing else changes.
 package enginetest
 
 import (
@@ -25,13 +26,13 @@ type Engine struct {
 	// Call runs one of the engine's pure services (descriptor.validate, schema.validate,
 	// endpoint.check, ...) on bounded JSON. No plugin is executed.
 	Call func(operation string, input json.RawMessage) (json.RawMessage, error)
-	// Fixtures is the directory of the shared fixtures, lib/plugin/testdata.
+	// Fixtures is the directory of the shared fixtures, lib/pledge/testdata.
 	Fixtures string
 	// NewInstances opens the engine's instance manager over string values. Optional: the checks
 	// that compare instance managers are skipped without it.
 	NewInstances func(instance.Options[string]) (Instances, error)
-	// Open admits a plugin through the engine, as plugin.Open does through the oracle. Optional:
-	// the checks that compare sessions are skipped without it.
+	// Open admits a plugin through the engine. Optional: the session checks are skipped without
+	// it.
 	Open func(ctx context.Context, d plugin.Descriptor, o plugin.Options) (Session, error)
 	// OpenProcess is Open with a child process the engine itself starts (launch.Executable is the
 	// test binary, which serves as the plugin: see MaybeServeGuest). Optional: the process check is

@@ -2,7 +2,7 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Ext.Network.Windows;
-using ExtIO.Plugin;
+using EXT.IO.Guest;
 
 if (args.Length != 1 || args[0] != "run" || !OperatingSystem.IsWindows() ||
     Environment.ProcessPath is not { } binary)

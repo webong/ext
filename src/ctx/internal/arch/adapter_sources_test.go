@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	adapter "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	adapter "github.com/webong/ext/src/ctx/internal/adapter"
 )
 
 // Every example adapter in the repository is an ext package: a ext.json

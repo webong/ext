@@ -26,7 +26,7 @@ on:
       - 'ext-windows-v*'
       - 'ext-ios-v*'
       - 'ext-macos-v*'
-      - 'ext-plugin-v*'
+      - 'ext-pledge-v*'
       - 'ext-ledger-v*'
       - 'ext-agenda-v*'
       - 'ext-python-v*'
@@ -49,7 +49,7 @@ on:
           - ext-windows
           - ext-ios
           - ext-macos
-          - ext-plugin
+          - ext-pledge
           - ext-ledger
           - ext-agenda
           - ext-python

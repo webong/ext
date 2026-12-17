@@ -18,7 +18,7 @@ import (
 
 	"github.com/webong/ext/pkg/ext-go/cengine/agenda"
 	ledger "github.com/webong/ext/pkg/ext-go/cengine/ledger"
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/src/ctx/inventory"
 	contract "github.com/webong/ext/src/ctx/system/service/action"
 )
@@ -30,7 +30,7 @@ var ErrBlocked = errors.New("action outcome is uncertain; no execution was repea
 
 type Selection struct {
 	Installer string            `json:"installer"`
-	Identity  plugin.Identity   `json:"identity"`
+	Identity  pledge.Identity   `json:"identity"`
 	Digests   map[string]string `json:"digests"`
 }
 
@@ -99,10 +99,14 @@ func (h Host) Plan(ctx context.Context, installer string, request contract.Prepa
 	if plan.Privilege != "none" {
 		return fail(errors.New("denied: elevated actions require a separate grant; this host supports none"))
 	}
-	if err = h.Store.Register(ctx, inventory.Schema(installer)); err != nil {
+	namespace, schema, err := h.Store.InventoryNamespace(ctx, installer)
+	if err != nil {
 		return fail(err)
 	}
-	prior, err := h.Store.Snapshot(ctx, inventory.Namespace(installer))
+	if err = h.Store.Register(ctx, schema); err != nil {
+		return fail(err)
+	}
+	prior, err := h.Store.Snapshot(ctx, namespace)
 	if err != nil {
 		return fail(err)
 	}

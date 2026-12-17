@@ -9,8 +9,8 @@ import (
 	"time"
 
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost/process"
 )
 
 // The Ruby guest SDK (pkg/ext-ruby) must pass the same suite through the
@@ -57,7 +57,7 @@ func rubyFor(t *testing.T) (string, string) {
 	if exec.CommandContext(ctx, ruby, "-e", `exit(RUBY_VERSION >= "3.1" ? 0 : 1)`).Run() != nil {
 		t.Skip(ruby + " is older than Ruby 3.1")
 	}
-	cmd := exec.CommandContext(ctx, ruby, "--disable-gems", "-I", filepath.Join(dir, "lib"), "-e", `require "ext_io/plugin"`)
+	cmd := exec.CommandContext(ctx, ruby, "--disable-gems", "-I", filepath.Join(dir, "lib"), "-e", `require "ext_io/guest"`)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("ruby warm-up failed: %v\n%s", err, out)
 	}

@@ -7,12 +7,14 @@ ledger's native private-directory operations; there is no Go filesystem fallback
 `Library.OpenStore` opens a C store, `NewGraph` opens its recorder, and
 `NativeStore.OpenWatch` provides typed change observation.
 
-`cengine/ledger/supervisor.OpenNative` binds the C supervisor. Shared records,
-errors and interfaces come from `engine/ledger`; observation wire records come from `engine/ledger/observation`. Consumers own host selection. `ObserveRequirements` collects through C; an explicit shell search path is passed to C without mutating process PATH.
+`cengine/ledger/supervisor.OpenNative` binds the C supervisor. This package also owns the
+shared records, errors and `Store` interface; observation wire records are in `observation`,
+supervisor records in `supervisor` and the store conformance suite every driver runs in
+`ledgertest`. They moved here from `engine/ledger` on 2026-12-16. Consumers own host selection. `ObserveRequirements` collects through C; an explicit shell search path is passed to C without mutating process PATH.
 
-CTX and execution-graph publication use this binding. It never silently falls
-back to the Go store. Existing native users of `engine/ledger` must update their
-import to `cengine/ledger`; memory storage is opened through `Library.OpenStore(ctx, "memory", "", options)`.
+Execution-graph publication uses this binding. It never silently falls
+back to a Go store. Users of `engine/ledger` and its subpackages update their
+imports to `cengine/ledger`; memory storage is opened through `Library.OpenStore(ctx, "memory", "", options)`.
 
 Driver coverage is explicit:
 
@@ -21,7 +23,7 @@ Driver coverage is explicit:
 | purego | `Bind` loads the native shared library. |
 | cgo | `cgoengine/ledger.Bind`, built with `ext_ledger_cgo` and the fetched C headers and library. |
 | c2go | `c2goengine/ledger.Bind`, generated from the C portable profile with `ext_ledger_c2go`; memory/file stores, watches, recorder projections and fingerprints on 64-bit Linux/macOS. |
-| go | Removed; use a C driver. Shared record types live in `engine/ledger`. |
+| go | Removed; use a C driver. |
 
 `BindInterface` accepts a described ABI supplied by a driver; it does not create
 a missing driver or substitute another implementation. Platform collector and

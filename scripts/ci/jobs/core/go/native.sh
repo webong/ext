@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # core/go/native: the Go SDK modules on macOS and Windows (core/go/sdk runs them on Linux, with the race
-# detector), and on each OS the Go bindings' tests against the real lib/plugin
+# detector), and on each OS the Go bindings' tests against the real lib/pledge
 # and lib/ledger (scripts/ext-go-native.sh): plugin sessions, registry and command scope, the
 # supervisor, and the native and linked ledger. On Linux and macOS the libraries are the shared lib
-# build (EXT_PLUGIN_BUILD_DIR, EXT_LEDGER_BUILD_DIR).
+# build (EXT_PLEDGE_BUILD_DIR, EXT_LEDGER_BUILD_DIR).
 . "$(dirname "$0")/../../lib.sh"
 
-# The shared libraries of lib/plugin and lib/ledger that the Go modules load.
+# The shared libraries of lib/pledge and lib/ledger that the Go modules load.
 ci_ext_libraries
 
 # Test the Go SDK modules on macOS and Windows. core/go/sdk runs them on Linux, with the race

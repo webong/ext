@@ -1,7 +1,7 @@
 name: Base
 
 # The products built on the C libraries: ext, ctx, ctn and cto (the base/* areas). ci.yml builds
-# lib/plugin and lib/ledger once per runner before the matrix, for the jobs marked "lib". See docs/ci.md.
+# lib/pledge and lib/ledger once per runner before the matrix, for the jobs marked "lib". See docs/ci.md.
 on:
   push:
     branches: [main]

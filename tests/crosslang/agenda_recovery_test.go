@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	sealer "github.com/webong/ext/pkg/ext-go/cengine/pledge/packages"
 	"io/fs"
 	"os"
 	"os/exec"
@@ -14,10 +15,10 @@ import (
 	"testing"
 	"time"
 
+	graphledger "github.com/webong/ext/pkg/ext-go/cengine/ledger"
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	graphledger "github.com/webong/ext/pkg/ext-go/engine/ledger"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/store"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"github.com/webong/ext/pkg/ext-go/wasm"
 )
@@ -51,7 +52,7 @@ func TestAgendaWASIRecovery(t *testing.T) {
 func testAgendaRecovery(t *testing.T, wasi bool) {
 	t.Helper()
 	agenda := graphLibrary(t, "EXT_AGENDA_LIBRARY", "ext_agenda").Library()
-	pluginLib := graphLibrary(t, "EXT_PLUGIN_LIBRARY", "ext_plugin")
+	pluginLib := graphLibrary(t, "EXT_PLEDGE_LIBRARY", "ext_pledge")
 	ledger := graphLibrary(t, "EXT_LEDGER_LIBRARY", "ext_ledger")
 	if root := os.Getenv(agendaCrashDir); root != "" {
 		backend := os.Getenv(agendaStoreBackend)
@@ -203,12 +204,12 @@ func buildAgendaRecoveryGuest(t *testing.T, packageDir string, wasi bool) {
 	var manifest packagekit.Manifest
 	var err error
 	if wasi {
-		manifest, err = packagekit.SourceManifest("agenda/fixture", "", contracts, packageDir, []string{name})
+		manifest, err = sealer.SourceManifest("agenda/fixture", "", contracts, packageDir, []string{name})
 		manifest.Entrypoints = []packagekit.Entrypoint{{
 			Name: "main", Runtime: wasm.Profile().Name, Artifact: name, Protocols: []string{plugin.APIVersion},
 		}}
 	} else {
-		manifest, err = packagekit.ExecutableManifest("agenda/fixture", "", contracts, binary)
+		manifest, err = sealer.ExecutableManifest("agenda/fixture", "", contracts, binary)
 	}
 	if err != nil {
 		t.Fatal(err)

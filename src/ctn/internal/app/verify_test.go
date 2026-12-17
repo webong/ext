@@ -13,8 +13,11 @@ import (
 	"strings"
 	"testing"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/src/ctn/internal/adapter"
+	"github.com/webong/ext/src/ctn/internal/adapter/adaptertest"
+	"github.com/webong/ext/src/ctn/internal/ctnverify"
+	"github.com/webong/ext/src/ctn/internal/ctoadmission"
 )
 
 // evaluatorStore installs a fake evaluator adapter into a temporary shared store and
@@ -31,14 +34,7 @@ func evaluatorStore(t *testing.T) (string, func(name, kind, observe, run string,
 	t.Setenv("EXT_HOME", home)
 	install := func(name, kind, observe, run string, trust bool, evidence ...string) string {
 		t.Helper()
-		directory := filepath.Join(t.TempDir(), name)
-		if err := os.MkdirAll(directory, 0o755); err != nil {
-			t.Fatal(err)
-		}
 		log := filepath.Join(home, name+".log")
-		manifest := "api_version = \"2.0\"\nname = \"" + name + "\"\nruntime = \"computer\"\nsurfaces = \"shell\"\nexecutable = \"ctx-" + name + "\"\n" +
-			"capabilities = \"list,observe,validate,run,run-verified,doctor\"\nengine = \"evaluator\"\nrole = \"virtualizer\"\nsupports = \"" + kind + "\"\nselector_key = \"" + kind + "\"\n" +
-			"computer_commands = \"" + name + "\"\nself_contained = \"true\"\n"
 		report := validRunEvidence
 		if len(evidence) != 0 {
 			report = evidence[0]
@@ -50,22 +46,15 @@ func evaluatorStore(t *testing.T) (string, func(name, kind, observe, run string,
 		}
 		script := "#!/bin/sh\necho \"$*\" >> '" + log + "'\ncase \"$1\" in\n" +
 			"observe) echo '" + observe + "'; exit 0;;\nrun-verified) " + gate + ";;\n*) exit 0;;\nesac\n"
-		if err := adapter.WriteKeyValueManifest(directory, manifest); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(filepath.Join(directory, "ctx-"+name), []byte(script), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		store := adapter.NewStore(adapter.Home())
-		installed, err := store.Install(directory)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if trust {
-			if err := store.Trust(installed); err != nil {
-				t.Fatal(err)
-			}
-		}
+		adaptertest.Install(t, adapter.Open(), adaptertest.Package{
+			Name:         name,
+			Capabilities: []string{"list", "observe", "validate", "run", "run-verified", "doctor"},
+			Metadata: map[string]any{"runtime": "computer", "surfaces": []string{"shell"}, "engine": []string{"evaluator"},
+				"role": []string{"virtualizer"}, "supports": []string{kind}, "selector_key": kind,
+				"computer_commands": []string{name}, "self_contained": true},
+			Script: script,
+			Trust:  trust,
+		})
 		return log
 	}
 	return home, install
@@ -91,12 +80,12 @@ func verify(t *testing.T, args ...string) (int, string, string) {
 	return verifyWith(t, &standInCTO{t: t}, args...)
 }
 
-func verifyWith(t *testing.T, cto plugin.ReverseCaller, args ...string) (int, string, string) {
+func verifyWith(t *testing.T, cto pledge.ReverseCaller, args ...string) (int, string, string) {
 	t.Helper()
 	var stdout, stderr bytes.Buffer
 	ctx := context.Background()
 	if cto != nil {
-		ctx = plugin.WithReverse(ctx, cto)
+		ctx = pledge.WithReverse(ctx, cto)
 	}
 	code := RunContext(ctx, append([]string{"verify"}, args...), &stdout, &stderr)
 	return code, stdout.String(), stderr.String()
@@ -108,14 +97,14 @@ func verifyWith(t *testing.T, cto plugin.ReverseCaller, args ...string) (int, st
 // acceptance test runs the two together.
 type standInCTO struct {
 	t       *testing.T
-	refusal *plugin.RemoteError
+	refusal *pledge.RemoteError
 }
 
-func (c *standInCTO) Call(ctx context.Context, contract plugin.ContractRef, operation string, payload json.RawMessage) (json.RawMessage, error) {
+func (c *standInCTO) Call(ctx context.Context, contract pledge.ContractRef, operation string, payload json.RawMessage) (json.RawMessage, error) {
 	c.t.Helper()
-	if contract != admissionContract || operation != "run" {
+	if contract != admissionContract || operation != ctoadmission.OperationRun {
 		c.t.Errorf("CTN called %v %s", contract, operation)
-		return nil, &plugin.RemoteError{Code: "invalid", Message: "wrong operation"}
+		return nil, &pledge.RemoteError{Code: "invalid", Message: "wrong operation"}
 	}
 	var request map[string]json.RawMessage
 	if err := json.Unmarshal(payload, &request); err != nil {
@@ -125,7 +114,7 @@ func (c *standInCTO) Call(ctx context.Context, contract plugin.ContractRef, oper
 		string(request["maxOutputBytes"]) != "4096" || string(request["timeoutMs"]) == "0" {
 		c.t.Errorf("CTN's requirements: %s", payload)
 	}
-	var command admissionRequest
+	var command ctoadmission.Request
 	if err := json.Unmarshal(payload, &command); err != nil || !filepath.IsAbs(command.Path) || !filepath.IsAbs(command.Dir) || len(command.Env) == 0 {
 		c.t.Errorf("CTN's command: %s, %v", payload, err)
 	}
@@ -139,25 +128,29 @@ func (c *standInCTO) Call(ctx context.Context, contract plugin.ContractRef, oper
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	if err := cmd.Start(); err != nil {
-		return nil, &plugin.RemoteError{Code: "unavailable", Message: err.Error()}
+		return nil, &pledge.RemoteError{Code: "unavailable", Message: err.Error()}
 	}
 	reader := bufio.NewReader(stdout)
 	line, err := reader.ReadString('\n')
 	if err != nil {
 		stdin.Close()
 		cmd.Wait()
-		return nil, &plugin.RemoteError{Code: "unavailable", Message: "runner supplied no sandbox evidence: " + strings.TrimSpace(stderr.String())}
+		return nil, &pledge.RemoteError{Code: "unavailable", Message: "runner supplied no sandbox evidence: " + strings.TrimSpace(stderr.String())}
 	}
 	if strings.TrimSpace(line) != validRunEvidence {
 		stdin.Close()
 		cmd.Wait()
-		return nil, &plugin.RemoteError{Code: "denied", Message: "the stand-in admits only the valid evidence"}
+		return nil, &pledge.RemoteError{Code: "denied", Message: "the stand-in admits only the valid evidence"}
 	}
 	io.WriteString(stdin, "run\n")
 	stdin.Close()
 	output, _ := io.ReadAll(reader)
 	cmd.Wait()
-	return json.Marshal(admissionResult{Report: json.RawMessage(strings.TrimSpace(line)), ExitCode: cmd.ProcessState.ExitCode(), Stdout: output, Stderr: stderr.Bytes()})
+	var report ctoadmission.Report
+	if err := json.Unmarshal([]byte(line), &report); err != nil {
+		c.t.Fatal(err)
+	}
+	return json.Marshal(ctoadmission.Result{Report: report, ExitCode: cmd.ProcessState.ExitCode(), Stdout: output, Stderr: stderr.Bytes()})
 }
 
 func ran(log string) bool {
@@ -187,10 +180,10 @@ func TestVerifyJSONCarriesTheVerdictAndTheDigest(t *testing.T) {
 	_, install := evaluatorStore(t)
 	install("wasm", "wasm", sandboxed, "exit 0", true)
 	code, stdout, _ := verify(t, "--json", contentFile(t, "a.wasm", "payload"))
-	var v verdict
+	var v ctnverify.Result
 	if err := json.Unmarshal([]byte(stdout), &v); err != nil || code != 0 || v.Verdict != "PASS" || v.Isolation != "sandboxed" ||
 		!strings.Contains(string(v.Sandbox), `"driver":"fixture"`) ||
-		!strings.HasPrefix(v.SHA256, "239f59ed55e7") || len(v.SHA256) != 64 {
+		!strings.HasPrefix(v.Sha256, "239f59ed55e7") || len(v.Sha256) != 64 {
 		t.Fatalf("%d %+v %v", code, v, err)
 	}
 }
@@ -203,7 +196,7 @@ func TestVerifyReportsContentThatFailsWithItsOwnExitStatus(t *testing.T) {
 		t.Fatalf("%d %q", code, stdout)
 	}
 	code, stdout, _ = verify(t, "--json", contentFile(t, "bad2.wasm", "x"))
-	var v verdict
+	var v ctnverify.Result
 	if json.Unmarshal([]byte(stdout), &v); v.ExitCode != 7 || code != exitFail {
 		t.Fatalf("the content's own status must be reported: %d %+v", code, v)
 	}
@@ -226,7 +219,7 @@ func TestVerifyRunsNothingThatCTORefuses(t *testing.T) {
 	t.Run("CTO's refusal is the reason", func(t *testing.T) {
 		_, install := evaluatorStore(t)
 		log := install("wasm", "wasm", sandboxed, "exit 0", true)
-		refusal := &plugin.RemoteError{Code: "denied", Message: "sandbox: boundary not accepted"}
+		refusal := &pledge.RemoteError{Code: "denied", Message: "sandbox: boundary not accepted"}
 		code, stdout, _ := verifyWith(t, &standInCTO{t: t, refusal: refusal}, contentFile(t, "x.wasm", "x"))
 		if code != exitUnverified || !strings.Contains(stdout, "boundary not accepted") || ran(log) {
 			t.Fatalf("%d %q ran=%v", code, stdout, ran(log))
@@ -234,11 +227,11 @@ func TestVerifyRunsNothingThatCTORefuses(t *testing.T) {
 	})
 }
 
-func TestVerifyOutsideExtHasNoContainment(t *testing.T) {
+func TestVerifyOutsideExtHasNoControl(t *testing.T) {
 	_, install := evaluatorStore(t)
 	log := install("wasm", "wasm", sandboxed, "exit 0", true)
 	code, stdout, _ := verifyWith(t, nil, contentFile(t, "x.wasm", "x"))
-	if code != exitUnverified || !strings.Contains(stdout, "no containment service") || ran(log) {
+	if code != exitUnverified || !strings.Contains(stdout, "no control service") || ran(log) {
 		t.Fatalf("%d %q", code, stdout)
 	}
 }

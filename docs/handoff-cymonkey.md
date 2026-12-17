@@ -61,9 +61,9 @@ Notes:
 
 - Cymonkey does not use the root `res/web` package (ctx's `browser` alias), so `manage/cookie` is not needed.
 - The progress helpers that moved from `res/web/contract` to `artifact/extension` are not used by Cymonkey.
-- If Cymonkey wants the engine-routed (C engine) behavior it swaps `engine/plugin/host` and `engine/plugin/host/store` for
-  `pkg/ext-go/cgoengine/plugin/host` and `.../host/store`, which have an identical API. Pure Go (`engine`) is the
-  baseline and needs no C toolchain.
+- Installed packages are opened with `pkg/ext-go/cengine/pledge/host` and `.../host/store`, which run on the C
+  engine (through purego when cgo is off). The pure-Go store was removed on 2026-12-16; `engine` keeps the
+  plugin data model and the guest SDK.
 - Ext's modules declare `go 1.26.0`; Cymonkey's `go 1.26.5` is fine.
 - `GOWORK=off` builds of ext modules now work against the tags. Cymonkey has no `go.work`; its sub-modules
   are joined by local replacements, so update each sub-module's `go.mod` and keep the replacements consistent.
@@ -73,11 +73,11 @@ Notes:
 
 ## 2. Python SDK
 
-`pkg/content-ultralytics/python/ext_plugin` is a vendored copy of the old guest SDK (ext commit 9b323d7, tag
-`pkg/plugin/v0.5.0`). The SDK is now the package `ext-io`: `from ext_io import plugin`, with `plugin.serve_stdio`,
-`plugin.Guest` and `plugin.RemoteError`; the manifest file is `plugin.json`. Source: `pkg/ext-python` in ext.
+`pkg/content-ultralytics/python/ext_pledge` is a vendored copy of the old guest SDK (ext commit 9b323d7, tag
+`pkg/plugin/v0.5.0`). The SDK is now the package `ext-io`: `from ext_io import guest`, with `guest.serve_stdio`,
+`guest.Guest` and `guest.RemoteError`; the manifest file is `plugin.json`. Source: `pkg/ext-python` in ext.
 Nothing is published on PyPI, so the options are to vendor `ext_io` from a newer ext checkout (the same way) or
-install it by path. The old `ext_plugin` import name is gone. *Unverified:* whether the current `ext_io.plugin`
+install it by path. The old `ext_pledge` import name is gone. *Unverified:* whether the current `ext_io.guest`
 API matches how `content-ultralytics` calls the old one; run its tests after the swap.
 
 ## 3. Native helpers: overlap with ext
@@ -127,7 +127,7 @@ such tag exists Cymonkey cannot install it. See section 5.
 | Go modules | Go proxy, tags `<module>/vX.Y.Z` | `pkg/ext-go/engine` v0.5.0, `pkg/ext-go/core` v0.1.0, `pkg/ext-go/cengine` v0.1.0, `cgoengine` v0.5.0, `c2goengine` v0.5.0, `pkg/ext-go` v0.13.0, `wasm` v0.6.0, `hashicorp` v0.4.0, `yaegi` v0.2.0, `res/web/host` v0.2.1, `res/system` v0.5.1, `res/graph` v0.3.0, `res/int` v0.1.0, `pkg/ext-go/inference` v0.1.1, `model`, `perception`, `realtime` v0.1.0. These bridge paths are historical; their current sources are nested CTN modules and await their first tags. |
 | Swift (iOS) | GitHub release `ext-ios-v0.3.0`: `ext-ios-0.3.0-package.tar.gz` plus `CExtEngine` and `CExtWamr` xcframeworks with the iOS and Simulator slices | Package `Ext`, platform iOS 13. Products include `ExtWeb`, `ExtWebKit`, `ExtSystem`, `ExtClipboard`, `ExtAudio`, `ExtHost`, `ExtShare`, `ExtML`, `ExtNetwork`. SwiftPM: `.package(url: "https://github.com/webong/ext", from: "0.3.0")` resolves through `dist/ext-ios` and its bare tags. The sources are `pkg/ext-darwin` (it was `pkg/ext-ios` until #169). |
 | Swift (macOS) | GitHub release `ext-macos-v0.1.0`: `ext-macos-0.1.0-package.tar.gz` plus the xcframeworks with the macOS slice | Same package `Ext` and product names, platform macOS 12, plus the `ExtFramesGuest` executable. `dist/ext-macos` is tagged `ext-macos-0.1.0`, which SwiftPM cannot resolve as a version: pin it with `revision:` (the tag's commit) or `branch: "dist/ext-macos"`. One app depends on `ext-ios` or `ext-macos`, not both, since their module names are the same. |
-| Android | GitHub release `ext-android-v0.2.0`: `ext-android-0.2.0.aar` and `ext-android-wamr-0.2.0.aar` | Not on Maven. Add the AAR as a local file dependency. The AAR ships the web workspace and `io.github.webong.ext.system`. |
+| Android | GitHub release `ext-android-v0.2.0`: `ext-android-0.2.0.aar` and `ext-android-wamr-0.2.0.aar` | Not on Maven. Add the AAR as a local file dependency. The AAR ships the web workspace and `io.ext.system`. |
 | .NET (Windows) | GitHub release `ext-windows-v0.1.0`: `Ext.Web.Windows`, `Ext.Audio.Windows`, `Ext.Clipboard.Windows`, `Ext.ML.Windows` as `.nupkg` (these were in `ext-dotnet` up to v0.2.0) | No NuGet feed. Point a local NuGet source at the downloaded packages. |
 | .NET (plugins) | GitHub release `ext-dotnet-v0.3.0`: `ExtIO` (guest SDK) and `ExtIO.Host` (host on the C engine) as `.nupkg` | No NuGet feed, as above. |
 | Python | `pkg/ext-python` (`ext-io`) | Not published. Vendor or install by path. |

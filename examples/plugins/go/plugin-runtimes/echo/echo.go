@@ -4,7 +4,7 @@ package echo
 
 import (
 	"context"
-	cgoengine "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	cgoengine "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/author"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/inprocess"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/validate/schema"

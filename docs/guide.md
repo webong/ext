@@ -30,6 +30,8 @@ A plugin declares typed methods; a host opens a session and calls them. The host
 what is allowed (`allow` below is a policy you replace), and the plugin never sees more
 than the host gives it. This runs both sides in one process; the same session API works
 over other backends (JSON lines on a pipe, HashiCorp go-plugin, a WebAssembly guest).
+The session is the C engine's (`cgoengine/pledge`), so the program needs `lib/pledge`'s
+shared library (`EXT_PLEDGE_LIBRARY`, or one `ext bundle fetch` brought in).
 
 ```go
 // Host a plugin: declare one typed method, register it, open a session, call it.
@@ -39,6 +41,7 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/author"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/inprocess"
@@ -65,7 +68,7 @@ func main() {
 	backend, err := inprocess.New(guest)
 	check(err)
 	descriptor := registry.Descriptor()
-	session, err := plugin.Open(ctx, descriptor, plugin.Options{
+	session, err := pledge.Open(ctx, descriptor, plugin.Options{
 		Verify:    func(_ context.Context, actual plugin.Descriptor) error { return plugin.MatchHandshake(descriptor, actual) },
 		Authorize: allow,
 		Connect:   func(context.Context, plugin.Descriptor) (plugin.Backend, error) { return backend, nil },
@@ -150,7 +153,7 @@ import (
 
     "github.com/webong/ext/pkg/ext-go/cengine/library"
     "github.com/webong/ext/pkg/ext-go/cengine/ledger"
-    "github.com/webong/ext/pkg/ext-go/engine/ledger/observation"
+    "github.com/webong/ext/pkg/ext-go/cengine/ledger/observation"
 )
 
 func main() {

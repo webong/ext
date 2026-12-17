@@ -8,7 +8,7 @@ them through graph records.
 
 ## Ownership
 
-- `lib/plugin` owns package identity, dependency resolution, peer routes and
+- `lib/pledge` owns package identity, dependency resolution, peer routes and
   execution. It projects its facts into Ext graph data. It does not import ledger.
 - `lib/ledger` implements graph storage, queries, history, machine observations
   and supervision. It accepts graph transactions without knowing plugin package
@@ -26,7 +26,7 @@ location remains unchanged to preserve existing conformance consumers.
 
 ## Initial implementation
 
-`lib/plugin` exposes `package.graph` with `{packages, os, arch}`. It resolves
+`lib/pledge` exposes `package.graph` with `{packages, os, arch}`. It resolves
 the supplied manifests using the existing C dependency resolver, then returns
 `{schema, transaction}`. Both objects can be passed unchanged to the C ledger's
 `store.register` and `store.apply` operations.
@@ -45,7 +45,7 @@ upserts the supplied records; it does not remove facts omitted by a later plan.
 An application must explicitly reconcile deletions or keep separate plan stores.
 This operation does not yet implement continuous inventory synchronization.
 
-The shared projection fixtures are `lib/plugin/testdata/v1/graph-cases.json`.
+The shared projection fixtures are `lib/pledge/testdata/v1/graph-cases.json`.
 The plugin C fixture runner verifies exact output. `TestExtGraphAcrossLibraries`
 loads both C libraries, passes successful projections to ledger unchanged, and
 checks the stored vertices and edges. The package acceptance gate builds both
@@ -273,7 +273,7 @@ final shutdown callback.
 1. Define versioned fixtures for execution requirements, preparation results and
    scoped observation coverage. Reuse existing capability contracts. Keep plugin
    and ledger independently usable, with no dependency between the C libraries.
-2. Implement preparation in `lib/plugin`, then expose it through language
+2. Implement preparation in `lib/pledge`, then expose it through language
    bindings. Test that a missing capability anywhere in the reachable graph
    starts no nodes, and a capability lost during startup triggers cleanup.
 3. Add backend-neutral session projection alongside the process profile. Test

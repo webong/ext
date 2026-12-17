@@ -10,7 +10,7 @@ import (
 	"sort"
 	"strings"
 
-	modpkg "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	modpkg "github.com/webong/ext/src/ctx/internal/adapter"
 	"github.com/webong/ext/src/ctx/internal/adapterenv"
 	"github.com/webong/ext/src/ctx/internal/adaptersnapshot"
 	browser "github.com/webong/ext/src/ctx/web/manage/cookie"

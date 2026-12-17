@@ -108,7 +108,7 @@ None.
 
 1. Accept this ADR. Done on 2026-12-05.
 2. `privilege` in the `ext.io/v1` manifest, in C first and then in Go, with fixtures in
-   `lib/plugin/testdata`.
+   `lib/pledge/testdata`.
 3. The grant store and `ext package grant|revoke`.
 4. The `ext.privilege` ledger namespace and its fixtures.
 5. The elevators: `sudo` and `pkexec` first, then Authorization Services, then UAC with its

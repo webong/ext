@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost"
 	"net"
 	"strings"
 	"testing"
@@ -37,7 +38,7 @@ func callFunc(t *testing.T, options FuncOptions, operation string) (json.RawMess
 	}
 	a, b := net.Pipe()
 	go func() { _ = ServeGuest(context.Background(), b, guest) }()
-	session, err := plugin.Open(context.Background(), funcDescriptor, plugin.Options{
+	session, err := refhost.Open(context.Background(), funcDescriptor, plugin.Options{
 		Verify:    func(context.Context, plugin.Descriptor) error { return nil },
 		Authorize: func(context.Context, plugin.Request) error { return nil },
 		Connect:   func(context.Context, plugin.Descriptor) (plugin.Backend, error) { return NewClient(a), nil },

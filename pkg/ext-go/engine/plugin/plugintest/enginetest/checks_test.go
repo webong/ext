@@ -2,6 +2,7 @@ package enginetest
 
 import (
 	"context"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost"
 	"testing"
 
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
@@ -38,18 +39,19 @@ func TestInstanceChecksPassForTheOracleItself(t *testing.T) {
 	}
 }
 
-// The same for sessions: the oracle opened through the harness, against the oracle. The drain and
-// timeout scenarios depend on timing, so this also shows they do not flake.
-func TestSessionChecksPassForTheOracleItself(t *testing.T) {
-	self := Engine{Name: "oracle", Open: func(ctx context.Context, d plugin.Descriptor, o plugin.Options) (Session, error) {
-		s, err := plugin.Open(ctx, d, o)
+// The test-harness session (refhost) meets the recorded session outcomes too: they were first
+// recorded from it, and the C engine matched it. The drain and timeout scenarios depend on timing,
+// so running them ten times also shows they do not flake.
+func TestRefhostMeetsTheRecordedSessionOutcomes(t *testing.T) {
+	self := Engine{Name: "refhost", Open: func(ctx context.Context, d plugin.Descriptor, o plugin.Options) (Session, error) {
+		s, err := refhost.Open(ctx, d, o)
 		if err != nil {
 			return nil, err
 		}
 		return s, nil
 	}}
 	for run := 0; run < 10; run++ {
-		for _, c := range []Check{{"SessionErrorCausesMatchGo", SessionErrorCausesMatchGo}, {"OpenErrorCausesMatchGo", OpenErrorCausesMatchGo}, {"DrainErrorCausesMatchGo", DrainErrorCausesMatchGo}, {"SessionObserverEventsMatchGo", SessionObserverEventsMatchGo}, {"OpenObserverEventsMatchGo", OpenObserverEventsMatchGo}, {"DrainObserverEventsMatchGo", DrainObserverEventsMatchGo}} {
+		for _, c := range []Check{{"SessionErrorCauses", SessionErrorCauses}, {"OpenErrorCauses", OpenErrorCauses}, {"DrainErrorCauses", DrainErrorCauses}, {"SessionObserverEvents", SessionObserverEvents}, {"OpenObserverEvents", OpenObserverEvents}, {"DrainObserverEvents", DrainObserverEvents}} {
 			t.Run(c.Name, func(t *testing.T) { c.Run(t, self) })
 		}
 	}

@@ -7,7 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	adapter "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	adapter "github.com/webong/ext/src/ctx/internal/adapter"
 	"io"
 	"os"
 	"os/exec"
@@ -177,13 +177,6 @@ esac
 		}
 		clean()
 	})
-	t.Run("diagnostic", func(t *testing.T) {
-		output := run("ctx", "adapter", "test", filepath.Join(root, "caller"))
-		if !bytes.Contains(output, []byte("diagnostic")) {
-			t.Fatalf("diagnostic: %q", output)
-		}
-		clean()
-	})
 	t.Run("revoked-provider", func(t *testing.T) {
 		if e := store.RemoveTrust("vault"); e != nil {
 			t.Fatal(e)
@@ -298,8 +291,8 @@ os.close(fd)
 }
 
 func TestCTXCommandContext(t *testing.T) {
-	if os.Getenv("EXT_PLUGIN_LIBRARY") == "" {
-		t.Skip("requires EXT_PLUGIN_LIBRARY")
+	if os.Getenv("EXT_PLEDGE_LIBRARY") == "" {
+		t.Skip("requires EXT_PLEDGE_LIBRARY")
 	}
 	t.Setenv("EXT_HOME", t.TempDir())
 	t.Setenv("EXT_LEDGER_PATH", filepath.Join(t.TempDir(), "ledger"))

@@ -10,24 +10,24 @@ import (
 	"runtime"
 	"time"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/trust"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/home"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/store"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/storelayout"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/trust"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/src/ctx/internal/nativeprocess"
 	"github.com/webong/ext/src/ctx/system/capture/surface"
 )
 
 const surfaceGuestProtocol = surface.ControlProtocol
 
-var surfaceGuestContract = plugin.ContractRef{Name: "ext.system.surface", Version: "v1"}
+var surfaceGuestContract = pledge.ContractRef{Name: "ext.system.surface", Version: "v1"}
 
-type surfaceGuestBackend struct{ session *plugin.Session }
+type surfaceGuestBackend struct{ session *pledge.Session }
 
 func openSurfaceBackend(ctx context.Context) (surfaceGuestBackend, func(), error) {
 	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
-		return surfaceGuestBackend{}, nil, fmt.Errorf("%w: no surface resource guest is available for %s", plugin.ErrUnsupported, runtime.GOOS)
+		return surfaceGuestBackend{}, nil, fmt.Errorf("%w: no surface resource guest is available for %s", pledge.ErrUnsupported, runtime.GOOS)
 	}
 	s, err := store.NewWithLayout(home.Packages(), store.Limits{}, storelayout.Ext())
 	if err != nil {
@@ -38,7 +38,7 @@ func openSurfaceBackend(ctx context.Context) (surfaceGuestBackend, func(), error
 		return surfaceGuestBackend{}, nil, err
 	}
 	descriptor := selected.Package.Manifest.Descriptor
-	verify := func(current plugin.Descriptor) error {
+	verify := func(current pledge.Descriptor) error {
 		fresh, err := store.NewWithLayout(home.Packages(), store.Limits{}, storelayout.Ext())
 		if err != nil {
 			return err
@@ -48,18 +48,18 @@ func openSurfaceBackend(ctx context.Context) (surfaceGuestBackend, func(), error
 			again.Artifact != selected.Artifact ||
 			filepath.Clean(again.Path) != filepath.Clean(selected.Path) ||
 			again.Package.Manifest.Descriptor.Identity != current.Identity {
-			return plugin.ErrDenied
+			return pledge.ErrDenied
 		}
 		return nil
 	}
-	session, err := plugin.Open(ctx, descriptor, plugin.Options{
-		Verify: func(_ context.Context, current plugin.Descriptor) error { return verify(current) },
-		Connect: func(ctx context.Context, _ plugin.Descriptor) (plugin.Backend, error) {
+	session, err := pledge.Open(ctx, descriptor, pledge.Options{
+		Verify: func(_ context.Context, current pledge.Descriptor) error { return verify(current) },
+		Connect: func(ctx context.Context, _ pledge.Descriptor) (pledge.Backend, error) {
 			command := exec.Command(selected.Path, "run")
 			command.Env = os.Environ()
 			return nativeprocess.Connect(ctx, command)
 		},
-		Authorize: func(ctx context.Context, _ plugin.Request) error {
+		Authorize: func(ctx context.Context, _ pledge.Request) error {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
@@ -83,16 +83,12 @@ func trustedSurfaceEntrypoint(s *store.Store) (store.Entrypoint, error) {
 	if err != nil {
 		return store.Entrypoint{}, err
 	}
-	file, err := trust.New(filepath.Join(home.Packages(), ".package-trust.json"))
-	if err != nil {
-		return store.Entrypoint{}, err
-	}
-	state, err := file.StateOf("ext.command/v1", id, digest)
+	state, err := pledge.TrustStateOf(filepath.Join(home.Packages(), ".package-trust.json"), "ext.command/v1", id, digest)
 	if err != nil {
 		return store.Entrypoint{}, err
 	}
 	if state != trust.Trusted {
-		return store.Entrypoint{}, fmt.Errorf("%w: surface resource guest requires ext package trust %s", plugin.ErrDenied, id)
+		return store.Entrypoint{}, fmt.Errorf("%w: surface resource guest requires ext package trust %s", pledge.ErrDenied, id)
 	}
 	return s.ResolveEntrypoint(id, surfaceGuestContract.Name, surfaceGuestContract.Version, surfaceGuestProtocol, digest)
 }

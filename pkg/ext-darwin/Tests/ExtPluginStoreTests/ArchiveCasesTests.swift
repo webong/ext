@@ -2,14 +2,14 @@ import ExtPluginStore
 import Foundation
 import XCTest
 
-/// The archive fixtures every store runs, in every language: lib/plugin/testdata/v1/archive-cases.json
+/// The archive fixtures every store runs, in every language: lib/pledge/testdata/v1/archive-cases.json
 /// with the archives beside it, through `PackageStore.installArchive`, `receipt` and `remove`. They are
 /// outside this package, so the test skips when the package is used without the repository.
 final class ArchiveCasesTests: XCTestCase {
     private static var fixtures: URL {
         var url = URL(fileURLWithPath: #filePath)
         for _ in 0..<5 { url.deleteLastPathComponent() }
-        return url.appendingPathComponent("lib/plugin/testdata/v1")
+        return url.appendingPathComponent("lib/pledge/testdata/v1")
     }
 
     private func status(_ body: () throws -> Void) -> String {

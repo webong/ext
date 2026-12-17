@@ -1,4 +1,4 @@
-// The frames conformance guest (lib/plugin/testdata/v1/frames-descriptor.json,
+// The frames conformance guest (lib/pledge/testdata/v1/frames-descriptor.json,
 // docs/plugin-guest-frames.md): reports progress and calls its host. It reads inline, so the
 // operations that need a reader of its own (idle, collect, burst) answer with the public error
 // "unsupported". It serves standard input and output, natively or as a WASI command.
@@ -10,7 +10,7 @@ const host_ref: w.Ref = .{ .name = "host.svc", .version = "v1" };
 const frames_ref: w.Ref = .{ .name = "ext.frames", .version = "v1" };
 fn allow(_: w.Request) !void {}
 pub fn factory(a: w.Allocator) !sdk.author.Guest {
-    var r = try sdk.author.Registry.init(a, .{ .id = "ctx/frames", .revision = "fixture-1" });
+    var r = try sdk.author.Registry.init(a, .{ .id = "ext/frames", .revision = "fixture-1" });
     defer r.deinit();
     inline for (.{
         .{ "stream", true },

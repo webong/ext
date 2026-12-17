@@ -1,8 +1,8 @@
 //! The archive fixtures every store runs, in every language:
-//! lib/plugin/testdata/v1/archive-cases.json with the archives beside it. They are
+//! lib/pledge/testdata/v1/archive-cases.json with the archives beside it. They are
 //! outside this package, so the test skips when it is built without the repository.
 const std = @import("std");
-const engine = @import("ext_plugin_engine");
+const engine = @import("ext_pledge_engine");
 const fixtures = @import("build_options").fixtures;
 
 const libc = struct {

@@ -5,7 +5,7 @@ local support = {}
 
 support.HERE = assert(rawget(_G, "EXT_LUA_TESTS"), "run the tests through tests/run.lua")
 support.ROOT = support.HERE .. "/.."
-support.FIXTURES = support.ROOT .. "/../../lib/plugin/testdata/v1"
+support.FIXTURES = support.ROOT .. "/../../lib/pledge/testdata/v1"
 
 local function show(v)
   if type(v) == "table" and v ~= json.null then

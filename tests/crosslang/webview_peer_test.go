@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	sealer "github.com/webong/ext/pkg/ext-go/cengine/pledge/packages"
 	"io"
 	"os"
 	"os/exec"
@@ -18,12 +19,11 @@ import (
 
 	"github.com/webong/ext/pkg/ext-go/cengine/ledger"
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	native "github.com/webong/ext/pkg/ext-go/cengine/plugin"
-	"github.com/webong/ext/pkg/ext-go/cengine/plugin/host"
-	"github.com/webong/ext/pkg/ext-go/cengine/plugin/peer"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
-	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
+	native "github.com/webong/ext/pkg/ext-go/cengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/store"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/peer"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	webcontract "github.com/webong/ext/src/ctx/web/contract"
 )
 
@@ -67,7 +67,7 @@ func TestExtAppOwnedWebViewPeer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	connect := func(descriptor plugin.Descriptor) *native.Session {
+	connect := func(descriptor pledge.Descriptor) *native.Session {
 		t.Helper()
 		contract := descriptor.Contracts[0].ContractRef
 		session, err := directory.Connect(ctx, engine, peer.Selection{
@@ -75,9 +75,9 @@ func TestExtAppOwnedWebViewPeer(t *testing.T) {
 			Contract: contract,
 		}, peer.ConnectOptions{
 			Verify: func(_ context.Context, candidate peer.Advertisement) error {
-				return plugin.MatchHandshake(descriptor, candidate.Descriptor)
+				return pledge.MatchHandshake(descriptor, candidate.Descriptor)
 			},
-			Authorize: func(_ context.Context, request plugin.Request) error {
+			Authorize: func(_ context.Context, request pledge.Request) error {
 				_, err := descriptor.Lookup(request.Contract, request.Operation)
 				return err
 			},
@@ -88,13 +88,13 @@ func TestExtAppOwnedWebViewPeer(t *testing.T) {
 		t.Cleanup(func() { _ = session.Close(context.Background()) })
 		return session
 	}
-	web := plugin.ContractRef{Name: webcontract.WebViewPeerName, Version: webcontract.WebViewPeerVersion}
-	webView := connect(plugin.Descriptor{
-		APIVersion: plugin.APIVersion,
-		Identity:   plugin.Identity{ID: "example/registered-webview", Revision: "fixture-1"},
-		Contracts: []plugin.Contract{{
+	web := pledge.ContractRef{Name: webcontract.WebViewPeerName, Version: webcontract.WebViewPeerVersion}
+	webView := connect(pledge.Descriptor{
+		APIVersion: pledge.APIVersion,
+		Identity:   pledge.Identity{ID: "example/registered-webview", Revision: "fixture-1"},
+		Contracts: []pledge.Contract{{
 			ContractRef: web,
-			Operations: []plugin.Operation{
+			Operations: []pledge.Operation{
 				{Name: webcontract.WebViewDescribe}, {Name: webcontract.WebViewRequest}, {Name: webcontract.WebViewRun},
 			},
 		}},
@@ -107,7 +107,7 @@ func TestExtAppOwnedWebViewPeer(t *testing.T) {
 		}
 		result, err := webView.Call(ctx, web, op, payload)
 		if code != "" {
-			var remote *plugin.RemoteError
+			var remote *pledge.RemoteError
 			if !errors.As(err, &remote) || remote.Code != code {
 				t.Fatalf("%s: expected %s, got %v (%s)", op, code, err, result)
 			}
@@ -204,13 +204,13 @@ func TestExtAppOwnedWebViewPeer(t *testing.T) {
 	if err := app.wait(); err != nil {
 		t.Fatal(err)
 	}
-	goContract := plugin.ContractRef{Name: "example.embedded", Version: "v1"}
-	goSession := connect(plugin.Descriptor{
-		APIVersion: plugin.APIVersion,
-		Identity:   plugin.Identity{ID: "example/embedded-go", Revision: "fixture-1"},
-		Contracts: []plugin.Contract{{
+	goContract := pledge.ContractRef{Name: "example.embedded", Version: "v1"}
+	goSession := connect(pledge.Descriptor{
+		APIVersion: pledge.APIVersion,
+		Identity:   pledge.Identity{ID: "example/embedded-go", Revision: "fixture-1"},
+		Contracts: []pledge.Contract{{
 			ContractRef: goContract,
-			Operations:  []plugin.Operation{{Name: "status"}},
+			Operations:  []pledge.Operation{{Name: "status"}},
 		}},
 	})
 	if result, err := goSession.Call(ctx, goContract, "status", nil); err != nil || string(result) != `{"owner":"go"}` {
@@ -233,11 +233,11 @@ func openLocalGuestFixture(t *testing.T, ctx context.Context, root, guest string
 	if err := os.WriteFile(executable, binary, 0700); err != nil {
 		t.Fatal(err)
 	}
-	contract := plugin.Contract{
-		ContractRef: plugin.ContractRef{Name: "example.local", Version: "v1"},
-		Operations:  []plugin.Operation{{Name: "status"}},
+	contract := pledge.Contract{
+		ContractRef: pledge.ContractRef{Name: "example.local", Version: "v1"},
+		Operations:  []pledge.Operation{{Name: "status"}},
 	}
-	pkg, err := packagekit.ExecutableManifest("local-guest", "1.0.0", []plugin.Contract{contract}, executable)
+	pkg, err := sealer.ExecutableManifest("local-guest", "1.0.0", []pledge.Contract{contract}, executable)
 	if err != nil {
 		t.Fatal(err)
 	}

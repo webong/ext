@@ -53,7 +53,7 @@ public final class SystemMediaCapture: NSObject, SCStreamOutput, SCStreamDelegat
     private var generation: UInt = 0
     private var microphone: AVAudioEngine?
     private var microphoneGeneration: UInt = 0
-    private let queue = DispatchQueue(label: "io.github.webong.ext.system.capture")
+    private let queue = DispatchQueue(label: "io.ext.system.capture")
 
     public init(sink: SystemMediaSink) {
         self.sink = sink

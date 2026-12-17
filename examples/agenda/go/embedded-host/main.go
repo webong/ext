@@ -6,16 +6,17 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/packages"
 	"io"
 	"os"
 	"path/filepath"
 	"runtime"
 
 	"github.com/webong/ext/pkg/ext-go/cengine/agenda"
+	"github.com/webong/ext/pkg/ext-go/cengine/ledger"
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/ledger"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/store"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 )
 
@@ -26,7 +27,7 @@ const (
 	claimID           = "install-claim"
 )
 
-var contract = plugin.ContractRef{Name: "example.agenda", Version: "v1"}
+var contract = pledge.ContractRef{Name: "example.agenda", Version: "v1"}
 
 func main() {
 	guest := flag.String("guest", "", "path to the locally built example guest")
@@ -50,7 +51,7 @@ func run(guest, backend string) (err error) {
 	if err != nil {
 		return err
 	}
-	plugins, err := described("EXT_PLUGIN_LIBRARY", "ext_plugin")
+	plugins, err := described("EXT_PLEDGE_LIBRARY", "ext_pledge")
 	if err != nil {
 		return err
 	}
@@ -150,9 +151,9 @@ func stageGuest(guest, directory string) (packagekit.Manifest, error) {
 	if err := errors.Join(err, destination.Close()); err != nil {
 		return packagekit.Manifest{}, err
 	}
-	manifest, err := packagekit.ExecutableManifest("example/agenda", "", []plugin.Contract{{
+	manifest, err := packages.ExecutableManifest("example/agenda", "", []pledge.Contract{{
 		ContractRef: contract,
-		Operations:  []plugin.Operation{{Name: "install"}, {Name: "verify"}},
+		Operations:  []pledge.Operation{{Name: "install"}, {Name: "verify"}},
 	}}, path)
 	if err != nil {
 		return packagekit.Manifest{}, err
@@ -285,7 +286,7 @@ func (h workflow) apply(kind, id string, event map[string]any) (agenda.Transitio
 }
 
 func (h workflow) invoke(operation string, payload any) (string, error) {
-	var response plugin.Response
+	var response pledge.Response
 	if err := h.graph.Call("call", map[string]any{
 		"call":       map[string]any{"contract": contract, "operation": operation, "payload": payload},
 		"timeout_ms": 5000,

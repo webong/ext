@@ -11,12 +11,11 @@ import (
 	"path/filepath"
 	"time"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
-	hosttrust "github.com/webong/ext/pkg/ext-go/engine/plugin/host/trust"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/home"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/store"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/storelayout"
+	hosttrust "github.com/webong/ext/pkg/ext-go/cengine/pledge/trust"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	domain "github.com/webong/ext/src/ctn/contract/perception"
 	bridge "github.com/webong/ext/src/ctn/perception"
 )
@@ -49,7 +48,7 @@ func perceptionCommand(args []string, stdout, stderr io.Writer) int {
 			fmt.Fprintln(stderr, "ctn: perception package needs ID VERSION BINARY OUTPUT_DIR")
 			return 2
 		}
-		manifest, err := bridge.PackageExecutable(bridge.ExecutablePackage{ID: values[0], Version: values[1], Binary: values[2], OutputDir: values[3], OS: *goos, Arch: *goarch})
+		manifest, err := sealProvider(bridge.Descriptor(pledge.Identity{ID: values[0], Version: values[1]}), bridge.Protocol, values[2], values[3], *goos, *goarch)
 		if err != nil {
 			fmt.Fprintln(stderr, err)
 			return 1
@@ -169,7 +168,7 @@ func trustedPerceptionDigest(id string, s *store.Store) (string, error) {
 		return "", err
 	}
 	if !installed.Supports(bridge.ContractName, bridge.ContractVersion) {
-		return "", fmt.Errorf("%w: package does not declare %s", plugin.ErrUnsupported, bridge.Protocol)
+		return "", fmt.Errorf("%w: package does not declare %s", pledge.ErrUnsupported, bridge.Protocol)
 	}
 	digest, err := installed.Digest()
 	if err != nil {
@@ -184,7 +183,7 @@ func trustedPerceptionDigest(id string, s *store.Store) (string, error) {
 		return "", err
 	}
 	if state != hosttrust.Trusted {
-		return "", fmt.Errorf("%w: perception provider %s requires trust", plugin.ErrDenied, id)
+		return "", fmt.Errorf("%w: perception provider %s requires trust", pledge.ErrDenied, id)
 	}
 	return digest, nil
 }
@@ -200,7 +199,7 @@ func withPerceptionClient(ctx context.Context, id string, fn func(*bridge.Client
 	defer release()
 
 	if id == "" {
-		return fmt.Errorf("%w: provider ID is required", plugin.ErrInvalid)
+		return fmt.Errorf("%w: provider ID is required", pledge.ErrInvalid)
 	}
 	s, err := store.NewWithLayout(home.Intelligence(), store.Limits{}, storelayout.Ext())
 	if err != nil {
@@ -218,31 +217,34 @@ func withPerceptionClient(ctx context.Context, id string, fn func(*bridge.Client
 	if err != nil {
 		return err
 	}
-	descriptor := bridge.Descriptor(plugin.Identity{ID: id, Revision: executable, Version: selected.Package.Version()})
-	session, err := plugin.Open(ctx, descriptor, plugin.Options{
-		Verify: func(_ context.Context, d plugin.Descriptor) error {
+	path, err := filepath.Abs(selected.Path)
+	if err != nil {
+		return err
+	}
+	descriptor := bridge.Descriptor(pledge.Identity{ID: id, Revision: executable, Version: selected.Package.Version()})
+	// The C engine launches the provider after Verify passes.
+	launch := pledge.LaunchOptions{ProcessOptions: pledge.ProcessOptions{Executable: path, Arguments: []string{"run"}, Environment: os.Environ()}}
+	session, err := pledge.OpenProcess(ctx, descriptor, launch, pledge.Options{
+		Verify: func(_ context.Context, d pledge.Descriptor) error {
 			fresh, err := store.NewWithLayout(home.Intelligence(), store.Limits{}, storelayout.Ext())
 			if err != nil {
 				return err
 			}
 			want, err := trustedPerceptionDigest(id, fresh)
 			if err != nil || want != digest {
-				return plugin.ErrDenied
+				return pledge.ErrDenied
 			}
 			current, err := fresh.ResolveEntrypoint(id, bridge.ContractName, bridge.ContractVersion, bridge.Protocol, digest)
 			if err != nil || current.Artifact != selected.Artifact || filepath.Clean(current.Path) != filepath.Clean(selected.Path) {
-				return plugin.ErrDenied
+				return pledge.ErrDenied
 			}
 			actual, err := executableDigest(current.Path)
 			if err != nil || actual != d.Identity.Revision {
-				return plugin.ErrDenied
+				return pledge.ErrDenied
 			}
 			return nil
 		},
-		Connect: func(ctx context.Context, _ plugin.Descriptor) (plugin.Backend, error) {
-			return process.Start(ctx, process.Command{Path: selected.Path, Args: []string{"run"}, Env: os.Environ()})
-		},
-		Authorize: func(ctx context.Context, _ plugin.Request) error { return ctx.Err() },
+		Authorize: func(ctx context.Context, _ pledge.Request) error { return ctx.Err() },
 		Timeout:   30 * time.Second,
 	})
 	if err != nil {
@@ -312,7 +314,7 @@ func readPerceptionRequest(path string, result any) error {
 		return err
 	}
 	if len(data) > maxRequestBytes {
-		return fmt.Errorf("%w: request exceeds %d bytes", plugin.ErrInvalid, maxRequestBytes)
+		return fmt.Errorf("%w: request exceeds %d bytes", pledge.ErrInvalid, maxRequestBytes)
 	}
 	decoder := json.NewDecoder(bytes.NewReader(data))
 	decoder.DisallowUnknownFields()
@@ -321,7 +323,7 @@ func readPerceptionRequest(path string, result any) error {
 	}
 	var extra any
 	if err := decoder.Decode(&extra); err != io.EOF {
-		return fmt.Errorf("%w: request must contain exactly one JSON object", plugin.ErrInvalid)
+		return fmt.Errorf("%w: request must contain exactly one JSON object", pledge.ErrInvalid)
 	}
 	return nil
 }

@@ -31,8 +31,8 @@ func NegotiateProtocol(preferred, offered []string) (string, error) {
 }
 
 // The sandbox boundary levels of docs/adr-sandboxing.md: where isolation is enforced
-// for a guest. They are the same strings as src/cto/sandbox's levels; the engine does not
-// import that module, so it keeps its own copy.
+// for a guest. They are the same strings as the sandbox contract's levels; the engine
+// imports nothing from a product, so it keeps its own copy.
 const (
 	// BoundaryInProcess shares the host's address space and authority.
 	BoundaryInProcess = "in-process"

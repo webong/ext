@@ -1,0 +1,79 @@
+{
+  "version": 1,
+  "about": "Cases of ctn.verify/v1, run by every implementation. A request case's code is null when the request is valid, else the code it fails with; a result case is a result the contract defines. Error text is never part of a case.",
+  "request": [
+    {
+      "name": "minimal",
+      "request": { "file": "/work/x.wasm", "timeoutMs": 30000 },
+      "code": null
+    },
+    {
+      "name": "full",
+      "request": { "file": "C:\\work\\x.evm", "engine": "evm", "selection": "cancun", "timeoutMs": 5000 },
+      "code": null
+    },
+    {
+      "name": "relative-file",
+      "request": { "file": "x.wasm", "timeoutMs": 30000 },
+      "code": "invalid"
+    },
+    {
+      "name": "no-timeout",
+      "request": { "file": "/work/x.wasm" },
+      "code": "invalid"
+    },
+    {
+      "name": "zero-timeout",
+      "request": { "file": "/work/x.wasm", "timeoutMs": 0 },
+      "code": "invalid"
+    },
+    {
+      "name": "empty-engine",
+      "request": { "file": "/work/x.wasm", "engine": "", "timeoutMs": 1000 },
+      "code": "invalid"
+    },
+    {
+      "name": "unknown-field",
+      "request": { "file": "/work/x.wasm", "timeoutMs": 1000, "args": ["a"] },
+      "code": "invalid"
+    }
+  ],
+  "result": [
+    {
+      "name": "pass",
+      "result": {
+        "verdict": "PASS",
+        "file": "/work/x.wasm",
+        "sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+        "engine": "wasm",
+        "isolation": "sandboxed",
+        "boundary": "runtime",
+        "sandbox": { "boundary": "runtime" },
+        "exitCode": 0,
+        "millis": 12
+      }
+    },
+    {
+      "name": "unsupported",
+      "result": {
+        "verdict": "UNSUPPORTED",
+        "file": "/work/x.wasm",
+        "sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+        "exitCode": 0,
+        "millis": 0,
+        "reason": "no control service"
+      }
+    },
+    {
+      "name": "timeout",
+      "result": {
+        "verdict": "TIMEOUT",
+        "file": "/work/x.evm",
+        "sha256": "2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824",
+        "engine": "evm",
+        "exitCode": -1,
+        "millis": 5000
+      }
+    }
+  ]
+}

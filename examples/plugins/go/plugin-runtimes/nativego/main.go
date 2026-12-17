@@ -4,7 +4,7 @@ package main
 import (
 	"context"
 	"github.com/webong/ext/examples/plugins/go/plugin-runtimes/echo"
-	cgoengine "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	cgoengine "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 )
 
 func ExtPlugin(ctx context.Context) (cgoengine.Backend, error) { return echo.New(ctx) }

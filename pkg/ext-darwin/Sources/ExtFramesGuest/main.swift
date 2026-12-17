@@ -1,7 +1,7 @@
 import ExtPluginGuest
 import Foundation
 
-// The frames conformance guest (lib/plugin/testdata/v1/frames-descriptor.json,
+// The frames conformance guest (lib/pledge/testdata/v1/frames-descriptor.json,
 // docs/plugin-guest-frames.md): reports progress and calls its host. It serves standard input
 // and output as a JSON-line guest process, so the shared Go suite can check it
 // (scripts/plugin-crosslang.sh sets EXT_SWIFT_FRAMES_GUEST to it).
@@ -154,7 +154,7 @@ enum GuestFailure: Error {
 
 let signing = Operation(name: "sign", surface: "signing")
 let descriptor = Descriptor(
-    identity: Identity(id: "ctx/frames", revision: "fixture-1"),
+    identity: Identity(id: "ext/frames", revision: "fixture-1"),
     contracts: [
         Contract(
             name: "ext.frames", version: "v1",

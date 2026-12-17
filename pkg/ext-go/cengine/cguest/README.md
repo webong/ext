@@ -4,7 +4,7 @@ All C guest support lives in the `pkg/ext-go/cengine` module:
 
 | Package | Responsibility |
 | --- | --- |
-| `cguest` | Loads shared libraries exposing `ext_plugin_guest_*`, owns native handles and exchanges bytes. |
+| `cguest` | Loads shared libraries exposing `ext_pledge_guest_*`, owns native handles and exchanges bytes. |
 | `cguest/abi` | Shared C ABI constants and handshake envelope. |
 | `cguest/backend` | Implements `engine/plugin.Backend`: Ext frames, descriptor and response validation, deadlines and error mapping. |
 | `cguest/guest` | Exports Go plugin guests through the ABI using `-buildmode=c-shared`. |

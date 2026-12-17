@@ -19,20 +19,20 @@ test -f "$build_dir/native/$library"
 
 mkdir -p "$build_dir/classes"
 javac -Xlint:all -Werror -d "$build_dir/classes" \
-  "$sdk"/src/main/java/io/github/webong/ext/plugin/*.java \
-  "$sdk"/src/test/java/io/github/webong/ext/plugin/*.java \
-  pkg/ext-android/int/model/src/main/java/io/github/webong/ext/ml/*.java \
-  pkg/ext-android/int/model/src/android/java/io/github/webong/ext/ml/android/*.java \
+  "$sdk"/src/main/java/io/ext/plugin/*.java \
+  "$sdk"/src/test/java/io/ext/plugin/*.java \
+  pkg/ext-android/int/model/src/main/java/io/ext/ml/*.java \
+  pkg/ext-android/int/model/src/android/java/io/ext/ml/android/*.java \
   pkg/ext-android/int/model/src/test/java/org/tensorflow/lite/*.java \
   "$sdk"/examples/ConformanceGuest.java
 java -ea -Djava.library.path="$build_dir/native" -cp "$build_dir/classes" \
-  io.github.webong.ext.plugin.GuestTests
+  io.ext.plugin.GuestTests
 java -ea -Djava.library.path="$build_dir/native" -cp "$build_dir/classes" \
-  io.github.webong.ext.plugin.ModelTensorGuestTests
+  io.ext.plugin.ModelTensorGuestTests
 
 # The C engine starts a guest with an empty environment, so a launcher names java by absolute path.
 java_bin="$(command -v java)"
-for launcher in "ext-java-guest ConformanceGuest" "ext-java-frames-guest io.github.webong.ext.plugin.FramesGuest"; do
+for launcher in "ext-java-guest ConformanceGuest" "ext-java-frames-guest io.ext.plugin.FramesGuest"; do
   set -- $launcher
   cat >"$build_dir/$1" <<LAUNCHER
 #!/bin/sh

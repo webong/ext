@@ -2,7 +2,8 @@ package enginetest
 
 import "testing"
 
-// Check is one differential check: it holds the engine against the pure-Go engine.
+// Check is one check of an engine: against Go's own validation where the Go SDK has one, or
+// against the outcomes recorded in session-expectations.json.
 type Check struct {
 	Name string
 	Run  func(*testing.T, Engine)
@@ -33,13 +34,13 @@ func Checks() []Check {
 		{"CaseFoldingMatchesGoForEveryRune", CaseFoldingMatchesGoForEveryRune},
 		{"InstanceErrorCausesMatchGo", InstanceErrorCausesMatchGo},
 		{"InstanceObserverEventsMatchGo", InstanceObserverEventsMatchGo},
-		{"SessionErrorCausesMatchGo", SessionErrorCausesMatchGo},
-		{"OpenErrorCausesMatchGo", OpenErrorCausesMatchGo},
-		{"DrainErrorCausesMatchGo", DrainErrorCausesMatchGo},
-		{"SessionObserverEventsMatchGo", SessionObserverEventsMatchGo},
-		{"OpenObserverEventsMatchGo", OpenObserverEventsMatchGo},
-		{"DrainObserverEventsMatchGo", DrainObserverEventsMatchGo},
-		{"ProcessObserverEventsMatchGo", ProcessObserverEventsMatchGo},
+		{"SessionErrorCauses", SessionErrorCauses},
+		{"OpenErrorCauses", OpenErrorCauses},
+		{"DrainErrorCauses", DrainErrorCauses},
+		{"SessionObserverEvents", SessionObserverEvents},
+		{"OpenObserverEvents", OpenObserverEvents},
+		{"DrainObserverEvents", DrainObserverEvents},
+		{"ProcessObserverEvents", ProcessObserverEvents},
 	}
 }
 

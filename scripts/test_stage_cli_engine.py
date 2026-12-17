@@ -28,8 +28,8 @@ class CLIEngineStageTests(unittest.TestCase):
     def test_roundtrip_and_changed_library(self):
         destination = self.root / "bundle/ext-lib"
         self.call("verify", self.staged, "darwin/arm64", destination)
-        self.assertEqual((destination / "libext_plugin_host.dylib").read_bytes(), self.library.read_bytes())
-        (self.staged / "libext_plugin_host.dylib").write_bytes(b"changed")
+        self.assertEqual((destination / "libext_pledge_host.dylib").read_bytes(), self.library.read_bytes())
+        (self.staged / "libext_pledge_host.dylib").write_bytes(b"changed")
         failed = self.root / "failed"
         self.call("verify", self.staged, "darwin/arm64", failed, ok=False)
         self.assertFalse(failed.exists())

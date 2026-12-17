@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost"
 	"reflect"
 	"strings"
 	"sync"
@@ -16,7 +17,7 @@ import (
 
 // The frames conformance suite: progress events and reverse calls, as a language
 // SDK's guest must produce them. FramesGuest is the reference guest, FramesDescriptor
-// its descriptor (lib/plugin/testdata/v1/frames-descriptor.json holds the same JSON
+// its descriptor (lib/pledge/testdata/v1/frames-descriptor.json holds the same JSON
 // for the other languages), and docs/plugin-guest-frames.md says what every
 // operation does. RunFrames drives a guest through a real transport with services
 // that record what the host saw, and checks what the host and the guest observed.
@@ -40,7 +41,7 @@ func FramesDescriptor() plugin.Descriptor {
 	}
 	return plugin.Descriptor{
 		APIVersion: plugin.APIVersion,
-		Identity:   plugin.Identity{ID: "ctx/frames", Revision: "fixture-1"},
+		Identity:   plugin.Identity{ID: "ext/frames", Revision: "fixture-1"},
 		Contracts: []plugin.Contract{{ContractRef: FramesContract, Operations: append(
 			ops(true, "stream", "flood", "limits", "split"),
 			ops(false, "plain", "call", "twice", "idle", "collect", "burst")...)}},
@@ -275,10 +276,11 @@ func eventually(cond func() bool) bool {
 	return cond()
 }
 
-// RunFrames runs the frames suite against guests the pure-Go session hosts.
+// RunFrames runs the frames suite against guests that refhost, the Go test-harness session, hosts.
+// Run it against the C engine with RunFramesWithHost.
 func RunFrames(t *testing.T, factory Factory, opts FramesOptions) {
 	RunFramesWithHost(t, factory, func(ctx context.Context, d plugin.Descriptor, o plugin.Options) (FramesHost, error) {
-		return plugin.Open(ctx, d, o)
+		return refhost.Open(ctx, d, o)
 	}, opts)
 }
 

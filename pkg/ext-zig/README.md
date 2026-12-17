@@ -29,9 +29,9 @@ checkout instead, point a path dependency at this directory.
 
 The package compiles the C engine's portable guest core (validation and dispatch) with Zig, so it
 needs no CMake and no prebuilt library. It carries a generated copy of the needed sources from
-[`lib/plugin`](../../lib/plugin) and [`util`](../../util) in [`csrc`](csrc). Run `scripts/ext-zig-sync.sh`
+[`lib/pledge`](../../lib/pledge) and [`util`](../../util) in [`csrc`](csrc). Run `scripts/ext-zig-sync.sh`
 after changing those sources. `scripts/ext-zig-release.sh` checks that the copy is current.
-`-Dengine-src=<checkout>/lib/plugin` builds directly from a checkout.
+`-Dengine-src=<checkout>/lib/pledge` builds directly from a checkout.
 
 ## Typed authoring
 
@@ -88,7 +88,7 @@ then independently deinitialized.
 - Return `ctx.fail(.{ .code = "busy", .message = "try later" })` for a deliberate
   public error. Other handler errors are sanitized to `operation_failed`.
 
-The [C ABI](../../lib/plugin/include/ext_plugin_guest.h) passes only borrowed byte buffers. A foreign
+The [C ABI](../../lib/pledge/include/ext_pledge_guest.h) passes only borrowed byte buffers. A foreign
 caller owns them and supplies 24 MiB response capacity. Zig does not return
 allocator-owned memory or free caller memory. Valid non-overlapping pointers
 are required. Panics cannot be recovered by this helper and can terminate the
@@ -127,7 +127,7 @@ input cannot be read with a timeout). A frame the host may not send ends the ses
 on its own has no frames, so `progress` and `reverse` fail with `error.Unsupported` there.
 
 `src/frames_tests.zig` reproduces the shared fixtures
-(`lib/plugin/testdata/v1/{frame-cases,progress-limiter-cases,model-cases}.json`, computed by the Go
+(`lib/pledge/testdata/v1/{frame-cases,progress-limiter-cases,model-cases}.json`, computed by the Go
 contract) and runs the router against a scripted host; `examples/frames.zig` is the frames
 conformance guest of [docs/plugin-guest-frames.md](../../docs/plugin-guest-frames.md), which
 `scripts/plugin-crosslang.sh` runs natively and as a WASI command through the Go session. It
@@ -196,7 +196,7 @@ are serial APIs requiring external synchronization if shared across threads.
   libc dynamic loader on Linux, macOS and the BSDs, and on Windows through
   `LoadLibraryExW` (the UTF-8 path converted to UTF-16, dependent DLLs found
   beside the guest and in the system directories, never the working directory),
-  as `lib/plugin` loads one. Its image remains resident.
+  as `lib/pledge` loads one. Its image remains resident.
 - `host.JSONLine` binds `jsonline.Connection` to the Session contract. Supply
   `jsonline.IO` callbacks for reads, writes, closure and enforced I/O deadlines.
 - A custom `host.Backend` receives ABI operation `1` (deadline-bearing hello)

@@ -1,5 +1,5 @@
 """The HTTPS origin of the download test: serves the routes of
-lib/plugin/testdata/v1/download-cases.json with a certificate made for the test,
+lib/pledge/testdata/v1/download-cases.json with a certificate made for the test,
 beside a plain HTTP server that must never receive a request.
 
 Usage: python3 -I origin.py <download-cases.json> <scratch directory>

@@ -6,6 +6,7 @@ import (
 	"errors"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/inprocess"
 	"testing"
 )
@@ -21,7 +22,7 @@ func TestNegotiationAndObserver(t *testing.T) {
 	d := plugintest.Descriptor()
 	g, _ := plugintest.Guest()
 	var events []plugin.Event
-	s, err := plugin.Open(context.Background(), d, plugin.Options{Verify: func(context.Context, plugin.Descriptor) error { return nil }, Authorize: func(context.Context, plugin.Request) error { return nil }, Connect: func(context.Context, plugin.Descriptor) (plugin.Backend, error) { return inprocess.New(g) }, Observer: func(_ context.Context, e plugin.Event) { events = append(events, e) }})
+	s, err := refhost.Open(context.Background(), d, plugin.Options{Verify: func(context.Context, plugin.Descriptor) error { return nil }, Authorize: func(context.Context, plugin.Request) error { return nil }, Connect: func(context.Context, plugin.Descriptor) (plugin.Backend, error) { return inprocess.New(g) }, Observer: func(_ context.Context, e plugin.Event) { events = append(events, e) }})
 	if err != nil {
 		t.Fatal(err)
 	}

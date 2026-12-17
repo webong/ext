@@ -32,9 +32,9 @@ workflows share with package facts and host observations.
 
 The standalone build landed on `main` in
 [PR #266](https://github.com/webong/ext/pull/266) at `fe38ac0`. Agenda now builds
-and installs without the `lib/plugin` tree. Agenda and Plugin each compile
+and installs without the `lib/pledge` tree. Agenda and Plugin each compile
 private copies of the pinned parser in `util/yyjson` and the SHA-256
-implementation in `util/sha256`. Plugin keeps the public `ext_plugin_sha256`
+implementation in `util/sha256`. Plugin keeps the public `ext_pledge_sha256`
 entry point.
 
 Agenda's fixtures passed in an isolated source tree containing `lib/agenda`,

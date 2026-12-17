@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/packages"
 	"net"
 	"os"
 	"os/exec"
@@ -13,18 +14,18 @@ import (
 	"testing"
 	"time"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/store"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 	"github.com/webong/ext/src/cto/sandbox"
 )
 
-var commandContract = plugin.Contract{ContractRef: plugin.ContractRef{Name: "ext.command", Version: "v1"}, Operations: []plugin.Operation{{Name: "run", Progress: true}}}
-var admissionContract = plugin.Contract{ContractRef: plugin.ContractRef{Name: "cto.admission", Version: "v1"}, Operations: []plugin.Operation{{Name: "run"}}}
+var commandContract = pledge.Contract{ContractRef: pledge.ContractRef{Name: "ext.command", Version: "v1"}, Operations: []pledge.Operation{{Name: "run", Progress: true}}}
+var admissionContract = pledge.Contract{ContractRef: pledge.ContractRef{Name: "cto.admission", Version: "v1"}, Operations: []pledge.Operation{{Name: "run"}}}
 
 func cliFixture() int {
-	d := plugin.Descriptor{APIVersion: plugin.APIVersion, Identity: plugin.Identity{ID: os.Getenv("EXT_COMMAND_ID"), Revision: os.Getenv("EXT_COMMAND_REVISION"), Version: os.Getenv("EXT_COMMAND_VERSION")}, Contracts: []plugin.Contract{commandContract}, Reverse: []plugin.Contract{admissionContract}}
+	d := pledge.Descriptor{APIVersion: pledge.APIVersion, Identity: pledge.Identity{ID: os.Getenv("EXT_COMMAND_ID"), Revision: os.Getenv("EXT_COMMAND_REVISION"), Version: os.Getenv("EXT_COMMAND_VERSION")}, Contracts: []pledge.Contract{commandContract}, Reverse: []pledge.Contract{admissionContract}}
 	guest, err := jsonline.NewFuncGuest(d, func(ctx context.Context, _ string, body json.RawMessage) (any, error) {
 		var r struct{ Args []string }
 		if err := json.Unmarshal(body, &r); err != nil {
@@ -33,7 +34,7 @@ func cliFixture() int {
 		if len(r.Args) != 1 {
 			return nil, fmt.Errorf("one admission request required")
 		}
-		output, err := plugin.ReverseFrom(ctx).Call(ctx, admissionContract.ContractRef, "run", json.RawMessage(r.Args[0]))
+		output, err := pledge.ReverseFrom(ctx).Call(ctx, admissionContract.ContractRef, "run", json.RawMessage(r.Args[0]))
 		if err != nil {
 			return nil, err
 		}
@@ -90,18 +91,18 @@ func TestAdmissionCLI(t *testing.T) {
 		if err = os.WriteFile(path, data, 0700); err != nil {
 			t.Fatal(err)
 		}
-		contracts := []plugin.Contract{commandContract}
+		contracts := []pledge.Contract{commandContract}
 		if id == "test/cto" {
 			contracts = append(contracts, admissionContract)
 		}
-		m, err := packagekit.ExecutableManifest(id, "1.0.0", contracts, path)
+		m, err := packages.ExecutableManifest(id, "1.0.0", contracts, path)
 		if err != nil {
 			t.Fatal(err)
 		}
 		name := "sandbox"
 		if id == "test/admission" {
 			name = "admission-fixture"
-			m.Descriptor.Reverse = []plugin.Contract{admissionContract}
+			m.Descriptor.Reverse = []pledge.Contract{admissionContract}
 			m.Requires = []packagekit.Dependency{{Contract: admissionContract.ContractRef, Operation: "run", Provider: "test/cto"}}
 		}
 		m.Metadata = map[string]json.RawMessage{"ext.command/v1": json.RawMessage(fmt.Sprintf(`{"commands":[{"name":%q,"transport":"socket","fdFlags":["--launch-fd","--status-fd"]}]}`, name))}

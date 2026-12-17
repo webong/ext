@@ -17,7 +17,7 @@ ndk="${ANDROID_NDK_ROOT:-$(ls -d "$sdk"/ndk/* 2>/dev/null | sort -V | tail -1)}"
 [[ -f "$ndk/build/cmake/android.toolchain.cmake" ]] || { echo "need the Android NDK under $sdk/ndk" >&2; exit 1; }
 adb="$sdk/platform-tools/adb"
 sdkpkg=pkg/ext-android
-package=io.github.webong.ext.plugin.wamrtest
+package=io.ext.plugin.wamrtest
 wamr="$(scripts/plugin-wamr-source.sh)"
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/ext-android-wamr.XXXXXX")"
@@ -66,9 +66,9 @@ mkdir -p "$work/classes" "$work/dex" "$work/assets" "$work/apk/lib/$abi"
 cp "$reactor" "$work/assets/reactor.wasm"
 cp "$work/native/libextwamrjni.so" "$work/apk/lib/$abi/"
 javac -Xlint:all --release 11 -classpath "$jar" -d "$work/classes" \
-  $sdkpkg/src/main/java/io/github/webong/ext/plugin/Wamr*.java \
-  $sdkpkg/src/test/java/io/github/webong/ext/plugin/WamrPluginHostTests.java \
-  $sdkpkg/src/androidTest/java/io/github/webong/ext/plugin/wamrtest/WamrTestActivity.java
+  $sdkpkg/src/main/java/io/ext/plugin/Wamr*.java \
+  $sdkpkg/src/test/java/io/ext/plugin/WamrPluginHostTests.java \
+  $sdkpkg/src/androidTest/java/io/ext/plugin/wamrtest/WamrTestActivity.java
 "$tools/d8" --lib "$jar" --min-api 28 --output "$work/dex" $(find "$work/classes" -name '*.class')
 "$tools/aapt2" link -o "$work/base.apk" -I "$jar" --manifest "$sdkpkg/src/androidTest/AndroidManifestWamr.xml" \
   --min-sdk-version 28 --target-sdk-version 34 -A "$work/assets"

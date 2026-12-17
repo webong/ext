@@ -55,9 +55,9 @@ cat >"$work/composer.json" <<JSON
 {"repositories": [{"type": "artifact", "url": "artifacts/"}], "require": {"webong/ext-io": "$VERSION"}}
 JSON
 (cd "$work" && composer install --quiet --no-interaction)
-php -r 'require $argv[1]; var_dump(\ExtIO\Plugin\API_VERSION === "ext.io.pc/v1"); var_dump(class_exists(\ExtIO\Host\Host::class));' \
+php -r 'require $argv[1]; var_dump(\EXT\IO\Guest\API_VERSION === "ext.io.pc/v1"); var_dump(class_exists(\EXT\IO\Host\Host::class));' \
   "$work/vendor/autoload.php" | grep -c 'bool(true)' | grep -qx 2
-echo "composer installs webong/ext-io $VERSION and loads ExtIO\\Plugin and ExtIO\\Host"
+echo "composer installs webong/ext-io $VERSION and loads EXT\\IO\\Guest and EXT\\IO\\Host"
 )
 ci_import_env
 

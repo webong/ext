@@ -16,11 +16,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
-	hosttrust "github.com/webong/ext/pkg/ext-go/engine/plugin/host/trust"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/home"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/store"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/storelayout"
+	hosttrust "github.com/webong/ext/pkg/ext-go/cengine/pledge/trust"
 	inference "github.com/webong/ext/src/ctn/contract/inference"
 	ginference "github.com/webong/ext/src/ctn/inference"
 )
@@ -78,7 +77,7 @@ func inferencePackageCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "ctn: inference package requires ID VERSION BINARY OUTPUT_DIR")
 		return 2
 	}
-	manifest, err := ginference.PackageExecutable(ginference.ExecutablePackage{ID: values[0], Version: values[1], Binary: values[2], OutputDir: values[3], OS: *goos, Arch: *goarch})
+	manifest, err := sealProvider(ginference.Descriptor(ginference.Identity{ID: values[0], Version: values[1]}), ginference.Protocol, values[2], values[3], *goos, *goarch)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
@@ -139,8 +138,8 @@ func inferencePackageRoot() string {
 
 const inferenceTrustScope = "inference.provider/v1"
 
-func inferenceTrustFile() (*hosttrust.File, error) {
-	return hosttrust.New(filepath.Join(home.Packages(), ".package-trust.json"))
+func inferenceTrustFile() (packageTrust, error) {
+	return packageTrust{filepath.Join(home.Packages(), ".package-trust.json")}, nil
 }
 
 func inferenceTrustCommand(args []string, stdout, stderr io.Writer) int {
@@ -273,16 +272,22 @@ func resolveProvider(id string) (providerConfig, error) {
 	return providerConfig{ID: id, Root: root, Path: selected.Path, Artifact: selected.Artifact, Digest: selected.Digest, Version: selected.Package.Version()}, nil
 }
 
-// openProviderSession starts the provider plugin executable and opens a plugin
-// session to it. The caller must close the returned session.
+// openProviderSession has the C engine start the provider plugin executable and
+// opens a plugin session to it. The caller must close the returned session.
 func openProviderSession(ctx context.Context, cfg providerConfig) (*ginference.Session, error) {
 	digest, err := executableDigest(cfg.Path)
 	if err != nil {
 		return nil, err
 	}
 	// The provider serves inference.provider/v1. Open a session to it.
+	executable, err := filepath.Abs(cfg.Path)
+	if err != nil {
+		return nil, err
+	}
 	descriptor := ginference.Descriptor(ginference.Identity{ID: cfg.ID, Revision: digest, Version: cfg.Version})
-	session, err := ginference.Open(ctx, descriptor, ginference.Options{
+	// The C engine launches the provider after Verify passes.
+	launch := ginference.Launch{Executable: executable, Arguments: []string{"run"}, Environment: os.Environ()}
+	session, err := ginference.OpenProcess(ctx, descriptor, launch, ginference.Options{
 		Verify: func(ctx context.Context, d ginference.DescriptorType) error {
 			s, err := store.NewWithLayout(cfg.Root, store.Limits{}, storelayout.Ext())
 			if err != nil {
@@ -307,9 +312,6 @@ func openProviderSession(ctx context.Context, cfg providerConfig) (*ginference.S
 				return inference.ErrAuthorization
 			}
 			return nil
-		},
-		Connect: func(ctx context.Context, d ginference.DescriptorType) (ginference.Backend, error) {
-			return process.Start(ctx, process.Command{Path: cfg.Path, Args: []string{"run"}, Env: os.Environ()})
 		},
 		Authorize: func(ctx context.Context, req ginference.Request) error {
 			return ctx.Err()

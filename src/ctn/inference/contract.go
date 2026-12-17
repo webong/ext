@@ -10,7 +10,7 @@ package inference
 
 import (
 	"context"
-	native "github.com/webong/ext/pkg/ext-go/cengine/plugin"
+	native "github.com/webong/ext/pkg/ext-go/cengine/pledge"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/stream"
 	"github.com/webong/ext/src/ctn/contract/inference"
@@ -21,6 +21,9 @@ const ContractName = "inference.provider"
 
 // ContractVersion is the contract version.
 const ContractVersion = "v1"
+
+// Protocol is the contract and version a provider's entrypoint speaks.
+const Protocol = ContractName + "/" + ContractVersion
 
 // ContractRef is the exact contract reference for inference.provider/v1.
 var ContractRef = plugin.ContractRef{Name: ContractName, Version: ContractVersion}
@@ -33,13 +36,26 @@ type Session = native.Session
 type Options = plugin.Options
 type Request = plugin.Request
 type Backend = plugin.Backend
+type Launch = native.Launch
 
+// Open opens a session over the backend opts.Connect supplies.
 func Open(ctx context.Context, d plugin.Descriptor, opts plugin.Options) (*Session, error) {
 	lib, err := native.Default()
 	if err != nil {
 		return nil, err
 	}
 	return lib.Open(ctx, d, opts)
+}
+
+// OpenProcess opens a session to a provider executable the C engine launches
+// itself: launch.Executable must be absolute, and its environment is scrubbed to
+// PATH plus launch.Environment. opts.Connect is not used.
+func OpenProcess(ctx context.Context, d plugin.Descriptor, launch Launch, opts plugin.Options) (*Session, error) {
+	lib, err := native.Default()
+	if err != nil {
+		return nil, err
+	}
+	return lib.OpenProcess(ctx, d, launch, opts)
 }
 
 // Operation names for the inference.provider/v1 contract. Surfaces are

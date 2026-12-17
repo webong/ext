@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost"
 	"io"
 	"os"
 	"os/exec"
@@ -26,7 +27,7 @@ func fixtureDescriptor() plugin.Descriptor {
 // A real go-plugin subprocess exercises the native startup handshake, cookie,
 // TLS, Dispense, Ext handshake, invocation, and process cleanup for both RPCs.
 func TestGuestProcess(t *testing.T) {
-	transport := os.Getenv("EXT_PLUGIN_TEST_CHILD")
+	transport := os.Getenv("EXT_PLEDGE_TEST_CHILD")
 	if transport == "" {
 		return
 	}
@@ -45,7 +46,7 @@ func TestGuestProcess(t *testing.T) {
 			return r.Payload, nil
 		}
 	}})
-	if os.Getenv("EXT_PLUGIN_CONFORMANCE") == "1" {
+	if os.Getenv("EXT_PLEDGE_CONFORMANCE") == "1" {
 		guest, err = plugintest.Guest()
 	}
 	if err != nil {
@@ -76,9 +77,9 @@ func fixtureClient(t *testing.T, transport hc.Protocol) *hc.Client {
 		t.Fatal(errors.Join(err, closeErr))
 	}
 	command := exec.Command(executable, "-test.run=^TestGuestProcess$")
-	command.Env = []string{"EXT_PLUGIN_TEST_CHILD=" + string(transport)}
-	if os.Getenv("EXT_PLUGIN_CONFORMANCE") == "1" {
-		command.Env = append(command.Env, "EXT_PLUGIN_CONFORMANCE=1")
+	command.Env = []string{"EXT_PLEDGE_TEST_CHILD=" + string(transport)}
+	if os.Getenv("EXT_PLEDGE_CONFORMANCE") == "1" {
+		command.Env = append(command.Env, "EXT_PLEDGE_CONFORMANCE=1")
 	}
 	// Only platform startup material is inherited by this fixture.
 	for _, key := range []string{"PATH", "SystemRoot", "TMPDIR", "TEMP", "TMP"} {
@@ -96,10 +97,10 @@ func fixtureClient(t *testing.T, transport hc.Protocol) *hc.Client {
 	return client
 }
 
-func openFixture(t *testing.T, client *hc.Client, d plugin.Descriptor) (*plugin.Session, error) {
+func openFixture(t *testing.T, client *hc.Client, d plugin.Descriptor) (*refhost.Session, error) {
 	t.Helper()
 	verified := false
-	return plugin.Open(context.Background(), d, plugin.Options{
+	return refhost.Open(context.Background(), d, plugin.Options{
 		Verify: func(context.Context, plugin.Descriptor) error { verified = true; return nil },
 		Connect: func(ctx context.Context, _ plugin.Descriptor) (plugin.Backend, error) {
 			if !verified {
@@ -216,7 +217,7 @@ func TestExistingInterfaceTranslation(t *testing.T) {
 }
 
 func TestBackendConformance(t *testing.T) {
-	t.Setenv("EXT_PLUGIN_CONFORMANCE", "1")
+	t.Setenv("EXT_PLEDGE_CONFORMANCE", "1")
 	for _, protocol := range []hc.Protocol{hc.ProtocolGRPC, hc.ProtocolNetRPC} {
 		t.Run(string(protocol), func(t *testing.T) {
 			plugintest.Run(t, func(ctx context.Context) (plugin.Backend, error) { return Connect(ctx, fixtureClient(t, protocol)) })

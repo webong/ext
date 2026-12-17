@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"github.com/webong/ext/src/ctx/internal/config"
-	modpkg "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	modpkg "github.com/webong/ext/src/ctx/internal/adapter"
 )
 
 var profileNamePattern = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)

@@ -1,6 +1,6 @@
 package yaegi_test
 
-// The shared host cases (lib/plugin/testdata/v1/host-cases.json) are what any
+// The shared host cases (lib/pledge/testdata/v1/host-cases.json) are what any
 // host must observe when it runs the reference conformance guest. They run here
 // against that guest interpreted from source, with the pure-Go session as the
 // host, so the backend is held to the same fixture as the compiled guests. The
@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -21,7 +22,7 @@ import (
 	"github.com/webong/ext/pkg/ext-go/yaegi"
 )
 
-const fixtures = "../../../lib/plugin/testdata/v1"
+const fixtures = "../../../lib/pledge/testdata/v1"
 
 type hostCases struct {
 	Descriptor string             `json:"descriptor"`
@@ -153,7 +154,7 @@ func runHostCase(t *testing.T, ref plugin.ContractRef, d plugin.Descriptor, c ho
 	if c.Authorize == "deny" {
 		authorize = func(context.Context, plugin.Request) error { return plugin.ErrDenied }
 	}
-	s, err := plugin.Open(context.Background(), d, plugin.Options{
+	s, err := refhost.Open(context.Background(), d, plugin.Options{
 		Verify: verify, Authorize: authorize, Timeout: 5 * time.Second,
 		Connect: func(ctx context.Context, _ plugin.Descriptor) (plugin.Backend, error) { return connect(ctx) },
 	})

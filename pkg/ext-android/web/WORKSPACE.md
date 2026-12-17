@@ -1,12 +1,12 @@
 # Android WebView browser workspace
 
-`pkg/ext-android/web/src/android/java/io/github/webong/ext/web/android` owns Android WebView
+`pkg/ext-android/web/src/android/java/io/ext/web/android` owns Android WebView
 behavior. `pkg/ext-android` compiles it into its AAR alongside `pkg/ext-android/web`.
 This is the native source set of the web resource module. Adapted from POS/Xallet's
 workspace, with Expo, app identity, persistent history and Passport storage removed.
 
 ```java
-import io.github.webong.ext.web.android.BrowserWorkspace;
+import io.ext.web.android.BrowserWorkspace;
 
 // Android UI thread. Keep page alive while its view is displayed.
 BrowserWorkspace page = new BrowserWorkspace(activity, "checkout", new BrowserWorkspace.Listener() {

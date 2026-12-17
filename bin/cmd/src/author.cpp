@@ -1,0 +1,629 @@
+#include "platform.hpp"
+#include "author.hpp"
+
+#include <fcntl.h>
+
+#include <algorithm>
+#include <cerrno>
+#include <chrono>
+#include <cstring>
+#include <filesystem>
+#include <limits>
+#include <ostream>
+#include <regex>
+#include <set>
+
+#include "engine.hpp"
+#include "fsutil.hpp"
+#include "home.hpp"
+#include "zip.hpp"
+
+namespace ext {
+
+namespace fs = std::filesystem;
+
+namespace {
+
+constexpr std::int64_t kMaxBytes = 512ll << 20;
+constexpr int kMaxFiles = 4096;
+constexpr std::int64_t kSourceMaxBytes = 4ll << 30;
+constexpr int kSourceMaxFiles = 1 << 17;
+constexpr std::int64_t kMaxArtifactBytes = 4ll << 30;
+constexpr std::size_t kMaxManifestBytes = 16u << 20;
+constexpr std::size_t kMaxBuildLog = 1u << 20;
+constexpr int kBuildTimeoutSeconds = 10 * 60;
+
+struct Options {
+  std::string source, output, os, arch, version, manifest_path = "ext.json";
+};
+
+[[noreturn]] void fail(const std::string& text) { throw std::runtime_error(text); }
+[[noreturn]] void fail_errno(const std::string& what, const std::string& path) {
+  const std::string text = go_errno(errno);
+  throw std::runtime_error(what + " " + path + ": " + text);
+}
+
+// ---- reading and validating a manifest ----
+
+// The manifest is a regular file reached through plain directories.
+void locate(const std::string& root, const std::string& path) {
+  if (!safe_archive_path(path)) fail("invalid plugin contract: invalid package manifest layout");
+  std::string current = root;
+  std::size_t start = 0;
+  for (;;) {
+    const std::size_t slash = path.find('/', start);
+    const bool last = slash == std::string::npos;
+    current = join_path(current, path.substr(start, last ? std::string::npos : slash - start));
+    const FileStat st = link_stat(current);
+    if (!st.exists) fail_errno("lstat", current);
+    if (last ? !st.is_file : !st.is_dir) fail("invalid plugin contract: invalid package manifest path");
+    if (last) return;
+    start = slash + 1;
+  }
+}
+
+// The template for the target (package_template): checked as sealing will leave it, before any
+// artifact is opened, and holding only the target's artifacts.
+Json read_manifest(const Options& o) {
+  static const std::regex target("^[a-z0-9][a-z0-9_]*$");
+  if (!std::regex_match(o.os, target) || !std::regex_match(o.arch, target)) fail("invalid package target");
+  locate(o.source, o.manifest_path);
+  Json m = Json::parse(read_bounded(join_path(o.source, o.manifest_path), kMaxManifestBytes));
+  if (!o.version.empty()) {
+    if (!m["identity"].is_object()) fail("invalid plugin contract: the package declares no identity");
+    m.ref("identity").set("version", o.version);
+  }
+  Json in = Json::object();
+  in.set("manifest", m).set("os", o.os).set("arch", o.arch);
+  try {
+    return library_call("package_template", in);
+  } catch (const EngineError& e) {
+    if (e.code == "unsupported") fail("the package declares nothing that runs on " + o.os + "/" + o.arch);
+    if (e.code == "invalid") fail("invalid plugin contract: the package manifest is not valid for " + o.os + "/" + o.arch);
+    throw;
+  }
+}
+
+// ---- copying declared artifacts ----
+
+struct Budget {
+  std::int64_t bytes = 0;
+  int files = 0;
+  bool source = false;  // a build's source copy rather than declared artifacts
+
+  void copy_file(const std::string& path, const std::string& target, const std::string& rel, const FileStat& info) {
+    const std::int64_t byte_limit = source ? kSourceMaxBytes : kMaxBytes;
+    // The opened file must be the one the walk saw.
+    const FileStat walked = link_stat(path);
+    if (!walked.exists) fail_errno("lstat", path);
+    if (!walked.is_file) fail("artifact changed while copying");
+    const std::optional<FileId> walked_id = path_file_id(path);
+    int in = open(path.c_str(), O_RDONLY | kOpenNoFollow | kOpenBinary);
+    if (in < 0) fail_errno("open", path);
+    const std::optional<FileId> opened = fd_file_id(in);
+    if (!opened || !walked_id || !(*opened == *walked_id)) {
+      close(in);
+      fail("artifact changed while copying");
+    }
+    std::error_code ec;
+    fs::create_directories(fs::path(target).parent_path(), ec);
+    int out = open(target.c_str(), O_WRONLY | O_CREAT | O_EXCL | kOpenBinary, info.mode);
+    if (out < 0) {
+      close(in);
+      fail_errno("create", target);
+    }
+    std::int64_t limit = byte_limit - bytes;
+    if (!source && limit > kMaxArtifactBytes) limit = kMaxArtifactBytes;
+    std::int64_t n = 0;
+    char buffer[65536];
+    bool ok = true;
+    for (;;) {
+      const ssize_t got = read(in, buffer, sizeof buffer);
+      if (got < 0 && errno == EINTR) continue;
+      if (got <= 0) {
+        ok = got == 0;
+        break;
+      }
+      n += got;
+      if (n > limit) break;
+      for (ssize_t off = 0; off < got;) {
+        const ssize_t w = write(out, buffer + off, static_cast<std::size_t>(got - off));
+        if (w < 0 && errno == EINTR) continue;
+        if (w < 0) {
+          ok = false;
+          break;
+        }
+        off += w;
+      }
+      if (!ok) break;
+    }
+    const int saved = errno;
+    close(in);
+    const bool closed = close(out) == 0;
+    bytes += n;
+    if (!ok) {
+      errno = saved;
+      fail_errno("copy", rel);
+    }
+    if (!closed) fail_errno("close", target);
+    if (bytes > byte_limit || n > limit) fail("package exceeds size limit");
+  }
+
+  void walk(const std::string& path, const std::string& source_root, const std::string& dest) {
+    const FileStat st = link_stat(path);
+    if (!st.exists) fail_errno("lstat", path);
+    const std::string rel = fs::path(path).lexically_relative(source_root).string();
+    const std::string target = join_path(dest, rel);
+    if (st.is_dir) {
+      std::error_code ec;
+      fs::create_directories(target, ec);
+      if (ec) fail("create " + target + ": " + ec.message());
+      set_mode(target, 0700);
+      std::vector<std::string> names;
+      for (fs::directory_iterator it(path, ec), end; !ec && it != end; it.increment(ec)) {
+        names.push_back(it->path().filename().string());
+      }
+      if (ec) fail("read " + path + ": " + ec.message());
+      std::sort(names.begin(), names.end());
+      for (const std::string& name : names) walk(join_path(path, name), source_root, dest);
+      return;
+    }
+    if (++files > (source ? kSourceMaxFiles : kMaxFiles)) fail("too many package files");
+    if (source && st.is_symlink) {
+      // Recreated, never followed; sealing still refuses symlinked artifacts.
+      const std::optional<std::string> link = read_symlink(path);
+      if (!link) fail("a symbolic link cannot be copied on this system: " + rel);
+      std::error_code ec;
+      fs::create_directories(fs::path(target).parent_path(), ec);
+      if (!make_symlink(*link, target)) fail_errno("symlink", target);
+      return;
+    }
+    if (!st.is_file) fail("non-regular package artifact: " + rel);
+    copy_file(path, target, rel, st);
+  }
+
+  // Copies relative (a file or directory below source) into dest, keeping its place.
+  void copy(const std::string& source_root, const std::string& dest, const std::string& relative) {
+    FileStat st = link_stat(source_root);
+    if (!st.exists) fail_errno("lstat", source_root);
+    if (!st.is_dir) fail("source must be a real directory");
+    std::string current = source_root;
+    std::size_t start = 0;
+    for (;;) {
+      const std::size_t slash = relative.find('/', start);
+      const std::string part = relative.substr(start, slash == std::string::npos ? std::string::npos : slash - start);
+      if (part.empty() || part == "..") fail("unsafe artifact path");
+      current = join_path(current, part);
+      st = link_stat(current);
+      if (!st.exists) fail_errno("lstat", current);
+      if (st.is_symlink) fail("symlink is not a package artifact: " + relative);
+      if (slash == std::string::npos) break;
+      start = slash + 1;
+    }
+    walk(current, source_root, dest);
+  }
+};
+
+// ---- sealing ----
+
+struct Prepared {
+  std::string staging;
+  Json manifest;
+};
+
+// What sealing refused, said for the author.
+[[noreturn]] void seal_failed(const EngineError& e) {
+  if (e.code == "mismatch") fail("an artifact does not match the digest the manifest gives for it");
+  if (e.code == "invalid") fail("invalid plugin contract: the package cannot be sealed");
+  throw;
+}
+
+// Seals the template in root for the target with the library (package_seal) and writes the sealed
+// manifest there. root holds the artifacts; the sealed manifest is returned.
+Json seal_in(const Json& manifest, const std::string& root, const std::string& manifest_path, const std::string& os,
+             const std::string& arch) {
+  Json in = Json::object();
+  in.set("manifest", manifest).set("root", root).set("manifest_path", manifest_path).set("os", os).set("arch", arch);
+  Json sealed;
+  try {
+    sealed = library_call("package_seal", in);
+  } catch (const EngineError& e) {
+    seal_failed(e);
+  }
+  const std::string path = join_path(root, manifest_path);
+  std::error_code ec;
+  fs::create_directories(fs::path(path).parent_path(), ec);
+  write_atomic(path, sealed.dump_indent_go() + "\n");
+  set_mode(path, 0600);
+  return sealed;
+}
+
+// Copies only the declared artifacts for the target into a private staging directory and seals
+// it there. Existing hashes and revisions are never silently replaced. The caller removes staging.
+Prepared prepare(const Options& o) {
+  const Json m = read_manifest(o);
+  Prepared out;
+  out.staging = make_temp_dir("ext-package-author-");
+  try {
+    Budget budget;
+    for (const Json& a : m["artifacts"].is_array() ? m["artifacts"].as_array() : Json::Array{}) {
+      budget.copy(o.source, out.staging, a["path"].str());
+    }
+    out.manifest = seal_in(m, out.staging, o.manifest_path, o.os, o.arch);
+  } catch (...) {
+    remove_all(out.staging);
+    throw;
+  }
+  return out;
+}
+
+// Seals the template in source in place, against the artifacts beside it: the sealed manifest
+// replaces the template. Nothing is copied, installed or trusted.
+Json seal_dir(const Options& o) {
+  const FileStat st = link_stat(o.source);
+  if (!st.exists) fail_errno("lstat", o.source);
+  if (!st.is_dir) fail("source must be a real directory");
+  const Json m = read_manifest(o);
+  return seal_in(m, o.source, o.manifest_path, o.os, o.arch);
+}
+
+// Writes a new zip. It never overwrites existing output or installs or trusts a package.
+void pack(const Options& o) {
+  Prepared p = prepare(o);
+  struct Cleanup {
+    std::string d;
+    ~Cleanup() { remove_all(d); }
+  } cleanup{p.staging};
+  if (o.output.empty()) fail("package output is required");
+  if (link_stat(o.output).exists) fail("output already exists");
+  if (errno != ENOENT) fail_errno("lstat", o.output);
+  std::error_code ec;
+  const fs::path parent = fs::path(o.output).parent_path().empty() ? fs::path(".") : fs::path(o.output).parent_path();
+  fs::create_directories(parent, ec);
+  if (ec) fail("create " + parent.string() + ": " + ec.message());
+  const std::string tmpl = join_path(parent.string(), ".ext-package-XXXXXX");
+  std::string temp = tmpl;
+  const int fd = make_temp_file(&temp);
+  if (fd < 0) fail_errno("create", tmpl);
+  close(fd);
+  struct Remove {
+    std::string f;
+    ~Remove() { unlink(f.c_str()); }
+  } remove_temp{temp};
+  unlink(temp.c_str());  // the zip writer creates its file itself
+  write_store_zip(p.staging, temp);
+  // Link publishes atomically without replacing a concurrent writer's output.
+  if (!publish_link(temp, o.output)) fail_errno("link", o.output);
+}
+
+// ---- build ----
+
+// The PATH lookup for a bare name.
+std::string find_executable(const std::string& name) {
+  if (name.find('/') != std::string::npos || name.find('\\') != std::string::npos) return name;
+  const std::string found = find_in_path(name);
+  if (found.empty()) fail("package build: exec: \"" + name + "\": executable file not found in $PATH\n");
+  return found;
+}
+
+// Runs the author's explicit command in an isolated source copy, then packs its declared
+// outputs. The command is executed directly, never interpreted by an implicit shell.
+void build(Options o, const Args& command) {
+  if (command.empty()) fail("build requires an explicit command after --");
+  read_manifest(o);
+  const std::string stage = make_temp_dir("ext-package-build-");
+  struct Cleanup {
+    std::string d;
+    ~Cleanup() { remove_all(d); }
+  } cleanup{stage};
+  Budget budget;
+  budget.source = true;
+  budget.copy(o.source, stage, ".");
+
+  const bool relative_path = command[0].find_first_of("/\\") != std::string::npos;
+  const std::string program = relative_path && !fs::path(command[0]).is_absolute()
+                                  ? join_path(stage, command[0])
+                                  : find_executable(command[0]);
+  std::vector<std::string> env;
+  const std::set<std::string> drop{"GOWORK", "GOOS", "GOARCH", "EXT_PACKAGE_OS", "EXT_PACKAGE_ARCH"};
+  for (char** e = environment_strings(); e && *e; ++e) {
+    const std::string entry = *e;
+    if (!drop.count(entry.substr(0, entry.find('=')))) env.push_back(entry);
+  }
+  for (const std::string& add : {std::string("GOWORK=off"), "GOOS=" + o.os, "GOARCH=" + o.arch,
+                                 "EXT_PACKAGE_OS=" + o.os, "EXT_PACKAGE_ARCH=" + o.arch}) {
+    env.push_back(add);
+  }
+  CaptureOptions run;
+  run.program = program;
+  run.argv = command;
+  run.env = env;
+  run.cwd = stage;
+  run.timeout_seconds = kBuildTimeoutSeconds;
+  run.max_log = kMaxBuildLog;
+  const CaptureResult result = run_captured(run);
+  if (result.exec_errno != 0) {
+    fail("package build: fork/exec " + program + ": " + go_errno(result.exec_errno) + "\n" + result.log);
+  }
+  if (result.killed) fail("package build: signal: killed\n" + result.log);
+  if (result.exit_code != 0) fail("package build: exit status " + std::to_string(result.exit_code) + "\n" + result.log);
+  o.source = stage;
+  pack(o);
+}
+
+// ---- sealing one executable ----
+
+std::string seal_usage() {
+  return "Usage of ext package pack:\n  -arch string\n    \ttarget architecture (default: current)\n"
+         "  -binary string\n    \tcompiled guest executable\n  -descriptor string\n    \tguest descriptor JSON\n"
+         "  -manifest string\n    \toutput package-relative manifest path (default \"ext.json\")\n"
+         "  -os string\n    \ttarget operating system (default: current)\n"
+         "  -output string\n    \tnew sealed package directory\n  -protocol string\n    \tdeclared contract/version\n";
+}
+
+void seal_executable(const Args& args, Streams& io, int* code) {
+  std::string descriptor_path, protocol, binary, output, os = platform_os(), arch = platform_arch(), manifest_path = "ext.json";
+  std::size_t i = 0;
+  for (; i < args.size(); ++i) {
+    std::string a = args[i];
+    if (a == "--") {
+      ++i;
+      break;
+    }
+    const std::size_t dashes = a.rfind("--", 0) == 0 ? 2 : 1;
+    std::string name = a.substr(dashes), value;
+    const std::size_t eq = name.find('=');
+    const bool inline_value = eq != std::string::npos;
+    if (inline_value) {
+      value = name.substr(eq + 1);
+      name = name.substr(0, eq);
+    }
+    std::string* target = name == "descriptor" ? &descriptor_path
+                          : name == "manifest" ? &manifest_path
+                          : name == "protocol" ? &protocol
+                          : name == "binary"   ? &binary
+                          : name == "output"   ? &output
+                          : name == "os"       ? &os
+                          : name == "arch"     ? &arch
+                                               : nullptr;
+    if (a.size() < 2 || a[0] != '-') break;  // an operand: flag parsing stops, then NArg != 0
+    if (!target) {
+      io.err << "flag provided but not defined: -" << name << '\n' << seal_usage();
+      *code = 2;
+      return;
+    }
+    if (!inline_value) {
+      if (i + 1 >= args.size()) {
+        io.err << "flag needs an argument: -" << name << '\n' << seal_usage();
+        *code = 2;
+        return;
+      }
+      value = args[++i];
+    }
+    *target = value;
+  }
+  if (i < args.size() || descriptor_path.empty() || protocol.empty() || binary.empty() || output.empty()) {
+    io.err << "ext: package pack requires --descriptor, --protocol, --binary and --output\n";
+    *code = 2;
+    return;
+  }
+  Json descriptor;
+  try {
+    std::optional<std::string> text = read_file(descriptor_path);
+    if (!text) {
+      io.err << "open " << descriptor_path << ": no such file or directory\n";
+      *code = 1;
+      return;
+    }
+    if (text->size() > (1u << 20)) fail("package descriptor exceeds 1 MiB");
+    descriptor = Json::parse(*text);
+    // Decoded strictly: unknown fields are refused. Whether it is
+    // valid is the engine's to say, when the sealed manifest is validated.
+    if (descriptor.is_object()) {
+      for (const auto& [key, v] : descriptor.as_object()) {
+        (void)v;
+        if (key != "apiVersion" && key != "identity" && key != "contracts" && key != "reverse") {
+          fail("json: unknown field \"" + key + "\"");
+        }
+      }
+    }
+  } catch (const std::exception& e) {
+    io.err << "ext: invalid package descriptor: " << e.what() << '\n';
+    *code = 1;
+    return;
+  }
+  try {
+    bool declared = false;
+    for (const Json& c : descriptor["contracts"].as_array()) {
+      declared = declared || c["name"].str() + "/" + c["version"].str() == protocol;
+    }
+    if (!declared) fail("invalid plugin contract");
+    const FileStat st = link_stat(binary);
+    if (!st.exists) fail_errno("lstat", binary);
+    if (!st.is_file) fail("invalid plugin contract");
+    if (link_stat(output).exists) fail("invalid plugin contract: output directory exists");
+    if (errno != ENOENT) fail_errno("lstat", output);
+    const fs::path parent = fs::path(output).parent_path().empty() ? fs::path(".") : fs::path(output).parent_path();
+    std::error_code ec;
+    fs::create_directories(parent, ec);
+    if (ec) fail("create " + parent.string() + ": " + ec.message());
+    const std::string staging = make_temp_dir(".ext-package-", parent.string());
+    struct Cleanup {
+      std::string d;
+      ~Cleanup() { remove_all(d); }
+    } cleanup{staging};
+    const std::string name = os == "windows" ? "provider.exe" : "provider";
+    copy_new_file(binary, join_path(staging, name), static_cast<std::uint64_t>(kMaxArtifactBytes));
+    set_mode(join_path(staging, name), 0700);
+    if (!safe_archive_path(manifest_path)) fail("invalid plugin contract");
+    // The template the library seals: one argv entrypoint, so the revision is the binary's digest.
+    Json identity = descriptor["identity"];
+    identity.set("revision", "");
+    Json artifact = Json::object();
+    artifact.set("name", "main").set("path", name).set("os", os).set("arch", arch);
+    Json entry = Json::object();
+    Json protocols = Json::array();
+    protocols.push(protocol);
+    entry.set("name", "main").set("runtime", "argv").set("artifact", "main").set("protocols", protocols);
+    Json artifacts = Json::array(), entrypoints = Json::array();
+    artifacts.push(artifact);
+    entrypoints.push(entry);
+    Json manifest = Json::object();
+    manifest.set("apiVersion", "ext.io/v1")
+        .set("kind", "package")
+        .set("artifacts", artifacts)
+        .set("entrypoints", entrypoints)
+        .set("identity", identity)
+        .set("contracts", descriptor["contracts"]);
+    if (descriptor["reverse"].is_array()) manifest.set("reverse", descriptor["reverse"]);
+    seal_in(manifest, staging, manifest_path, os, arch);
+    if (rename(staging.c_str(), output.c_str()) != 0) fail_errno("rename", output);
+    io.out << "packed " << identity["id"].str() << " in " << output << '\n';
+    *code = 0;
+  } catch (const std::exception& e) {
+    io.err << "ext: package pack: " << e.what() << '\n';
+    *code = 1;
+  }
+}
+
+// ---- command line ----
+
+// The flags "ext package pack|build|test" take after the source directory, parsed as
+// -x v, --x v or --x=v, stopping at the first operand or "--".
+bool parse_flags(const std::string& sub, const Args& args, Options* o, Args* rest, Streams& io) {
+  const std::string usage = "Usage of ext package " + sub +
+                            ":\n  -arch string\n    \ttarget architecture (default \"" + o->arch +
+                            "\")\n  -manifest string\n    \tpackage-relative manifest path (default \"ext.json\")\n"
+                            "  -os string\n    \ttarget operating system (default \"" + o->os +
+                            "\")\n" + (sub == "seal" || sub == "test" ? "" : "  -output string\n    \tnew package ZIP\n") +
+                            "  -version string\n    \tidentity version to record (default: the manifest's)\n";
+  std::size_t i = 0;
+  for (; i < args.size(); ++i) {
+    const std::string& a = args[i];
+    if (a == "--") {
+      ++i;
+      break;
+    }
+    if (a.size() < 2 || a[0] != '-') break;
+    const std::size_t dashes = a[1] == '-' ? 2 : 1;
+    std::string name = a.substr(dashes), value;
+    const std::size_t eq = name.find('=');
+    const bool inline_value = eq != std::string::npos;
+    if (inline_value) {
+      value = name.substr(eq + 1);
+      name = name.substr(0, eq);
+    }
+    const bool writes_zip = sub == "pack" || sub == "build";
+    std::string* target = name == "manifest"              ? &o->manifest_path
+                          : name == "output" && writes_zip ? &o->output
+                          : name == "os"                   ? &o->os
+                          : name == "arch"                 ? &o->arch
+                          : name == "version"              ? &o->version
+                                                           : nullptr;
+    if (!target) {
+      io.err << (name == "h" || name == "help" ? "" : "flag provided but not defined: -" + name + "\n") << usage;
+      return false;
+    }
+    if (!inline_value) {
+      if (i + 1 >= args.size()) {
+        io.err << "flag needs an argument: -" << name << '\n' << usage;
+        return false;
+      }
+      value = args[++i];
+    }
+    *target = value;
+  }
+  rest->assign(args.begin() + static_cast<std::ptrdiff_t>(i), args.end());
+  return true;
+}
+
+}  // namespace
+
+int Author::run(const std::string& sub, const Args& args, Streams& io) const {
+  if (sub == "pack" && !args.empty() && args[0].rfind("--", 0) == 0) {
+    int code = 0;
+    seal_executable(args, io, &code);
+    return code;
+  }
+  if (args.empty()) {
+    io.err << "ext: package " << sub << " requires a directory or package ID\n";
+    return 2;
+  }
+  if (sub == "doctor") {
+    if (args.size() != 1) {
+      io.err << "usage: ext package doctor <installed-id>\n";
+      return 2;
+    }
+    try {
+      const Installed p = store_.load(args[0]);
+      const bool trusted = trust_.trusted(store_, p);
+      auto fits = [](const Json& a) {
+        return (a["os"].str().empty() || a["os"].str() == platform_os()) && (a["arch"].str().empty() || a["arch"].str() == platform_arch());
+      };
+      const Json& artifacts = p.manifest["artifacts"];
+      const Json& entrypoints = p.manifest["entrypoints"];
+      auto count = [](const Json& v) { return v.is_array() ? v.as_array().size() : 0; };
+      // A package without artifacts has nothing platform-specific to run.
+      bool compatible = count(artifacts) == 0 && count(entrypoints) == 0;
+      if (count(entrypoints) == 0) {
+        for (const Json& a : artifacts.as_array()) compatible = compatible || fits(a);
+      }
+      for (const Json& e : entrypoints.is_array() ? entrypoints.as_array() : Json::Array{}) {
+        for (const Json& a : artifacts.as_array()) {
+          if (a["name"].str() == e["artifact"].str() && fits(a)) compatible = true;
+        }
+      }
+      io.out << "package " << p.name() << ": integrity=valid trusted=" << (trusted ? "true" : "false")
+             << " target-compatible=" << (compatible ? "true" : "false") << " contracts=" << count(p.manifest["contracts"])
+             << " (no guest executed)\n";
+      return trusted && compatible ? 0 : 1;
+    } catch (const EngineError& e) {
+      io.err << (e.code == "not_found" ? "plugin package not installed" : e.what()) << '\n';
+      return 1;
+    } catch (const std::exception& e) {
+      io.err << e.what() << '\n';
+      return 1;
+    }
+  }
+  Options o;
+  o.source = args[0];
+  o.os = platform_os();
+  o.arch = platform_arch();
+  Args rest;
+  if (!parse_flags(sub, Args(args.begin() + 1, args.end()), &o, &rest, io)) return 2;
+  if (sub != "build" && !rest.empty()) {
+    io.err << "unexpected package arguments\n";
+    return 2;
+  }
+  if ((sub == "pack" || sub == "build") && o.output.empty()) {
+    io.err << "ext: --output is required\n";
+    return 2;
+  }
+  try {
+    if (sub == "seal") {
+      const Json sealed = seal_dir(o);
+      const std::string version = sealed["identity"]["version"].str();
+      io.out << "sealed package " << sealed["identity"]["id"].str() << (version.empty() ? "" : " " + version) << " for "
+             << o.os << '/' << o.arch << " in " << o.source << '\n';
+      return 0;
+    }
+    if (sub == "pack") {
+      pack(o);
+    } else if (sub == "build") {
+      build(o, rest);
+    } else {
+      Prepared p = prepare(o);
+      remove_all(p.staging);
+      io.out << "package " << p.manifest["identity"]["id"].str() << ": manifest and declared artifacts valid for " << o.os
+             << '/' << o.arch << " (no guest executed)\n";
+      return 0;
+    }
+  } catch (const std::exception& e) {
+    io.err << "ext: package " << sub << ": " << e.what() << '\n';
+    return 1;
+  }
+  io.out << (sub == "build" ? "built" : "packed") << " package " << o.output << '\n';
+  return 0;
+}
+
+}  // namespace ext

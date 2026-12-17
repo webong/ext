@@ -32,10 +32,8 @@ PowerShell implementations where Windows needs them.
   and source installers for each platform.
 - Explicit `EXT_SHELL`/`--shell` selection and dynamic PowerShell completion for
   commands, adapters, profiles, selectors, and discovered context values.
-- An optional cross-platform adapter catalog and `ctx setup` selection flow.
-  Installers default to the core alone; `--adapters`, `--all`, or `--interactive`
-  on POSIX and `-Adapters`, `-AllAdapters`, or `-Interactive` on Windows fetch or
-  prepare the catalog explicitly.
+- Adapters as Ext packages: the installer installs `ext` alone, and `ext source` and
+  `ext package` install and trust adapters explicitly.
 
 Build and install Ext with its CTX package locally:
 

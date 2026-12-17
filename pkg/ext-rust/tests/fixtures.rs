@@ -1,5 +1,5 @@
 //! The language-neutral fixtures for progress events and reverse calls
-//! (lib/plugin/testdata/v1), which the Go contract computes and every SDK must
+//! (lib/pledge/testdata/v1), which the Go contract computes and every SDK must
 //! reproduce: frames, the sender's rate limiter and the wire model.
 use ext_io::plugin::{
     frames::{check_progress_frame, check_reverse_request, check_reverse_response, Limiter},
@@ -41,7 +41,7 @@ impl Mismatches {
 #[test]
 fn frames_are_judged_as_the_go_contract_judges_them() {
     let root = fixture(include_str!(
-        "../../../lib/plugin/testdata/v1/frame-cases.json"
+        "../../../lib/pledge/testdata/v1/frame-cases.json"
     ));
     let mut bad = Mismatches::default();
     let mut total = 0;
@@ -85,7 +85,7 @@ fn frames_are_judged_as_the_go_contract_judges_them() {
 #[test]
 fn the_rate_limiter_reproduces_every_step() {
     let root = fixture(include_str!(
-        "../../../lib/plugin/testdata/v1/progress-limiter-cases.json"
+        "../../../lib/pledge/testdata/v1/progress-limiter-cases.json"
     ));
     let mut bad = Mismatches::default();
     let list = cases(&root, "cases");
@@ -129,7 +129,7 @@ fn descriptor_of(raw: &str) -> Option<Descriptor> {
 #[test]
 fn the_wire_model_is_judged_as_the_go_contract_judges_it() {
     let root = fixture(include_str!(
-        "../../../lib/plugin/testdata/v1/model-cases.json"
+        "../../../lib/pledge/testdata/v1/model-cases.json"
     ));
     let mut bad = Mismatches::default();
     let descriptors = cases(&root, "descriptors");

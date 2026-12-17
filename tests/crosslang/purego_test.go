@@ -14,11 +14,11 @@ import (
 	engine "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/enginetest"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
-	"github.com/webong/ext/tests/crosslang/internal/pluginbind"
+	"github.com/webong/ext/tests/crosslang/internal/pledgebind"
 )
 
 // pureGoGuestEnv makes the test binary the guest of the purego tests.
-const pureGoGuestEnv = "EXT_PLUGIN_PUREGO_TEST_GUEST"
+const pureGoGuestEnv = "EXT_PLEDGE_PUREGO_TEST_GUEST"
 
 var (
 	pureGoContract = engine.ContractRef{Name: "purego.test", Version: "v1"}
@@ -76,19 +76,19 @@ func TestMain(m *testing.M) {
 	os.Exit(m.Run())
 }
 
-// pureGo is lib/plugin's library interface through purego: EXT_PLUGIN_LIBRARY names a built
-// libext_plugin_host, which scripts/plugin-engine-test.sh sets.
-func pureGo(t *testing.T) *pluginbind.Library {
+// pureGo is lib/pledge's library interface through purego: EXT_PLEDGE_LIBRARY names a built
+// libext_pledge_host, which scripts/pledge-test.sh sets.
+func pureGo(t *testing.T) *pledgebind.Library {
 	t.Helper()
-	path := os.Getenv("EXT_PLUGIN_LIBRARY")
+	path := os.Getenv("EXT_PLEDGE_LIBRARY")
 	if path == "" || !library.Supported() {
-		t.Skip("set EXT_PLUGIN_LIBRARY to a built lib/plugin shared library")
+		t.Skip("set EXT_PLEDGE_LIBRARY to a built lib/pledge shared library")
 	}
 	lib, err := library.Open(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	x, err := pluginbind.Bind(lib)
+	x, err := pledgebind.Bind(lib)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -101,7 +101,7 @@ func TestPureGoAgreesWithTheOracle(t *testing.T) {
 	lib := pureGo(t)
 	h := enginetest.Engine{
 		Name:     "purego",
-		Fixtures: "../../lib/plugin/testdata",
+		Fixtures: "../../lib/pledge/testdata",
 		Call:     func(op string, in json.RawMessage) (json.RawMessage, error) { return services(lib, op, in) },
 		OpenProcess: func(ctx context.Context, d engine.Descriptor, l enginetest.Launch, o engine.Options) (enginetest.Session, error) {
 			s, err := openPureGo(ctx, lib, d, pureGoLaunch{Executable: l.Executable, Environment: l.Environment}, o)
@@ -117,7 +117,7 @@ func TestPureGoAgreesWithTheOracle(t *testing.T) {
 }
 
 // services runs one of the engine's pure services by name: handle 0, through the described runtime.
-func services(lib *pluginbind.Library, op string, in json.RawMessage) (json.RawMessage, error) {
+func services(lib *pledgebind.Library, op string, in json.RawMessage) (json.RawMessage, error) {
 	if len(in) == 0 {
 		in = json.RawMessage("{}")
 	}

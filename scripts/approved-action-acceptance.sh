@@ -13,7 +13,7 @@ else
 fi
 for lib in plugin ledger agenda; do
  case "$lib" in
- plugin) variable=EXT_PLUGIN_LIBRARY; option=EXT_BUILD_SHARED; stem=ext_plugin_host; target=ext_plugin_host_shared;;
+ plugin) variable=EXT_PLEDGE_LIBRARY; option=EXT_BUILD_SHARED; stem=ext_pledge_host; target=ext_pledge_host_shared;;
  ledger) variable=EXT_LEDGER_LIBRARY; option=EXT_LEDGER_SHARED; stem=ext_ledger; target=ext_ledger_shared;;
  agenda) variable=EXT_AGENDA_LIBRARY; option=EXT_AGENDA_SHARED; stem=ext_agenda; target=ext_agenda_shared;;
  esac

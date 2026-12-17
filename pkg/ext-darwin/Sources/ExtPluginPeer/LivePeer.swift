@@ -13,8 +13,8 @@ public struct LivePeerError: Error, Sendable {
         self.message = message
     }
 
-    fileprivate init(_ status: ext_plugin_status, operation: String) {
-        let name = String(cString: ext_plugin_code_name(status))
+    fileprivate init(_ status: ext_pledge_status, operation: String) {
+        let name = String(cString: ext_pledge_code_name(status))
         self.init(name, "peer \(operation) failed (\(name))")
     }
 }
@@ -35,9 +35,9 @@ public final class LivePeer: @unchecked Sendable {
         let data = try Self.encode(config)
         var opened: UInt64 = 0
         let status = data.withUnsafeBytes { bytes in
-            ext_plugin_open(bytes.bindMemory(to: CChar.self).baseAddress, bytes.count, &opened)
+            ext_pledge_open(bytes.bindMemory(to: CChar.self).baseAddress, bytes.count, &opened)
         }
-        guard status == EXT_PLUGIN_OK else { throw LivePeerError(status, operation: "open") }
+        guard status == EXT_PLEDGE_OK else { throw LivePeerError(status, operation: "open") }
         handle = opened
     }
 
@@ -76,7 +76,7 @@ public final class LivePeer: @unchecked Sendable {
         let current = handle
         handle = 0
         lock.unlock()
-        if current != 0 { ext_plugin_close(current) }
+        if current != 0 { ext_pledge_close(current) }
     }
 
     // C holds an in-flight reference during each operation. Keep the Swift
@@ -93,10 +93,10 @@ public final class LivePeer: @unchecked Sendable {
         var output: UnsafeMutablePointer<CChar>?
         var size = 0
         let status = input.withUnsafeBytes { bytes in
-            ext_plugin_call(current, op, bytes.bindMemory(to: CChar.self).baseAddress, bytes.count, &output, &size)
+            ext_pledge_call(current, op, bytes.bindMemory(to: CChar.self).baseAddress, bytes.count, &output, &size)
         }
-        defer { ext_plugin_free(output) }
-        guard status == EXT_PLUGIN_OK else { throw LivePeerError(status, operation: op) }
+        defer { ext_pledge_free(output) }
+        guard status == EXT_PLEDGE_OK else { throw LivePeerError(status, operation: op) }
         guard let output else { throw LivePeerError("invalid", "peer returned no JSON") }
         return Data(bytes: output, count: size)
     }

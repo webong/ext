@@ -122,10 +122,10 @@ dependencies = [
 ]
 
 [[package]]
-name = "ext-plugin-engine"
+name = "ext-pledge-engine"
 version = "0.0.0"
 dependencies = [
- "ext-plugin-engine",
+ "ext-pledge-engine",
  "rcgen",
  "rustls",
  "serde_json",

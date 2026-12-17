@@ -50,7 +50,7 @@ window or capture handles return `stale`.
 
 ## Interactive verification
 
-Set `EXT_SURFACE_EXT`, `EXT_SURFACE_PACKAGE`, `EXT_PLUGIN_LIBRARY` and
+Set `EXT_SURFACE_EXT`, `EXT_SURFACE_PACKAGE`, `EXT_PLEDGE_LIBRARY` and
 `EXT_LEDGER_LIBRARY` to absolute paths to the CLI, sealed guest archive and
 current native libraries. Run on a Windows desktop from the Ext source tree.
 

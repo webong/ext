@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/packages"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -13,9 +14,8 @@ import (
 	"testing"
 	"time"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
-	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/store"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 )
 
 func invokeHost(t *testing.T, root string, want int, args ...string) []byte {
@@ -29,7 +29,7 @@ func invokeHost(t *testing.T, root string, want int, args ...string) []byte {
 		if key == "GOWORK" {
 			continue
 		}
-		if strings.HasPrefix(key, "EXT_") && key != "EXT_PLUGIN_LIBRARY" && key != "EXT_LEDGER_LIBRARY" && key != "EXT_AGENDA_LIBRARY" {
+		if strings.HasPrefix(key, "EXT_") && key != "EXT_PLEDGE_LIBRARY" && key != "EXT_LEDGER_LIBRARY" && key != "EXT_AGENDA_LIBRARY" {
 			continue
 		}
 		command.Env = append(command.Env, entry)
@@ -91,15 +91,15 @@ func TestApprovedArtifact(t *testing.T) {
 			if err = os.WriteFile(guest, binary, 0700); err != nil {
 				t.Fatal(err)
 			}
-			contract := plugin.ContractRef{Name: "example.artifact", Version: "v1"}
-			m, err := packagekit.ExecutableManifest("example/artifact", "", []plugin.Contract{{ContractRef: contract, Operations: []plugin.Operation{{Name: "inspect"}, {Name: "execute"}, {Name: "verify"}}}}, guest)
+			contract := pledge.ContractRef{Name: "example.artifact", Version: "v1"}
+			m, err := packages.ExecutableManifest("example/artifact", "", []pledge.Contract{{ContractRef: contract, Operations: []pledge.Operation{{Name: "inspect"}, {Name: "execute"}, {Name: "verify"}}}}, guest)
 			if err != nil {
 				t.Fatal(err)
 			}
 			if err = store.WriteManifest(dir, m); err != nil {
 				t.Fatal(err)
 			}
-			packageDigest, err := plugin.DirectoryDigest(dir)
+			packageDigest, err := pledge.DirectoryDigest(dir)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -14,7 +14,7 @@ import (
 
 // DirectoryDigest hashes every regular file, including manifests and assets,
 // in sorted slash-path order. Symlinks and special files are rejected. The
-// digest format preserves CTX's existing adapter trust records:
+// digest format is the one installed packages' trust records use:
 // SHA256(concat("./" + relativePath + " " + fileSHA256 + "\n")).
 // Installers must protect the directory against concurrent replacement; this
 // function is integrity checking, not an OS sandbox or atomic exec primitive.

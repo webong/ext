@@ -12,10 +12,10 @@ import (
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
 )
 
-const good = `{"schema":"ext.library.citation/v1","library":"ext_plugin","version":"0.4.0","assets":[
- {"targets":["linux/amd64"],"url":"https://example.com/a.tar.gz","sha256":"%s","root":"ext-plugin-0.4.0-linux-x86_64",
-  "drivers":{"cgo":{"include":"include","static":"lib/libext_plugin_host_static.a","cflags":["-DEXT_PLUGIN_HOST_STATIC"]},"purego":{"shared":"lib/libext_plugin_host.so"}}},
- {"targets":["darwin/amd64","darwin/arm64"],"url":"https://example.com/m.tar.gz","sha256":"%s","drivers":{"purego":{"shared":"lib/libext_plugin_host.dylib"}}}]}`
+const good = `{"schema":"ext.library.citation/v1","library":"ext_pledge","version":"0.4.0","assets":[
+ {"targets":["linux/amd64"],"url":"https://example.com/a.tar.gz","sha256":"%s","root":"ext-pledge-0.4.0-linux-x86_64",
+  "drivers":{"cgo":{"include":"include","static":"lib/libext_pledge_host_static.a","cflags":["-DEXT_PLEDGE_HOST_STATIC"]},"purego":{"shared":"lib/libext_pledge_host.so"}}},
+ {"targets":["darwin/amd64","darwin/arm64"],"url":"https://example.com/m.tar.gz","sha256":"%s","drivers":{"purego":{"shared":"lib/libext_pledge_host.dylib"}}}]}`
 
 func citation(replace ...string) string {
 	s := strings.Replace(good, "%s", strings.Repeat("a", 64), 1)
@@ -56,12 +56,12 @@ func TestCitation(t *testing.T) {
 		"an unknown field":   citation(`"version"`, `"extra":1,"version"`),
 		"a plain http url":   citation("https://example.com/a", "http://example.com/a"),
 		"a short digest":     citation(strings.Repeat("a", 64), "abc"),
-		"a path that leaves": citation("lib/libext_plugin_host.so", "../libext_plugin_host.so"),
+		"a path that leaves": citation("lib/libext_pledge_host.so", "../libext_pledge_host.so"),
 		"an absolute path":   citation(`"include"`, `"/usr/include"`),
 		"a target twice":     citation(`"darwin/amd64"`, `"linux/amd64"`),
-		"no driver":          citation(`"drivers":{"purego":{"shared":"lib/libext_plugin_host.dylib"}}`, `"drivers":{}`),
+		"no driver":          citation(`"drivers":{"purego":{"shared":"lib/libext_pledge_host.dylib"}}`, `"drivers":{}`),
 		"a schema":           citation("ext.library.citation/v1", "v2"),
-		"a library name":     citation(`"ext_plugin"`, `"Ext-Plugin"`),
+		"a library name":     citation(`"ext_pledge"`, `"Ext-Plugin"`),
 	} {
 		if _, err := library.ParseCitation([]byte(bad)); err == nil {
 			t.Errorf("%s was accepted", name)

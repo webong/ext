@@ -590,3 +590,26 @@ test('stores and layered views retain the host-selected manifest filename',async
   assert.equal(JSON.parse((await layered.load('example/custom')).manifest).identity.id,'example/custom');
  } finally { if(layered)await layered.close();if(store)await store.close();await rm(base,{recursive:true,force:true}); }
 });
+
+test('peer events wait on libuv poll via notify_fd without starving the worker pool',{skip:process.platform==='win32'},async()=>{
+ const code=`import assert from 'node:assert/strict';
+  import {stat} from 'node:fs/promises';
+  import {loadEngine} from ${JSON.stringify(new URL('./index.mjs',import.meta.url).href)};
+  const engine=loadEngine(process.env.EXT_ENGINE_ADDON);
+  const peers=Array.from({length:6},()=>new engine.Peer({mode:'directory'}));
+  try{
+   assert.deepEqual(await peers[0].events({timeout_ms:30}),[]);
+   const t0=Date.now();
+   const waits=peers.map(p=>p.events({timeout_ms:5000}).then(()=>'ok',e=>e.code));
+   // With UV_THREADPOOL_SIZE=1, if events() consumed a libuv worker thread this stat()
+   // and close() would stall for 5000ms.
+   const st=await stat(process.execPath);
+   assert.ok(st.size>0);
+   await Promise.all(peers.map(p=>p.close()));
+   const codes=await Promise.all(waits);
+   const elapsed=Date.now()-t0;
+   assert.ok(elapsed<2000,'expected immediate wakeup on close, took '+elapsed+'ms');
+   for(const c of codes)assert.ok(c==='closed'||c==='not_found','unexpected code: '+c);
+  }finally{await Promise.allSettled(peers.map(p=>p.close()));}`;
+ execFileSync(process.execPath,['--input-type=module','-e',code],{env:{...process.env,UV_THREADPOOL_SIZE:'1'}});
+});

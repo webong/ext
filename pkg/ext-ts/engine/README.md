@@ -23,9 +23,9 @@ must account for that when choosing their worker concurrency.
 `new engine.Peer(config)` opens a native directory, server, or client. Use
 `start` and `status` to select a live registration, publish a descriptor, or
 exchange one request with a provider. Poll `events` and answer on the JS thread
-using the application's review and invocation policy. Status and event
-queries run on libuv workers. When running several peer pumps, use short,
-bounded event polls so other native work can share the worker pool. Call
+using the application's review and invocation policy. On POSIX, `events` watches
+the engine's `notify_fd` on libuv's event loop (`uv_poll_t`) instead of blocking
+a libuv worker thread; status and start queries run on libuv workers. Call
 `stop`, answer outstanding events for graceful withdrawal, and await `close`.
 See the [native peer contract](../../../docs/live-peer-native-interface.md).
 

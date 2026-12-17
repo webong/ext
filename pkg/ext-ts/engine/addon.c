@@ -11,6 +11,10 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
+#if !defined(_WIN32)
+#include <fcntl.h>
+#include <uv.h>
+#endif
 
 static const napi_type_tag binding_tag = {0xd709f6b1ec467f01ULL,
                                           0xbac017ce5969d93fULL};
@@ -1757,6 +1761,9 @@ static const napi_type_tag peer_tag = {0xd2659abebee33bb4ULL,
                                        0x9882671665046271ULL};
 typedef struct {
   uint64_t handle;
+#if !defined(_WIN32)
+  int notify_fd;
+#endif
 } peer_box;
 typedef struct {
   napi_async_work work;
@@ -1783,6 +1790,10 @@ static void destroy_peer(napi_env env, void *data, void *hint) {
   peer_box *box = data;
   if (box->handle)
     ext_pledge_close(box->handle);
+#if !defined(_WIN32)
+  if (box->notify_fd >= 0)
+    close(box->notify_fd);
+#endif
   free(box);
 }
 
@@ -1796,6 +1807,10 @@ static napi_value open_peer(napi_env env, napi_callback_info info) {
   if (!config)
     return failure(env, "invalid peer config");
   peer_box *box = calloc(1, sizeof(*box));
+#if !defined(_WIN32)
+  if (box)
+    box->notify_fd = -1;
+#endif
   ext_pledge_status status =
       box ? ext_pledge_open(config, len, &box->handle) : EXT_PLEDGE_NOMEM;
   free(config);
@@ -1804,6 +1819,20 @@ static napi_value open_peer(napi_env env, napi_callback_info info) {
     napi_throw(env, peer_status_error(env, status));
     return NULL;
   }
+#if !defined(_WIN32)
+  {
+    char *fd_text = NULL;
+    size_t fd_len = 0;
+    if (ext_pledge_call(box->handle, "notify_fd", "{}", 2, &fd_text, &fd_len) ==
+            EXT_PLEDGE_OK &&
+        fd_text && fd_len) {
+      long long raw = strtoll(fd_text, NULL, 10);
+      if (raw >= 0)
+        box->notify_fd = fcntl((int)raw, F_DUPFD_CLOEXEC, 3);
+    }
+    ext_pledge_free(fd_text);
+  }
+#endif
   if (napi_create_external(env, box, destroy_peer, NULL, &result) != napi_ok) {
     destroy_peer(env, box, NULL);
     return failure(env, "allocation failed");
@@ -1811,6 +1840,221 @@ static napi_value open_peer(napi_env env, napi_callback_info info) {
   if (napi_type_tag_object(env, result, &peer_tag) != napi_ok)
     return failure(env, "allocation failed");
   return result;
+}
+
+#if !defined(_WIN32)
+typedef struct {
+  napi_env env;
+  napi_deferred deferred;
+  napi_ref owner;
+  uint64_t handle;
+  uint32_t max;
+  int poll_fd;
+  int settled;
+  int closing_handles;
+  uv_poll_t poll;
+  uv_timer_t timer;
+} peer_poll_job;
+
+static void on_peer_uv_close(uv_handle_t *h) {
+  peer_poll_job *j = h->data;
+  if (h == (uv_handle_t *)&j->poll && j->poll_fd >= 0) {
+    close(j->poll_fd);
+    j->poll_fd = -1;
+  }
+  if (--j->closing_handles == 0)
+    free(j);
+}
+
+static void settle_peer_poll(peer_poll_job *j, ext_pledge_status status,
+                             char *out, size_t out_len) {
+  if (j->settled) {
+    ext_pledge_free(out);
+    return;
+  }
+  j->settled = 1;
+  uv_poll_stop(&j->poll);
+  uv_timer_stop(&j->timer);
+
+  napi_handle_scope scope = NULL;
+  if (napi_open_handle_scope(j->env, &scope) == napi_ok) {
+    napi_value reply = NULL;
+    if (!status &&
+        napi_create_string_utf8(j->env, out ? out : "[]", out ? out_len : 2,
+                                &reply) != napi_ok)
+      status = EXT_PLEDGE_IO;
+    if (status)
+      napi_reject_deferred(j->env, j->deferred, peer_status_error(j->env, status));
+    else
+      napi_resolve_deferred(j->env, j->deferred, reply);
+    if (j->owner) {
+      napi_delete_reference(j->env, j->owner);
+      j->owner = NULL;
+    }
+    napi_close_handle_scope(j->env, scope);
+  }
+  ext_pledge_free(out);
+  uv_close((uv_handle_t *)&j->poll, on_peer_uv_close);
+  uv_close((uv_handle_t *)&j->timer, on_peer_uv_close);
+}
+
+static void on_peer_poll(uv_poll_t *handle, int uv_status, int events) {
+  (void)events;
+  peer_poll_job *j = handle->data;
+  if (j->settled)
+    return;
+  char req[64];
+  int rlen = snprintf(req, sizeof req, "{\"timeout_ms\":0,\"max\":%u}", j->max);
+  char *out = NULL;
+  size_t out_len = 0;
+  ext_pledge_status s =
+      ext_pledge_call(j->handle, "events", req, (size_t)rlen, &out, &out_len);
+  if (s == EXT_PLEDGE_OK && out && out_len == 2 && !memcmp(out, "[]", 2) &&
+      uv_status >= 0) {
+    ext_pledge_free(out);
+    return; /* spurious wakeup or another waiter drained first */
+  }
+  settle_peer_poll(j, s, out, out_len);
+}
+
+static void on_peer_timer(uv_timer_t *handle) {
+  peer_poll_job *j = handle->data;
+  if (j->settled)
+    return;
+  char req[64];
+  int rlen = snprintf(req, sizeof req, "{\"timeout_ms\":0,\"max\":%u}", j->max);
+  char *out = NULL;
+  size_t out_len = 0;
+  ext_pledge_status s =
+      ext_pledge_call(j->handle, "events", req, (size_t)rlen, &out, &out_len);
+  settle_peer_poll(j, s, out, out_len);
+}
+#endif
+
+static void free_peer_job(napi_env env, peer_job *job);
+static void execute_peer(napi_env env, void *data);
+static void complete_peer(napi_env env, napi_status code, void *data);
+
+static napi_value wait_peer_events(napi_env env, napi_callback_info info) {
+  size_t count = 3;
+  napi_value args[3], promise;
+  peer_box *box = NULL;
+  uint32_t timeout_ms = 0, max = 64;
+  if (napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok ||
+      count != 3 || !external(env, args[0], &peer_tag, (void **)&box) ||
+      napi_get_value_uint32(env, args[1], &timeout_ms) != napi_ok ||
+      napi_get_value_uint32(env, args[2], &max) != napi_ok || !max)
+    return failure(env, "invalid peer events call");
+  if (!box->handle) {
+    napi_throw(env, peer_status_error(env, EXT_PLEDGE_CLOSED));
+    return NULL;
+  }
+
+  /* Fast non-blocking drain directly on the JS event-loop thread. */
+  char req[64];
+  int rlen = snprintf(req, sizeof req, "{\"timeout_ms\":0,\"max\":%u}", max);
+  char *out = NULL;
+  size_t out_len = 0;
+  ext_pledge_status s =
+      ext_pledge_call(box->handle, "events", req, (size_t)rlen, &out, &out_len);
+  if (s != EXT_PLEDGE_OK || timeout_ms == 0 ||
+      !(out && out_len == 2 && !memcmp(out, "[]", 2))) {
+    napi_deferred deferred = NULL;
+    if (napi_create_promise(env, &deferred, &promise) != napi_ok) {
+      ext_pledge_free(out);
+      return failure(env, "allocation failed");
+    }
+    napi_value reply = NULL;
+    if (!s &&
+        napi_create_string_utf8(env, out ? out : "[]", out ? out_len : 2,
+                                &reply) != napi_ok)
+      s = EXT_PLEDGE_IO;
+    if (s)
+      napi_reject_deferred(env, deferred, peer_status_error(env, s));
+    else
+      napi_resolve_deferred(env, deferred, reply);
+    ext_pledge_free(out);
+    return promise;
+  }
+  ext_pledge_free(out);
+
+#if !defined(_WIN32)
+  uv_loop_t *loop = NULL;
+  if (box->notify_fd >= 0 && napi_get_uv_event_loop(env, &loop) == napi_ok &&
+      loop) {
+    int poll_fd = fcntl(box->notify_fd, F_DUPFD_CLOEXEC, 3);
+    if (poll_fd >= 0) {
+      peer_poll_job *j = calloc(1, sizeof *j);
+      if (!j) {
+        close(poll_fd);
+        return failure_status(env, EXT_PLEDGE_NOMEM);
+      }
+      j->env = env;
+      j->handle = box->handle;
+      j->max = max;
+      j->poll_fd = poll_fd;
+      j->closing_handles = 2;
+      if (napi_create_reference(env, args[0], 1, &j->owner) != napi_ok ||
+          napi_create_promise(env, &j->deferred, &promise) != napi_ok) {
+        if (j->owner)
+          napi_delete_reference(env, j->owner);
+        close(poll_fd);
+        free(j);
+        return failure(env, "allocation failed");
+      }
+      if (uv_poll_init(loop, &j->poll, poll_fd) != 0) {
+        napi_delete_reference(env, j->owner);
+        close(poll_fd);
+        free(j);
+        return failure(env, "poll init failed");
+      }
+      j->poll.data = j;
+      if (uv_timer_init(loop, &j->timer) != 0) {
+        j->closing_handles = 1;
+        napi_delete_reference(env, j->owner);
+        uv_close((uv_handle_t *)&j->poll, on_peer_uv_close);
+        return failure(env, "timer init failed");
+      }
+      j->timer.data = j;
+      if (uv_poll_start(&j->poll, UV_READABLE, on_peer_poll) != 0 ||
+          uv_timer_start(&j->timer, on_peer_timer, timeout_ms, 0) != 0) {
+        uv_poll_stop(&j->poll);
+        uv_timer_stop(&j->timer);
+        napi_delete_reference(env, j->owner);
+        j->owner = NULL;
+        uv_close((uv_handle_t *)&j->poll, on_peer_uv_close);
+        uv_close((uv_handle_t *)&j->timer, on_peer_uv_close);
+        return failure(env, "poll start failed");
+      }
+      return promise;
+    }
+  }
+#endif
+
+  /* Fallback when notify_fd / uv_poll_t is unavailable (e.g. Windows). */
+  napi_value name;
+  peer_job *job = calloc(1, sizeof(*job));
+  if (!job)
+    return failure_status(env, EXT_PLEDGE_NOMEM);
+  job->handle = box->handle;
+  job->operation = strdup("events");
+  char fb[80];
+  int flen = snprintf(fb, sizeof fb, "{\"timeout_ms\":%u,\"max\":%u}",
+                      timeout_ms, max);
+  job->input = strdup(fb);
+  job->input_len = (size_t)flen;
+  if (!job->operation || !job->input ||
+      napi_create_reference(env, args[0], 1, &job->owner) != napi_ok ||
+      napi_create_promise(env, &job->deferred, &promise) != napi_ok ||
+      napi_create_string_utf8(env, "ext-engine-peer", NAPI_AUTO_LENGTH, &name) !=
+          napi_ok ||
+      napi_create_async_work(env, NULL, name, execute_peer, complete_peer, job,
+                             &job->work) != napi_ok ||
+      napi_queue_async_work(env, job->work) != napi_ok) {
+    free_peer_job(env, job);
+    return failure(env, "invalid peer events call or allocation failure");
+  }
+  return promise;
 }
 
 static void free_peer_job(napi_env env, peer_job *job) {
@@ -1900,6 +2144,7 @@ static napi_value init(napi_env env, napi_value exports) {
       {"openWriter", NULL, open_writer, NULL, NULL, NULL, napi_default, NULL},
       {"closeWriter", NULL, close_writer, NULL, NULL, NULL, napi_default, NULL},
       {"openPeer", NULL, open_peer, NULL, NULL, NULL, napi_default, NULL},
+      {"peerEvents", NULL, wait_peer_events, NULL, NULL, NULL, napi_default, NULL},
       {"peerRequest", NULL, request_peer, NULL, NULL, NULL, napi_default, NULL},
       {"closePeer", NULL, request_peer, NULL, NULL, NULL, napi_default, (void *)1},
       {"createHost", NULL, create_host, NULL, NULL, NULL, napi_default, NULL},

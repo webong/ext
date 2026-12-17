@@ -238,7 +238,17 @@ export function loadEngine(addonPath){
    }
    async start(input={}){await this.#request('start',input);}
    status(){return this.#request('status');}
-   events(options={}){return this.#request('events',options);}
+   events(options={}){
+     if(options&&typeof options==='object'&&!Array.isArray(options)){
+       const keys=Object.keys(options);
+       const okKeys=keys.every(k=>k==='timeout_ms'||k==='max');
+       const t=options.timeout_ms??0,m=options.max??64;
+       if(okKeys&&Number.isInteger(t)&&t>=0&&t<=0xffffffff&&Number.isInteger(m)&&m>=1&&m<=0xffffffff){
+         return Promise.resolve(native.peerEvents(this.#handle,t,m)).then(raw=>JSON.parse(raw));
+       }
+     }
+     return this.#request('events',options);
+   }
    async answer(reply){await this.#request('answer',reply);}
    async stop(){await this.#request('stop');}
    async close(){

@@ -93,7 +93,7 @@ function(ledger_target name kind)
   target_include_directories(${name} PUBLIC $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>)
   target_compile_options(${name} PRIVATE ${LEDGER_WARN})
   target_compile_definitions(${name} PRIVATE EXT_LEDGER_BUILD)
-  set_target_properties(${name} PROPERTIES C_VISIBILITY_PRESET hidden)
+  set_target_properties(${name} PROPERTIES C_VISIBILITY_PRESET hidden POSITION_INDEPENDENT_CODE ON)
   target_link_libraries(${name} PRIVATE Threads::Threads)
   if(EXT_LEDGER_PORTABLE)
     # No native frameworks: only the platform store primitives.

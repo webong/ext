@@ -902,7 +902,9 @@ EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_services_call(const char *opera
  *   layered  load {id} ({"layer","manifest"}), list, verify, list_unverified
  *   host     start {timeout_ms}, call {call: {contract, operation, payload}, timeout_ms, tag, progress:
  *            {events_per_second, bytes_per_second}} (its progress events carry tag), invoke {request, timeout_ms}, drain {timeout_ms},
- *            state, stderr, events {timeout_ms, max}, answer {ticket, allow | payload | error}, sequence
+ *            state, stderr, events {timeout_ms, max}, answer {ticket, allow | payload | error}, sequence,
+ *            notify_fd (borrowed OS readiness fd/HANDLE signaled while events or async results are queued or closing),
+ *            submit {op: "start"|"call"|"invoke"|"drain", input} -> {id}, results {timeout_ms, max}, cancel {id}
  * An operation that returns nothing returns null; an unknown one is EXT_PLEDGE_UNSUPPORTED and an
  * unknown or closed handle EXT_PLEDGE_NOT_FOUND. ext_pledge_close frees an object once no call
  * holds it. Handles are never reused. */

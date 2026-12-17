@@ -68,16 +68,20 @@ class EventPump {
 
   // Returns once every event queued so far has been handled, or the object closed.
   void fence();
-  // Ends the loop; the object must be closed first or this waits for its next poll.
+  // Ends the loop and wakes any blocked event wait immediately.
   void stop();
 
  private:
   void loop();
+  void wake();
   void reply(const Json& event);
   std::uint64_t handle_;
   Handler handler_;
   bool concurrent_ = false;
   int active_ = 0;
+  std::intptr_t notify_handle_ = -1;
+  std::intptr_t wake_read_ = -1;
+  std::intptr_t wake_write_ = -1;
   std::thread thread_;
   std::mutex mu_;
   std::condition_variable cv_;

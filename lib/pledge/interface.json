@@ -136,6 +136,15 @@
           "output": {
             "type": "integer"
           }
+        },
+        "notify_fd": {
+          "about": "Borrowed OS readiness descriptor (eventfd on Linux, pipe fd on macOS/BSD, manual-reset Event HANDLE on Windows) that becomes readable whenever events are queued or the object is closing. Owned by the handle; do not close.",
+          "input": {
+            "type": "object"
+          },
+          "output": {
+            "type": "integer"
+          }
         }
       },
       "events": {
@@ -233,7 +242,11 @@
         "stderr": {"input": {"type": "object"}, "output": {"type": "string"}},
         "events": {"input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}, "max": {"type": "integer"}}}, "output": {"type": "array"}},
         "answer": {"input": {"type": "object", "required": ["ticket"]}, "output": {}},
-        "sequence": {"input": {"type": "object"}, "output": {"type": "integer"}}
+        "sequence": {"input": {"type": "object"}, "output": {"type": "integer"}},
+        "notify_fd": {"about": "Borrowed OS readiness descriptor (eventfd on Linux, pipe fd on macOS/BSD, manual-reset Event HANDLE on Windows) that becomes readable whenever events or async results are queued or the host is closing. Owned by the handle; do not close.", "input": {"type": "object"}, "output": {"type": "integer"}},
+        "submit": {"about": "Submit start, call, invoke or drain asynchronously on the shared C worker pool without blocking the caller; returns {id}. Completed outcomes arrive in results and signal notify_fd.", "input": {"type": "object", "required": ["op"], "properties": {"op": {"enum": ["start", "call", "invoke", "drain"]}, "input": {"type": "object"}}}, "output": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}},
+        "results": {"about": "Drain completed async submissions ({id, status, code, result?}). Strictly non-blocking when timeout_ms is 0 or omitted.", "input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}, "max": {"type": "integer"}}}, "output": {"type": "array"}},
+        "cancel": {"about": "Cancel an in-flight async submission by id.", "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}, "output": {}}
       },
       "events": {
         "backend_connect": {"answer": "result", "data": {}, "default_error": {"code": "operation_failed", "message": "backend connection failed"}},
@@ -302,6 +315,15 @@
           "output": {}
         },
         "sequence": {
+          "input": {
+            "type": "object"
+          },
+          "output": {
+            "type": "integer"
+          }
+        },
+        "notify_fd": {
+          "about": "Borrowed OS readiness descriptor signaled when events are queued or the scope is closing. Owned by the handle; do not close.",
           "input": {
             "type": "object"
           },
@@ -397,6 +419,15 @@
           "output": {}
         },
         "sequence": {
+          "input": {
+            "type": "object"
+          },
+          "output": {
+            "type": "integer"
+          }
+        },
+        "notify_fd": {
+          "about": "Borrowed OS readiness descriptor signaled when events are queued or the peer is closing. Owned by the handle; do not close.",
           "input": {
             "type": "object"
           },

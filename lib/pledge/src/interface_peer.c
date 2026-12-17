@@ -4,6 +4,7 @@
 #include "peer_io.h"
 #include "platform.h"
 #include "progress.h"
+#include "runtime.h"
 #include "wire.h"
 #include <stdlib.h>
 #include <string.h>
@@ -50,8 +51,10 @@ static ledger_image open_ledger(const char *path) {
 struct peer_connection;
 struct ext_interface_peer {
   pthread_mutex_t mu;
+  pthread_cond_t conn_cv;
   pthread_t worker;
-  int started, stop, forced, mode;
+  ext_runtime *runtime;
+  int started, stop, forced, mode, active_conns;
   const char *state;
   ext_pledge_status code;
   ext_interface_host *events;
@@ -70,9 +73,8 @@ struct ext_interface_peer {
 };
 struct peer_connection {
   ext_interface_peer *peer;
-  pthread_t thread;
   ext_peer_handle fd;
-  int active, done;
+  int active;
 };
 static const char *str(yyjson_val *v, const char *k) {
   yyjson_val *value = get(v, k);
@@ -338,10 +340,13 @@ static void *connection(void *p) {
   yyjson_doc_free(answer);
   ext_peer_close(c->fd);
   pthread_mutex_lock(&h->mu);
-  c->done = 1;
+  c->active = 0;
+  h->active_conns--;
+  pthread_cond_broadcast(&h->conn_cv);
   pthread_mutex_unlock(&h->mu);
   return NULL;
 }
+static void connection_pool_entry(void *arg) { (void)connection(arg); }
 static void pause_tick(void) {
   struct timespec t = {0, 10000000};
   nanosleep(&t, NULL);
@@ -367,32 +372,30 @@ static void *server(void *p) {
       if (s)
         break;
     }
-    for (int i = 0; i < CONNECTIONS; i++) {
-      struct peer_connection *c = h->connections + i;
-      pthread_mutex_lock(&h->mu);
-      int done = c->done;
-      pthread_mutex_unlock(&h->mu);
-      if (c->active && done) {
-        pthread_join(c->thread, NULL);
-        c->active = 0;
-        c->done = 0;
-      }
-    }
     ext_peer_handle fd = EXT_PEER_INVALID;
     ext_pledge_status a = ext_peer_accept(h->listener, &fd);
     if (!a) {
+      pthread_mutex_lock(&h->mu);
       int i;
       for (i = 0; i < CONNECTIONS && h->connections[i].active; i++)
         ;
-      if (i == CONNECTIONS)
+      if (i == CONNECTIONS) {
+        pthread_mutex_unlock(&h->mu);
         ext_peer_close(fd);
-      else {
+      } else {
         struct peer_connection *c = h->connections + i;
         c->fd = fd;
         c->peer = h;
         c->active = 1;
-        if (pthread_create(&c->thread, NULL, connection, c)) {
+        h->active_conns++;
+        pthread_mutex_unlock(&h->mu);
+        if (ext_worker_pool_submit(ext_runtime_workers(h->runtime),
+                                   connection_pool_entry, c) != EXT_PLEDGE_OK) {
+          pthread_mutex_lock(&h->mu);
           c->active = 0;
+          h->active_conns--;
+          pthread_cond_broadcast(&h->conn_cv);
+          pthread_mutex_unlock(&h->mu);
           ext_peer_close(fd);
         }
       }
@@ -405,11 +408,10 @@ static void *server(void *p) {
   pthread_mutex_unlock(&h->mu);
   ext_peer_unlisten(h->listener);
   h->listener = NULL;
-  for (int i = 0; i < CONNECTIONS; i++)
-    if (h->connections[i].active) {
-      pthread_join(h->connections[i].thread, NULL);
-      h->connections[i].active = 0;
-    }
+  pthread_mutex_lock(&h->mu);
+  while (h->active_conns > 0)
+    pthread_cond_wait(&h->conn_cv, &h->mu);
+  pthread_mutex_unlock(&h->mu);
   /* Never withdraw a registration we failed to acquire, or a replacement
    * generation installed after our lease expired. */
   if (published) {
@@ -560,6 +562,7 @@ ext_pledge_status ext_interface_peer_open(yyjson_val *config,
   if (!h)
     return EXT_PLEDGE_NOMEM;
   pthread_mutex_init(&h->mu, NULL);
+  pthread_cond_init(&h->conn_cv, NULL);
   h->mode = m;
   h->state = "idle";
   h->config = clone_value(config);
@@ -622,6 +625,9 @@ ext_pledge_status ext_interface_peer_open(yyjson_val *config,
       s = EXT_PLEDGE_NOMEM;
       goto fail;
     }
+    s = ext_runtime_acquire(&h->runtime);
+    if (s)
+      goto fail;
     s = ext_peer_listen(&h->listener);
     if (s)
       goto fail;
@@ -661,7 +667,7 @@ fail:
 ext_pledge_status ext_interface_peer_call(ext_interface_peer *h, const char *op,
                                           yyjson_val *in, char **out,
                                           size_t *len) {
-  if (!strcmp(op, "events") || !strcmp(op, "answer") || !strcmp(op, "sequence"))
+  if (!strcmp(op, "events") || !strcmp(op, "answer") || !strcmp(op, "sequence") || !strcmp(op, "notify_fd"))
     return ext_interface_host_call(h->events, op, in, out, len);
   pthread_mutex_lock(&h->mu);
   ext_pledge_status s = EXT_PLEDGE_OK;
@@ -739,6 +745,8 @@ void ext_interface_peer_free(ext_interface_peer *h) {
     ext_interface_host_free(h->events);
   if (h->ledger)
     close_ledger(h->ledger);
+  ext_runtime_release(h->runtime);
+  pthread_cond_destroy(&h->conn_cv);
   pthread_mutex_destroy(&h->mu);
   free(h);
 }

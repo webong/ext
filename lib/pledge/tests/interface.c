@@ -6,9 +6,12 @@
 #include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
 #include <direct.h>
+#include <windows.h>
 #define make_dir(p) _mkdir(p)
 #else
+#include <poll.h>
 #include <sys/stat.h>
 #define make_dir(p) mkdir(p, 0700)
 #endif
@@ -381,6 +384,184 @@ static void command_nodes(void) {
   open_json("{\"object\":\"execution_graph\",\"mode\":\"commands\",\"packages\":[]}",EXT_PLEDGE_INVALID);
 }
 
+static int wait_notify(intptr_t fd, int timeout_ms) {
+#ifdef _WIN32
+  return WaitForSingleObject((HANDLE)fd, timeout_ms < 0 ? INFINITE : (DWORD)timeout_ms) == WAIT_OBJECT_0;
+#else
+  struct pollfd p = {(int)fd, POLLIN, 0};
+  return poll(&p, 1, timeout_ms) > 0 && (p.revents & POLLIN);
+#endif
+}
+
+/* Single-threaded non-blocking event-loop test: drives start, call, policy events,
+ * and cancellation solely by watching notify_fd with zero caller helper threads. */
+static void nonblocking_host(void) {
+  char config[4096];
+  snprintf(config, sizeof config,
+           "{\"object\":\"host\",\"descriptor\":%s,\"backend\":{\"kind\":\"shared_library\",\"path\":\"%s\"},"
+           "\"verify\":\"event\",\"authorize\":\"event\",\"event_timeout_ms\":5000}",
+           conformance, EXT_TEST_GUEST);
+  uint64_t host = open_json(config, EXT_PLEDGE_OK);
+  if (!host)
+    return;
+
+  char *fd_text = call(host, "notify_fd", "{}", EXT_PLEDGE_OK);
+  intptr_t fd = fd_text ? (intptr_t)strtoll(fd_text, NULL, 10) : -1;
+  ext_pledge_free(fd_text);
+  CHECK(fd >= 0, "valid notify_fd");
+  CHECK(!wait_notify(fd, 0), "notify_fd starts quiet");
+
+  /* Validation checks on submit / cancel. */
+  ext_pledge_free(call(host, "submit", "{}", EXT_PLEDGE_INVALID));
+  ext_pledge_free(call(host, "submit", "{\"op\":\"state\"}", EXT_PLEDGE_INVALID));
+  ext_pledge_free(call(host, "cancel", "{\"id\":999}", EXT_PLEDGE_NOT_FOUND));
+  expect(host, "results", "{\"timeout_ms\":0}", "[]");
+
+  /* Submit start asynchronously and drive it via notify_fd on this thread. */
+  expect(host, "submit", "{\"op\":\"start\",\"input\":{\"timeout_ms\":5000}}", "\"id\":1");
+  int start_done = 0, verified = 0;
+  for (int iter = 0; iter < 50 && !start_done; iter++) {
+    CHECK(wait_notify(fd, 2000), "notify_fd woke for start step %d", iter);
+    char *ev = call(host, "events", "{\"timeout_ms\":0}", EXT_PLEDGE_OK);
+    if (ev) {
+      for (const char *p = ev; (p = strstr(p, "\"ticket\":")); p++) {
+        unsigned long long ticket = strtoull(p + 9, NULL, 10);
+        if (ticket) {
+          char ans[64];
+          snprintf(ans, sizeof ans, "{\"ticket\":%llu,\"allow\":true}", ticket);
+          ext_pledge_free(call(host, "answer", ans, EXT_PLEDGE_OK));
+          verified++;
+        }
+      }
+      ext_pledge_free(ev);
+    }
+    char *res = call(host, "results", "{\"timeout_ms\":0}", EXT_PLEDGE_OK);
+    if (res) {
+      if (strstr(res, "\"id\":1") && strstr(res, "\"code\":\"ok\""))
+        start_done = 1;
+      ext_pledge_free(res);
+    }
+  }
+  CHECK(start_done && verified == 1, "async start completed (%d) with verify (%d)", start_done, verified);
+  CHECK(!wait_notify(fd, 0), "notify_fd quiet after draining start");
+
+  /* Submit echo call asynchronously; answer authorize and read result via notify_fd. */
+  expect(host, "submit",
+         "{\"op\":\"call\",\"input\":{\"call\":{\"contract\":{\"name\":\"ext.conformance\",\"version\":\"v1\"},"
+         "\"operation\":\"echo\",\"payload\":7}}}",
+         "\"id\":2");
+  int call_done = 0, authorized = 0;
+  for (int iter = 0; iter < 50 && !call_done; iter++) {
+    if (!wait_notify(fd, 2000)) {
+      CHECK(0, "notify_fd woke for call step %d", iter);
+      break;
+    }
+    char *ev = call(host, "events", "{\"timeout_ms\":0}", EXT_PLEDGE_OK);
+    if (ev) {
+      for (const char *p = ev; (p = strstr(p, "\"ticket\":")); p++) {
+        unsigned long long ticket = strtoull(p + 9, NULL, 10);
+        if (ticket) {
+          char ans[64];
+          snprintf(ans, sizeof ans, "{\"ticket\":%llu,\"allow\":true}", ticket);
+          ext_pledge_free(call(host, "answer", ans, EXT_PLEDGE_OK));
+          authorized++;
+        }
+      }
+      ext_pledge_free(ev);
+    }
+    char *res = call(host, "results", "{\"timeout_ms\":0}", EXT_PLEDGE_OK);
+    if (res) {
+      if (strstr(res, "\"id\":2") && strstr(res, "\"echoed\":true"))
+        call_done = 1;
+      ext_pledge_free(res);
+    }
+  }
+  CHECK(call_done && authorized == 1, "async call completed (%d) with authorize (%d)", call_done, authorized);
+
+  /* Submit a third call and cancel it while waiting for authorize: it must
+   * unblock immediately (denied because authorize was interrupted) instead of
+   * waiting 5000ms for event_timeout_ms. */
+  expect(host, "submit",
+         "{\"op\":\"call\",\"input\":{\"call\":{\"contract\":{\"name\":\"ext.conformance\",\"version\":\"v1\"},"
+         "\"operation\":\"echo\",\"payload\":7}}}",
+         "\"id\":3");
+  CHECK(wait_notify(fd, 2000), "notify_fd woke for cancelable call");
+  ext_pledge_free(call(host, "events", "{\"timeout_ms\":0}", EXT_PLEDGE_OK));
+  expect(host, "cancel", "{\"id\":3}", "null");
+  int interrupted_done = 0;
+  for (int iter = 0; iter < 50 && !interrupted_done; iter++) {
+    if (!wait_notify(fd, 1000)) {
+      CHECK(0, "notify_fd woke for interrupted authorize step %d", iter);
+      break;
+    }
+    char *res = call(host, "results", "{\"timeout_ms\":0}", EXT_PLEDGE_OK);
+    if (res) {
+      if (strstr(res, "\"id\":3") && strstr(res, "\"code\":\"denied\""))
+        interrupted_done = 1;
+      ext_pledge_free(res);
+    }
+  }
+  CHECK(interrupted_done, "cancel immediately interrupted pending authorize");
+  CHECK(ext_pledge_close(host) == EXT_PLEDGE_OK, "close nonblocking host");
+
+  /* Also verify cancel on an in-flight events-backend call reports code "canceled". */
+  snprintf(config, sizeof config,
+           "{\"object\":\"host\",\"descriptor\":%s,\"backend\":{\"kind\":\"events\"},"
+           "\"verify\":\"allow\",\"authorize\":\"allow\",\"event_timeout_ms\":5000}",
+           conformance);
+  uint64_t evhost = open_json(config, EXT_PLEDGE_OK);
+  if (!evhost)
+    return;
+  char *evfd_text = call(evhost, "notify_fd", "{}", EXT_PLEDGE_OK);
+  intptr_t evfd = evfd_text ? (intptr_t)strtoll(evfd_text, NULL, 10) : -1;
+  ext_pledge_free(evfd_text);
+  expect(evhost, "submit", "{\"op\":\"start\",\"input\":{\"timeout_ms\":5000}}", "\"id\":1");
+  int ev_started = 0;
+  for (int iter = 0; iter < 50 && !ev_started; iter++) {
+    if (!wait_notify(evfd, 2000))
+      break;
+    char *ev = call(evhost, "events", "{\"timeout_ms\":0}", EXT_PLEDGE_OK);
+    if (ev) {
+      for (const char *p = ev; (p = strstr(p, "\"ticket\":")); p++) {
+        unsigned long long ticket = strtoull(p + 9, NULL, 10);
+        if (ticket) {
+          char ans[1024];
+          snprintf(ans, sizeof ans, "{\"ticket\":%llu,\"payload\":%s}", ticket, conformance);
+          ext_pledge_free(call(evhost, "answer", ans, EXT_PLEDGE_OK));
+        }
+      }
+      ext_pledge_free(ev);
+    }
+    char *res = call(evhost, "results", "{\"timeout_ms\":0}", EXT_PLEDGE_OK);
+    if (res) {
+      if (strstr(res, "\"id\":1") && strstr(res, "\"code\":\"ok\""))
+        ev_started = 1;
+      ext_pledge_free(res);
+    }
+  }
+  CHECK(ev_started, "events-backend async start");
+  expect(evhost, "submit",
+         "{\"op\":\"call\",\"input\":{\"call\":{\"contract\":{\"name\":\"ext.conformance\",\"version\":\"v1\"},"
+         "\"operation\":\"echo\",\"payload\":7},\"timeout_ms\":5000}}",
+         "\"id\":2");
+  CHECK(wait_notify(evfd, 2000), "notify_fd woke for backend_invoke");
+  ext_pledge_free(call(evhost, "events", "{\"timeout_ms\":0}", EXT_PLEDGE_OK));
+  expect(evhost, "cancel", "{\"id\":2}", "null");
+  int canceled_done = 0;
+  for (int iter = 0; iter < 50 && !canceled_done; iter++) {
+    if (!wait_notify(evfd, 1000))
+      break;
+    char *res = call(evhost, "results", "{\"timeout_ms\":0}", EXT_PLEDGE_OK);
+    if (res) {
+      if (strstr(res, "\"id\":2") && strstr(res, "\"code\":\"canceled\""))
+        canceled_done = 1;
+      ext_pledge_free(res);
+    }
+  }
+  CHECK(canceled_done, "async backend_invoke cancellation reported code canceled");
+  CHECK(ext_pledge_close(evhost) == EXT_PLEDGE_OK, "close events-backend host");
+}
+
 int main(int argc, char **argv) {
   if (argc < 2) {
     fprintf(stderr, "usage: %s <work-dir>\n", argv[0]);
@@ -496,6 +677,7 @@ int main(int argc, char **argv) {
   open_json("not json", EXT_PLEDGE_INVALID);
 
   hosts();
+  nonblocking_host();
   event_backend();
   routing_lifetime();
   execution_graph();

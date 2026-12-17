@@ -429,6 +429,14 @@ func (x *CommandScope) Events(in json.RawMessage) ([]json.RawMessage, error) {
 	return out, err
 }
 
+// NotifyFd runs notify_fd on the command_scope. Borrowed OS readiness descriptor signaled when
+// events are queued or the scope is closing. Owned by the handle; do not close.
+func (x *CommandScope) NotifyFd(in json.RawMessage) (int64, error) {
+	var out int64
+	err := x.o.CallWith("notify_fd", raw(in), &out, nil)
+	return out, err
+}
+
 // ProcessClose runs process_close on the command_scope. Kill the command process group/job and
 // reap its leader, then release this node. Graph close does this for all remaining nodes before
 // snapshots are removed.
@@ -562,6 +570,15 @@ func (x *ExecutionGraph) CallWith(in json.RawMessage, handlers ExecutionGraphCal
 func (x *ExecutionGraph) Events(in ExecutionGraphEventsInput) ([]json.RawMessage, error) {
 	var out []json.RawMessage
 	err := x.o.CallWith("events", in, &out, nil)
+	return out, err
+}
+
+// NotifyFd runs notify_fd on the execution_graph. Borrowed OS readiness descriptor (eventfd on
+// Linux, pipe fd on macOS/BSD, manual-reset Event HANDLE on Windows) that becomes readable
+// whenever events are queued or the object is closing. Owned by the handle; do not close.
+func (x *ExecutionGraph) NotifyFd(in json.RawMessage) (int64, error) {
+	var out int64
+	err := x.o.CallWith("notify_fd", raw(in), &out, nil)
 	return out, err
 }
 
@@ -803,6 +820,11 @@ func (x *Host) CallWith(in HostCallInput, handlers HostCallHandlers) (json.RawMe
 	return out, err
 }
 
+// Cancel runs cancel on the host. Cancel an in-flight async submission by id.
+func (x *Host) Cancel(in HostCancelInput) error {
+	return x.o.CallWith("cancel", in, nil, nil)
+}
+
 // Drain runs drain on the host.
 func (x *Host) Drain(in HostDrainInput) error {
 	return x.o.CallWith("drain", in, nil, nil)
@@ -822,6 +844,15 @@ func (x *Host) Invoke(in HostInvokeInput) (json.RawMessage, error) {
 	return out, err
 }
 
+// NotifyFd runs notify_fd on the host. Borrowed OS readiness descriptor (eventfd on Linux, pipe fd
+// on macOS/BSD, manual-reset Event HANDLE on Windows) that becomes readable whenever events or
+// async results are queued or the host is closing. Owned by the handle; do not close.
+func (x *Host) NotifyFd(in json.RawMessage) (int64, error) {
+	var out int64
+	err := x.o.CallWith("notify_fd", raw(in), &out, nil)
+	return out, err
+}
+
 // ProcessExit runs process_exit on the host. Child exit code, -1 while running; POSIX signals use
 // 128+signal.
 func (x *Host) ProcessExit(in json.RawMessage) (int64, error) {
@@ -835,6 +866,14 @@ func (x *Host) ProcessExit(in json.RawMessage) (int64, error) {
 func (x *Host) ProcessID(in json.RawMessage) (int64, error) {
 	var out int64
 	err := x.o.CallWith("process_id", raw(in), &out, nil)
+	return out, err
+}
+
+// Results runs results on the host. Drain completed async submissions ({id, status, code,
+// result?}). Strictly non-blocking when timeout_ms is 0 or omitted.
+func (x *Host) Results(in HostResultsInput) ([]json.RawMessage, error) {
+	var out []json.RawMessage
+	err := x.o.CallWith("results", in, &out, nil)
 	return out, err
 }
 
@@ -861,6 +900,15 @@ func (x *Host) State(in json.RawMessage) (string, error) {
 func (x *Host) Stderr(in json.RawMessage) (string, error) {
 	var out string
 	err := x.o.CallWith("stderr", raw(in), &out, nil)
+	return out, err
+}
+
+// Submit runs submit on the host. Submit start, call, invoke or drain asynchronously on the shared
+// C worker pool without blocking the caller; returns {id}. Completed outcomes arrive in results
+// and signal notify_fd.
+func (x *Host) Submit(in HostSubmitInput) (HostSubmitOutput, error) {
+	var out HostSubmitOutput
+	err := x.o.CallWith("submit", in, &out, nil)
 	return out, err
 }
 
@@ -993,6 +1041,14 @@ func (x *Peer) Answer(in json.RawMessage) error {
 func (x *Peer) Events(in json.RawMessage) ([]json.RawMessage, error) {
 	var out []json.RawMessage
 	err := x.o.CallWith("events", raw(in), &out, nil)
+	return out, err
+}
+
+// NotifyFd runs notify_fd on the peer. Borrowed OS readiness descriptor signaled when events are
+// queued or the peer is closing. Owned by the handle; do not close.
+func (x *Peer) NotifyFd(in json.RawMessage) (int64, error) {
+	var out int64
+	err := x.o.CallWith("notify_fd", raw(in), &out, nil)
 	return out, err
 }
 
@@ -1411,6 +1467,11 @@ type HostCallInput struct {
 	TimeoutMS int64                  `json:"timeout_ms,omitempty"`
 }
 
+// HostCancelInput is the JSON object the description gives for it.
+type HostCancelInput struct {
+	ID int64 `json:"id"`
+}
+
 // HostDrainInput is the JSON object the description gives for it.
 type HostDrainInput struct {
 	TimeoutMS int64 `json:"timeout_ms,omitempty"`
@@ -1428,9 +1489,26 @@ type HostInvokeInput struct {
 	TimeoutMS int64           `json:"timeout_ms,omitempty"`
 }
 
+// HostResultsInput is the JSON object the description gives for it.
+type HostResultsInput struct {
+	Max       int64 `json:"max,omitempty"`
+	TimeoutMS int64 `json:"timeout_ms,omitempty"`
+}
+
 // HostStartInput is the JSON object the description gives for it.
 type HostStartInput struct {
 	TimeoutMS int64 `json:"timeout_ms,omitempty"`
+}
+
+// HostSubmitInput is the JSON object the description gives for it.
+type HostSubmitInput struct {
+	Input json.RawMessage `json:"input,omitempty"`
+	Op    string          `json:"op"`
+}
+
+// HostSubmitOutput is the JSON object the description gives for it.
+type HostSubmitOutput struct {
+	ID int64 `json:"id"`
 }
 
 // LayeredConfigLayout is the JSON object the description gives for it.

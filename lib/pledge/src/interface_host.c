@@ -12,6 +12,7 @@
 #include "host_command.h"
 #include "progress.h"
 #include "registry.h"
+#include "runtime.h"
 #include "sync.h"
 #include "wire.h"
 #include <errno.h>
@@ -34,6 +35,21 @@ typedef struct waiter {
   size_t payload_len;
 } waiter;
 
+typedef struct async_job {
+  struct async_job *next;
+  struct ext_interface_host *host;
+  uint64_t id;
+  char op[16];
+  yyjson_doc *doc;
+  ext_pledge_cancel *cancel;
+} async_job;
+
+typedef struct async_result {
+  struct async_result *next;
+  char *json;
+  size_t len;
+} async_result;
+
 typedef struct registry_target {struct registry_target *next; char *name, *version; void *token;} registry_target;
 struct ext_interface_host {
   ext_pledge_host *host;
@@ -47,13 +63,29 @@ struct ext_interface_host {
   size_t target_count;
   pthread_mutex_t m;
   pthread_cond_t c;
+  ext_notifier notify;
+  int has_notify;
+  ext_runtime *runtime;
   event *head, *tail;
   size_t queued, dropped;
   waiter *waiters;
+  async_job *jobs;
+  async_result *results_head, *results_tail;
+  size_t active_jobs, queued_results;
+  uint64_t next_job_id;
   uint64_t next_ticket, seq; /* seq: the last event queued */
   int verify_event, authorize_event, closing;
   uint32_t event_timeout_ms;
 };
+
+static void update_notify_locked(ext_interface_host *h) {
+  if (!h->has_notify)
+    return;
+  if (h->head || h->dropped || h->results_head || h->closing)
+    ext_notifier_signal(&h->notify);
+  else
+    ext_notifier_clear(&h->notify);
+}
 
 enum { MAX_QUEUE = 1024 };
 
@@ -83,6 +115,7 @@ static int push(ext_interface_host *h, uint64_t ticket, const char *kind, const 
                 size_t len) {
   if (h->queued >= MAX_QUEUE) {
     h->dropped++;
+    update_notify_locked(h);
     return 0;
   }
   size_t n = len + strlen(kind) + (tag ? strlen(tag) + 10 : 0) + 64;
@@ -92,6 +125,7 @@ static int push(ext_interface_host *h, uint64_t ticket, const char *kind, const 
     free(e);
     free(json);
     h->dropped++;
+    update_notify_locked(h);
     return 0;
   }
   int w = snprintf(json, n, "{\"seq\":%llu,\"ticket\":%llu,\"kind\":\"%s\"%s%s%s,\"data\":%.*s}",
@@ -105,6 +139,7 @@ static int push(ext_interface_host *h, uint64_t ticket, const char *kind, const 
     h->head = e;
   h->tail = e;
   h->queued++;
+  update_notify_locked(h);
   pthread_cond_broadcast(&h->c);
   return 1;
 }
@@ -435,6 +470,8 @@ ext_interface_host *ext_interface_events_new(void) {
   h->event_timeout_ms = 30000;
   pthread_mutex_init(&h->m, NULL);
   pthread_cond_init(&h->c, NULL);
+  if (ext_notifier_init(&h->notify) == EXT_PLEDGE_OK)
+    h->has_notify = 1;
   return h;
 }
 void ext_interface_host_event_sink(ext_interface_host *h, ext_interface_host *sink,
@@ -593,6 +630,9 @@ fail:
 void ext_interface_host_shutdown(ext_interface_host *h) {
   pthread_mutex_lock(&h->m);
   h->closing = 1;
+  for (async_job *j = h->jobs; j; j = j->next)
+    ext_pledge_cancel_signal(j->cancel);
+  update_notify_locked(h);
   pthread_cond_broadcast(&h->c);
   pthread_mutex_unlock(&h->m);
   if (h->registry_only) {
@@ -610,6 +650,11 @@ void ext_interface_host_shutdown(ext_interface_host *h) {
 }
 
 void ext_interface_host_free(ext_interface_host *h) {
+  ext_interface_host_shutdown(h);
+  pthread_mutex_lock(&h->m);
+  while (h->active_jobs > 0)
+    pthread_cond_wait(&h->c, &h->m);
+  pthread_mutex_unlock(&h->m);
   if (h->host) ext_pledge_host_destroy(h->host);
   free_routes(h);
   for (event *e = h->head, *next; e; e = next) {
@@ -617,6 +662,15 @@ void ext_interface_host_free(ext_interface_host *h) {
     free(e->json);
     free(e);
   }
+  for (async_result *r = h->results_head, *next; r; r = next) {
+    next = r->next;
+    free(r->json);
+    free(r);
+  }
+  if (h->runtime)
+    ext_runtime_release(h->runtime);
+  if (h->has_notify)
+    ext_notifier_destroy(&h->notify);
   pthread_cond_destroy(&h->c);
   pthread_mutex_destroy(&h->m);
   free(h);
@@ -693,6 +747,7 @@ static ext_pledge_status take_events(ext_interface_host *h, yyjson_val *in, char
   }
   json[at++] = ']';
   json[at] = 0;
+  update_notify_locked(h);
   if (taken)
     pthread_cond_broadcast(&h->c); /* room in the queue for progress waiting on it */
   pthread_mutex_unlock(&h->m);
@@ -737,6 +792,286 @@ static ext_pledge_status answer(ext_interface_host *h, yyjson_val *in, char **ou
   return literal("null", out, out_len);
 }
 
+static int parse_uint64(yyjson_val *v, uint64_t *out) {
+  const char *p = yyjson_get_raw(v);
+  size_t n = yyjson_get_len(v);
+  if (!yyjson_is_raw(v) || !p || !n)
+    return 0;
+  uint64_t x = 0;
+  for (size_t i = 0; i < n; i++) {
+    if (p[i] < '0' || p[i] > '9' || x > (UINT64_MAX - (uint64_t)(p[i] - '0')) / 10)
+      return 0;
+    x = x * 10 + (uint64_t)(p[i] - '0');
+  }
+  *out = x;
+  return 1;
+}
+
+static ext_pledge_status run_host_op(ext_interface_host *h, const char *op, yyjson_val *in,
+                                     const ext_pledge_cancel *cancel, char **out, size_t *out_len) {
+  if (!h->host)
+    return EXT_PLEDGE_UNSUPPORTED;
+  uint32_t timeout = 30000;
+  if (!uint32_of(in, "timeout_ms", &timeout))
+    return EXT_PLEDGE_INVALID;
+  if (!timeout)
+    timeout = 1;
+  const char *call_tag = yyjson_get_str(yyjson_obj_get(in, "tag"));
+  if (call_tag && !tag_ok(call_tag))
+    return EXT_PLEDGE_INVALID;
+  ext_pledge_call_options o = {sizeof o, timeout, cancel, (void *)call_tag};
+  if (!strcmp(op, "start") || !strcmp(op, "drain")) {
+    ext_pledge_status s = op[0] == 's' ? ext_pledge_host_start_with_options(h->host, &o)
+                                       : ext_pledge_host_drain_with_options(h->host, &o);
+    return s ? s : literal("null", out, out_len);
+  }
+  if (!strcmp(op, "invoke") || !strcmp(op, "call")) {
+    size_t n = 0;
+    char *body = written(yyjson_obj_get(in, op[0] == 'i' ? "request" : "call"), &n);
+    if (!body)
+      return EXT_PLEDGE_INVALID;
+    ext_pledge_buffer b = {0};
+    ext_pledge_status s;
+    yyjson_val *progress = yyjson_obj_get(in, "progress");
+    if (op[0] == 'i') {
+      s = ext_pledge_host_invoke_with_options(h->host, (const uint8_t *)body, n, &o, &b);
+    } else if (progress) {
+      yyjson_val *tag = yyjson_obj_get(in, "tag");
+      call_progress cp = {h, yyjson_get_str(tag)};
+      ext_pledge_progress_options po = {sizeof po, progress_cb, &cp, 0, 0};
+      if ((tag && (!cp.tag || !tag_ok(cp.tag))) || !uint32_of(progress, "events_per_second", &po.events_per_second) ||
+          !uint32_of(progress, "bytes_per_second", &po.bytes_per_second))
+        s = EXT_PLEDGE_INVALID;
+      else
+        s = ext_pledge_host_call_progress(h->host, (const uint8_t *)body, n, &o, &po, &b);
+    } else {
+      s = ext_pledge_host_call(h->host, (const uint8_t *)body, n, &o, &b);
+    }
+    free(body);
+    if (s) {
+      ext_pledge_buffer_free(&b);
+      return s;
+    }
+    return hand_out(&b, out, out_len);
+  }
+  return EXT_PLEDGE_UNSUPPORTED;
+}
+
+static void async_job_worker(void *arg) {
+  async_job *job = arg;
+  ext_interface_host *h = job->host;
+  char *result_json = NULL;
+  size_t result_len = 0;
+  ext_pledge_status s =
+      run_host_op(h, job->op, yyjson_doc_get_root(job->doc), job->cancel, &result_json, &result_len);
+  const char *code = ext_pledge_code_name(s);
+  if (!code)
+    code = "unknown";
+
+  async_result *res = malloc(sizeof *res);
+  if (res) {
+    size_t cap = (s == EXT_PLEDGE_OK ? result_len : 0) + strlen(code) + 96;
+    res->json = malloc(cap);
+    if (res->json) {
+      int w;
+      if (s == EXT_PLEDGE_OK) {
+        w = snprintf(res->json, cap, "{\"id\":%llu,\"status\":0,\"code\":\"ok\",\"result\":%.*s}",
+                     (unsigned long long)job->id, result_len ? (int)result_len : 4,
+                     result_len ? result_json : "null");
+      } else {
+        w = snprintf(res->json, cap, "{\"id\":%llu,\"status\":%d,\"code\":\"%s\"}",
+                     (unsigned long long)job->id, (int)s, code);
+      }
+      res->len = (size_t)w;
+      res->next = NULL;
+    } else {
+      free(res);
+      res = NULL;
+    }
+  }
+  free(result_json);
+
+  pthread_mutex_lock(&h->m);
+  for (async_job **p = &h->jobs; *p; p = &(*p)->next) {
+    if (*p == job) {
+      *p = job->next;
+      break;
+    }
+  }
+  if (res) {
+    if (h->results_tail)
+      h->results_tail->next = res;
+    else
+      h->results_head = res;
+    h->results_tail = res;
+    h->queued_results++;
+  }
+  h->active_jobs--;
+  update_notify_locked(h);
+  pthread_cond_broadcast(&h->c);
+  pthread_mutex_unlock(&h->m);
+
+  ext_pledge_cancel_destroy(job->cancel);
+  yyjson_doc_free(job->doc);
+  free(job);
+}
+
+static ext_pledge_status submit_async(ext_interface_host *h, yyjson_val *in, char **out, size_t *out_len) {
+  if (!h->host)
+    return EXT_PLEDGE_UNSUPPORTED;
+  const char *op = yyjson_get_str(yyjson_obj_get(in, "op"));
+  if (!op || (strcmp(op, "start") && strcmp(op, "call") && strcmp(op, "invoke") && strcmp(op, "drain")))
+    return EXT_PLEDGE_INVALID;
+  yyjson_val *input = yyjson_obj_get(in, "input");
+  if (input && !yyjson_is_obj(input))
+    return EXT_PLEDGE_INVALID;
+  size_t raw_len = 0;
+  char *raw = input ? written(input, &raw_len) : strdup("{}");
+  if (!raw)
+    return EXT_PLEDGE_NOMEM;
+  if (!input)
+    raw_len = 2;
+  yyjson_doc *doc = ext_parse((const uint8_t *)raw, raw_len);
+  free(raw);
+  if (!doc || !yyjson_is_obj(yyjson_doc_get_root(doc))) {
+    yyjson_doc_free(doc);
+    return EXT_PLEDGE_INVALID;
+  }
+
+  async_job *job = calloc(1, sizeof *job);
+  if (!job || ext_pledge_cancel_create(&job->cancel) != EXT_PLEDGE_OK) {
+    if (job) {
+      ext_pledge_cancel_destroy(job->cancel);
+      free(job);
+    }
+    yyjson_doc_free(doc);
+    return EXT_PLEDGE_NOMEM;
+  }
+  job->host = h;
+  job->doc = doc;
+  snprintf(job->op, sizeof job->op, "%s", op);
+
+  pthread_mutex_lock(&h->m);
+  if (h->closing) {
+    pthread_mutex_unlock(&h->m);
+    ext_pledge_cancel_destroy(job->cancel);
+    yyjson_doc_free(job->doc);
+    free(job);
+    return EXT_PLEDGE_CLOSED;
+  }
+  if (h->active_jobs >= MAX_QUEUE) {
+    pthread_mutex_unlock(&h->m);
+    ext_pledge_cancel_destroy(job->cancel);
+    yyjson_doc_free(job->doc);
+    free(job);
+    return EXT_PLEDGE_CAPACITY;
+  }
+  if (!h->runtime) {
+    ext_pledge_status rs = ext_runtime_acquire(&h->runtime);
+    if (rs != EXT_PLEDGE_OK) {
+      pthread_mutex_unlock(&h->m);
+      ext_pledge_cancel_destroy(job->cancel);
+      yyjson_doc_free(job->doc);
+      free(job);
+      return rs;
+    }
+  }
+  uint64_t id = ++h->next_job_id;
+  job->id = id;
+  job->next = h->jobs;
+  h->jobs = job;
+  h->active_jobs++;
+  ext_runtime *rt = h->runtime;
+  pthread_mutex_unlock(&h->m);
+
+  ext_pledge_status s = ext_worker_pool_submit(ext_runtime_workers(rt), async_job_worker, job);
+  if (s != EXT_PLEDGE_OK) {
+    pthread_mutex_lock(&h->m);
+    for (async_job **p = &h->jobs; *p; p = &(*p)->next) {
+      if (*p == job) {
+        *p = job->next;
+        break;
+      }
+    }
+    h->active_jobs--;
+    pthread_cond_broadcast(&h->c);
+    pthread_mutex_unlock(&h->m);
+    ext_pledge_cancel_destroy(job->cancel);
+    yyjson_doc_free(job->doc);
+    free(job);
+    return s;
+  }
+
+  char json[48];
+  snprintf(json, sizeof json, "{\"id\":%llu}", (unsigned long long)id);
+  return literal(json, out, out_len);
+}
+
+static ext_pledge_status cancel_async(ext_interface_host *h, yyjson_val *in, char **out, size_t *out_len) {
+  uint64_t id = 0;
+  if (!parse_uint64(yyjson_obj_get(in, "id"), &id) || !id)
+    return EXT_PLEDGE_INVALID;
+  pthread_mutex_lock(&h->m);
+  int found = 0;
+  for (async_job *j = h->jobs; j; j = j->next) {
+    if (j->id == id) {
+      ext_pledge_cancel_signal(j->cancel);
+      pthread_cond_broadcast(&h->c);
+      found = 1;
+      break;
+    }
+  }
+  pthread_mutex_unlock(&h->m);
+  return found ? literal("null", out, out_len) : EXT_PLEDGE_NOT_FOUND;
+}
+
+static ext_pledge_status take_results(ext_interface_host *h, yyjson_val *in, char **out, size_t *out_len) {
+  uint32_t timeout = 0, max = 64;
+  if (!uint32_of(in, "timeout_ms", &timeout) || !uint32_of(in, "max", &max) || !max)
+    return EXT_PLEDGE_INVALID;
+  int64_t deadline = mono_ms() + timeout;
+  pthread_mutex_lock(&h->m);
+  while (!h->results_head && !h->closing) {
+    int64_t left = deadline - mono_ms();
+    if (left <= 0)
+      break;
+    wait_for(h, left);
+  }
+  if (!h->results_head && h->closing) {
+    pthread_mutex_unlock(&h->m);
+    return EXT_PLEDGE_CLOSED;
+  }
+  size_t n = 3, taken = 0;
+  for (async_result *r = h->results_head; r && taken < max; r = r->next, taken++)
+    n += r->len + 1;
+  char *json = malloc(n);
+  if (!json) {
+    pthread_mutex_unlock(&h->m);
+    return EXT_PLEDGE_NOMEM;
+  }
+  size_t at = 0;
+  json[at++] = '[';
+  for (size_t i = 0; i < taken; i++) {
+    async_result *r = h->results_head;
+    if (at > 1)
+      json[at++] = ',';
+    memcpy(json + at, r->json, r->len);
+    at += r->len;
+    h->results_head = r->next;
+    if (!h->results_head)
+      h->results_tail = NULL;
+    h->queued_results--;
+    free(r->json);
+    free(r);
+  }
+  json[at++] = ']';
+  json[at] = 0;
+  update_notify_locked(h);
+  pthread_mutex_unlock(&h->m);
+  *out = json, *out_len = at;
+  return EXT_PLEDGE_OK;
+}
+
 ext_pledge_status ext_interface_host_call(ext_interface_host *h, const char *op, yyjson_val *in, char **out,
                                           size_t *out_len) {
   if (h->registry_only) {
@@ -770,14 +1105,6 @@ ext_pledge_status ext_interface_host_call(ext_interface_host *h, const char *op,
     pthread_mutex_unlock(&h->m);
     return result ? result : literal("null",out,out_len);
   }
-  uint32_t timeout = 30000;
-  if (!uint32_of(in, "timeout_ms", &timeout))
-    return EXT_PLEDGE_INVALID;
-  if (!timeout)
-    timeout = 1;
-  const char *call_tag = yyjson_get_str(yyjson_obj_get(in, "tag"));
-  if (call_tag && !tag_ok(call_tag)) return EXT_PLEDGE_INVALID;
-  ext_pledge_call_options o = {sizeof o, timeout, NULL, (void *)call_tag};
   if (!strcmp(op, "events"))
     return take_events(h, in, out, out_len);
   if (!strcmp(op, "answer"))
@@ -789,11 +1116,29 @@ ext_pledge_status ext_interface_host_call(ext_interface_host *h, const char *op,
     pthread_mutex_unlock(&h->m);
     return literal(json, out, out_len);
   }
-  if (!strcmp(op, "start") || !strcmp(op, "drain")) {
-    ext_pledge_status s = op[0] == 's' ? ext_pledge_host_start_with_options(h->host, &o)
-                                       : ext_pledge_host_drain_with_options(h->host, &o);
-    return s ? s : literal("null", out, out_len);
+  if (!strcmp(op, "notify_fd")) {
+    if (!h->has_notify)
+      return EXT_PLEDGE_IO;
+    char json[32];
+    snprintf(json, sizeof json, "%lld", (long long)ext_notifier_fd(&h->notify));
+    return literal(json, out, out_len);
   }
+  if (!strcmp(op, "submit"))
+    return submit_async(h, in, out, out_len);
+  if (!strcmp(op, "results"))
+    return take_results(h, in, out, out_len);
+  if (!strcmp(op, "cancel"))
+    return cancel_async(h, in, out, out_len);
+  if (!strcmp(op, "start") || !strcmp(op, "drain") || !strcmp(op, "invoke") || !strcmp(op, "call"))
+    return run_host_op(h, op, in, NULL, out, out_len);
+  uint32_t timeout = 30000;
+  if (!uint32_of(in, "timeout_ms", &timeout))
+    return EXT_PLEDGE_INVALID;
+  if (!timeout)
+    timeout = 1;
+  const char *call_tag = yyjson_get_str(yyjson_obj_get(in, "tag"));
+  if (call_tag && !tag_ok(call_tag)) return EXT_PLEDGE_INVALID;
+  ext_pledge_call_options o = {sizeof o, timeout, NULL, (void *)call_tag};
   if (!strcmp(op, "state")) {
     static const char *names[] = {"\"created\"", "\"ready\"", "\"draining\"", "\"closed\"", "\"failed\""};
     ext_pledge_host_state st = ext_pledge_host_get_state(h->host);
@@ -852,35 +1197,6 @@ ext_pledge_status ext_interface_host_call(ext_interface_host *h, const char *op,
     free(frame);
     if (!s && ticket) s = ext_pledge_host_backend_reverse_run(h->host, ticket, o.cancel, &b);
     if (s) { ext_pledge_buffer_free(&b); return s; }
-    return hand_out(&b, out, out_len);
-  }
-  if (!strcmp(op, "invoke") || !strcmp(op, "call")) {
-    size_t n = 0;
-    char *body = written(yyjson_obj_get(in, op[0] == 'i' ? "request" : "call"), &n);
-    if (!body)
-      return EXT_PLEDGE_INVALID;
-    ext_pledge_buffer b = {0};
-    ext_pledge_status s;
-    yyjson_val *progress = yyjson_obj_get(in, "progress");
-    if (op[0] == 'i') {
-      s = ext_pledge_host_invoke_with_options(h->host, (const uint8_t *)body, n, &o, &b);
-    } else if (progress) {
-      yyjson_val *tag = yyjson_obj_get(in, "tag");
-      call_progress cp = {h, yyjson_get_str(tag)};
-      ext_pledge_progress_options po = {sizeof po, progress_cb, &cp, 0, 0};
-      if ((tag && (!cp.tag || !tag_ok(cp.tag))) || !uint32_of(progress, "events_per_second", &po.events_per_second) ||
-          !uint32_of(progress, "bytes_per_second", &po.bytes_per_second))
-        s = EXT_PLEDGE_INVALID;
-      else
-        s = ext_pledge_host_call_progress(h->host, (const uint8_t *)body, n, &o, &po, &b);
-    } else {
-      s = ext_pledge_host_call(h->host, (const uint8_t *)body, n, &o, &b);
-    }
-    free(body);
-    if (s) {
-      ext_pledge_buffer_free(&b);
-      return s;
-    }
     return hand_out(&b, out, out_len);
   }
   return EXT_PLEDGE_UNSUPPORTED;

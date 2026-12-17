@@ -39,6 +39,7 @@ PY
 
 echo "== native tests"
 "$build/plugin/ext_pledge_guest_core_test$exe"
+"$build/plugin/ext_reactor_test$exe"
 "$build/plugin/ext_resources_test$exe"
 "$build/plugin/ext_limits_test$exe"
 "$build/plugin/ext_tree_limits_test$exe"

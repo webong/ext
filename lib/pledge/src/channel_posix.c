@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "channel.h"
 #include "command_socket.h"
+#include "runtime.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -41,46 +42,49 @@ struct ext_channel {
   pid_t tty_previous;
   pid_t guardian;
   int fd, stderr_fd;
-  pthread_mutex_t mu; /* guards the retained stderr */
-  int stderr_started, stderr_stop;
+  pthread_mutex_t mu; /* guards the retained stderr and watch id */
+  ext_runtime *runtime;
+  uint64_t stderr_watch;
   size_t stderr_limit, stderr_len;
   uint8_t *stderr_data;
-  pthread_t stderr_thread;
 };
 
-/* Retains the first stderr_limit bytes of the child's stderr and discards the
- * rest, until the pipe closes or the channel is destroyed. */
-static void *stderr_reader(void *arg) {
-  ext_channel *c = arg;
+/* Drains any available bytes from the nonblocking stderr pipe into c->stderr_data,
+ * discarding bytes beyond stderr_limit. Returns 1 on EOF or fatal error. */
+static int drain_stderr(ext_channel *c) {
   uint8_t chunk[1024];
   for (;;) {
-    pthread_mutex_lock(&c->mu);
-    int stop = c->stderr_stop;
-    pthread_mutex_unlock(&c->mu);
-    struct pollfd p = {c->stderr_fd, POLLIN, 0};
-    int ready = poll(&p, 1, 100);
-    if (ready < 0 && errno == EINTR)
-      continue;
-    if (ready < 0)
-      break;
-    if (!ready) {
-      if (stop)
-        break;
-      continue;
-    }
     ssize_t n = read(c->stderr_fd, chunk, sizeof(chunk));
-    if (n < 0 && (errno == EINTR || errno == EAGAIN))
+    if (n < 0 && errno == EINTR)
       continue;
+    if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK))
+      return 0;
     if (n <= 0)
-      break;
+      return 1;
     pthread_mutex_lock(&c->mu);
     size_t room = c->stderr_limit - c->stderr_len;
     size_t keep = (size_t)n < room ? (size_t)n : room;
-    memcpy(c->stderr_data + c->stderr_len, chunk, keep);
-    c->stderr_len += keep;
+    if (keep) {
+      memcpy(c->stderr_data + c->stderr_len, chunk, keep);
+      c->stderr_len += keep;
+    }
     pthread_mutex_unlock(&c->mu);
   }
-  return NULL;
+}
+
+/* Reactor callback for child stderr: runs on the shared OS event loop with zero
+ * per-channel polling threads. */
+static void on_stderr_readable(ext_reactor *r, ext_reactor_fd fd,
+                               uint32_t events, void *user) {
+  (void)fd;
+  ext_channel *c = user;
+  if (drain_stderr(c) || (events & (EXT_REACTOR_HUP | EXT_REACTOR_ERROR))) {
+    pthread_mutex_lock(&c->mu);
+    uint64_t wid = c->stderr_watch;
+    pthread_mutex_unlock(&c->mu);
+    if (wid)
+      ext_reactor_del(r, wid);
+  }
 }
 
 /* Keeps a descriptor above stderr, even when the embedding app closed its
@@ -411,11 +415,14 @@ ext_pledge_status ext_channel_open(const ext_launch *launch,
   c->fd = fds[0];
   if (launch->capture_stderr) {
     c->stderr_fd = errfds[0];
-    if (pthread_create(&c->stderr_thread, NULL, stderr_reader, c)) {
+    if (fcntl(c->stderr_fd, F_SETFL, fcntl(c->stderr_fd, F_GETFL) | O_NONBLOCK) < 0 ||
+        ext_runtime_acquire(&c->runtime) != EXT_PLEDGE_OK ||
+        ext_reactor_add(ext_runtime_reactor(c->runtime), c->stderr_fd,
+                        EXT_REACTOR_READ, on_stderr_readable, c,
+                        &c->stderr_watch) != EXT_PLEDGE_OK) {
       ext_channel_destroy(c);
       return EXT_PLEDGE_IO;
     }
-    c->stderr_started = 1;
   }
   if (fcntl(c->fd, F_SETFL, fcntl(c->fd, F_GETFL) | O_NONBLOCK) < 0) {
     ext_channel_destroy(c);
@@ -533,14 +540,20 @@ void ext_channel_destroy(ext_channel *c) {
   }
   if (c->fd >= 0)
     close(c->fd);
-  if (c->stderr_started) {
+  if (c->runtime) {
     pthread_mutex_lock(&c->mu);
-    c->stderr_stop = 1;
+    uint64_t wid = c->stderr_watch;
+    c->stderr_watch = 0;
     pthread_mutex_unlock(&c->mu);
-    pthread_join(c->stderr_thread, NULL);
+    if (wid)
+      ext_reactor_del(ext_runtime_reactor(c->runtime), wid);
+    ext_runtime_release(c->runtime);
+    c->runtime = NULL;
   }
-  if (c->stderr_fd >= 0)
+  if (c->stderr_fd >= 0) {
+    (void)drain_stderr(c);
     close(c->stderr_fd);
+  }
   ext_command_socket_destroy(c->command);
   free(c->stderr_data);
   pthread_mutex_destroy(&c->mu);

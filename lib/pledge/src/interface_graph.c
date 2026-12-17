@@ -481,7 +481,7 @@ static ext_pledge_status graph_snapshot(ext_interface_graph *g,yyjson_val *in,ch
   yyjson_mut_doc_free(d); yyjson_doc_free(observation); return s;
 }
 ext_pledge_status ext_interface_graph_call(ext_interface_graph *g,const char *op,yyjson_val *in,char **out,size_t *len) {
-  if(!strcmp(op,"events") || !strcmp(op,"answer") || !strcmp(op,"sequence"))
+  if(!strcmp(op,"events") || !strcmp(op,"answer") || !strcmp(op,"sequence") || !strcmp(op,"notify_fd"))
     return ext_interface_host_call(g->events,op,in,out,len);
   if(g->processes)return ext_execution_processes_call(g->processes,op,in,out,len);
   if(!strcmp(op,"observe")) {

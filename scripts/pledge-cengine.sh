@@ -92,6 +92,7 @@ if [[ "$run_c" == 1 ]]; then
   cmake -S lib/pledge -B "$build_dir/sanitize" -DCMAKE_BUILD_TYPE=Debug -DEXT_SANITIZE=ON
   cmake --build "$build_dir/sanitize" -j 4
   "$build_dir/sanitize/ext_pledge_guest_core_test"
+  "$build_dir/sanitize/ext_reactor_test"
   "$build_dir/sanitize/ext_resources_test"
   "$build_dir/sanitize/ext_limits_test"
   "$build_dir/sanitize/ext_tree_limits_test"
@@ -121,6 +122,7 @@ if [[ "$run_c" == 1 ]]; then
   cmake -S lib/pledge -B "$build_dir/thread-sanitize" -DCMAKE_BUILD_TYPE=Debug -DEXT_THREAD_SANITIZE=ON
   cmake --build "$build_dir/thread-sanitize" -j 4
   "$build_dir/thread-sanitize/ext_pledge_guest_core_test"
+  "$build_dir/thread-sanitize/ext_reactor_test"
   "$build_dir/thread-sanitize/ext_resources_test"
   "$build_dir/thread-sanitize/ext_limits_test"
   "$build_dir/thread-sanitize/ext_tree_limits_test"

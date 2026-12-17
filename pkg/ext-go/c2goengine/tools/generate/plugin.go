@@ -33,7 +33,7 @@ var edits = []struct{ file, old, new string }{
 // translator plain C where yyjson would use compiler extensions: no alignment or inlining attributes
 // and no 128-bit integers (the last is also set in the source, see edits).
 var flags = []string{
-	"-DEXT_PLEDGE_HOST_STATIC", "-DEXT_PLEDGE_HOST_BUILD",
+	"-DEXT_PLEDGE_HOST_STATIC", "-DEXT_PLEDGE_HOST_BUILD", "-DEXT_REACTOR_USE_POLL",
 	"-Dyyjson_align(x)=", "-Dyyjson_inline=", "-Dyyjson_noinline=", "-U__SIZEOF_INT128__",
 }
 
@@ -43,6 +43,7 @@ var flags = []string{
 // run and seal, the execution graph, command scopes and peers. The channel layer (channel_posix.c) is
 // replaced by shim/channel_go.c and the Go code in pledge/internal/ccgo. Windows has the core only.
 var hostSources = []string{
+	"lib/pledge/src/reactor.c", "lib/pledge/src/worker_pool.c", "lib/pledge/src/runtime.c",
 	"lib/pledge/src/host.c", "lib/pledge/src/fs_posix.c", "lib/pledge/src/random_posix.c",
 	"lib/pledge/src/integrity.c", "lib/pledge/src/instances.c", "lib/pledge/src/streams.c",
 	"lib/pledge/src/command_socket.c", "lib/pledge/src/registry.c", "lib/pledge/src/library.c",

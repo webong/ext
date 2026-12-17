@@ -5,6 +5,7 @@
 #include "progress.h"
 #include "registry.h"
 #include "reverse.h"
+#include "runtime.h"
 #include "sync.h"
 #include "wire.h"
 #include <errno.h>
@@ -60,6 +61,7 @@ struct ext_pledge_host {
    * guarded by mu. */
   int threaded;
   int serving; /* the handshake matched; reverse calls may be served */
+  ext_runtime *runtime;
   pthread_t reader;
   int reader_started;
   pending_call *calls;   /* the calls in flight, newest first */
@@ -1201,6 +1203,7 @@ static void *worker_main(void *arg) {
   finish_worker(w);
   return NULL;
 }
+static void worker_pool_entry(void *arg) { (void)worker_main(arg); }
 /* Routes a reverse_request when no thread can run the hooks: during the
  * handshake and for a plugin that declares no reverse operations. Nothing can be
  * admitted there (an operation is never declared, or the handshake has not
@@ -1528,9 +1531,9 @@ static ext_pledge_status reader_reverse(ext_pledge_host *h, yyjson_val *frame) {
     free(refusal);
     return s;
   }
-  w->threaded = 1;
-  if (pthread_create(&w->thread, NULL, worker_main, w)) {
-    w->threaded = 0;
+  w->threaded = 0;
+  if (ext_worker_pool_submit(ext_runtime_workers(h->runtime), worker_pool_entry,
+                             w) != EXT_PLEDGE_OK) {
     pthread_mutex_lock(&h->mu);
     unlink_worker(h, w);
     h->reverses--;
@@ -1664,6 +1667,10 @@ static void stop_threads(ext_pledge_host *h) {
     pthread_cond_wait(&h->changed, &h->mu);
   pthread_mutex_unlock(&h->mu);
   reap_workers(h);
+  if (h->runtime) {
+    ext_runtime_release(h->runtime);
+    h->runtime = NULL;
+  }
 }
 
 /* Sends one request and waits for the reader thread to bring the response. The
@@ -1899,7 +1906,10 @@ ext_pledge_status ext_pledge_host_start_with_options(ext_pledge_host *h, const e
    * handshake fails the session afterwards, as it does in Go, and not the
    * start. */
   if (!s && h->threaded) {
-    if (pthread_create(&h->reader, NULL, reader_main, h)) {
+    if (ext_runtime_acquire(&h->runtime) != EXT_PLEDGE_OK ||
+        pthread_create(&h->reader, NULL, reader_main, h)) {
+      ext_runtime_release(h->runtime);
+      h->runtime = NULL;
       s = EXT_PLEDGE_IO;
       fail(h);
     } else {

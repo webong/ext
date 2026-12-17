@@ -1,0 +1,70 @@
+{
+  "apiVersion": "ext.io/v1",
+  "kind": "package",
+  "identity": {
+    "id": "system.audio.macos",
+    "revision": "",
+    "version": "1.0.0"
+  },
+  "artifacts": [
+    {
+      "name": "main",
+      "path": "ExtAudioGuest",
+      "sha256": ""
+    }
+  ],
+  "entrypoints": [
+    {
+      "name": "main",
+      "runtime": "argv",
+      "artifact": "main",
+      "protocols": [
+        "ext.system.audio/v1"
+      ]
+    }
+  ],
+  "contracts": [
+    {
+      "name": "ext.system.audio",
+      "version": "v1",
+      "operations": [
+        {
+          "name": "list",
+          "surface": "observation"
+        },
+        {
+          "name": "open_capture",
+          "surface": "action"
+        },
+        {
+          "name": "read",
+          "surface": "action"
+        },
+        {
+          "name": "open_playback",
+          "surface": "action"
+        },
+        {
+          "name": "write",
+          "surface": "action"
+        },
+        {
+          "name": "stop",
+          "surface": "action"
+        }
+      ]
+    }
+  ],
+  "reverse": [
+    {
+      "name": "ext.system.audio.grant",
+      "version": "v1",
+      "operations": [
+        {
+          "name": "authorize",
+          "surface": "action"
+        }
+      ]
+    }
+  ]
+}

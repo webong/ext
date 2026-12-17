@@ -33,3 +33,6 @@ those sections are Go's and are written for the bindings that follow.
 
 Not covered: capture and playback themselves, endpoint enumeration (WASAPI, `AudioTrack`, `AVAudioEngine`)
 and the backpressure of a real buffer.
+
+The separate [session vectors](session.json) cover the fixed format, explicit
+limits and packet framing for [the host-callable audio capability](../../../../../docs/native-audio-sessions.md).

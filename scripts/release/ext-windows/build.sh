@@ -86,6 +86,17 @@ python3 scripts/release/pack-resource-guest.py \
   "$publish_dir/Ext.System.Pointer.Guest.exe" "$out/system.pointer.windows" windows amd64
 rm -rf "$out/system.pointer.windows"
 rm -rf "$publish_dir"
+
+publish_dir="$out/audio-guest-publish"
+dotnet publish pkg/ext-windows/act/capture/audio/Guest/Ext.System.Audio.Guest.csproj \
+  -c Release -r win-x64 --self-contained true \
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+  -o "$publish_dir"
+python3 scripts/release/pack-resource-guest.py \
+  pkg/ext-windows/act/capture/audio/Guest/ext.json \
+  "$publish_dir/Ext.System.Audio.Guest.exe" "$out/system.audio.windows" windows amd64
+rm -rf "$out/system.audio.windows"
+rm -rf "$publish_dir"
 )
 ci_import_env
 

@@ -11,6 +11,8 @@ public enum SystemMediaCaptureError: Error, Equatable {
 }
 
 #if os(macOS)
+import AudioToolbox
+import CoreAudio
 import CoreGraphics
 import ScreenCaptureKit
 
@@ -19,14 +21,17 @@ import ScreenCaptureKit
 /// stops as `stop()` does and the sink is told `mediaStopped(error: nil)`.
 public struct MediaCaptureOptions: Equatable, Sendable {
     public let systemAudio: Bool
+    public let screenVideo: Bool
     public let framesPerSecond: Int
     public let maxDuration: TimeInterval
 
-    public init(systemAudio: Bool = false, framesPerSecond: Int = 30, maxDuration: TimeInterval = 300) throws {
-        guard (1...60).contains(framesPerSecond), ObservationBound.valid(maxDuration) else {
+    public init(systemAudio: Bool = false, framesPerSecond: Int = 30, maxDuration: TimeInterval = 300,
+                screenVideo: Bool = true) throws {
+        guard systemAudio || screenVideo, (1...60).contains(framesPerSecond), ObservationBound.valid(maxDuration) else {
             throw SystemMediaCaptureError.invalidConfiguration
         }
         self.systemAudio = systemAudio
+        self.screenVideo = screenVideo
         self.framesPerSecond = framesPerSecond
         self.maxDuration = maxDuration
     }
@@ -100,7 +105,9 @@ public final class SystemMediaCapture: NSObject, SCStreamOutput, SCStreamDelegat
             delegate: self
         )
         do {
-            try capture.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
+            if options.screenVideo {
+                try capture.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
+            }
             if options.systemAudio {
                 try capture.addStreamOutput(self, type: .audio, sampleHandlerQueue: queue)
             }
@@ -111,6 +118,9 @@ public final class SystemMediaCapture: NSObject, SCStreamOutput, SCStreamDelegat
                 throw CancellationError()
             }
             stopAfter(options.maxDuration, generation: currentGeneration)
+        } catch is CancellationError {
+            if stream === capture { stream = nil }
+            throw CancellationError()
         } catch let error as SystemMediaCaptureError {
             if stream === capture { stream = nil }
             throw error
@@ -134,7 +144,7 @@ public final class SystemMediaCapture: NSObject, SCStreamOutput, SCStreamDelegat
     /// five minutes by default). When it passes the microphone stops, and when no display capture
     /// is running either, the sink is told `mediaStopped(error: nil)`.
     @MainActor
-    public func startMicrophone(maxDuration: TimeInterval = 300) throws {
+    public func startMicrophone(maxDuration: TimeInterval = 300, deviceID: AudioDeviceID? = nil) throws {
         guard ObservationBound.valid(maxDuration) else { throw SystemMediaCaptureError.invalidConfiguration }
         guard microphone == nil else { throw SystemMediaCaptureError.alreadyRunning }
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
@@ -142,6 +152,12 @@ public final class SystemMediaCapture: NSObject, SCStreamOutput, SCStreamDelegat
         }
         let engine = AVAudioEngine()
         let input = engine.inputNode
+        if var deviceID {
+            guard let unit = input.audioUnit,
+                  AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
+                                       &deviceID, UInt32(MemoryLayout<AudioDeviceID>.size)) == noErr
+            else { throw SystemMediaCaptureError.nativeFailure }
+        }
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else {
             throw SystemMediaCaptureError.nativeFailure

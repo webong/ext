@@ -23,9 +23,7 @@ cmake -S lib/pledge -B "$build/plugin" "${generator[@]}" -DCMAKE_BUILD_TYPE=Rele
 cmake --build "$build/plugin" -j 4
 
 guest="$build/go-guest$exe"
-fault="$build/fault-guest$exe"
 go build -o "$guest" ./tests/crosslang/testdata/go-guest
-go build -o "$fault" ./pkg/ext-go/cgoengine/pledge/testdata/faultguest
 
 "$python" - "$build" <<'PY'
 import json, pathlib, sys
@@ -103,13 +101,15 @@ if command -v cygpath >/dev/null 2>&1; then
     done
   fi
 fi
-echo "== Go suites linked against the engine (pkg/ext-go/cgoengine)"
+echo "== the engine's Go API over its cgo driver, linked against the engine (pkg/ext-go/cgoengine/pledge/linked)"
+# The driver names no library: link the built one by path; Windows finds the DLL on PATH.
+pledge_link="$(winpath "$host_library")"
+case "$(go env GOOS)" in darwin|linux) pledge_link="$pledge_link -Wl,-rpath,$(dirname "$host_library")" ;; esac
 (cd pkg/ext-go/cgoengine
- CGO_LDFLAGS="-L$(winpath "$build/plugin")" CGO_CFLAGS="-I$(winpath "$root/lib/pledge/include")" \
+ PATH="$(dirname "$host_library"):$PATH" EXT_PLEDGE_LIBRARY= \
+ CGO_LDFLAGS="$pledge_link" CGO_CFLAGS="-I$(winpath "$root/lib/pledge/include")" \
  EXT_CENGINE_GUEST="$(winpath "$guest")" \
- EXT_CENGINE_FAULT_GUEST="$(winpath "$fault")" \
- EXT_CSHARED_GUEST="$(winpath "$build/go-shared.$shared_ext")" EXT_CSHARED_REQUIRED=1 \
-   go test -tags ext_cengine "${race[@]}" -count=1 -timeout=10m ./...)
+   go test -tags ext_pledge_cgo "${race[@]}" -count=1 -timeout=10m ./pledge/linked)
 echo "== the engine module, standard library only (pkg/ext-go/engine)"
 (cd pkg/ext-go/engine && go test -count=1 -timeout=10m ./...)
 echo "== the same API without cgo, served by the shared C engine through purego"

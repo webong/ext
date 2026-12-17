@@ -1,12 +1,9 @@
-// Package pledge is the Go entry point to the ext plugin engine. Hosts use
-// canonical C sessions: linked C with ext_cengine and cgo, or the shared library
-// through purego otherwise. No-cgo hosts require that library at runtime.
-// Guest authoring remains language-native in the default build.
-//
-// The data model (descriptors, requests, responses, errors, backends) is
-// defined in pkg/ext-go/engine and re-exported here so a program imports this package alone.
-// Engine-only APIs (Host, Streams, Instances, NewProcess and the like) need the
-// C engine build.
+// Package pledge is the compatibility entry point to the ext plugin engine: it forwards
+// sessions, the package store, trust, digests and sealing to cengine/pledge, the one Go API of
+// lib/pledge over any driver, and re-exports the data model (descriptors, requests, responses,
+// errors, backends) of pkg/ext-go/engine so a program imports this package alone. Guests are the
+// Go guest SDK's. New code imports cengine/pledge; a program chooses the cgo driver by importing
+// cgoengine/pledge/linked.
 package pledge
 
 import plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"

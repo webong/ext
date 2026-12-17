@@ -251,7 +251,8 @@ carry:
 **Status in v0.5.0: the Go side ships; the C engine refuses.** The pure-Go
 baseline in `pkg/ext-go/contract` implements everything above, and the
 pure-Go build of `pkg/ext-go/cengine` (the build used without cgo or without
-the `ext_cengine` tag) inherits it because it opens sessions through `contract`.
+the `ext_cengine` tag) inherits it because it opens sessions through `contract`. (2026-12-17: the
+`ext_cengine` build is gone; Go sessions are the C engine's through `cengine/pledge`.)
 `cengine/host` mirrors `contract/host` exactly (`Options.Reverse`,
 `Process.CallProgress`), as the architecture test requires.
 

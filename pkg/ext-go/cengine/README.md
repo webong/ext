@@ -25,8 +25,9 @@ c-shared guest requires cgo.
 Calls go one way, from Go into C: purego's callbacks are limited in number and platform, so a C API
 meant for `library` takes no function pointer it would call on a Go program's behalf.
 
-The module path is new. The `ext_cengine` build tag and the old module `pkg/plugin-go/cengine` name the
-C plugin engine binding, which is now [`cgoengine`](../cgoengine).
+The module path is new. The old module `pkg/plugin-go/cengine` named the C plugin engine binding, which
+became [`cgoengine`](../cgoengine); its direct cgo binding (the `ext_cengine` build tag) was removed on
+2026-12-17, and `cengine/pledge` is the one Go API of the engine over every driver.
 
 ## Drivers versus plugin backends
 

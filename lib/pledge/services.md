@@ -204,8 +204,9 @@ not an isolation boundary.
 
 ## Bindings
 
-- Go: `cgoengine.EngineCall`, package/schema/route helpers, `NewInstances`,
-  `NewStreams`, and `GuestFromRegistry`.
+- Go: `cengine/pledge` (`Library.EngineCall`, `EngineValue`, the package, digest and sealing
+  helpers) over any driver; the instance and stream managers are not bound in Go since the direct
+  cgo binding was removed (2026-12-17).
 - Rust: `ext-pledge-engine` in `pkg/ext-rust/engine`, with safe host/guest/service
   wrappers and raw resource FFI.
 - Zig: `ext_pledge_engine` in `pkg/ext-zig/engine`, with host/guest/service wrappers

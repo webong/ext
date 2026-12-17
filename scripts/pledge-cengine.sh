@@ -36,7 +36,9 @@ if wants node; then
   test -f "$node_include/node_api.h"
 fi
 linkage="${EXT_CENGINE_LINKAGE:-static}"
-go_tags=ext_cengine
+# The Go side reaches the engine through cengine/pledge over its cgo driver (cgoengine/pledge/linked),
+# which names no library: the link flags below are the ones it needs.
+go_tags=ext_pledge_cgo
 rust_features=(--no-default-features)
 engine_link=(-lext_pledge_host_static -lpthread -lm)
 if [[ "$(uname -s)" == Linux ]]; then engine_link+=(-ldl); fi
@@ -44,7 +46,6 @@ engine_cflags=(-DEXT_PLEDGE_HOST_STATIC)
 case "$linkage" in
   static) ;;
   dynamic)
-    go_tags=ext_cengine,ext_cengine_shared
     rust_features=(--features shared)
     engine_link=(-lext_pledge_host)
     engine_cflags=(-UEXT_PLEDGE_HOST_STATIC)
@@ -65,12 +66,11 @@ else
   cmake -S lib/pledge -B "$build_dir/release" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
   cmake --build "$build_dir/release" -j 4
 fi
-export CGO_LDFLAGS="${CGO_LDFLAGS:-} -L$build_dir/release -Wl,-rpath,$build_dir/release"
-export CGO_CFLAGS="${CGO_CFLAGS:-} -I$PWD/lib/pledge/include" # cgoengine carries no headers: point it at the engine's
-export EXT_CENGINE_GUEST="$build_dir/go-guest" EXT_CENGINE_FAULT_GUEST="$build_dir/fault-guest"
+export CGO_LDFLAGS="${CGO_LDFLAGS:-} -L$build_dir/release -Wl,-rpath,$build_dir/release ${engine_link[*]}"
+export CGO_CFLAGS="${CGO_CFLAGS:-} -I$PWD/lib/pledge/include ${engine_cflags[*]}" # ext-go carries no headers: point it at the engine's
+export EXT_CENGINE_GUEST="$build_dir/go-guest"
 go build -o "$EXT_CENGINE_GUEST" ./tests/crosslang/testdata/go-guest
-go build -o "$EXT_CENGINE_FAULT_GUEST" ./pkg/ext-go/cgoengine/pledge/testdata/faultguest
-if wants_binding go; then go test -tags "$go_tags" -race -count=1 -timeout=90s ./pkg/ext-go/cgoengine/pledge; fi
+if wants_binding go; then (unset EXT_PLEDGE_LIBRARY; go test -tags "$go_tags" -race -count=1 -timeout=90s ./pkg/ext-go/cgoengine/pledge/linked); fi
 python3 - "$build_dir" <<'PY'
 import json, pathlib, sys, datetime
 p=pathlib.Path(sys.argv[1]);d=json.loads(pathlib.Path('lib/pledge/testdata/v1/descriptor.json').read_text())

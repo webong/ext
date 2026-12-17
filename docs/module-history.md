@@ -762,3 +762,23 @@ to `cengine/pledge/host` and `cengine/pledge/packages`, unchanged in API. They r
 `cgoengine/pledge`'s default build forwards its names to them. `host.Registry` makes the engine's
 registry on first use. The package tests that ran only in the `ext_cengine` build
 (`TestNamedDependencyFixtures`, `TestPackageDifferential`) now run on the interface.
+
+### The direct cgo binding of the engine is removed (2026-12-17)
+
+`cgoengine/pledge` built with the `ext_cengine` tag (and `ext_cengine_shared`) was a second,
+hand-written Go binding that called lib/pledge's functions directly through cgo. It was removed with
+its tests, its header (`ext_go_bridge.h`) and its fault guest. Go reaches the engine only through its
+library interface: `cengine/pledge` over purego, cgo (`cgoengine/pledge/linked`, tag
+`ext_pledge_cgo`, chosen by importing it) or c2go. `cgoengine/pledge` keeps its default API as a
+forwarder (`Open`, `OpenProcess`, `GuestRegistry`, the store, digests, sealing, `RunPackage`,
+`PrepareAdapter`, the data model), so importers keep building. The engine-only APIs (`New`,
+`NewWithBackend`, `NewProcess`, `NewLaunch`, `Host`, `Policy`, `BackendOptions`, `Instances`,
+`Streams`, `EngineCall`, `ValidateJSON`) are gone: no product used them, and the interface has no
+guest, instance or stream object. The Go comparisons of the C guest dispatcher, instance manager and
+stream service with the Go guest SDK went with them; lib/pledge's own tests still cover those.
+The scripts that built with `ext_cengine` (`pledge-cengine.sh`, `pledge-test.sh`, `plugin-crosslang.sh`
+and `ext-lua.sh` in their C mode) link the engine for the cgo driver instead, and the Go host of the
+cross-language host check (`cgoengine/pledge/examples/host`) uses `cengine/pledge` over it. Running
+crosslang over the interface found that a failing reverse handler was answered with the interface's
+own default message, "the host's handler failed", where the engine and every other host say "host
+service failed"; `lib/pledge/interface.json` now uses the engine's message.

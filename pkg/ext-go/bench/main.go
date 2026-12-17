@@ -1,4 +1,4 @@
-//go:build ext_cengine && cgo && (darwin || linux)
+//go:build ext_pledge_cgo && cgo && (darwin || linux)
 
 // Benchmark driver. Each invocation measures one engine/size in a fresh host.
 package main
@@ -7,7 +7,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	cgoengine "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge"
+	_ "github.com/webong/ext/pkg/ext-go/cgoengine/pledge/linked" // the engine's cgo driver
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost"
@@ -99,29 +100,22 @@ func run() error {
 	start := time.Now()
 	switch engine {
 	case "c":
-		h, err := cgoengine.New(path, d, func([]byte) error { return nil }, func([]byte) error { return nil })
+		lib, err := pledge.Default()
 		if err != nil {
-			return fail("create", err)
+			return fail("bind", err)
 		}
-		closeHost = h.Destroy
-		if err = h.Start(ctx); err != nil {
-			h.Destroy()
-			return fail("handshake", err)
+		allow := func(context.Context, plugin.Request) error { return nil }
+		s, err := lib.OpenProcess(ctx, d, pledge.Launch{Executable: path}, plugin.Options{Verify: func(context.Context, plugin.Descriptor) error { return nil }, Authorize: allow})
+		if err != nil {
+			return fail("open and handshake", err)
 		}
+		closeHost = func() { _ = s.Abort() }
 		call = func() error {
-			request, err := json.Marshal(plugin.Request{APIVersion: plugin.APIVersion, ID: "benchmark", Plugin: d.Identity, Contract: ref, Operation: "echo", Deadline: time.Now().Add(30 * time.Second), Payload: payload})
+			out, err := s.Call(ctx, ref, "echo", payload)
 			if err != nil {
 				return err
 			}
-			raw, err := h.CallRaw(ctx, request)
-			if err != nil {
-				return err
-			}
-			var response plugin.Response
-			if err = json.Unmarshal(raw, &response); err != nil {
-				return err
-			}
-			if string(response.Payload) != string(payload) {
+			if string(out) != string(payload) {
 				return fmt.Errorf("echo mismatch")
 			}
 			return nil

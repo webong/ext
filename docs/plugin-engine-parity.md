@@ -8,11 +8,11 @@ reference, not a production fallback.
 
 ## Go host bindings
 
-`cgoengine/pledge` preserves the public Go session API. With `ext_cengine` and cgo
-it uses the linked C binding; otherwise it delegates to `cengine/pledge`, which
-loads the C shared library. A missing native library is an explicit error.
-`cgoengine.CEngine` is true in both builds. The data model and guest SDK remain
-Go code. Installed-package consumers use `cengine/pledge/host`; the old
+Go reaches the engine through `cengine/pledge`, one API over the engine's library interface,
+and a driver: purego (the shared library), cgo (`cgoengine/pledge/linked`, chosen by importing it)
+or c2go. A missing native library is an explicit error. `cgoengine/pledge` keeps the public Go
+session API as a forwarder to `cengine/pledge`; its direct cgo binding (the `ext_cengine` build)
+was removed on 2026-12-17. The data model and guest SDK remain Go code. Installed-package consumers use `cengine/pledge/host`; the old
 `engine/plugin/host` root package has been removed, while its store, transport
 and adapter subpackages remain.
 
@@ -46,7 +46,9 @@ and Zig guests load there as anywhere else.
 
 The checks that compare an engine with the pure-Go engine are an importable package, `pkg/ext-go/engine/plugin/plugintest/enginetest`, and take an `enginetest.Engine`: a name,
 the engine's `Call(operation, json)`, the directory of the shared fixtures and, to compare instance
-managers, sessions and child processes, `NewInstances`, `Open` and `OpenProcess`. There are 28
+managers, sessions and child processes, `NewInstances`, `Open` and `OpenProcess`. (The direct cgo
+binding, which supplied `NewInstances`, was removed on 2026-12-17; `pledgetest` runs the others on
+every driver.) There are 28
 checks:
 
 - the pure services: descriptor, request, response, frame, manifest, schema and endpoint
@@ -211,35 +213,21 @@ External CMake consumers load the installed static/shared host and guest targets
 
 ## Building the C engine locally
 
-The `ext_cengine` build tag links `pkg/ext-go` against the C engine, so those tests
-need the CMake library built first. `go test -tags ext_cengine ./pkg/ext-go` fails to
-link with `ld: library 'ext_pledge_host_static' not found` until you do. Note that
-`go build` of a library package does not link, so it appears to succeed; the
-failure surfaces when `go test` builds the test binary.
-
-The cgo directives in `pkg/ext-go/engine.go` use a bare `-lext_pledge_host_static` with no
-library search path, so point the linker at your build directory:
+Go tests reach the engine through `cengine/pledge`. With purego they need its shared library
+(`EXT_PLEDGE_LIBRARY`); with the cgo driver they link it, through flags you give cgo, since the
+driver (`cgoengine/pledge/linked`, tag `ext_pledge_cgo`) names no library:
 
 ```bash
 cmake -S lib/pledge -B /tmp/lib/pledge-build \
   -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
 cmake --build /tmp/lib/pledge-build -j 4
 
-export CGO_LDFLAGS="-L/tmp/lib/pledge-build -Wl,-rpath,/tmp/lib/pledge-build"
-export EXT_CENGINE_GUEST=/tmp/go-guest
-export EXT_CENGINE_FAULT_GUEST=/tmp/fault-guest
-
-go build -tags ext_cengine -o "$EXT_CENGINE_GUEST" \
-  ./tests/crosslang/testdata/go-guest
-go build -tags ext_cengine -o "$EXT_CENGINE_FAULT_GUEST" \
-  ./pkg/ext-go/cgoengine/pledge/testdata/faultguest
-
-go test -tags ext_cengine -race ./pkg/ext-go/cgoengine/pledge
-go test -tags ext_cengine,ext_cengine_shared -race ./pkg/ext-go/cgoengine/pledge   # shared linkage
+EXT_PLEDGE_LIBRARY=/tmp/lib/pledge-build/libext_pledge_host.dylib \
+  go test -race ./pkg/ext-go/cengine/pledge/...                       # purego
+CGO_CFLAGS="-I$PWD/lib/pledge/include" \
+CGO_LDFLAGS="/tmp/lib/pledge-build/libext_pledge_host.dylib -Wl,-rpath,/tmp/lib/pledge-build" \
+  go test -tags ext_pledge_cgo -race ./pkg/ext-go/cgoengine/pledge/linked  # cgo
 ```
-
-The two guest binaries are required: without `EXT_CENGINE_GUEST` and
-`EXT_CENGINE_FAULT_GUEST` the tagged tests fail with `EXT_CENGINE_GUEST required`.
 
 `scripts/pledge-cengine.sh` does all of the above plus the sanitizer builds,
 Rust and Zig guests, and the Node addon, then uploads benchmarks. It also

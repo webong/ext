@@ -1,5 +1,3 @@
-//go:build !(ext_cengine && cgo && (darwin || linux || windows))
-
 package pledge
 
 import (
@@ -13,13 +11,13 @@ import (
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/validate/schema"
 )
 
-// The default host uses the canonical C engine through purego. Guest authoring
-// and the remaining package helpers retain their language-native APIs.
+// Sessions are cengine/pledge's, on the engine Default binds through whichever driver the
+// program holds. Guest authoring is the Go guest SDK's.
 
-// CEngine reports whether this build runs on the shared C engine.
+// CEngine reports that sessions run on the C engine; it is always true.
 const CEngine = true
 
-// Guest serves a descriptor and handler. Destroy is a no-op in this build.
+// Guest serves a descriptor and handler with the Go guest SDK. Destroy is a no-op.
 type Guest struct{ *plugin.Guest }
 
 func NewGuest(d plugin.Descriptor, options plugin.GuestOptions) (*Guest, error) {

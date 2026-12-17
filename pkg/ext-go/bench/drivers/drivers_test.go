@@ -1,14 +1,14 @@
-//go:build cgo && ext_cengine && ext_pledge_cgo
+//go:build cgo && ext_pledge_cgo
 
-// Package drivers compares the ways a Go program reaches lib/pledge: the direct cgo binding
-// (cgoengine/pledge, built with ext_cengine), and the one binding cengine/pledge over two drivers
-// of the engine's library interface, cgo (cgoengine/pledge/linked) and purego (EXT_PLEDGE_LIBRARY).
+// Package drivers compares the ways a Go program reaches lib/pledge: the one binding cengine/pledge
+// over two drivers of the engine's library interface, cgo (cgoengine/pledge/linked) and purego
+// (EXT_PLEDGE_LIBRARY). The direct cgo binding it was first compared with was removed on 2026-12-17.
 // Each benchmark runs the same work on each; the guest is in-process, so what differs is the
 // binding and its driver, not process I/O.
 //
 //	CGO_CFLAGS="-I lib/pledge/include -DEXT_PLEDGE_HOST_STATIC" CGO_LDFLAGS="-L<build> -lpthread -lm" \
 //	EXT_PLEDGE_LIBRARY=<build>/libext_pledge_host.dylib \
-//	go test -tags 'ext_cengine ext_pledge_cgo' -run '^$' -bench . ./pkg/ext-go/bench/drivers
+//	go test -tags ext_pledge_cgo -run '^$' -bench . ./pkg/ext-go/bench/drivers
 package drivers
 
 import (
@@ -21,7 +21,6 @@ import (
 
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
 	"github.com/webong/ext/pkg/ext-go/cengine/pledge"
-	direct "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge/linked"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/inprocess"
@@ -63,11 +62,7 @@ type engine struct {
 func engines(b *testing.B) []engine {
 	b.Helper()
 	ctx := context.Background()
-	out := []engine{{
-		name:    "direct-cgo",
-		open:    func() (session, error) { return direct.Open(ctx, descriptor(), options()) },
-		service: direct.EngineCall,
-	}}
+	var out []engine
 	bound := func(name string, lib *pledge.Library) engine {
 		return engine{name: name, open: func() (session, error) { return lib.Open(ctx, descriptor(), options()) }, service: lib.EngineCall}
 	}

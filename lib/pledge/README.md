@@ -137,9 +137,9 @@ Go reaches it through `SealPackage` in `pkg/ext-go/cgoengine/pledge`.
 - Bindings in [Go](../../pkg/ext-go/README.md), [Rust](../../pkg/ext-rust/engine/README.md),
   [Zig](../../pkg/ext-zig/engine/README.md) and [Node](../../pkg/ext-ts/engine/README.md).
   They are additive while the existing language SDKs remain the reference.
-  Each binding's glue lives with the binding: the Go package carries its own cgo
-  header (`ext_go_bridge.h`, header-only, so it has no `.c` files), and this
-  directory holds the engine alone.
+  Each binding's glue lives with the binding; Go reaches the engine through its library
+  interface (`ext_pledge_open`, `_call`, `_close`) and needs no glue, and this directory
+  holds the engine alone.
 
 See the [service and resource APIs](services.md) for the common operations.
 The binding examples use permissive fixture policies; applications supply their
@@ -222,14 +222,17 @@ Prebuilt libraries are attached to each `ext-pledge-vX.Y.Z` GitHub release, one 
 platform (`scripts/ext-pledge-release.sh`, see [module versioning](../../docs/module-versioning.md)):
 a host that loads the engine at run time, such as the Python host, needs no C toolchain.
 
-Go integration is opt-in and excluded from ordinary Go builds:
+Go reaches the engine through `cengine/pledge`: the shared library through purego by default, or
+linked through cgo when the program imports the cgo driver (`cgoengine/pledge/linked`, tag
+`ext_pledge_cgo`), which names no library, so cgo is given the link:
 
 ```sh
-CGO_LDFLAGS='-L/tmp/ext-cengine' \
-  go build -tags ext_cengine ./pkg/ext-go/cgoengine/pledge/examples/host
+CGO_CFLAGS="-I$PWD/lib/pledge/include -DEXT_PLEDGE_HOST_STATIC" \
+CGO_LDFLAGS='-L/tmp/ext-cengine -lext_pledge_host_static -lpthread -lm' \
+  go build -tags ext_pledge_cgo ./pkg/ext-go/cgoengine/pledge/examples/host
 ```
 
-For shared linkage, add the `ext_cengine_shared` build tag and the appropriate
+For shared linkage, link `-lext_pledge_host` without `-DEXT_PLEDGE_HOST_STATIC` and give the
 runtime library search path. The Rust example defaults to static linkage and
 accepts `--features shared`. Zig and Node builds select the archive or dynamic
 library through linker flags; the runner demonstrates both choices.
@@ -310,29 +313,28 @@ or reverse operations is refused, as for any extension without `EXT_PLEDGE_BACKE
 `tests/shared_library.c` checks it against C guests and, given a path, against the Go-built
 guest that `tests/crosslang` runs through the Go loader.
 
-Go consumers use `cgoengine.NewWithBackend` with a reviewed `Connect` factory:
+Go consumers open a session on the engine (`cengine/pledge`) with a reviewed `Connect` factory:
 
 ```go
-host, err := cgoengine.NewWithBackend(descriptor, cgoengine.BackendOptions{
-    Concurrent: true,
+lib, err := pledge.Default()
+session, err := lib.Open(ctx, descriptor, plugin.Options{
+    Verify:    verifySelection,
+    Authorize: authorizeRequest,
     Connect: func(ctx context.Context, selected plugin.Descriptor) (plugin.Backend, error) {
         return hashicorp.ConnectProcess(ctx, reviewedProcess)
     },
-}, verifySelection, authorizeRequest)
+})
 ```
 
-The policies take validated JSON bytes. The factory runs after verification,
-and C checks its handshake against the selection. The same boundary accepts
+The factory runs after verification, and C checks its handshake against the selection. The same boundary accepts
 other Go `plugin.Backend` implementations without nesting another session.
 This provides backend reachability, not a claim that those runtimes are ported
 into C. Backend contexts preserve the Go caller's values, bounded by per-call deadlines
 and backend lifetime cancellation. Local Go error causes remain available to
 the calling Go application; only status codes cross the C ABI.
 
-`Host.State()` exposes C-owned lifecycle state. `Host.Drain(duration)` and
-`Host.DrainContext(ctx)` wait for admitted calls; timeout or cancellation reopens
-admission. `Host.Close()` aborts. `cgoengine.Open` provides a Session facade;
-`NewRegistry`, `GuestFromRegistry` and typed host calls use C schema evaluation.
+`Session.State()` exposes C-owned lifecycle state; `Session.Close(ctx)` drains admitted calls
+and `Session.Abort()` aborts. Typed host calls (`author.Call`) take any session.
 Complete Go session API parity remains on the checklist.
 
 ## Reproduce checks and measurements

@@ -116,7 +116,7 @@ A module path and its tags are a pair (see `docs/module-history.md`, the section
 - Moved with the modules: their directories and `go.work` entries, the subpackages, every
   import, `scripts/cengine-sync.sh` (now `scripts/cgoengine-sync.sh`), the workflows, the docs
   and the arch tests.
-- Kept: the build tags `ext_cengine` and `ext_cengine_shared`, the `EXT_CENGINE_*` variables,
+- Kept (until 2026-12-17, when the direct binding was removed and the tags went with it): the build tags `ext_cengine` and `ext_cengine_shared`, the `EXT_CENGINE_*` variables,
   `scripts/pledge-cengine*.sh` and the `examples/cengine` directories of the other language
   bindings. They name the C engine, not the Go module, and are public build lines of every
   consumer.

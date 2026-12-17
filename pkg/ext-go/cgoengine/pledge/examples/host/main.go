@@ -1,14 +1,22 @@
-//go:build ext_cengine
+//go:build cgo && ext_pledge_cgo
 
+// Command host is the Go entry of the cross-language host check (scripts/pledge-cengine.sh): it starts
+// the guest through the C engine, sends each request file and prints one response per line, as the
+// Rust, Zig and Node.js hosts do. It reaches the engine through cengine/pledge, the one Go API, and
+// chooses the cgo driver by importing it (cgoengine/pledge/linked, built with ext_pledge_cgo).
 package main
 
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
-	cgoengine "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
-	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"os"
+	"path/filepath"
+
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge"
+	_ "github.com/webong/ext/pkg/ext-go/cgoengine/pledge/linked"
+	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 )
 
 func main() {
@@ -17,10 +25,11 @@ func main() {
 		os.Exit(1)
 	}
 }
+
 func run() error {
 	args := os.Args
 	if len(args) < 4 {
-		return fmt.Errorf("expected guest descriptor requests")
+		return fmt.Errorf("usage: host GUEST DESCRIPTOR REQUEST...")
 	}
 	b, err := os.ReadFile(args[2])
 	if err != nil {
@@ -30,21 +39,44 @@ func run() error {
 	if err = json.Unmarshal(b, &d); err != nil {
 		return err
 	}
-	allow := func([]byte) error { return nil }
-	h, err := cgoengine.New(args[1], d, allow, allow)
+	guest, err := filepath.Abs(args[1])
 	if err != nil {
 		return err
 	}
-	defer h.Destroy()
-	if err = h.Start(context.Background()); err != nil {
+	lib, err := pledge.Default()
+	if err != nil {
 		return err
 	}
+	ctx := context.Background()
+	allow := func(context.Context, plugin.Request) error { return nil }
+	session, err := lib.OpenProcess(ctx, d, pledge.Launch{Executable: guest}, plugin.Options{
+		Verify:    func(_ context.Context, actual plugin.Descriptor) error { return plugin.MatchHandshake(d, actual) },
+		Authorize: allow,
+	})
+	if err != nil {
+		return err
+	}
+	defer session.Close(ctx)
 	for _, file := range args[3:] {
-		b, err = os.ReadFile(file)
-		if err != nil {
+		if b, err = os.ReadFile(file); err != nil {
 			return err
 		}
-		out, err := h.CallRaw(context.Background(), b)
+		var request plugin.Request
+		if err = json.Unmarshal(b, &request); err != nil {
+			return err
+		}
+		response := plugin.Response{APIVersion: plugin.APIVersion, ID: request.ID}
+		payload, err := session.Call(ctx, request.Contract, request.Operation, request.Payload)
+		var remote *plugin.RemoteError
+		switch {
+		case err == nil:
+			response.Payload = payload
+		case errors.As(err, &remote):
+			response.Error = remote
+		default:
+			return err
+		}
+		out, err := json.Marshal(response)
 		if err != nil {
 			return err
 		}

@@ -8,6 +8,11 @@ struct ext_runtime {
   size_t refs;
 };
 
+/* Reverse calls and peer connections block a worker for as long as they last,
+ * and each had a thread of its own before the pool: the ceiling only bounds a
+ * runaway, and idle threads above the warm minimum exit on their own. */
+#define RUNTIME_MAX_WORKERS 512
+
 static pthread_mutex_t runtime_mu = PTHREAD_MUTEX_INITIALIZER;
 static ext_runtime *shared_runtime = NULL;
 
@@ -31,7 +36,7 @@ ext_pledge_status ext_runtime_acquire(ext_runtime **out) {
   if (s == EXT_PLEDGE_OK)
     s = ext_reactor_start(rt->reactor);
   if (s == EXT_PLEDGE_OK)
-    s = ext_worker_pool_create_elastic(0, 64, 2048, &rt->workers);
+    s = ext_worker_pool_create_elastic(0, RUNTIME_MAX_WORKERS, 2048, &rt->workers);
   if (s != EXT_PLEDGE_OK) {
     ext_worker_pool_destroy(rt->workers);
     ext_reactor_destroy(rt->reactor);

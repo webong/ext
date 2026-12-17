@@ -309,6 +309,91 @@ static void test_worker_pool(void) {
   pthread_mutex_destroy(&st.mu);
 }
 
+/* ---- Test 4b: An elastic pool runs a burst of blocking tasks side by side and
+ * gives back the threads it grew once they idle ---- */
+
+typedef struct {
+  pthread_mutex_t mu;
+  pthread_cond_t cv;
+  int running;
+  int release;
+  atomic_int done;
+} gate_state;
+
+static void gated_job(void *user) {
+  gate_state *g = user;
+  pthread_mutex_lock(&g->mu);
+  g->running++;
+  pthread_cond_broadcast(&g->cv);
+  while (!g->release)
+    pthread_cond_wait(&g->cv, &g->mu);
+  pthread_mutex_unlock(&g->mu);
+  atomic_fetch_add(&g->done, 1);
+}
+
+static void test_elastic_pool(void) {
+  enum { WARM = 2, BURST = 12 };
+  ext_worker_pool *pool = NULL;
+  CHECK(ext_worker_pool_create_elastic(WARM, 32, 64, &pool) == EXT_PLEDGE_OK, "elastic create");
+  ext_worker_pool_set_idle_ms(pool, 50);
+  gate_state g;
+  memset(&g, 0, sizeof g);
+  pthread_mutex_init(&g.mu, NULL);
+  pthread_cond_init(&g.cv, NULL);
+
+  /* Submitted back to back, before any warm worker wakes: every task must still
+   * get a thread, or the later ones wait behind the blocked earlier ones. */
+  for (int i = 0; i < BURST; i++)
+    CHECK(ext_worker_pool_submit(pool, gated_job, &g) == EXT_PLEDGE_OK, "burst submit %d", i);
+  int64_t until = now_ms() + 2000;
+  pthread_mutex_lock(&g.mu);
+  while (g.running < BURST && now_ms() < until) {
+    pthread_mutex_unlock(&g.mu);
+    struct timespec pause = {0, 5 * 1000000};
+    nanosleep(&pause, NULL);
+    pthread_mutex_lock(&g.mu);
+  }
+  int running = g.running;
+  g.release = 1;
+  pthread_cond_broadcast(&g.cv);
+  pthread_mutex_unlock(&g.mu);
+  CHECK(running == BURST, "all %d blocking tasks run at once, got %d", BURST, running);
+  CHECK(ext_worker_pool_size(pool) >= BURST, "pool grew to the burst");
+
+  /* The grown threads exit after idling; the warm ones stay. */
+  until = now_ms() + 3000;
+  while (ext_worker_pool_size(pool) > WARM && now_ms() < until) {
+    struct timespec pause = {0, 10 * 1000000};
+    nanosleep(&pause, NULL);
+  }
+  CHECK(ext_worker_pool_size(pool) == WARM, "idle threads retire to the warm minimum, have %zu",
+        ext_worker_pool_size(pool));
+
+  /* Retired slots are reused: a second burst grows again and completes. */
+  g.release = 0;
+  g.running = 0;
+  atomic_store(&g.done, 0);
+  for (int i = 0; i < BURST; i++)
+    CHECK(ext_worker_pool_submit(pool, gated_job, &g) == EXT_PLEDGE_OK, "second burst %d", i);
+  until = now_ms() + 2000;
+  pthread_mutex_lock(&g.mu);
+  while (g.running < BURST && now_ms() < until) {
+    pthread_mutex_unlock(&g.mu);
+    struct timespec pause = {0, 5 * 1000000};
+    nanosleep(&pause, NULL);
+    pthread_mutex_lock(&g.mu);
+  }
+  running = g.running;
+  g.release = 1;
+  pthread_cond_broadcast(&g.cv);
+  pthread_mutex_unlock(&g.mu);
+  CHECK(running == BURST, "second burst runs at once, got %d", running);
+  ext_worker_pool_destroy(pool);
+  CHECK(atomic_load(&g.done) == BURST, "second burst finished");
+  pthread_cond_destroy(&g.cv);
+  pthread_mutex_destroy(&g.mu);
+}
+
 /* ---- Test 5: Level-triggered notifier + external OS poll integration ---- */
 
 static void test_notifier(void) {
@@ -366,6 +451,7 @@ int main(void) {
   test_multiplexing_and_self_delete();
 #endif
   test_worker_pool();
+  test_elastic_pool();
   test_notifier();
   test_runtime_lifecycle();
   printf("reactor ok\n");

@@ -35,6 +35,7 @@ An area is named `<workflow>/<name>`, and the workflow it names runs its jobs:
 | --- | --- |
 | `engine/pledge` | `lib/pledge`, the C plugin engine, on every toolchain, and its fuzzer |
 | `engine/ledger` | `lib/ledger`, the C ledger, on every toolchain and with SQLite |
+| `engine/embed` | the static ledger, Agenda and pledge linked into one shared library that exports none of their API, loaded beside Ext's own shared libraries (`tests/embed`) |
 | `engine/c2go` | the ccgo translation of the C libraries to Go, on each platform |
 | `core/go` | the Go SDK modules (`pkg/ext-go`) and the Go examples with the race detector (`sdk`); the modules on each OS and the bindings' tests against the real lib/pledge and lib/ledger, `scripts/ext-go-native.sh` (`native`); the host cases on the Go host (`hosts`, `hosts-windows`); and the C ABI guests and host cases without cgo (`purego`) |
 | `core/rust` | the Rust SDK (`pkg/ext-rust`): its checks, its binding of the C engine, statically or dynamically linked, and the guest core in WASI |

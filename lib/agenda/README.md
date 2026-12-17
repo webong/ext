@@ -22,6 +22,9 @@ ctest --test-dir build/agenda --output-on-failure
 CMake installs `EXT::agenda_static`, optional `EXT::agenda_shared`, and
 `ext_agenda.h`. The `ext-agenda-vX.Y.Z` release workflow packages both libraries
 with the CMake metadata, interface description, licenses, and a citation.
+The static library exports nothing: `EXT::agenda_static` defines `EXT_AGENDA_STATIC`, which leaves
+`EXT_AGENDA_API` empty, so a shared library that links it in keeps Agenda's API to itself
+(`scripts/embed-test.sh`).
 Applications can load a supplied shared library through the
 [Go binding](../../pkg/ext-go/cengine/agenda/binding.go) or the C ABI. The
 [signal workflow](../../examples/agenda/go/README.md#signal-workflow-from-releases)

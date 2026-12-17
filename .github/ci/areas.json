@@ -332,6 +332,56 @@
         }
       }
     },
+    "engine/embed": {
+      "tools": [
+        "c"
+      ],
+      "main_paths": [
+        "lib/pledge/**",
+        "lib/ledger/**",
+        "lib/agenda/**",
+        "util/yyjson/**",
+        "util/sha256/**",
+        "tests/embed/**",
+        "scripts/embed-test.sh",
+        "scripts/ci/jobs/engine/embed.sh"
+      ],
+      "pr_paths": [
+        "lib/pledge/**",
+        "lib/ledger/**",
+        "lib/agenda/**",
+        "util/yyjson/**",
+        "util/sha256/**",
+        "tests/embed/**",
+        "scripts/embed-test.sh",
+        "scripts/ci/jobs/engine/embed.sh"
+      ],
+      "jobs": {
+        "embed": {
+          "cells": [
+            {
+              "name": "engine/embed (ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/engine/embed.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {}
+            },
+            {
+              "name": "engine/embed (macos-latest)",
+              "runner": "macos-latest",
+              "script": "scripts/ci/jobs/engine/embed.sh",
+              "vars": {
+                "OS": "macos-latest"
+              },
+              "setup": {},
+              "on_request": true
+            }
+          ]
+        }
+      }
+    },
     "engine/c2go": {
       "tools": [
         "go",

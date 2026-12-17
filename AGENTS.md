@@ -73,7 +73,9 @@ holds its package as it ships, tagged the same way).
 Only the release workflow writes them and they are never merged; see [distribution branches](docs/module-versioning.md#distribution-branches).
 `tests/` is a container for test-only Go modules that belong to no single library: `tests/crosslang` runs
 every language's guests and hosts against each other, with `pkg/ext-go` as the host side. Its modules are
-listed in `go.work`, are never tagged or published, and no library imports them. `tests/fixtures` holds the language-neutral contract fixtures (`system`,
+listed in `go.work`, are never tagged or published, and no library imports them. `tests/embed` is a CMake
+project, not a Go module: it links the static ledger, Agenda and pledge into one shared library that exports none
+of their API and loads it beside Ext's own shared libraries (`scripts/embed-test.sh`, CI area `engine/embed`). `tests/fixtures` holds the language-neutral contract fixtures (`system`,
 `web` and `cto`) that every platform package and Go run; a caller's binding of a contract is generated
 from it (`scripts/contractgen.py`), as CTN's `cto.admission/v1` wire is. `src/` is a container; the context manager is the module
 `src/ctx` (with its private code in `src/ctx/internal`), the content manager is

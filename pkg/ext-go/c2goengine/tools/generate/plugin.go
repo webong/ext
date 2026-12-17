@@ -24,6 +24,9 @@ var edits = []struct{ file, old, new string }{
 	// ... and 128-bit integers, which ccgo does not support everywhere (not on windows/arm64). -U on
 	// the compiler's own macro is not honored on every platform, so the switch is set in the source.
 	{"util/yyjson/yyjson.c", "#    define YYJSON_HAS_INT128 1", "#    define YYJSON_HAS_INT128 0"},
+	// miniz's inflate decoder is a coroutine (cases inside loops) that ccgo translates to gotos into
+	// blocks, which Go refuses: the store's archive code gets a decoder that refuses (shim/tinfl_none.c).
+	{"lib/pledge/src/archive.c", `#include "miniz/miniz_tinfl.c"`, `#include "tinfl_none.c"`},
 }
 
 // defines and flags passed to ccgo, besides the include directories and the sources. They give the
@@ -35,13 +38,26 @@ var flags = []string{
 }
 
 // hostSources are translated besides core_sources on a platform that has the host: the engine's
-// session, filesystem, instance and stream code with its POSIX parts. The channel layer
-// (channel_posix.c) is replaced by shim/channel_go.c and the Go code in pledge/internal/ccgo. Windows has the
-// core only.
+// session, filesystem, instance and stream code with its POSIX parts, and its library interface
+// (ext_pledge_open, _call, _close) with the objects it serves: the store, the registry, trust, package
+// run and seal, the execution graph, command scopes and peers. The channel layer (channel_posix.c) is
+// replaced by shim/channel_go.c and the Go code in pledge/internal/ccgo. Windows has the core only.
 var hostSources = []string{
 	"lib/pledge/src/host.c", "lib/pledge/src/fs_posix.c", "lib/pledge/src/random_posix.c",
 	"lib/pledge/src/integrity.c", "lib/pledge/src/instances.c", "lib/pledge/src/streams.c",
+	"lib/pledge/src/command_socket.c", "lib/pledge/src/registry.c", "lib/pledge/src/library.c",
+	"lib/pledge/src/fs_write_posix.c", "lib/pledge/src/archive.c", "lib/pledge/src/store.c",
+	"lib/pledge/src/package_run.c", "lib/pledge/src/package_seal.c", "lib/pledge/src/trust.c",
+	"lib/pledge/src/interface.c", "lib/pledge/src/interface_host.c", "lib/pledge/src/interface_graph.c",
+	"lib/pledge/src/execution_processes.c", "lib/pledge/src/interface_scope.c",
+	"lib/pledge/src/interface_peer.c", "lib/pledge/src/peer_io.c",
+	descriptionSource,
 }
+
+// descriptionSource is the library interface's description (lib/pledge/interface.json) as C, which
+// describe serves; the translation writes it as CMakeLists.txt does.
+const descriptionSource = "interface_description.c"
+
 var hostShims = []string{"shim/channel_go.c", "shim/missing.c"}
 
 // windowsShims are translated on Windows only; see shim/windows.c.
@@ -90,6 +106,19 @@ func generatePlugin(ctx context.Context, log io.Writer, root, out string) (diges
 		}
 	}
 	if err := copyFS(shims, "shim", filepath.Join(csrc, "shim")); err != nil {
+		return "", err
+	}
+	description, err := os.ReadFile(filepath.Join(plugin, "interface.json"))
+	if err != nil {
+		return "", err
+	}
+	var described strings.Builder
+	described.WriteString("/* Generated from interface.json by c2goengine/tools. */\n#include <stddef.h>\nconst char ext_interface_description[] = {")
+	for _, b := range description {
+		fmt.Fprintf(&described, "%d,", b)
+	}
+	described.WriteString("0};\nconst size_t ext_interface_description_len = sizeof ext_interface_description - 1;\n")
+	if err := os.WriteFile(filepath.Join(csrc, descriptionSource), []byte(described.String()), 0o644); err != nil {
 		return "", err
 	}
 	for _, e := range edits {

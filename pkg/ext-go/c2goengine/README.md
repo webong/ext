@@ -1,53 +1,47 @@
 # c2goengine
 
-The C libraries of `lib/`, translated to Go, one package each; the module has no root package.
-`c2goengine/pledge` is lib/pledge's:
+The C libraries of `lib/`, translated to Go by [ccgo](https://pkg.go.dev/modernc.org/ccgo/v4) and
+linked into your program: no cgo, no C compiler, the same answers as the C library. One package each;
+the module has no root package.
 
-The C engine, translated to Go by [ccgo](https://pkg.go.dev/modernc.org/ccgo/v4) and linked into your
-program: no cgo, no C compiler, the same answers as the C library.
+`c2goengine/pledge` is lib/pledge's. On 64-bit Linux and macOS it is the **c2go driver** of the
+engine's library interface (`ext_pledge_open`, `_call`, `_close`): importing it registers the driver,
+and the engine's one Go API, [`cengine/pledge`](../cengine/pledge), runs on it, as it runs on the cgo
+driver or on purego:
 
 ```go
-out, err := pledge.EngineCall("descriptor.validate", descriptorJSON)
+import (
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge"
+	_ "github.com/webong/ext/pkg/ext-go/c2goengine/pledge" // the c2go driver (-tags ext_c2go)
+)
 
-session, err := pledge.Open(ctx, descriptor, pledge.Options{Verify: ..., Authorize: ..., Connect: ...})
-session, err = pledge.OpenProcess(ctx, descriptor, pledge.LaunchOptions{...}, options)
-leases, err := pledge.NewInstances(instance.Options[T]{...})
+lib, err := pledge.Default() // chooses c2go over purego unless EXT_ENGINE names another
+session, err := lib.OpenProcess(ctx, descriptor, pledge.Launch{Executable: path}, options)
 ```
 
-- `EngineCall` runs the engine's pure services (descriptor, request, response, frame, manifest, schema
-  and endpoint rules; see [lib/pledge/services.md](../../../lib/pledge/services.md)) on bounded JSON,
-  exactly as `pkg/ext-go/cgoengine.EngineCall` does through cgo. Nothing here starts a plugin.
-- `Open` and `OpenProcess` are the engine's sessions: the host's state machine, admission, deadlines,
-  draining, policies and observer events (host.c, run as Go), over a Go `pledge.Backend` or over a
-  child process the engine itself starts. `NewInstances` is its lease manager.
+`pledge.Bind()` names the driver explicitly. On every platform with a translation, Windows included,
+`EngineCall` runs the engine's pure services (descriptor, request, response, frame, manifest, schema
+and endpoint rules; see [lib/pledge/services.md](../../../lib/pledge/services.md)) on bounded JSON.
 
-## What it is for
-
-`pkg/ext-go` has three ways to run the engine's rules:
-
-| | needs | notes |
-| --- | --- | --- |
-| the pure-Go engine (`engine`) | nothing | the oracle: written separately, so a bug in the C cannot hide in it |
-| `cgoengine` | cgo and the C library | the C itself, at native speed |
-| `c2goengine` | nothing | the C, translated; about twice as slow as native and about twice as fast as the Go contract on the services measured |
-
-`engine/plugin/plugintest/enginetest` holds an engine against the oracle: the same documents, requests,
-schemas and endpoints, and the answers must agree. `TestEngineChecks` here runs every check of that
-harness that needs only `EngineCall`, and the module's own tests add concurrency, memory and
-platform-table checks.
+`TestTranslatedDriver` holds `cengine/pledge` over the translation to the checks every driver passes
+(`cengine/pledge/pledgetest`: sessions, observer events, engine-started processes, the registry,
+`RunPackage`), and `TestEngineChecks` runs every check of `engine/plugin/plugintest/enginetest` that
+needs only `EngineCall`; the module's own tests add concurrency, memory and platform-table checks.
+The translation is about twice as slow as the native library.
 
 ## Platforms
 
 The translation is generated for a platform on that platform (ccgo reads the platform's headers),
-so there is one file per target. POSIX platforms translate the whole engine (the services and the
-host); Windows translates the services only, because the host's filesystem and random-number
+so there is one file per target. POSIX platforms translate the whole engine (the services, the
+host and the library interface with its store, registry, execution graph and the rest); Windows
+translates the services only, because the host's filesystem and random-number
 code there is Win32. The platforms are darwin/arm64, darwin/amd64, linux/arm64, linux/amd64,
 windows/amd64 and windows/arm64.
 
 The translation is not committed. This module holds the generator (`tools`) and the hand-written
 binding beside the translation (`pledge/internal/ccgo`), which builds only with `-tags ext_c2go`, once a
-translation is there; without it `Available` and `HostAvailable` are false and the calls return
-`pledge.ErrUnsupported`.
+translation is there; without it `Available` is false, `EngineCall` returns `pledge.ErrUnsupported`
+and `Bind` reports the driver unavailable.
 
 ## Getting the translation
 
@@ -58,15 +52,16 @@ publishes each as the c2go driver's archive:
 ext bundle fetch -lib ext_pledge -driver c2go   # internal/extlib/pledge: the translation and its binding
 ```
 
-The package it writes is the engine itself (`Call`, `Open`, `OpenProcess`, `NewInstances`), named for
-the project, with each file named for its platform and no build tag needed.
+The package it writes is the translation with its driver (`Driver`, `Call`), named for the project,
+with each file named for its platform and no build tag needed. Importing it registers the c2go driver,
+so `cengine/pledge.Default` runs on it.
 
 ## Generating it here
 
 ```sh
 cd pkg/ext-go/c2goengine/tools
 GOWORK=off go run .                     # pledge/internal/ccgo/generated_<goos>_<goarch>.go, not committed
-cd .. && go test -tags ext_c2go ./...    # the translation with its binding, against the oracle
+cd .. && go test -tags ext_c2go ./...    # the translation as a driver, held to the shared checks
 ```
 
 or `scripts/c2goengine-translate.sh`, which does both (and, given a version, stages the release's
@@ -86,8 +81,8 @@ and this module's `go.mod`. The generator refuses to run when they differ.
 ## Windows
 
 Both Windows platforms translate the services, not the host: `Available` is true and `EngineCall`
-answers, while `HostAvailable` is false, so `Open`, `OpenProcess` and `NewInstances` return
-`pledge.ErrUnsupported`. The host's filesystem and random-number code is Win32 (`fs_win32.c`,
+answers, while there is no driver of the library interface, so `Bind` reports it unavailable and
+`cengine/pledge` uses another driver. The host's filesystem and random-number code is Win32 (`fs_win32.c`,
 `random_win32.c`) and its channel to a child process needs the Windows API; translating them is the
 same work again.
 
@@ -119,9 +114,19 @@ changes in the generator and none in the C:
   condition-variable attributes, and takes timed-wait deadlines on the real-time clock where the
   engine's are on the monotonic one, so a wait that takes either replaces `pthread_cond_timedwait`.
   macOS's relative timed wait and the attribute functions are defined the same way.
-- The channel to a child process (`channel.h`, eight functions): written in Go over `os/exec`
+- The channel to a child process (`channel.h`): written in Go over `os/exec`
   (`pledge/internal/ccgo/channel.go`) in place of `channel_posix.c`, which needs `socketpair` and
-  `posix_spawn`, absent from ccgo's libc. The C calls it through a table the Go code installs.
+  `posix_spawn`, absent from ccgo's libc. The C calls it through a table the Go code installs. It owns
+  the child's pipes and reaps it in a goroutine, so `ext_channel_exit_code` reports the shell exit
+  status as `channel_posix.c` does, and `ext_channel_close_input` ends the child's input once what
+  was queued is written.
+- The library interface (2026-12-17): its description (`interface.json`) is written as C as CMake
+  does; `strtok_r`, `mkdtemp` and `getpeereid` (which refuses, so the translation serves no peers)
+  are defined in `missing.c`, and on macOS `dirfd` and the `fcntl` duplications
+  (`F_DUPFD_CLOEXEC`) that ccgo's darwin libc lacks; miniz's inflate decoder is a coroutine whose
+  cases sit inside loops, which ccgo turns into gotos into blocks that Go refuses, so `archive.c`
+  gets a decoder that refuses (`tinfl_none.c`): the translated store installs plain tar archives,
+  not zip or gzip.
 
 Every byte slice that crosses is copied into memory the translated code owns: it does pointer
 arithmetic on what it is given, including the address one past the end, which a Go allocation does not
@@ -133,14 +138,9 @@ package of the module except `pledge/internal/ccgo`.
 
 ## Not here yet
 
-- Progress events and reverse calls over `Open`: a plugin that declares them is refused, and
-  `Options.Reverse` is unsupported. cgoengine carries both through the engine's frame hooks.
-- Streams, the package store and the digests, which cgoengine also binds.
-- The host on Windows (see above).
-- `CallProgress`.
-
-The checks of `enginetest` for all that exist in `cgoengine` only; moving them behind the harness
-and binding the rest is the same work again for each.
+- Zip and gzip-compressed archive installs (see above), and peers.
+- The library interface on Windows (see above).
+- The engine's instance and stream managers have no Go binding on any driver.
 
 ## Ledger driver
 

@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 	"unsafe"
 
@@ -36,10 +37,14 @@ type goChannel struct {
 	cmd     *exec.Cmd
 	stdin   io.WriteCloser
 	stdout  io.ReadCloser
+	errPipe *os.File      // the read end of a captured stderr, nil otherwise
+	exited  chan struct{} // closed once the child has exited and exitCode is set
+	exit    int           // the shell exit status: the code, or 128 plus the signal
 	rbuf    []byte
 	reof    bool
 	wbuf    []byte
 	werr    bool
+	closing bool // the host closed the input: close stdin once wbuf is written
 	killed  bool
 	wg      sync.WaitGroup
 	stderr  *retainer
@@ -118,20 +123,57 @@ func channelOpen(_ *libc.TLS, l uintptr, out uintptr) int32 {
 	if ln.directory != 0 {
 		c.cmd.Dir = libc.GoString(ln.directory)
 	}
+	// The pipes are made here rather than by exec, so no goroutine of exec's needs cmd.Wait: the
+	// child is reaped by the waiter below, which records its exit status for ext_channel_exit_code.
+	var childEnds []*os.File
+	closeChildEnds := func() {
+		for _, f := range childEnds {
+			_ = f.Close()
+		}
+	}
+	inR, inW, err := os.Pipe()
+	if err != nil {
+		return stIO
+	}
+	outR, outW, err := os.Pipe()
+	if err != nil {
+		_, _ = inR.Close(), inW.Close()
+		return stIO
+	}
+	childEnds = append(childEnds, inR, outW)
+	c.cmd.Stdin, c.cmd.Stdout = inR, outW
+	c.stdin, c.stdout = inW, outR
 	if ln.captureStderr != 0 {
 		c.stderr = &retainer{limit: int(ln.stderrLimit)}
-		c.cmd.Stderr = c.stderr
+		errR, errW, err := os.Pipe()
+		if err != nil {
+			closeChildEnds()
+			_, _ = inW.Close(), outR.Close()
+			return stIO
+		}
+		childEnds = append(childEnds, errW)
+		c.errPipe = errR
+		c.cmd.Stderr = errW
 	} else {
 		c.cmd.Stderr = os.Stderr
 	}
-	if c.stdin, err = c.cmd.StdinPipe(); err != nil {
+	err = c.cmd.Start()
+	closeChildEnds()
+	if err != nil {
+		_, _ = inW.Close(), outR.Close()
+		if c.errPipe != nil {
+			_ = c.errPipe.Close()
+		}
 		return stIO
 	}
-	if c.stdout, err = c.cmd.StdoutPipe(); err != nil {
-		return stIO
-	}
-	if err = c.cmd.Start(); err != nil {
-		return stIO
+	c.exited, c.exit = make(chan struct{}), -1
+	go c.wait()
+	if c.errPipe != nil {
+		c.wg.Add(1)
+		go func() {
+			defer c.wg.Done()
+			_, _ = io.Copy(c.stderr, c.errPipe)
+		}()
 	}
 	c.wg.Add(2)
 	go c.pump()
@@ -140,6 +182,39 @@ func channelOpen(_ *libc.TLS, l uintptr, out uintptr) int32 {
 	channels.Store(id, c)
 	*(*uintptr)(unsafe.Pointer(out)) = id
 	return stOK
+}
+
+// wait reaps the child and records its shell exit status: the code it exited with, or 128 plus the
+// signal that ended it, as channel_posix.c reports it.
+func (c *goChannel) wait() {
+	state, err := c.cmd.Process.Wait()
+	code := 128
+	if err == nil {
+		code = state.ExitCode()
+		if ws, ok := state.Sys().(syscall.WaitStatus); ok && ws.Signaled() {
+			code = 128 + int(ws.Signal())
+		}
+	}
+	c.mu.Lock()
+	c.exit = code
+	c.signal()
+	c.mu.Unlock()
+	close(c.exited)
+}
+
+func channelExitCode(_ *libc.TLS, h uintptr) int32 {
+	c := channelByHandle(h)
+	if c == nil {
+		return -1
+	}
+	select {
+	case <-c.exited:
+	default:
+		return -1
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return int32(c.exit)
 }
 
 // pump moves the child's output into the read buffer, stopping while it is full.
@@ -178,7 +253,7 @@ func (c *goChannel) drain() {
 	defer c.wg.Done()
 	for {
 		c.mu.Lock()
-		for len(c.wbuf) == 0 && !c.killed {
+		for len(c.wbuf) == 0 && !c.killed && !c.closing {
 			changed := c.changed
 			c.mu.Unlock()
 			<-changed
@@ -186,6 +261,11 @@ func (c *goChannel) drain() {
 		}
 		if c.killed {
 			c.mu.Unlock()
+			return
+		}
+		if len(c.wbuf) == 0 && c.closing {
+			c.mu.Unlock()
+			_ = c.stdin.Close()
 			return
 		}
 		data := c.wbuf
@@ -275,7 +355,7 @@ func channelWrite(_ *libc.TLS, h uintptr, buf uintptr, n uintptr) int64 {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.killed || c.werr {
+	if c.killed || c.werr || c.closing {
 		return -1
 	}
 	room := channelBufferSize - len(c.wbuf)
@@ -319,7 +399,11 @@ func channelDestroy(_ *libc.TLS, h uintptr) {
 		return
 	}
 	c.kill()
-	_ = c.cmd.Wait()
+	<-c.exited
+	if c.errPipe != nil {
+		// A grandchild may hold stderr open: stop reading it rather than wait for it.
+		_ = c.errPipe.Close()
+	}
 	c.wg.Wait()
 	channels.Delete(h)
 }
@@ -342,6 +426,17 @@ func channelStderr(_ *libc.TLS, h uintptr, buf uintptr, capacity uintptr) uintpt
 	return uintptr(n)
 }
 
+// channelCloseInput ends the child's input once what the host queued is written, as shutting
+// down the write side of the socket does in channel_posix.c.
+func channelCloseInput(_ *libc.TLS, h uintptr) {
+	if c := channelByHandle(h); c != nil {
+		c.mu.Lock()
+		c.closing = true
+		c.signal()
+		c.mu.Unlock()
+	}
+}
+
 // The child is reaped only in channelDestroy, after the host releases it.
 func channelProcessID(_ *libc.TLS, h uintptr) uint64 {
 	if c := channelByHandle(h); c != nil && c.cmd.Process != nil {
@@ -351,7 +446,7 @@ func channelProcessID(_ *libc.TLS, h uintptr) uint64 {
 }
 
 // channelOps mirrors ext_channel_ops; the function values stay referenced from here.
-type channelOps struct{ isAbsolute, open, wait, read, write, kill, destroy, stderr, processID uintptr }
+type channelOps struct{ isAbsolute, open, wait, read, write, kill, destroy, stderr, processID, closeInput, exitCode uintptr }
 
 var (
 	fIsAbsolute = channelIsAbsolute
@@ -363,12 +458,14 @@ var (
 	fDestroy    = channelDestroy
 	fStderr     = channelStderr
 	fProcessID  = channelProcessID
+	fCloseInput = channelCloseInput
+	fExitCode   = channelExitCode
 	installed   channelOps
 )
 
 func funcPointer[F any](f *F) uintptr { return *(*uintptr)(unsafe.Pointer(f)) }
 
 func init() {
-	installed = channelOps{funcPointer(&fIsAbsolute), funcPointer(&fOpen), funcPointer(&fWait), funcPointer(&fRead), funcPointer(&fWrite), funcPointer(&fKill), funcPointer(&fDestroy), funcPointer(&fStderr), funcPointer(&fProcessID)}
+	installed = channelOps{funcPointer(&fIsAbsolute), funcPointer(&fOpen), funcPointer(&fWait), funcPointer(&fRead), funcPointer(&fWrite), funcPointer(&fKill), funcPointer(&fDestroy), funcPointer(&fStderr), funcPointer(&fProcessID), funcPointer(&fCloseInput), funcPointer(&fExitCode)}
 	ext_channel_ops_table = uintptr(unsafe.Pointer(&installed))
 }

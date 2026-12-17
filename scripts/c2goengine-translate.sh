@@ -29,6 +29,13 @@ if [[ -n "$version" ]]; then publish=(-publish "$stage/$name/go"); fi
 echo "== the translation with its binding, held to the differential checks"
 # shellcheck disable=SC2086 # an optional flag
 (cd pkg/ext-go/c2goengine && go test -tags ext_c2go -count=1 ${EXT_C2GO_RACE:-} ./...)
+# Where the translation has the library interface (64-bit Linux and macOS), the driver checks must run:
+# a missing or skipped one fails.
+case "$goos/$goarch" in
+  darwin/amd64|darwin/arm64|linux/amd64|linux/arm64)
+    (cd pkg/ext-go/c2goengine && go test -tags ext_c2go -count=1 -json -run '^(TestTranslatedDriver|TestDefaultChoosesTheTranslation)$' ./pledge) |
+      python3 scripts/check-go-test-results.py TestTranslatedDriver TestTranslatedDriver/Engine/ProcessObserverEvents TestDefaultChoosesTheTranslation ;;
+esac
 
 if [[ -z "$version" ]]; then
   echo "translated and tested $goos/$goarch (no version: nothing staged)"

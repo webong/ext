@@ -1,11 +1,11 @@
-// Package pledge is the C engine's portable core, translated to Go by ccgo (modernc.org/ccgo)
-// and linked into the program with no C compiler and no cgo. It answers as the engine does: the
-// descriptor, request, response, frame, manifest, schema and endpoint rules of lib/pledge, through
-// the same service calls pkg/ext-go/cgoengine makes into the C library. The pure-Go engine is
-// the oracle it is held against (contract/plugintest/enginetest).
+// Package pledge is lib/pledge translated to Go by ccgo (modernc.org/ccgo), linked into the program
+// with no C compiler and no cgo. On 64-bit Linux and macOS it is the c2go driver of the engine's
+// library interface: importing it registers the driver, and cengine/pledge, the one Go API of the
+// engine, runs on it (Bind names it explicitly). On every platform with a translation, Windows
+// included, EngineCall runs the engine's pure services.
 //
-// The translation exists for the platforms listed in README.md. On any other, Available is false
-// and EngineCall reports plugin.ErrUnsupported.
+// The translation exists for the platforms listed in README.md. On any other, Available is false,
+// EngineCall reports plugin.ErrUnsupported and Bind reports the driver unavailable.
 package pledge
 
 import (

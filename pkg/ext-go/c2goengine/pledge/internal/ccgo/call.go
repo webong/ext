@@ -11,7 +11,7 @@ import (
 	"modernc.org/libc"
 
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/endpoint"
+	pluginendpoint "github.com/webong/ext/pkg/ext-go/engine/plugin/endpoint"
 )
 
 // Available is true where this package holds the translation.
@@ -63,7 +63,7 @@ func statusError(s int32) error {
 	case stProtocol:
 		return plugin.ErrProtocol
 	case stExpired:
-		return endpoint.ErrExpired
+		return pluginendpoint.ErrExpired
 	case stCanceled:
 		return context.Canceled
 	case stTimeout:
@@ -76,7 +76,7 @@ func statusError(s int32) error {
 // beyond that make one and close it.
 var states = make(chan *libc.TLS, 64)
 
-func acquire() *libc.TLS {
+func acquireTLS() *libc.TLS {
 	select {
 	case tls := <-states:
 		return tls
@@ -85,7 +85,7 @@ func acquire() *libc.TLS {
 	}
 }
 
-func release(tls *libc.TLS) {
+func releaseTLS(tls *libc.TLS) {
 	select {
 	case states <- tls:
 	default:
@@ -104,8 +104,8 @@ func Call(operation string, input []byte) ([]byte, error) {
 			return nil, plugin.ErrInvalid
 		}
 	}
-	tls := acquire()
-	defer release(tls)
+	tls := acquireTLS()
+	defer releaseTLS(tls)
 	name, err := libc.CString(operation)
 	if err != nil {
 		return nil, err

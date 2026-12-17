@@ -782,3 +782,18 @@ cross-language host check (`cgoengine/pledge/examples/host`) uses `cengine/pledg
 crosslang over the interface found that a failing reverse handler was answered with the interface's
 own default message, "the host's handler failed", where the engine and every other host say "host
 service failed"; `lib/pledge/interface.json` now uses the engine's message.
+
+### c2go is a driver of the engine's interface (2026-12-17)
+
+The translation of lib/pledge now includes its library interface (`interface.c` and the objects it
+serves: store, registry, trust, package run and seal, execution graph, command scopes, peers), on
+64-bit Linux and macOS. `c2goengine/pledge/internal/ccgo.Driver` transports `ext_pledge_open`, `_call`
+and `_close` through it and registers as the c2go driver when its package is imported (also when a
+project fetches it with `ext bundle fetch -driver c2go`); `c2goengine/pledge.Bind` names it, and
+`cengine/pledge` runs on it, held to `pledgetest` (`TestTranslatedDriver`). The hand-written c2go
+sessions and instance manager (`Open`, `OpenProcess`, `Session`, `NewInstances`, `HostAvailable`,
+`ProcessOptions`, `LaunchOptions`) are removed; `EngineCall` stays for the services, which is all the
+Windows translation offers. The translation needed `strtok_r`, `mkdtemp`, `getpeereid` (refusing:
+no peers), and on macOS `dirfd` and `fcntl` duplication, in its shims; the Go channel layer gained
+`close_input` and the child's exit status. miniz's inflate decoder does not survive ccgo (gotos into
+blocks), so the translated store installs plain tar archives only.

@@ -416,8 +416,8 @@ func (x *CommandScope) Answer(in json.RawMessage) error {
 }
 
 // Cancel runs cancel on the command_scope. Signals the cancellation of a submitted operation still
-// running; an operation that honours it (a host's start, call, invoke and drain) ends canceled.
-// not_found once it has finished.
+// running; an operation that honours it (a host's start, call, invoke and drain, a guest's invoke)
+// ends canceled. not_found once it has finished.
 func (x *CommandScope) Cancel(in CommandScopeCancelInput) error {
 	return x.o.CallWith("cancel", in, nil, nil)
 }
@@ -594,8 +594,8 @@ func (x *ExecutionGraph) CallWith(in json.RawMessage, handlers ExecutionGraphCal
 }
 
 // Cancel runs cancel on the execution_graph. Signals the cancellation of a submitted operation
-// still running; an operation that honours it (a host's start, call, invoke and drain) ends
-// canceled. not_found once it has finished.
+// still running; an operation that honours it (a host's start, call, invoke and drain, a guest's
+// invoke) ends canceled. not_found once it has finished.
 func (x *ExecutionGraph) Cancel(in ExecutionGraphCancelInput) error {
 	return x.o.CallWith("cancel", in, nil, nil)
 }
@@ -708,6 +708,113 @@ func (x *ExecutionGraph) Submit(in ExecutionGraphSubmitInput) (ExecutionGraphSub
 	return out, err
 }
 
+// Guest is a guest object of ext_pledge. A plugin served by the binding: the engine validates each
+// request and frames its response, and the request is an event the binding answers with a payload
+// or a public error.
+type Guest struct{ o *library.Object }
+
+// GuestHandlers serve the events of a guest. A nil one is no handler.
+type GuestHandlers struct {
+	// Request answers request with a payload, or an error passed on as the public error when it
+	// marshals to an object with a code. A validated request to serve, with the tag of its invoke; it
+	// waits as long as its call allows.
+	Request func(data json.RawMessage) (any, error)
+}
+
+func (h GuestHandlers) handlers() library.Handlers {
+	m := library.Handlers{}
+	if f := h.Request; f != nil {
+		m["request"] = f
+	}
+	return m
+}
+
+// OpenGuest opens a guest, with handlers for its events; an event without one is denied (or, when
+// it asks nothing, dropped).
+func (x *Library) OpenGuest(config GuestConfig, handlers GuestHandlers) (*Guest, error) {
+	o, err := x.d.Open("guest", config, handlers.handlers())
+	if err != nil {
+		return nil, err
+	}
+	return &Guest{o}, nil
+}
+
+// Close closes the guest.
+func (x *Guest) Close() error { return x.o.Close() }
+
+// Handle is the guest's handle, as another object's config names it.
+func (x *Guest) Handle() uint64 { return x.o.Handle() }
+
+// Answer runs answer on the guest.
+func (x *Guest) Answer(in json.RawMessage) error {
+	return x.o.CallWith("answer", raw(in), nil, nil)
+}
+
+// Cancel runs cancel on the guest. Signals the cancellation of a submitted operation still
+// running; an operation that honours it (a host's start, call, invoke and drain, a guest's invoke)
+// ends canceled. not_found once it has finished.
+func (x *Guest) Cancel(in GuestCancelInput) error {
+	return x.o.CallWith("cancel", in, nil, nil)
+}
+
+// Descriptor runs descriptor on the guest.
+func (x *Guest) Descriptor(in json.RawMessage) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("descriptor", raw(in), &out, nil)
+	return out, err
+}
+
+// Events runs events on the guest.
+func (x *Guest) Events(in GuestEventsInput) ([]json.RawMessage, error) {
+	var out []json.RawMessage
+	err := x.o.CallWith("events", in, &out, nil)
+	return out, err
+}
+
+// Invoke runs invoke on the guest. One request envelope in, its response envelope out: a request
+// the guest does not serve, or one not answered in time, is answered with a public error. invalid
+// when the request cannot be read at all.
+func (x *Guest) Invoke(in GuestInvokeInput) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("invoke", in, &out, nil)
+	return out, err
+}
+
+// NotifyFd runs notify_fd on the guest. The object's readiness descriptor (an eventfd on Linux, a
+// pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows): readable while
+// the object has events to take, results to collect, or is closing. Owned by the handle; watch it,
+// do not read or close it.
+func (x *Guest) NotifyFd(in json.RawMessage) (int64, error) {
+	var out int64
+	err := x.o.CallWith("notify_fd", raw(in), &out, nil)
+	return out, err
+}
+
+// Results runs results on the guest. Takes the finished submitted operations, oldest first, each
+// {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at all) for one;
+// closed once the handle is closed and none remain.
+func (x *Guest) Results(in GuestResultsInput) ([]json.RawMessage, error) {
+	var out []json.RawMessage
+	err := x.o.CallWith("results", in, &out, nil)
+	return out, err
+}
+
+// Sequence runs sequence on the guest.
+func (x *Guest) Sequence(in json.RawMessage) (int64, error) {
+	var out int64
+	err := x.o.CallWith("sequence", raw(in), &out, nil)
+	return out, err
+}
+
+// Submit runs submit on the guest. Runs any other operation of this object on the engine's worker
+// pool and returns at once with its id; its outcome arrives in results. The asynchronous
+// operations themselves are not submitted.
+func (x *Guest) Submit(in GuestSubmitInput) (GuestSubmitOutput, error) {
+	var out GuestSubmitOutput
+	err := x.o.CallWith("submit", in, &out, nil)
+	return out, err
+}
+
 // Host is a host object of ext_pledge. A session with one plugin over a child process or a C ABI
 // shared library. Its callbacks are events.
 type Host struct{ o *library.Object }
@@ -740,7 +847,7 @@ type HostHandlers struct {
 	// it is served (with services).
 	ReverseAuthorize func(data json.RawMessage) error
 	// Verify answers verify: nil allows. The verify policy, when verify is event: the descriptor the
-	// host is about to admit.
+	// host is about to admit, with the tag of the start that admits it.
 	Verify func(data json.RawMessage) error
 }
 
@@ -874,8 +981,8 @@ func (x *Host) CallWith(in HostCallInput, handlers HostCallHandlers) (json.RawMe
 }
 
 // Cancel runs cancel on the host. Signals the cancellation of a submitted operation still running;
-// an operation that honours it (a host's start, call, invoke and drain) ends canceled. not_found
-// once it has finished.
+// an operation that honours it (a host's start, call, invoke and drain, a guest's invoke) ends
+// canceled. not_found once it has finished.
 func (x *Host) Cancel(in HostCancelInput) error {
 	return x.o.CallWith("cancel", in, nil, nil)
 }
@@ -989,8 +1096,8 @@ func (x *Layered) Close() error { return x.o.Close() }
 func (x *Layered) Handle() uint64 { return x.o.Handle() }
 
 // Cancel runs cancel on the layered. Signals the cancellation of a submitted operation still
-// running; an operation that honours it (a host's start, call, invoke and drain) ends canceled.
-// not_found once it has finished.
+// running; an operation that honours it (a host's start, call, invoke and drain, a guest's invoke)
+// ends canceled. not_found once it has finished.
 func (x *Layered) Cancel(in LayeredCancelInput) error {
 	return x.o.CallWith("cancel", in, nil, nil)
 }
@@ -1072,8 +1179,8 @@ func (x *PackageWriter) Close() error { return x.o.Close() }
 func (x *PackageWriter) Handle() uint64 { return x.o.Handle() }
 
 // Cancel runs cancel on the package_writer. Signals the cancellation of a submitted operation
-// still running; an operation that honours it (a host's start, call, invoke and drain) ends
-// canceled. not_found once it has finished.
+// still running; an operation that honours it (a host's start, call, invoke and drain, a guest's
+// invoke) ends canceled. not_found once it has finished.
 func (x *PackageWriter) Cancel(in PackageWriterCancelInput) error {
 	return x.o.CallWith("cancel", in, nil, nil)
 }
@@ -1165,8 +1272,8 @@ func (x *Peer) Answer(in json.RawMessage) error {
 }
 
 // Cancel runs cancel on the peer. Signals the cancellation of a submitted operation still running;
-// an operation that honours it (a host's start, call, invoke and drain) ends canceled. not_found
-// once it has finished.
+// an operation that honours it (a host's start, call, invoke and drain, a guest's invoke) ends
+// canceled. not_found once it has finished.
 func (x *Peer) Cancel(in PeerCancelInput) error {
 	return x.o.CallWith("cancel", in, nil, nil)
 }
@@ -1253,8 +1360,8 @@ func (x *Registry) Close() error { return x.o.Close() }
 func (x *Registry) Handle() uint64 { return x.o.Handle() }
 
 // Cancel runs cancel on the registry. Signals the cancellation of a submitted operation still
-// running; an operation that honours it (a host's start, call, invoke and drain) ends canceled.
-// not_found once it has finished.
+// running; an operation that honours it (a host's start, call, invoke and drain, a guest's invoke)
+// ends canceled. not_found once it has finished.
 func (x *Registry) Cancel(in RegistryCancelInput) error {
 	return x.o.CallWith("cancel", in, nil, nil)
 }
@@ -1321,8 +1428,8 @@ func (x *Store) Close() error { return x.o.Close() }
 func (x *Store) Handle() uint64 { return x.o.Handle() }
 
 // Cancel runs cancel on the store. Signals the cancellation of a submitted operation still
-// running; an operation that honours it (a host's start, call, invoke and drain) ends canceled.
-// not_found once it has finished.
+// running; an operation that honours it (a host's start, call, invoke and drain, a guest's invoke)
+// ends canceled. not_found once it has finished.
 func (x *Store) Cancel(in StoreCancelInput) error {
 	return x.o.CallWith("cancel", in, nil, nil)
 }
@@ -1682,6 +1789,47 @@ type ExecutionGraphSubmitInput struct {
 
 // ExecutionGraphSubmitOutput is the JSON object the description gives for it.
 type ExecutionGraphSubmitOutput struct {
+	ID int64 `json:"id"`
+}
+
+// GuestConfig is the JSON object the description gives for it.
+type GuestConfig struct {
+	Descriptor json.RawMessage `json:"descriptor"`
+	MaxCallMS  int64           `json:"max_call_ms,omitempty"`
+}
+
+// GuestCancelInput is the JSON object the description gives for it.
+type GuestCancelInput struct {
+	ID int64 `json:"id"`
+}
+
+// GuestEventsInput is the JSON object the description gives for it.
+type GuestEventsInput struct {
+	Max       int64 `json:"max,omitempty"`
+	TimeoutMS int64 `json:"timeout_ms,omitempty"`
+}
+
+// GuestInvokeInput is the JSON object the description gives for it.
+type GuestInvokeInput struct {
+	Request   json.RawMessage `json:"request"`
+	Tag       string          `json:"tag,omitempty"`
+	TimeoutMS int64           `json:"timeout_ms,omitempty"`
+}
+
+// GuestResultsInput is the JSON object the description gives for it.
+type GuestResultsInput struct {
+	Max       int64 `json:"max,omitempty"`
+	TimeoutMS int64 `json:"timeout_ms,omitempty"`
+}
+
+// GuestSubmitInput is the JSON object the description gives for it.
+type GuestSubmitInput struct {
+	Input json.RawMessage `json:"input,omitempty"`
+	Op    string          `json:"op"`
+}
+
+// GuestSubmitOutput is the JSON object the description gives for it.
+type GuestSubmitOutput struct {
 	ID int64 `json:"id"`
 }
 

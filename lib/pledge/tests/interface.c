@@ -615,6 +615,102 @@ static void nonblocking_host(void) {
   CHECK(ext_pledge_close(evhost) == EXT_PLEDGE_OK, "close events-backend host");
 }
 
+/* ---- a guest: each request is an event the binding answers ---- */
+
+#define GUEST_REQUEST(id, op)                                                                      \
+  "{\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"" id "\",\"plugin\":{\"id\":\"ext/conformance\","          \
+  "\"revision\":\"fixture-1\"},\"contract\":{\"name\":\"ext.conformance\",\"version\":\"v1\"},"            \
+  "\"operation\":\"" op "\",\"payload\":{\"value\":7},\"deadline\":\"2099-01-01T00:00:00Z\"}"
+
+/* Waits on the guest's descriptor for the result of job id, answering each request event with
+ * answer (a JSON member, or NULL to leave it unanswered). The result, or NULL. */
+static char *guest_drive(uint64_t guest, intptr_t fd, int id, const char *answer, const char *tag) {
+  char want[32];
+  snprintf(want, sizeof want, "\"id\":%d", id);
+  for (int i = 0; i < 100; i++) {
+    if (!wait_notify(fd, 2000))
+      return NULL;
+    char *ev = call(guest, "events", "{\"timeout_ms\":0}", EXT_PLEDGE_OK);
+    for (const char *p = ev; p && (p = strstr(p, "\"ticket\":")); p++) {
+      unsigned long long ticket = strtoull(p + 9, NULL, 10);
+      if (!ticket)
+        continue;
+      CHECK(strstr(ev, "\"kind\":\"request\""), "a request event: %s", ev);
+      CHECK(!tag || strstr(ev, tag), "the request carries its invoke's tag: %s", ev);
+      CHECK(strstr(ev, "\"operation\":\"echo\"") || strstr(ev, "\"operation\":\"wait\""), "the request: %s", ev);
+      if (answer) {
+        char reply[256];
+        snprintf(reply, sizeof reply, "{\"ticket\":%llu,%s}", ticket, answer);
+        ext_pledge_free(call(guest, "answer", reply, EXT_PLEDGE_OK));
+      }
+    }
+    ext_pledge_free(ev);
+    char *res = call(guest, "results", "{\"timeout_ms\":0}", EXT_PLEDGE_OK);
+    if (res && strstr(res, want))
+      return res;
+    ext_pledge_free(res);
+  }
+  return NULL;
+}
+
+static void guest_object(void) {
+  char config[4096];
+  open_json("{\"object\":\"guest\"}", EXT_PLEDGE_INVALID);
+  open_json("{\"object\":\"guest\",\"descriptor\":{\"apiVersion\":\"nope\"}}", EXT_PLEDGE_INVALID);
+  snprintf(config, sizeof config, "{\"object\":\"guest\",\"descriptor\":%s,\"max_call_ms\":-1}", conformance);
+  open_json(config, EXT_PLEDGE_INVALID);
+  snprintf(config, sizeof config, "{\"object\":\"guest\",\"descriptor\":%s}", conformance);
+  uint64_t guest = open_json(config, EXT_PLEDGE_OK);
+  if (!guest)
+    return;
+  expect(guest, "descriptor", "{}", "\"ext/conformance\"");
+  char *fd_text = call(guest, "notify_fd", "{}", EXT_PLEDGE_OK);
+  intptr_t fd = fd_text ? (intptr_t)strtoll(fd_text, NULL, 10) : -1;
+  ext_pledge_free(fd_text);
+  CHECK(fd >= 0 && !wait_notify(fd, 0), "a quiet notify_fd");
+  ext_pledge_free(call(guest, "invoke", "{}", EXT_PLEDGE_INVALID));
+
+  /* A payload, and a public error, reach the response the engine frames. */
+  expect(guest, "submit", "{\"op\":\"invoke\",\"input\":{\"request\":" GUEST_REQUEST("r1", "echo") ",\"tag\":\"t-1\"}}",
+         "\"id\":1");
+  char *res = guest_drive(guest, fd, 1, "\"payload\":{\"value\":8}", "\"tag\":\"t-1\"");
+  CHECK(res && strstr(res, "\"code\":\"ok\"") && strstr(res, "\"payload\":{\"value\":8}") && strstr(res, "\"id\":\"r1\""),
+        "the answered payload is the response: %s", res ? res : "(none)");
+  ext_pledge_free(res);
+  expect(guest, "submit", "{\"op\":\"invoke\",\"input\":{\"request\":" GUEST_REQUEST("r2", "echo") "}}", "\"id\":2");
+  res = guest_drive(guest, fd, 2, "\"error\":{\"code\":\"busy\",\"message\":\"try later\"}", NULL);
+  CHECK(res && strstr(res, "\"code\":\"busy\"") && strstr(res, "try later"), "the answered error is the response: %s",
+        res ? res : "(none)");
+  ext_pledge_free(res);
+
+  /* A request not answered within its call's time fails, and is not a payload. */
+  expect(guest, "submit",
+         "{\"op\":\"invoke\",\"input\":{\"request\":" GUEST_REQUEST("r3", "echo") ",\"timeout_ms\":100}}", "\"id\":3");
+  res = guest_drive(guest, fd, 3, NULL, NULL);
+  CHECK(res && strstr(res, "\"code\":\"operation_failed\"") && !strstr(res, "\"payload\""),
+        "an unanswered request fails: %s", res ? res : "(none)");
+  ext_pledge_free(res);
+  /* An answer that comes too late finds nothing to answer. */
+  ext_pledge_free(call(guest, "answer", "{\"ticket\":3,\"payload\":1}", EXT_PLEDGE_NOT_FOUND));
+
+  /* A request the guest does not serve never reaches the binding. */
+  expect(guest, "invoke", "{\"request\":" GUEST_REQUEST("r4", "absent") "}", "\"invalid_request\"");
+  CHECK(!wait_notify(fd, 0), "nothing to take after a request the engine refused");
+
+  /* Cancel ends a waiting request; closing ends the rest without waiting for them. */
+  expect(guest, "submit", "{\"op\":\"invoke\",\"input\":{\"request\":" GUEST_REQUEST("r5", "wait") "}}", "\"id\":4");
+  CHECK(wait_notify(fd, 2000), "the request arrives");
+  ext_pledge_free(call(guest, "cancel", "{\"id\":4}", EXT_PLEDGE_OK));
+  res = guest_drive(guest, fd, 4, NULL, NULL);
+  CHECK(res && strstr(res, "\"code\":\"canceled\""), "a canceled invoke: %s", res ? res : "(none)");
+  ext_pledge_free(res);
+  expect(guest, "submit", "{\"op\":\"invoke\",\"input\":{\"request\":" GUEST_REQUEST("r6", "wait") "}}", "\"id\":5");
+  CHECK(wait_notify(fd, 2000), "the request arrives");
+  int64_t before = (int64_t)time(NULL);
+  CHECK(ext_pledge_close(guest) == EXT_PLEDGE_OK, "close the guest");
+  CHECK((int64_t)time(NULL) - before < 5, "close does not wait for the request (30 s)");
+}
+
 int main(int argc, char **argv) {
   if (argc < 2) {
     fprintf(stderr, "usage: %s <work-dir>\n", argv[0]);
@@ -733,6 +829,7 @@ int main(int argc, char **argv) {
 
   hosts();
   nonblocking_host();
+  guest_object();
   event_backend();
   routing_lifetime();
   execution_graph();

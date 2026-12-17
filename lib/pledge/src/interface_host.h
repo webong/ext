@@ -30,6 +30,15 @@ ext_interface_host *ext_interface_events_new(void);
 /* Ask application policy for a bounded JSON result, without exposing a host. */
 ext_pledge_status ext_interface_events_request(ext_interface_host *events, const char *kind,
   const uint8_t *data, size_t len, uint32_t timeout_ms, char **out, size_t *out_len);
+/* Ask the binding for an answer that is a payload or a public error (answer {ticket, payload} or
+ * {ticket, error}), tagged with tag when it is a valid call tag. 1 when answered: *out is the
+ * answer's JSON (free it) and *is_error says which; 0 when not answered within timeout_ms (0: the
+ * event timeout), canceled, closing, or answered with allow. */
+int ext_interface_events_ask(ext_interface_host *events, const char *kind, const char *tag, const uint8_t *data,
+                             size_t len, uint32_t timeout_ms, const ext_pledge_cancel *cancel, int *is_error,
+                             char **out, size_t *out_len);
+/* The time an asked event waits by default (event_timeout_ms of the config, or 30000). */
+void ext_interface_events_set_timeout(ext_interface_host *events, uint32_t timeout_ms);
 void ext_interface_host_event_sink(ext_interface_host *host, ext_interface_host *sink,
                                   yyjson_val *consumer, yyjson_val *routes);
 ext_pledge_status ext_interface_host_route_events(uint64_t handle, ext_interface_host *sink,

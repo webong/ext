@@ -877,6 +877,7 @@ EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_services_call(const char *opera
  *    "requirements":[{contract, operation, identity}],
  *    "verify":"allow"|"event","authorize":"allow"|"event","observe":false,
  *    "services":{"timeout_ms","max_payload_bytes","max_in_flight"},"event_timeout_ms":30000}
+ *   {"object":"guest","descriptor":{...},"max_call_ms":30000}
  * A host whose descriptor does not meet its requirements (descriptor.requirements) is not opened.
  * A host's callbacks are the interface's own: each becomes an event in the host's queue,
  * {"seq","ticket","kind","tag"?,"data"}, which the binding takes with "events" and, for those that ask (ticket
@@ -887,6 +888,9 @@ EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_services_call(const char *opera
  * within event_timeout_ms (or the reverse call's own time) is a denial. seq counts queued events
  * from 1 and "sequence" returns the last one queued: once a call returns, every event it caused
  * (its progress) has a seq no greater than what "sequence" then says. A "dropped" event has seq 0.
+ * A guest serves a plugin from the binding: the engine validates each request given to "invoke" and
+ * frames its response, and the request itself is a "request" event, tagged with the invoke's tag,
+ * that the binding answers with {ticket, payload} or {ticket, error} within the call's own time.
  * ext_pledge_call runs one operation on a handle with a JSON object in and a JSON value out (free
  * *out with ext_pledge_free); handle 0 is the library itself:
  *   0        describe: lib/pledge/interface.json, the description of this interface (its objects,
@@ -903,6 +907,8 @@ EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_services_call(const char *opera
  *   host     start {timeout_ms}, call {call: {contract, operation, payload}, timeout_ms, tag, progress:
  *            {events_per_second, bytes_per_second}} (its progress events carry tag), invoke {request, timeout_ms}, drain {timeout_ms},
  *            state, stderr, events {timeout_ms, max}, answer {ticket, allow | payload | error}, sequence
+ *   guest    descriptor, invoke {request, timeout_ms, tag} (the response envelope), events, answer,
+ *            sequence
  *   every object  submit {op, input} -> {id} runs any other of its operations on the engine's worker
  *            pool; results {timeout_ms, max} takes the finished ones, {id, op, status, code, result?};
  *            cancel {id}; notify_fd is one descriptor (an event HANDLE on Windows), owned by the

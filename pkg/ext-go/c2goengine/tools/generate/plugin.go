@@ -51,7 +51,7 @@ var hostSources = []string{
 	"lib/pledge/src/package_run.c", "lib/pledge/src/package_seal.c", "lib/pledge/src/trust.c",
 	"lib/pledge/src/interface.c", "lib/pledge/src/interface_host.c", "lib/pledge/src/interface_graph.c",
 	"lib/pledge/src/execution_processes.c", "lib/pledge/src/interface_scope.c",
-	"lib/pledge/src/interface_peer.c", "lib/pledge/src/peer_io.c",
+	"lib/pledge/src/interface_peer.c", "lib/pledge/src/interface_guest.c", "lib/pledge/src/peer_io.c",
 	descriptionSource,
 }
 

@@ -250,6 +250,22 @@ ext_pledge_status ext_interface_events_request(ext_interface_host *h, const char
   return EXT_PLEDGE_OK;
 }
 
+int ext_interface_events_ask(ext_interface_host *h, const char *kind, const char *tag, const uint8_t *data,
+                             size_t len, uint32_t timeout_ms, const ext_pledge_cancel *cancel, int *is_error,
+                             char **out, size_t *out_len) {
+  waiter w;
+  *out = NULL, *out_len = 0, *is_error = 0;
+  if (tag && !tag_ok(tag))
+    tag = NULL;
+  if (!ask_cancel(h, kind, data, len, timeout_ms, cancel, tag, &w) || !w.payload) {
+    free(w.payload);
+    return 0;
+  }
+  *is_error = w.is_error;
+  *out = w.payload, *out_len = w.payload_len;
+  return 1;
+}
+
 static int32_t policy(ext_interface_host *h, int as_event, const char *kind, const uint8_t *json, size_t len) {
   if (!as_event)
     return 0;
@@ -463,6 +479,9 @@ ext_interface_host *ext_interface_events_new(void) {
   if (ext_notifier_init(&h->notify) == EXT_PLEDGE_OK)
     h->has_notify = 1;
   return h;
+}
+void ext_interface_events_set_timeout(ext_interface_host *h, uint32_t timeout_ms) {
+  h->event_timeout_ms = timeout_ms ? timeout_ms : 30000;
 }
 void ext_interface_host_event_sink(ext_interface_host *h, ext_interface_host *sink,
                                   yyjson_val *consumer, yyjson_val *routes) {

@@ -133,6 +133,7 @@ func TestEveryDescribedOperationIsAnswered(t *testing.T) {
 		"store":          map[string]any{"root": root},
 		"package_writer": map[string]any{"root": t.TempDir()},
 		"layered":        map[string]any{"roots": []string{root}},
+		"guest":          map[string]any{"descriptor": json.RawMessage(conformance)},
 	}
 	for kind, about := range d.Description.Objects {
 		var o *library.Object

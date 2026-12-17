@@ -16,6 +16,7 @@
 #include "ext_pledge_host.h"
 #include "interface_host.h"
 #include "interface_graph.h"
+#include "interface_guest.h"
 #include "interface_scope.h"
 #include "interface_peer.h"
 #include "interface_store.h"
@@ -31,7 +32,7 @@
 #include <string.h>
 #include <time.h>
 
-enum { K_STORE = 1, K_LAYERED, K_HOST, K_WRITER, K_GRAPH, K_SCOPE, K_PEER };
+enum { K_STORE = 1, K_LAYERED, K_HOST, K_WRITER, K_GRAPH, K_SCOPE, K_PEER, K_GUEST };
 
 typedef struct async_state async_state;
 
@@ -63,6 +64,8 @@ static void destroy(entry *e) {
     ext_interface_graph_free(e->ptr);
   else if (e->kind == K_PEER)
     ext_interface_peer_free(e->ptr);
+  else if (e->kind == K_GUEST)
+    ext_interface_guest_free(e->ptr);
   else
     ext_interface_host_free(e->ptr);
   /* Last: releasing the runtime may end the worker pool this runs on. */
@@ -173,6 +176,8 @@ static ext_notifier *events_notifier(entry *e) {
     return ext_interface_host_notifier(ext_interface_scope_events(e->ptr));
   case K_PEER:
     return ext_interface_host_notifier(ext_interface_peer_events(e->ptr));
+  case K_GUEST:
+    return ext_interface_host_notifier(ext_interface_guest_events(e->ptr));
   default:
     return NULL;
   }
@@ -692,7 +697,11 @@ ext_pledge_status ext_pledge_open(const char *config, size_t len, uint64_t *hand
   const char *object = str(c, "object");
   ext_pledge_status s = EXT_PLEDGE_INVALID;
   ext_pledge_store_limits limits;
-  if (object && !strcmp(object, "peer")) {
+  if (object && !strcmp(object, "guest")) {
+    ext_interface_guest *guest = NULL;
+    if (!(s = ext_interface_guest_open(c, &guest)) && (s = add(K_GUEST, guest, handle)))
+      ext_interface_guest_free(guest);
+  } else if (object && !strcmp(object, "peer")) {
     ext_interface_peer *peer = NULL;
     if (!(s = ext_interface_peer_open(c, &peer)) && (s = add(K_PEER, peer, handle))) ext_interface_peer_free(peer);
   } else if (object && !strcmp(object, "command_scope")) {
@@ -773,6 +782,8 @@ ext_pledge_status ext_pledge_close(uint64_t handle) {
     ext_interface_graph_shutdown(e->ptr);
   else if (e->kind == K_PEER)
     ext_interface_peer_shutdown(e->ptr);
+  else if (e->kind == K_GUEST)
+    ext_interface_guest_shutdown(e->ptr);
   else if (e->kind == K_WRITER)
     s = ext_pledge_store_writer_release(e->ptr);
   pthread_mutex_lock(&table_lock);
@@ -990,6 +1001,7 @@ static ext_pledge_status call_object(entry *e, const char *op, yyjson_val *in,
          : e->kind == K_SCOPE   ? ext_interface_scope_call(e->ptr, op, in, out, out_len)
          : e->kind == K_GRAPH   ? ext_interface_graph_call(e->ptr, op, in, out, out_len)
          : e->kind == K_PEER    ? ext_interface_peer_call(e->ptr, op, in, out, out_len)
+         : e->kind == K_GUEST   ? ext_interface_guest_call(e->ptr, op, in, cancel, out, out_len)
          : e->kind == K_WRITER  ? EXT_PLEDGE_UNSUPPORTED
                                 : ext_interface_host_call_cancel(e->ptr, op, in, cancel, out, out_len);
 }

@@ -797,3 +797,13 @@ Windows translation offers. The translation needed `strtok_r`, `mkdtemp`, `getpe
 no peers), and on macOS `dirfd` and `fcntl` duplication, in its shims; the Go channel layer gained
 `close_input` and the child's exit status. miniz's inflate decoder does not survive ccgo (gotos into
 blocks), so the translated store installs plain tar archives only.
+
+### The HashiCorp gRPC service is ext.io.v1.Runtime (2026-12-17)
+
+`pkg/ext-go/hashicorp`'s gRPC service was renamed from `ext.plugin.v1.Runtime` to `ext.io.v1.Runtime`
+(`runtime.proto`'s package is `ext.io.v1`), in line with the `ext.io.pc/v1` protocol and the `ext.io/v1`
+manifest. The method paths change with it (`/ext.io.v1.Runtime/Handshake`, `/ext.io.v1.Runtime/Invoke`),
+so a host and a plugin built on either side of the change do not talk over gRPC; net/rpc, the
+handshake cookie and the `ext` dispense name are unchanged. `TestServiceNameMatchesTheProto` keeps the Go
+service and the proto in step. The example host (`examples/plugins/go/plugin-hashicorp`) and the README
+now open the session on `cengine/pledge` rather than the compatibility `cgoengine/pledge`.

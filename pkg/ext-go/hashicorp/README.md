@@ -30,17 +30,34 @@ goplugin.Serve(&goplugin.ServeConfig{
 })
 ```
 
-Omit `GRPCServer` to serve net/rpc. The handler checks domain authorization,
+Omit `GRPCServer` to serve net/rpc. Over gRPC the service is `ext.io.v1.Runtime`
+([`runtime.proto`](runtime.proto)): `Handshake` returns the descriptor and `Invoke` takes a request,
+each as `ext.io.pc/v1` JSON in a `BytesValue`. It was `ext.plugin.v1.Runtime` until 2026-12-17; a
+host and plugin must agree on the name, so both sides move together. The handler checks domain authorization,
 honors its context, and supports concurrent calls. Both transports share the
 same Ext descriptor and request/response validation.
 
 ## Host
 
-Use `pledge.Open` (`cgoengine/pledge`) with the consumer's trust verifier and per-call authorizer.
-Inside its `Connect` callback, create a dedicated `goplugin.Client` with the
-same native handshake and `hashicorp.Plugin{}` in its `Plugins` map, then call
-`hashicorp.Connect(ctx, client)`. The supplied runnable example shows the full
-configuration, including executable checksums and automatic TLS.
+Open a session on the C engine (`cengine/pledge`, over whichever driver the program holds) with the
+consumer's trust verifier and per-call authorizer. In its `Connect` callback, start the plugin with
+`hashicorp.ConnectProcess` (a reviewed executable, its SHA-256 and the protocol), or create a
+dedicated `goplugin.Client` with the same native handshake and `hashicorp.Plugin{}` in its `Plugins`
+map and call `hashicorp.Connect(ctx, client)`:
+
+```go
+lib, err := pledge.Default()
+session, err := lib.Open(ctx, descriptor, plugin.Options{
+    Verify:    verifyReviewedDescriptor,
+    Authorize: authorizeRequest,
+    Connect: func(ctx context.Context, _ plugin.Descriptor) (plugin.Backend, error) {
+        return hashicorp.ConnectProcess(ctx, hashicorp.Process{Executable: path, SHA256: digest, Protocol: "grpc"})
+    },
+})
+```
+
+The runnable example ([`examples/plugins/go/plugin-hashicorp`](../../../examples/plugins/go/plugin-hashicorp/main.go))
+shows the full configuration, including executable checksums and automatic TLS.
 
 Set `AllowedProtocols` explicitly to `ProtocolGRPC` or `ProtocolNetRPC`, and
 bound `StartTimeout` to the remaining connection deadline. Configure process
@@ -67,7 +84,8 @@ The root library imports shared `engine/plugin` contracts and
 profile without linking the JSON-line client. Its return type is identical to
 `engine/plugin/interop.Bridge`.
 
-The module still requires `engine` for its example command, guest helpers and
-test oracles. The `ext` dispense name, handshake cookie, deadlines and process
+The module requires `engine` for its guest helpers, and its tests run the Go test session
+(`engine/plugin/plugintest/refhost`); the C engine over both transports is held to the same checks in
+`tests/crosslang`. The `ext` dispense name, handshake cookie, deadlines and process
 cleanup behavior are unchanged. This module is a plugin backend for guest
 execution, not a driver for accessing Ext's canonical C libraries.

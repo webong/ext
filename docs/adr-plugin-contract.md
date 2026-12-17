@@ -349,7 +349,8 @@ translation to `plugin.Backend`. Their existing method signatures and payloads
 must be mapped explicitly; a runtime framework cannot infer domain semantics.
 The translation must provide a verified descriptor and honor cancellation.
 
-The gRPC service schema is `pkg/ext-go/hashicorp/runtime.proto`. It uses standard
+The gRPC service schema is `pkg/ext-go/hashicorp/runtime.proto`: the service
+`ext.io.v1.Runtime` (`ext.plugin.v1.Runtime` until 2026-12-17), with `Handshake` and `Invoke`. It uses standard
 protobuf `Empty` and `BytesValue` messages carrying Ext JSON envelopes, so other
 languages can generate service stubs without a custom codec. Use the supplied
 `hashicorp.GRPCServer` factory for transport message limits. net/rpc checks the

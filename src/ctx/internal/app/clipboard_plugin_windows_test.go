@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	"github.com/webong/ext/pkg/ext-go/cengine/pledge/home"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/store"
 	"github.com/webong/ext/pkg/ext-go/cengine/pledge/storelayout"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
-	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/store"
 )
 
 func TestWindowsClipboardGuestHandshake(t *testing.T) {

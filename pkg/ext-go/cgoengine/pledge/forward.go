@@ -92,7 +92,3 @@ func CheckSchema(s schema.Schema, value json.RawMessage) error {
 	}
 	return libraryCall("schema.check", map[string]any{"schema": s, "value": value}, nil)
 }
-
-
-
-

@@ -28,8 +28,10 @@ func StoreDigest(root, id string) (string, error) { return native.StoreDigest(ro
 func TrustStateOf(path, scope, id, digest string) (hosttrust.State, error) {
 	return native.TrustStateOf(path, scope, id, digest)
 }
-func TrustRecord(path, scope, id, digest string) error { return native.TrustRecord(path, scope, id, digest) }
-func TrustRevoke(path, scope, id string) error         { return native.TrustRevoke(path, scope, id) }
+func TrustRecord(path, scope, id, digest string) error {
+	return native.TrustRecord(path, scope, id, digest)
+}
+func TrustRevoke(path, scope, id string) error { return native.TrustRevoke(path, scope, id) }
 
 func libraryCall(operation string, input, output any) error {
 	return native.EngineValue(operation, input, output)

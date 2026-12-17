@@ -1,12 +1,12 @@
-// Package driver chooses how a library of lib/ runs in a program. It knows no library: a library's Go
-// package lists its own drivers and asks Choose for one.
+// Package driver names the ways a library of lib/ runs in a program and chooses among them. It knows
+// no library: cengine/library keeps the drivers each library has in this program and asks Choose for
+// one.
 //
 // A driver is one way of reaching the library's code:
 //
 //	cgo     the C library linked through cgo, fixed when the program is built
 //	c2go    the C library translated to Go by ccgo, fixed when the program is built
 //	purego  the C library as a shared library loaded when the program runs (cengine/library)
-//	go      a legacy pure-Go implementation, where the library still provides one
 //
 // Choose prefers them in that order. A program names one, or asks for the best available one with
 // Auto; FromEnvironment reads the name from EXT_ENGINE. Asking for a driver by name never gets another
@@ -30,8 +30,6 @@ const (
 	C2Go Name = "c2go"
 	// PureGo is the C library loaded at run time as a shared library.
 	PureGo Name = "purego"
-	// Go is the library's pure-Go implementation.
-	Go Name = "go"
 )
 
 // Auto asks Choose for the best available driver.
@@ -48,7 +46,7 @@ var (
 )
 
 // Order lists every driver in the order Choose prefers them.
-func Order() []Name { return []Name{CGo, C2Go, PureGo, Go} }
+func Order() []Name { return []Name{CGo, C2Go, PureGo} }
 
 // Parse reads a driver name. Empty is Auto; any other name that is not a driver is ErrUnknown.
 func Parse(s string) (Name, error) {
@@ -61,7 +59,7 @@ func Parse(s string) (Name, error) {
 			return n, nil
 		}
 	}
-	return "", fmt.Errorf("driver: %q (want %s, %s, %s, %s or %s): %w", string(n), CGo, C2Go, PureGo, Go, Auto, ErrUnknown)
+	return "", fmt.Errorf("driver: %q (want %s, %s, %s or %s): %w", string(n), CGo, C2Go, PureGo, Auto, ErrUnknown)
 }
 
 // FromEnvironment is Parse of EXT_ENGINE.

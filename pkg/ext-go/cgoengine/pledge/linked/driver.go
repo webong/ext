@@ -16,14 +16,19 @@ import "C"
 import (
 	"unsafe"
 
+	"github.com/webong/ext/pkg/ext-go/cengine/driver"
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
 	"github.com/webong/ext/pkg/ext-go/cengine/pledge"
 )
 
-type driver struct{}
+// A program that imports this package (built with cgo and ext_pledge_cgo) has the cgo driver:
+// cengine/pledge.Default chooses it unless EXT_ENGINE names another.
+func init() { library.Register(pledge.Prefix, driver.CGo, linked{}) }
 
-func (driver) Prefix() string     { return pledge.Prefix }
-func (driver) ABIVersion() uint32 { return uint32(C.ext_pledge_abi_version()) }
+type linked struct{}
+
+func (linked) Prefix() string     { return pledge.Prefix }
+func (linked) ABIVersion() uint32 { return uint32(C.ext_pledge_abi_version()) }
 
 func code(op string, rc C.ext_pledge_status) error {
 	if rc == 0 {
@@ -41,7 +46,7 @@ func cbytes(b []byte) unsafe.Pointer {
 	return C.CBytes(b)
 }
 
-func (driver) Open(config []byte) (uint64, error) {
+func (linked) Open(config []byte) (uint64, error) {
 	p := cbytes(config)
 	defer C.free(p)
 	var h C.uint64_t
@@ -49,7 +54,7 @@ func (driver) Open(config []byte) (uint64, error) {
 	return uint64(h), err
 }
 
-func (driver) Call(h uint64, op string, input []byte) ([]byte, error) {
+func (linked) Call(h uint64, op string, input []byte) ([]byte, error) {
 	name := C.CString(op)
 	defer C.free(unsafe.Pointer(name))
 	p := cbytes(input)
@@ -69,14 +74,14 @@ func (driver) Call(h uint64, op string, input []byte) ([]byte, error) {
 	return C.GoBytes(unsafe.Pointer(out), C.int(n)), nil
 }
 
-func (driver) Close(h uint64) error { return code("close", C.ext_pledge_close(C.uint64_t(h))) }
+func (linked) Close(h uint64) error { return code("close", C.ext_pledge_close(C.uint64_t(h))) }
 
 // Driver is the linked engine as a library.Driver.
-func Driver() library.Driver { return driver{} }
+func Driver() library.Driver { return linked{} }
 
 // Bind binds cengine/pledge to the linked engine. It never falls back to another driver.
 func Bind() (*pledge.Library, error) {
-	i, err := library.FromDriver(driver{}, pledge.Prefix, pledge.ABIVersion)
+	i, err := library.FromDriver(linked{}, pledge.Prefix, pledge.ABIVersion)
 	if err != nil {
 		return nil, err
 	}

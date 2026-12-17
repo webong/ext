@@ -28,7 +28,7 @@ func needs(n int) func(fake) error {
 }
 
 func TestChoose(t *testing.T) {
-	drivers := []fake{{driver.Go, true, 1}, {driver.PureGo, false, 3}, {driver.C2Go, true, 2}, {driver.CGo, false, 3}}
+	drivers := []fake{{driver.PureGo, true, 1}, {driver.C2Go, true, 2}, {driver.CGo, false, 3}}
 	for _, c := range []struct {
 		want driver.Name
 		need int
@@ -38,8 +38,9 @@ func TestChoose(t *testing.T) {
 		{driver.Auto, 0, driver.C2Go, nil},
 		{"", 2, driver.C2Go, nil},
 		{driver.Auto, 3, "", driver.ErrUnavailable},
-		{driver.Go, 0, driver.Go, nil},
-		{driver.Go, 2, "", errLacks},
+		{driver.PureGo, 0, driver.PureGo, nil},
+		{driver.PureGo, 2, "", errLacks},
+		{"go", 0, "", driver.ErrUnknown},
 		{driver.CGo, 0, "", driver.ErrUnavailable},
 		{"rust", 0, "", driver.ErrUnknown},
 	} {
@@ -54,7 +55,7 @@ func TestChoose(t *testing.T) {
 			t.Errorf("Choose(%q, %d) = %v, %v; want %s", c.want, c.need, d, err, c.got)
 		}
 	}
-	if _, err := driver.Choose([]fake{{driver.Go, true, 0}}, driver.PureGo, nil); !errors.Is(err, driver.ErrUnavailable) {
+	if _, err := driver.Choose([]fake{{driver.C2Go, true, 0}}, driver.PureGo, nil); !errors.Is(err, driver.ErrUnavailable) {
 		t.Errorf("a driver the library does not list: %v", err)
 	}
 }

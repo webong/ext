@@ -64,6 +64,12 @@ implementation before it loads anything. With `Auto` the order is what the build
 c2go), then purego, then go. A program can name one driver or forbid one, such as purego where the
 operating system refuses code fetched at run time.
 
+*Built on 2026-12-16 as* `library.Register(prefix, driver.CGo|driver.C2Go, d)`, called from the driver
+package's `init`, and `library.Select(prefix, abi, want, shared)`, which each binding's `Default` asks
+with `EXT_ENGINE`; `Borrow` was not needed. The `go` driver is gone with the pure-Go host, so the order is
+cgo, c2go, purego. `library.Shared` is the one place a program looks for purego's copy (the binding's
+environment variable, a provided copy, `ext-lib` beside the executable).
+
 **5. ext-go carries no C: a project fetches it before it builds.** ext-go holds no C source, no
 translation and no built library. A Go project that uses ext-go brings the C library in itself, with
 `ext bundle fetch`, a builtin of the installed `ext` command, which the project runs from `go generate`

@@ -736,3 +736,17 @@ recording. They lost their `MatchGo` suffix (`SessionErrorCauses`, `OpenErrorCau
 the four observer checks); the instance checks, which compare with the Go guest SDK's manager, keep it.
 CTN's bridge tests open the C session. Guest SDK and backend tests keep running on the harness without the
 C library.
+
+### Drivers register; bindings choose (2026-12-17)
+
+A cgo or c2go driver of a library of `lib/` registers itself from its package's `init`
+(`cengine/library.Register`), so a program has it exactly when it imports that package:
+`cgoengine/pledge/linked` and `cgoengine/ledger` (cgo) and `c2goengine/ledger` (c2go). `library.Select`
+binds a library's interface through the driver a program names or the best it holds, in the order cgo,
+c2go, purego, and never another one; `cengine/pledge.Default` and the new `cengine/ledger.Default` ask
+it with `EXT_ENGINE`, and `Select(name)` names one. purego's copy is found in one place,
+`library.Shared` (`pledge.SharedLibrary`, `ledger.SharedLibrary`): the environment variable, a copy the
+program carries, then `ext-lib` beside the executable. ctx (`graphapi`, `nativeprocess`,
+`adaptersnapshot`) and cto (`processowner`) use the bindings' `Default` in place of their own copies of
+that search; ctn keeps purego's copy because it hands the file to the packages it starts. The `go`
+driver name is gone with the pure-Go host: `EXT_ENGINE=go` is an unknown driver.

@@ -4,13 +4,10 @@ package graphapi
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 
 	model "github.com/webong/ext/pkg/ext-go/cengine/ledger"
-	"github.com/webong/ext/pkg/ext-go/cengine/library"
 )
 
 type Graph struct{ *model.Graph }
@@ -39,32 +36,10 @@ type PreparedHost = model.PreparedHost
 
 var SafeOrigin = model.SafeOrigin
 
-func Library() (*model.Library, error) {
-	var lib *library.Library
-	var err error
-	if path := os.Getenv("EXT_LEDGER_LIBRARY"); path != "" {
-		lib, err = library.Open(path)
-	} else if _, ok := library.Provided("ext_ledger"); ok {
-		lib, err = library.OpenProvided("ext_ledger", "")
-	} else {
-		exe, e := os.Executable()
-		if e != nil {
-			return nil, e
-		}
-		name := "libext_ledger.so"
-		if runtime.GOOS == "darwin" {
-			name = "libext_ledger.dylib"
-		}
-		if runtime.GOOS == "windows" {
-			name = "ext_ledger.dll"
-		}
-		lib, err = library.Open(filepath.Join(filepath.Dir(exe), "ext-lib", name))
-	}
-	if err != nil {
-		return nil, fmt.Errorf("C ledger unavailable (set EXT_LEDGER_LIBRARY): %w", err)
-	}
-	return model.Bind(lib)
-}
+// Library binds the C ledger through the driver EXT_ENGINE names or the best this program holds
+// (cengine/ledger.Default): EXT_LEDGER_LIBRARY, a copy the program carries, or ext-lib beside the
+// executable for purego.
+func Library() (*model.Library, error) { return model.Default() }
 func Open(home string) (*Graph, error) {
 	lib, err := Library()
 	if err != nil {

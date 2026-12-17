@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	native "github.com/webong/ext/pkg/ext-go/c2goengine/ledger"
+	"github.com/webong/ext/pkg/ext-go/cengine/driver"
 	model "github.com/webong/ext/pkg/ext-go/cengine/ledger"
 	"github.com/webong/ext/pkg/ext-go/cengine/ledger/ledgertest"
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
@@ -261,5 +262,30 @@ func TestTranslatedInventoryPlan(t *testing.T) {
 	}
 	if _, err = store.Reconcile(ctx, stale); model.Code(err) != "changed" {
 		t.Fatalf("stale plan accepted: %v", err)
+	}
+}
+
+// TestDefaultChoosesTheTranslation checks that importing this package is how a program chooses
+// c2go: with no shared library to find, cengine/ledger.Default opens a store through it.
+func TestDefaultChoosesTheTranslation(t *testing.T) {
+	t.Setenv("EXT_LEDGER_LIBRARY", "")
+	t.Setenv(driver.Environment, "")
+	if got := library.Registered("ext_ledger"); len(got) != 1 || got[0] != driver.C2Go {
+		t.Fatalf("Registered(ext_ledger) = %v, want [c2go]", got)
+	}
+	l, err := model.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := l.OpenStore(context.Background(), "memory", "", model.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(driver.Environment, "cgo")
+	if _, err := model.Default(); err == nil {
+		t.Fatal("EXT_ENGINE=cgo in a program without the cgo driver bound anyway")
 	}
 }

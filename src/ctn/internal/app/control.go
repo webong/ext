@@ -6,10 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
-	"runtime"
 
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
+	cpledge "github.com/webong/ext/pkg/ext-go/cengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/cengine/pledge/graphcall"
 	"github.com/webong/ext/pkg/ext-go/cengine/pledge/home"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
@@ -51,35 +50,13 @@ var errNoControl = errors.New("no control service")
 // engineLibrary opens the plugin engine: EXT_PLEDGE_LIBRARY, a library the program was built
 // with, or ext-lib beside the executable, where the release bundle lays it out.
 func engineLibrary() (*library.Described, string, error) {
-	var native *library.Library
-	var err error
-	path := os.Getenv("EXT_PLEDGE_LIBRARY")
-	switch {
-	case path != "":
-		native, err = library.Open(path)
-	default:
-		if _, ok := library.Provided("ext_pledge"); ok {
-			native, err = library.OpenProvided("ext_pledge", "")
-			break
-		}
-		name := "libext_pledge_host.so"
-		switch runtime.GOOS {
-		case "darwin":
-			name = "libext_pledge_host.dylib"
-		case "windows":
-			name = "ext_pledge_host.dll"
-		}
-		exe, e := os.Executable()
-		if e != nil {
-			return nil, "", e
-		}
-		path = filepath.Join(filepath.Dir(exe), "ext-lib", name)
-		native, err = library.Open(path)
-	}
+	// The engine's file goes to the packages it starts (EXT_PLEDGE_LIBRARY), so this is purego's copy.
+	native, err := cpledge.SharedLibrary.Open(cpledge.Prefix)
 	if err != nil {
 		return nil, "", fmt.Errorf("the plugin engine is unavailable (set EXT_PLEDGE_LIBRARY): %w", err)
 	}
-	api, err := library.BindInterface(native, "ext_pledge", 1)
+	path := native.Path()
+	api, err := library.BindInterface(native, cpledge.Prefix, cpledge.ABIVersion)
 	if err != nil {
 		return nil, "", err
 	}

@@ -125,24 +125,11 @@ func Prepare(ctx context.Context, owner *adapter.Store, candidate *adapter.Adapt
 }
 
 func openLibrary() (*library.Described, error) {
-	var err error
-	path := os.Getenv("EXT_PLEDGE_LIBRARY")
-	var native *library.Library
-	if path != "" {
-		native, err = library.Open(path)
-	} else if _, ok := library.Provided("ext_pledge"); ok {
-		native, err = library.OpenProvided("ext_pledge", "")
-	} else {
-		return nil, fmt.Errorf("adapter snapshots require the ext host's EXT_PLEDGE_LIBRARY or a provided ext_pledge library")
-	}
+	lib, err := cpledge.Default()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("adapter snapshots: %w", err)
 	}
-	api, err := library.BindInterface(native, "ext_pledge", 1)
-	if err != nil {
-		return nil, err
-	}
-	return library.Describe(api)
+	return lib.Objects(), nil
 }
 
 // RunSource is the explicitly requested local authoring diagnostic. It preserves

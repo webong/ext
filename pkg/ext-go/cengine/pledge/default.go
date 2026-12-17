@@ -1,47 +1,33 @@
 package pledge
 
 import (
-	"fmt"
-	"os"
-	"path/filepath"
-	"runtime"
-
+	"github.com/webong/ext/pkg/ext-go/cengine/driver"
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
 )
 
-func nativeLibrary() (*library.Library, error) {
-	var native *library.Library
-	var err error
-	if path := os.Getenv("EXT_PLEDGE_LIBRARY"); path != "" {
-		native, err = library.Open(path)
-	} else if _, ok := library.Provided("ext_pledge"); ok {
-		native, err = library.OpenProvided("ext_pledge", "")
-	} else {
-		exe, e := os.Executable()
-		if e != nil {
-			return nil, e
-		}
-		name := "libext_pledge_host.so"
-		if runtime.GOOS == "darwin" {
-			name = "libext_pledge_host.dylib"
-		}
-		if runtime.GOOS == "windows" {
-			name = "ext_pledge_host.dll"
-		}
-		native, err = library.Open(filepath.Join(filepath.Dir(exe), "ext-lib", name))
-	}
-	if err != nil {
-		return nil, fmt.Errorf("canonical plugin engine unavailable (set EXT_PLEDGE_LIBRARY to its shared library): %w", err)
-	}
-	return native, nil
-}
+// SharedLibrary is where purego finds the engine: EXT_PLEDGE_LIBRARY, the copy the program carries
+// (ext bundle fetch -lib ext_pledge -driver purego), or ext-lib/libext_pledge_host beside the
+// executable, where Ext's release bundle lays it out.
+var SharedLibrary = library.Shared{Env: "EXT_PLEDGE_LIBRARY", File: "ext_pledge_host"}
 
-// Default opens an explicitly configured, embedded, or executable-bundled C
-// engine. Missing libraries are errors; there is no legacy Go host fallback.
+// Default binds the engine through the driver EXT_ENGINE names (cgo, c2go or purego), or with it unset
+// the best this program holds: a cgo or c2go driver the program imports registers itself, and purego
+// is always there. There is no fallback to another driver or to a Go host: a missing library is an
+// error.
 func Default() (*Library, error) {
-	n, err := nativeLibrary()
+	want, err := driver.FromEnvironment()
 	if err != nil {
 		return nil, err
 	}
-	return Bind(n)
+	return Select(want)
+}
+
+// Select binds the engine through the driver called want (driver.Auto for the best this program
+// holds), never another one.
+func Select(want driver.Name) (*Library, error) {
+	i, _, err := library.Select(Prefix, ABIVersion, want, SharedLibrary)
+	if err != nil {
+		return nil, err
+	}
+	return BindInterface(i)
 }

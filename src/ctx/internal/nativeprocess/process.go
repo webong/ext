@@ -4,38 +4,22 @@ package nativeprocess
 import (
 	"context"
 	"fmt"
-	"os"
 	"os/exec"
 	"sync"
 
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
+	engine "github.com/webong/ext/pkg/ext-go/cengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/cengine/pledge/processgraph"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 )
 
 func Open() (*library.Object, error) {
-	var native *library.Library
-	var err error
-	if path := os.Getenv("EXT_PLEDGE_LIBRARY"); path != "" {
-		native, err = library.Open(path)
-	} else if _, ok := library.Provided("ext_pledge"); ok {
-		native, err = library.OpenProvided("ext_pledge", "")
-	} else {
-		return nil, fmt.Errorf("CTX execution requires EXT_PLEDGE_LIBRARY or a provided ext_pledge library")
-	}
+	lib, err := engine.Default()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("CTX execution: %w", err)
 	}
-	api, err := library.BindInterface(native, "ext_pledge", 1)
-	if err != nil {
-		return nil, err
-	}
-	lib, err := library.Describe(api)
-	if err != nil {
-		return nil, err
-	}
-	return lib.Open("execution_graph", map[string]any{"mode": "commands"}, nil)
+	return lib.Objects().Open("execution_graph", map[string]any{"mode": "commands"}, nil)
 }
 func Run(ctx context.Context, cmd *exec.Cmd) error {
 	if err := ctx.Err(); err != nil {

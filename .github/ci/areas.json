@@ -86,7 +86,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -98,7 +98,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -114,7 +114,7 @@
                 "OS": "windows-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "msys2_msystem": "MINGW64",
                 "msys2_install": "mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja"
@@ -132,7 +132,7 @@
                 "OS": "windows-11-arm"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "msys2_msystem": "CLANGARM64",
                 "msys2_install": "mingw-w64-clang-aarch64-clang mingw-w64-clang-aarch64-cmake mingw-w64-clang-aarch64-ninja mingw-w64-clang-aarch64-winpthreads"
@@ -151,7 +151,7 @@
                 "OS": "windows-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "msvc": "true"
               },
@@ -248,7 +248,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -364,7 +364,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -383,7 +383,7 @@
                 "RACE": "-race"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               },
               "artifact": {
@@ -405,7 +405,7 @@
                 "RACE": "-race"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               },
               "artifact": {
@@ -427,7 +427,7 @@
                 "RACE": ""
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               },
               "artifact": {
@@ -449,7 +449,7 @@
                 "RACE": ""
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               },
               "artifact": {
@@ -473,7 +473,7 @@
                 "RACE": ""
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "msys2_msystem": "MINGW64",
                 "msys2_install": "mingw-w64-x86_64-gcc"
@@ -501,7 +501,7 @@
                 "RACE": ""
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "msys2_msystem": "CLANGARM64",
                 "msys2_install": "mingw-w64-clang-aarch64-clang"
@@ -549,7 +549,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -579,7 +579,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -591,7 +591,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -603,7 +603,7 @@
                 "OS": "windows-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -665,7 +665,7 @@
                 "TARGETS": "go"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -678,7 +678,7 @@
                 "TARGETS": "go"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -691,7 +691,7 @@
                 "TARGETS": "go"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -704,7 +704,7 @@
                 "TARGETS": "go"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -765,7 +765,7 @@
                 "TARGETS": "go"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "msys2_msystem": "MINGW64",
                 "msys2_install": "mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja make"
@@ -780,7 +780,7 @@
                 "TARGETS": "go"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "msvc": "true"
               },
@@ -838,7 +838,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -850,7 +850,7 @@
                 "OS": "ubuntu-24.04-arm"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -862,7 +862,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -874,7 +874,7 @@
                 "OS": "macos-15-intel"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -886,7 +886,7 @@
                 "OS": "windows-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "msys2_msystem": "MINGW64",
                 "msys2_install": "mingw-w64-x86_64-gcc"
@@ -900,7 +900,7 @@
                 "OS": "windows-11-arm"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "msys2_msystem": "CLANGARM64",
                 "msys2_install": "mingw-w64-clang-aarch64-clang"
@@ -945,7 +945,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "rust": "1.98.1",
                 "rust_targets": "wasm32-wasip1",
@@ -961,7 +961,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "rust": "1.98.1",
                 "rust_targets": "wasm32-wasip1",
@@ -978,7 +978,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "rust": "1.98.1",
                 "rust_targets": "wasm32-wasip1",
@@ -994,7 +994,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "rust": "1.98.1",
                 "rust_targets": "wasm32-wasip1",
@@ -1039,7 +1039,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -1052,7 +1052,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               },
               "on_request": true
@@ -1066,7 +1066,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -1088,7 +1088,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -1130,7 +1130,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "node": "22"
               }
@@ -1144,7 +1144,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "node": "22"
               },
@@ -1159,7 +1159,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "node": "22"
               }
@@ -1173,7 +1173,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "node": "22"
               }
@@ -1209,7 +1209,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "node": "22"
               }
@@ -1274,7 +1274,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -1314,7 +1314,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "java": "17"
               }
@@ -1327,7 +1327,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "java": "17"
               },
@@ -1370,7 +1370,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -1438,7 +1438,7 @@
                 "TARGETS": "python"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "python": "3.8"
               }
@@ -1453,7 +1453,7 @@
                 "TARGETS": "python"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "python": "3.13"
               }
@@ -1468,7 +1468,7 @@
                 "TARGETS": "python"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "python": "3.13"
               }
@@ -1483,7 +1483,7 @@
                 "TARGETS": "python"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "python": "3.13"
               }
@@ -1550,7 +1550,7 @@
                 "TARGETS": "python"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "python": "3.13",
                 "msys2_msystem": "MINGW64",
@@ -1566,7 +1566,7 @@
                 "TARGETS": "python"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "python": "3.13",
                 "msvc": "true"
@@ -1621,7 +1621,7 @@
               },
               "setup": {
                 "ruby": "3.1",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -1635,7 +1635,7 @@
               },
               "setup": {
                 "ruby": "3.2",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -1649,7 +1649,7 @@
               },
               "setup": {
                 "ruby": "3.3",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -1663,7 +1663,7 @@
               },
               "setup": {
                 "ruby": "3.4",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -1677,7 +1677,7 @@
               },
               "setup": {
                 "ruby": "4.0",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -1691,7 +1691,7 @@
               },
               "setup": {
                 "ruby": "3.4",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               },
               "on_request": true
@@ -1762,7 +1762,7 @@
                 "TARGETS": "ruby"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "ruby": "3.1"
               }
@@ -1777,7 +1777,7 @@
                 "TARGETS": "ruby"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "ruby": "3.4"
               }
@@ -1792,7 +1792,7 @@
                 "TARGETS": "ruby"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "ruby": "4.0"
               }
@@ -1807,7 +1807,7 @@
                 "TARGETS": "ruby"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "ruby": "3.4"
               }
@@ -1876,7 +1876,7 @@
                 "TARGETS": "ruby"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "msys2_msystem": "MINGW64",
                 "msys2_install": "mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja make mingw-w64-x86_64-ruby"
@@ -1891,7 +1891,7 @@
                 "TARGETS": "ruby"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "ruby": "3.4",
                 "msvc": "true"
@@ -1939,7 +1939,7 @@
                 "php": "8.1",
                 "php_extensions": "json",
                 "php_tools": "composer",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -1955,7 +1955,7 @@
                 "php": "8.4",
                 "php_extensions": "json",
                 "php_tools": "composer",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -1971,7 +1971,7 @@
                 "php": "8.4",
                 "php_extensions": "json",
                 "php_tools": "composer",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               },
               "on_request": true
@@ -1988,7 +1988,7 @@
                 "php": "8.4",
                 "php_extensions": "json",
                 "php_tools": "composer",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -2057,7 +2057,7 @@
                 "TARGETS": "php"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "php": "8.1",
                 "php_extensions": "ffi, json",
@@ -2074,7 +2074,7 @@
                 "TARGETS": "php"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "php": "8.4",
                 "php_extensions": "ffi, json",
@@ -2091,7 +2091,7 @@
                 "TARGETS": "php"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "php": "8.4",
                 "php_extensions": "ffi, json",
@@ -2108,7 +2108,7 @@
                 "TARGETS": "php"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "php": "8.4",
                 "php_extensions": "ffi, json",
@@ -2178,7 +2178,7 @@
                 "TARGETS": "php"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "php": "8.4",
                 "php_extensions": "ffi, json",
@@ -2196,7 +2196,7 @@
                 "TARGETS": "php"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "php": "8.4",
                 "php_extensions": "ffi, json",
@@ -2255,7 +2255,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "5.1.5",
                 "lua_build_cache": "true"
@@ -2270,7 +2270,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "5.2.4",
                 "lua_build_cache": "true"
@@ -2285,7 +2285,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "5.3.6",
                 "lua_build_cache": "true"
@@ -2300,7 +2300,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "5.4.9",
                 "lua_build_cache": "true"
@@ -2315,7 +2315,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "5.5.1",
                 "lua_build_cache": "true"
@@ -2330,7 +2330,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "luajit-2.1",
                 "lua_build_cache": "true"
@@ -2345,7 +2345,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "5.4.9",
                 "lua_build_cache": "true"
@@ -2361,7 +2361,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "luajit-2.1",
                 "lua_build_cache": "true"
@@ -2478,7 +2478,7 @@
                 "TARGETS": "lua"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "5.1.5",
                 "lua_build_cache": "false"
@@ -2494,7 +2494,7 @@
                 "TARGETS": "lua"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "5.4.9",
                 "lua_build_cache": "false"
@@ -2510,7 +2510,7 @@
                 "TARGETS": "lua"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "luajit-2.1",
                 "lua_build_cache": "false"
@@ -2526,7 +2526,7 @@
                 "TARGETS": "lua"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "5.5.1",
                 "lua_build_cache": "false"
@@ -2596,7 +2596,7 @@
                 "TARGETS": "lua"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "msys2_msystem": "MINGW64",
                 "msys2_install": "mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja make mingw-w64-x86_64-lua"
@@ -2611,7 +2611,7 @@
                 "TARGETS": "lua"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "lua": "5.4.9",
                 "lua_build_cache": "false",
@@ -2663,7 +2663,7 @@
               },
               "setup": {
                 "dotnet": "8.0.x",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -2676,7 +2676,7 @@
               },
               "setup": {
                 "dotnet": "8.0.x",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               },
               "on_request": true
@@ -2744,7 +2744,7 @@
                 "TARGETS": "csharp"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -2758,7 +2758,7 @@
                 "TARGETS": "csharp"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -2772,7 +2772,7 @@
                 "TARGETS": "csharp"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -2786,7 +2786,7 @@
                 "TARGETS": "csharp"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -2853,7 +2853,7 @@
                 "TARGETS": "csharp"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x",
                 "msys2_msystem": "MINGW64",
@@ -2869,7 +2869,7 @@
                 "TARGETS": "csharp"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x",
                 "msvc": "true"
@@ -2927,7 +2927,7 @@
               },
               "setup": {
                 "java": "17",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "rust": "1.98.1",
                 "rust_targets": "wasm32-wasip1",
@@ -2944,7 +2944,7 @@
               },
               "setup": {
                 "java": "17",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "rust": "1.98.1",
                 "rust_targets": "wasm32-wasip1",
@@ -2991,7 +2991,7 @@
               },
               "setup": {
                 "java": "17",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "rust": "1.98.1",
                 "rust_targets": "wasm32-wasip1",
@@ -3016,7 +3016,7 @@
               },
               "setup": {
                 "java": "17",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "rust": "1.98.1",
                 "rust_targets": "wasm32-wasip1",
@@ -3042,7 +3042,7 @@
               },
               "setup": {
                 "java": "17",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "rust": "1.98.1",
                 "rust_targets": "wasm32-wasip1",
@@ -3067,7 +3067,7 @@
               },
               "setup": {
                 "java": "17",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "rust": "1.98.1",
                 "rust_targets": "wasm32-wasip1",
@@ -3133,7 +3133,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -3146,7 +3146,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -3158,7 +3158,7 @@
                 "OS": "windows-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -3197,7 +3197,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -3210,7 +3210,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -3222,7 +3222,7 @@
                 "OS": "windows-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -3261,7 +3261,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -3274,7 +3274,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -3286,7 +3286,7 @@
                 "OS": "windows-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -3324,7 +3324,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -3337,7 +3337,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -3349,7 +3349,7 @@
                 "OS": "windows-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -3452,7 +3452,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "java": "17",
                 "android_packages": "platform-tools"
@@ -3507,7 +3507,7 @@
                 "OS": "windows-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -3544,7 +3544,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -3571,7 +3571,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             },
@@ -3583,7 +3583,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -3609,7 +3609,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               },
               "timeout": 15
@@ -3629,7 +3629,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -3642,7 +3642,7 @@
                 "OS": "windows-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
@@ -3663,7 +3663,7 @@
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "false"
               }
             }
@@ -3699,7 +3699,7 @@
                 "OS": "macos-latest"
               },
               "setup": {
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "true"
               }
             }
@@ -3894,7 +3894,7 @@
               },
               "setup": {
                 "node": "22",
-                "go": "1.26.x",
+                "go": "1.27.x",
                 "go_cache": "false"
               }
             }

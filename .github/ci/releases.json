@@ -223,7 +223,7 @@
             "RACE": "-race"
           },
           "setup": {
-            "go": "1.26.x",
+            "go": "1.27.x",
             "go_cache": "true"
           },
           "artifact": "release-ext-pledge-c2go-linux-amd64",
@@ -240,7 +240,7 @@
             "RACE": "-race"
           },
           "setup": {
-            "go": "1.26.x",
+            "go": "1.27.x",
             "go_cache": "true"
           },
           "artifact": "release-ext-pledge-c2go-linux-arm64",
@@ -257,7 +257,7 @@
             "RACE": ""
           },
           "setup": {
-            "go": "1.26.x",
+            "go": "1.27.x",
             "go_cache": "true"
           },
           "artifact": "release-ext-pledge-c2go-darwin-arm64",
@@ -274,7 +274,7 @@
             "RACE": ""
           },
           "setup": {
-            "go": "1.26.x",
+            "go": "1.27.x",
             "go_cache": "true"
           },
           "artifact": "release-ext-pledge-c2go-darwin-amd64",
@@ -293,7 +293,7 @@
             "RACE": ""
           },
           "setup": {
-            "go": "1.26.x",
+            "go": "1.27.x",
             "go_cache": "true",
             "msys2_msystem": "MINGW64",
             "msys2_install": "mingw-w64-x86_64-gcc"
@@ -316,7 +316,7 @@
             "RACE": ""
           },
           "setup": {
-            "go": "1.26.x",
+            "go": "1.27.x",
             "go_cache": "true",
             "msys2_msystem": "CLANGARM64",
             "msys2_install": "mingw-w64-clang-aarch64-clang"
@@ -703,7 +703,7 @@
             "OS": "ubuntu-22.04",
             "PLATFORM": "linux-x86_64"
           },
-          "setup": {"go": "1.26.x"},
+          "setup": {"go": "1.27.x"},
           "artifact": "release-ext-native-linux-x86_64",
           "timeout": 30
         },
@@ -715,7 +715,7 @@
             "OS": "ubuntu-22.04-arm",
             "PLATFORM": "linux-aarch64"
           },
-          "setup": {"go": "1.26.x"},
+          "setup": {"go": "1.27.x"},
           "artifact": "release-ext-native-linux-aarch64",
           "timeout": 30
         },
@@ -765,7 +765,7 @@
         }
       ],
       "publish_setup": {
-        "go": "1.26.x",
+        "go": "1.27.x",
         "go_cache": "true"
       },
       "registry": null,

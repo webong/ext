@@ -148,7 +148,7 @@ A module's `go` line is the oldest Go that builds it, and it is at least what it
 | `1.25.0` | `core`, `engine`, `cengine`, `cgoengine`, `wasm`, `yaegi` |
 | `1.26.0` | `c2goengine` (its runtime library, `modernc.org/libc`, needs it), `hashicorp` (gRPC and `golang.org/x/net`), the umbrella `pkg/ext-go`, and the products `src/ctx`, `src/ctn`, `src/cto` |
 
-`go.work` declares the highest of them, and CI runs Go 1.26.x.
+`go.work` declares the highest of them, and CI runs Go 1.27.x, whose Unicode tables match the version the engine's case-folding table pins (17.0.0), so the drivers' case-folding check runs in CI rather than standing aside.
 
 #### Releasing a round
 

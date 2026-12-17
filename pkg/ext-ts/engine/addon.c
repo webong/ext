@@ -18,8 +18,6 @@
 
 static const napi_type_tag binding_tag = {0xd709f6b1ec467f01ULL,
                                           0xbac017ce5969d93fULL};
-static const napi_type_tag registry_tag = {0x5a0e3c21b7d94f62ULL,
-                                           0x8e41f07a2c6d19b5ULL};
 static const napi_type_tag cancel_tag = {0x1f3308617d268b41ULL,
                                          0x9650dfcb91149861ULL};
 static int external(napi_env env, napi_value value, const napi_type_tag *tag,
@@ -28,40 +26,10 @@ static int external(napi_env env, napi_value value, const napi_type_tag *tag,
   return napi_check_object_type_tag(env, value, tag, &tagged) == napi_ok &&
          tagged && napi_get_value_external(env, value, out) == napi_ok;
 }
-/* A guest registry, counted: the JS handle holds one reference, and so does
- * each host attached to it or registered with it, so it is freed only once
- * none of them can call into it. */
-typedef struct registry_ref registry_ref;
-/* The registry behind a JS handle; a helper, since create_host names a local
- * "external". */
-static int tagged_registry(napi_env env, napi_value value, registry_ref **out) {
-  return external(env, value, &registry_tag, (void **)out);
-}
-struct registry_ref {
-  ext_pledge_registry *registry;
-  atomic_int refs;
-};
-static void registry_release(registry_ref *g) {
-  if (g && atomic_fetch_sub(&g->refs, 1) == 1) {
-    ext_pledge_registry_destroy(g->registry);
-    free(g);
-  }
-}
-/* A contract a host serves in a registry. */
-typedef struct registration {
-  struct registration *next;
-  registry_ref *registry;
-  char *name, *version;
-} registration;
+/* A guest: its engine object and the JS function that serves its requests. */
 typedef struct {
-  ext_pledge_host *host;
   ext_pledge_guest *guest;
-  registry_ref *source_of;     /* the registry this host is a source of */
-  registration *registrations; /* unregistered before the host is freed */
-  napi_threadsafe_function verify, authorize, handle, observe;
-  /* The host's reverse services: policy and handler for requests the plugin
-   * makes on its host. */
-  napi_threadsafe_function reverse_authorize, reverse_handle;
+  napi_threadsafe_function handle;
   napi_env env;
   int cleanup_hook;
   size_t jobs;
@@ -260,29 +228,6 @@ static ext_pledge_status invoke_js(napi_threadsafe_function fn, const uint8_t *i
   release_callback(r);
   return status;
 }
-static int32_t allow_placeholder(void *u, const uint8_t *p, size_t n) {
-  (void)u;
-  (void)p;
-  (void)n;
-  return 1;
-}
-static int32_t policy(binding *b, int verify, const ext_pledge_call_options *o,
-                      const uint8_t *p, size_t n) {
-  ext_pledge_buffer out = {0};
-  uint32_t kind;
-  ext_pledge_status s =
-      invoke_js(verify ? b->verify : b->authorize, p, n, o, NULL, &kind, &out);
-  ext_pledge_buffer_free(&out);
-  return s == EXT_PLEDGE_OK ? 0 : 1;
-}
-static int32_t verify(void *u, const ext_pledge_call_options *o, const uint8_t *p,
-                      size_t n) {
-  return policy(u, 1, o, p, n);
-}
-static int32_t authorize(void *u, const ext_pledge_call_options *o, const uint8_t *p,
-                         size_t n) {
-  return policy(u, 0, o, p, n);
-}
 static ext_pledge_status handle(void *u, void *call, const uint8_t *p, size_t n,
                          uint32_t ms, ext_pledge_guest_emit emit, void *sink) {
   binding *b = u;
@@ -291,30 +236,6 @@ static ext_pledge_status handle(void *u, void *call, const uint8_t *p, size_t n,
   ext_pledge_buffer out = {0};
   uint32_t kind = 0;
   ext_pledge_status s = invoke_js(b->handle, p, n, &o, NULL, &kind, &out);
-  if (!s)
-    s = emit(sink, kind, out.data, out.len);
-  ext_pledge_buffer_free(&out);
-  return s;
-}
-/* Reverse calls: the engine runs these on its own threads, up to max_in_flight
- * at a time, and each blocks until the JS function replies, as a policy does.
- * The options carry an engine-owned cancel signal and the time left. */
-static int32_t reverse_authorize(void *u, const ext_pledge_call_options *o,
-                                 const uint8_t *p, size_t n) {
-  binding *b = u;
-  ext_pledge_buffer out = {0};
-  uint32_t kind;
-  ext_pledge_status s = invoke_js(b->reverse_authorize, p, n, o, NULL, &kind, &out);
-  ext_pledge_buffer_free(&out);
-  return s == EXT_PLEDGE_OK ? 0 : 1;
-}
-static ext_pledge_status reverse_handle(void *u, const ext_pledge_call_options *o,
-                                 const uint8_t *p, size_t n,
-                                 ext_pledge_reverse_emit emit, void *sink) {
-  binding *b = u;
-  ext_pledge_buffer out = {0};
-  uint32_t kind = 0;
-  ext_pledge_status s = invoke_js(b->reverse_handle, p, n, o, NULL, &kind, &out);
   if (!s)
     s = emit(sink, kind, out.data, out.len);
   ext_pledge_buffer_free(&out);
@@ -333,91 +254,20 @@ static int tsfn(napi_env env, napi_value function,
   napi_unref_threadsafe_function(env, *out);
   return 1;
 }
-static void observe_js(napi_env env, napi_value function, void *context,
-                       void *data) {
-  (void)context;
-  char *json = data;
-  if (env && function) {
-    napi_value arg, receiver, result;
-    napi_get_undefined(env, &receiver);
-    if (napi_create_string_utf8(env, json, NAPI_AUTO_LENGTH, &arg) == napi_ok &&
-        napi_call_function(env, receiver, function, 1, &arg, &result) !=
-            napi_ok) {
-      bool pending = false;
-      napi_is_exception_pending(env, &pending);
-      if (pending)
-        napi_get_and_clear_last_exception(env, &result);
-    }
-  }
-  free(json);
-}
-static void observe(void *user, const ext_pledge_call_options *call, const uint8_t *p,
-                    size_t n) {
-  (void)call;
-  binding *b = user;
-  if (!b->observe)
-    return;
-  char *json = malloc(n + 1);
-  if (!json)
-    return;
-  memcpy(json, p, n);
-  json[n] = 0;
-  if (napi_call_threadsafe_function(b->observe, json, napi_tsfn_nonblocking) !=
-      napi_ok)
-    free(json);
-}
 static void cleanup_binding(void *data) {
   binding *b = data;
   b->cleanup_hook = 0;
-  ext_pledge_host_close(b->host);
-  if (b->verify) {
-    napi_release_threadsafe_function(b->verify, napi_tsfn_abort);
-    b->verify = NULL;
-  }
-  if (b->authorize) {
-    napi_release_threadsafe_function(b->authorize, napi_tsfn_abort);
-    b->authorize = NULL;
-  }
   if (b->handle) {
     napi_release_threadsafe_function(b->handle, napi_tsfn_abort);
     b->handle = NULL;
   }
-  if (b->observe) {
-    napi_release_threadsafe_function(b->observe, napi_tsfn_abort);
-    b->observe = NULL;
-  }
-  if (b->reverse_authorize) {
-    napi_release_threadsafe_function(b->reverse_authorize, napi_tsfn_abort);
-    b->reverse_authorize = NULL;
-  }
-  if (b->reverse_handle) {
-    napi_release_threadsafe_function(b->reverse_handle, napi_tsfn_abort);
-    b->reverse_handle = NULL;
-  }
 }
 static void dispose_contents(binding *b) {
-  if (b->registrations) {
-    /* Calls routed here end once the host is closed; unregister waits for them. */
-    ext_pledge_host_close(b->host);
-    while (b->registrations) {
-      registration *r = b->registrations;
-      b->registrations = r->next;
-      ext_pledge_registry_unregister(r->registry->registry, r->name, r->version);
-      registry_release(r->registry);
-      free(r->name);
-      free(r->version);
-      free(r);
-    }
-  }
   if (b->cleanup_hook)
     napi_remove_env_cleanup_hook(b->env, cleanup_binding, b);
   cleanup_binding(b);
-  ext_pledge_host_destroy(b->host);
-  b->host = NULL;
   ext_pledge_guest_destroy(b->guest);
   b->guest = NULL;
-  registry_release(b->source_of);
-  b->source_of = NULL;
 }
 static void destroy_binding(napi_env env, void *data, void *hint) {
   (void)env;
@@ -432,142 +282,6 @@ static int register_cleanup(napi_env env, binding *b) {
     return 0;
   b->cleanup_hook = 1;
   return 1;
-}
-static void free_strings(char **v) {
-  if (v) {
-    for (size_t i = 0; v[i]; i++)
-      free(v[i]);
-    free(v);
-  }
-}
-static char **strings(napi_env env, napi_value array, uint32_t *count) {
-  if (napi_get_array_length(env, array, count) != napi_ok || *count > 256)
-    return NULL;
-  char **out = calloc(*count + 1, sizeof(char *));
-  if (!out)
-    return NULL;
-  for (uint32_t i = 0; i < *count; i++) {
-    napi_value v;
-    size_t n;
-    if (napi_get_element(env, array, i, &v) != napi_ok ||
-        !(out[i] = string(env, v, &n)) || strlen(out[i]) != n) {
-      free_strings(out);
-      return NULL;
-    }
-  }
-  return out;
-}
-static napi_value create_host(napi_env env, napi_callback_info info) {
-  size_t count = 11;
-  napi_value args[11], external;
-  if (napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok ||
-      count != 11)
-    return failure(env, "invalid host arguments");
-  size_t pn = 0, dn = 0;
-  char *path = string(env, args[0], &pn),
-       *descriptor = string(env, args[1], &dn);
-  uint32_t an = 0, en = 0;
-  char **argv = strings(env, args[2], &an), **envp = strings(env, args[3], &en);
-  binding *b = calloc(1, sizeof(*b));
-  ext_pledge_status status = EXT_PLEDGE_INVALID;
-  napi_valuetype authorize_type, handle_type;
-  uint32_t bounds[3] = {0, 0, 0};
-  int services = 0;
-  if (!path || strlen(path) != pn || !descriptor || !argv || !envp || !b)
-    goto done;
-  if (!tsfn(env, args[4], &b->verify) || !tsfn(env, args[5], &b->authorize))
-    goto done;
-  napi_valuetype observer_type;
-  if (napi_typeof(env, args[6], &observer_type) != napi_ok)
-    goto done;
-  if (observer_type != napi_undefined) {
-    napi_value name;
-    napi_create_string_utf8(env, "ext-engine-observer", NAPI_AUTO_LENGTH,
-                            &name);
-    if (observer_type != napi_function ||
-        napi_create_threadsafe_function(env, args[6], NULL, name, 1024, 1, NULL,
-                                        NULL, NULL, observe_js,
-                                        &b->observe) != napi_ok)
-      goto done;
-    napi_unref_threadsafe_function(env, b->observe);
-  }
-  /* Reverse services are offered when both functions are given; the bounds are
-   * [timeout ms, max payload bytes, max in flight], zero for the default. */
-  if (napi_typeof(env, args[7], &authorize_type) != napi_ok ||
-      napi_typeof(env, args[8], &handle_type) != napi_ok)
-    goto done;
-  /* With a registry (args[10]) the host is its source: the registry serves
-   * the reverse calls, so only authorize is given. */
-  napi_valuetype registry_type;
-  registry_ref *source = NULL;
-  if (napi_typeof(env, args[10], &registry_type) != napi_ok ||
-      (registry_type != napi_undefined &&
-       (!tagged_registry(env, args[10], &source) ||
-        authorize_type != napi_function || handle_type != napi_undefined)))
-    goto done;
-  if (authorize_type != napi_undefined || handle_type != napi_undefined) {
-    napi_value element;
-    if (!tsfn(env, args[7], &b->reverse_authorize) ||
-        (!source && !tsfn(env, args[8], &b->reverse_handle)))
-      goto done;
-    for (uint32_t i = 0; i < 3; i++)
-      if (napi_get_element(env, args[9], i, &element) != napi_ok ||
-          napi_get_value_uint32(env, element, &bounds[i]) != napi_ok)
-        goto done;
-    services = 1;
-  }
-  ext_pledge_jsonline_process_config process = {sizeof(process),           path,
-                                         (const char *const *)argv, an,
-                                         (const char *const *)envp, en};
-  ext_pledge_backend_options backend = {sizeof(backend),
-                                 EXT_PLEDGE_BACKEND_JSONLINE_PROCESS_CONFIG, &process,
-                                 sizeof(process)};
-  ext_pledge_host_options options = {EXT_PLEDGE_HOST_ABI_VERSION,
-                              sizeof(options),
-                              (uint8_t *)descriptor,
-                              dn,
-                              allow_placeholder,
-                              allow_placeholder,
-                              b};
-  status = ext_pledge_host_create(&options, &backend, &b->host);
-  if (!status) {
-    ext_pledge_host_hooks hooks = {sizeof(hooks), b, verify, authorize, observe};
-    status = ext_pledge_host_set_hooks(b->host, &hooks);
-  }
-  if (!status && services) {
-    ext_pledge_host_services offered = {sizeof(offered),
-                                 b,
-                                 reverse_authorize,
-                                 source ? NULL : reverse_handle,
-                                 bounds[0],
-                                 bounds[1],
-                                 bounds[2],
-                                 NULL};
-    if (source) {
-      status = ext_pledge_registry_attach(source->registry, b->host, &offered);
-      if (!status) {
-        atomic_fetch_add(&source->refs, 1);
-        b->source_of = source;
-      }
-    } else {
-      status = ext_pledge_host_set_services(b->host, &offered);
-    }
-  }
-done:
-  free(path);
-  free(descriptor);
-  free_strings(argv);
-  free_strings(envp);
-  if (status || !register_cleanup(env, b) ||
-      napi_create_external(env, b, destroy_binding, NULL, &external) !=
-          napi_ok) {
-    if (b)
-      destroy_binding(env, b, NULL);
-    return failure(env, ext_pledge_host_status_string(status ? status : EXT_PLEDGE_IO));
-  }
-  if (napi_type_tag_object(env, external, &binding_tag) != napi_ok)
-    return failure(env, "cannot tag native handle");
-  return external;
 }
 static napi_value create_guest(napi_env env, napi_callback_info info) {
   size_t count = 3;
@@ -633,96 +347,15 @@ static napi_value signal_cancel(napi_env env, napi_callback_info info) {
   ext_pledge_cancel_signal(c);
   return undefined(env);
 }
-static void finalize_registry(napi_env env, void *data, void *hint) {
-  (void)env;
-  (void)hint;
-  registry_release(data);
-}
 static napi_value failure_status(napi_env env, ext_pledge_status status);
-static napi_value create_registry(napi_env env, napi_callback_info info) {
-  (void)info;
-  registry_ref *g = calloc(1, sizeof(*g));
-  napi_value out;
-  ext_pledge_status s = g ? ext_pledge_registry_create(&g->registry) : EXT_PLEDGE_NOMEM;
-  if (s) {
-    free(g);
-    return failure_status(env, s);
-  }
-  atomic_init(&g->refs, 1);
-  if (napi_create_external(env, g, finalize_registry, NULL, &out) != napi_ok) {
-    registry_release(g);
-    return failure(env, "allocation failed");
-  }
-  if (napi_type_tag_object(env, out, &registry_tag) != napi_ok)
-    return failure(env, "cannot tag registry");
-  return out;
-}
-/* registryRegister(registry, name, version, host),
- * registryUnregister(registry, name, version) and
- * registryRoute(registry, fromName, fromVersion, fromOperation, toName,
- * toVersion, toOperation): undefined, or a throw with the engine's status. */
-static napi_value registry_call(napi_env env, napi_callback_info info) {
-  size_t count = 7;
-  napi_value args[7];
-  void *kind = NULL;
-  registry_ref *g = NULL;
-  if (napi_get_cb_info(env, info, &count, args, NULL, &kind) != napi_ok ||
-      count < 3 || !external(env, args[0], &registry_tag, (void **)&g))
-    return failure(env, "invalid registry arguments");
-  int which = (int)(intptr_t)kind; /* 0 register, 1 unregister, 2 route */
-  size_t want = which == 0 ? 4 : which == 1 ? 3 : 7, strings_n = which == 2 ? 6 : 2;
-  if (count != want)
-    return failure(env, "invalid registry arguments");
-  char *text[6] = {0};
-  ext_pledge_status s = EXT_PLEDGE_INVALID;
-  for (size_t i = 0; i < strings_n; i++) {
-    size_t n = 0;
-    if (!(text[i] = string(env, args[i + 1], &n)) || strlen(text[i]) != n)
-      goto done;
-  }
-  if (which == 0) {
-    binding *b = NULL;
-    registration *r = calloc(1, sizeof(*r));
-    if (!r || !external(env, args[3], &binding_tag, (void **)&b) || !b->host ||
-        b->disposed) {
-      free(r);
-      goto done;
-    }
-    s = ext_pledge_registry_register(g->registry, text[0], text[1], b->host);
-    if (s) {
-      free(r);
-      goto done;
-    }
-    atomic_fetch_add(&g->refs, 1);
-    r->registry = g;
-    r->name = text[0];
-    r->version = text[1];
-    text[0] = text[1] = NULL;
-    r->next = b->registrations;
-    b->registrations = r;
-  } else if (which == 1) {
-    s = ext_pledge_registry_unregister(g->registry, text[0], text[1]);
-  } else {
-    ext_pledge_registry_edge edge = {sizeof(edge), text[0], text[1], text[2],
-                              text[3],      text[4], text[5]};
-    s = ext_pledge_registry_route(g->registry, &edge);
-  }
-done:
-  for (size_t i = 0; i < 6; i++)
-    free(text[i]);
-  if (s)
-    return failure_status(env, s);
-  return undefined(env);
-}
-static napi_value close_host(napi_env env, napi_callback_info info) {
+static napi_value close_guest(napi_env env, napi_callback_info info) {
   size_t n = 1;
   napi_value arg;
   binding *b = NULL;
   if (napi_get_cb_info(env, info, &n, &arg, NULL, NULL) != napi_ok || n != 1 ||
       !external(env, arg, &binding_tag, (void **)&b))
-    return failure(env, "invalid host");
+    return failure(env, "invalid guest");
   b->disposed = 1;
-  ext_pledge_host_close(b->host);
   if (!b->jobs)
     dispose_contents(b);
   return undefined(env);
@@ -739,21 +372,7 @@ typedef struct {
   size_t input_len;
   ext_pledge_buffer output;
   ext_pledge_status status;
-  /* A call that reports progress: the JS function each event is handed to, and
-   * the rate the plugin may report at (zero uses the default). */
-  napi_threadsafe_function progress;
-  uint32_t events, bytes;
 } job;
-/* Passes one event to JS and waits for it to return, so every event has been
- * delivered before the call's promise settles. The engine runs this on the thread
- * that makes the call, or on its reader thread. */
-static void progress_deliver(void *user, const uint8_t *json, size_t len) {
-  job *j = user;
-  ext_pledge_buffer out = {0};
-  uint32_t kind = 0;
-  (void)invoke_js(j->progress, json, len, &j->options, NULL, &kind, &out);
-  ext_pledge_buffer_free(&out);
-}
 static void execute(napi_env env, void *data) {
   (void)env;
   job *j = data;
@@ -781,22 +400,7 @@ static void execute(napi_env env, void *data) {
       }
     } else
       j->status = EXT_PLEDGE_INVALID;
-  } else if (!strcmp(j->operation, "start") && b->host)
-    j->status = ext_pledge_host_start_with_options(b->host, &j->options);
-  else if (!strcmp(j->operation, "invoke") && b->host)
-    j->status = ext_pledge_host_invoke_with_options(b->host, j->input, j->input_len,
-                                             &j->options, &j->output);
-  else if (!strcmp(j->operation, "call") && b->host && j->progress) {
-    ext_pledge_progress_options progress = {sizeof(progress), progress_deliver, j,
-                                     j->events, j->bytes};
-    j->status = ext_pledge_host_call_progress(b->host, j->input, j->input_len,
-                                       &j->options, &progress, &j->output);
-  } else if (!strcmp(j->operation, "call") && b->host)
-    j->status =
-        ext_pledge_host_call(b->host, j->input, j->input_len, &j->options, &j->output);
-  else if (!strcmp(j->operation, "drain") && b->host)
-    j->status = ext_pledge_host_drain_with_options(b->host, &j->options);
-  else if (!strcmp(j->operation, "guest.invoke") && b->guest)
+  } else if (!strcmp(j->operation, "guest.invoke") && b->guest)
     j->status =
         ext_pledge_guest_invoke(b->guest, j->input, j->input_len,
                          j->options.timeout_ms, &j->options, &j->output);
@@ -814,8 +418,6 @@ static void free_job(napi_env env, job *j) {
     napi_delete_reference(env, j->signal);
   if (j->work)
     napi_delete_async_work(env, j->work);
-  if (j->progress)
-    napi_release_threadsafe_function(j->progress, napi_tsfn_abort);
   free(j->operation);
   free(j->root);
   free(j->input);
@@ -849,12 +451,11 @@ static void complete(napi_env env, napi_status code, void *data) {
   free_job(env, j);
 }
 static napi_value request(napi_env env, napi_callback_info info) {
-  size_t count = 8;
-  napi_value args[8], promise, name;
-  /* (host, operation, input, timeout, cancel) and, for a call that reports
-   * progress, (events function, events per second, bytes per second). */
+  size_t count = 5;
+  napi_value args[5], promise, name;
+  /* (guest, operation, input, timeout, cancel) */
   if (napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok ||
-      (count != 5 && count != 8))
+      count != 5)
     return failure(env, "invalid call arguments");
   job *j = calloc(1, sizeof(*j));
   if (!j)
@@ -870,11 +471,6 @@ static napi_value request(napi_env env, napi_callback_info info) {
       !(j->input = (uint8_t *)string(env, args[2], &j->input_len)))
     goto invalid;
   if (j->binding->disposed)
-    goto invalid;
-  if (count == 8 &&
-      (!tsfn(env, args[5], &j->progress) ||
-       napi_get_value_uint32(env, args[6], &j->events) != napi_ok ||
-       napi_get_value_uint32(env, args[7], &j->bytes) != napi_ok))
     goto invalid;
   j->options.cancel = cancel;
   if (napi_create_reference(env, args[0], 1, &j->owner) != napi_ok ||
@@ -2139,27 +1735,296 @@ invalid:
   return failure(env, "invalid peer call or allocation failure");
 }
 
+
+/* Any object of the described interface (ext_pledge_open): an engine handle and, while it is
+ * watched, a uv_poll_t on a copy of the object's notify descriptor. The descriptor is readable
+ * while the object has events or async results to take, so JS drains both from its own loop
+ * with "events" and "results" at timeout 0 and blocks no thread of Node's. Operations that
+ * could block go through "submit"; open, call and close themselves only take a lock. */
+static const napi_type_tag iface_tag = {0x7c1e5a90d3b84f27ULL,
+                                        0xa63f0e2d915bc748ULL};
+typedef struct iface_box {
+  uint64_t handle;
+  napi_env env;
+  napi_ref callback; /* weak, but strong while held: the callback reaches the object, so a
+                       * strong reference would keep an abandoned object alive for ever */
+  napi_async_context context;
+  int cleanup_hook, held;
+#if !defined(_WIN32)
+  uv_poll_t *poll; /* on poll_fd, a copy of the notify descriptor; freed by its close callback */
+  int poll_fd;
+#endif
+} iface_box;
+
+static napi_value engine_error(napi_env env, ext_pledge_status status) {
+  napi_value error = status_error(env, status), code;
+  if (napi_create_string_utf8(env, ext_pledge_code_name(status), NAPI_AUTO_LENGTH,
+                              &code) == napi_ok)
+    napi_set_named_property(env, error, "code", code);
+  return error;
+}
+static napi_value throw_engine(napi_env env, ext_pledge_status status) {
+  napi_throw(env, engine_error(env, status));
+  return NULL;
+}
+#if !defined(_WIN32)
+static void iface_poll_closed(uv_handle_t *h) {
+  int fd = (int)(intptr_t)h->data;
+  if (fd >= 0)
+    close(fd);
+  free(h);
+}
+#endif
+static void iface_unwatch(iface_box *box) {
+#if !defined(_WIN32)
+  if (box->poll) {
+    uv_poll_stop(box->poll);
+    box->poll->data = (void *)(intptr_t)box->poll_fd; /* the close callback closes it */
+    uv_close((uv_handle_t *)box->poll, iface_poll_closed);
+    box->poll = NULL;
+  }
+#endif
+  box->held = 0;
+  if (box->callback) {
+    napi_delete_reference(box->env, box->callback);
+    box->callback = NULL;
+  }
+  if (box->context) {
+    napi_async_destroy(box->env, box->context);
+    box->context = NULL;
+  }
+}
+static void iface_shutdown(iface_box *box) {
+  iface_unwatch(box);
+  if (box->handle) {
+    ext_pledge_close(box->handle);
+    box->handle = 0;
+  }
+}
+static void iface_cleanup(void *data) {
+  iface_box *box = data;
+  box->cleanup_hook = 0;
+  iface_shutdown(box);
+}
+static void iface_finalize(napi_env env, void *data, void *hint) {
+  (void)env;
+  (void)hint;
+  iface_box *box = data;
+  if (box->cleanup_hook)
+    napi_remove_env_cleanup_hook(box->env, iface_cleanup, box);
+  iface_shutdown(box);
+  free(box);
+}
+static iface_box *iface_arg(napi_env env, napi_callback_info info, size_t want,
+                            napi_value *args) {
+  size_t count = want;
+  iface_box *box = NULL;
+  if (napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok ||
+      count != want || !external(env, args[0], &iface_tag, (void **)&box))
+    return NULL;
+  return box;
+}
+/* open(config): the object, or a throw with the engine's status and code. */
+static napi_value iface_open(napi_env env, napi_callback_info info) {
+  size_t count = 1, len = 0;
+  napi_value arg, result;
+  if (napi_get_cb_info(env, info, &count, &arg, NULL, NULL) != napi_ok || count != 1)
+    return failure(env, "invalid config");
+  char *config = string(env, arg, &len);
+  if (!config)
+    return failure(env, "invalid config");
+  iface_box *box = calloc(1, sizeof(*box));
+  ext_pledge_status status = box ? ext_pledge_open(config, len, &box->handle) : EXT_PLEDGE_NOMEM;
+  free(config);
+  if (status) {
+    free(box);
+    return throw_engine(env, status);
+  }
+  box->env = env;
+  if (napi_add_env_cleanup_hook(env, iface_cleanup, box) == napi_ok)
+    box->cleanup_hook = 1;
+  if (napi_create_external(env, box, iface_finalize, NULL, &result) != napi_ok) {
+    iface_finalize(env, box, NULL);
+    return failure(env, "allocation failed");
+  }
+  if (napi_type_tag_object(env, result, &iface_tag) != napi_ok)
+    return failure(env, "cannot tag handle");
+  return result;
+}
+/* call(object, op, input): the operation's JSON result, run on this thread; only for
+ * operations that do not wait (submit, results and events at timeout 0, answer, cancel,
+ * register, route and the like). */
+static napi_value iface_call(napi_env env, napi_callback_info info) {
+  napi_value args[3], result;
+  iface_box *box = iface_arg(env, info, 3, args);
+  if (!box)
+    return failure(env, "invalid call");
+  if (!box->handle)
+    return throw_engine(env, EXT_PLEDGE_CLOSED);
+  size_t on = 0, n = 0;
+  char *op = string(env, args[1], &on), *input = string(env, args[2], &n);
+  char *out = NULL;
+  size_t out_len = 0;
+  ext_pledge_status status = op && strlen(op) == on && input
+                                 ? ext_pledge_call(box->handle, op, input, n, &out, &out_len)
+                                 : EXT_PLEDGE_INVALID;
+  free(op);
+  free(input);
+  if (status) {
+    ext_pledge_free(out);
+    return throw_engine(env, status);
+  }
+  napi_status s = napi_create_string_utf8(env, out ? out : "null", out ? out_len : 4, &result);
+  ext_pledge_free(out);
+  return s == napi_ok ? result : failure(env, "allocation failed");
+}
+/* handleOf(object): the engine's handle, for a config or input that names the object. */
+static napi_value iface_handle(napi_env env, napi_callback_info info) {
+  napi_value args[1], result;
+  iface_box *box = iface_arg(env, info, 1, args);
+  if (!box)
+    return failure(env, "invalid handle");
+  if (!box->handle)
+    return throw_engine(env, EXT_PLEDGE_CLOSED);
+  if (box->handle > ((uint64_t)1 << 53))
+    return failure(env, "handle out of range");
+  if (napi_create_double(env, (double)box->handle, &result) != napi_ok)
+    return failure(env, "allocation failed");
+  return result;
+}
+#if !defined(_WIN32)
+static void iface_ready(uv_poll_t *poll, int status, int events) {
+  (void)status;
+  (void)events;
+  iface_box *box = poll->data;
+  if (!box || !box->callback)
+    return;
+  napi_handle_scope scope;
+  if (napi_open_handle_scope(box->env, &scope) != napi_ok)
+    return;
+  napi_value fn, receiver, result;
+  if (napi_get_reference_value(box->env, box->callback, &fn) == napi_ok && fn &&
+      napi_get_global(box->env, &receiver) == napi_ok) {
+    /* make_callback runs the microtasks the callback queues before returning to libuv. */
+    if (napi_make_callback(box->env, box->context, receiver, fn, 0, NULL, &result) != napi_ok) {
+      bool pending = false;
+      napi_is_exception_pending(box->env, &pending);
+      if (pending) {
+        napi_value error;
+        napi_get_and_clear_last_exception(box->env, &error);
+        napi_fatal_exception(box->env, error);
+      }
+    }
+  } else {
+    /* Nothing holds the object any more, so nothing will drain it: stop watching until its
+     * finalizer closes it, instead of waking for the same readiness again. */
+    uv_poll_stop(poll);
+  }
+  napi_close_handle_scope(box->env, scope);
+}
+#endif
+/* watch(object, fn): calls fn on Node's loop whenever the object has events or results to
+ * take, and returns true; false where the object has no descriptor to wait on (the caller
+ * polls instead). The watch holds the loop open only while ref(object, true). */
+static napi_value iface_watch(napi_env env, napi_callback_info info) {
+  napi_value args[2], result;
+  iface_box *box = iface_arg(env, info, 2, args);
+  napi_valuetype type;
+  if (!box || napi_typeof(env, args[1], &type) != napi_ok || type != napi_function)
+    return failure(env, "invalid watch");
+  if (!box->handle)
+    return throw_engine(env, EXT_PLEDGE_CLOSED);
+  bool watched = false;
+#if !defined(_WIN32)
+  uv_loop_t *loop = NULL;
+  char *text = NULL;
+  size_t text_len = 0;
+  int fd = -1;
+  if (!box->poll && napi_get_uv_event_loop(env, &loop) == napi_ok && loop &&
+      ext_pledge_call(box->handle, "notify_fd", "{}", 2, &text, &text_len) == EXT_PLEDGE_OK &&
+      text && text_len) {
+    long long raw = strtoll(text, NULL, 10);
+    if (raw >= 0)
+      fd = fcntl((int)raw, F_DUPFD_CLOEXEC, 3);
+  }
+  ext_pledge_free(text);
+  if (fd >= 0) {
+    napi_value name;
+    uv_poll_t *poll = calloc(1, sizeof(*poll));
+    if (!poll || napi_create_string_utf8(env, "ext-engine-object", NAPI_AUTO_LENGTH, &name) != napi_ok ||
+        napi_async_init(env, NULL, name, &box->context) != napi_ok ||
+        napi_create_reference(env, args[1], 0, &box->callback) != napi_ok ||
+        uv_poll_init(loop, poll, fd) != 0) {
+      free(poll);
+      close(fd);
+      iface_unwatch(box);
+      return failure(env, "cannot watch the object");
+    }
+    poll->data = box;
+    box->poll = poll;
+    box->poll_fd = fd;
+    if (uv_poll_start(poll, UV_READABLE, iface_ready) != 0) {
+      iface_unwatch(box);
+      return failure(env, "cannot watch the object");
+    }
+    uv_unref((uv_handle_t *)poll);
+    watched = true;
+  }
+#endif
+  napi_get_boolean(env, watched, &result);
+  return result;
+}
+/* ref(object, on): whether the watch holds the object and keeps Node's loop alive, as it
+ * should while calls wait for it, like work queued on the loop would. */
+static napi_value iface_ref(napi_env env, napi_callback_info info) {
+  napi_value args[2];
+  bool on = false;
+  iface_box *box = iface_arg(env, info, 2, args);
+  if (!box || napi_get_value_bool(env, args[1], &on) != napi_ok)
+    return failure(env, "invalid ref");
+#if !defined(_WIN32)
+  if (box->poll && box->callback && box->held != on) {
+    uint32_t count = 0;
+    if (on) {
+      napi_reference_ref(env, box->callback, &count);
+      uv_ref((uv_handle_t *)box->poll);
+    } else {
+      napi_reference_unref(env, box->callback, &count);
+      uv_unref((uv_handle_t *)box->poll);
+    }
+    box->held = on;
+  }
+#endif
+  return undefined(env);
+}
+/* close(object): stops the watch and closes the object; its jobs are canceled, not waited for. */
+static napi_value iface_close(napi_env env, napi_callback_info info) {
+  napi_value args[1];
+  iface_box *box = iface_arg(env, info, 1, args);
+  if (!box)
+    return failure(env, "invalid handle");
+  iface_shutdown(box);
+  return undefined(env);
+}
+
 static napi_value init(napi_env env, napi_value exports) {
   const napi_property_descriptor properties[] = {
       {"openWriter", NULL, open_writer, NULL, NULL, NULL, napi_default, NULL},
       {"closeWriter", NULL, close_writer, NULL, NULL, NULL, napi_default, NULL},
+      {"open", NULL, iface_open, NULL, NULL, NULL, napi_default, NULL},
+      {"call", NULL, iface_call, NULL, NULL, NULL, napi_default, NULL},
+      {"handleOf", NULL, iface_handle, NULL, NULL, NULL, napi_default, NULL},
+      {"watch", NULL, iface_watch, NULL, NULL, NULL, napi_default, NULL},
+      {"ref", NULL, iface_ref, NULL, NULL, NULL, napi_default, NULL},
+      {"close", NULL, iface_close, NULL, NULL, NULL, napi_default, NULL},
       {"openPeer", NULL, open_peer, NULL, NULL, NULL, napi_default, NULL},
       {"peerEvents", NULL, wait_peer_events, NULL, NULL, NULL, napi_default, NULL},
       {"peerRequest", NULL, request_peer, NULL, NULL, NULL, napi_default, NULL},
       {"closePeer", NULL, request_peer, NULL, NULL, NULL, napi_default, (void *)1},
-      {"createHost", NULL, create_host, NULL, NULL, NULL, napi_default, NULL},
       {"createGuest", NULL, create_guest, NULL, NULL, NULL, napi_default, NULL},
-      {"createRegistry", NULL, create_registry, NULL, NULL, NULL, napi_default,
-       NULL},
-      {"registryRegister", NULL, registry_call, NULL, NULL, NULL, napi_default,
-       (void *)0},
-      {"registryUnregister", NULL, registry_call, NULL, NULL, NULL,
-       napi_default, (void *)1},
-      {"registryRoute", NULL, registry_call, NULL, NULL, NULL, napi_default,
-       (void *)2},
       {"newCancel", NULL, new_cancel, NULL, NULL, NULL, napi_default, NULL},
       {"cancel", NULL, signal_cancel, NULL, NULL, NULL, napi_default, NULL},
-      {"closeHost", NULL, close_host, NULL, NULL, NULL, napi_default, NULL},
+      {"closeGuest", NULL, close_guest, NULL, NULL, NULL, napi_default, NULL},
       {"request", NULL, request, NULL, NULL, NULL, napi_default, NULL},
       {"service", NULL, service, NULL, NULL, NULL, napi_default, NULL},
       {"integrity", NULL, integrity, NULL, NULL, NULL, napi_default, NULL},

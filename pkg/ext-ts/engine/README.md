@@ -12,13 +12,25 @@ returning false or throwing denies access. `call` supplies identity, surface,
 ID and deadline in C and returns the full response envelope. Domain errors remain
 in `response.error`. Call options accept a timeout in milliseconds and AbortSignal.
 
+A `Host` (and a `Registry`) is an object of the engine's described interface
+(`ext_pledge_open`, see `ext_pledge_host.h`), driven from Node's own loop: each
+operation is submitted to the engine's worker pool, and the engine's questions
+(verify, authorize, reverse calls), progress and observations are events in the
+host's queue. Both are taken when the host's `notify_fd` is readable, watched with
+a `uv_poll_t`, and policy callbacks run on the JS thread and are answered from it,
+with an AbortSignal bounded by the event timeout (30 s) and the call's own time.
+No libuv worker waits on a host, so the libuv pool does not bound how many host
+calls can wait. A rejected call carries the engine's `status` and `code`
+(`canceled` when its signal aborted, `closed` when the host closed first); a call
+abandoned in flight ends the plugin's session. A pending call holds the loop open.
+
 `Guest` accepts an immutable descriptor and an async handler returning
-`{payload}` or `{error}`. Private exceptions are sanitized. Native calls run on
+`{payload}` or `{error}`. Private exceptions are sanitized. Its native calls run on
 libuv workers; callbacks run on the JS thread with a bounded AbortSignal.
 Cancellation and late promise settlement do not retain borrowed C pointers.
-Callbacks must cooperate and must not recursively wait on the same host.
-The shared libuv pool limits simultaneously blocked native calls; applications
-must account for that when choosing their worker concurrency.
+Callbacks must cooperate and must not recursively wait on the same guest.
+The shared libuv pool limits simultaneously blocked guest and manager calls;
+applications must account for that when choosing their worker concurrency.
 
 `new engine.Peer(config)` opens a native directory, server, or client. Use
 `start` and `status` to select a live registration, publish a descriptor, or
@@ -119,8 +131,8 @@ current C engine platforms.
 `directoryDigest(root)` and `verifyArtifacts(manifest, root)` run C filesystem
 integrity operations on a worker thread. They reject symbolic links and operate
 on application-selected roots; digests do not authenticate publishers.
-`HostOptions.observe` receives metadata only, asynchronously, with a bounded
-1024-event queue. Observation is best effort: saturated queues and shutdown may
+`HostOptions.observe` receives metadata only, asynchronously, through the host's
+event queue (1024 events). Observation is best effort: saturated queues and shutdown may
 drop events, and observer exceptions never affect plugin calls. Use it for
 telemetry, not authorization or durable audit records. Import this module as `ext-io/plugin/engine`
 when consuming the package, and supply the explicitly selected addon path.
@@ -142,7 +154,7 @@ takes sequences starting at 1, each the previous plus one, and limits of 1..256.
 A stream the scope does not own, or one already removed, is reported as denied.
 
 Manager calls run on libuv workers and their callbacks on the JS thread, so, as with
-hosts, concurrently blocked calls are bounded by the libuv pool. Callbacks must not
+guests, concurrently blocked calls are bounded by the libuv pool. Callbacks must not
 await another call on the same manager.
 
 Package mutations can coordinate across processes with the CLI's native writer:

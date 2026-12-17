@@ -36,6 +36,32 @@ test('C host with async policy, generated calls and drain',{skip:!process.env.EX
 test('C host denies before launch',{skip:!process.env.EXT_CENGINE_GUEST},async()=>{
  await assert.rejects(engine.Host.open({executable:process.env.EXT_CENGINE_GUEST,descriptor,verify:()=>false,authorize:()=>true}),e=>e.status===2);
 });
+test('C host calls cancel, close and hold the loop from Node\'s own loop',{skip:!process.env.EXT_CENGINE_GUEST},async()=>{
+ const conformance={name:'ext.conformance',version:'v1'};
+ const host=await engine.Host.open({executable:process.env.EXT_CENGINE_GUEST,descriptor,verify:()=>true,authorize:()=>true});
+ try{
+  const abort=new AbortController();
+  const waiting=host.call(conformance,'wait',null,{signal:abort.signal,timeout:10_000});
+  setTimeout(()=>abort.abort(),20);
+  await assert.rejects(waiting,e=>e.status===12&&e.code==='canceled');
+  const before=new AbortController();before.abort();
+  await assert.rejects(host.call(conformance,'echo',{value:4},{signal:before.signal}),e=>e.status===12);
+ }finally{host.close();}
+ // A call abandoned in flight ends the session, so closing is checked on a host of its own.
+ const other=await engine.Host.open({executable:process.env.EXT_CENGINE_GUEST,descriptor,verify:()=>true,authorize:()=>true});
+ const pending=other.call(conformance,'wait',null,{timeout:10_000});
+ await new Promise(resolve=>setTimeout(resolve,20));
+ other.close();
+ await assert.rejects(pending,e=>e.status===5&&e.code==='closed');
+ await assert.rejects(other.call(conformance,'echo',{}),e=>e.status===5);
+ // Nothing but a waiting call keeps a process alive, and it ends once the call settles.
+ const script=`import {loadEngine} from ${JSON.stringify(new URL('./index.mjs',import.meta.url).href)};
+  const engine=loadEngine(process.env.EXT_ENGINE_ADDON);
+  const host=await engine.Host.open({executable:process.env.EXT_CENGINE_GUEST,descriptor:${JSON.stringify(descriptor)},verify:async()=>{await new Promise(r=>setTimeout(r,30));return true;},authorize:()=>true});
+  host.call({name:'ext.conformance',version:'v1'},'echo',{value:5}).then(r=>{console.log(JSON.stringify(r.payload));host.close();});`;
+ const out=execFileSync(process.execPath,['--input-type=module','-e',script],{env:process.env,timeout:20_000}).toString();
+ assert.equal(out.trim(),'{"value":5}');
+});
 test('C integrity work and symlink rejection',async()=>{
  const root=await mkdtemp(join(tmpdir(),'ext-node-integrity-'));
  try{

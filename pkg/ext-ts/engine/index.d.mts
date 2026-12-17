@@ -18,14 +18,14 @@ export interface ReverseOptions {
  /** Milliseconds; zero or absent uses 30000. */
  timeout?: number; maxPayloadBytes?: number; maxInFlight?: number;
 }
-export const status: Readonly<{ INVALID: 1; DENIED: 2; MISMATCH: 3; UNSUPPORTED: 4; NOT_FOUND: 10; PROTOCOL: 16; EXPIRED: 17; EXISTS: 18; MISSING: 19 }>;
+export const status: Readonly<{ INVALID: 1; DENIED: 2; MISMATCH: 3; UNSUPPORTED: 4; CLOSED: 5; TIMEOUT: 6; NOT_FOUND: 10; CANCELED: 12; PROTOCOL: 16; EXPIRED: 17; EXISTS: 18; MISSING: 19 }>;
 export interface CallbackContext { timeout: number; signal: AbortSignal }
 export interface GuestReply { payload?: unknown; error?: { code: string; message: string; retryAfterMilliseconds?: number } }
 export interface HostOptions {
  executable: string; descriptor: unknown; arguments?: string[]; environment?: string[];
  verify(descriptor: unknown, context: CallbackContext): void | boolean | Promise<void | boolean>;
  authorize(request: unknown, context: CallbackContext): void | boolean | Promise<void | boolean>;
- /** Asynchronous metadata only. Best effort, bounded to 1024 queued events. */
+ /** Asynchronous metadata only. Best effort, sharing the host's queue of 1024 events. */
  observe?(event: EngineEvent): void;
  /** Offer reverse-call services to the plugin. */
  reverse?: ReverseOptions;
@@ -47,6 +47,9 @@ export interface Registry {
 }
 export interface EngineEvent { stage: string; code: string; durationMilliseconds: number; identity: {id: string; revision: string}; contract?: {name: string; version: string}; operation?: string; requestID?: string }
 export interface GuestOptions { descriptor: unknown; maxCallDuration?: number; handle(request: unknown, context: CallbackContext): GuestReply | Promise<GuestReply> }
+/** A host's calls run on the engine's own threads and settle from Node's loop; one rejects with an
+ * Error whose `status` and `code` are the engine's (`canceled` when its signal aborted, `closed` when
+ * the host was closed first). A call abandoned in flight ends the plugin's session. */
 export interface Host {
  start(options?: CallOptions): Promise<null>; invoke(envelope: unknown, options?: CallOptions): Promise<unknown>;
  call(contract: {name: string; version: string}, operation: string, payload?: unknown, options?: CallOptions): Promise<unknown>;

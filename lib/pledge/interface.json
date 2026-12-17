@@ -242,7 +242,7 @@
         "verify": {"about": "The verify policy, when verify is event: the descriptor the host is about to admit.", "answer": "allow", "data": {"type": "object"}},
         "authorize": {"about": "The authorize policy, when authorize is event: every request before it is sent.", "call": true, "answer": "allow", "data": {"type": "object"}},
         "reverse_authorize": {"about": "A reverse call the plugin makes, before it is served (with services).", "call": true, "answer": "allow", "data": {"type": "object"}},
-        "reverse": {"about": "A reverse call to serve: answered with a payload or a public error.", "call": true, "answer": "result", "data": {"type": "object"}, "default_error": {"code": "operation_failed", "message": "the host's handler failed"}},
+        "reverse": {"about": "A reverse call to serve: answered with a payload or a public error.", "call": true, "answer": "result", "data": {"type": "object"}, "default_error": {"code": "operation_failed", "message": "host service failed"}},
         "progress": {"about": "A progress or log event of the call whose tag it carries.", "answer": "none", "call": true, "data": {"type": "object"}},
         "observe": {"about": "An observer event (with observe).", "call": true, "answer": "none", "data": {"type": "object"}},
         "dropped": {"about": "How many events were dropped since the last delivery: the queue was full.", "answer": "none", "data": {"type": "integer"}}

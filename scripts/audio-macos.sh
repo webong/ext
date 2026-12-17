@@ -26,7 +26,8 @@ if [[ ! -d pkg/ext-darwin/Frameworks/CExtLedger.xcframework/macos-arm64_x86_64 ]
 fi
 
 guest=pkg/ext-darwin/act/capture/audio/Guest
-bin="$(swift build --disable-sandbox --package-path "$guest" --scratch-path "$work/swift" --manifest-cache local -c release --show-bin-path)"
+swift build --disable-sandbox --package-path "$guest" --scratch-path "$work/swift" --manifest-cache local -c release --product ExtAudioGuest
+bin="$(swift build --disable-sandbox --package-path "$guest" --scratch-path "$work/swift" --manifest-cache local -c release --product ExtAudioGuest --show-bin-path)"
 case "$(uname -m)" in
   arm64) guest_arch=arm64 ;;
   x86_64) guest_arch=amd64 ;;
@@ -34,4 +35,5 @@ case "$(uname -m)" in
 esac
 export EXT_MACOS_AUDIO_PACKAGE="$work/system.audio.macos"
 python3 scripts/release/pack-resource-guest.py "$guest/ext.json" "$bin/ExtAudioGuest" "$EXT_MACOS_AUDIO_PACKAGE" darwin "$guest_arch"
+go test ./src/ctx/system/capture/audio -count=1
 go test ./tests/crosslang -count=1 -run '^TestAudioNativeGuestThroughExtHost$' -v

@@ -394,6 +394,49 @@ static void test_elastic_pool(void) {
   pthread_mutex_destroy(&g.mu);
 }
 
+/* ---- Test 4c: A task may destroy the pool that runs it (it held the last
+ * reference), and the other workers are still joined ---- */
+
+typedef struct {
+  ext_worker_pool *pool;
+  atomic_int destroyed;
+} self_destroy_state;
+
+static void destroy_own_pool(void *user) {
+  self_destroy_state *st = user;
+  ext_worker_pool_destroy(st->pool);
+  atomic_store(&st->destroyed, 1);
+}
+
+static void test_pool_destroyed_by_its_task(void) {
+  self_destroy_state st = {NULL, 0};
+  CHECK(ext_worker_pool_create_elastic(3, 8, 16, &st.pool) == EXT_PLEDGE_OK, "pool");
+  CHECK(ext_worker_pool_submit(st.pool, destroy_own_pool, &st) == EXT_PLEDGE_OK, "submit");
+  int64_t until = now_ms() + 2000;
+  while (!atomic_load(&st.destroyed) && now_ms() < until) {
+    struct timespec pause = {0, 2 * 1000000};
+    nanosleep(&pause, NULL);
+  }
+  CHECK(atomic_load(&st.destroyed), "the task destroyed its own pool and returned");
+}
+
+/* ---- Test 4d: Reasons on one notifier are independent ---- */
+
+static void test_notifier_reasons(void) {
+  ext_notifier n;
+  CHECK(ext_notifier_init(&n) == EXT_PLEDGE_OK, "notifier init");
+#if !defined(_WIN32)
+  struct pollfd p = {(int)ext_notifier_fd(&n), POLLIN, 0};
+  ext_notifier_set(&n, EXT_NOTIFY_RESULTS, 1);
+  ext_notifier_signal(&n);
+  ext_notifier_clear(&n); /* events cleared: results still pending */
+  CHECK(poll(&p, 1, 0) == 1, "readable while results remain");
+  ext_notifier_set(&n, EXT_NOTIFY_RESULTS, 0);
+  CHECK(poll(&p, 1, 0) == 0, "quiet once every reason is cleared");
+#endif
+  ext_notifier_destroy(&n);
+}
+
 /* ---- Test 5: Level-triggered notifier + external OS poll integration ---- */
 
 static void test_notifier(void) {
@@ -452,6 +495,8 @@ int main(void) {
 #endif
   test_worker_pool();
   test_elastic_pool();
+  test_pool_destroyed_by_its_task();
+  test_notifier_reasons();
   test_notifier();
   test_runtime_lifecycle();
   printf("reactor ok\n");

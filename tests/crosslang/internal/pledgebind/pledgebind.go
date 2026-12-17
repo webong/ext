@@ -415,6 +415,13 @@ func (x *CommandScope) Answer(in json.RawMessage) error {
 	return x.o.CallWith("answer", raw(in), nil, nil)
 }
 
+// Cancel runs cancel on the command_scope. Signals the cancellation of a submitted operation still
+// running; an operation that honours it (a host's start, call, invoke and drain) ends canceled.
+// not_found once it has finished.
+func (x *CommandScope) Cancel(in CommandScopeCancelInput) error {
+	return x.o.CallWith("cancel", in, nil, nil)
+}
+
 // Dispatch runs dispatch on the command_scope.
 func (x *CommandScope) Dispatch(in json.RawMessage) (json.RawMessage, error) {
 	var out json.RawMessage
@@ -429,8 +436,10 @@ func (x *CommandScope) Events(in json.RawMessage) ([]json.RawMessage, error) {
 	return out, err
 }
 
-// NotifyFd runs notify_fd on the command_scope. Borrowed OS readiness descriptor signaled when
-// events are queued or the scope is closing. Owned by the handle; do not close.
+// NotifyFd runs notify_fd on the command_scope. The object's readiness descriptor (an eventfd on
+// Linux, a pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows):
+// readable while the object has events to take, results to collect, or is closing. Owned by the
+// handle; watch it, do not read or close it.
 func (x *CommandScope) NotifyFd(in json.RawMessage) (int64, error) {
 	var out int64
 	err := x.o.CallWith("notify_fd", raw(in), &out, nil)
@@ -464,10 +473,28 @@ func (x *CommandScope) ProcessStart(in CommandScopeProcessStartInput) (int64, er
 	return out, err
 }
 
+// Results runs results on the command_scope. Takes the finished submitted operations, oldest
+// first, each {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at
+// all) for one; closed once the handle is closed and none remain.
+func (x *CommandScope) Results(in CommandScopeResultsInput) ([]json.RawMessage, error) {
+	var out []json.RawMessage
+	err := x.o.CallWith("results", in, &out, nil)
+	return out, err
+}
+
 // Sequence runs sequence on the command_scope.
 func (x *CommandScope) Sequence(in json.RawMessage) (int64, error) {
 	var out int64
 	err := x.o.CallWith("sequence", raw(in), &out, nil)
+	return out, err
+}
+
+// Submit runs submit on the command_scope. Runs any other operation of this object on the engine's
+// worker pool and returns at once with its id; its outcome arrives in results. The asynchronous
+// operations themselves are not submitted.
+func (x *CommandScope) Submit(in CommandScopeSubmitInput) (CommandScopeSubmitOutput, error) {
+	var out CommandScopeSubmitOutput
+	err := x.o.CallWith("submit", in, &out, nil)
 	return out, err
 }
 
@@ -566,6 +593,13 @@ func (x *ExecutionGraph) CallWith(in json.RawMessage, handlers ExecutionGraphCal
 	return out, err
 }
 
+// Cancel runs cancel on the execution_graph. Signals the cancellation of a submitted operation
+// still running; an operation that honours it (a host's start, call, invoke and drain) ends
+// canceled. not_found once it has finished.
+func (x *ExecutionGraph) Cancel(in ExecutionGraphCancelInput) error {
+	return x.o.CallWith("cancel", in, nil, nil)
+}
+
 // Events runs events on the execution_graph.
 func (x *ExecutionGraph) Events(in ExecutionGraphEventsInput) ([]json.RawMessage, error) {
 	var out []json.RawMessage
@@ -573,9 +607,10 @@ func (x *ExecutionGraph) Events(in ExecutionGraphEventsInput) ([]json.RawMessage
 	return out, err
 }
 
-// NotifyFd runs notify_fd on the execution_graph. Borrowed OS readiness descriptor (eventfd on
-// Linux, pipe fd on macOS/BSD, manual-reset Event HANDLE on Windows) that becomes readable
-// whenever events are queued or the object is closing. Owned by the handle; do not close.
+// NotifyFd runs notify_fd on the execution_graph. The object's readiness descriptor (an eventfd on
+// Linux, a pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows):
+// readable while the object has events to take, results to collect, or is closing. Owned by the
+// handle; watch it, do not read or close it.
 func (x *ExecutionGraph) NotifyFd(in json.RawMessage) (int64, error) {
 	var out int64
 	err := x.o.CallWith("notify_fd", raw(in), &out, nil)
@@ -633,6 +668,15 @@ func (x *ExecutionGraph) ProcessStart(in ExecutionGraphProcessStartInput) (int64
 	return out, err
 }
 
+// Results runs results on the execution_graph. Takes the finished submitted operations, oldest
+// first, each {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at
+// all) for one; closed once the handle is closed and none remain.
+func (x *ExecutionGraph) Results(in ExecutionGraphResultsInput) ([]json.RawMessage, error) {
+	var out []json.RawMessage
+	err := x.o.CallWith("results", in, &out, nil)
+	return out, err
+}
+
 // Sequence runs sequence on the execution_graph.
 func (x *ExecutionGraph) Sequence(in json.RawMessage) (int64, error) {
 	var out int64
@@ -653,6 +697,15 @@ func (x *ExecutionGraph) Snapshot(in ExecutionGraphSnapshotInput) (json.RawMessa
 // Start runs start on the execution_graph.
 func (x *ExecutionGraph) Start(in ExecutionGraphStartInput) error {
 	return x.o.CallWith("start", in, nil, nil)
+}
+
+// Submit runs submit on the execution_graph. Runs any other operation of this object on the
+// engine's worker pool and returns at once with its id; its outcome arrives in results. The
+// asynchronous operations themselves are not submitted.
+func (x *ExecutionGraph) Submit(in ExecutionGraphSubmitInput) (ExecutionGraphSubmitOutput, error) {
+	var out ExecutionGraphSubmitOutput
+	err := x.o.CallWith("submit", in, &out, nil)
+	return out, err
 }
 
 // Host is a host object of ext_pledge. A session with one plugin over a child process or a C ABI
@@ -820,7 +873,9 @@ func (x *Host) CallWith(in HostCallInput, handlers HostCallHandlers) (json.RawMe
 	return out, err
 }
 
-// Cancel runs cancel on the host. Cancel an in-flight async submission by id.
+// Cancel runs cancel on the host. Signals the cancellation of a submitted operation still running;
+// an operation that honours it (a host's start, call, invoke and drain) ends canceled. not_found
+// once it has finished.
 func (x *Host) Cancel(in HostCancelInput) error {
 	return x.o.CallWith("cancel", in, nil, nil)
 }
@@ -844,9 +899,10 @@ func (x *Host) Invoke(in HostInvokeInput) (json.RawMessage, error) {
 	return out, err
 }
 
-// NotifyFd runs notify_fd on the host. Borrowed OS readiness descriptor (eventfd on Linux, pipe fd
-// on macOS/BSD, manual-reset Event HANDLE on Windows) that becomes readable whenever events or
-// async results are queued or the host is closing. Owned by the handle; do not close.
+// NotifyFd runs notify_fd on the host. The object's readiness descriptor (an eventfd on Linux, a
+// pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows): readable while
+// the object has events to take, results to collect, or is closing. Owned by the handle; watch it,
+// do not read or close it.
 func (x *Host) NotifyFd(in json.RawMessage) (int64, error) {
 	var out int64
 	err := x.o.CallWith("notify_fd", raw(in), &out, nil)
@@ -869,8 +925,9 @@ func (x *Host) ProcessID(in json.RawMessage) (int64, error) {
 	return out, err
 }
 
-// Results runs results on the host. Drain completed async submissions ({id, status, code,
-// result?}). Strictly non-blocking when timeout_ms is 0 or omitted.
+// Results runs results on the host. Takes the finished submitted operations, oldest first, each
+// {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at all) for one;
+// closed once the handle is closed and none remain.
 func (x *Host) Results(in HostResultsInput) ([]json.RawMessage, error) {
 	var out []json.RawMessage
 	err := x.o.CallWith("results", in, &out, nil)
@@ -903,9 +960,9 @@ func (x *Host) Stderr(in json.RawMessage) (string, error) {
 	return out, err
 }
 
-// Submit runs submit on the host. Submit start, call, invoke or drain asynchronously on the shared
-// C worker pool without blocking the caller; returns {id}. Completed outcomes arrive in results
-// and signal notify_fd.
+// Submit runs submit on the host. Runs any other operation of this object on the engine's worker
+// pool and returns at once with its id; its outcome arrives in results. The asynchronous
+// operations themselves are not submitted.
 func (x *Host) Submit(in HostSubmitInput) (HostSubmitOutput, error) {
 	var out HostSubmitOutput
 	err := x.o.CallWith("submit", in, &out, nil)
@@ -931,6 +988,13 @@ func (x *Layered) Close() error { return x.o.Close() }
 // Handle is the layered's handle, as another object's config names it.
 func (x *Layered) Handle() uint64 { return x.o.Handle() }
 
+// Cancel runs cancel on the layered. Signals the cancellation of a submitted operation still
+// running; an operation that honours it (a host's start, call, invoke and drain) ends canceled.
+// not_found once it has finished.
+func (x *Layered) Cancel(in LayeredCancelInput) error {
+	return x.o.CallWith("cancel", in, nil, nil)
+}
+
 // List runs list on the layered.
 func (x *Layered) List(in json.RawMessage) ([]json.RawMessage, error) {
 	var out []json.RawMessage
@@ -949,6 +1013,34 @@ func (x *Layered) ListUnverified(in json.RawMessage) ([]json.RawMessage, error) 
 func (x *Layered) Load(in LayeredLoadInput) (LayeredLoadOutput, error) {
 	var out LayeredLoadOutput
 	err := x.o.CallWith("load", in, &out, nil)
+	return out, err
+}
+
+// NotifyFd runs notify_fd on the layered. The object's readiness descriptor (an eventfd on Linux,
+// a pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows): readable
+// while the object has events to take, results to collect, or is closing. Owned by the handle;
+// watch it, do not read or close it.
+func (x *Layered) NotifyFd(in json.RawMessage) (int64, error) {
+	var out int64
+	err := x.o.CallWith("notify_fd", raw(in), &out, nil)
+	return out, err
+}
+
+// Results runs results on the layered. Takes the finished submitted operations, oldest first, each
+// {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at all) for one;
+// closed once the handle is closed and none remain.
+func (x *Layered) Results(in LayeredResultsInput) ([]json.RawMessage, error) {
+	var out []json.RawMessage
+	err := x.o.CallWith("results", in, &out, nil)
+	return out, err
+}
+
+// Submit runs submit on the layered. Runs any other operation of this object on the engine's
+// worker pool and returns at once with its id; its outcome arrives in results. The asynchronous
+// operations themselves are not submitted.
+func (x *Layered) Submit(in LayeredSubmitInput) (LayeredSubmitOutput, error) {
+	var out LayeredSubmitOutput
+	err := x.o.CallWith("submit", in, &out, nil)
 	return out, err
 }
 
@@ -978,6 +1070,41 @@ func (x *PackageWriter) Close() error { return x.o.Close() }
 
 // Handle is the package_writer's handle, as another object's config names it.
 func (x *PackageWriter) Handle() uint64 { return x.o.Handle() }
+
+// Cancel runs cancel on the package_writer. Signals the cancellation of a submitted operation
+// still running; an operation that honours it (a host's start, call, invoke and drain) ends
+// canceled. not_found once it has finished.
+func (x *PackageWriter) Cancel(in PackageWriterCancelInput) error {
+	return x.o.CallWith("cancel", in, nil, nil)
+}
+
+// NotifyFd runs notify_fd on the package_writer. The object's readiness descriptor (an eventfd on
+// Linux, a pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows):
+// readable while the object has events to take, results to collect, or is closing. Owned by the
+// handle; watch it, do not read or close it.
+func (x *PackageWriter) NotifyFd(in json.RawMessage) (int64, error) {
+	var out int64
+	err := x.o.CallWith("notify_fd", raw(in), &out, nil)
+	return out, err
+}
+
+// Results runs results on the package_writer. Takes the finished submitted operations, oldest
+// first, each {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at
+// all) for one; closed once the handle is closed and none remain.
+func (x *PackageWriter) Results(in PackageWriterResultsInput) ([]json.RawMessage, error) {
+	var out []json.RawMessage
+	err := x.o.CallWith("results", in, &out, nil)
+	return out, err
+}
+
+// Submit runs submit on the package_writer. Runs any other operation of this object on the
+// engine's worker pool and returns at once with its id; its outcome arrives in results. The
+// asynchronous operations themselves are not submitted.
+func (x *PackageWriter) Submit(in PackageWriterSubmitInput) (PackageWriterSubmitOutput, error) {
+	var out PackageWriterSubmitOutput
+	err := x.o.CallWith("submit", in, &out, nil)
+	return out, err
+}
 
 // Peer is a peer object of ext_pledge. Same-user local peers on macOS, Linux and Windows. C owns
 // transport, authentication, leases and cancellation; runtime-thread events supply host policy.
@@ -1037,6 +1164,13 @@ func (x *Peer) Answer(in json.RawMessage) error {
 	return x.o.CallWith("answer", raw(in), nil, nil)
 }
 
+// Cancel runs cancel on the peer. Signals the cancellation of a submitted operation still running;
+// an operation that honours it (a host's start, call, invoke and drain) ends canceled. not_found
+// once it has finished.
+func (x *Peer) Cancel(in PeerCancelInput) error {
+	return x.o.CallWith("cancel", in, nil, nil)
+}
+
 // Events runs events on the peer.
 func (x *Peer) Events(in json.RawMessage) ([]json.RawMessage, error) {
 	var out []json.RawMessage
@@ -1044,11 +1178,22 @@ func (x *Peer) Events(in json.RawMessage) ([]json.RawMessage, error) {
 	return out, err
 }
 
-// NotifyFd runs notify_fd on the peer. Borrowed OS readiness descriptor signaled when events are
-// queued or the peer is closing. Owned by the handle; do not close.
+// NotifyFd runs notify_fd on the peer. The object's readiness descriptor (an eventfd on Linux, a
+// pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows): readable while
+// the object has events to take, results to collect, or is closing. Owned by the handle; watch it,
+// do not read or close it.
 func (x *Peer) NotifyFd(in json.RawMessage) (int64, error) {
 	var out int64
 	err := x.o.CallWith("notify_fd", raw(in), &out, nil)
+	return out, err
+}
+
+// Results runs results on the peer. Takes the finished submitted operations, oldest first, each
+// {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at all) for one;
+// closed once the handle is closed and none remain.
+func (x *Peer) Results(in PeerResultsInput) ([]json.RawMessage, error) {
+	var out []json.RawMessage
+	err := x.o.CallWith("results", in, &out, nil)
 	return out, err
 }
 
@@ -1080,6 +1225,15 @@ func (x *Peer) Stop(in json.RawMessage) (json.RawMessage, error) {
 	return out, err
 }
 
+// Submit runs submit on the peer. Runs any other operation of this object on the engine's worker
+// pool and returns at once with its id; its outcome arrives in results. The asynchronous
+// operations themselves are not submitted.
+func (x *Peer) Submit(in PeerSubmitInput) (PeerSubmitOutput, error) {
+	var out PeerSubmitOutput
+	err := x.o.CallWith("submit", in, &out, nil)
+	return out, err
+}
+
 // Registry is a registry object of ext_pledge.
 type Registry struct{ o *library.Object }
 
@@ -1098,14 +1252,49 @@ func (x *Registry) Close() error { return x.o.Close() }
 // Handle is the registry's handle, as another object's config names it.
 func (x *Registry) Handle() uint64 { return x.o.Handle() }
 
+// Cancel runs cancel on the registry. Signals the cancellation of a submitted operation still
+// running; an operation that honours it (a host's start, call, invoke and drain) ends canceled.
+// not_found once it has finished.
+func (x *Registry) Cancel(in RegistryCancelInput) error {
+	return x.o.CallWith("cancel", in, nil, nil)
+}
+
+// NotifyFd runs notify_fd on the registry. The object's readiness descriptor (an eventfd on Linux,
+// a pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows): readable
+// while the object has events to take, results to collect, or is closing. Owned by the handle;
+// watch it, do not read or close it.
+func (x *Registry) NotifyFd(in json.RawMessage) (int64, error) {
+	var out int64
+	err := x.o.CallWith("notify_fd", raw(in), &out, nil)
+	return out, err
+}
+
 // Register runs register on the registry.
 func (x *Registry) Register(in json.RawMessage) error {
 	return x.o.CallWith("register", raw(in), nil, nil)
 }
 
+// Results runs results on the registry. Takes the finished submitted operations, oldest first,
+// each {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at all) for
+// one; closed once the handle is closed and none remain.
+func (x *Registry) Results(in RegistryResultsInput) ([]json.RawMessage, error) {
+	var out []json.RawMessage
+	err := x.o.CallWith("results", in, &out, nil)
+	return out, err
+}
+
 // Route runs route on the registry.
 func (x *Registry) Route(in json.RawMessage) error {
 	return x.o.CallWith("route", raw(in), nil, nil)
+}
+
+// Submit runs submit on the registry. Runs any other operation of this object on the engine's
+// worker pool and returns at once with its id; its outcome arrives in results. The asynchronous
+// operations themselves are not submitted.
+func (x *Registry) Submit(in RegistrySubmitInput) (RegistrySubmitOutput, error) {
+	var out RegistrySubmitOutput
+	err := x.o.CallWith("submit", in, &out, nil)
+	return out, err
 }
 
 // Unregister runs unregister on the registry.
@@ -1130,6 +1319,13 @@ func (x *Store) Close() error { return x.o.Close() }
 
 // Handle is the store's handle, as another object's config names it.
 func (x *Store) Handle() uint64 { return x.o.Handle() }
+
+// Cancel runs cancel on the store. Signals the cancellation of a submitted operation still
+// running; an operation that honours it (a host's start, call, invoke and drain) ends canceled.
+// not_found once it has finished.
+func (x *Store) Cancel(in StoreCancelInput) error {
+	return x.o.CallWith("cancel", in, nil, nil)
+}
 
 // IDs runs ids on the store.
 func (x *Store) IDs(in json.RawMessage) ([]json.RawMessage, error) {
@@ -1173,6 +1369,16 @@ func (x *Store) Load(in StoreLoadInput) (json.RawMessage, error) {
 	return out, err
 }
 
+// NotifyFd runs notify_fd on the store. The object's readiness descriptor (an eventfd on Linux, a
+// pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows): readable while
+// the object has events to take, results to collect, or is closing. Owned by the handle; watch it,
+// do not read or close it.
+func (x *Store) NotifyFd(in json.RawMessage) (int64, error) {
+	var out int64
+	err := x.o.CallWith("notify_fd", raw(in), &out, nil)
+	return out, err
+}
+
 // Receipt runs receipt on the store.
 func (x *Store) Receipt(in StoreReceiptInput) (json.RawMessage, error) {
 	var out json.RawMessage
@@ -1199,11 +1405,29 @@ func (x *Store) ResolveEntrypoint(in StoreResolveEntrypointInput) (json.RawMessa
 	return out, err
 }
 
+// Results runs results on the store. Takes the finished submitted operations, oldest first, each
+// {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at all) for one;
+// closed once the handle is closed and none remain.
+func (x *Store) Results(in StoreResultsInput) ([]json.RawMessage, error) {
+	var out []json.RawMessage
+	err := x.o.CallWith("results", in, &out, nil)
+	return out, err
+}
+
 // Snapshot runs snapshot on the store. Copy a digest-reviewed package into this private store
 // without replacement or trust; caller owns writer coordination and cleanup.
 func (x *Store) Snapshot(in StoreSnapshotInput) (json.RawMessage, error) {
 	var out json.RawMessage
 	err := x.o.CallWith("snapshot", in, &out, nil)
+	return out, err
+}
+
+// Submit runs submit on the store. Runs any other operation of this object on the engine's worker
+// pool and returns at once with its id; its outcome arrives in results. The asynchronous
+// operations themselves are not submitted.
+func (x *Store) Submit(in StoreSubmitInput) (StoreSubmitOutput, error) {
+	var out StoreSubmitOutput
+	err := x.o.CallWith("submit", in, &out, nil)
 	return out, err
 }
 
@@ -1341,6 +1565,11 @@ type CommandScopeConfig struct {
 	Layout *CommandScopeConfigLayout `json:"layout,omitempty"`
 }
 
+// CommandScopeCancelInput is the JSON object the description gives for it.
+type CommandScopeCancelInput struct {
+	ID int64 `json:"id"`
+}
+
 // CommandScopeProcessCloseInput is the JSON object the description gives for it.
 type CommandScopeProcessCloseInput struct {
 	ID int64 `json:"id"`
@@ -1363,6 +1592,23 @@ type CommandScopeProcessStartInput struct {
 	Standard         []json.RawMessage `json:"standard"`
 }
 
+// CommandScopeResultsInput is the JSON object the description gives for it.
+type CommandScopeResultsInput struct {
+	Max       int64 `json:"max,omitempty"`
+	TimeoutMS int64 `json:"timeout_ms,omitempty"`
+}
+
+// CommandScopeSubmitInput is the JSON object the description gives for it.
+type CommandScopeSubmitInput struct {
+	Input json.RawMessage `json:"input,omitempty"`
+	Op    string          `json:"op"`
+}
+
+// CommandScopeSubmitOutput is the JSON object the description gives for it.
+type CommandScopeSubmitOutput struct {
+	ID int64 `json:"id"`
+}
+
 // ExecutionGraphConfigLayout is the JSON object the description gives for it.
 type ExecutionGraphConfigLayout struct {
 	FallbackPath string `json:"fallback_path,omitempty"`
@@ -1375,6 +1621,11 @@ type ExecutionGraphConfig struct {
 	Mode     string                      `json:"mode,omitempty"`
 	Packages []json.RawMessage           `json:"packages,omitempty"`
 	TempRoot string                      `json:"temp_root,omitempty"`
+}
+
+// ExecutionGraphCancelInput is the JSON object the description gives for it.
+type ExecutionGraphCancelInput struct {
+	ID int64 `json:"id"`
 }
 
 // ExecutionGraphEventsInput is the JSON object the description gives for it.
@@ -1405,6 +1656,12 @@ type ExecutionGraphProcessStartInput struct {
 	Standard         []json.RawMessage `json:"standard"`
 }
 
+// ExecutionGraphResultsInput is the JSON object the description gives for it.
+type ExecutionGraphResultsInput struct {
+	Max       int64 `json:"max,omitempty"`
+	TimeoutMS int64 `json:"timeout_ms,omitempty"`
+}
+
 // ExecutionGraphSnapshotInput is the JSON object the description gives for it.
 type ExecutionGraphSnapshotInput struct {
 	Namespace string            `json:"namespace"`
@@ -1415,6 +1672,17 @@ type ExecutionGraphSnapshotInput struct {
 type ExecutionGraphStartInput struct {
 	Reviews   []json.RawMessage `json:"reviews"`
 	TimeoutMS int64             `json:"timeout_ms,omitempty"`
+}
+
+// ExecutionGraphSubmitInput is the JSON object the description gives for it.
+type ExecutionGraphSubmitInput struct {
+	Input json.RawMessage `json:"input,omitempty"`
+	Op    string          `json:"op"`
+}
+
+// ExecutionGraphSubmitOutput is the JSON object the description gives for it.
+type ExecutionGraphSubmitOutput struct {
+	ID int64 `json:"id"`
 }
 
 // HostConfigBackend is the JSON object the description gives for it.
@@ -1524,6 +1792,11 @@ type LayeredConfig struct {
 	Roots  []string             `json:"roots"`
 }
 
+// LayeredCancelInput is the JSON object the description gives for it.
+type LayeredCancelInput struct {
+	ID int64 `json:"id"`
+}
+
 // LayeredLoadInput is the JSON object the description gives for it.
 type LayeredLoadInput struct {
 	ID string `json:"id"`
@@ -1535,9 +1808,48 @@ type LayeredLoadOutput struct {
 	Manifest json.RawMessage `json:"manifest,omitempty"`
 }
 
+// LayeredResultsInput is the JSON object the description gives for it.
+type LayeredResultsInput struct {
+	Max       int64 `json:"max,omitempty"`
+	TimeoutMS int64 `json:"timeout_ms,omitempty"`
+}
+
+// LayeredSubmitInput is the JSON object the description gives for it.
+type LayeredSubmitInput struct {
+	Input json.RawMessage `json:"input,omitempty"`
+	Op    string          `json:"op"`
+}
+
+// LayeredSubmitOutput is the JSON object the description gives for it.
+type LayeredSubmitOutput struct {
+	ID int64 `json:"id"`
+}
+
 // PackageWriterConfig is the JSON object the description gives for it.
 type PackageWriterConfig struct {
 	Root string `json:"root"`
+}
+
+// PackageWriterCancelInput is the JSON object the description gives for it.
+type PackageWriterCancelInput struct {
+	ID int64 `json:"id"`
+}
+
+// PackageWriterResultsInput is the JSON object the description gives for it.
+type PackageWriterResultsInput struct {
+	Max       int64 `json:"max,omitempty"`
+	TimeoutMS int64 `json:"timeout_ms,omitempty"`
+}
+
+// PackageWriterSubmitInput is the JSON object the description gives for it.
+type PackageWriterSubmitInput struct {
+	Input json.RawMessage `json:"input,omitempty"`
+	Op    string          `json:"op"`
+}
+
+// PackageWriterSubmitOutput is the JSON object the description gives for it.
+type PackageWriterSubmitOutput struct {
+	ID int64 `json:"id"`
 }
 
 // PeerConfig is the JSON object the description gives for it.
@@ -1552,8 +1864,52 @@ type PeerConfig struct {
 	SessionID     string          `json:"session_id,omitempty"`
 }
 
+// PeerCancelInput is the JSON object the description gives for it.
+type PeerCancelInput struct {
+	ID int64 `json:"id"`
+}
+
+// PeerResultsInput is the JSON object the description gives for it.
+type PeerResultsInput struct {
+	Max       int64 `json:"max,omitempty"`
+	TimeoutMS int64 `json:"timeout_ms,omitempty"`
+}
+
+// PeerSubmitInput is the JSON object the description gives for it.
+type PeerSubmitInput struct {
+	Input json.RawMessage `json:"input,omitempty"`
+	Op    string          `json:"op"`
+}
+
+// PeerSubmitOutput is the JSON object the description gives for it.
+type PeerSubmitOutput struct {
+	ID int64 `json:"id"`
+}
+
 // RegistryConfig is the JSON object the description gives for it.
 type RegistryConfig struct {
+}
+
+// RegistryCancelInput is the JSON object the description gives for it.
+type RegistryCancelInput struct {
+	ID int64 `json:"id"`
+}
+
+// RegistryResultsInput is the JSON object the description gives for it.
+type RegistryResultsInput struct {
+	Max       int64 `json:"max,omitempty"`
+	TimeoutMS int64 `json:"timeout_ms,omitempty"`
+}
+
+// RegistrySubmitInput is the JSON object the description gives for it.
+type RegistrySubmitInput struct {
+	Input json.RawMessage `json:"input,omitempty"`
+	Op    string          `json:"op"`
+}
+
+// RegistrySubmitOutput is the JSON object the description gives for it.
+type RegistrySubmitOutput struct {
+	ID int64 `json:"id"`
 }
 
 // StoreConfigLayout is the JSON object the description gives for it.
@@ -1574,6 +1930,11 @@ type StoreConfig struct {
 	Layout *StoreConfigLayout `json:"layout,omitempty"`
 	Limits *StoreConfigLimits `json:"limits,omitempty"`
 	Root   string             `json:"root"`
+}
+
+// StoreCancelInput is the JSON object the description gives for it.
+type StoreCancelInput struct {
+	ID int64 `json:"id"`
 }
 
 // StoreInstallInput is the JSON object the description gives for it.
@@ -1623,11 +1984,28 @@ type StoreResolveEntrypointInput struct {
 	Version        string `json:"version"`
 }
 
+// StoreResultsInput is the JSON object the description gives for it.
+type StoreResultsInput struct {
+	Max       int64 `json:"max,omitempty"`
+	TimeoutMS int64 `json:"timeout_ms,omitempty"`
+}
+
 // StoreSnapshotInput is the JSON object the description gives for it.
 type StoreSnapshotInput struct {
 	ID             string `json:"id"`
 	ReviewedDigest string `json:"reviewed_digest"`
 	Source         string `json:"source"`
+}
+
+// StoreSubmitInput is the JSON object the description gives for it.
+type StoreSubmitInput struct {
+	Input json.RawMessage `json:"input,omitempty"`
+	Op    string          `json:"op"`
+}
+
+// StoreSubmitOutput is the JSON object the description gives for it.
+type StoreSubmitOutput struct {
+	ID int64 `json:"id"`
 }
 
 // StoreUpgradeInput is the JSON object the description gives for it.

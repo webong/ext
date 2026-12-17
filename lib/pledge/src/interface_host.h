@@ -9,6 +9,14 @@ typedef struct ext_interface_host ext_interface_host;
 ext_pledge_status ext_interface_host_open(yyjson_val *config, ext_interface_host **out);
 ext_pledge_status ext_interface_host_call(ext_interface_host *h, const char *op, yyjson_val *in, char **out,
                                           size_t *out_len);
+/* The same, with the cancellation a submitted operation carries (start, call, invoke and drain
+ * honour it). */
+ext_pledge_status ext_interface_host_call_cancel(ext_interface_host *h, const char *op, yyjson_val *in,
+                                                 const ext_pledge_cancel *cancel, char **out, size_t *out_len);
+/* The notifier readable while the host has events to take or is closing; interface.c shares it
+ * for the host's submitted results. NULL if it could not be made. */
+struct ext_notifier;
+struct ext_notifier *ext_interface_host_notifier(ext_interface_host *h);
 /* shutdown wakes every waiting callback and closes the session, so calls in flight return; free
  * runs once no call holds the host. */
 void ext_interface_host_shutdown(ext_interface_host *h);

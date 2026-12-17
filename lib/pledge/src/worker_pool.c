@@ -29,6 +29,7 @@ typedef struct pool_slot {
   pthread_t thread;
   int state;
   struct ext_worker_pool *pool;
+  int *freed; /* on the worker's stack: set when a task it runs frees the pool */
 } pool_slot;
 
 struct ext_worker_pool {
@@ -65,6 +66,22 @@ static size_t default_workers(void) {
   return (size_t)n;
 }
 
+static int is_current(pthread_t t) {
+#if defined(_MSC_VER)
+  return GetThreadId(t.handle) == GetCurrentThreadId();
+#else
+  return pthread_equal(t, pthread_self());
+#endif
+}
+
+static void detach(pthread_t t) {
+#if defined(_MSC_VER)
+  CloseHandle(t.handle);
+#else
+  pthread_detach(t);
+#endif
+}
+
 static void idle_deadline(struct timespec *t, int64_t ms) {
 #if defined(_MSC_VER)
   ext_clock_realtime(t);
@@ -82,7 +99,9 @@ static void idle_deadline(struct timespec *t, int64_t ms) {
 static void *pool_worker_main(void *arg) {
   pool_slot *slot = arg;
   ext_worker_pool *pool = slot->pool;
+  int freed = 0;
   pthread_mutex_lock(&pool->mu);
+  slot->freed = &freed;
   for (;;) {
     pool->idle_workers++;
     int retire = 0;
@@ -121,6 +140,10 @@ static void *pool_worker_main(void *arg) {
     void *user = item->user;
     free(item);
     fn(user);
+    /* The task released the last reference to the pool, which was destroyed
+     * on this thread: the pool, its slots and lock are gone. */
+    if (freed)
+      return NULL;
 
     pthread_mutex_lock(&pool->mu);
   }
@@ -263,10 +286,21 @@ void ext_worker_pool_destroy(ext_worker_pool *pool) {
   pthread_mutex_unlock(&pool->mu);
 
   /* No thread starts or retires once the pool is stopping, so the slots are
-   * settled: join every thread that ever ran. */
-  for (size_t i = 0; i < pool->max_workers; i++)
-    if (pool->slots[i].state != SLOT_EMPTY)
-      pthread_join(pool->slots[i].thread, NULL);
+   * settled: join every thread that ever ran. A task may drop the last
+   * reference to the pool and so destroy it from a worker: that worker cannot
+   * join itself, so it is detached and told to return without touching the
+   * pool once the task does. */
+  for (size_t i = 0; i < pool->max_workers; i++) {
+    pool_slot *slot = &pool->slots[i];
+    if (slot->state == SLOT_EMPTY)
+      continue;
+    if (slot->state == SLOT_LIVE && is_current(slot->thread)) {
+      *slot->freed = 1;
+      detach(slot->thread);
+      continue;
+    }
+    pthread_join(slot->thread, NULL);
+  }
 
   work_item *it = pool->head;
   while (it) {

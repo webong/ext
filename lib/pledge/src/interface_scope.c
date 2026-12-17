@@ -135,7 +135,7 @@ ext_pledge_status ext_interface_scope_call(ext_interface_scope *s,const char *op
   }
   return ext_execution_processes_call(s->processes,op,in,out,len);
  }
- if(!strcmp(op,"events")||!strcmp(op,"answer")||!strcmp(op,"sequence")||!strcmp(op,"notify_fd")) return ext_interface_host_call(s->events,op,in,out,len);
+ if(!strcmp(op,"events")||!strcmp(op,"answer")||!strcmp(op,"sequence")) return ext_interface_host_call(s->events,op,in,out,len);
  if(!strcmp(op,"view")) {
   yyjson_mut_doc *d=yyjson_mut_doc_new(NULL); yyjson_mut_val *v=d?yyjson_mut_obj(d):NULL,*a=d?yyjson_mut_arr(d):NULL;
   int ok=v&&a; if(ok) {yyjson_mut_doc_set_root(d,v);ok=yyjson_mut_obj_add_strcpy(d,v,"directory",s->directory)&&copy(d,v,"plan",yyjson_doc_get_root(s->plan))&&yyjson_mut_obj_add_val(d,v,"packages",a);}
@@ -159,3 +159,5 @@ ext_pledge_status ext_interface_scope_call(ext_interface_scope *s,const char *op
  }
  return EXT_PLEDGE_UNSUPPORTED;
 }
+
+ext_interface_host *ext_interface_scope_events(ext_interface_scope *s) { return s ? s->events : NULL; }

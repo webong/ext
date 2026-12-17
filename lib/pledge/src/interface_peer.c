@@ -691,7 +691,7 @@ fail:
 ext_pledge_status ext_interface_peer_call(ext_interface_peer *h, const char *op,
                                           yyjson_val *in, char **out,
                                           size_t *len) {
-  if (!strcmp(op, "events") || !strcmp(op, "answer") || !strcmp(op, "sequence") || !strcmp(op, "notify_fd"))
+  if (!strcmp(op, "events") || !strcmp(op, "answer") || !strcmp(op, "sequence"))
     return ext_interface_host_call(h->events, op, in, out, len);
   pthread_mutex_lock(&h->mu);
   ext_pledge_status s = EXT_PLEDGE_OK;
@@ -776,6 +776,7 @@ void ext_interface_peer_free(ext_interface_peer *h) {
   pthread_mutex_destroy(&h->mu);
   free(h);
 }
+ext_interface_host *ext_interface_peer_events(ext_interface_peer *h) { return h ? h->events : NULL; }
 #else
 ext_pledge_status ext_interface_peer_open(yyjson_val *c,
                                           ext_interface_peer **out) {
@@ -795,4 +796,5 @@ ext_pledge_status ext_interface_peer_call(ext_interface_peer *p, const char *op,
 }
 void ext_interface_peer_shutdown(ext_interface_peer *p) { (void)p; }
 void ext_interface_peer_free(ext_interface_peer *p) { (void)p; }
+ext_interface_host *ext_interface_peer_events(ext_interface_peer *h) { (void)h; return NULL; }
 #endif

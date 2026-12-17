@@ -137,15 +137,10 @@
             "type": "integer"
           }
         },
-        "notify_fd": {
-          "about": "Borrowed OS readiness descriptor (eventfd on Linux, pipe fd on macOS/BSD, manual-reset Event HANDLE on Windows) that becomes readable whenever events are queued or the object is closing. Owned by the handle; do not close.",
-          "input": {
-            "type": "object"
-          },
-          "output": {
-            "type": "integer"
-          }
-        }
+        "submit": {"about": "Runs any other operation of this object on the engine's worker pool and returns at once with its id; its outcome arrives in results. The asynchronous operations themselves are not submitted.", "input": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string"}, "input": {"type": "object"}}}, "output": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}},
+        "results": {"about": "Takes the finished submitted operations, oldest first, each {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at all) for one; closed once the handle is closed and none remain.", "input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}, "max": {"type": "integer"}}}, "output": {"type": "array"}},
+        "cancel": {"about": "Signals the cancellation of a submitted operation still running; an operation that honours it (a host's start, call, invoke and drain) ends canceled. not_found once it has finished.", "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}, "output": {}},
+        "notify_fd": {"about": "The object's readiness descriptor (an eventfd on Linux, a pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows): readable while the object has events to take, results to collect, or is closing. Owned by the handle; watch it, do not read or close it.", "input": {"type": "object"}, "output": {"type": "integer"}}
       },
       "events": {
         "progress": {"about": "A progress or log event of the call whose tag it carries.", "answer": "none", "call": true, "data": {"type": "object"}},
@@ -176,7 +171,12 @@
     "package_writer": {
       "about": "An exclusive cooperating-writer directory at root/.package-write.lock. Open fails with exists on contention; close releases after checking ownership. Protect the home from hostile mutation. No automatic stale-lock recovery. Hold across planning, publication and trust changes; store operations do not acquire it implicitly.",
       "config": {"type": "object", "required": ["object", "root"], "properties": {"object": {"const": "package_writer"}, "root": {"type": "string"}}},
-      "operations": {}
+      "operations": {
+        "submit": {"about": "Runs any other operation of this object on the engine's worker pool and returns at once with its id; its outcome arrives in results. The asynchronous operations themselves are not submitted.", "input": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string"}, "input": {"type": "object"}}}, "output": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}},
+        "results": {"about": "Takes the finished submitted operations, oldest first, each {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at all) for one; closed once the handle is closed and none remain.", "input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}, "max": {"type": "integer"}}}, "output": {"type": "array"}},
+        "cancel": {"about": "Signals the cancellation of a submitted operation still running; an operation that honours it (a host's start, call, invoke and drain) ends canceled. not_found once it has finished.", "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}, "output": {}},
+        "notify_fd": {"about": "The object's readiness descriptor (an eventfd on Linux, a pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows): readable while the object has events to take, results to collect, or is closing. Owned by the handle; watch it, do not read or close it.", "input": {"type": "object"}, "output": {"type": "integer"}}
+      }
     },
     "store": {
       "about": "An installed package store at one root.",
@@ -194,7 +194,11 @@
         "verify": {"input": {"type": "object"}, "output": {}},
         "list_unverified": {"input": {"type": "object"}, "output": {"type": "array"}},
         "snapshot": {"about": "Copy a digest-reviewed package into this private store without replacement or trust; caller owns writer coordination and cleanup.", "input": {"type": "object", "required": ["source", "id", "reviewed_digest"], "properties": {"source": {"type": "string"}, "id": {"type": "string"}, "reviewed_digest": {"type": "string"}}}, "output": {"type": "object"}},
-        "resolve_entrypoint": {"input": {"type": "object", "required": ["id", "contract", "version", "protocol"], "properties": {"id": {"type": "string"}, "contract": {"type": "string"}, "version": {"type": "string"}, "protocol": {"type": "string"}, "reviewed_digest": {"type": "string"}, "os": {"type": "string"}, "arch": {"type": "string"}}}, "output": {"type": "object"}}
+        "resolve_entrypoint": {"input": {"type": "object", "required": ["id", "contract", "version", "protocol"], "properties": {"id": {"type": "string"}, "contract": {"type": "string"}, "version": {"type": "string"}, "protocol": {"type": "string"}, "reviewed_digest": {"type": "string"}, "os": {"type": "string"}, "arch": {"type": "string"}}}, "output": {"type": "object"}},
+        "submit": {"about": "Runs any other operation of this object on the engine's worker pool and returns at once with its id; its outcome arrives in results. The asynchronous operations themselves are not submitted.", "input": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string"}, "input": {"type": "object"}}}, "output": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}},
+        "results": {"about": "Takes the finished submitted operations, oldest first, each {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at all) for one; closed once the handle is closed and none remain.", "input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}, "max": {"type": "integer"}}}, "output": {"type": "array"}},
+        "cancel": {"about": "Signals the cancellation of a submitted operation still running; an operation that honours it (a host's start, call, invoke and drain) ends canceled. not_found once it has finished.", "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}, "output": {}},
+        "notify_fd": {"about": "The object's readiness descriptor (an eventfd on Linux, a pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows): readable while the object has events to take, results to collect, or is closing. Owned by the handle; watch it, do not read or close it.", "input": {"type": "object"}, "output": {"type": "integer"}}
       }
     },
     "layered": {
@@ -204,7 +208,11 @@
         "load": {"input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}, "output": {"type": "object", "properties": {"layer": {"type": "integer"}, "manifest": {"type": "object"}}}},
         "list": {"input": {"type": "object"}, "output": {"type": "array"}},
         "verify": {"input": {"type": "object"}, "output": {}},
-        "list_unverified": {"input": {"type": "object"}, "output": {"type": "array"}}
+        "list_unverified": {"input": {"type": "object"}, "output": {"type": "array"}},
+        "submit": {"about": "Runs any other operation of this object on the engine's worker pool and returns at once with its id; its outcome arrives in results. The asynchronous operations themselves are not submitted.", "input": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string"}, "input": {"type": "object"}}}, "output": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}},
+        "results": {"about": "Takes the finished submitted operations, oldest first, each {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at all) for one; closed once the handle is closed and none remain.", "input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}, "max": {"type": "integer"}}}, "output": {"type": "array"}},
+        "cancel": {"about": "Signals the cancellation of a submitted operation still running; an operation that honours it (a host's start, call, invoke and drain) ends canceled. not_found once it has finished.", "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}, "output": {}},
+        "notify_fd": {"about": "The object's readiness descriptor (an eventfd on Linux, a pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows): readable while the object has events to take, results to collect, or is closing. Owned by the handle; watch it, do not read or close it.", "input": {"type": "object"}, "output": {"type": "integer"}}
       }
     },
     "registry": {
@@ -212,7 +220,11 @@
       "operations": {
         "register": {"input":{"type":"object","required":["name","version","target"]},"output":{}},
         "unregister": {"input":{"type":"object","required":["name","version"]},"output":{}},
-        "route": {"input":{"type":"object","required":["name","version","operation","target_name","target_version","target_operation"]},"output":{}}
+        "route": {"input":{"type":"object","required":["name","version","operation","target_name","target_version","target_operation"]},"output":{}},
+        "submit": {"about": "Runs any other operation of this object on the engine's worker pool and returns at once with its id; its outcome arrives in results. The asynchronous operations themselves are not submitted.", "input": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string"}, "input": {"type": "object"}}}, "output": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}},
+        "results": {"about": "Takes the finished submitted operations, oldest first, each {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at all) for one; closed once the handle is closed and none remain.", "input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}, "max": {"type": "integer"}}}, "output": {"type": "array"}},
+        "cancel": {"about": "Signals the cancellation of a submitted operation still running; an operation that honours it (a host's start, call, invoke and drain) ends canceled. not_found once it has finished.", "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}, "output": {}},
+        "notify_fd": {"about": "The object's readiness descriptor (an eventfd on Linux, a pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows): readable while the object has events to take, results to collect, or is closing. Owned by the handle; watch it, do not read or close it.", "input": {"type": "object"}, "output": {"type": "integer"}}
       }
     },
     "host": {
@@ -243,10 +255,10 @@
         "events": {"input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}, "max": {"type": "integer"}}}, "output": {"type": "array"}},
         "answer": {"input": {"type": "object", "required": ["ticket"]}, "output": {}},
         "sequence": {"input": {"type": "object"}, "output": {"type": "integer"}},
-        "notify_fd": {"about": "Borrowed OS readiness descriptor (eventfd on Linux, pipe fd on macOS/BSD, manual-reset Event HANDLE on Windows) that becomes readable whenever events or async results are queued or the host is closing. Owned by the handle; do not close.", "input": {"type": "object"}, "output": {"type": "integer"}},
-        "submit": {"about": "Submit start, call, invoke or drain asynchronously on the shared C worker pool without blocking the caller; returns {id}. Completed outcomes arrive in results and signal notify_fd.", "input": {"type": "object", "required": ["op"], "properties": {"op": {"enum": ["start", "call", "invoke", "drain"]}, "input": {"type": "object"}}}, "output": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}},
-        "results": {"about": "Drain completed async submissions ({id, status, code, result?}). Strictly non-blocking when timeout_ms is 0 or omitted.", "input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}, "max": {"type": "integer"}}}, "output": {"type": "array"}},
-        "cancel": {"about": "Cancel an in-flight async submission by id.", "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}, "output": {}}
+        "submit": {"about": "Runs any other operation of this object on the engine's worker pool and returns at once with its id; its outcome arrives in results. The asynchronous operations themselves are not submitted.", "input": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string"}, "input": {"type": "object"}}}, "output": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}},
+        "results": {"about": "Takes the finished submitted operations, oldest first, each {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at all) for one; closed once the handle is closed and none remain.", "input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}, "max": {"type": "integer"}}}, "output": {"type": "array"}},
+        "cancel": {"about": "Signals the cancellation of a submitted operation still running; an operation that honours it (a host's start, call, invoke and drain) ends canceled. not_found once it has finished.", "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}, "output": {}},
+        "notify_fd": {"about": "The object's readiness descriptor (an eventfd on Linux, a pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows): readable while the object has events to take, results to collect, or is closing. Owned by the handle; watch it, do not read or close it.", "input": {"type": "object"}, "output": {"type": "integer"}}
       },
       "events": {
         "backend_connect": {"answer": "result", "data": {}, "default_error": {"code": "operation_failed", "message": "backend connection failed"}},
@@ -322,15 +334,10 @@
             "type": "integer"
           }
         },
-        "notify_fd": {
-          "about": "Borrowed OS readiness descriptor signaled when events are queued or the scope is closing. Owned by the handle; do not close.",
-          "input": {
-            "type": "object"
-          },
-          "output": {
-            "type": "integer"
-          }
-        }
+        "submit": {"about": "Runs any other operation of this object on the engine's worker pool and returns at once with its id; its outcome arrives in results. The asynchronous operations themselves are not submitted.", "input": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string"}, "input": {"type": "object"}}}, "output": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}},
+        "results": {"about": "Takes the finished submitted operations, oldest first, each {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at all) for one; closed once the handle is closed and none remain.", "input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}, "max": {"type": "integer"}}}, "output": {"type": "array"}},
+        "cancel": {"about": "Signals the cancellation of a submitted operation still running; an operation that honours it (a host's start, call, invoke and drain) ends canceled. not_found once it has finished.", "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}, "output": {}},
+        "notify_fd": {"about": "The object's readiness descriptor (an eventfd on Linux, a pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows): readable while the object has events to take, results to collect, or is closing. Owned by the handle; watch it, do not read or close it.", "input": {"type": "object"}, "output": {"type": "integer"}}
       },
       "events": {
         "dispatch": {
@@ -426,15 +433,10 @@
             "type": "integer"
           }
         },
-        "notify_fd": {
-          "about": "Borrowed OS readiness descriptor signaled when events are queued or the peer is closing. Owned by the handle; do not close.",
-          "input": {
-            "type": "object"
-          },
-          "output": {
-            "type": "integer"
-          }
-        }
+        "submit": {"about": "Runs any other operation of this object on the engine's worker pool and returns at once with its id; its outcome arrives in results. The asynchronous operations themselves are not submitted.", "input": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string"}, "input": {"type": "object"}}}, "output": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}},
+        "results": {"about": "Takes the finished submitted operations, oldest first, each {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at all) for one; closed once the handle is closed and none remain.", "input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}, "max": {"type": "integer"}}}, "output": {"type": "array"}},
+        "cancel": {"about": "Signals the cancellation of a submitted operation still running; an operation that honours it (a host's start, call, invoke and drain) ends canceled. not_found once it has finished.", "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}, "output": {}},
+        "notify_fd": {"about": "The object's readiness descriptor (an eventfd on Linux, a pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows): readable while the object has events to take, results to collect, or is closing. Owned by the handle; watch it, do not read or close it.", "input": {"type": "object"}, "output": {"type": "integer"}}
       },
       "events": {
         "peer_directory": {

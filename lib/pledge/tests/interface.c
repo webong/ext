@@ -393,6 +393,57 @@ static int wait_notify(intptr_t fd, int timeout_ms) {
 #endif
 }
 
+/* Closing a handle while a submitted operation waits on policy ends the operation, and the
+ * object is freed by the worker that ran it once it returns. */
+static void async_close_in_flight(void) {
+  char config[4096];
+  snprintf(config, sizeof config,
+           "{\"object\":\"host\",\"descriptor\":%s,\"backend\":{\"kind\":\"shared_library\",\"path\":\"%s\"},"
+           "\"verify\":\"event\",\"authorize\":\"event\",\"event_timeout_ms\":30000}",
+           conformance, EXT_TEST_GUEST);
+  uint64_t host = open_json(config, EXT_PLEDGE_OK);
+  if (!host)
+    return;
+  /* start waits for a verify answer that never comes. */
+  expect(host, "submit", "{\"op\":\"start\",\"input\":{\"timeout_ms\":30000}}", "\"id\":1");
+  struct timespec pause = {0, 50 * 1000000};
+  nanosleep(&pause, NULL);
+  int64_t asked = (int64_t)time(NULL);
+  CHECK(ext_pledge_close(host) == EXT_PLEDGE_OK, "close with an operation in flight");
+  ext_pledge_free(call(host, "results", "{}", EXT_PLEDGE_NOT_FOUND));
+  /* The worker frees the host; give it the moment it needs, then the process must still be sound. */
+  nanosleep(&pause, NULL);
+  CHECK((int64_t)time(NULL) - asked < 5, "close did not wait for the policy timeout");
+}
+
+/* Every object runs its operations asynchronously the same way: a store, which has no events,
+ * still has a descriptor that is readable while results wait, and the results of an unsupported
+ * operation carry its code. */
+static void async_store(uint64_t store) {
+  char *fd_text = call(store, "notify_fd", "{}", EXT_PLEDGE_OK);
+  intptr_t fd = fd_text ? (intptr_t)strtoll(fd_text, NULL, 10) : -1;
+  ext_pledge_free(fd_text);
+  CHECK(fd >= 0, "store notify_fd");
+  CHECK(!wait_notify(fd, 0), "store notify_fd starts quiet");
+  expect(store, "submit", "{\"op\":\"ids\"}", "\"id\":1");
+  expect(store, "submit", "{\"op\":\"nothing\"}", "\"id\":2");
+  int seen = 0, ok = 0, unsupported = 0;
+  for (int i = 0; i < 20 && seen < 2; i++) {
+    CHECK(wait_notify(fd, 2000), "store notify_fd woke");
+    char *res = call(store, "results", "{\"timeout_ms\":0}", EXT_PLEDGE_OK);
+    for (const char *at = res; at && (at = strstr(at, "\"id\":")); at++)
+      seen++;
+    if (res && strstr(res, "\"op\":\"ids\",\"status\":0,\"code\":\"ok\",\"result\":[]"))
+      ok = 1;
+    if (res && strstr(res, "\"op\":\"nothing\",\"status\":") && strstr(res, "\"code\":\"unsupported\""))
+      unsupported = 1;
+    ext_pledge_free(res);
+  }
+  CHECK(seen == 2 && ok && unsupported, "store results: seen %d ok %d unsupported %d", seen, ok, unsupported);
+  CHECK(!wait_notify(fd, 0), "store notify_fd quiet once results are taken");
+  ext_pledge_free(call(store, "cancel", "{\"id\":1}", EXT_PLEDGE_NOT_FOUND));
+}
+
 /* Single-threaded non-blocking event-loop test: drives start, call, policy events,
  * and cancellation solely by watching notify_fd with zero caller helper threads. */
 static void nonblocking_host(void) {
@@ -413,7 +464,9 @@ static void nonblocking_host(void) {
 
   /* Validation checks on submit / cancel. */
   ext_pledge_free(call(host, "submit", "{}", EXT_PLEDGE_INVALID));
-  ext_pledge_free(call(host, "submit", "{\"op\":\"state\"}", EXT_PLEDGE_INVALID));
+  /* The asynchronous operations are not themselves submitted. */
+  ext_pledge_free(call(host, "submit", "{\"op\":\"results\"}", EXT_PLEDGE_INVALID));
+  ext_pledge_free(call(host, "submit", "{\"op\":\"start\",\"input\":[1]}", EXT_PLEDGE_INVALID));
   ext_pledge_free(call(host, "cancel", "{\"id\":999}", EXT_PLEDGE_NOT_FOUND));
   expect(host, "results", "{\"timeout_ms\":0}", "[]");
 
@@ -661,6 +714,8 @@ int main(int argc, char **argv) {
   ext_pledge_free(call(store, "snapshot", "{}", EXT_PLEDGE_INVALID));
   ext_pledge_free(call(store, "nothing", "{}", EXT_PLEDGE_UNSUPPORTED));
   ext_pledge_free(call(store, "ids", "[1]", EXT_PLEDGE_INVALID));
+  async_store(store);
+  async_close_in_flight();
   make_dir(user);
   make_dir(system_root);
   snprintf(config, sizeof config, "{\"object\":\"layered\",\"roots\":[\"%s\",\"%s\"]}", user, system_root);

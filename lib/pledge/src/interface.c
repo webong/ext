@@ -2,7 +2,17 @@
  * called by operation name with JSON in and out, closed by handle, as lib/ledger's are. A binding
  * in any language binds these and nothing else; the typed API stays for C callers. Handle 0 is the
  * library itself: the pure services of ext_pledge_services_call and the digests and trust records.
- * Handles are never reused; an object is freed once it is closed and no call holds it. */
+ * Handles are never reused; an object is freed once it is closed and no call holds it.
+ *
+ * Every object handle also runs any of its operations asynchronously, the same way for every kind
+ * of object: "submit" {op, input} queues the operation on the engine's worker pool and returns its
+ * id at once; "results" takes the finished ones, {id, op, status, code, result?}; "cancel" {id}
+ * signals the cancellation an operation honours (a host's start, call, invoke and drain do); and
+ * "notify_fd" is one descriptor (an event HANDLE on Windows) that is readable while the object has
+ * events to take or results to collect, or is closing. A binding on an event loop watches that one
+ * descriptor and never blocks a thread; a binding without one calls operations directly, which is
+ * the same operation run on the caller's thread. A submitted operation holds its object, so closing
+ * the handle frees the object once the operations in flight return. */
 #include "ext_pledge_host.h"
 #include "interface_host.h"
 #include "interface_graph.h"
@@ -11,21 +21,29 @@
 #include "interface_store.h"
 #include "package_run.h"
 #include "package_seal.h"
+#include "progress.h"
+#include "runtime.h"
 #include "fs.h"
 #include "sync.h"
 #include "wire.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 enum { K_STORE = 1, K_LAYERED, K_HOST, K_WRITER, K_GRAPH, K_SCOPE, K_PEER };
+
+typedef struct async_state async_state;
 
 typedef struct entry {
   uint64_t id;
   int kind;
   void *ptr;
   int inflight, closing;
+  async_state *async; /* created by the first submit, results or notify_fd */
 } entry;
+
+static void async_free(async_state *a);
 
 static pthread_mutex_t table_lock = PTHREAD_MUTEX_INITIALIZER;
 static entry **table;
@@ -47,6 +65,8 @@ static void destroy(entry *e) {
     ext_interface_peer_free(e->ptr);
   else
     ext_interface_host_free(e->ptr);
+  /* Last: releasing the runtime may end the worker pool this runs on. */
+  async_free(e->async);
   free(e);
 }
 
@@ -108,6 +128,378 @@ static void release(entry *e) {
     destroy(e);
 }
 
+/* ---- asynchronous operations, for every object ---- */
+
+enum { ASYNC_MAX = 1024 }; /* operations in flight and results not yet taken, per object */
+
+typedef struct async_job {
+  struct async_job *next;
+  entry *e;
+  uint64_t id;
+  char *op;
+  yyjson_doc *doc;
+  ext_pledge_cancel *cancel;
+} async_job;
+
+typedef struct async_result {
+  struct async_result *next;
+  char *json;
+  size_t len;
+} async_result;
+
+struct async_state {
+  pthread_mutex_t m;
+  pthread_cond_t c;
+  ext_notifier own;
+  int has_own;
+  ext_notifier *notify; /* the object's own event notifier, or own */
+  ext_runtime *runtime;
+  async_job *jobs;
+  async_result *head, *tail;
+  size_t active, queued;
+  uint64_t next_id;
+  int closing;
+};
+
+/* The notifier of the object's event queue, which results share (with their own reason bit) so a
+ * binding watches one descriptor per object. */
+static ext_notifier *events_notifier(entry *e) {
+  switch (e->kind) {
+  case K_HOST:
+    return ext_interface_host_notifier(e->ptr);
+  case K_GRAPH:
+    return ext_interface_host_notifier(ext_interface_graph_events(e->ptr));
+  case K_SCOPE:
+    return ext_interface_host_notifier(ext_interface_scope_events(e->ptr));
+  case K_PEER:
+    return ext_interface_host_notifier(ext_interface_peer_events(e->ptr));
+  default:
+    return NULL;
+  }
+}
+
+static void async_free(async_state *a) {
+  if (!a)
+    return;
+  for (async_result *r = a->head, *next; r; r = next) {
+    next = r->next;
+    free(r->json);
+    free(r);
+  }
+  if (a->has_own)
+    ext_notifier_destroy(&a->own);
+  pthread_cond_destroy(&a->c);
+  pthread_mutex_destroy(&a->m);
+  ext_runtime *rt = a->runtime;
+  free(a);
+  ext_runtime_release(rt);
+}
+
+/* The object's asynchronous state, made the first time it is needed. */
+static ext_pledge_status async_of(entry *e, async_state **out) {
+  pthread_mutex_lock(&table_lock);
+  async_state *a = e->async;
+  pthread_mutex_unlock(&table_lock);
+  if (a) {
+    *out = a;
+    return EXT_PLEDGE_OK;
+  }
+  a = calloc(1, sizeof *a);
+  if (!a)
+    return EXT_PLEDGE_NOMEM;
+  pthread_mutex_init(&a->m, NULL);
+  pthread_cond_init(&a->c, NULL);
+  a->notify = events_notifier(e);
+  ext_pledge_status s = EXT_PLEDGE_OK;
+  if (!a->notify) {
+    s = ext_notifier_init(&a->own);
+    a->has_own = !s;
+    a->notify = &a->own;
+  }
+  if (!s)
+    s = ext_runtime_acquire(&a->runtime);
+  if (s) {
+    async_free(a);
+    return s;
+  }
+  pthread_mutex_lock(&table_lock);
+  if (e->async) {
+    async_state *other = e->async;
+    pthread_mutex_unlock(&table_lock);
+    async_free(a);
+    *out = other;
+    return EXT_PLEDGE_OK;
+  }
+  e->async = a;
+  pthread_mutex_unlock(&table_lock);
+  *out = a;
+  return EXT_PLEDGE_OK;
+}
+
+/* Wakes whoever waits on the object's results once its handle is closed. */
+static void async_close(entry *e) {
+  pthread_mutex_lock(&table_lock);
+  async_state *a = e->async;
+  pthread_mutex_unlock(&table_lock);
+  if (!a)
+    return;
+  pthread_mutex_lock(&a->m);
+  a->closing = 1;
+  for (async_job *j = a->jobs; j; j = j->next)
+    ext_pledge_cancel_signal(j->cancel);
+  ext_notifier_set(a->notify, EXT_NOTIFY_RESULTS, 1);
+  pthread_cond_broadcast(&a->c);
+  pthread_mutex_unlock(&a->m);
+}
+
+static ext_pledge_status call_object(entry *e, const char *op, yyjson_val *in,
+                                     const ext_pledge_cancel *cancel, char **out,
+                                     size_t *out_len);
+
+static void async_job_free(async_job *j) {
+  ext_pledge_cancel_destroy(j->cancel);
+  yyjson_doc_free(j->doc);
+  free(j->op);
+  free(j);
+}
+
+static void async_run(void *arg) {
+  async_job *j = arg;
+  entry *e = j->e;
+  async_state *a = e->async;
+  char *result = NULL;
+  size_t result_len = 0;
+  ext_pledge_status s =
+      call_object(e, j->op, yyjson_doc_get_root(j->doc), j->cancel, &result, &result_len);
+  const char *code = ext_pledge_code_name(s);
+  async_result *r = malloc(sizeof *r);
+  if (r) {
+    size_t cap = (s ? 0 : result_len) + strlen(j->op) + strlen(code ? code : "") + 96;
+    r->json = malloc(cap);
+    int w = !r->json ? -1
+            : s      ? snprintf(r->json, cap, "{\"id\":%llu,\"op\":\"%s\",\"status\":%d,\"code\":\"%s\"}",
+                                (unsigned long long)j->id, j->op, (int)s, code ? code : "unknown")
+                     : snprintf(r->json, cap, "{\"id\":%llu,\"op\":\"%s\",\"status\":0,\"code\":\"ok\",\"result\":%.*s}",
+                                (unsigned long long)j->id, j->op, result_len ? (int)result_len : 4,
+                                result_len ? result : "null");
+    if (w < 0) {
+      free(r->json);
+      free(r);
+      r = NULL;
+    } else {
+      r->len = (size_t)w;
+      r->next = NULL;
+    }
+  }
+  free(result);
+  pthread_mutex_lock(&a->m);
+  for (async_job **p = &a->jobs; *p; p = &(*p)->next)
+    if (*p == j) {
+      *p = j->next;
+      break;
+    }
+  a->active--;
+  if (r) {
+    if (a->tail)
+      a->tail->next = r;
+    else
+      a->head = r;
+    a->tail = r;
+    a->queued++;
+    ext_notifier_set(a->notify, EXT_NOTIFY_RESULTS, 1);
+  }
+  pthread_cond_broadcast(&a->c);
+  pthread_mutex_unlock(&a->m);
+  async_job_free(j);
+  release(e); /* may free the object, on this worker */
+}
+
+static int async_op(const char *op) {
+  return !strcmp(op, "submit") || !strcmp(op, "results") || !strcmp(op, "cancel") ||
+         !strcmp(op, "notify_fd");
+}
+
+static ext_pledge_status literal_out(const char *s, char **out, size_t *out_len) {
+  size_t n = strlen(s);
+  *out = malloc(n + 1);
+  if (!*out)
+    return EXT_PLEDGE_NOMEM;
+  memcpy(*out, s, n + 1);
+  *out_len = n;
+  return EXT_PLEDGE_OK;
+}
+
+static int async_uint(yyjson_val *o, const char *key, uint64_t *out);
+
+static ext_pledge_status async_submit(entry *e, yyjson_val *in, char **out, size_t *out_len) {
+  const char *op = yyjson_get_str(yyjson_obj_get(in, "op"));
+  yyjson_val *input = yyjson_obj_get(in, "input");
+  if (!op || !*op || async_op(op) || (input && !yyjson_is_obj(input)))
+    return EXT_PLEDGE_INVALID;
+  async_state *a;
+  ext_pledge_status s = async_of(e, &a);
+  if (s)
+    return s;
+  async_job *j = calloc(1, sizeof *j);
+  if (!j)
+    return EXT_PLEDGE_NOMEM;
+  j->e = e;
+  j->op = strdup(op);
+  if (input) {
+    size_t n = 0;
+    char *raw = yyjson_val_write(input, 0, &n);
+    j->doc = raw ? ext_parse((const uint8_t *)raw, n) : NULL;
+    free(raw);
+  } else {
+    j->doc = ext_parse((const uint8_t *)"{}", 2);
+  }
+  if (!j->op || !j->doc || ext_pledge_cancel_create(&j->cancel)) {
+    async_job_free(j);
+    return EXT_PLEDGE_NOMEM;
+  }
+  pthread_mutex_lock(&a->m);
+  if (a->closing) {
+    pthread_mutex_unlock(&a->m);
+    async_job_free(j);
+    return EXT_PLEDGE_CLOSED;
+  }
+  if (a->active + a->queued >= ASYNC_MAX) {
+    pthread_mutex_unlock(&a->m);
+    async_job_free(j);
+    return EXT_PLEDGE_CAPACITY;
+  }
+  j->id = ++a->next_id;
+  j->next = a->jobs;
+  a->jobs = j;
+  a->active++;
+  pthread_mutex_unlock(&a->m);
+  /* The job holds the object until it returns, as a direct call does. */
+  pthread_mutex_lock(&table_lock);
+  e->inflight++;
+  pthread_mutex_unlock(&table_lock);
+  uint64_t id = j->id;
+  s = ext_worker_pool_submit(ext_runtime_workers(a->runtime), async_run, j);
+  if (s) {
+    pthread_mutex_lock(&a->m);
+    for (async_job **p = &a->jobs; *p; p = &(*p)->next)
+      if (*p == j) {
+        *p = j->next;
+        break;
+      }
+    a->active--;
+    pthread_cond_broadcast(&a->c);
+    pthread_mutex_unlock(&a->m);
+    async_job_free(j);
+    release(e);
+    return s;
+  }
+  char json[48];
+  snprintf(json, sizeof json, "{\"id\":%llu}", (unsigned long long)id);
+  return literal_out(json, out, out_len);
+}
+
+static void async_wait(async_state *a, int64_t ms) {
+  struct timespec t;
+#ifdef __APPLE__
+  t.tv_sec = (time_t)(ms / 1000);
+  t.tv_nsec = (long)(ms % 1000) * 1000000;
+  pthread_cond_timedwait_relative_np(&a->c, &a->m, &t);
+#else
+  clock_gettime(CLOCK_REALTIME, &t);
+  int64_t ns = (int64_t)t.tv_nsec + (ms % 1000) * 1000000;
+  t.tv_sec += (time_t)(ms / 1000 + ns / 1000000000);
+  t.tv_nsec = (long)(ns % 1000000000);
+  pthread_cond_timedwait(&a->c, &a->m, &t);
+#endif
+}
+
+static ext_pledge_status async_results(entry *e, yyjson_val *in, char **out, size_t *out_len) {
+  uint64_t timeout = 0, max = 64;
+  if ((yyjson_obj_get(in, "timeout_ms") && !async_uint(in, "timeout_ms", &timeout)) ||
+      (yyjson_obj_get(in, "max") && !async_uint(in, "max", &max)) || !max ||
+      timeout > UINT32_MAX)
+    return EXT_PLEDGE_INVALID;
+  async_state *a;
+  ext_pledge_status s = async_of(e, &a);
+  if (s)
+    return s;
+  int64_t deadline = ext_mono_ns() / 1000000 + (int64_t)timeout;
+  pthread_mutex_lock(&a->m);
+  while (!a->head && !a->closing) {
+    int64_t left = deadline - ext_mono_ns() / 1000000;
+    if (left <= 0)
+      break;
+    async_wait(a, left);
+  }
+  if (!a->head && a->closing) {
+    pthread_mutex_unlock(&a->m);
+    return EXT_PLEDGE_CLOSED;
+  }
+  size_t n = 3, taken = 0;
+  for (async_result *r = a->head; r && taken < max; r = r->next, taken++)
+    n += r->len + 1;
+  char *json = malloc(n);
+  if (!json) {
+    pthread_mutex_unlock(&a->m);
+    return EXT_PLEDGE_NOMEM;
+  }
+  size_t at = 0;
+  json[at++] = '[';
+  for (size_t i = 0; i < taken; i++) {
+    async_result *r = a->head;
+    if (i)
+      json[at++] = ',';
+    memcpy(json + at, r->json, r->len);
+    at += r->len;
+    a->head = r->next;
+    if (!a->head)
+      a->tail = NULL;
+    a->queued--;
+    free(r->json);
+    free(r);
+  }
+  json[at++] = ']';
+  json[at] = 0;
+  if (!a->head && !a->closing)
+    ext_notifier_set(a->notify, EXT_NOTIFY_RESULTS, 0);
+  pthread_mutex_unlock(&a->m);
+  *out = json, *out_len = at;
+  return EXT_PLEDGE_OK;
+}
+
+static ext_pledge_status async_cancel(entry *e, yyjson_val *in, char **out, size_t *out_len) {
+  uint64_t id = 0;
+  if (!async_uint(in, "id", &id) || !id)
+    return EXT_PLEDGE_INVALID;
+  async_state *a;
+  ext_pledge_status s = async_of(e, &a);
+  if (s)
+    return s;
+  int found = 0;
+  pthread_mutex_lock(&a->m);
+  for (async_job *j = a->jobs; j; j = j->next)
+    if (j->id == id) {
+      ext_pledge_cancel_signal(j->cancel);
+      found = 1;
+      break;
+    }
+  pthread_mutex_unlock(&a->m);
+  return found ? literal_out("null", out, out_len) : EXT_PLEDGE_NOT_FOUND;
+}
+
+static ext_pledge_status async_notify_fd(entry *e, char **out, size_t *out_len) {
+  async_state *a;
+  ext_pledge_status s = async_of(e, &a);
+  if (s)
+    return s;
+  ext_reactor_fd fd = ext_notifier_fd(a->notify);
+  if (fd == EXT_REACTOR_INVALID_FD)
+    return EXT_PLEDGE_IO;
+  char json[32];
+  snprintf(json, sizeof json, "%lld", (long long)fd);
+  return literal_out(json, out, out_len);
+}
+
 /* ---- JSON helpers ---- */
 
 static const char *str(yyjson_val *o, const char *key) {
@@ -134,6 +526,10 @@ static int raw_uint(yyjson_val *v, uint64_t *out) {
   }
   *out = x;
   return 1;
+}
+
+static int async_uint(yyjson_val *o, const char *key, uint64_t *out) {
+  return raw_uint(yyjson_obj_get(o, key), out);
 }
 
 static ext_pledge_status uint_of(yyjson_val *o, const char *key, uint64_t *out) {
@@ -368,6 +764,7 @@ ext_pledge_status ext_pledge_close(uint64_t handle) {
   pthread_mutex_unlock(&table_lock);
   if (!e)
     return s;
+  async_close(e);
   if (e->kind == K_HOST)
     ext_interface_host_shutdown(e->ptr);
   else if (e->kind == K_SCOPE)
@@ -585,6 +982,18 @@ static ext_pledge_status call_layered(ext_pledge_layered *l, const char *op, yyj
   return EXT_PLEDGE_UNSUPPORTED;
 }
 
+static ext_pledge_status call_object(entry *e, const char *op, yyjson_val *in,
+                                     const ext_pledge_cancel *cancel, char **out,
+                                     size_t *out_len) {
+  return e->kind == K_STORE     ? call_store(e->ptr, op, in, out, out_len)
+         : e->kind == K_LAYERED ? call_layered(e->ptr, op, in, out, out_len)
+         : e->kind == K_SCOPE   ? ext_interface_scope_call(e->ptr, op, in, out, out_len)
+         : e->kind == K_GRAPH   ? ext_interface_graph_call(e->ptr, op, in, out, out_len)
+         : e->kind == K_PEER    ? ext_interface_peer_call(e->ptr, op, in, out, out_len)
+         : e->kind == K_WRITER  ? EXT_PLEDGE_UNSUPPORTED
+                                : ext_interface_host_call_cancel(e->ptr, op, in, cancel, out, out_len);
+}
+
 ext_pledge_status ext_pledge_call(uint64_t handle, const char *op, const char *input, size_t len,
                                   char **out, size_t *out_len) {
   if (!op || !out || !out_len)
@@ -609,13 +1018,11 @@ ext_pledge_status ext_pledge_call(uint64_t handle, const char *op, const char *i
     if (!e) {
       s = EXT_PLEDGE_NOT_FOUND;
     } else {
-      s = e->kind == K_STORE     ? call_store(e->ptr, op, in, out, out_len)
-          : e->kind == K_LAYERED ? call_layered(e->ptr, op, in, out, out_len)
-          : e->kind == K_SCOPE ? ext_interface_scope_call(e->ptr, op, in, out, out_len)
-          : e->kind == K_GRAPH ? ext_interface_graph_call(e->ptr, op, in, out, out_len)
-          : e->kind == K_PEER ? ext_interface_peer_call(e->ptr, op, in, out, out_len)
-          : e->kind == K_WRITER ? EXT_PLEDGE_UNSUPPORTED
-                                 : ext_interface_host_call(e->ptr, op, in, out, out_len);
+      s = !strcmp(op, "submit")      ? async_submit(e, in, out, out_len)
+          : !strcmp(op, "results")   ? async_results(e, in, out, out_len)
+          : !strcmp(op, "cancel")    ? async_cancel(e, in, out, out_len)
+          : !strcmp(op, "notify_fd") ? async_notify_fd(e, out, out_len)
+                                     : call_object(e, op, in, NULL, out, out_len);
       release(e);
     }
   }

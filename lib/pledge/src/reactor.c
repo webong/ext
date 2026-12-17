@@ -128,12 +128,13 @@ void ext_notifier_destroy(ext_notifier *n) {
   pthread_mutex_destroy(&n->mu);
 }
 
-void ext_notifier_signal(ext_notifier *n) {
+void ext_notifier_set(ext_notifier *n, unsigned reason, int on) {
   if (!n)
     return;
   pthread_mutex_lock(&n->mu);
-  if (!n->signaled) {
-    n->signaled = 1;
+  unsigned was = n->signaled;
+  unsigned now = on ? was | reason : was & ~reason;
+  if (!was && now) {
 #if defined(_WIN32)
     if (n->event)
       SetEvent((HANDLE)n->event);
@@ -154,15 +155,7 @@ void ext_notifier_signal(ext_notifier *n) {
       } while (r < 0 && errno == EINTR);
     }
 #endif
-  }
-  pthread_mutex_unlock(&n->mu);
-}
-
-void ext_notifier_clear(ext_notifier *n) {
-  if (!n)
-    return;
-  pthread_mutex_lock(&n->mu);
-  if (n->signaled) {
+  } else if (was && !now) {
 #if defined(_WIN32)
     if (n->event)
       ResetEvent((HANDLE)n->event);
@@ -179,10 +172,14 @@ void ext_notifier_clear(ext_notifier *n) {
       }
     }
 #endif
-    n->signaled = 0;
   }
+  n->signaled = now;
   pthread_mutex_unlock(&n->mu);
 }
+
+void ext_notifier_signal(ext_notifier *n) { ext_notifier_set(n, EXT_NOTIFY_EVENTS, 1); }
+
+void ext_notifier_clear(ext_notifier *n) { ext_notifier_set(n, EXT_NOTIFY_EVENTS, 0); }
 
 ext_reactor_fd ext_notifier_fd(const ext_notifier *n) {
   if (!n)

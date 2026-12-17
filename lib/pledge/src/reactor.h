@@ -81,7 +81,7 @@ void ext_reactor_stop(ext_reactor *r);
  * event loops (libuv, epoll, kqueue, poll, WaitForSingleObject) can watch. */
 typedef struct ext_notifier {
   pthread_mutex_t mu;
-  int signaled;
+  unsigned signaled; /* the reasons it is readable, one bit each */
 #if defined(_WIN32)
   void *event; /* HANDLE */
 #elif defined(__linux__) && !defined(EXT_REACTOR_USE_POLL)
@@ -93,6 +93,11 @@ typedef struct ext_notifier {
 
 ext_pledge_status ext_notifier_init(ext_notifier *n);
 void ext_notifier_destroy(ext_notifier *n);
+/* The descriptor is readable while any reason bit is set. Independent sources
+ * (an object's event queue and its completed submissions) each own a bit. */
+enum { EXT_NOTIFY_EVENTS = 1u << 0, EXT_NOTIFY_RESULTS = 1u << 1 };
+void ext_notifier_set(ext_notifier *n, unsigned reason, int on);
+/* signal and clear set and clear EXT_NOTIFY_EVENTS. */
 void ext_notifier_signal(ext_notifier *n);
 void ext_notifier_clear(ext_notifier *n);
 ext_reactor_fd ext_notifier_fd(const ext_notifier *n);

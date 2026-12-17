@@ -14,8 +14,8 @@ import (
 	"io"
 	"os"
 
-	"github.com/webong/ext/pkg/ext-go/cengine/pledge"
-	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
+	cpledge "github.com/webong/ext/pkg/ext-go/cengine/pledge"
+	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/hashicorp"
 )
 
@@ -61,9 +61,10 @@ func run() error {
 		}
 		return hashicorp.Serve(guest, *protocol)
 	}
-	// The host is the C engine (cengine/pledge), over whichever driver the program holds: purego
-	// with EXT_PLEDGE_LIBRARY, or cgo or c2go when the program imports one.
-	lib, err := pledge.Default()
+	// The data model comes from cgoengine/pledge; the host is the C engine (cengine/pledge),
+	// over whichever driver the program holds: purego with EXT_PLEDGE_LIBRARY, or cgo or c2go
+	// when the program imports one.
+	lib, err := cpledge.Default()
 	if err != nil {
 		return err
 	}

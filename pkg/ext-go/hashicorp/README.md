@@ -43,10 +43,11 @@ Open a session on the C engine (`cengine/pledge`, over whichever driver the prog
 consumer's trust verifier and per-call authorizer. In its `Connect` callback, start the plugin with
 `hashicorp.ConnectProcess` (a reviewed executable, its SHA-256 and the protocol), or create a
 dedicated `goplugin.Client` with the same native handshake and `hashicorp.Plugin{}` in its `Plugins`
-map and call `hashicorp.Connect(ctx, client)`:
+map and call `hashicorp.Connect(ctx, client)`. A program takes the data model from
+`cgoengine/pledge` (imported as `plugin` here) and the session from `cengine/pledge` (`cpledge`):
 
 ```go
-lib, err := pledge.Default()
+lib, err := cpledge.Default()
 session, err := lib.Open(ctx, descriptor, plugin.Options{
     Verify:    verifyReviewedDescriptor,
     Authorize: authorizeRequest,

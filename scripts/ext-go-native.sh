@@ -53,7 +53,7 @@ export EXT_PLEDGE_LIBRARY="$library_path" EXT_LEDGER_LIBRARY="$ledger_path"
 
 # The plugin binding: one Go API (cengine/pledge) held to the same checks (pledgetest) through
 # each driver of the engine's interface, purego here and the linked C library below.
-go test ./pkg/ext-go/cengine/pledge -count=1 -json | python3 scripts/check-go-test-results.py TestPuregoDriver/Engine/SessionErrorCauses TestPuregoDriver/Engine/ProcessObserverEvents TestPuregoDriver/RegistryReleasesClosedTargets TestPuregoDriver/SessionPreservesCallerContextAndTransportError TestPuregoDriver
+go test ./pkg/ext-go/cengine/pledge -count=1 -json | python3 scripts/check-go-test-results.py TestPuregoDriver/Engine/SessionErrorCauses TestPuregoDriver/Engine/ProcessObserverEvents TestPuregoDriver/RegistryReleasesClosedTargets TestPuregoDriver/SessionPreservesCallerContextAndTransportError
 go test ./pkg/ext-go/cgoengine/pledge -run '^TestSharedLibrarySessionServesReverseCallsAndProgress$' -count=1 -json | python3 scripts/check-go-test-results.py TestSharedLibrarySessionServesReverseCallsAndProgress
 go test ./pkg/ext-go/cengine/pledge/host -count=1 -json | python3 scripts/check-go-test-results.py TestRegistryCases
 EXT_PLEDGE_BUILD="$(dirname "$library_path")" go test ./pkg/ext-go/cengine/library -run "^TestCommandScopeDescription$" -count=1 -json | python3 scripts/check-go-test-results.py TestCommandScopeDescription

@@ -113,6 +113,11 @@ int dirfd(DIR *d) { return *(int *)((char *)d + 4096); }
 int ext_fcntl(int fd, int cmd, ...) {
   if (cmd == F_GETFL)
     return fcntl(fd, cmd);
+  /* The libc cannot read descriptor flags. FD_CLOEXEC is the only one, and the engine reads them
+     only to add it (reactor.c), so an open descriptor reports none: F_GETFL tells whether it is
+     open, with EBADF when it is not. */
+  if (cmd == F_GETFD)
+    return fcntl(fd, F_GETFL) < 0 ? -1 : 0;
   va_list ap;
   va_start(ap, cmd);
   int arg = va_arg(ap, int);

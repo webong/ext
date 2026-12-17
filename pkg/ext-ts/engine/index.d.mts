@@ -46,6 +46,9 @@ export interface Registry {
  route(from: RegistryEnd, to: RegistryEnd): void;
 }
 export interface EngineEvent { stage: string; code: string; durationMilliseconds: number; identity: {id: string; revision: string}; contract?: {name: string; version: string}; operation?: string; requestID?: string }
+/** A plugin served from JS. `handle` runs on the JS thread for each validated request; its signal aborts
+ * when the call's time (`maxCallDuration`, milliseconds, default 30000, and the invoke's timeout) runs out.
+ * A handler that throws or does not answer in time answers operation_failed. */
 export interface GuestOptions { descriptor: unknown; maxCallDuration?: number; handle(request: unknown, context: CallbackContext): GuestReply | Promise<GuestReply> }
 /** A host's calls run on the engine's own threads and settle from Node's loop; one rejects with an
  * Error whose `status` and `code` are the engine's (`canceled` when its signal aborted, `closed` when

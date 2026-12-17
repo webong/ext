@@ -28,6 +28,19 @@ test('abort with a late promise is safe',async()=>{
  const abort=new AbortController();setTimeout(()=>abort.abort(),5);
  await assert.rejects(g.invoke(envelope(),{signal:abort.signal}),e=>e.status===12);g.close();await new Promise(r=>setTimeout(r,80));
 });
+test('guest requests are answered from the JS thread, concurrently and within their time',async()=>{
+ const g=new engine.Guest({descriptor,maxCallDuration:200,handle:async(r,context)=>{
+  if(r.operation==='wait'){assert.ok(context.timeout<=200);await new Promise(resolve=>context.signal.addEventListener('abort',resolve));return {payload:'late'};}
+  await new Promise(resolve=>setTimeout(resolve,r.payload.value));return {payload:r.payload};
+ }});
+ try{
+  const replies=await Promise.all([30,10,20].map(value=>g.invoke(envelope('echo',{value}))));
+  assert.deepEqual(replies.map(r=>r.payload),[{value:30},{value:10},{value:20}]);
+  const hung=await g.invoke(envelope('wait'));
+  assert.equal(hung.error?.code,'operation_failed');assert.equal(hung.payload,undefined);
+ }finally{g.close();}
+ await assert.rejects(g.invoke(envelope()),/guest closed/);
+});
 test('C host with async policy, generated calls and drain',{skip:!process.env.EXT_CENGINE_GUEST},async()=>{
  let verified=0,authorized=0;
  const host=await engine.Host.open({executable:process.env.EXT_CENGINE_GUEST,descriptor,verify:async()=>{verified++;return true;},authorize:async()=>{authorized++;return true;}});

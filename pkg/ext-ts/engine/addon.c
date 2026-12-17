@@ -1,5 +1,4 @@
 #define _POSIX_C_SOURCE 200809L
-#include "ext_pledge_author.h"
 #include "ext_pledge_host.h"
 #include "ext_pledge_instance.h"
 #include "ext_pledge_stream.h"
@@ -16,8 +15,6 @@
 #include <uv.h>
 #endif
 
-static const napi_type_tag binding_tag = {0xd709f6b1ec467f01ULL,
-                                          0xbac017ce5969d93fULL};
 static const napi_type_tag cancel_tag = {0x1f3308617d268b41ULL,
                                          0x9650dfcb91149861ULL};
 static int external(napi_env env, napi_value value, const napi_type_tag *tag,
@@ -26,15 +23,6 @@ static int external(napi_env env, napi_value value, const napi_type_tag *tag,
   return napi_check_object_type_tag(env, value, tag, &tagged) == napi_ok &&
          tagged && napi_get_value_external(env, value, out) == napi_ok;
 }
-/* A guest: its engine object and the JS function that serves its requests. */
-typedef struct {
-  ext_pledge_guest *guest;
-  napi_threadsafe_function handle;
-  napi_env env;
-  int cleanup_hook;
-  size_t jobs;
-  int disposed;
-} binding;
 typedef struct {
   pthread_mutex_t mu;
   pthread_cond_t changed;
@@ -228,19 +216,6 @@ static ext_pledge_status invoke_js(napi_threadsafe_function fn, const uint8_t *i
   release_callback(r);
   return status;
 }
-static ext_pledge_status handle(void *u, void *call, const uint8_t *p, size_t n,
-                         uint32_t ms, ext_pledge_guest_emit emit, void *sink) {
-  binding *b = u;
-  ext_pledge_call_options o = *(ext_pledge_call_options *)call;
-  o.timeout_ms = ms;
-  ext_pledge_buffer out = {0};
-  uint32_t kind = 0;
-  ext_pledge_status s = invoke_js(b->handle, p, n, &o, NULL, &kind, &out);
-  if (!s)
-    s = emit(sink, kind, out.data, out.len);
-  ext_pledge_buffer_free(&out);
-  return s;
-}
 static int tsfn(napi_env env, napi_value function,
                 napi_threadsafe_function *out) {
   napi_valuetype type;
@@ -253,69 +228,6 @@ static int tsfn(napi_env env, napi_value function,
     return 0;
   napi_unref_threadsafe_function(env, *out);
   return 1;
-}
-static void cleanup_binding(void *data) {
-  binding *b = data;
-  b->cleanup_hook = 0;
-  if (b->handle) {
-    napi_release_threadsafe_function(b->handle, napi_tsfn_abort);
-    b->handle = NULL;
-  }
-}
-static void dispose_contents(binding *b) {
-  if (b->cleanup_hook)
-    napi_remove_env_cleanup_hook(b->env, cleanup_binding, b);
-  cleanup_binding(b);
-  ext_pledge_guest_destroy(b->guest);
-  b->guest = NULL;
-}
-static void destroy_binding(napi_env env, void *data, void *hint) {
-  (void)env;
-  (void)hint;
-  binding *b = data;
-  dispose_contents(b);
-  free(b);
-}
-static int register_cleanup(napi_env env, binding *b) {
-  b->env = env;
-  if (napi_add_env_cleanup_hook(env, cleanup_binding, b) != napi_ok)
-    return 0;
-  b->cleanup_hook = 1;
-  return 1;
-}
-static napi_value create_guest(napi_env env, napi_callback_info info) {
-  size_t count = 3;
-  napi_value args[3], external;
-  if (napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok ||
-      count != 3)
-    return failure(env, "invalid guest arguments");
-  size_t n = 0;
-  char *descriptor = string(env, args[0], &n);
-  uint32_t ms = 0;
-  binding *b = calloc(1, sizeof(*b));
-  ext_pledge_status status = EXT_PLEDGE_INVALID;
-  if (descriptor && b && napi_get_value_uint32(env, args[1], &ms) == napi_ok &&
-      tsfn(env, args[2], &b->handle)) {
-    ext_pledge_guest_options options = {EXT_PLEDGE_HOST_ABI_VERSION,
-                                 sizeof(options),
-                                 (uint8_t *)descriptor,
-                                 n,
-                                 ms,
-                                 b,
-                                 handle};
-    status = ext_pledge_guest_create(&options, &b->guest);
-  }
-  free(descriptor);
-  if (status || !register_cleanup(env, b) ||
-      napi_create_external(env, b, destroy_binding, NULL, &external) !=
-          napi_ok) {
-    if (b)
-      destroy_binding(env, b, NULL);
-    return failure(env, ext_pledge_host_status_string(status ? status : EXT_PLEDGE_IO));
-  }
-  if (napi_type_tag_object(env, external, &binding_tag) != napi_ok)
-    return failure(env, "cannot tag native handle");
-  return external;
 }
 static void destroy_cancel(napi_env env, void *data, void *hint) {
   (void)env;
@@ -348,24 +260,9 @@ static napi_value signal_cancel(napi_env env, napi_callback_info info) {
   return undefined(env);
 }
 static napi_value failure_status(napi_env env, ext_pledge_status status);
-static napi_value close_guest(napi_env env, napi_callback_info info) {
-  size_t n = 1;
-  napi_value arg;
-  binding *b = NULL;
-  if (napi_get_cb_info(env, info, &n, &arg, NULL, NULL) != napi_ok || n != 1 ||
-      !external(env, arg, &binding_tag, (void **)&b))
-    return failure(env, "invalid guest");
-  b->disposed = 1;
-  if (!b->jobs)
-    dispose_contents(b);
-  return undefined(env);
-}
 typedef struct {
   napi_async_work work;
   napi_deferred deferred;
-  napi_ref owner, signal;
-  binding *binding;
-  ext_pledge_call_options options;
   char *operation;
   char *root;
   uint8_t *input;
@@ -376,8 +273,7 @@ typedef struct {
 static void execute(napi_env env, void *data) {
   (void)env;
   job *j = data;
-  binding *b = j->binding;
-  if (j->root) {
+  {
     if (!strcmp(j->operation, "verify")) {
       j->status = ext_pledge_package_verify(j->input, j->input_len, j->root);
     } else if (!strcmp(j->operation, "digest")) {
@@ -400,22 +296,9 @@ static void execute(napi_env env, void *data) {
       }
     } else
       j->status = EXT_PLEDGE_INVALID;
-  } else if (!strcmp(j->operation, "guest.invoke") && b->guest)
-    j->status =
-        ext_pledge_guest_invoke(b->guest, j->input, j->input_len,
-                         j->options.timeout_ms, &j->options, &j->output);
-  else if (!strcmp(j->operation, "descriptor") && b->guest)
-    j->status = ext_pledge_guest_descriptor(b->guest, &j->output);
-  else
-    j->status = EXT_PLEDGE_INVALID;
-  if (ext_pledge_cancel_is_signaled(j->options.cancel))
-    j->status = EXT_PLEDGE_CANCELED;
+  }
 }
 static void free_job(napi_env env, job *j) {
-  if (j->owner)
-    napi_delete_reference(env, j->owner);
-  if (j->signal)
-    napi_delete_reference(env, j->signal);
   if (j->work)
     napi_delete_async_work(env, j->work);
   free(j->operation);
@@ -443,50 +326,7 @@ static void complete(napi_env env, napi_status code, void *data) {
                             j->output.data ? j->output.len : 4, &value);
     napi_resolve_deferred(env, j->deferred, value);
   }
-  if (j->binding) {
-    j->binding->jobs--;
-    if (j->binding->disposed && !j->binding->jobs)
-      dispose_contents(j->binding);
-  }
   free_job(env, j);
-}
-static napi_value request(napi_env env, napi_callback_info info) {
-  size_t count = 5;
-  napi_value args[5], promise, name;
-  /* (guest, operation, input, timeout, cancel) */
-  if (napi_get_cb_info(env, info, &count, args, NULL, NULL) != napi_ok ||
-      count != 5)
-    return failure(env, "invalid call arguments");
-  job *j = calloc(1, sizeof(*j));
-  if (!j)
-    return failure(env, "allocation failed");
-  size_t on = 0;
-  void *cancel = NULL;
-  j->options.struct_size = sizeof(j->options);
-  if (!external(env, args[0], &binding_tag, (void **)&j->binding) ||
-      !external(env, args[4], &cancel_tag, &cancel) ||
-      napi_get_value_uint32(env, args[3], &j->options.timeout_ms) != napi_ok ||
-      !j->options.timeout_ms || !(j->operation = string(env, args[1], &on)) ||
-      strlen(j->operation) != on ||
-      !(j->input = (uint8_t *)string(env, args[2], &j->input_len)))
-    goto invalid;
-  if (j->binding->disposed)
-    goto invalid;
-  j->options.cancel = cancel;
-  if (napi_create_reference(env, args[0], 1, &j->owner) != napi_ok ||
-      napi_create_reference(env, args[4], 1, &j->signal) != napi_ok ||
-      napi_create_promise(env, &j->deferred, &promise) != napi_ok)
-    goto invalid;
-  napi_create_string_utf8(env, "ext-engine-call", NAPI_AUTO_LENGTH, &name);
-  if (napi_create_async_work(env, NULL, name, execute, complete, j, &j->work) !=
-          napi_ok ||
-      napi_queue_async_work(env, j->work) != napi_ok)
-    goto invalid;
-  j->binding->jobs++;
-  return promise;
-invalid:
-  free_job(env, j);
-  return failure(env, "invalid call or allocation failure");
 }
 /* An error with the engine's status as .status, as a rejected call has. */
 static napi_value status_error(napi_env env, ext_pledge_status status) {
@@ -2021,11 +1861,8 @@ static napi_value init(napi_env env, napi_value exports) {
       {"peerEvents", NULL, wait_peer_events, NULL, NULL, NULL, napi_default, NULL},
       {"peerRequest", NULL, request_peer, NULL, NULL, NULL, napi_default, NULL},
       {"closePeer", NULL, request_peer, NULL, NULL, NULL, napi_default, (void *)1},
-      {"createGuest", NULL, create_guest, NULL, NULL, NULL, napi_default, NULL},
       {"newCancel", NULL, new_cancel, NULL, NULL, NULL, napi_default, NULL},
       {"cancel", NULL, signal_cancel, NULL, NULL, NULL, napi_default, NULL},
-      {"closeGuest", NULL, close_guest, NULL, NULL, NULL, napi_default, NULL},
-      {"request", NULL, request, NULL, NULL, NULL, napi_default, NULL},
       {"service", NULL, service, NULL, NULL, NULL, napi_default, NULL},
       {"integrity", NULL, integrity, NULL, NULL, NULL, napi_default, NULL},
       {"createInstances", NULL, create_instances, NULL, NULL, NULL,

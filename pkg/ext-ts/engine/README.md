@@ -12,7 +12,7 @@ returning false or throwing denies access. `call` supplies identity, surface,
 ID and deadline in C and returns the full response envelope. Domain errors remain
 in `response.error`. Call options accept a timeout in milliseconds and AbortSignal.
 
-A `Host` (and a `Registry`) is an object of the engine's described interface
+A `Host`, a `Guest` and a `Registry` are objects of the engine's described interface
 (`ext_pledge_open`, see `ext_pledge_host.h`), driven from Node's own loop: each
 operation is submitted to the engine's worker pool, and the engine's questions
 (verify, authorize, reverse calls), progress and observations are events in the
@@ -25,12 +25,13 @@ calls can wait. A rejected call carries the engine's `status` and `code`
 abandoned in flight ends the plugin's session. A pending call holds the loop open.
 
 `Guest` accepts an immutable descriptor and an async handler returning
-`{payload}` or `{error}`. Private exceptions are sanitized. Its native calls run on
-libuv workers; callbacks run on the JS thread with a bounded AbortSignal.
-Cancellation and late promise settlement do not retain borrowed C pointers.
-Callbacks must cooperate and must not recursively wait on the same guest.
-The shared libuv pool limits simultaneously blocked guest and manager calls;
-applications must account for that when choosing their worker concurrency.
+`{payload}` or `{error}`. The engine validates each request and frames each
+response; the request reaches the handler on the JS thread as the guest's
+`request` event, the same way a host's policy questions do, with an AbortSignal
+that aborts when the call's time (`maxCallDuration`, default 30 s, and the
+invoke's timeout) runs out. A handler that throws, or does not answer in time,
+answers `operation_failed`, and nothing private reaches the response. A late
+answer is discarded.
 
 `new engine.Peer(config)` opens a native directory, server, or client. Use
 `start` and `status` to select a live registration, publish a descriptor, or
@@ -153,8 +154,8 @@ from a GC finalizer, because a disposer would have to wait on the JS thread.
 takes sequences starting at 1, each the previous plus one, and limits of 1..256.
 A stream the scope does not own, or one already removed, is reported as denied.
 
-Manager calls run on libuv workers and their callbacks on the JS thread, so, as with
-guests, concurrently blocked calls are bounded by the libuv pool. Callbacks must not
+Manager calls run on libuv workers and their callbacks on the JS thread, so
+concurrently blocked calls are bounded by the libuv pool. Callbacks must not
 await another call on the same manager.
 
 Package mutations can coordinate across processes with the CLI's native writer:

@@ -7,19 +7,6 @@ export {download,MAX_REDIRECTS,DEFAULT_MAX_BYTES} from './download.mjs';
 const require=createRequire(import.meta.url);
 const json=value=>JSON.stringify(value??null);
 const timeout=value=>{value??=30_000;if(!Number.isInteger(value)||value<1||value>0xffffffff)throw new TypeError('timeout must be 1..4294967295 milliseconds');return value;};
-// Cancellation belongs to each callback invocation. A late promise can settle
-// safely after native timeout; the addon retains no borrowed engine pointers.
-function callback(fn,policy){
-  if(typeof fn!=='function')throw new TypeError('callback required');
-  return (raw,remaining,reply)=>{
-    const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),remaining);timer.unref();
-    Promise.resolve().then(()=>fn(JSON.parse(raw),{signal:controller.signal,timeout:remaining})).then(value=>{
-      if(policy){reply(value===false?2:0,0,'null');return;}
-      if(value?.error!==undefined)reply(0,1,json(value.error));else reply(0,0,json(value?.payload));
-    }).catch(()=>reply(policy?2:7,0,'null')).finally(()=>clearTimeout(timer));
-  };
-}
-
 // Resource managers: C calls this function on engine threads; the addon blocks
 // the calling worker until reply. Fields are NUL separated after the operation.
 function managerCallback(handlers){
@@ -46,15 +33,6 @@ export const status=Object.freeze({INVALID:1,DENIED:2,MISMATCH:3,UNSUPPORTED:4,C
 /** Load a caller-selected addon built from this package and the C engine. */
 export function loadEngine(addonPath){
  const native=require(addonPath);
- async function request(handle,operation,input,options={}){
-   const duration=timeout(options.timeout);
-   const cancel=native.newCancel();
-   const abort=()=>native.cancel(cancel);options.signal?.addEventListener('abort',abort,{once:true});
-   if(options.signal?.aborted)abort();
-   try{return JSON.parse(await native.request(handle,operation,json(input),duration,cancel));}
-   finally{options.signal?.removeEventListener('abort',abort);}
- }
-
  async function managerRequest(handle,operation,fields,options={},lease){
    const duration=timeout(options.timeout),cancel=native.newCancel();
    const abort=()=>native.cancel(cancel);options.signal?.addEventListener('abort',abort,{once:true});
@@ -305,23 +283,48 @@ export function loadEngine(addonPath){
  // Progress and observations are handed over as they come; a function that throws or rejects
  // does not fail anything.
  function quietly(fn,value){if(typeof fn!=='function')return;try{Promise.resolve(fn(value)).catch(()=>{});}catch{}}
+ // What a guest answers when its handler fails: the engine's own failure, so nothing private leaks.
+ const PLUGIN_FAILED={code:'operation_failed',message:'plugin operation failed'};
+ /** A plugin served from JS: the engine validates each request and frames each response (the
+  * guest object of the described interface), and each request reaches options.handle on the JS
+  * thread as the guest's event, answered with {payload} or {error}. */
  class Guest{
-   #handle;#closed=false;
-   constructor(options){this.#handle=native.createGuest(json(options.descriptor),timeout(options.maxCallDuration),callback(options.handle,false));}
-   descriptor(){if(this.#closed)return Promise.reject(new Error('guest closed'));return request(this.#handle,'descriptor',null);}
+   #object;#handle;#maxCall;#calls=new Map();#next=0;#closed=false;
+   constructor(options){
+     if(typeof options?.handle!=='function')throw new TypeError('callback required');
+     this.#handle=options.handle;this.#maxCall=timeout(options.maxCallDuration);
+     this.#object=new EngineObject({object:'guest',descriptor:options.descriptor,max_call_ms:this.#maxCall},event=>this.#event(event));
+   }
+   async descriptor(){
+     if(this.#closed)throw new Error('guest closed');
+     return this.#object.call('descriptor');
+   }
    // A request the engine cannot even parse (for example an unusable ID) is
    // answered like every other malformed request: as a public invalid_request
    // response, matching the Go guest, not as a failed call.
-   async invoke(envelope,options){
+   async invoke(envelope,options={}){
      if(this.#closed)throw new Error('guest closed');
-     try{return await request(this.#handle,'guest.invoke',envelope,options);}
+     const duration=timeout(options.timeout),tag='g'+(++this.#next);
+     this.#calls.set(tag,Date.now()+Math.min(duration,this.#maxCall));
+     try{return await this.#object.submit('invoke',{request:envelope??null,timeout_ms:duration,tag},options.signal);}
      catch(error){
-       if(error?.status!==1)throw error;
+       if(error?.status!==status.INVALID)throw error;
        const id=typeof envelope?.id==='string'?envelope.id:'';
        return {apiVersion:'ext.io.pc/v1',id,error:{code:'invalid_request',message:'request does not match selected contract'}};
      }
+     finally{this.#calls.delete(tag);}
    }
-   close(){if(!this.#closed){this.#closed=true;native.closeGuest(this.#handle);this.#handle=null;}}
+   #event(event){
+     if(event.kind!=='request'||!event.ticket)return;
+     const deadline=this.#calls.get(event.tag)??Date.now()+this.#maxCall;
+     const remaining=Math.max(1,deadline-Date.now()),controller=new AbortController();
+     const timer=setTimeout(()=>controller.abort(),remaining);timer.unref();
+     Promise.resolve().then(()=>this.#handle(event.data,{signal:controller.signal,timeout:remaining})).then(
+       value=>value?.error!==undefined?{ticket:event.ticket,error:value.error}:{ticket:event.ticket,payload:value?.payload??null},
+       ()=>({ticket:event.ticket,error:PLUGIN_FAILED}),
+     ).then(reply=>{if(!this.#closed){try{this.#object.call('answer',reply);}catch{}}}).finally(()=>clearTimeout(timer));
+   }
+   close(){if(!this.#closed){this.#closed=true;this.#object.close();}}
  }
  // The package store of the C engine: install, upgrade, replace, remove and load reviewed
  // packages under a root, as pkg/ext-go/cengine/pledge/host/store does. A call settles with the

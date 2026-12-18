@@ -43,11 +43,11 @@ if [[ -n "$build_only" ]]; then echo 'Android media fixture APK built and signed
 "$adb" uninstall "$package" >/dev/null 2>&1 || true
 "$adb" install -t "$work/fixture.apk" >/dev/null
 installed=1
-start="$("$adb" shell date '+%m-%d %H:%M:%S.000' | tr -d '\r')"
+"$adb" logcat -c
 echo 'Deny the first screen sharing prompt. Approve sharing the entire screen at the next four prompts.'
 "$adb" shell am start -W -n "$package/.MediaActivity" >/dev/null
 logs() {
-  "$adb" logcat -T "$start" -d -v brief -s EXTMEDIA:I AndroidRuntime:E
+  "$adb" logcat -d -v brief -s EXTMEDIA:I AndroidRuntime:E
 }
 for _ in $(seq 1 100); do
   log="$(logs)"

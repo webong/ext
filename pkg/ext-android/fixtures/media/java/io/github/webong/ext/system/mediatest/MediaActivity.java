@@ -202,7 +202,7 @@ public final class MediaActivity extends Activity {
         String request = "{\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"fixture-" + (++calls)
                 + "\",\"plugin\":{\"id\":\"ext.test.media\",\"revision\":\"fixture\"},\"contract\":{\"name\":\""
                 + contract + "\",\"version\":\"v1\"},\"operation\":\"" + op + "\",\"surface\":\"" + surface
-                + "\",\"payload\":" + payload + "}";
+                + "\",\"deadline\":\"2099-01-01T00:00:00Z\",\"payload\":" + payload + "}";
         return new JSONObject(new String(guest.invoke(request.getBytes(StandardCharsets.UTF_8), 1000),
                 StandardCharsets.UTF_8));
     }

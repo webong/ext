@@ -27,3 +27,9 @@ ci_import_env
 scripts/ext-android-release.sh 0.0.0
 )
 ci_import_env
+
+# The portable media session contract shared by the Android and Apple guests.
+(
+go test ./src/ctx/system/capture/media -count=1
+)
+ci_import_env

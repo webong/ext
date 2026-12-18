@@ -145,6 +145,7 @@ extension AccessibilitySnapshot {
 /// An observation is bounded by `AccessibilityOptions.timeout` and stops when the task running it
 /// is canceled, throwing `AccessibilityObservationError.timeout` or `.canceled` (rule 4 of
 /// docs/adr-architecture.md).
+@available(iOSApplicationExtension, unavailable)
 @MainActor
 public final class SystemAccessibilityObserver {
     private let options: AccessibilityOptions
@@ -292,6 +293,7 @@ func elementBounds(_ element: AXUIElement) -> SurfaceBounds? {
     return surfaceBounds(CGRect(origin: point, size: dimensions))
 }
 #elseif os(iOS)
+@available(iOSApplicationExtension, unavailable)
 extension SystemAccessibilityObserver {
     private struct Node {
         let view: UIView

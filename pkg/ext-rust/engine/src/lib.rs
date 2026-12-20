@@ -6,6 +6,10 @@ pub mod download;
 pub mod endpoint;
 pub mod ffi;
 #[cfg(not(feature = "guest-only"))]
+mod json;
+#[cfg(not(feature = "guest-only"))]
+pub mod object;
+#[cfg(not(feature = "guest-only"))]
 pub mod peer;
 #[cfg(not(feature = "guest-only"))]
 pub mod resources;
@@ -17,8 +21,12 @@ use std::{
     mem::size_of,
     panic::{catch_unwind, AssertUnwindSafe},
     ptr, slice,
-    sync::{Arc, Mutex},
     time::Duration,
+};
+#[cfg(not(feature = "guest-only"))]
+use std::{
+    sync::{Arc, Mutex},
+    thread,
 };
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Error(pub i32);
@@ -42,8 +50,15 @@ impl Error {
     /// What was asked for is not offered: a package that does not serve a contract or has no
     /// entrypoint that fits.
     pub const UNSUPPORTED: Error = Error(4);
+    /// The object is closed, or failed: it serves no more calls.
+    pub const CLOSED: Error = Error(5);
+    pub const TIMEOUT: Error = Error(6);
     /// What was asked for is not there: a package that is not installed.
     pub const NOT_FOUND: Error = Error(10);
+    /// The call was canceled.
+    pub const CANCELED: Error = Error(12);
+    /// Done out of order: a host changed after it was opened.
+    pub const SEQUENCE: Error = Error(15);
     /// The peer broke the framing rules (a frame that is not valid, or that the
     /// call did not allow); the session is closed.
     pub const PROTOCOL: Error = Error(16);
@@ -136,41 +151,6 @@ impl CallOptions<'_> {
 pub type Policy = Box<dyn Fn(&[u8]) -> Result<(), Error> + Send + Sync>;
 #[cfg(not(feature = "guest-only"))]
 pub type Observer = Box<dyn Fn(&[u8]) + Send + Sync>;
-#[cfg(not(feature = "guest-only"))]
-struct Policies {
-    verify: Policy,
-    authorize: Policy,
-    observe: Option<Observer>,
-}
-#[cfg(not(feature = "guest-only"))]
-unsafe extern "C" fn observe(user: *mut c_void, _: *const ffi::Call, p: *const u8, n: usize) {
-    let _ = catch_unwind(AssertUnwindSafe(|| {
-        if let Some(f) = &(*user.cast::<Policies>()).observe {
-            f(slice::from_raw_parts(p, n));
-        }
-    }));
-}
-#[cfg(not(feature = "guest-only"))]
-unsafe extern "C" fn verify(p: *mut c_void, data: *const u8, n: usize) -> i32 {
-    policy(p, data, n, true)
-}
-#[cfg(not(feature = "guest-only"))]
-unsafe extern "C" fn authorize(p: *mut c_void, data: *const u8, n: usize) -> i32 {
-    policy(p, data, n, false)
-}
-#[cfg(not(feature = "guest-only"))]
-unsafe fn policy(p: *mut c_void, data: *const u8, n: usize, verify: bool) -> i32 {
-    catch_unwind(AssertUnwindSafe(|| {
-        let p = &*p.cast::<Policies>();
-        let f = if verify { &p.verify } else { &p.authorize };
-        if f(slice::from_raw_parts(data, n)).is_ok() {
-            0
-        } else {
-            1
-        }
-    }))
-    .unwrap_or(1)
-}
 /// Receives the JSON of one progress event.
 #[cfg(not(feature = "guest-only"))]
 pub type EventHook<'a> = dyn Fn(&[u8]) + Sync + 'a;
@@ -182,18 +162,9 @@ pub type EventHook<'a> = dyn Fn(&[u8]) + Sync + 'a;
 pub struct Progress<'a> {
     pub events_per_second: u32,
     pub bytes_per_second: u32,
-    /// Receives the JSON of one event. It runs on the calling thread, or on an
-    /// engine thread when the plugin declares reverse operations, and never after
-    /// the call returns. It must be quick and must not reenter the host.
+    /// Receives the JSON of one event, in order, on the host's dispatcher thread, and
+    /// never after the call returns. It must be quick and must not reenter the host.
     pub on_event: Option<&'a EventHook<'a>>,
-}
-#[cfg(not(feature = "guest-only"))]
-unsafe extern "C" fn progress_event(user: *mut c_void, p: *const u8, n: usize) {
-    let _ = catch_unwind(AssertUnwindSafe(|| {
-        if let Some(f) = (*user.cast::<Progress<'_>>()).on_event {
-            f(slice::from_raw_parts(p, n));
-        }
-    }));
 }
 /// One reverse request, borrowed for the hook that serves it. `request` is the
 /// JSON of the request (apiVersion, id, plugin, contract, operation, surface,
@@ -203,15 +174,15 @@ pub struct ReverseCall<'a> {
     pub request: &'a [u8],
     /// The time left to this reverse call.
     pub remaining: Duration,
-    cancel: *const c_void,
-    _life: std::marker::PhantomData<&'a ()>,
+    deadline: std::time::Instant,
+    driver: &'a object::Driver,
 }
 #[cfg(not(feature = "guest-only"))]
 impl ReverseCall<'_> {
-    /// Set when the call it belongs to ends, when the caller cancels it and when
-    /// the host closes. A hook polls it and stops early.
+    /// Set when the time left runs out and when the host closes; the answer is then
+    /// discarded. A hook polls it and stops early.
     pub fn is_canceled(&self) -> bool {
-        unsafe { ffi::ext_pledge_cancel_is_signaled(self.cancel) != 0 }
+        self.driver.is_closing() || std::time::Instant::now() >= self.deadline
     }
 }
 /// A hook's answer to a reverse request: a payload (empty means null) or a public
@@ -240,172 +211,248 @@ pub struct Services {
     pub max_payload_bytes: u32,
     pub max_in_flight: u32,
 }
+/// The policy and bounds of a registry source: its reverse calls are authorized
+/// by `authorize` and served by the registry. Zero bounds use the defaults
+/// (30 s, 1 MiB, 4).
 #[cfg(not(feature = "guest-only"))]
-struct ServiceHooks {
-    authorize: ReverseAuthorize,
-    /// None for a registry source, whose calls the registry serves.
-    handle: Option<ReverseHandle>,
+pub struct RegistrySource {
+    pub authorize: ReverseAuthorize,
+    pub timeout: Duration,
+    pub max_payload_bytes: u32,
+    pub max_in_flight: u32,
 }
 #[cfg(not(feature = "guest-only"))]
-unsafe fn reverse_call<'a>(call: *const ffi::Call, p: *const u8, n: usize) -> ReverseCall<'a> {
-    ReverseCall {
-        request: slice::from_raw_parts(p, n),
-        remaining: Duration::from_millis((*call).timeout_ms as u64),
-        cancel: (*call).cancel,
-        _life: std::marker::PhantomData,
-    }
-}
-#[cfg(not(feature = "guest-only"))]
-unsafe extern "C" fn reverse_authorize(
-    user: *mut c_void,
-    call: *const ffi::Call,
-    p: *const u8,
-    n: usize,
-) -> i32 {
-    // A policy that fails denies.
-    catch_unwind(AssertUnwindSafe(|| {
-        let hooks = &*user.cast::<ServiceHooks>();
-        if (hooks.authorize)(reverse_call(call, p, n)).is_ok() {
-            0
-        } else {
-            1
-        }
-    }))
-    .unwrap_or(1)
-}
-#[cfg(not(feature = "guest-only"))]
-unsafe extern "C" fn reverse_handle(
-    user: *mut c_void,
-    call: *const ffi::Call,
-    p: *const u8,
-    n: usize,
-    emit: ffi::ReverseEmit,
-    sink: *mut c_void,
-) -> i32 {
-    // A hook that fails or panics is a failure the plugin sees as operation_failed.
-    catch_unwind(AssertUnwindSafe(|| {
-        let hooks = &*user.cast::<ServiceHooks>();
-        let Some(handle) = &hooks.handle else {
-            return 7;
-        };
-        match handle(reverse_call(call, p, n)) {
-            Ok(ReverseReply::Payload(v)) => emit(sink, 0, v.as_ptr(), v.len()),
-            Ok(ReverseReply::PublicError(v)) => emit(sink, 1, v.as_ptr(), v.len()),
-            Err(e) => e.0,
-        }
-    }))
-    .unwrap_or(7)
-}
-/// A shared host session. Policy callbacks must not reenter this same host.
-/// Rust borrows ensure Drop cannot race a call. Raw FFI users own that guarantee.
-#[cfg(not(feature = "guest-only"))]
-pub struct Host {
-    raw: *mut c_void,
-    _policies: Box<Policies>,
-    _services: Option<Box<ServiceHooks>>,
-    /// The registry this host is a source of, kept alive while the host is.
-    _source_of: Option<Arc<RegistryInner>>,
-    /// The contracts this host serves in registries; unregistered before the host
-    /// is destroyed, so no registry holds it afterwards.
-    registered: Mutex<Vec<(Arc<RegistryInner>, CString, CString)>>,
-}
-#[cfg(not(feature = "guest-only"))]
-unsafe impl Send for Host {}
-#[cfg(not(feature = "guest-only"))]
-unsafe impl Sync for Host {}
 #[derive(Default)]
-#[cfg(not(feature = "guest-only"))]
 pub struct Process<'a> {
     pub executable: &'a str,
     pub arguments: &'a [&'a str],
     pub environment: &'a [&'a str],
 }
+
+/// The host's policies, served from its events.
+#[cfg(not(feature = "guest-only"))]
+struct HostHooks {
+    verify: Policy,
+    authorize: Policy,
+    observe: Option<Observer>,
+    reverse_authorize: Option<ReverseAuthorize>,
+    /// None for a registry source, whose calls the registry serves.
+    reverse: Option<ReverseHandle>,
+    /// The longest a reverse call may take.
+    reverse_timeout: Duration,
+}
+#[cfg(not(feature = "guest-only"))]
+struct HostEvents(Arc<HostHooks>);
+/// The longest the engine waits for the answer to a policy question.
+#[cfg(not(feature = "guest-only"))]
+const EVENT_TIMEOUT: Duration = Duration::from_secs(30);
+/// What the plugin is told when a reverse hook fails: the engine's own failure, so nothing private leaks.
+#[cfg(not(feature = "guest-only"))]
+const SERVICE_FAILED: &str = r#"{"code":"operation_failed","message":"host service failed"}"#;
+#[cfg(not(feature = "guest-only"))]
+impl object::Events for HostEvents {
+    fn event(&self, driver: &Arc<object::Driver>, event: object::Event<'_>) {
+        if event.kind == "observe" {
+            if let Some(f) = &self.0.observe {
+                let _ = catch_unwind(AssertUnwindSafe(|| f(event.data)));
+            }
+            return;
+        }
+        let kind = match event.kind {
+            "verify" | "authorize" | "reverse_authorize" | "reverse" if event.ticket != 0 => {
+                event.kind.to_owned()
+            }
+            _ => return,
+        };
+        // A question is answered on a thread of its own, so a slow policy or reverse hook
+        // holds up neither the host's other calls nor their results.
+        let limit = if kind.starts_with("reverse") {
+            self.0.reverse_timeout
+        } else {
+            EVENT_TIMEOUT
+        };
+        let remaining = driver.remaining(event.tag, limit);
+        let (hooks, driver2, ticket, data) = (
+            self.0.clone(),
+            driver.clone(),
+            event.ticket,
+            event.data.to_vec(),
+        );
+        let answer = move || {
+            let reply = hooks.answer(&kind, &driver2, ticket, &data, remaining);
+            if !driver2.is_closing() && driver2.answer(&reply).is_err_and(|e| e == Error::INVALID) {
+                // A payload or error that is not JSON: the engine's own failure instead.
+                let _ = driver2.answer(&format!(
+                    r#"{{"ticket":{ticket},"error":{SERVICE_FAILED}}}"#
+                ));
+            }
+        };
+        if let Err(e) = thread::Builder::new()
+            .name("ext-pledge-answer".into())
+            .spawn(answer)
+        {
+            drop(e);
+            let _ = driver.answer(&format!(r#"{{"ticket":{},"allow":false}}"#, event.ticket));
+        }
+    }
+}
+#[cfg(not(feature = "guest-only"))]
+impl HostHooks {
+    /// The answer to one question: a policy allows when it returns Ok, and a reverse hook's
+    /// failure or panic is a private failure.
+    fn answer(
+        &self,
+        kind: &str,
+        driver: &object::Driver,
+        ticket: u64,
+        data: &[u8],
+        remaining: Duration,
+    ) -> String {
+        let call = || ReverseCall {
+            request: data,
+            remaining,
+            deadline: std::time::Instant::now() + remaining,
+            driver,
+        };
+        let allow = |ok: bool| format!(r#"{{"ticket":{ticket},"allow":{ok}}}"#);
+        match kind {
+            "verify" => allow(
+                catch_unwind(AssertUnwindSafe(|| (self.verify)(data).is_ok())).unwrap_or(false),
+            ),
+            "authorize" => allow(
+                catch_unwind(AssertUnwindSafe(|| (self.authorize)(data).is_ok())).unwrap_or(false),
+            ),
+            "reverse_authorize" => allow(self.reverse_authorize.as_ref().is_some_and(|f| {
+                catch_unwind(AssertUnwindSafe(|| f(call()).is_ok())).unwrap_or(false)
+            })),
+            _ => {
+                let reply = self
+                    .reverse
+                    .as_ref()
+                    .and_then(|f| catch_unwind(AssertUnwindSafe(|| f(call()))).ok());
+                match reply {
+                    Some(Ok(ReverseReply::Payload(v))) if v.is_empty() => {
+                        format!(r#"{{"ticket":{ticket},"payload":null}}"#)
+                    }
+                    Some(Ok(ReverseReply::Payload(v))) => {
+                        format!(
+                            r#"{{"ticket":{ticket},"payload":{}}}"#,
+                            String::from_utf8_lossy(&v)
+                        )
+                    }
+                    Some(Ok(ReverseReply::PublicError(v))) => {
+                        format!(
+                            r#"{{"ticket":{ticket},"error":{}}}"#,
+                            String::from_utf8_lossy(&v)
+                        )
+                    }
+                    _ => format!(r#"{{"ticket":{ticket},"error":{SERVICE_FAILED}}}"#),
+                }
+            }
+        }
+    }
+}
+
+#[cfg(not(feature = "guest-only"))]
+enum Live {
+    /// Not opened yet: the builders may still change what it is opened with.
+    Unopened(Option<HostHooks>),
+    Open(Arc<object::Driver>),
+    Failed(Error),
+    Closed,
+}
+
+/// A host session over the engine's described interface: the host object runs each
+/// operation on the engine's pool, and one dispatcher thread per host takes their results
+/// and serves its policy questions, progress and reverse calls (each question on a thread
+/// of its own). The host is opened by its first operation, so the builders come first.
+/// Policy callbacks must not reenter this same host.
+#[cfg(not(feature = "guest-only"))]
+pub struct Host {
+    executable: String,
+    arguments: Vec<String>,
+    environment: Vec<String>,
+    descriptor: Vec<u8>,
+    services: Option<(u32, u32, u32)>,
+    observe: bool,
+    live: Mutex<Live>,
+    /// The registry this host is a source of, kept alive while the host is.
+    source_of: Option<Arc<RegistryInner>>,
+    /// The contracts this host serves in registries; unregistered before the host
+    /// is closed, so no registry holds it afterwards.
+    registered: Mutex<Vec<(Arc<RegistryInner>, String, String)>>,
+}
+#[cfg(not(feature = "guest-only"))]
+fn no_nul(s: &str) -> Result<String, Error> {
+    if s.contains('\0') {
+        Err(Error::INVALID)
+    } else {
+        Ok(s.to_owned())
+    }
+}
+#[cfg(not(feature = "guest-only"))]
+fn bound(d: Duration) -> Result<u32, Error> {
+    if d.is_zero() {
+        Ok(0)
+    } else {
+        milliseconds(d)
+    }
+}
 #[cfg(not(feature = "guest-only"))]
 impl Host {
+    /// A host of the plugin the process runs, under `descriptor`. `verify` admits the
+    /// descriptor before the plugin starts and `authorize` each request before it is sent.
     pub fn process(
         process: Process<'_>,
         descriptor: &[u8],
         verify: Policy,
         authorize: Policy,
     ) -> Result<Self, Error> {
-        if unsafe { ffi::ext_pledge_host_abi_version() } != 2 {
-            return Err(Error(3));
-        }
-        let path = cstring(process.executable)?;
-        let args: Vec<CString> = process
-            .arguments
-            .iter()
-            .map(|s| cstring(s))
-            .collect::<Result<_, _>>()?;
-        let env: Vec<CString> = process
-            .environment
-            .iter()
-            .map(|s| cstring(s))
-            .collect::<Result<_, _>>()?;
-        let argv: Vec<_> = args.iter().map(|s| s.as_ptr()).collect();
-        let envp: Vec<_> = env.iter().map(|s| s.as_ptr()).collect();
-        let process = ffi::Process {
-            struct_size: size_of::<ffi::Process>() as u32,
-            executable: path.as_ptr(),
-            arguments: argv.as_ptr(),
-            argument_count: argv.len(),
-            environment: envp.as_ptr(),
-            environment_count: envp.len(),
-        };
-        let backend = ffi::Backend {
-            struct_size: size_of::<ffi::Backend>() as u32,
-            kind: 4,
-            config: (&process as *const ffi::Process).cast(),
-            config_size: size_of::<ffi::Process>(),
-        };
-        let mut policies = Box::new(Policies {
-            verify,
-            authorize,
-            observe: None,
-        });
-        let options = ffi::HostOptions {
-            abi_version: 2,
-            struct_size: size_of::<ffi::HostOptions>() as u32,
-            descriptor: descriptor.as_ptr(),
-            descriptor_len: descriptor.len(),
-            verify: crate::verify,
-            authorize: crate::authorize,
-            user: (&mut *policies as *mut Policies).cast(),
-        };
-        let mut raw = ptr::null_mut();
-        check(unsafe { ffi::ext_pledge_host_create(&options, &backend, &mut raw) })?;
+        service("descriptor.validate", descriptor)?;
         Ok(Self {
-            raw,
-            _policies: policies,
-            _services: None,
-            _source_of: None,
+            executable: no_nul(process.executable)?,
+            arguments: process
+                .arguments
+                .iter()
+                .map(|s| no_nul(s))
+                .collect::<Result<_, _>>()?,
+            environment: process
+                .environment
+                .iter()
+                .map(|s| no_nul(s))
+                .collect::<Result<_, _>>()?,
+            descriptor: descriptor.to_vec(),
+            services: None,
+            observe: false,
+            live: Mutex::new(Live::Unopened(Some(HostHooks {
+                verify,
+                authorize,
+                observe: None,
+                reverse_authorize: None,
+                reverse: None,
+                reverse_timeout: EVENT_TIMEOUT,
+            }))),
+            source_of: None,
             registered: Mutex::new(Vec::new()),
         })
     }
-    /// Offer reverse-call services to the plugin. Install before start. The hooks
-    /// run on engine threads, several at a time, and must not reenter this host.
+    fn hooks(&mut self) -> Result<&mut HostHooks, Error> {
+        match self.live.get_mut().unwrap_or_else(|e| e.into_inner()) {
+            Live::Unopened(Some(hooks)) => Ok(hooks),
+            _ => Err(Error::SEQUENCE),
+        }
+    }
+    /// Offer reverse-call services to the plugin. Install before start. The hooks run on
+    /// threads of their own, several at a time, and must not reenter this host.
     pub fn with_services(mut self, services: Services) -> Result<Self, Error> {
-        let timeout_ms = if services.timeout.is_zero() {
-            0
-        } else {
-            milliseconds(services.timeout)?
-        };
-        let mut hooks = Box::new(ServiceHooks {
-            authorize: services.authorize,
-            handle: Some(services.handle),
-        });
-        let raw = ffi::Services {
-            struct_size: size_of::<ffi::Services>() as u32,
-            user: (&mut *hooks as *mut ServiceHooks).cast(),
-            authorize: reverse_authorize,
-            handle: Some(reverse_handle),
-            timeout_ms,
-            max_payload_bytes: services.max_payload_bytes,
-            max_in_flight: services.max_in_flight,
-            session_value: ptr::null_mut(),
-        };
-        check(unsafe { ffi::ext_pledge_host_set_services(self.raw, &raw) })?;
-        self._services = Some(hooks);
+        let timeout = bound(services.timeout)?;
+        let hooks = self.hooks()?;
+        hooks.reverse_authorize = Some(services.authorize);
+        hooks.reverse = Some(services.handle);
+        if timeout != 0 {
+            hooks.reverse_timeout = services.timeout;
+        }
+        self.services = Some((timeout, services.max_payload_bytes, services.max_in_flight));
         Ok(self)
     }
     /// Make this host a source of `registry`: its plugin's reverse calls are
@@ -417,66 +464,92 @@ impl Host {
         registry: &Registry,
         source: RegistrySource,
     ) -> Result<Self, Error> {
-        let timeout_ms = if source.timeout.is_zero() {
-            0
-        } else {
-            milliseconds(source.timeout)?
-        };
-        let mut hooks = Box::new(ServiceHooks {
-            authorize: source.authorize,
-            handle: None,
-        });
-        let raw = ffi::Services {
-            struct_size: size_of::<ffi::Services>() as u32,
-            user: (&mut *hooks as *mut ServiceHooks).cast(),
-            authorize: reverse_authorize,
-            handle: None,
-            timeout_ms,
-            max_payload_bytes: source.max_payload_bytes,
-            max_in_flight: source.max_in_flight,
-            session_value: ptr::null_mut(),
-        };
-        check(unsafe { ffi::ext_pledge_registry_attach(registry.inner.raw, self.raw, &raw) })?;
-        self._services = Some(hooks);
-        self._source_of = Some(registry.inner.clone());
+        let timeout = bound(source.timeout)?;
+        let hooks = self.hooks()?;
+        hooks.reverse_authorize = Some(source.authorize);
+        hooks.reverse = None;
+        if timeout != 0 {
+            hooks.reverse_timeout = source.timeout;
+        }
+        self.services = Some((timeout, source.max_payload_bytes, source.max_in_flight));
+        self.source_of = Some(registry.inner.clone());
         Ok(self)
+    }
+    /// Install before start. Receives metadata-only JSON on the host's dispatcher
+    /// thread; must be fast, nonblocking, and must not reenter this host. Panics are contained.
+    pub fn with_observer(mut self, observer: Observer) -> Result<Self, Error> {
+        self.hooks()?.observe = Some(observer);
+        self.observe = true;
+        Ok(self)
+    }
+    fn config(&self) -> String {
+        let args: Vec<&str> = self.arguments.iter().map(String::as_str).collect();
+        let env: Vec<&str> = self.environment.iter().map(String::as_str).collect();
+        let mut config = format!(
+            r#"{{"object":"host","descriptor":{},"backend":{{"kind":"process","executable":{},"arguments":{},"environment":{}}},"verify":"event","authorize":"event","observe":{}"#,
+            String::from_utf8_lossy(&self.descriptor),
+            json::string(&self.executable),
+            json::strings(&args),
+            json::strings(&env),
+            self.observe
+        );
+        if let Some((timeout, payload, in_flight)) = self.services {
+            config += &format!(
+                r#","services":{{"timeout_ms":{timeout},"max_payload_bytes":{payload},"max_in_flight":{in_flight}}}"#
+            );
+        }
+        if let Some(registry) = &self.source_of {
+            config += &format!(r#","registry":{}"#, registry.object.handle());
+        }
+        config + "}"
+    }
+    /// The open host, opened by the first operation that needs it.
+    fn driver(&self) -> Result<Arc<object::Driver>, Error> {
+        let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
+        match &mut *live {
+            Live::Open(driver) => Ok(driver.clone()),
+            Live::Failed(e) => Err(*e),
+            Live::Closed => Err(Error::CLOSED),
+            Live::Unopened(hooks) => {
+                let hooks = hooks.take().ok_or(Error::CLOSED)?;
+                match object::Driver::open(
+                    self.config().as_bytes(),
+                    Arc::new(HostEvents(Arc::new(hooks))),
+                ) {
+                    Ok(driver) => {
+                        *live = Live::Open(driver.clone());
+                        Ok(driver)
+                    }
+                    Err(e) => {
+                        *live = Live::Failed(e);
+                        Err(e)
+                    }
+                }
+            }
+        }
+    }
+    fn run(
+        &self,
+        operation: &str,
+        fields: &str,
+        options: CallOptions<'_>,
+        progress: Option<&EventHook<'_>>,
+    ) -> Result<Vec<u8>, Error> {
+        self.driver()?
+            .run(operation, fields, options.timeout, options.cancel, progress)
     }
     pub fn start(&self, options: CallOptions<'_>) -> Result<(), Error> {
-        check(unsafe { ffi::ext_pledge_host_start_with_options(self.raw, &options.raw()?) })
-    }
-    /// Install before start. Receives metadata-only JSON synchronously; must be
-    /// fast, nonblocking, and must not reenter this host. Panics are contained.
-    pub fn with_observer(mut self, observer: Observer) -> Result<Self, Error> {
-        self._policies.observe = Some(observer);
-        let hooks = ffi::Hooks {
-            struct_size: size_of::<ffi::Hooks>() as u32,
-            user: (&mut *self._policies as *mut Policies).cast(),
-            verify: None,
-            authorize: None,
-            observe: Some(observe),
-        };
-        check(unsafe { ffi::ext_pledge_host_set_hooks(self.raw, &hooks) })?;
-        Ok(self)
+        self.run("start", "", options, None).map(drop)
     }
     pub fn invoke(&self, request: &[u8], options: CallOptions<'_>) -> Result<Vec<u8>, Error> {
-        let o = options.raw()?;
-        output(|out| unsafe {
-            ffi::ext_pledge_host_invoke_with_options(
-                self.raw,
-                request.as_ptr(),
-                request.len(),
-                &o,
-                out,
-            )
-        })
+        let request = std::str::from_utf8(request).map_err(|_| Error::INVALID)?;
+        self.run("invoke", &format!(r#","request":{request}"#), options, None)
     }
     /// Generate envelope identity, surface, ID and deadline from
     /// {"contract":{"name":...,"version":...},"operation":...,"payload":...}.
     pub fn call(&self, input: &[u8], options: CallOptions<'_>) -> Result<Vec<u8>, Error> {
-        let o = options.raw()?;
-        output(|out| unsafe {
-            ffi::ext_pledge_host_call(self.raw, input.as_ptr(), input.len(), &o, out)
-        })
+        let input = std::str::from_utf8(input).map_err(|_| Error::INVALID)?;
+        self.run("call", &format!(r#","call":{input}"#), options, None)
     }
     /// [`Host::call`] for an operation that declares progress: `progress.on_event`
     /// receives the JSON of each event while the call runs. The engine validates
@@ -488,26 +561,41 @@ impl Host {
         options: CallOptions<'_>,
         progress: &Progress<'_>,
     ) -> Result<Vec<u8>, Error> {
-        let o = options.raw()?;
-        let raw = ffi::ProgressOptions {
-            struct_size: size_of::<ffi::ProgressOptions>() as u32,
-            deliver: progress.on_event.map(|_| progress_event as _),
-            user: (progress as *const Progress<'_>).cast_mut().cast(),
-            events_per_second: progress.events_per_second,
-            bytes_per_second: progress.bytes_per_second,
-        };
-        output(|out| unsafe {
-            ffi::ext_pledge_host_call_progress(self.raw, input.as_ptr(), input.len(), &o, &raw, out)
-        })
+        let input = std::str::from_utf8(input).map_err(|_| Error::INVALID)?;
+        let fields = format!(
+            r#","call":{input},"progress":{{"events_per_second":{},"bytes_per_second":{}}}"#,
+            progress.events_per_second, progress.bytes_per_second
+        );
+        self.run("call", &fields, options, progress.on_event)
     }
     pub fn drain(&self, options: CallOptions<'_>) -> Result<(), Error> {
-        check(unsafe { ffi::ext_pledge_host_drain_with_options(self.raw, &options.raw()?) })
+        self.run("drain", "", options, None).map(drop)
     }
+    /// Aborts the session: calls in flight end, and the host serves no more.
     pub fn close(&self) {
-        unsafe { ffi::ext_pledge_host_close(self.raw) }
+        let live = std::mem::replace(
+            &mut *self.live.lock().unwrap_or_else(|e| e.into_inner()),
+            Live::Closed,
+        );
+        if let Live::Open(driver) = live {
+            driver.close();
+        }
     }
+    /// 0 created, 1 ready, 2 draining, 3 closed, 4 failed (`ext_pledge_host_state`).
     pub fn state(&self) -> i32 {
-        unsafe { ffi::ext_pledge_host_get_state(self.raw) }
+        let driver = match &*self.live.lock().unwrap_or_else(|e| e.into_inner()) {
+            Live::Unopened(_) => return 0,
+            Live::Failed(_) => return 4,
+            Live::Closed => return 3,
+            Live::Open(driver) => driver.clone(),
+        };
+        match driver.object.call("state", b"{}").as_deref() {
+            Ok(b"\"created\"") => 0,
+            Ok(b"\"ready\"") => 1,
+            Ok(b"\"draining\"") => 2,
+            Ok(b"\"failed\"") => 4,
+            _ => 3,
+        }
     }
 }
 #[cfg(not(feature = "guest-only"))]
@@ -515,28 +603,11 @@ impl Drop for Host {
     fn drop(&mut self) {
         let registered =
             std::mem::take(&mut *self.registered.lock().unwrap_or_else(|e| e.into_inner()));
-        unsafe {
-            if !registered.is_empty() {
-                // Calls routed here end once the host is closed; unregister waits for them.
-                ffi::ext_pledge_host_close(self.raw);
-            }
-            for (registry, name, version) in &registered {
-                ffi::ext_pledge_registry_unregister(registry.raw, name.as_ptr(), version.as_ptr());
-            }
-            ffi::ext_pledge_host_destroy(self.raw)
+        for (registry, name, version) in &registered {
+            let _ = registry.unregister(name, version);
         }
+        self.close();
     }
-}
-
-/// The policy and bounds of a registry source: its reverse calls are authorized
-/// by `authorize` and served by the registry. Zero bounds use the defaults
-/// (30 s, 1 MiB, 4).
-#[cfg(not(feature = "guest-only"))]
-pub struct RegistrySource {
-    pub authorize: ReverseAuthorize,
-    pub timeout: Duration,
-    pub max_payload_bytes: u32,
-    pub max_in_flight: u32,
 }
 
 /// One end of a registry edge: a contract and an operation in it.
@@ -550,22 +621,21 @@ pub struct Endpoint<'a> {
 
 #[cfg(not(feature = "guest-only"))]
 struct RegistryInner {
-    raw: *mut c_void,
+    object: object::Object,
 }
 #[cfg(not(feature = "guest-only"))]
-unsafe impl Send for RegistryInner {}
-#[cfg(not(feature = "guest-only"))]
-unsafe impl Sync for RegistryInner {}
-#[cfg(not(feature = "guest-only"))]
-impl Drop for RegistryInner {
-    fn drop(&mut self) {
-        // Every host attached to it or registered with it holds a reference, so
-        // none is alive here.
-        unsafe { ffi::ext_pledge_registry_destroy(self.raw) }
+impl RegistryInner {
+    fn unregister(&self, name: &str, version: &str) -> Result<(), Error> {
+        let input = format!(
+            r#"{{"name":{},"version":{}}}"#,
+            json::string(name),
+            json::string(version)
+        );
+        self.object.call("unregister", input.as_bytes()).map(drop)
     }
 }
 
-/// A guest registry (`ext_registry_*` in ext_pledge_host.h): a reverse call one
+/// A guest registry (the registry object of the described interface): a reverse call one
 /// guest makes is served by a forward call to another guest, along an edge the
 /// host declared. Undeclared edges are refused with `reverse_undeclared`,
 /// unregistered targets with `reverse_unavailable`, and a call that would
@@ -580,61 +650,45 @@ pub struct Registry {
 #[cfg(not(feature = "guest-only"))]
 impl Registry {
     pub fn new() -> Result<Self, Error> {
-        let mut raw = ptr::null_mut();
-        check(unsafe { ffi::ext_pledge_registry_create(&mut raw) })?;
         Ok(Self {
-            inner: Arc::new(RegistryInner { raw }),
+            inner: Arc::new(RegistryInner {
+                object: object::Object::open(br#"{"object":"registry"}"#)?,
+            }),
         })
     }
     /// Names `host`, which must be started and list the contract, as the host that
     /// serves `name`/`version`. `Error::UNSUPPORTED` when its descriptor does not
     /// list it, `Error::EXISTS` when the contract is already registered.
     pub fn register(&self, name: &str, version: &str, host: &Host) -> Result<(), Error> {
-        let (name, version) = (cstring(name)?, cstring(version)?);
+        let target = host.driver()?.object.handle();
         let mut registered = host.registered.lock().unwrap_or_else(|e| e.into_inner());
-        check(unsafe {
-            ffi::ext_pledge_registry_register(
-                self.inner.raw,
-                name.as_ptr(),
-                version.as_ptr(),
-                host.raw,
-            )
-        })?;
-        registered.push((self.inner.clone(), name, version));
+        let input = format!(
+            r#"{{"name":{},"version":{},"target":{target}}}"#,
+            json::string(name),
+            json::string(version)
+        );
+        self.inner.object.call("register", input.as_bytes())?;
+        registered.push((self.inner.clone(), name.to_owned(), version.to_owned()));
         Ok(())
     }
     /// Removes the contract and waits for the forward calls routed to its host.
     /// `Error::NOT_FOUND` when it is not registered.
     pub fn unregister(&self, name: &str, version: &str) -> Result<(), Error> {
-        let (name, version) = (cstring(name)?, cstring(version)?);
-        check(unsafe {
-            ffi::ext_pledge_registry_unregister(self.inner.raw, name.as_ptr(), version.as_ptr())
-        })
+        self.inner.unregister(name, version)
     }
     /// Declares one edge: a reverse call of `from` is served by a call of `to`.
     /// `Error::EXISTS` when that reverse operation is already routed.
     pub fn route(&self, from: Endpoint<'_>, to: Endpoint<'_>) -> Result<(), Error> {
-        let names = [
-            from.name,
-            from.version,
-            from.operation,
-            to.name,
-            to.version,
-            to.operation,
-        ]
-        .iter()
-        .map(|s| cstring(s))
-        .collect::<Result<Vec<_>, _>>()?;
-        let edge = ffi::RegistryEdge {
-            struct_size: size_of::<ffi::RegistryEdge>() as u32,
-            from_name: names[0].as_ptr(),
-            from_version: names[1].as_ptr(),
-            from_operation: names[2].as_ptr(),
-            to_name: names[3].as_ptr(),
-            to_version: names[4].as_ptr(),
-            to_operation: names[5].as_ptr(),
-        };
-        check(unsafe { ffi::ext_pledge_registry_route(self.inner.raw, &edge) })
+        let input = format!(
+            r#"{{"name":{},"version":{},"operation":{},"target_name":{},"target_version":{},"target_operation":{}}}"#,
+            json::string(from.name),
+            json::string(from.version),
+            json::string(from.operation),
+            json::string(to.name),
+            json::string(to.version),
+            json::string(to.operation)
+        );
+        self.inner.object.call("route", input.as_bytes()).map(drop)
     }
 }
 pub struct GuestCall<'a> {

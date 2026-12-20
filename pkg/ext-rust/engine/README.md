@@ -9,9 +9,22 @@ requires a configured loader path. Nothing is published to a registry yet.
 `Host::process` takes explicit artifact-verification and call-authorization
 callbacks. `Host::call` generates envelope metadata; `invoke` accepts a complete
 wire request. Both return full response JSON, including public domain errors.
-`Cancellation` is thread-safe. `drain` rejects new calls and waits for admitted
-work; `close` aborts it. Rust ownership keeps handles alive during borrowed calls.
-Policy callbacks must not reenter the same host.
+`Cancellation` is thread-safe: a canceled call ends `Error::CANCELED`, and the
+engine ends the plugin's session with it. `drain` rejects new calls and waits for
+admitted work; `close` aborts it, and a call waiting on another thread returns
+`Error::CLOSED` at once. Policy callbacks must not reenter the same host.
+
+`Host` and `Registry` are objects of the engine's described interface
+(`ext_pledge_open`, `ext_pledge_call`; see `lib/pledge/interface.json`). A host is
+configured by its builders and opened on its first operation; a builder used after
+that is `Error::SEQUENCE`. Its calls run on the engine's pool, and one dispatcher
+thread per host waits on the object's notifier and delivers its results and events:
+progress on that thread, the verify, authorize and reverse hooks each on a thread of
+its own, answered within the event timeout (30 s). `object::Object` is the raw
+object for a caller with a loop of its own: `notify_fd` is readable while results or
+events wait, and `call` runs any operation the description lists, `submit`,
+`results` and `events` among them. `tests/host.rs` holds cancellation, close and the
+raw object to it.
 
 `peer::Peer` opens the native live-peer object from a JSON configuration with
 `"object":"peer"`. A directory selects a registration, a server publishes its
@@ -27,9 +40,10 @@ callback in `Progress::on_event` receives the JSON of each event, in order, befo
 the call returns, after the engine has validated it and applied the rate limit.
 `Host::with_services` offers the plugin's `reverse` operations to it: the engine
 admits or refuses each request with a stable code, and the `authorize` and `handle`
-hooks of `Services` are the host's policy. They run on engine threads, up to
-`max_in_flight` at a time, see a `ReverseCall` with the request JSON and an
-engine-owned cancellation to poll, and answer with a payload or a public error.
+hooks of `Services` are the host's policy. They run on threads of their own, up to
+`max_in_flight` at a time, see a `ReverseCall` with the request JSON and the time
+left, poll `is_canceled` (the time is up or the host is closing) and answer with a
+payload or a public error.
 `endpoint::check` and `endpoint::validate` admit loopback data endpoints and
 answer with `Error::INVALID`, `Error::DENIED` or `Error::EXPIRED`, never text.
 `Error::PROTOCOL` is a plugin that broke the framing; the session is closed.
@@ -123,7 +137,9 @@ the environment, and has no timeout unless `with_timeout` sets one. `tests/downl
 every case of `lib/pledge/testdata/v1/download-cases.json` against a local TLS server with a
 certificate made by rcgen for the test; the tests always build the feature.
 
-`Guest` snapshots its descriptor and dispatches through a Rust handler. Handlers
+`Guest` snapshots its descriptor and dispatches through a Rust handler. It stays on
+the typed author API (`ext_pledge_guest_*`), because a `guest-only` build links the
+guest core alone, which has no described interface. Handlers
 receive borrowed requests, remaining time and optional cancellation. Public
 errors are explicit; panics/private failures are sanitized by the engine. Native
 callbacks must cooperate with deadlines. Dropping a Guest requires that all

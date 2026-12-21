@@ -117,7 +117,8 @@ Go reaches it through `SealPackage` in `pkg/ext-go/cgoengine/pledge`.
 ## What is implemented
 
 - Experimental versioned [host embedding API](include/ext_pledge_host.h).
-- Linux/macOS JSON-line subprocess backend, owning one direct child per session.
+- Linux/macOS JSON-line subprocess backend, owning one guest per session in its own
+  process group, so closing the session ends everything the guest started.
 - Immutable descriptor selection, exact handshake matching independent of
   declaration order, request validation, response correlation, domain errors.
 - Required verification callback before spawning and authorization callback
@@ -386,8 +387,13 @@ The built-in process backend accepts an absolute executable and explicit, copied
 argument/environment arrays. The default environment is empty; stderr is inherited. Applications must use reviewed
 immutable artifacts and ensure unrelated inherited file descriptors have
 close-on-exec set. The engine owns/reaps its direct child; embedding applications
-must not reap that PID independently. There is no process-tree containment or
-OS sandbox. Artifact discovery, signature verification mechanisms and deployment
+must not reap that PID independently. The guest leads its own process group (a job
+object on Windows), and closing the session kills the group, so its own children go
+with it unless they leave the group (`setsid`, `setpgid`). On Windows the job object
+also ends the tree when the host dies. On POSIX a host that dies without closing the
+session (an uncatchable kill) leaves the guest to see end of input and its children
+unsignalled, so a host that must end the tree when it is interrupted catches the
+signal and closes its sessions. There is no OS sandbox. Artifact discovery, signature verification mechanisms and deployment
 remain application/library-layer responsibilities, not hardcoded product rules.
 
 WASI, HashiCorp, native Go and C shared-library runtimes can be supplied through

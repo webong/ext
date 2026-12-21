@@ -141,10 +141,10 @@ static void store_workflow(void) {
   char xcode_dev[512], xcode_usr[512], xcode_bin[512], xcodebuild_p[512];
   char ndk27[512], ndk28[512];
   snprintf(jdk_root, sizeof jdk_root, "%s/openjdk17", root);
-  snprintf(jdk_home, sizeof jdk_home, "%s/Home", jdk_root);
-  snprintf(jdk_bin, sizeof jdk_bin, "%s/bin", jdk_root);
-  snprintf(java_p, sizeof java_p, "%s/java", jdk_bin);
-  snprintf(javac_p, sizeof javac_p, "%s/javac", jdk_bin);
+  snprintf(jdk_home, sizeof jdk_home, "%s/openjdk17/Home", root);
+  snprintf(jdk_bin, sizeof jdk_bin, "%s/openjdk17/bin", root);
+  snprintf(java_p, sizeof java_p, "%s/openjdk17/bin/java", root);
+  snprintf(javac_p, sizeof javac_p, "%s/openjdk17/bin/javac", root);
   mkdir(jdk_root, 0755);
   mkdir(jdk_home, 0755);
   mkdir(jdk_bin, 0755);
@@ -152,9 +152,9 @@ static void store_workflow(void) {
   write_exec(javac_p);
 
   snprintf(xcode_dev, sizeof xcode_dev, "%s/Xcode", root);
-  snprintf(xcode_usr, sizeof xcode_usr, "%s/usr", xcode_dev);
-  snprintf(xcode_bin, sizeof xcode_bin, "%s/bin", xcode_usr);
-  snprintf(xcodebuild_p, sizeof xcodebuild_p, "%s/xcodebuild", xcode_bin);
+  snprintf(xcode_usr, sizeof xcode_usr, "%s/Xcode/usr", root);
+  snprintf(xcode_bin, sizeof xcode_bin, "%s/Xcode/usr/bin", root);
+  snprintf(xcodebuild_p, sizeof xcodebuild_p, "%s/Xcode/usr/bin/xcodebuild", root);
   mkdir(xcode_dev, 0755);
   mkdir(xcode_usr, 0755);
   mkdir(xcode_bin, 0755);

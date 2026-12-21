@@ -313,7 +313,17 @@ int ll_proc_spawn(const ll_proc_spec *spec, ll_proc **out, int64_t *pid) {
     } else {
       si.lpAttributeList = attrs;
       DWORD flags = CREATE_SUSPENDED | CREATE_UNICODE_ENVIRONMENT | CREATE_NEW_PROCESS_GROUP | EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW;
-      if (!CreateProcessW(wpath, wcmd, NULL, NULL, TRUE, flags, wenv, wdir, &si.StartupInfo, &pi)) {
+      BOOL created = FALSE;
+      if (spec->outlive) {
+        created = CreateProcessW(wpath, wcmd, NULL, NULL, TRUE, flags | CREATE_BREAKAWAY_FROM_JOB, wenv, wdir, &si.StartupInfo, &pi);
+        if (!created && GetLastError() == ERROR_ACCESS_DENIED) {
+          memset(&pi, 0, sizeof pi);
+          created = CreateProcessW(wpath, wcmd, NULL, NULL, TRUE, flags, wenv, wdir, &si.StartupInfo, &pi);
+        }
+      } else {
+        created = CreateProcessW(wpath, wcmd, NULL, NULL, TRUE, flags, wenv, wdir, &si.StartupInfo, &pi);
+      }
+      if (!created) {
         DWORD err = GetLastError();
         rc = err == ERROR_FILE_NOT_FOUND || err == ERROR_PATH_NOT_FOUND ? EXT_LEDGER_NOT_FOUND : err == ERROR_ACCESS_DENIED ? EXT_LEDGER_DENIED : EXT_LEDGER_IO;
       } else if (!AssignProcessToJobObject(job, pi.hProcess)) {

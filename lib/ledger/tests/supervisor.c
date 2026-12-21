@@ -773,7 +773,7 @@ static void outlive_host_exit_adopt_and_stop(void) {
   size_t env_n = 0;
   char **env = ll_environ_copy(&env_n);
   const char *argv[] = {self, "host_child", store_dir, info_file, trigger_file, NULL};
-  ll_proc_spec ps = {path ? path : self, argv, NULL, (const char *const *)env, NULL, NULL, 0, NULL};
+  ll_proc_spec ps = {path ? path : self, argv, NULL, (const char *const *)env, NULL, NULL, 1, NULL};
   ll_proc *host = NULL;
   int64_t host_pid = 0;
   int rc = ll_proc_spawn(&ps, &host, &host_pid);

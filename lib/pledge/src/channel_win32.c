@@ -388,6 +388,7 @@ ext_pledge_status ext_channel_open(const ext_launch *launch,
              !make_pipe(&c->out_read, &out_child, 1))
     goto fail;
   if (launch->capture_stderr) {
+    close_handle(&err_child);
     if (!make_pipe(&c->err_read, &err_child, 1))
       goto fail;
   } else if (!launch->command) {
@@ -537,7 +538,7 @@ ptrdiff_t ext_channel_write(ext_channel *c, const uint8_t *buffer,
     return ext_command_socket_write(c->command, buffer, length);
   pthread_mutex_lock(&c->mu);
   ptrdiff_t result;
-  if (c->closing || c->out_error) {
+  if (c->closing || c->out_error || c->in_closed) {
     result = -1;
   } else if (c->out_len >= QUEUE_HIGH) {
     result = 0;

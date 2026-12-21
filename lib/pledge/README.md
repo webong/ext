@@ -198,9 +198,13 @@ cmake --install /tmp/ext-cengine --prefix /tmp/ext-host-package
 The default install contains `libext_pledge_host_static.a`, `libext_pledge_guest_static.a`,
 four public headers, versioned CMake package metadata and the Ext, parser and
 Unicode-table licenses. Add `-DEXT_BUILD_SHARED=ON` to
-also build/install host and guest shared libraries (`.so` / `.dylib`, ABI major 2).
+also build/install host and guest shared libraries (`.so` / `.dylib` / `.dll`, ABI major 2).
 There are no published binary bundles; builds target the local architecture.
-Windows support has not been implemented in this subprocess backend.
+Linux, macOS and Windows (MinGW-w64 x86_64/ARM64 and MSVC) are supported by the
+subprocess backend (`channel_posix.c` and `channel_win32.c`). Windows creates
+children with explicit arguments and Unicode environment blocks, limits handle
+inheritance via `PROC_THREAD_ATTRIBUTE_HANDLE_LIST`, and terminates process
+trees through a Job Object (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`).
 
 CMake consumers use:
 
@@ -253,8 +257,7 @@ The checked-in `cmake/wasi-zig.cmake` toolchain builds WASI Preview 1 with Zig
 0.17.0, including the correct Wasm archiver. `scripts/plugin-wasi-core.sh` builds
 and executes both a C guest and the Rust `guest-only` binding in wazero. It needs
 Zig, Go and Rust's `wasm32-wasip1` target. Guests still own their transport loop;
-using the public wire contract requires no engine linkage. Native Windows host
-support remains separate unfinished work.
+using the public wire contract requires no engine linkage.
 
 ## Embedding and execution are separate choices
 
@@ -389,8 +392,7 @@ remain application/library-layer responsibilities, not hardcoded product rules.
 
 WASI, HashiCorp, native Go and C shared-library runtimes can be supplied through
 the Go backend extension; they are **not ported into C**. The C engine now owns schema, package, instance, stream, observation and guest
-mechanics. Complete foreign wrappers, Windows support, error/observer edge-case
-parity and the SDK migration remain required work in the checklist above. `Close` is abortive; `Drain`
+mechanics across Linux, macOS and Windows. `Close` is abortive; `Drain`
 provides bounded graceful shutdown.
 
 Manifest validation and `package.resolve` are bounded by the input size: duplicate names and

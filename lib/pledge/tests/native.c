@@ -1,4 +1,4 @@
-#define _POSIX_C_SOURCE 200809L
+#define _XOPEN_SOURCE 700
 #include "ext_pledge_host.h"
 #include <assert.h>
 #include "../src/sync.h"
@@ -6,6 +6,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <limits.h>
+#include <unistd.h>
+#endif
 static ext_pledge_buffer read_file(const char *p) {
   FILE *f = fopen(p, "rb");
   assert(f);
@@ -51,7 +57,81 @@ static void *invoke(void *p) {
 #define TEST_ROOT_DIR "/"
 #define TEST_MISSING "/does/not/exist"
 #endif
+
+static const char probe_descriptor[] =
+    "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"ext/native-probe\",\"revision\":\"1\"},"
+    "\"contracts\":[{\"name\":\"ext.probe\",\"version\":\"v1\",\"operations\":[{\"name\":\"check\"}]}]}";
+static const char probe_request[] =
+    "{\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"1\",\"plugin\":{\"id\":\"ext/native-probe\",\"revision\":\"1\"},"
+    "\"contract\":{\"name\":\"ext.probe\",\"version\":\"v1\"},\"operation\":\"check\","
+    "\"deadline\":\"2099-01-01T00:00:00Z\",\"payload\":{}}";
+
+/* Self-exec JSON-line guest verifying explicit argv quoting and scrubbed environment. */
+static int run_probe_guest(int argc, char **argv) {
+  if (argc != 5)
+    return 2;
+  if (strcmp(argv[2], "arg with spaces") != 0 ||
+      strcmp(argv[3], "quote\"and\\slash\\") != 0 ||
+      strcmp(argv[4], "") != 0)
+    return 3;
+  const char *val = getenv("EXT_NATIVE_TEST_VAL");
+  if (!val || strcmp(val, "explicit-ok") != 0)
+    return 4;
+  if (getenv("EXT_NATIVE_SCRUBBED") != NULL)
+    return 5;
+  char line[4096];
+  if (!fgets(line, sizeof(line), stdin))
+    return 6;
+  printf("{\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"hello\",\"payload\":%s}\n",
+         probe_descriptor);
+  fflush(stdout);
+  if (!fgets(line, sizeof(line), stdin))
+    return 7;
+  printf("{\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"1\",\"payload\":{\"ok\":true}}\n");
+  fflush(stdout);
+  return 0;
+}
+
+typedef struct {
+  ext_pledge_host *host;
+  ext_pledge_buffer request;
+  const ext_pledge_cancel *cancel;
+  ext_pledge_status result;
+} cancel_call;
+
+static void *invoke_cancelable(void *p) {
+  cancel_call *c = p;
+  ext_pledge_buffer out = {0};
+  ext_pledge_call_options opts = {sizeof(opts), 5000, c->cancel, NULL};
+  c->result = ext_pledge_host_invoke_with_options(
+      c->host, c->request.data, c->request.len, &opts, &out);
+  ext_pledge_buffer_free(&out);
+  return NULL;
+}
+
+static int resolve_self(const char *argv0, char *buf, size_t cap) {
+#ifdef _WIN32
+  (void)argv0;
+  DWORD n = GetModuleFileNameA(NULL, buf, (DWORD)cap);
+  return n > 0 && n < cap;
+#else
+  char *r = realpath(argv0, NULL);
+  if (!r)
+    return 0;
+  size_t n = strlen(r);
+  if (n >= cap) {
+    free(r);
+    return 0;
+  }
+  memcpy(buf, r, n + 1);
+  free(r);
+  return 1;
+#endif
+}
+
 int main(int argc, char **argv) {
+  if (argc >= 2 && strcmp(argv[1], "--probe-guest") == 0)
+    return run_probe_guest(argc, argv);
   assert(argc == 5);
   ext_pledge_buffer descriptor = read_file(argv[2]), request = read_file(argv[3]),
              wait = read_file(argv[4]);
@@ -166,6 +246,59 @@ int main(int argc, char **argv) {
     assert(ext_pledge_host_process_stderr(plain, NULL, 0, &length) == EXT_PLEDGE_OK &&
            length == 0);
     ext_pledge_host_destroy(plain);
+
+    /* Explicit arguments (spaces, quotes, backslashes, empty) and scrubbed environment. */
+    char self_path[4096];
+    assert(resolve_self(argv[0], self_path, sizeof(self_path)));
+#ifdef _WIN32
+    _putenv_s("EXT_NATIVE_SCRUBBED", "must-not-leak");
+#else
+    setenv("EXT_NATIVE_SCRUBBED", "must-not-leak", 1);
+#endif
+    const char *probe_args[] = {"--probe-guest", "arg with spaces", "quote\"and\\slash\\", ""};
+    const char *probe_env[] = {"EXT_NATIVE_TEST_VAL=explicit-ok"};
+    ext_pledge_jsonline_process_launch probe_launch = {
+        sizeof(probe_launch), self_path, probe_args, 4, probe_env, 1, NULL, 1024};
+    ext_pledge_backend_options probe_backend = {
+        sizeof(probe_backend), EXT_PLEDGE_BACKEND_JSONLINE_PROCESS_LAUNCH,
+        &probe_launch, sizeof(probe_launch)};
+    ext_pledge_host_options po = {
+        EXT_PLEDGE_HOST_ABI_VERSION, sizeof(po),
+        (const uint8_t *)probe_descriptor, strlen(probe_descriptor),
+        allow, allow, NULL};
+    ext_pledge_host *ph = NULL;
+    assert(ext_pledge_host_create(&po, &probe_backend, &ph) == EXT_PLEDGE_OK);
+    assert(ext_pledge_host_start(ph, 3000) == EXT_PLEDGE_OK);
+    ext_pledge_buffer probe_reply = {0};
+    assert(ext_pledge_host_invoke(ph, (const uint8_t *)probe_request,
+                                  strlen(probe_request), 3000, &probe_reply) == EXT_PLEDGE_OK);
+    assert(probe_reply.data && probe_reply.len > 0);
+    ext_pledge_buffer_free(&probe_reply);
+    ext_pledge_host_destroy(ph);
+
+    /* Explicit call deadline timeout and cancellation via ext_pledge_cancel. */
+    ext_pledge_host *ch = NULL;
+    assert(ext_pledge_host_create(&o, &backend, &ch) == EXT_PLEDGE_OK);
+    assert(ext_pledge_host_start(ch, 3000) == EXT_PLEDGE_OK);
+    ext_pledge_buffer to_out = {0};
+    assert(ext_pledge_host_invoke(ch, wait.data, wait.len, 50, &to_out) == EXT_PLEDGE_TIMEOUT);
+    ext_pledge_buffer_free(&to_out);
+    ext_pledge_host_destroy(ch);
+
+    assert(ext_pledge_host_create(&o, &backend, &ch) == EXT_PLEDGE_OK);
+    assert(ext_pledge_host_start(ch, 3000) == EXT_PLEDGE_OK);
+    ext_pledge_cancel *cancel = NULL;
+    assert(ext_pledge_cancel_create(&cancel) == EXT_PLEDGE_OK);
+    cancel_call cc = {ch, wait, cancel, EXT_PLEDGE_OK};
+    pthread_t cthread;
+    assert(!pthread_create(&cthread, NULL, invoke_cancelable, &cc));
+    struct timespec cdelay = {0, 30000000};
+    nanosleep(&cdelay, NULL);
+    ext_pledge_cancel_signal(cancel);
+    pthread_join(cthread, NULL);
+    assert(cc.result == EXT_PLEDGE_CANCELED);
+    ext_pledge_cancel_destroy(cancel);
+    ext_pledge_host_destroy(ch);
   }
   ext_pledge_buffer_free(&descriptor);
   ext_pledge_buffer_free(&request);

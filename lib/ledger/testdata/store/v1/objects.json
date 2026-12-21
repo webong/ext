@@ -26,7 +26,7 @@
       "about": "A Merkle map from string keys to hashes: the vertices and the edges of a namespace by ID, and the namespaces by name (the commit's graph). Its shape depends only on its entries, so equal maps have equal hashes.",
       "leaf": {"form": {"entries": [["<key>", "<hash>"]]}, "when": "the node holds at most leaf_max entries, or is at depth 64", "order": "entries by the bytes of their keys, each key once"},
       "branch": {"form": {"children": {"<hex digit>": "<hash of the child node>"}}, "when": "the node holds more than leaf_max entries", "children": "an entry goes to the child named by the hex digit at the node's depth (counting from 0 at the root) of the SHA-256 of its key; a child is present only when it holds an entry"},
-      "leaf_max": 256,
+      "leaf_max": 64,
       "empty": "the leaf with no entries"
     }
   },
@@ -60,12 +60,15 @@
     "io": "an object does not match its hash, a reachable object is missing, an object is malformed, a map is not in its canonical shape, or commit cursors do not increase by one"
   },
   "vectors": {
-    "about": "Maps whose keys are k000, k001, ... (three digits, then as many as needed) and whose values are the SHA-256 of each key's bytes, with the hash of the root they make.",
+    "about": "Maps whose keys are k000, k001, ... (three digits, then as many as needed) and whose values are the SHA-256 of each key's bytes, with the hash of the root they make. 100, 2000 and 20000 entries make different maps at another leaf size.",
     "maps": [
       {"entries": 0, "root": "d801aa1fb7ddcc330a5e3173372ea6af4a3d08ec58074478e85aa5603e926658"},
       {"entries": 3, "root": "d473bd84b5eafb094f82c1b76f30fb61a8dd1aa0a180d2d07f7f335d62b23070"},
+      {"entries": 100, "root": "1d51e057b49494b0cf78f245c687e3faf857f33063d5b558fa4ecc55b7af8159"},
       {"entries": 300, "root": "3b43e8dae4b67cfa0f86a6dbe482d96f7b634b9e3701981ec1211a87e3510d2e"},
-      {"entries": 5000, "root": "727a1546c30405acbe14532b6ef077df2fd114feee970602773250063bce332e"}
+      {"entries": 2000, "root": "de09a94d8ae99034b7184aae11dbba9cdc6ebd8df512e752460fdc7b80e21eea"},
+      {"entries": 5000, "root": "727a1546c30405acbe14532b6ef077df2fd114feee970602773250063bce332e"},
+      {"entries": 20000, "root": "8d8adb5f1c1e0bef80ff068a4262f199949beb8039333a661f25494ad26d1f5c"}
     ]
   }
 }

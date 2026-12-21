@@ -275,6 +275,7 @@ nothing used it, and sandboxing has its own contracts ([the decision](../../docs
 | `src/platform_posix.c`, `src/platform_win32.c` | Threads, time, files and locks |
 | `tests/fixtures.c` | Runs `cases.json` and `fingerprints.json` on every backend, and checks the SQLite tables against `tables.json` |
 | `tests/behaviour.c` | What the cases cannot hold: watches, concurrency, rewrites, torn writes, readers |
+| `bench/store.c` | The store benchmark, built with `EXT_LEDGER_BENCH`: the file backend against the object layout; results in `bench/results` |
 | `tests/objects.c` | The object layout: the map vectors of `objects.json`, the shape of maps, stores racing on one backend, checked hashes, collection alone and while stores write |
 | `tests/command.cmake` | Drives `ext-ledger` as a shell would |
 | `cmd/ext-ledger.c` | The command |

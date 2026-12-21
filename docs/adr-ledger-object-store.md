@@ -123,10 +123,14 @@ and rebuildable.
 implementations of `ext_ledger_backend`, so a build of ledger has no third-party code at all. Its
 JSON, SHA-256 and CRC-32 are already its own. The file backend gets a new layout, `ledger.json` v2:
 
-- loose objects;
-- packs of objects with an index, written when the log is rewritten;
-- refs written through an atomic rename;
+- an append-only pack to which a commit writes its objects and then its head, with one sync, as
+  the v1 log syncs once per commit;
+- an index of the pack, rebuilt from it when it is lost;
+- a rewrite of the pack without the objects collection found unreachable, as git repacks;
 - the existing advisory writer lock.
+
+One file per object (git's loose objects) was measured and ruled out: it syncs every new object
+and made a durable commit ten times slower ([the benchmark](../lib/ledger/bench/results/macos-arm64.md)).
 
 The v1 log and checkpoint stay readable for migration.
 
@@ -159,8 +163,13 @@ libraries stay independent: callers compose them, and none names another. Ext na
   SQLite stores migrate through the adapter and `ext package graph migrate`. A build that opened
   SQLite stores directly now needs the adapter installed.
 - Each record costs a hash, and each commit writes the path to the root of the namespace it
-  changes. Commits are small and the logarithmic overhead of a tree is acceptable; this is measured
-  in step 2 against the current file backend.
+  changes. Measured against the v1 file backend ([the benchmark](../lib/ledger/bench/results/macos-arm64.md)):
+  a durable commit costs the same (about 3 ms, the one sync), the layout adds 25 to 35 µs of CPU,
+  a reopen takes about twice as long, and a one-record commit stores 4 to 6.5 KB where the log
+  appends 341 bytes. Collection reclaims the difference, so a durable object store collects
+  regularly. The map leaf size is 64, not the 256 first chosen: in the size ranges where 256 lets
+  leaves grow large (16,000 to 65,000 and 262,000 to 1,000,000 records) it stored two to three
+  times the bytes and took twice the CPU, and it was never cheaper.
 - A backend that goes through Go, a host binding or another process adds a call per object. The
   contract batches `get` and `put`, and ledger caches objects, so a commit is a few calls, not one
   per record.
@@ -181,9 +190,10 @@ libraries stay independent: callers compose them, and none names another. Ext na
    marks what the head needs (its state, the commits a reader replays and their changes) and
    removes the rest from a version-2 backend, keeping anything stored within a grace the caller
    gives, which must exceed the longest write. It runs only when the caller asks; a reader whose
-   last head was collected reads the whole state again. Still to do: measuring against the v1
-   file backend.
-3. **File layout v2.** Rebuild the file backend on the contract (loose objects, packs, refs, lock).
+   last head was collected reads the whole state again. Measured against the v1 file backend in
+   `lib/ledger/bench` (see Consequences).
+3. **File layout v2.** Rebuild the file backend on the contract (a pack synced once per commit, its
+   index, rewriting it after collection, the lock).
    Add v1-to-v2 migration and record the layout in `testdata/store/v1/ledger.json`, or in a v2
    beside it.
 4. **SQLite out.** Write the SQLite adapter in `xallet/vat` with migration from `tables.json`.

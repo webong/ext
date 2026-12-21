@@ -317,7 +317,7 @@ struct ll_backend {
 #define LL_WRITE_ATTEMPTS 64
 
 /* ---- the Merkle map of the object layout (tree.c) ---- */
-#define LL_TREE_LEAF_MAX 256
+#define LL_TREE_LEAF_MAX 64 /* objects.json leaf_max; lib/ledger/bench/results/macos-arm64.md */
 typedef struct ll_tree ll_tree;
 /* Hashes json as an object, stores it and writes its hash to hash. */
 typedef int (*ll_put_fn)(void *arg, const lj_buf *json, char hash[65]);

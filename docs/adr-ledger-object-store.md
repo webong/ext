@@ -144,9 +144,7 @@ times slower.
 `ext_ledger_store_open_sqlite`, `ext-ledger --sqlite` and the `sqlite` backend name leave
 `lib/ledger`. A SQLite backend is an adapter in `xallet/vat`, beside `mysql` and `postgres` (for
 example `xallet.app/vat/sqlite`). It implements the contract with two tables, `objects(hash PRIMARY
-KEY, body, stored_unix_ms)` and `refs(name PRIMARY KEY, hash)`. It omits the optional `changed`
-token, so ledger reads the head ref: SQLite's `data_version` is local to a connection and does
-not cover that connection's own writes.
+KEY, body)` and `refs(name PRIMARY KEY, hash)`, and reports `data_version` as its `changed` token.
 The adapter also owns reading the `tables.json` layout so existing databases can be migrated, and
 `tables.json` and `legacy-go.sql` move with it as its fixtures. Other stores, such as IndexedDB, an
 app-group container or a cloud object store, are adapters the same way.

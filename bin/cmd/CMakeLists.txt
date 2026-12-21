@@ -63,7 +63,6 @@ add_library(ext_cli_core STATIC
   src/index.cpp
   src/inventory.cpp
   src/ledger.cpp
-  src/ledger_objects.cpp
   src/libcmd.cpp
   src/json.cpp
   src/launcher.cpp
@@ -133,13 +132,6 @@ endif()
 
 if(EXT_CLI_BUILD_TESTS)
   enable_testing()
-  add_executable(ext_cli_ledger_objects_tool tests/ledger_objects_tool.cpp)
-  target_compile_options(ext_cli_ledger_objects_tool PRIVATE ${EXT_CLI_WARN})
-  target_link_libraries(ext_cli_ledger_objects_tool PRIVATE ext_cli_core)
-  add_test(NAME ext_cli_e2e_ledger_objects
-    COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e_ledger_objects.sh" "$<TARGET_FILE:ext>"
-            "$<TARGET_FILE:ext_cli_ledger_objects_tool>")
-  set_tests_properties(ext_cli_e2e_ledger_objects PROPERTIES SKIP_RETURN_CODE 77)
   foreach(t json registry config app package support source)
     add_executable(ext_cli_${t}_test tests/${t}_test.cpp)
     target_compile_options(ext_cli_${t}_test PRIVATE ${EXT_CLI_WARN})

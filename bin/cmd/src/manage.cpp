@@ -38,7 +38,7 @@ const char* const kManageUsage =
     "       ext package seal <directory> [--os target --arch target] [--version version] [--manifest path]\n"
     "       ext package test <directory> [--os target --arch target]\n"
     "       ext package doctor <installed-id>\n"
-    "       ext package graph migrate --store <path> [--backend=file|sqlite | --provider <id>]\n"
+    "       ext package graph migrate --store <path> [--backend=file|sqlite]\n"
     "       ext package serve <installed-package-id> <contract>@<version>\n"
     "       ext package inventory [scan] [--installer NAME] [--scope ID] [--json]\n"
     "       ext package claims [scan] [--adapter NAME] [--json]\n"
@@ -79,7 +79,7 @@ int Manager::run(const Args& args, Streams& io) {
     return Author(store_, trust_).run(sub, rest, io);
   }
   if (sub == "index") return run_package_index(rest, io);
-  if (sub == "graph") return run_package_graph(store_, trust_, rest, io);
+  if (sub == "graph") return run_package_graph(rest, io);
   if (sub == "inventory") return run_package_inventory(store_, trust_, rest, io);
   if (sub == "claims") return run_package_claims(store_, trust_, rest, io);
   if (sub == "resolve") return run_package_resolve(store_, rest, io);

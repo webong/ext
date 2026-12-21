@@ -57,6 +57,7 @@ mkdir -p "$work/classes"
 sources=($(find "$pkg/src/main/java" "$pkg/src/android/java" pkg/ext-android/web/src/main/java pkg/ext-android/web/src/android/java \
   pkg/ext-android/act/clipboard/src/main/java pkg/ext-android/act/clipboard/src/android/java \
   pkg/ext-android/act/capture/surface/src/main/java pkg/ext-android/act/capture/surface/src/android/java \
+  pkg/ext-android/act/capture/surface/src/guest/java \
   pkg/ext-android/act/share/src/main/java pkg/ext-android/act/share/src/android/java \
   pkg/ext-android/act/capture/audio/src/main/java pkg/ext-android/act/capture/audio/src/android/java \
   pkg/ext-android/net/src/main/java pkg/ext-android/net/src/android/java \
@@ -120,6 +121,7 @@ grep -qx 'io/ext/system/android/SystemSurfaceObserver.class' <<<"$classes" || { 
 grep -qx 'io/ext/system/android/SystemResourcesObserver.class' <<<"$classes" || { echo 'classes.jar is missing native resource observation' >&2; exit 1; }
 grep -qx 'io/ext/system/android/SystemAccessibilityObserver.class' <<<"$classes" || { echo 'classes.jar is missing native accessibility observation' >&2; exit 1; }
 grep -qx 'io/ext/system/android/SystemMediaProjection.class' <<<"$classes" || { echo 'classes.jar is missing Android media capture' >&2; exit 1; }
+grep -qx 'io/ext/system/android/SystemMediaGuest.class' <<<"$classes" || { echo 'classes.jar is missing the Android media guest' >&2; exit 1; }
 grep -qx 'io/ext/system/android/SystemAudioPlayback.class' <<<"$classes" || { echo 'classes.jar is missing Android audio playback' >&2; exit 1; }
 grep -qx 'io/ext/ml/MlStore.class' <<<"$classes" || { echo 'classes.jar is missing ML store' >&2; exit 1; }
 grep -qx 'io/ext/ml/MlProvider.class' <<<"$classes" || { echo 'classes.jar is missing ML provider contract' >&2; exit 1; }

@@ -1,0 +1,21 @@
+{
+  "format": { "encoding": "pcm_s16le", "sample_rate": 48000, "channels": 2 },
+  "idle_timeout_ms": 2000,
+  "max_endpoints": 64,
+  "open_cases": [
+    { "name": "minimum", "max_packet_bytes": 4, "max_duration_ms": 1 },
+    { "name": "maximum", "max_packet_bytes": 3840, "max_duration_ms": 300000 },
+    { "name": "empty packet budget", "max_packet_bytes": 0, "max_duration_ms": 100, "code": "invalid" },
+    { "name": "partial stereo frame", "max_packet_bytes": 7, "max_duration_ms": 100, "code": "invalid" },
+    { "name": "packet budget too large", "max_packet_bytes": 3844, "max_duration_ms": 100, "code": "invalid" },
+    { "name": "zero duration", "max_packet_bytes": 4, "max_duration_ms": 0, "code": "invalid" },
+    { "name": "duration too long", "max_packet_bytes": 4, "max_duration_ms": 300001, "code": "invalid" }
+  ],
+  "transfer_cases": [
+    { "name": "interleaved stereo frame", "pcm_base64": "NBLczQ==" },
+    { "name": "empty packet", "pcm_base64": "", "code": "invalid" },
+    { "name": "partial frame", "pcm_base64": "AAA=", "code": "invalid" },
+    { "name": "over negotiated four bytes", "pcm_base64": "AAAAAAAAAAA=", "code": "too_large" }
+  ],
+  "pending": { "pcm_base64": null }
+}

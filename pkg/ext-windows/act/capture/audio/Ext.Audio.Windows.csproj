@@ -12,7 +12,8 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Ext.Audio.Windows.Tests" />
-    <Compile Remove="Tests/**/*.cs" />
+    <InternalsVisibleTo Include="Ext.System.Audio.Guest" />
+    <Compile Remove="Tests/**/*.cs;Guest/**/*.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="NAudio" Version="2.2.1" />

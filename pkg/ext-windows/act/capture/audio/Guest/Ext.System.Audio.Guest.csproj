@@ -1,0 +1,16 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Ext.System.Audio.Guest</AssemblyName>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ext.Audio.Windows.Tests" />
+    <ProjectReference Include="../Ext.Audio.Windows.csproj" />
+    <ProjectReference Include="../../../../../ext-dotnet/ExtIO/ExtIO.csproj" />
+    <EmbeddedResource Include="ext.json" LogicalName="system.audio.windows.ext.json" />
+  </ItemGroup>
+</Project>

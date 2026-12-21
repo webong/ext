@@ -19,7 +19,7 @@ For the package migration, see [Migrating package facts](../../docs/adr-ext-grap
 | Part | State |
 | --- | --- |
 | Store | Done: `include/ext_ledger.h`, memory and file backends, the whole store contract |
-| SQLite backend | Done, optional (`EXT_LEDGER_SQLITE`): the `tables.json` layout, which the Go store writes too |
+| Object backends | `ext_ledger_backend`, the `objects.json` layout over it, collection, and an in-memory backend, for storage the program that links ledger supplies. The v1 file backend stays the default local store |
 | Reader | Done: `ext_ledger_store_open_reader`, which never locks or writes, and the `ext-ledger` command |
 | Recorder | Done for what it is given: `ext_ledger_recorder_open` and `ext_ledger_recorder_record`, shells, web origins, host inventory, processes and adapter contexts, held to `lib/ledger/testdata/recorder/v1` |
 | Collectors | Done: `ext_ledger_collect` and `ext_ledger_recorder_scan`, through each kernel's own interface, so the recorder reads the machine itself |
@@ -68,14 +68,13 @@ suite additionally applies those plans to memory and file stores.
 
 | OS | Tested |
 | --- | --- |
-| macOS (arm64) | locally, with the address, undefined-behaviour and thread sanitizers, with and without SQLite |
-| Linux | CI (`engine/ledger/posix`, `engine/ledger/sqlite`): GCC with the sanitizers, and the frozen legacy SQLite compatibility check |
+| macOS (arm64) | locally, with the address, undefined-behaviour and thread sanitizers |
+| Linux | CI (`engine/ledger/posix`): GCC with the sanitizers |
 | Windows | CI (`engine/ledger/windows`, `engine/ledger/windows-msvc`): MinGW-w64 and MSVC |
 | iOS | built for devices and the simulator (`-DCMAKE_SYSTEM_NAME=iOS`); every test passes in the iOS 18 simulator (`xcrun simctl spawn`) |
 | Android | built with the NDK (arm64-v8a, API 24); every test and `ext-ledger` pass on an Android 11 emulator |
 
-The iOS and Android builds have no SQLite backend: Android's NDK has no public SQLite, and on iOS the
-file backend is the one to use. iOS and its relatives build no `ext-ledger`, since there is no shell to
+The file backend is available on iOS and Android. iOS and its relatives build no `ext-ledger`, since there is no shell to
 run it from. iOS and Android are tested by hand for now; they have no CI cell.
 
 ## Building
@@ -86,8 +85,7 @@ cmake --build build/ledger
 ctest --test-dir build/ledger --output-on-failure
 ```
 
-Options: `EXT_LEDGER_SHARED` (also a shared library), `EXT_LEDGER_SQLITE` (the SQLite backend,
-linked against the system's SQLite), `EXT_LEDGER_SANITIZE` (address and undefined-behaviour
+Options: `EXT_LEDGER_SHARED` (also a shared library), `EXT_LEDGER_SANITIZE` (address and undefined-behaviour
 sanitizers). C11, no third-party code: the JSON reader and writer, SHA-256 and CRC-32 are the
 library's own.
 
@@ -179,7 +177,6 @@ ext-ledger register ~/.config/ext/graph '{"namespace":"my.app","version":"1"}'
 ext-ledger apply ~/.config/ext/graph '{"namespace":"my.app","vertices":[{"id":"a","kind":"my.app/node"}]}'
 ext-ledger snapshot ~/.config/ext/graph my.app
 ext-ledger watch ~/.config/ext/graph my.app --after 0
-ext-ledger --sqlite snapshot ~/.config/ext/graph.db my.app
 ```
 
 Output is canonical JSON on standard output, one value per line (`watch` prints one change per
@@ -242,11 +239,14 @@ nothing used it, and sandboxing has its own contracts ([the decision](../../docs
   `LockFileEx`) serialises writers, and readers never lock. Every handle keeps the state in memory
   and catches up by reading what other handles appended. Handles in one process and in many
   processes share a directory.
-- **sqlite** (`ext_ledger_store_open_sqlite`): optional, linked against the system's SQLite (no vendored
-  copy); `EXT_LEDGER_UNSUPPORTED` in a build without it. One database laid out as
-  [`tables.json`](testdata/store/v1/tables.json) says. `scripts/ledger-sqlite-cross.sh` loads a frozen database
-  written by the retired Go store, then checks native reads, writes and idempotent replay. The handle catches up with other connections when SQLite's
-  `data_version` moves; a commit, with its compaction, is one `BEGIN IMMEDIATE` transaction.
+- **backend** (`ext_ledger_store_open_backend`): storage the caller supplies as an `ext_ledger_backend`:
+  objects named by their SHA-256 and refs moved by compare-and-swap, laid out as
+  [`objects.json`](testdata/store/v1/objects.json) says. The backend only stores bytes; the ledger builds
+  and checks every object, so the graph rules hold in one place whatever the storage. Stores in one
+  process or several may share a backend: a writer that loses the compare-and-swap catches up and
+  writes again (`LL_RETRY` in `store.c`). `ext_ledger_backend_memory` is a backend in this process's memory.
+  `ext_ledger_store_collect` removes what the head no longer needs, from a version-2 backend, when the
+  caller asks; its grace keeps whatever a racing writer stored but has not yet committed.
 
 ## Layout
 
@@ -260,10 +260,13 @@ nothing used it, and sandboxing has its own contracts ([the decision](../../docs
 | `src/state.c` | The in-memory graph and the change a transaction makes |
 | `src/store.c` | The public API over the state and a backend |
 | `src/file.c` | The file backend |
-| `src/sqlite.c`, `src/sqlite_none.c` | The SQLite backend, and its stand-in when it is not built |
+| `src/objects.c` | The object backend over an `ext_ledger_backend`, and the in-memory backend |
+| `src/tree.c` | The Merkle map of the object layout |
 | `src/platform_posix.c`, `src/platform_win32.c` | Threads, time, files and locks |
-| `tests/fixtures.c` | Runs `cases.json` and `fingerprints.json` on every backend, and checks the SQLite tables against `tables.json` |
+| `tests/fixtures.c` | Runs `cases.json` and `fingerprints.json` on every built-in backend |
 | `tests/behaviour.c` | What the cases cannot hold: watches, concurrency, rewrites, torn writes, readers |
+| `bench/store.c` | The store benchmark, built with `EXT_LEDGER_BENCH`: the file backend against the object layout; results in `bench/results` |
+| `tests/objects.c` | The object layout: the map vectors of `objects.json`, the shape of maps, stores racing on one backend, checked hashes, collection alone and while stores write |
 | `tests/command.cmake` | Drives `ext-ledger` as a shell would |
 | `cmd/ext-ledger.c` | The command |
 | `src/recorder.c`, `src/record_*.c` | The `ext.system` recorder: its environment and helpers, and one file per kind of observation |

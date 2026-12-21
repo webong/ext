@@ -562,7 +562,7 @@ static void fb_close(ll_backend *b) {
   free(fb);
 }
 
-static const ll_backend_ops file_ops = {fb_refresh, fb_begin_write, fb_end_write, fb_write_schema, fb_write_commit, fb_maintain, fb_close};
+static const ll_backend_ops file_ops = {fb_refresh, fb_begin_write, fb_end_write, fb_write_schema, fb_write_commit, fb_maintain, fb_close, NULL};
 
 static int allowed_entry(void *arg, const char *name) {
   (void)arg;

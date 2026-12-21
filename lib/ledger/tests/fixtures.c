@@ -1,5 +1,5 @@
 /* Runs the ledger store contract (cases.json and fingerprints.json) against
- * the memory and file backends, as pkg/ext-go/cengine/ledger/ledgertest does in Go. */
+ * the memory, file and object backends, as pkg/ext-go/cengine/ledger/ledgertest does in Go. */
 #include "ext_ledger.h"
 #include "ledger_internal.h"
 #include "testutil.h"
@@ -54,15 +54,29 @@ static ext_ledger_store_options options_of(const lj_value *c) {
   return opts;
 }
 
-typedef enum { B_MEMORY, B_FILE, B_SQLITE } backend;
-static const char *const backend_names[] = {"memory", "file", "sqlite"};
+typedef enum { B_MEMORY, B_FILE, B_OBJECTS } backend;
+static const char *const backend_names[] = {"memory", "file", "objects"};
+
+/* The object store of the case being run: its backend outlives a reopen. */
+static char objects_dir[1300];
+static ext_ledger_backend objects;
+
+static void objects_reset(void) {
+  if (objects.close) objects.close(objects.user);
+  memset(&objects, 0, sizeof objects);
+  objects_dir[0] = 0;
+}
 
 static int open_store(backend b, const char *dir, const ext_ledger_store_options *o, ext_ledger_store **out) {
   if (b == B_MEMORY) return ext_ledger_store_open_memory(o, out);
-  if (b == B_SQLITE) {
-    char path[1300];
-    snprintf(path, sizeof path, "%s/graph.db", dir);
-    return ext_ledger_store_open_sqlite(NULL, path, o, out);
+  if (b == B_OBJECTS) {
+    if (strcmp(objects_dir, dir) != 0) {
+      objects_reset();
+      int rc = ext_ledger_backend_memory(&objects);
+      if (rc) return rc;
+      snprintf(objects_dir, sizeof objects_dir, "%s", dir);
+    }
+    return ext_ledger_store_open_backend(NULL, &objects, o, out);
   }
   return ext_ledger_store_open(NULL, dir, o, out);
 }
@@ -209,89 +223,6 @@ static void run_fingerprints(void) {
   lj_free(file);
 }
 
-/* The SQLite backend's tables are those of tables.json, written as the Go store writes them. */
-static void quote_all(lj_buf *b, const lj_value *names) {
-  for (size_t i = 0; i < names->u.array.len; i++) {
-    if (i) lj_buf_puts(b, ", ");
-    lj_buf_putc(b, '"');
-    lj_buf_puts(b, names->u.array.items[i]->u.string.ptr);
-    lj_buf_putc(b, '"');
-  }
-}
-
-static void run_layout(void) {
-  const char *const *have = ll_sqlite_layout();
-  if (!have) return;
-  lj_value *file = load("tables.json");
-  size_t k = 0;
-  const lj_value *tables = lj_get(file, "tables"), *indexes = lj_get(file, "indexes");
-  for (size_t i = 0; i < tables->u.array.len + indexes->u.array.len; i++, k++) {
-    lj_buf b = {0};
-    if (i < tables->u.array.len) {
-      const lj_value *t = tables->u.array.items[i];
-      lj_buf_puts(&b, "CREATE TABLE \"");
-      lj_buf_puts(&b, str_field(t, "name"));
-      lj_buf_puts(&b, "\" (\n  ");
-      const lj_value *cols = lj_get(t, "columns");
-      int parts = 0;
-      for (size_t c = 0; c < cols->u.array.len; c++, parts++) {
-        const lj_value *col = cols->u.array.items[c];
-        if (parts) lj_buf_puts(&b, ",\n  ");
-        lj_buf_putc(&b, '"');
-        lj_buf_puts(&b, str_field(col, "name"));
-        lj_buf_puts(&b, "\" ");
-        lj_buf_puts(&b, str_field(col, "type"));
-        const lj_value *nn = lj_get(col, "not_null");
-        if (nn && nn->u.boolean) lj_buf_puts(&b, " NOT NULL");
-        if (*str_field(col, "check")) {
-          lj_buf_puts(&b, " CHECK (");
-          lj_buf_puts(&b, str_field(col, "check"));
-          lj_buf_putc(&b, ')');
-        }
-      }
-      const lj_value *pk = lj_get(t, "primary_key");
-      if (pk) {
-        lj_buf_puts(&b, ",\n  PRIMARY KEY (");
-        quote_all(&b, pk);
-        lj_buf_putc(&b, ')');
-      }
-      const lj_value *fks = lj_get(t, "foreign_keys");
-      for (size_t f = 0; fks && f < fks->u.array.len; f++) {
-        const lj_value *fk = fks->u.array.items[f];
-        lj_buf_puts(&b, ",\n  FOREIGN KEY (");
-        quote_all(&b, lj_get(fk, "columns"));
-        lj_buf_puts(&b, ") REFERENCES \"");
-        lj_buf_puts(&b, str_field(fk, "references"));
-        lj_buf_puts(&b, "\" (");
-        quote_all(&b, lj_get(fk, "to"));
-        lj_buf_putc(&b, ')');
-      }
-      lj_buf_puts(&b, "\n)");
-      const lj_value *wr = lj_get(t, "without_rowid");
-      if (wr && wr->u.boolean) lj_buf_puts(&b, " WITHOUT ROWID");
-    } else {
-      const lj_value *ix = indexes->u.array.items[i - tables->u.array.len];
-      lj_buf_puts(&b, "CREATE INDEX \"");
-      lj_buf_puts(&b, str_field(ix, "name"));
-      lj_buf_puts(&b, "\" ON \"");
-      lj_buf_puts(&b, str_field(ix, "table"));
-      lj_buf_puts(&b, "\" (");
-      quote_all(&b, lj_get(ix, "columns"));
-      lj_buf_putc(&b, ')');
-    }
-    if (!have[k] || strcmp(have[k], b.ptr) != 0) {
-      fprintf(stderr, "FAIL sqlite layout statement %zu:\n  got  %s\n  want %s\n", k, have[k] ? have[k] : "(none)", b.ptr);
-      failures++;
-    }
-    lj_buf_free(&b);
-  }
-  if (have[k]) {
-    fprintf(stderr, "FAIL sqlite layout: an extra statement %s\n", have[k]);
-    failures++;
-  }
-  lj_free(file);
-}
-
 int main(int argc, char **argv) {
   if (argc != 2) {
     fprintf(stderr, "usage: ledger_fixtures <lib/ledger/testdata/store/v1>\n");
@@ -299,21 +230,20 @@ int main(int argc, char **argv) {
   }
   fixtures = argv[1];
   run_fingerprints();
-  run_layout();
-  int sqlite = ll_sqlite_layout() != NULL; /* built with the SQLite backend */
   lj_value *file = load("cases.json");
   const lj_value *cases = lj_get(file, "cases");
   size_t n = cases->u.array.len;
   for (size_t i = 0; i < n; i++) {
     run_case(cases->u.array.items[i], B_MEMORY);
     run_case(cases->u.array.items[i], B_FILE);
-    if (sqlite) run_case(cases->u.array.items[i], B_SQLITE);
+    run_case(cases->u.array.items[i], B_OBJECTS);
+    objects_reset();
   }
   lj_free(file);
   if (failures) {
     fprintf(stderr, "%d failures\n", failures);
     return 1;
   }
-  printf("ok: %zu cases on memory, file%s; fingerprints\n", n, sqlite ? ", sqlite; the sqlite layout" : "");
+  printf("ok: %zu cases on memory, file, objects; fingerprints\n", n);
   return 0;
 }

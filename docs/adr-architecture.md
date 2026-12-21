@@ -95,8 +95,8 @@ the same interface. The first two steps were done in Go; on 2026-11-19 the graph
    attribute rules, the secret-marker check, idempotency, history compaction and the error codes are
    fixtures under `lib/ledger/testdata/store/v1`. Schemas are declarative rules, so a schema can be
    checked in any language and stored with the graph.
-2. **SQLite storage in Go** (done, `res/graph/store/sqlite`). It stays until the Go graph is
-   replaced, and its layout (`tables.json`) is the optional SQLite form of the C store.
+2. **SQLite storage in Go** (historical, `res/graph/store/sqlite`). Its `tables.json` layout was
+   also an optional backend of the C store until 2026-12-21, when SQLite left `lib/ledger`.
 3. **`lib/ledger`: the graph in C.** The whole of `res/graph` (the store, a reader for programs and
    shells, and the recorder of the `ext.system` vocabulary with its collectors) is written once in C,
    so Linux, Darwin (macOS and iOS) and Windows programs embed one graph from any language. It
@@ -106,7 +106,8 @@ the same interface. The first two steps were done in Go; on 2026-11-19 the graph
    - **Storage is files by default.** A directory holds an append-only log of framed, checksummed
      canonical-JSON lines and a checkpoint (`ledger.json`). An advisory lock serialises writers;
      readers never lock. It needs nothing beyond the C library and the OS.
-   - **SQLite is optional**, a build option of the library, on the `tables.json` layout.
+   - **Object storage is pluggable.** `ext_ledger_backend` stores opaque bytes and refs; the
+     program that links ledger supplies it in-process. Ledger links no database.
    - **The supervisor moves too.** `res/graph/supervisor` becomes part of `lib/ledger`, so a
      program that records its processes also supervises them without Go.
    - **Collectors call each OS's C interface.** On macOS that is CoreGraphics for displays and
@@ -138,10 +139,9 @@ guarantees are narrower. A language moves up a tier when a consumer depends on i
 - Fixtures for `src/ctx/system` and tests for `Ext.Audio.Windows` and `Ext.Clipboard.Windows` are the
   first work under rules 1 and 4. Each later contract change brings its package in line with rules 2
   and 3.
-- The `res/graph` store contract (`lib/ledger/testdata/store/v1`) and the SQLite store
-  (`res/graph/store/sqlite`) are the first two steps above. `lib/ledger` has the store with its
-  memory, file and optional SQLite backends, the reader and the `ext-ledger` command; the C and Go
-  stores open each other's SQLite databases. The recorder and the Go binding follow.
+- The `res/graph` store contract became `lib/ledger/testdata/store/v1`. `lib/ledger` has the
+  memory, file and object backends, reader and `ext-ledger` command. The SQLite backend was
+  removed on 2026-12-21; no store used it.
 - The Ruby and Lua hosts on Windows (#119), and the PHP SDK and host on Windows, which are in progress,
   go beyond what tier 3 requires. They are done because the gaps were small. They are not a precedent
   that tier 3 must run everywhere.

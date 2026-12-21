@@ -55,7 +55,7 @@ static void expect(uint64_t h, const char *op, const char *in, const char *conta
 
 typedef struct {
   uint64_t host;
-  volatile int stop, deny_authorize;
+  atomic_int stop, deny_authorize; /* written by the test while the answerer runs */
   atomic_int hold;     /* events are not taken while set */
   atomic_int progress; /* also read by the thread waiting for a call's events */
   int verify, authorize, reverse_authorize, reverse, tagged, connects, invokes, dropped;
@@ -66,7 +66,7 @@ static uint64_t ticket_after(const char *p) { return strtoull(p, NULL, 10); }
 
 static void *answer_events(void *arg) {
   answerer *a = arg;
-  while (!a->stop) {
+  while (!atomic_load(&a->stop)) {
     if (atomic_load(&a->hold)) {
       struct timespec pause = {0, 1000000};
       nanosleep(&pause, NULL);
@@ -96,7 +96,7 @@ static void *answer_events(void *arg) {
       } else if (!strncmp(kind, "verify\"", 7))
         a->verify++, body = "\"allow\":true";
       else if (!strncmp(kind, "authorize\"", 10))
-        a->authorize++, body = a->deny_authorize ? "\"allow\":false" : "\"allow\":true";
+        a->authorize++, body = atomic_load(&a->deny_authorize) ? "\"allow\":false" : "\"allow\":true";
       else if (!strncmp(kind, "reverse_authorize\"", 18))
         a->reverse_authorize++, body = "\"allow\":true";
       else if (!strncmp(kind, "reverse\"", 8))
@@ -226,7 +226,7 @@ static void hosts(void) {
          "{\"call\":{\"contract\":{\"name\":\"ext.conformance\",\"version\":\"v1\"},\"operation\":\"echo\","
          "\"payload\":7},\"timeout_ms\":5000}",
          "\"echoed\":true");
-  a.deny_authorize = 1;
+  atomic_store(&a.deny_authorize, 1);
   char *denied = call(a.host, "call",
                       "{\"call\":{\"contract\":{\"name\":\"ext.conformance\",\"version\":\"v1\"},\"operation\":\"echo\","
                       "\"payload\":7},\"timeout_ms\":5000}",
@@ -235,7 +235,7 @@ static void hosts(void) {
   ext_pledge_free(call(a.host, "answer", "{\"ticket\":999999,\"allow\":true}", EXT_PLEDGE_NOT_FOUND));
   ext_pledge_free(call(a.host, "answer", "{\"ticket\":1}", EXT_PLEDGE_INVALID));
   CHECK(ext_pledge_close(a.host) == EXT_PLEDGE_OK, "close the host");
-  a.stop = 1;
+  atomic_store(&a.stop, 1);
   pthread_join(t, NULL);
   CHECK(a.verify == 1 && a.authorize == 2, "policies asked: verify %d, authorize %d", a.verify, a.authorize);
 
@@ -262,7 +262,7 @@ static void hosts(void) {
   CHECK(seq && strtoull(seq, NULL, 10) >= 4, "sequence after the call: %s", seq ? seq : "(null)");
   ext_pledge_free(seq);
   CHECK(ext_pledge_close(r.host) == EXT_PLEDGE_OK, "close the reverse host");
-  r.stop = 1;
+  atomic_store(&r.stop, 1);
   pthread_join(t, NULL);
   CHECK(r.reverse_authorize == 1 && r.reverse == 1, "reverse asked: authorize %d, handle %d", r.reverse_authorize,
         r.reverse);
@@ -293,7 +293,7 @@ static void hosts(void) {
     nanosleep(&pause, NULL);
   }
   CHECK(ext_pledge_close(f.host) == EXT_PLEDGE_OK, "close the flood host");
-  f.stop = 1;
+  atomic_store(&f.stop, 1);
   pthread_join(t, NULL);
   CHECK(atomic_load(&f.progress) == 3000 && f.tagged == 3000 && f.dropped == 0, "flood: %d progress, %d tagged, %d drops",
         atomic_load(&f.progress), f.tagged, f.dropped);

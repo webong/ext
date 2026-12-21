@@ -9,7 +9,7 @@ consumer's vocabulary.
 | `entities.schema.json` | The wire form of every entity (JSON Schema 2020-12): vertex, edge, provenance, reference, schema, relationship, transaction, commit, change, snapshot, path, the two queries and the store options |
 | `rules.json` | The naming, secret and size rules, the default bounds, the order in which a transaction is checked, and what each error code means here |
 | `ledger.json` | The file layout of a durable store: a directory with an append-only log and a checkpoint, the default durable form |
-| `tables.json` | The SQLite layout of a durable store, the optional durable form |
+| `objects.json` | The object layout of a durable store over a caller's backend: content-addressed objects, Merkle maps and a head ref moved by compare-and-swap, with map vectors |
 | `cases.json` | The operation cases |
 | `fingerprints.json` | Canonical JSON and SHA-256 of transactions, which idempotency keys bind to |
 
@@ -51,7 +51,7 @@ closes when its buffer fills, its context ends or the store closes, and closes w
 falls below the history floor. Concurrent writers, including other processes on one durable store,
 lose no commit. A closed store answers `unavailable`, a canceled context `canceled` and an expired
 one `timeout`, before any other check. In C these are `lib/ledger/tests/behaviour.c`; in Go, `storetest.RunBehaviour` and the
-multi-process tests of `store/sqlite`.
+multi-process tests of the file store.
 
 ## Canonical JSON
 
@@ -86,15 +86,8 @@ renaming it into place; `ledger.json` says why a reader is correct between and a
 renames. A directory that holds other files (names starting with a dot are ignored), or a log or
 checkpoint naming another layout, is refused. It needs nothing beyond the C library and the OS.
 
-**SQLite** (`tables.json`), optional. One database laid out as `tables.json` says, with the
-pragmas it names. The store creates the tables and indexes from that file when the database is
-new (in the order listed, inside one write transaction), stores the layout name in the one row of
-`store`, and refuses a database whose `store` row names another layout or that holds unrelated
-tables. Times are RFC 3339 text in UTC. `labels`, `attributes` and `provenance` hold canonical
-JSON or NULL when empty; `changes.body` holds the canonical JSON of the change entity, and
-`namespaces.schema` that of the normalised schema (kinds sorted and deduplicated, relationships
-sorted by type, then from, then to). A commit takes the write lock first (`BEGIN IMMEDIATE`), so
-two writers never interleave.
+**Objects** (`objects.json`). A caller supplies storage for immutable objects and a head ref.
+Ledger builds the Merkle maps and commit chain.
 
 `store.migrate_namespace` moves graph records through ordinary commits in either
 layout. Its durable recovery and history checks are in
@@ -102,6 +95,5 @@ layout. Its durable recovery and history checks are in
 
 ## Not covered
 
-Replication, migrations from any earlier format (the JSON snapshot store is gone; its file is not
-read), indexes beyond `tables.json`, full-text or attribute queries, and the recorder's `ext.system`
+Replication, migrations from the retired JSON snapshot store, full-text or attribute queries, and the recorder's `ext.system`
 vocabulary, which is the recorder's own schema (`graph.Schema()`), not part of this contract.

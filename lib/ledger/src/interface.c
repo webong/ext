@@ -206,8 +206,6 @@ static int open_store(const lj_value *config, uint64_t *handle) {
     rc = ext_ledger_store_open(ctx, path, &options, &store);
   } else if (!strcmp(backend, "reader")) {
     rc = ext_ledger_store_open_reader(ctx, path, &options, &store);
-  } else if (!strcmp(backend, "sqlite")) {
-    rc = ext_ledger_store_open_sqlite(ctx, path, &options, &store);
   } else {
     return EXT_LEDGER_INVALID;
   }

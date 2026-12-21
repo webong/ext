@@ -301,17 +301,45 @@ typedef struct {
   /* Runs after a commit with the floor applied, still under the writer lock: may rewrite the storage. */
   void (*maintain)(ll_backend *b, ll_state *state);
   void (*close)(ll_backend *b);
+  /* Optional (NULL: unsupported): removes what nothing reachable needs, ext_ledger_store_collect. */
+  int (*collect)(ll_backend *b, const ext_ledger_context *ctx, int64_t grace_ms, uint64_t counts[3]);
 } ll_backend_ops;
 
 struct ll_backend {
   const ll_backend_ops *ops;
 };
 
+/* A backend answers this from write_schema or write_commit when another writer
+ * committed first: the state in memory is stale, so the store refreshes and
+ * runs the write again from the start. */
+#define LL_RETRY (-2)
+/* How often a store runs a write again before it answers busy. */
+#define LL_WRITE_ATTEMPTS 64
+
+/* ---- the Merkle map of the object layout (tree.c) ---- */
+#define LL_TREE_LEAF_MAX 64 /* objects.json leaf_max; lib/ledger/bench/results/macos-arm64.md */
+typedef struct ll_tree ll_tree;
+/* Hashes json as an object, stores it and writes its hash to hash. */
+typedef int (*ll_put_fn)(void *arg, const lj_buf *json, char hash[65]);
+/* Reads the object named hash, checked against its hash, as JSON. */
+typedef int (*ll_get_fn)(void *arg, const char hash[65], lj_value **out);
+ll_tree *ll_tree_new(void);
+void ll_tree_free(ll_tree *t);
+int ll_tree_set(ll_tree *t, const ll_s *key, const char hash[65]);
+int ll_tree_del(ll_tree *t, const ll_s *key); /* an absent key is not an error */
+const char *ll_tree_find(const ll_tree *t, const ll_s *key);
+size_t ll_tree_count(const ll_tree *t);
+/* Stores every node changed since the last write, children first. */
+int ll_tree_write(ll_tree *t, ll_put_fn put, void *arg, char out[65]);
+int ll_tree_read(const char hash[65], ll_get_fn get, void *arg, ll_tree **out);
+int ll_tree_each(const ll_tree *t, int (*fn)(void *arg, const ll_s *key, const char hash[65]), void *arg);
+int ll_tree_is_hash(const char *s, size_t n); /* 64 lowercase hex digits */
+/* The hash of every node of a map that was written or read, the root first. */
+int ll_tree_each_node(const ll_tree *t, int (*fn)(void *arg, const char hash[65]), void *arg);
+
 int ll_dir_open(const ext_ledger_context *ctx, const char *dir, int read_only, ll_state *state, ll_backend **out);
-int ll_sqlite_open(const ext_ledger_context *ctx, const char *path, ll_state *state, ll_backend **out);
-/* The directory path of a writable file store, or NULL for memory/reader/sqlite stores. */
+int ll_objects_open(const ext_ledger_context *ctx, const ext_ledger_backend *backend, ll_state *state, ll_backend **out);
+/* The directory path of a writable file store, or NULL for memory/reader/object stores. */
 const char *ll_store_dir(const ext_ledger_store *store);
-/* The SQLite backend's CREATE statements, NULL-terminated; NULL in a build without it. */
-const char *const *ll_sqlite_layout(void);
 
 #endif

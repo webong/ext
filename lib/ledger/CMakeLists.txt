@@ -4,10 +4,10 @@ set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
 option(EXT_LEDGER_SHARED "Also build the shared library" OFF)
-option(EXT_LEDGER_SQLITE "Build the optional SQLite backend against the system's SQLite" OFF)
 option(EXT_LEDGER_SANITIZE "Enable address and undefined behavior sanitizers" OFF)
 option(EXT_LEDGER_PORTABLE "Store and recorder profile without native collectors or supervision" OFF)
 option(EXT_LEDGER_TESTS "Build the fixture runner" ON)
+option(EXT_LEDGER_BENCH "Build the store benchmark (bench/store.c)" OFF)
 
 if(MSVC)
   set(LEDGER_WARN /W3 /utf-8)
@@ -20,11 +20,11 @@ if(EXT_LEDGER_SANITIZE)
   add_link_options(-fsanitize=address,undefined)
 endif()
 
-set(ledger_sources src/inventory.c src/resolve.c src/json.c src/hash.c src/model.c src/rules.c src/state.c src/store.c src/migrate.c src/file.c src/recorder.c src/record_shell.c src/record_host.c src/record_process.c src/record_adapters.c src/volume_interface.c
+set(ledger_sources src/inventory.c src/resolve.c src/json.c src/hash.c src/model.c src/rules.c src/state.c src/store.c src/migrate.c src/file.c src/tree.c src/objects.c src/recorder.c src/record_shell.c src/record_host.c src/record_process.c src/record_adapters.c src/volume_interface.c
     src/collect.c src/collect_host.c src/collect_host_posix.c src/collect_programs.c src/collect_resources.c src/collect_webviews.c src/collect_surfaces.c src/collect_desktop.c src/collect_accessibility.c src/collect_posix.c src/collect_win32.c src/collect_process_linux.c src/collect_process_darwin.c src/collect_process_windows.c src/collect_process_none.c
     src/supervisor.c src/process_posix.c src/process_win32.c src/service_definition.c src/service_store.c src/interface.c)
 # This profile is also the source set translated by c2goengine/tools.
-set(ledger_portable_sources src/inventory.c src/resolve.c src/json.c src/hash.c src/model.c src/rules.c src/state.c src/store.c src/migrate.c src/file.c src/volume_interface.c
+set(ledger_portable_sources src/inventory.c src/resolve.c src/json.c src/hash.c src/model.c src/rules.c src/state.c src/store.c src/migrate.c src/file.c src/tree.c src/objects.c src/volume_interface.c
     src/recorder.c src/record_shell.c src/record_host.c src/record_process.c src/record_adapters.c src/service_definition.c src/interface.c src/portable.c src/volume_none.c)
 if(EXT_LEDGER_PORTABLE)
   if(WIN32)
@@ -62,17 +62,6 @@ if(WIN32)
   list(APPEND ledger_sources src/platform_win32.c)
 else()
   list(APPEND ledger_sources src/platform_posix.c)
-endif()
-if(EXT_LEDGER_SQLITE)
-  find_package(SQLite3 REQUIRED)
-  list(APPEND ledger_sources src/sqlite.c)
-  if(TARGET SQLite3::SQLite3) # CMake 4 renamed the target
-    set(LEDGER_SQLITE_TARGET SQLite3::SQLite3)
-  else()
-    set(LEDGER_SQLITE_TARGET SQLite::SQLite3)
-  endif()
-else()
-  list(APPEND ledger_sources src/sqlite_none.c)
 endif()
 
 # iOS, tvOS, watchOS and visionOS have no shell to run a command from, and no
@@ -112,10 +101,6 @@ function(ledger_target name kind)
   endif()
   if(NOT WIN32 AND NOT APPLE)
     target_link_libraries(${name} PRIVATE m)
-  endif()
-  if(EXT_LEDGER_SQLITE)
-    target_link_libraries(${name} PRIVATE ${LEDGER_SQLITE_TARGET})
-    target_compile_definitions(${name} PRIVATE EXT_LEDGER_SQLITE)
   endif()
 endfunction()
 
@@ -166,6 +151,17 @@ if(EXT_LEDGER_TESTS)
   target_compile_options(ledger_recorder PRIVATE ${LEDGER_WARN})
   target_link_libraries(ledger_recorder PRIVATE ext_ledger_static Threads::Threads)
   add_test(NAME ledger_recorder COMMAND ledger_recorder "${EXT_LEDGER_RECORDER_FIXTURES}")
+  add_executable(ledger_objects tests/objects.c)
+  target_include_directories(ledger_objects PRIVATE src)
+  target_compile_options(ledger_objects PRIVATE ${LEDGER_WARN})
+  target_link_libraries(ledger_objects PRIVATE ext_ledger_static Threads::Threads)
+  add_test(NAME ledger_objects COMMAND ledger_objects "${CMAKE_CURRENT_SOURCE_DIR}/testdata/store/v1/objects.json")
+  if(EXT_LEDGER_BENCH AND NOT WIN32) # bench/README.md
+    add_executable(ledger_bench bench/store.c)
+    target_include_directories(ledger_bench PRIVATE src)
+    target_compile_options(ledger_bench PRIVATE ${LEDGER_WARN})
+    target_link_libraries(ledger_bench PRIVATE ext_ledger_static Threads::Threads)
+  endif()
   if(NOT EXT_LEDGER_PORTABLE)
   if(NOT WIN32)
   add_executable(ledger_volume tests/volume.c)

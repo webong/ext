@@ -38,7 +38,7 @@ const char* const kManageUsage =
     "       ext package seal <directory> [--os target --arch target] [--version version] [--manifest path]\n"
     "       ext package test <directory> [--os target --arch target]\n"
     "       ext package doctor <installed-id>\n"
-    "       ext package graph migrate --store <path> [--backend=file|sqlite]\n"
+    "       ext package graph migrate --store <path> [--backend=file]\n"
     "       ext package serve <installed-package-id> <contract>@<version>\n"
     "       ext package inventory [scan] [--installer NAME] [--scope ID] [--json]\n"
     "       ext package claims [scan] [--adapter NAME] [--json]\n"

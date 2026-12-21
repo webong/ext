@@ -61,7 +61,7 @@ func generateLedger(ctx context.Context, log io.Writer, root, out string) error 
 		return fmt.Errorf("ledger_portable_sources missing from CMake")
 	}
 	args = append(args, strings.Fields(string(match[1]))...)
-	args = append(args, "src/platform_posix.c", "src/sqlite_none.c")
+	args = append(args, "src/platform_posix.c")
 
 	args = append(args, "description.c")
 	if err := runCCGO(ctx, work, args, log); err != nil {

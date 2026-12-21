@@ -82,7 +82,7 @@ need it.
   holds its files uncompressed (no deflate is vendored).
 - `ext package serve <id> <contract>@<version>` publishes one contract of an installed package as a
   live peer in the ledger until interrupted; `ext package graph migrate --store <path>
-  [--backend file|sqlite]` migrates a graph store; `ext package index` writes a registry index.
+  [--backend file]` migrates a graph store; `ext package index` writes a registry index.
 - Live peers and ledger publication: a graph (`ext resource`, a package command, `serve`) is
   published to the ledger in `ext.execution.<hash>`, and a peer advertised in the ledger by any
   process satisfies a `requires` or an `--allow-dependency` grant.

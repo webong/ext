@@ -58,7 +58,6 @@ Run the command against the existing Ext graph store used by the application.
 
 ```sh
 ext package graph migrate --store /path/to/graph
-ext package graph migrate --backend sqlite --store /path/to/graph.db
 ```
 
 The command reads the `ext.package` schema from Plugin and passes it to
@@ -72,8 +71,7 @@ content stops the migration with `exists`.
 Each batch is a regular graph commit. After an interruption, rerun the command
 against the same store. A completed migration reruns without adding a commit.
 The source schema remains registered and retained historical changes keep their
-original namespace and cursor. Both file and SQLite stores use their existing
-storage layouts. The SQLite command requires a Ledger build with SQLite support.
+original namespace and cursor. File stores keep their existing layout.
 When replaying an already accepted workflow event, use its original payload,
 including the original namespace in any package reference in that payload.
 

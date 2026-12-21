@@ -7,7 +7,7 @@ and the implementation changes (`docs/adr-architecture.md`, rule 1). The layout 
 
 ```
 testdata/
-  store/v1/     the graph store: entities, rules, file and SQLite layouts, operation cases, fingerprints
+  store/v1/     the graph store: entities, rules, file and object layouts, operation cases, fingerprints
   recorder/v1/  the ext.system recorder: its vocabulary, and observations in with the graph out
 ```
 
@@ -20,8 +20,8 @@ satisfy may join the current version.
 | Language | Entry point | How |
 | --- | --- | --- |
 | Go | `cengine/ledger/ledgertest` runs store and canonicalization fixtures against `cengine/ledger` bindings | `EXT_LEDGER_LIBRARY=/path/to/library go test ./ledger/...` from `pkg/ext-go/cengine`; the fixtures are found by walking up |
-| C (`lib/ledger`) | `lib/ledger/tests/fixtures.c` runs `store/v1` on the memory, file and SQLite backends | `scripts/ledger-test.sh`, or `ctest` in a `lib/ledger` build |
-| Other languages | through the protocol (`docs/adr-architecture.md`, rule 5): a service that serves a Go store over `ext.io.pc/v1` is held to these cases by the Go runner, and an SDK wrapper needs no runner of its own. A program that only reads a graph uses `lib/ledger`'s reader, or reads the documented files or tables (`ledger.json`, `tables.json`) itself | |
+| C (`lib/ledger`) | `lib/ledger/tests/fixtures.c` runs `store/v1` on the memory, file and object backends | `scripts/ledger-test.sh`, or `ctest` in a `lib/ledger` build |
+| Other languages | through the protocol (`docs/adr-architecture.md`, rule 5): a service that serves a Go store over `ext.io.pc/v1` is held to these cases by the Go runner, and an SDK wrapper needs no runner of its own. A program that only reads a graph uses `lib/ledger`'s reader or the documented `ledger.json` layout | |
 
 `EXT_GRAPH_TESTDATA` points a runner at a copy elsewhere (it holds `store/v1`).
 

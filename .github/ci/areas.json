@@ -167,20 +167,16 @@
       ],
       "main_paths": [
         "lib/ledger/**",
-        "lib/ledger/testdata/store/v1/legacy-go.sql",
         "lib/ledger/testdata/recorder/**",
         "lib/ledger/testdata/store/**",
         "scripts/ci/jobs/engine/ledger/**",
-        "scripts/ledger-sqlite-cross.sh",
         "scripts/ledger-test.sh"
       ],
       "pr_paths": [
         "lib/ledger/**",
-        "lib/ledger/testdata/store/v1/legacy-go.sql",
         "lib/ledger/testdata/recorder/**",
         "lib/ledger/testdata/store/**",
         "scripts/ci/jobs/engine/ledger/**",
-        "scripts/ledger-sqlite-cross.sh",
         "scripts/ledger-test.sh"
       ],
       "jobs": {
@@ -235,22 +231,6 @@
                 "msvc": "true"
               },
               "continue_on_error": true
-            }
-          ]
-        },
-        "sqlite": {
-          "cells": [
-            {
-              "name": "engine/ledger (sqlite, ubuntu-latest)",
-              "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/engine/ledger/sqlite.sh",
-              "vars": {
-                "OS": "ubuntu-latest"
-              },
-              "setup": {
-                "go": "1.27.x",
-                "go_cache": "true"
-              }
             }
           ]
         }

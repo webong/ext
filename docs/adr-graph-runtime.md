@@ -1,6 +1,7 @@
 # ADR: Generic graph storage and process supervision
 
-Status: accepted for the CTX library.
+Status: historical. The graph moved to `lib/ledger`; current storage is in
+[the ledger object-store ADR](adr-ledger-object-store.md).
 
 ## Ownership boundary
 

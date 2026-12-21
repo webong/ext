@@ -346,7 +346,7 @@ class CIPlanTests(unittest.TestCase):
             with self.subTest(path=path):
                 every_platform = ["platform:linux", "platform:macos", "platform:windows"]
                 self.assertEqual(self.jobs([path], every_platform, workflow="core"), core_jobs)
-                self.assertEqual(self.jobs([path], workflow="engine"), {"engine/ledger/posix", "engine/ledger/sqlite", "engine/embed"})
+                self.assertEqual(self.jobs([path], workflow="engine"), {"engine/ledger/posix", "engine/embed"})
                 self.assertEqual(self.cells([path], workflow="runtime"), [])
 
     def test_shared_utilities_run_agenda_and_plugin_consumers(self):

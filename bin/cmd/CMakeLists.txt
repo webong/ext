@@ -14,10 +14,7 @@ option(EXT_CLI_BUILD_SHARED_ENGINE "Also build the shared engine guests load (ex
 set(EXT_BUILD_SHARED ${EXT_CLI_BUILD_SHARED_ENGINE} CACHE BOOL "" FORCE)
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../lib/pledge" "${CMAKE_CURRENT_BINARY_DIR}/engine" EXCLUDE_FROM_ALL)
 
-# The ledger, the graph store other ext processes observe, is linked in the same way. Its SQLite
-# backend is built only against a SQLite the system already has.
-find_package(SQLite3 QUIET)
-set(EXT_LEDGER_SQLITE ${SQLite3_FOUND} CACHE BOOL "" FORCE)
+# The ledger, the graph store other ext processes observe, is linked in the same way.
 set(EXT_LEDGER_TESTS OFF CACHE BOOL "" FORCE)
 set(EXT_LEDGER_COMMAND OFF CACHE BOOL "" FORCE)
 add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../../lib/ledger" "${CMAKE_CURRENT_BINARY_DIR}/ledger" EXCLUDE_FROM_ALL)

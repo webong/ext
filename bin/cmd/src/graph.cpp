@@ -15,7 +15,7 @@ namespace ext {
 
 namespace {
 
-const char* const kUsage = "usage: ext package graph migrate --store <path> [--backend=file|sqlite]";
+const char* const kUsage = "usage: ext package graph migrate --store <path> [--backend=file]";
 
 using Clock = std::chrono::steady_clock;
 
@@ -30,9 +30,6 @@ Json migrate(const std::string& backend, const std::string& path) {
   struct stat st;
   if (stat(path.c_str(), &st) != 0) throw std::runtime_error("stat " + path + ": " + go_errno(errno));
   if (backend == "file" && !S_ISDIR(st.st_mode)) throw std::runtime_error("file Ledger path \"" + path + "\" must be a directory");
-  if (backend == "sqlite" && (!S_ISREG(st.st_mode) || st.st_size == 0)) {
-    throw std::runtime_error("SQLite Ledger path \"" + path + "\" must be a nonempty regular file");
-  }
   const auto deadline = Clock::now() + std::chrono::minutes(5);
 
   Json in = Json::object();
@@ -97,8 +94,8 @@ int run_package_graph(const Args& args, Streams& io) {
       name = name.substr(0, eq);
     }
     if (name == "h" || name == "help") {
-      io.err << kUsage << "\n  -backend string\n    \tLedger backend (file or sqlite) (default \"file\")\n"
-             << "  -store string\n    \texisting Ledger directory or SQLite database path\n";
+      io.err << kUsage << "\n  -backend string\n    \tLedger backend (only file) (default \"file\")\n"
+             << "  -store string\n    \texisting Ledger directory\n";
       return 0;
     }
     std::string* target = name == "store" ? &path : name == "backend" ? &backend : nullptr;
@@ -117,9 +114,9 @@ int run_package_graph(const Args& args, Streams& io) {
     }
     *target = value;
   }
-  if (bad || i < args.size() || path.empty() || (backend != "file" && backend != "sqlite")) {
-    io.err << kUsage << "\n  -backend string\n    \tLedger backend (file or sqlite) (default \"file\")\n"
-           << "  -store string\n    \texisting Ledger directory or SQLite database path\n";
+  if (bad || i < args.size() || path.empty() || backend != "file") {
+    io.err << kUsage << "\n  -backend string\n    \tLedger backend (only file) (default \"file\")\n"
+           << "  -store string\n    \texisting Ledger directory\n";
     return 2;
   }
   try {

@@ -559,7 +559,8 @@ from engine to cengine. Published paths are not reassigned to another module.
 The Go recorder implementation and `engine/ledger/recorder/sqlite` have been removed.
 The former recorder wrapper module has also been removed. Callers use
 `cengine/ledger.NewGraph` directly with an explicitly opened native store. The old SQLite importer is removed; existing databases are left untouched.
-Frozen SQL fixtures continue to verify the native SQLite backend.
+The native SQLite backend and its frozen SQL fixtures were removed from `lib/ledger`
+on 2026-12-21.
 
 The ledger retirement also removes `NewMemory`, `NewMemoryWithOptions`, the Go
 supervisor lifecycle API, and Go graph preparation/traversal/canonicalization

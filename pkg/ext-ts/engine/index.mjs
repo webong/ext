@@ -112,11 +112,12 @@ export function loadEngine(addonPath){
   * object's events are handed to onEvent as they are queued; both are taken when the object's
   * notify descriptor is readable, so no thread of Node's waits on the engine. */
  class EngineObject{
-   #box;#pending=new Map();#onEvent;#watched;#timer;#closed=false;
+   #box;#pending=new Map();#onEvent;#onReady;#watched;#timer;#closed=false;
    constructor(config,onEvent){
      this.#box=native.open(json(config));this.#onEvent=onEvent;
-     try{this.#watched=native.watch(this.#box,()=>this.#pump());}
-     catch(error){native.close(this.#box);throw error;}
+     this.#onReady=()=>this.#pump();
+     try{this.#watched=native.watch(this.#box,this.#onReady);}
+     catch(error){this.#onReady=undefined;native.close(this.#box);throw error;}
    }
    get handle(){return native.handleOf(this.#box);}
    /** An operation that does not wait, run now: its result, or a throw with status and code. */
@@ -164,7 +165,7 @@ export function loadEngine(addonPath){
    /** Closes the object: its calls are canceled and reject as closed. */
    close(){
      if(this.#closed)return;
-     this.#closed=true;this.#hold(false);native.close(this.#box);
+     this.#closed=true;this.#onReady=undefined;this.#hold(false);native.close(this.#box);
      for(const call of this.#pending.values()){call.signal?.removeEventListener('abort',call.abort);call.reject(engineError('closed',CLOSED));}
      this.#pending.clear();
    }
@@ -179,16 +180,21 @@ export function loadEngine(addonPath){
   * is created with options.registry, and a target once register names a contract it
   * serves; it is unregistered when it is closed. Errors carry the engine's status. */
  class Registry{
-   #object=new EngineObject({object:'registry'});
+   #object=new EngineObject({object:'registry'});#targets=new Map();
    get [registryObject](){return this.#object;}
    register(contract,host){
      const name=text(contract?.name,'contract.name'),version=text(contract?.version,'contract.version');
      if(!(host instanceof Host))throw new TypeError('host must be a Host');
      const target=host[hostObject];
      this.#object.call('register',{name,version,target:target.handle});
+     this.#targets.set(name+'\0'+version,host);
      target.registered(this,name,version);
    }
-   unregister(contract){this.#object.call('unregister',{name:text(contract?.name,'contract.name'),version:text(contract?.version,'contract.version')});}
+   unregister(contract){
+     const name=text(contract?.name,'contract.name'),version=text(contract?.version,'contract.version');
+     this.#object.call('unregister',{name,version});
+     this.#targets.delete(name+'\0'+version);
+   }
    route(from,to){const f=end(from,'from'),t=end(to,'to');this.#object.call('route',{name:f.name,version:f.version,operation:f.operation,target_name:t.name,target_version:t.version,target_operation:t.operation});}
  }
  // Answers to events the host asks: a policy allows unless it returns false or fails; a reverse

@@ -652,3 +652,20 @@ test('peer events wait on libuv poll via notify_fd without starving the worker p
   }finally{await Promise.allSettled(peers.map(p=>p.close()));}`;
  execFileSync(process.execPath,['--input-type=module','-e',code],{env:{...process.env,UV_THREADPOOL_SIZE:'1'}});
 });
+
+test('EngineObject retains its watch callback across idle GC',async()=>{
+ const code=`import assert from 'node:assert/strict';
+  import {readFile} from 'node:fs/promises';
+  import {loadEngine} from ${JSON.stringify(new URL('./index.mjs',import.meta.url).href)};
+  const engine=loadEngine(process.env.EXT_ENGINE_ADDON);
+  const descriptor=JSON.parse(await readFile(${JSON.stringify(new URL('../../../lib/pledge/testdata/v1/descriptor.json',import.meta.url).pathname)},'utf8'));
+  const envelope=()=>({apiVersion:'ext.io.pc/v1',id:'1',plugin:descriptor.identity,contract:{name:'ext.conformance',version:'v1'},operation:'echo',payload:{value:7},deadline:new Date(Date.now()+5000).toISOString()});
+  const g=new engine.Guest({descriptor,handle:async r=>({payload:r.payload})});
+  try{
+   assert.deepEqual((await g.invoke(envelope())).payload,{value:7});
+   globalThis.gc();
+   globalThis.gc();
+   assert.deepEqual((await g.invoke(envelope())).payload,{value:7});
+  }finally{g.close();}`;
+ execFileSync(process.execPath,['--expose-gc','--input-type=module','-e',code],{env:process.env});
+});

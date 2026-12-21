@@ -130,6 +130,37 @@ These are proposals. Each becomes a decision when it is accepted, with its date.
    install. The ledger's selection takes the claims and the host's policy as input. It does not
    reach into pledge or Agenda for them.
 
+## Proposed capability naming and fixture profile
+
+Capability names describe what a consumer can use, independently of the adapter or
+installer that found it. Reuse a program-discovery `supports` family when its meaning
+matches; do not mechanically copy `supports`, `engine` or `role`. In particular,
+`jvm` does not imply `jdk`: the latter promises both `java` and `javac`.
+
+The draft vocabulary is recorded in
+[`capabilities.json`](../tests/fixtures/system/resolve/v1/capabilities.json).
+Family owners define the meaning and adapter conformance cases; this shared catalog records
+agreement, not native detection code. New names remain open to extension. Core treats names
+as opaque, case-sensitive identifiers and never infers aliases or capabilities from an
+adapter name. Standard names use lowercase ASCII letters, digits and hyphens, beginning
+with a letter. Private extensions use a reverse-domain prefix followed by `/` and that
+same local-name grammar; promotion to a shared name is an explicit contract change.
+
+For these draft fixtures, adapters supply a separate numeric `version` with one or more
+unsigned decimal components separated by dots (no leading zeroes except `0`). Comparison
+uses integer components, padding missing trailing components with zero. Constraints are
+only `=` and `>=`. Original vendor versions can remain in `reported_version`; normalization
+belongs to the adapter. Prereleases, ranges and cross-scheme comparison remain open, rather
+than silently imposing semantic versioning on Java, NDK or Xcode.
+
+Fixtures also make these selection details explicit: pins never bypass eligibility; a
+missing or ineligible pin is unsatisfied, with no silent fallback. Partial scans retain
+previous observations and report their coverage; a complete scan may delete them. A retained
+claim is usable only if its installation still exists and its paths pass current checks.
+Scope ranking uses scope **kind**, not the installer's scope ID. Equal installations are
+finally ordered by claim ID after installation ID, so multiple claimants remain deterministic.
+An explicitly required but absent pin yields `ambiguous` when eligible candidates exist.
+
 ## Shape of the records
 
 The wire format is for the fixtures to pin. A first sketch shows the parts.
@@ -215,9 +246,8 @@ An embedded host calls the same ledger operations and gets the same answer.
 1. **Where are requirements declared?** Candidates are a manifest field for Ext packages, a file
    beside a script or project, and arguments on the command line. If it is a manifest field, it
    needs a name that cannot be confused with `requires`.
-2. **Who names capabilities?** `jdk`, `android-ndk` and `xcode` need one vocabulary, or two
-   adapters will claim the same thing under different names. It might live in the registry, in
-   the fixtures, or in each family's runtime adapter.
+2. **Capability vocabulary governance.** The proposed naming profile and fixture catalog above
+   establish shared meanings. Who approves new shared names and incompatible revisions remains open.
 3. **Which constraint syntax?** Versions differ across families: Java's `17.0.13+11`, the NDK's
    `27.2.12479018` and Xcode's `16.2 (16C5032a)`. The constraint either needs a comparison
    that the claiming adapter supplies, or claims must normalise versions.

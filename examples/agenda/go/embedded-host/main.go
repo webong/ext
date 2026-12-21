@@ -31,7 +31,7 @@ var contract = pledge.ContractRef{Name: "example.agenda", Version: "v1"}
 
 func main() {
 	guest := flag.String("guest", "", "path to the locally built example guest")
-	backend := flag.String("backend", "file", "file or sqlite")
+	backend := flag.String("backend", "file", "file")
 	flag.Parse()
 	if err := run(*guest, *backend); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -40,8 +40,8 @@ func main() {
 }
 
 func run(guest, backend string) (err error) {
-	if guest == "" || (backend != "file" && backend != "sqlite") {
-		return errors.New("supply -guest and select file or sqlite with -backend")
+	if guest == "" || backend != "file" {
+		return errors.New("supply -guest and select file with -backend")
 	}
 	engine, err := agenda.Open(os.Getenv("EXT_AGENDA_LIBRARY"))
 	if err != nil {

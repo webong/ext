@@ -1,8 +1,6 @@
 package crosslang_test
 
 import (
-	"errors"
-	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -26,7 +24,7 @@ type namespaceMigrationResult struct {
 
 func TestExtGraphPackageNamespaceMigration(t *testing.T) {
 	ledger := graphLibrary(t, "EXT_LEDGER_LIBRARY", "ext_ledger")
-	for _, backend := range []string{"file", "sqlite"} {
+	for _, backend := range []string{"file"} {
 		t.Run(backend, func(t *testing.T) {
 			for _, phase := range []string{"fresh", "resume-copy", "resume-references"} {
 				t.Run(phase, func(t *testing.T) { checkPackageNamespaceMigration(t, ledger, backend, phase) })
@@ -38,9 +36,6 @@ func TestExtGraphPackageNamespaceMigration(t *testing.T) {
 func checkPackageNamespaceMigration(t *testing.T, ledger *library.Described, backend, phase string) {
 	t.Helper()
 	path := t.TempDir()
-	if backend == "sqlite" {
-		path = filepath.Join(path, "ledger.db")
-	}
 	open := func(singleRecord bool) *library.Object {
 		t.Helper()
 		config := map[string]any{"backend": backend, "path": path}
@@ -49,10 +44,6 @@ func checkPackageNamespaceMigration(t *testing.T, ledger *library.Described, bac
 		}
 		db, err := ledger.Open("store", config, nil)
 		if err != nil {
-			var code *library.CodeError
-			if backend == "sqlite" && errors.As(err, &code) && code.Name == "unsupported" {
-				t.Skip("the native Ledger library does not include SQLite")
-			}
 			t.Fatal(err)
 		}
 		return db

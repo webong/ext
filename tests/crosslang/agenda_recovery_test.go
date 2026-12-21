@@ -56,7 +56,7 @@ func testAgendaRecovery(t *testing.T, wasi bool) {
 	ledger := graphLibrary(t, "EXT_LEDGER_LIBRARY", "ext_ledger")
 	if root := os.Getenv(agendaCrashDir); root != "" {
 		backend := os.Getenv(agendaStoreBackend)
-		if backend != "file" && backend != "sqlite" {
+		if backend != "file" {
 			t.Fatalf("invalid crash runner store backend %q", backend)
 		}
 		pilot := openAgendaPilot(t, agenda, pluginLib, ledger, root, backend, os.Getenv(agendaReviewDigest), wasi)
@@ -65,7 +65,7 @@ func testAgendaRecovery(t *testing.T, wasi bool) {
 		// The process exits with native Plugin and Ledger handles still open.
 		os.Exit(agendaCrashExit)
 	}
-	for _, backend := range []string{"file", "sqlite"} {
+	for _, backend := range []string{"file"} {
 		t.Run(backend, func(t *testing.T) {
 			checkAgendaPluginRecovery(t, agenda, pluginLib, ledger, backend, wasi)
 		})
@@ -74,20 +74,6 @@ func testAgendaRecovery(t *testing.T, wasi bool) {
 
 func checkAgendaPluginRecovery(t *testing.T, agenda *library.Object, pluginLib, ledger *library.Described, backend string, wasi bool) {
 	t.Helper()
-	if backend == "sqlite" {
-		probe, err := openAgendaStore(ledger, t.TempDir(), backend)
-		if err != nil {
-			var code *library.CodeError
-			if errors.As(err, &code) && code.Name == "unsupported" {
-				t.Skip("the native Ledger library does not include SQLite")
-			}
-			t.Fatal(err)
-		}
-		if err := probe.Close(); err != nil {
-			t.Fatal(err)
-		}
-	}
-
 	root := t.TempDir()
 	packageDir := filepath.Join(root, "package")
 	for _, dir := range []string{packageDir, filepath.Join(root, "scratch")} {
@@ -229,9 +215,6 @@ type agendaPilot struct {
 
 func openAgendaStore(ledger *library.Described, root, backend string) (*library.Object, error) {
 	name := "ledger"
-	if backend == "sqlite" {
-		name = "ledger.db"
-	}
 	return ledger.Open("store", map[string]any{"backend": backend, "path": filepath.Join(root, name)}, nil)
 }
 

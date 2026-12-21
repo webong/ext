@@ -12,10 +12,7 @@
  *            ext_ledger_store_open_reader reads one without ever writing.
  *   backend  ext_ledger_store_open_backend: content-addressed objects and refs
  *            (objects.json) in storage the caller supplies as an
- *            ext_ledger_backend, such as an addon's.
- *   sqlite   ext_ledger_store_open_sqlite: one SQLite database laid out as
- *            tables.json says. Optional: a build without EXT_LEDGER_SQLITE
- *            answers EXT_LEDGER_UNSUPPORTED.
+ *            ext_ledger_backend, supplied by the program that links ledger.
  *
  * A store handle may be used from several threads. Strings are UTF-8 and
  * carry no NUL unless a length is given. Every char* the library returns is
@@ -97,7 +94,6 @@ EXT_LEDGER_API int ext_ledger_store_open(const ext_ledger_context *ctx, const ch
  * shared container). Register and apply answer EXT_LEDGER_UNSUPPORTED; a
  * directory that holds no store answers EXT_LEDGER_NOT_FOUND. */
 EXT_LEDGER_API int ext_ledger_store_open_reader(const ext_ledger_context *ctx, const char *dir, const ext_ledger_store_options *options, ext_ledger_store **out);
-EXT_LEDGER_API int ext_ledger_store_open_sqlite(const ext_ledger_context *ctx, const char *path, const ext_ledger_store_options *options, ext_ledger_store **out);
 
 /* ---- object backends ----
  * Storage a caller supplies: opaque objects, each named by the SHA-256 of its
@@ -338,7 +334,7 @@ EXT_LEDGER_API int ext_ledger_supervisor_resolve_orphan(ext_ledger_supervisor *s
  * nothing else; the typed functions above stay for C callers.
  *
  * ext_ledger_open opens an object from a JSON config and returns its handle:
- *   {"object":"store","backend":"memory"|"file"|"reader"|"sqlite","path":"...","options":{"max_changes":...}}
+ *   {"object":"store","backend":"memory"|"file"|"reader","path":"...","options":{"max_changes":...}}
  *   {"object":"watch","store":<handle>,"namespace":"","after":0,"buffer":0}
  *   {"object":"recorder","store":<handle>,"environment":{...}} or {"object":"recorder","store":<handle>,"machine":true}
  *   {"object":"supervisor","store":<handle>,"options":{"log_limit","runtime_id","require_checksum","orphan_policy","lease_ms","retain_terminal"}}

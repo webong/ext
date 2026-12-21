@@ -50,7 +50,7 @@ its own contract while the host coordinates all three.
 
 ## Compatibility
 
-Existing file and SQLite stores can migrate package facts from `ext.plugin` to
+Existing file stores can migrate package facts from `ext.plugin` to
 `ext.package` with `ext package graph migrate`. The command preserves record
 IDs and retained history, updates live references, and resumes after
 interruption. Stop legacy package writers before migrating.
@@ -58,7 +58,7 @@ interruption. Stop legacy package writers before migrating.
 ## Verification
 
 Native Agenda fixtures cover the workflow contract. Package acceptance requires
-both durable backends when SQLite is enabled. The crash test reopens the same
+the file backend. The crash test reopens the same
 store after a Plugin guest performs an install and the host exits before
 recording the outcome. It verifies that the three libraries share one change
 history and that recovery completes without repeating the install. Migration

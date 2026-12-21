@@ -41,9 +41,7 @@ to the shared library paths and run:
 go test ./tests/crosslang -run '^(TestAgendaPluginRecovery|TestAgendaWASIRecovery)$' -count=1
 ```
 
-Build Ledger with `-DEXT_LEDGER_SQLITE=ON` to run the `file` and `sqlite`
-subtests. For package acceptance, set `EXT_ACCEPTANCE_SQLITE=ON`. Ubuntu CI
-sets it and requires both backends.
+The recovery suite uses Ledger's file backend.
 
 The fixture runs a reviewed process or WASI guest and uses a test file to record the
 install effect. The first host exits after the guest changes the file and before

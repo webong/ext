@@ -89,8 +89,7 @@ EXT_PLEDGE_LIBRARY=/path/to/libext_pledge_host.dylib \
 ```
 
 The host prints `Agenda recovered a completed run through the file store
-(install ran once)`. Use `-backend sqlite` with a SQLite-enabled Ledger build
-to exercise the same flow on SQLite. Package acceptance builds the example
+(install ran once)`. Package acceptance builds the example
 with cgo disabled and runs it outside the checkout with an empty `PATH`.
 
 The example stages and reviews its own locally built guest, then deletes its

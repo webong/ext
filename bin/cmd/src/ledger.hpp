@@ -23,7 +23,7 @@ Json ledger_library_call(const std::string& op, const Json& input = Json::object
 
 class LedgerObject {
  public:
-  // {"object":"store","backend":"file"|"reader"|"sqlite"|"memory","path":...}
+  // {"object":"store","backend":"file"|"reader"|"memory","path":...}
   static LedgerObject open(const Json& config);
   LedgerObject(LedgerObject&& other) noexcept;
   LedgerObject& operator=(LedgerObject&& other) noexcept;

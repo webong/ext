@@ -3,7 +3,7 @@
 # Windows (MinGW-w64 from an MSYS2 shell, or MSVC with CC=cl).
 # Usage: scripts/ledger-test.sh [build-dir]
 # EXT_LEDGER_CI_SANITIZE=1 builds with the address and undefined-behaviour sanitizers;
-# EXT_LEDGER_CMAKE_ARGS adds CMake arguments (-DEXT_LEDGER_SQLITE=ON for the SQLite backend).
+# EXT_LEDGER_CMAKE_ARGS adds additional CMake arguments.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 build=${1:-$(mktemp -d "${TMPDIR:-/tmp}/ext-ledger.XXXXXX")}

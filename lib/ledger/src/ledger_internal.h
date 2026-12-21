@@ -339,10 +339,7 @@ int ll_tree_each_node(const ll_tree *t, int (*fn)(void *arg, const char hash[65]
 
 int ll_dir_open(const ext_ledger_context *ctx, const char *dir, int read_only, ll_state *state, ll_backend **out);
 int ll_objects_open(const ext_ledger_context *ctx, const ext_ledger_backend *backend, ll_state *state, ll_backend **out);
-int ll_sqlite_open(const ext_ledger_context *ctx, const char *path, ll_state *state, ll_backend **out);
-/* The directory path of a writable file store, or NULL for memory/reader/sqlite/object stores. */
+/* The directory path of a writable file store, or NULL for memory/reader/object stores. */
 const char *ll_store_dir(const ext_ledger_store *store);
-/* The SQLite backend's CREATE statements, NULL-terminated; NULL in a build without it. */
-const char *const *ll_sqlite_layout(void);
 
 #endif

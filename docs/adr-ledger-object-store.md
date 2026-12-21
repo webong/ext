@@ -1,12 +1,12 @@
 # The ledger object store: git's model, SQLite's guarantees, no SQLite in C
 
-Status: accepted on 2026-12-21. Steps 1 and 2 are built (`src/objects.c`, `src/tree.c`, `testdata/store/v1/objects.json`). Revised the same day after [the benchmark](../lib/ledger/bench/results/macos-arm64.md): the v1 file backend stays the default local store, step 3 is deferred, and step 4 is next. The rest is the order in [Steps](#steps).
+Status: accepted on 2026-12-21. Steps 1, 2 and 4 are done. Revised the same day twice: after [the benchmark](../lib/ledger/bench/results/macos-arm64.md) the v1 file backend stays the default local store and step 3 is deferred, and SQLite is removed rather than moved to an addon (decision 7). The rest is the order in [Steps](#steps).
 
 ## Context
 
 `lib/ledger` is the graph store, written in C. It is generic: namespaces, kinds and relationship
 types belong to whoever uses it, and its contract is the data in `lib/ledger/testdata/store/v1`.
-Today it has three backends:
+Before step 4 it had three backends:
 
 - **memory**: the state of one process.
 - **file** (`ledger.json`): a directory holding an append-only log of CRC-framed JSON lines, a
@@ -15,7 +15,7 @@ Today it has three backends:
 - **sqlite** (`tables.json`): one SQLite database laid out the way the retired Go store wrote it.
   It is compiled in when `EXT_LEDGER_SQLITE` is set and linked against the system's SQLite.
 
-The three already share a seam: `ll_backend_ops` in `src/ledger_internal.h` (`refresh`,
+The three shared a seam: `ll_backend_ops` in `src/ledger_internal.h` (`refresh`,
 `begin_write`, `end_write`, `write_schema`, `write_commit`, `maintain`, `close`). The graph logic sits
 above it: the rules, validation, canonical JSON, idempotency, indexes, queries, traversal and
 watches. Every backend keeps the whole state in memory and only persists and reloads it.
@@ -25,9 +25,8 @@ Three things are wrong with that arrangement:
 1. **SQLite is on the wrong side of the seam.** A third-party database engine is part of an engine
    library, selected by a build flag. Its CMake option, its `find_package`, the `--sqlite` switch in
    `ext-ledger` and the `sqlite` backend name in `interface.json` all make ledger aware of one storage
-   product. [Adapter ownership](../AGENTS.md#adapter-ownership) puts storage formats of a selectable
-   product in an adapter.
-2. **The seam is private.** No addon can supply a store, so every new place to keep a graph (an app
+   product, and an engine library should need nothing beyond the C library and the OS.
+2. **The seam is private.** No program that links ledger can supply a store, so every new place to keep a graph (an app
    group container, IndexedDB, an object store in the cloud) would mean more code in `lib/ledger`.
 3. **The whole graph is held in memory.** That is fine for the graphs ext records today. It sets
    the ceiling for everything above them, and none of the backends can load a namespace on demand.
@@ -97,8 +96,8 @@ is there already marks it as stored now (as git freshens an object it writes aga
 may add batched `get` and `put` if measurements call for them. `version` says which members a
 backend fills, so a version-1 backend keeps working; it cannot be collected. The contract is
 C function pointers, so it is part of `ext_ledger.h` and not of `interface.json`, whose JSON calls
-cannot carry a callback; a binding that only speaks `interface.json` reaches an addon's storage
-through its host (decision 8). Everything that gives the bytes meaning stays in ledger:
+cannot carry a callback; a binding that only speaks `interface.json` uses the built-in backends
+(decision 8). Everything that gives the bytes meaning stays in ledger:
 
 - hashing and canonical form;
 - building trees and the commit chain;
@@ -115,7 +114,7 @@ itself (`put` twice, a `ref_cas` race, `changed` moving across handles).
 
 **5. Indexes are derived and can be rebuilt.** The source of truth is objects plus refs. An index
 is a cache that ledger rebuilds from the objects, so a backend never has to keep an index correct.
-Ledger may later persist an index as objects of its own. A second contract that lets an addon serve
+Ledger may later persist an index as objects of its own. A second contract that lets a backend serve
 queries from its own index (SQLite FTS, say) is out of scope here, and if it comes it stays derived
 and rebuildable.
 
@@ -132,7 +131,7 @@ measured a prototype of that pack against v1. It wins nothing: a durable commit 
 (about 3 ms, the one sync), and it uses more CPU, stores 4 to 6.5 KB for a one-record commit
 where the log appends 341 bytes, reopens about twice as slowly, bulk loads two to three times as slowly, and needs collection
 and repacking that v1 does not. The object layout pays for itself where its other properties are
-the point: storage an addon supplies, a backend several processes share by compare-and-swap instead
+the point: storage the embedding program supplies, a backend several processes share by compare-and-swap instead
 of a file lock, objects checked against their hash, and later snapshots, diffs and sync. None of
 those is needed by a local store today. A file layout on objects comes back only when a feature
 needs objects locally, such as syncing two ledgers (step 6), or on-demand loading (step 5) is
@@ -140,34 +139,35 @@ measured to make it open faster than v1. One file per object (git's loose object
 as well and is ruled out in any case: it syncs every new object and made a durable commit ten
 times slower.
 
-**7. SQLite becomes an addon.** `src/sqlite.c`, `src/sqlite_none.c`, the `EXT_LEDGER_SQLITE` option,
-`ext_ledger_store_open_sqlite`, `ext-ledger --sqlite` and the `sqlite` backend name leave
-`lib/ledger`. A SQLite backend is an adapter in `xallet/vat`, beside `mysql` and `postgres` (for
-example `xallet.app/vat/sqlite`). It implements the contract with two tables, `objects(hash PRIMARY
-KEY, body)` and `refs(name PRIMARY KEY, hash)`, and reports `data_version` as its `changed` token.
-The adapter also owns reading the `tables.json` layout so existing databases can be migrated, and
-`tables.json` and `legacy-go.sql` move with it as its fixtures. Other stores, such as IndexedDB, an
-app-group container or a cloud object store, are adapters the same way.
+**7. SQLite leaves ledger, and does not become an addon.** `src/sqlite.c`, `src/sqlite_none.c`, the
+`EXT_LEDGER_SQLITE` option, `ext_ledger_store_open_sqlite`, `ext-ledger --sqlite`, the `sqlite`
+backend name, `tables.json` and `legacy-go.sql` are removed. No store in the `tables.json` layout
+exists outside tests (the retired Go store wrote the last ones), so nothing is migrated.
 
-**8. The caller wires an addon backend to ledger; ledger knows no addon.** In-process, a host passes
-`ext_ledger_backend` directly; Go reaches it through `cengine/ledger`, with callbacks registered
-through the driver. For a backend that runs as a separate process, the host (`bin/cmd`, or any other
-that honours the package plan) opens the addon's storage capability over `ext.io.pc/v1` and adapts
-the session into an `ext_ledger_backend`. Ledger never includes or links `lib/pledge`, so the C
-libraries stay independent: callers compose them, and none names another. Ext names the capability (for example
-`ext.ledger.objects/v1`) and defines it with fixtures in `tests/fixtures` when step 4 lands.
+The first plan moved SQLite into an adapter in `xallet/vat`, reached over `ext.io.pc/v1`, with an
+importer for `tables.json`. That was built and reverted on 2026-12-21. Adapters integrate a product
+the user selected (a browser, a container runtime, a model provider) so ext's products can act on
+it; ext works with none of them installed. Ext's own graph is not such a product: putting its
+storage behind an installed, trusted package would make ext's own state depend on one, and would add
+a process, a protocol and a trust decision where a function call does.
+
+**8. The program that links ledger supplies an object backend; ledger knows no addon.** A program
+that embeds ledger and keeps its data somewhere ledger cannot (IndexedDB in a browser extension, an
+app's own database, an app-group container) passes an `ext_ledger_backend` in-process; Go reaches it
+through `cengine/ledger`, with callbacks registered through the driver. Ext ships no storage addon
+and defines no storage capability over `ext.io.pc/v1`; `bin/cmd` uses the built-in file backend.
+Ledger never includes or links `lib/pledge`, so the C libraries stay independent.
 
 ## Consequences
 
 - No engine library links a database. The c2go ledger profile and the static embed build
   (`tests/embed`) lose a conditional dependency.
-- Any addon can host a graph by implementing about ten byte-level functions; the graph semantics
-  stay in one implementation and one set of fixtures.
+- A program that embeds ledger can keep a graph in its own storage by implementing about ten
+  byte-level functions; the graph semantics stay in one implementation and one set of fixtures.
 - Snapshots at a revision, diffs between revisions and verified sync become cheap operations of
   the mechanism rather than features of a backend.
-- File stores (`ledger.json` v1) do not change. Existing SQLite stores migrate through the adapter
-  and `ext package graph migrate`. A build that opened SQLite stores directly now needs the adapter
-  installed.
+- File stores (`ledger.json` v1) do not change. A SQLite store in the `tables.json` layout can no
+  longer be opened; none is in use.
 - The object layout is not faster than the v1 file backend and is not chosen for speed. Each record
   costs a hash, and each commit writes the path to the root of the namespace it changes. Measured
   against the v1 file backend ([the benchmark](../lib/ledger/bench/results/macos-arm64.md)):
@@ -177,9 +177,9 @@ libraries stay independent: callers compose them, and none names another. Ext na
   regularly. The map leaf size is 64, not the 256 first chosen: in the size ranges where 256 lets
   leaves grow large (16,000 to 65,000 and 262,000 to 1,000,000 records) it stored two to three
   times the bytes and took twice the CPU, and it was never cheaper.
-- A backend that goes through Go, a host binding or another process adds a call per object. A
+- A backend that goes through Go or a host binding adds a call per object. A
   commit writes only the objects on the paths it changed, and a later version of the contract may
-  batch `get` and `put` if an out-of-process backend measures too slow.
+  batch `get` and `put` if a backend measures too slow.
 - Content addressing shows when two records are equal. The rules already refuse secrets in
   records; nothing that was confidential before becomes visible.
 
@@ -202,13 +202,9 @@ libraries stay independent: callers compose them, and none names another. Ext na
 3. **File layout v2.** Deferred (decision 6). The v1 file backend stays; a pack-based layout on
    objects is built only when a feature needs local objects, with v1-to-v2 migration and its layout
    recorded beside `testdata/store/v1/ledger.json`.
-4. **SQLite out.** Next. Write the SQLite adapter in `xallet/vat` with migration from `tables.json`.
-   Define the out-of-process capability and its fixtures, and the adaptation in `bin/cmd`. Remove
-   `src/sqlite.c`, the build option, `ext_ledger_store_open_sqlite` and `--sqlite`. Update
-   `scripts/ledger-test.sh`, `scripts/ledger-sqlite-cross.sh`, `scripts/package-acceptance.sh`, the
-   `engine/ledger` SQLite CI job, `bin/cmd/CMakeLists.txt`, `lib/ledger/README.md`,
-   `lib/agenda/README.md`, `examples/agenda/go/README.md` and the migration section of
-   [the Ext graph ADR](adr-ext-graph.md).
+4. **SQLite out.** Done. The C SQLite source, its build option, `ext_ledger_store_open_sqlite`,
+   `ext-ledger --sqlite`, the `tables.json` fixtures and the `engine/ledger` SQLite CI job were
+   removed (decision 7). Ledger and its default v1 file backend link nothing beyond the C library.
 5. **On-demand loading.** Load namespace trees lazily and cache them, replacing "every backend
    keeps the whole state in memory". This is the largest change to `store.c` and is independent of
    the other steps.
@@ -227,5 +223,7 @@ libraries stay independent: callers compose them, and none names another. Ext na
   small implementation, as it already does for JSON and hashing.
 - **Rebuild the file backend on objects (step 3 as first planned).** Measured and deferred; see
   decision 6.
-- **Keep SQLite as an optional in-tree backend.** That is today's arrangement, and it is the
-  boundary [adapter ownership](../AGENTS.md#adapter-ownership) exists to remove.
+- **Keep SQLite as an optional in-tree backend.** It kept a third-party database in an engine
+  library for stores nobody had any more.
+- **Move SQLite into a storage addon.** Built and reverted; see decision 7. Addons serve the
+  products a user selects, not ext's own state.

@@ -144,10 +144,6 @@ int ext_ledger_store_open_reader(const ext_ledger_context *ctx, const char *dir,
   return open_durable(ctx, dir, options, out, open_reader);
 }
 
-int ext_ledger_store_open_sqlite(const ext_ledger_context *ctx, const char *path, const ext_ledger_store_options *options, ext_ledger_store **out) {
-  return open_durable(ctx, path, options, out, ll_sqlite_open);
-}
-
 int ext_ledger_store_open_backend(const ext_ledger_context *ctx, const ext_ledger_backend *backend, const ext_ledger_store_options *options,
                                   ext_ledger_store **out) {
   if (!out) return EXT_LEDGER_INVALID;

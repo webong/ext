@@ -206,7 +206,7 @@ resolution of stored inventory, storage and reconciliation execute in C.
 
 CTX uses its current `ledger/` C file store directly. The old `graph.db` importer
 has been removed; existing SQLite files are left untouched and are not read.
-Frozen SQL fixtures remain tests of the native SQLite backend.
+The frozen SQL fixtures and the native SQLite backend were removed on 2026-12-21.
 
 The CLI bundle carries both C libraries. Ext gives private product guests the
 ledger's library path, and standalone Go consumers explicitly load or provide

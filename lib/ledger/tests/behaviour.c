@@ -56,13 +56,8 @@ static uint64_t current_cursor(ext_ledger_store *s) {
   return c;
 }
 
-static int use_sqlite; /* open_file opens the SQLite backend, in dir/graph.db */
-
 static int open_any(const char *dir, const ext_ledger_store_options *o, ext_ledger_store **s) {
-  if (!use_sqlite) return ext_ledger_store_open(NULL, dir, o, s);
-  char path[1300];
-  snprintf(path, sizeof path, "%s/graph.db", dir);
-  return ext_ledger_store_open_sqlite(NULL, path, o, s);
+  return ext_ledger_store_open(NULL, dir, o, s);
 }
 
 static ext_ledger_store *open_file(const char *dir, const ext_ledger_store_options *o) {
@@ -429,10 +424,10 @@ static void processes_share(char *program) {
   for (int i = 0; i < PROCESS_WRITERS; i++) {
     char writer[16];
     snprintf(writer, sizeof writer, "%d", i);
-    char *args[] = {program, "--writer", use_sqlite ? "sqlite" : "file", dir, writer, NULL};
+    char *args[] = {program, "--writer", "file", dir, writer, NULL};
     pids[i] = fork();
     if (pids[i] == 0) {
-      /* The parent has an open store. Discard its SQLite state before opening another. */
+      /* The parent has an open store; the child starts a fresh process. */
       execv(program, args);
       _exit(127);
     }
@@ -498,8 +493,7 @@ int main(int argc, char **argv) {
   if (argc == 5 && strcmp(argv[1], "--writer") == 0) {
     char *end;
     long writer = strtol(argv[4], &end, 10);
-    use_sqlite = strcmp(argv[2], "sqlite") == 0;
-    if ((use_sqlite || strcmp(argv[2], "file") == 0) && end != argv[4] &&
+    if (strcmp(argv[2], "file") == 0 && end != argv[4] &&
         *end == '\0' && writer >= 0 && writer < PROCESS_WRITERS) {
       return process_writer(argv[3], (int)writer);
     }
@@ -518,15 +512,6 @@ int main(int argc, char **argv) {
 #endif
   run_backend(0);
   run_backend(1);
-  if (ll_sqlite_layout()) { /* the SQLite backend shares what the file backend shares */
-    use_sqlite = 1;
-    run_backend(1);
-    handles_share();
-#ifndef _WIN32
-    processes_share(program);
-#endif
-    use_sqlite = 0;
-  }
   rewrites_keep_everything();
   torn_tail_is_repaired();
   refuses_what_it_does_not_own();

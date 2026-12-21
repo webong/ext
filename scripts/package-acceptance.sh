@@ -27,8 +27,7 @@ done
 [[ -n "$library_path" ]] || { echo "Required C engine library missing" >&2; exit 1; }
 export EXT_ACCEPTANCE_LIBRARY="$library_path"
 export EXT_PLEDGE_LIBRARY="$library_path"
-ledger_sqlite="${EXT_ACCEPTANCE_SQLITE:-OFF}"
-cmake -S lib/ledger -B "$build_dir/ledger" -DCMAKE_BUILD_TYPE=Release -DEXT_LEDGER_SHARED=ON -DEXT_LEDGER_TESTS=ON -DEXT_LEDGER_SQLITE="$ledger_sqlite"
+cmake -S lib/ledger -B "$build_dir/ledger" -DCMAKE_BUILD_TYPE=Release -DEXT_LEDGER_SHARED=ON -DEXT_LEDGER_TESTS=ON
 cmake --build "$build_dir/ledger" --config Release -j 4
 ctest --test-dir "$build_dir/ledger" -C Release --output-on-failure
 ledger_path=""
@@ -46,7 +45,6 @@ for candidate in libext_agenda.dylib libext_agenda.so libext_agenda.dll ext_agen
 done
 [[ -n "$agenda_path" ]] || { echo "Required C Agenda library missing" >&2; exit 1; }
 ledger_backends=(file)
-if [[ "$ledger_sqlite" == ON ]]; then ledger_backends+=(sqlite); fi
 recovery_cases=()
 graph_migration_cases=()
 for backend in "${ledger_backends[@]}"; do

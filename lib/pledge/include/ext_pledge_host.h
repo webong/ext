@@ -478,10 +478,10 @@ EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_host_backend_reverse_run(ext_pl
                                                      ext_pledge_reverse_ticket *ticket,
                                                      const ext_pledge_cancel *caller,
                                                      ext_pledge_buffer *answer);
-/* Thread-safe and idempotent. Stops admission, wakes I/O, kills owned child.
- * A timeout/cancellation after dispatch terminates this session. No
- * process-tree containment. Policies are synchronous and cannot be forcibly
- * interrupted. */
+/* Thread-safe and idempotent. Stops admission, wakes I/O, kills the owned
+ * child with its process group (job object on Windows). A timeout/cancellation
+ * after dispatch terminates this session. Policies are synchronous and cannot
+ * be forcibly interrupted. */
 EXT_PLEDGE_HOST_API void ext_pledge_host_close(ext_pledge_host *);
 /* Drain stops admission and waits for admitted calls. Timeout reopens
  * admission; it does not abort active work. A simultaneous drain returns

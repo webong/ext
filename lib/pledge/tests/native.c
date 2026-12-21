@@ -9,7 +9,11 @@
 #ifdef _WIN32
 #include <windows.h>
 #else
+#include <errno.h>
+#include <fcntl.h>
 #include <limits.h>
+#include <signal.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 static ext_pledge_buffer read_file(const char *p) {
@@ -36,6 +40,7 @@ static int32_t deny(void *u, const uint8_t *p, size_t n) {
   (void)n;
   return 1;
 }
+
 typedef struct {
   ext_pledge_host *host;
   ext_pledge_buffer request;
@@ -92,6 +97,56 @@ static int run_probe_guest(int argc, char **argv) {
   return 0;
 }
 
+#ifndef _WIN32
+/* Self-exec guest that starts a grandchild before its handshake. The grandchild
+ * holds the write end of a FIFO the test reads, so its exit shows as EOF even
+ * while it waits, as a zombie, to be reaped by whoever adopted it. */
+static int run_tree_guest(int argc, char **argv) {
+  if (argc != 3)
+    return 2;
+  pid_t child = fork();
+  if (child < 0)
+    return 3;
+  if (!child) {
+    close(0);
+    close(1);
+    int fifo = open(argv[2], O_WRONLY);
+    if (fifo < 0 || write(fifo, "x", 1) != 1)
+      _exit(4);
+    for (int i = 0; i < 300; i++) { /* bounded, so a failing run leaks nothing */
+      struct timespec pause = {0, 100000000};
+      nanosleep(&pause, NULL);
+    }
+    _exit(0);
+  }
+  char line[4096];
+  if (!fgets(line, sizeof(line), stdin))
+    return 5;
+  printf("{\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"hello\",\"payload\":%s}\n",
+         probe_descriptor);
+  fflush(stdout);
+  while (fgets(line, sizeof(line), stdin)) {
+  }
+  return 0; /* EOF: the guest leaves; its grandchild must not outlive the host */
+}
+
+/* Reads from a nonblocking FIFO until a byte arrives (want 1) or every writer
+ * has closed it (want 0), within about three seconds. */
+static int fifo_reaches(int fd, int want) {
+  for (int i = 0; i < 300; i++) {
+    char byte;
+    ssize_t n = read(fd, &byte, 1);
+    if (n == want)
+      return 1;
+    if (n < 0 && errno != EAGAIN && errno != EINTR)
+      return 0;
+    struct timespec pause = {0, 10000000};
+    nanosleep(&pause, NULL);
+  }
+  return 0;
+}
+#endif
+
 typedef struct {
   ext_pledge_host *host;
   ext_pledge_buffer request;
@@ -132,6 +187,10 @@ static int resolve_self(const char *argv0, char *buf, size_t cap) {
 int main(int argc, char **argv) {
   if (argc >= 2 && strcmp(argv[1], "--probe-guest") == 0)
     return run_probe_guest(argc, argv);
+#ifndef _WIN32
+  if (argc >= 2 && strcmp(argv[1], "--tree-guest") == 0)
+    return run_tree_guest(argc, argv);
+#endif
   assert(argc == 5);
   ext_pledge_buffer descriptor = read_file(argv[2]), request = read_file(argv[3]),
              wait = read_file(argv[4]);
@@ -275,6 +334,34 @@ int main(int argc, char **argv) {
     assert(probe_reply.data && probe_reply.len > 0);
     ext_pledge_buffer_free(&probe_reply);
     ext_pledge_host_destroy(ph);
+
+#ifndef _WIN32
+    /* Closing a session ends the guest's whole process tree, not only the guest. */
+    {
+      char fifo_path[] = "/tmp/ext-native-tree-XXXXXX";
+      int made = mkstemp(fifo_path);
+      assert(made >= 0);
+      close(made);
+      unlink(fifo_path);
+      assert(!mkfifo(fifo_path, 0600));
+      int fifo = open(fifo_path, O_RDONLY | O_NONBLOCK);
+      assert(fifo >= 0);
+      const char *tree_args[] = {"--tree-guest", fifo_path};
+      ext_pledge_jsonline_process_launch tree_launch = {
+          sizeof(tree_launch), self_path, tree_args, 2, NULL, 0, NULL, 1024};
+      ext_pledge_backend_options tree_backend = {
+          sizeof(tree_backend), EXT_PLEDGE_BACKEND_JSONLINE_PROCESS_LAUNCH,
+          &tree_launch, sizeof(tree_launch)};
+      ext_pledge_host *th = NULL;
+      assert(ext_pledge_host_create(&po, &tree_backend, &th) == EXT_PLEDGE_OK);
+      assert(ext_pledge_host_start(th, 3000) == EXT_PLEDGE_OK);
+      assert(fifo_reaches(fifo, 1)); /* the grandchild is running */
+      ext_pledge_host_destroy(th);
+      assert(fifo_reaches(fifo, 0)); /* and gone with its guest */
+      close(fifo);
+      unlink(fifo_path);
+    }
+#endif
 
     /* Explicit call deadline timeout and cancellation via ext_pledge_cancel. */
     ext_pledge_host *ch = NULL;

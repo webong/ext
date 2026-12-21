@@ -2,6 +2,17 @@
 # Build and run the interactive Ext-only media projection fixture against an AAR.
 # Usage: scripts/ext-android-media-device.sh [--build-only] path/to/ext-android.aar
 set -euo pipefail
+script_dir="$(cd "$(dirname "$0")" && pwd)"
+script_path="$script_dir/$(basename "$0")"
+req_file="$script_dir/ext-android-media-device.requirements.json"
+if [[ -z "${EXT_ANDROID_MEDIA_DEVICE_RESOLVED:-}" && -z "${JAVA_HOME:-}" ]]; then
+  ext_cmd="${EXT_BIN:-$(command -v ext || true)}"
+  if [[ -n "$ext_cmd" && -f "$req_file" ]]; then
+    if "$ext_cmd" package resolve --file "$req_file" --json >/dev/null 2>&1; then
+      exec env EXT_ANDROID_MEDIA_DEVICE_RESOLVED=1 "$ext_cmd" package resolve --file "$req_file" --exec -- "$script_path" ${1+"$@"}
+    fi
+  fi
+fi
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
 platform="$(ls -d "$sdk"/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -1)"
 tools="$(ls -d "$sdk"/build-tools/* 2>/dev/null | sort -V | tail -1)"

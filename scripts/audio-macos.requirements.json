@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "capability": "xcode",
+      "programs": ["xcodebuild"]
+    }
+  ]
+}

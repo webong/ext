@@ -7,6 +7,16 @@ if [[ $# -ne 0 || "$(uname -s)" != Darwin ]]; then
 fi
 ext="$(cd "$(dirname "$0")/.." && pwd -P)"
 cd "$ext"
+script_path="$ext/scripts/$(basename "$0")"
+req_file="$ext/scripts/audio-macos.requirements.json"
+if [[ -z "${EXT_AUDIO_MACOS_RESOLVED:-}" && -z "${DEVELOPER_DIR:-}" ]]; then
+  ext_cmd="${EXT_BIN:-$(command -v ext || true)}"
+  if [[ -n "$ext_cmd" && -f "$req_file" ]]; then
+    if "$ext_cmd" package resolve --file "$req_file" --json >/dev/null 2>&1; then
+      exec env EXT_AUDIO_MACOS_RESOLVED=1 "$ext_cmd" package resolve --file "$req_file" --exec -- "$script_path"
+    fi
+  fi
+fi
 work="$(mktemp -d /tmp/ext-audio-macos.XXXXXX)"
 trap 'rm -rf -- "$work"' EXIT
 

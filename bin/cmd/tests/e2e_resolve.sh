@@ -231,13 +231,25 @@ expect "resolve --file --exec injects child env only" 0 \
   package resolve --file "$work/reqs.json" --exec -- \
   /bin/sh -c 'printf "JH=%s NDK=%s J=%s\n" "$JAVA_HOME" "$ANDROID_NDK_ROOT" "$(java)"'
 
-# 6b. Repo's own scripts/ext-android-release.requirements.json resolves cleanly.
-repo_reqs="$(cd "$(dirname "$0")/../../.." && pwd)/scripts/ext-android-release.requirements.json"
-if [ -f "$repo_reqs" ]; then
+# 6b. Repo's own requirements files resolve cleanly.
+repo_scripts="$(cd "$(dirname "$0")/../../.." && pwd)/scripts"
+if [ -f "$repo_scripts/ext-android-release.requirements.json" ]; then
   expect "repo android-release requirements file resolves" 0 \
     "NDK=$tools/ndk/27.2.12479018" "" \
-    package resolve --file "$repo_reqs" --exec -- \
+    package resolve --file "$repo_scripts/ext-android-release.requirements.json" --exec -- \
     /bin/sh -c 'printf "NDK=%s\n" "$ANDROID_NDK_ROOT"'
+fi
+if [ -f "$repo_scripts/ext-android-media-device.requirements.json" ]; then
+  expect "repo android-media-device requirements file resolves" 0 \
+    "JH=$tools/openjdk17/Home" "" \
+    package resolve --file "$repo_scripts/ext-android-media-device.requirements.json" --exec -- \
+    /bin/sh -c 'printf "JH=%s\n" "$JAVA_HOME"'
+fi
+if [ -f "$repo_scripts/audio-macos.requirements.json" ]; then
+  expect "repo audio-macos requirements file resolves" 0 \
+    "DD=$tools/xcode16" "" \
+    package resolve --file "$repo_scripts/audio-macos.requirements.json" --exec -- \
+    /bin/sh -c 'printf "DD=%s\n" "$DEVELOPER_DIR"'
 fi
 
 # 7. Live path check: deleting javac fails resolution without deleting claim or running --exec.

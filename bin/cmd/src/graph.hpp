@@ -3,9 +3,10 @@
 #pragma once
 
 #include "command.hpp"
+#include "package.hpp"
 
 namespace ext {
 
-int run_package_graph(const Args& args, Streams& io);
+int run_package_graph(const PackageStore& packages, const Trust& trust, const Args& args, Streams& io);
 
 }  // namespace ext

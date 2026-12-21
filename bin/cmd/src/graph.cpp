@@ -10,12 +10,14 @@
 #include "fsutil.hpp"
 #include "home.hpp"
 #include "ledger.hpp"
+#include "ledger_objects.hpp"
+#include "lock.hpp"
 
 namespace ext {
 
 namespace {
 
-const char* const kUsage = "usage: ext package graph migrate --store <path> [--backend=file|sqlite]";
+const char* const kUsage = "usage: ext package graph migrate --store <path> [--backend=file|sqlite | --provider <id>]";
 
 using Clock = std::chrono::steady_clock;
 
@@ -26,12 +28,15 @@ std::int64_t remaining_ms(Clock::time_point deadline) {
   return left;
 }
 
-Json migrate(const std::string& backend, const std::string& path) {
+Json migrate(const PackageStore& packages, const Trust& trust, const std::string& backend,
+             const std::string& provider, const std::string& path) {
   struct stat st;
-  if (stat(path.c_str(), &st) != 0) throw std::runtime_error("stat " + path + ": " + go_errno(errno));
-  if (backend == "file" && !S_ISDIR(st.st_mode)) throw std::runtime_error("file Ledger path \"" + path + "\" must be a directory");
-  if (backend == "sqlite" && (!S_ISREG(st.st_mode) || st.st_size == 0)) {
-    throw std::runtime_error("SQLite Ledger path \"" + path + "\" must be a nonempty regular file");
+  if (provider.empty()) {
+    if (stat(path.c_str(), &st) != 0) throw std::runtime_error("stat " + path + ": " + go_errno(errno));
+    if (backend == "file" && !S_ISDIR(st.st_mode)) throw std::runtime_error("file Ledger path \"" + path + "\" must be a directory");
+    if (backend == "sqlite" && (!S_ISREG(st.st_mode) || st.st_size == 0)) {
+      throw std::runtime_error("SQLite Ledger path \"" + path + "\" must be a nonempty regular file");
+    }
   }
   const auto deadline = Clock::now() + std::chrono::minutes(5);
 
@@ -41,6 +46,31 @@ Json migrate(const std::string& backend, const std::string& path) {
   const Json& schema = projection["schema"];
   if (schema["namespace"].str() != "ext.package") {
     throw std::runtime_error("the installed Plugin library projects \"" + schema["namespace"].str() + "\", expected ext.package");
+  }
+  if (!provider.empty()) {
+    PackageWriterLock lock(packages.home());
+    LedgerObjectBackend adapter(packages, trust, provider, path);
+    ext_ledger_store* raw = nullptr;
+    const int opened = ext_ledger_store_open_backend(nullptr, adapter.backend(), nullptr, &raw);
+    if (opened != EXT_LEDGER_OK) throw std::runtime_error("open addon Ledger: " + std::string(ext_ledger_code_name(opened)));
+    struct Close {
+      ext_ledger_store* store;
+      ~Close() { ext_ledger_store_close(store); }
+    } close{raw};
+    const std::string text = schema.dump();
+    char* out = nullptr;
+    std::size_t len = 0;
+    const int status = ext_ledger_store_migrate_namespace(raw, nullptr, "ext.plugin", text.data(), text.size(), &out, &len);
+    if (status != EXT_LEDGER_OK) throw std::runtime_error("migrate addon Ledger: " + std::string(ext_ledger_code_name(status)));
+    Json result;
+    try {
+      result = Json::parse(std::string(out, len));
+    } catch (...) {
+      ext_ledger_free(out);
+      throw;
+    }
+    ext_ledger_free(out);
+    return result;
   }
   auto open_store = [&](const std::string& kind) {
     Json config = Json::object();
@@ -69,7 +99,7 @@ Json migrate(const std::string& backend, const std::string& path) {
 
 }  // namespace
 
-int run_package_graph(const Args& args, Streams& io) {
+int run_package_graph(const PackageStore& packages, const Trust& trust, const Args& args, Streams& io) {
   if (args.size() == 1 && (args[0] == "help" || args[0] == "--help" || args[0] == "-h")) {
     io.out << kUsage << '\n';
     return 0;
@@ -78,7 +108,8 @@ int run_package_graph(const Args& args, Streams& io) {
     io.err << kUsage << '\n';
     return 2;
   }
-  std::string path, backend = "file";
+  std::string path, backend = "file", provider;
+  bool backend_set = false;
   bool bad = false;
   std::size_t i = 1;
   for (; i < args.size(); ++i) {
@@ -97,11 +128,12 @@ int run_package_graph(const Args& args, Streams& io) {
       name = name.substr(0, eq);
     }
     if (name == "h" || name == "help") {
-      io.err << kUsage << "\n  -backend string\n    \tLedger backend (file or sqlite) (default \"file\")\n"
-             << "  -store string\n    \texisting Ledger directory or SQLite database path\n";
+      io.err << kUsage << "\n  -backend string\n    \tBuilt-in Ledger backend (file or sqlite; default file)\n"
+             << "  -provider string\n    \tInstalled object storage addon ID\n"
+             << "  -store string\n    \tLedger directory or addon store location\n";
       return 0;
     }
-    std::string* target = name == "store" ? &path : name == "backend" ? &backend : nullptr;
+    std::string* target = name == "store" ? &path : name == "backend" ? &backend : name == "provider" ? &provider : nullptr;
     if (!target) {
       io.err << "flag provided but not defined: -" << name << '\n';
       bad = true;
@@ -116,14 +148,17 @@ int run_package_graph(const Args& args, Streams& io) {
       value = args[++i];
     }
     *target = value;
+    if (name == "backend") backend_set = true;
   }
-  if (bad || i < args.size() || path.empty() || (backend != "file" && backend != "sqlite")) {
-    io.err << kUsage << "\n  -backend string\n    \tLedger backend (file or sqlite) (default \"file\")\n"
-           << "  -store string\n    \texisting Ledger directory or SQLite database path\n";
+  if (bad || i < args.size() || path.empty() || (backend != "file" && backend != "sqlite") ||
+      (!provider.empty() && backend_set)) {
+    io.err << kUsage << "\n  -backend string\n    \tBuilt-in Ledger backend (file or sqlite; default file)\n"
+           << "  -provider string\n    \tInstalled object storage addon ID\n"
+           << "  -store string\n    \tLedger directory or addon store location\n";
     return 2;
   }
   try {
-    const Json r = migrate(backend, path);
+    const Json r = migrate(packages, trust, backend, provider, path);
     Json out = Json::object();
     for (const char* key : {"copied_vertices", "copied_edges", "rewritten_references", "removed_vertices", "removed_edges"}) {
       out.set(key, r[key]);

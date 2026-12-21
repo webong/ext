@@ -130,6 +130,9 @@ def generate(directory, package, source):
             emit_enum(go_name, node, out)
         elif node.get("type") == "object":
             emit_struct(go_name, node, defs, out)
+        elif node.get("type") in ("string", "integer", "boolean", "array"):
+            out.append(doc(go_name, node.get("description")))
+            out.append("type %s %s\n\n" % (go_name, go_type(node, name)))
         else:
             raise Fail("%s: unsupported definition" % name)
     text = "".join(out)

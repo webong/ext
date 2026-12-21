@@ -293,8 +293,7 @@ std::int64_t read_native(NativeHandle h, char* buffer, std::size_t n) {
   return static_cast<std::int64_t>(got);
 }
 
-std::string find_in_path(const std::string& name) {
-  const char* path = std::getenv("PATH");
+std::string find_in_path_list(const std::string& name, const std::string& path_list) {
   const char* ext_list = std::getenv("PATHEXT");
   std::vector<std::string> suffixes{""};
   std::string exts = ext_list && *ext_list ? ext_list : ".COM;.EXE;.BAT;.CMD";
@@ -304,11 +303,10 @@ std::string find_in_path(const std::string& name) {
     if (e > s) suffixes.push_back(exts.substr(s, e - s));
     s = e + 1;
   }
-  const std::string dirs = path ? path : "";
-  for (std::size_t start = 0; start <= dirs.size();) {
-    std::size_t end = dirs.find(';', start);
-    if (end == std::string::npos) end = dirs.size();
-    std::string dir = dirs.substr(start, end - start);
+  for (std::size_t start = 0; start <= path_list.size();) {
+    std::size_t end = path_list.find(';', start);
+    if (end == std::string::npos) end = path_list.size();
+    std::string dir = path_list.substr(start, end - start);
     if (dir.empty()) dir = ".";
     for (const std::string& suffix : suffixes) {
       const std::string candidate = dir + "\\" + name + suffix;
@@ -318,6 +316,35 @@ std::string find_in_path(const std::string& name) {
     start = end + 1;
   }
   return "";
+}
+
+std::string find_in_path(const std::string& name) {
+  const char* path = std::getenv("PATH");
+  return find_in_path_list(name, path ? path : "");
+}
+
+int run_inherited(const std::string& program, const std::vector<std::string>& argv,
+                  const std::vector<std::string>& env, int* exec_errno) {
+  if (exec_errno) *exec_errno = 0;
+  std::wstring command;
+  for (std::size_t i = 0; i < argv.size(); ++i) command += (i ? L" " : L"") + quote_argument(widen(argv[i]));
+  std::wstring environment;
+  for (const std::string& e : env) environment += widen(e) + L'\0';
+  environment += L'\0';
+  STARTUPINFOW si{};
+  si.cb = sizeof si;
+  PROCESS_INFORMATION pi{};
+  if (!CreateProcessW(widen(program).c_str(), command.data(), nullptr, nullptr, TRUE, CREATE_UNICODE_ENVIRONMENT,
+                      environment.data(), nullptr, &si, &pi)) {
+    if (exec_errno) *exec_errno = errno_of(GetLastError());
+    return 127;
+  }
+  CloseHandle(pi.hThread);
+  WaitForSingleObject(pi.hProcess, INFINITE);
+  DWORD code = 0;
+  GetExitCodeProcess(pi.hProcess, &code);
+  CloseHandle(pi.hProcess);
+  return static_cast<int>(code);
 }
 
 CaptureResult run_captured(const CaptureOptions& o) {
@@ -488,13 +515,11 @@ std::int64_t read_native(NativeHandle h, char* buffer, std::size_t n) {
   }
 }
 
-std::string find_in_path(const std::string& name) {
-  const char* path = std::getenv("PATH");
-  const std::string dirs = path ? path : "/usr/bin:/bin";
-  for (std::size_t start = 0; start <= dirs.size();) {
-    std::size_t end = dirs.find(':', start);
-    if (end == std::string::npos) end = dirs.size();
-    std::string dir = dirs.substr(start, end - start);
+std::string find_in_path_list(const std::string& name, const std::string& path_list) {
+  for (std::size_t start = 0; start <= path_list.size();) {
+    std::size_t end = path_list.find(':', start);
+    if (end == std::string::npos) end = path_list.size();
+    std::string dir = path_list.substr(start, end - start);
     if (dir.empty()) dir = ".";
     const std::string candidate = dir + "/" + name;
     struct stat st;
@@ -502,6 +527,59 @@ std::string find_in_path(const std::string& name) {
     start = end + 1;
   }
   return "";
+}
+
+std::string find_in_path(const std::string& name) {
+  const char* path = std::getenv("PATH");
+  return find_in_path_list(name, path ? path : "/usr/bin:/bin");
+}
+
+int run_inherited(const std::string& program, const std::vector<std::string>& argv,
+                  const std::vector<std::string>& env, int* exec_errno) {
+  if (exec_errno) *exec_errno = 0;
+  std::vector<std::string> env_copy = env;
+  std::vector<char*> envp;
+  for (std::string& e : env_copy) envp.push_back(e.data());
+  envp.push_back(nullptr);
+  std::vector<std::string> args_copy = argv;
+  std::vector<char*> argp;
+  for (std::string& a : args_copy) argp.push_back(a.data());
+  argp.push_back(nullptr);
+
+  int status_pipe[2];
+  if (pipe(status_pipe) != 0) {
+    if (exec_errno) *exec_errno = errno;
+    return 127;
+  }
+  fcntl(status_pipe[1], F_SETFD, FD_CLOEXEC);
+  const pid_t pid = fork();
+  if (pid < 0) {
+    if (exec_errno) *exec_errno = errno;
+    close(status_pipe[0]);
+    close(status_pipe[1]);
+    return 127;
+  }
+  if (pid == 0) {
+    close(status_pipe[0]);
+    execve(program.c_str(), argp.data(), envp.data());
+    const int e = errno;
+    (void)!write(status_pipe[1], &e, sizeof e);
+    _exit(127);
+  }
+  close(status_pipe[1]);
+  int child_errno = 0;
+  const ssize_t got = read(status_pipe[0], &child_errno, sizeof child_errno);
+  close(status_pipe[0]);
+  int status = 0;
+  while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {
+  }
+  if (got == static_cast<ssize_t>(sizeof child_errno)) {
+    if (exec_errno) *exec_errno = child_errno;
+    return 127;
+  }
+  if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
+  if (WIFEXITED(status)) return WEXITSTATUS(status);
+  return 1;
 }
 
 CaptureResult run_captured(const CaptureOptions& o) {

@@ -11,6 +11,7 @@
 #include "inventory.h"
 #include "json.h"
 #include "ledger_internal.h"
+#include "resolve.h"
 
 enum { K_STORE = 1, K_WATCH, K_RECORDER, K_SUPERVISOR };
 
@@ -358,6 +359,9 @@ static int call_library(const char *op, const lj_value *in, char **out, size_t *
   if (!strcmp(op, "inventory_validate") || !strcmp(op, "inventory_key") || !strcmp(op, "inventory_plan") ||
       !strcmp(op, "inventory_namespace"))
     return ll_inventory_operation(ctx, op, in, out, out_len);
+  if (!strcmp(op, "claims_namespace") || !strcmp(op, "claims_validate") || !strcmp(op, "claims_plan") ||
+      !strcmp(op, "resolve_select"))
+    return ll_resolve_operation(ctx, op, in, out, out_len);
   if (!strcmp(op, "service_render")) return ll_service_render(ctx, in, out, out_len);
   if (!strcmp(op, "volume_create") || !strcmp(op, "volume_inspect") || !strcmp(op, "volume_remove"))
     return ll_volume_operation(ctx, op, in, out, out_len);
@@ -503,6 +507,9 @@ static int call_store(ext_ledger_store *s, const char *op, const lj_value *in, c
   }
   if (!strcmp(op, "inventory_record") || !strcmp(op, "inventory_view"))
     return ll_inventory_store_operation(s, ctx, op, in, out, out_len);
+  if (!strcmp(op, "claims_record") || !strcmp(op, "claims_view") || !strcmp(op, "resolve_inventory") ||
+      !strcmp(op, "resolve"))
+    return ll_resolve_store_operation(s, ctx, op, in, out, out_len);
   if (!strcmp(op, "register")) {
     if ((rc = encoded(in, "schema", &text, &n))) return rc;
     rc = ext_ledger_store_register(s, ctx, text, n);

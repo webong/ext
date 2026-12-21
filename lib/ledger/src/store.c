@@ -1008,3 +1008,36 @@ void ext_ledger_store_watch_close(ext_ledger_store_watch *w) {
   free(w);
   release(s);
 }
+
+static int cmp_lj_str(const void *a, const void *b) {
+  return strcmp((*(const lj_value *const *)a)->u.string.ptr,
+                (*(const lj_value *const *)b)->u.string.ptr);
+}
+
+int ll_store_namespaces(ext_ledger_store *s, const ext_ledger_context *ctx, const char *prefix, lj_value **out) {
+  if (!s || !out) return EXT_LEDGER_INVALID;
+  *out = NULL;
+  int rc = begin_read(s, ctx);
+  if (rc) return rc;
+  size_t plen = prefix ? strlen(prefix) : 0;
+  lj_value *list = lj_new(LJ_ARRAY);
+  if (!list) rc = EXT_LEDGER_UNAVAILABLE;
+  LL_MAP_EACH(&s->state.namespaces, slot) {
+    if (!slot->key.p) continue;
+    if (plen && (slot->key.n < plen || memcmp(slot->key.p, prefix, plen))) continue;
+    lj_value *name = lj_new_string(slot->key.p, slot->key.n);
+    if (!name || lj_array_push(list, name)) {
+      lj_free(name);
+      rc = EXT_LEDGER_UNAVAILABLE;
+      break;
+    }
+  }
+  ll_mutex_unlock(s->mu);
+  if (rc) {
+    lj_free(list);
+    return rc;
+  }
+  if (list->u.array.len > 1) qsort(list->u.array.items, list->u.array.len, sizeof(lj_value *), cmp_lj_str);
+  *out = list;
+  return 0;
+}

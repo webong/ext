@@ -14,16 +14,29 @@
 # licenses of the engine's vendored code, yyjson-LICENSE and miniz-LICENSE, the same way.
 # Usage: scripts/ext-android-release.sh [--with-wamr] <version, for example 0.1.0>
 set -euo pipefail
+script_path="$(cd "$(dirname "$0")" && pwd)/$(basename "$0")"
 cd "$(dirname "$0")/.."
+req_file="scripts/ext-android-release.requirements.json"
+if [[ -z "${EXT_ANDROID_RELEASE_RESOLVED:-}" && ( -z "${ANDROID_NDK_ROOT:-}" || -z "${JAVA_HOME:-}" ) ]]; then
+  ext_cmd="${EXT_BIN:-$(command -v ext || true)}"
+  if [[ -n "$ext_cmd" && -f "$req_file" ]]; then
+    if "$ext_cmd" package resolve --file "$req_file" --json >/dev/null 2>&1; then
+      exec env EXT_ANDROID_RELEASE_RESOLVED=1 "$ext_cmd" package resolve --file "$req_file" --exec -- "$script_path" "$@"
+    fi
+  fi
+fi
 with_wamr=""
 if [[ "${1:-}" == --with-wamr ]]; then with_wamr=1; shift; fi
 version="${1:?usage: scripts/ext-android-release.sh [--with-wamr] <version>}"
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo 'version must look like 0.1.0' >&2; exit 2; }
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
 jar="$(ls -d "$sdk"/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -1)"
-ndk="${ANDROID_NDK_ROOT:-$(ls -d "$sdk"/ndk/* 2>/dev/null | sort -V | tail -1)}"
+ndk="${ANDROID_NDK_ROOT:-$sdk/ndk/27.2.12479018}"
+if [[ ! -f "$ndk/build/cmake/android.toolchain.cmake" ]]; then
+  ndk="$(ls -d "$sdk"/ndk/* 2>/dev/null | sort -V | tail -1)"
+fi
 [[ -f "$jar" ]] || { echo "need an Android platform under $sdk" >&2; exit 1; }
-[[ -f "$ndk/build/cmake/android.toolchain.cmake" ]] || { echo "need the Android NDK under $sdk/ndk" >&2; exit 1; }
+[[ -f "$ndk/build/cmake/android.toolchain.cmake" ]] || { echo "need the Android NDK 27.2.12479018 (run ext package resolve --file $req_file, or set ANDROID_NDK_ROOT)" >&2; exit 1; }
 pkg=pkg/ext-android
 out="dist/ext-android-$version"
 work="$(mktemp -d "${TMPDIR:-/tmp}/ext-android-release.XXXXXX")"

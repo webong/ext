@@ -144,6 +144,18 @@ int main(void) {
   ext_pledge_run_result_free(&r);
   assert(entries(w.temp) == 0); /* the private copy is gone */
 
+  /* optional bounded stdin reaches the command and closes cleanly */
+  {
+    const char *payload = " {\"claims\":true}";
+    ext_pledge_run_options with_in = o;
+    with_in.stdin_data = (const uint8_t *)payload;
+    with_in.stdin_len = strlen(payload);
+    assert(ext_pledge_package_run(&with_in, &r) == EXT_PLEDGE_OK);
+    assert(r.state == EXT_PLEDGE_RUN_OK && r.exit_code == 0);
+    assert(same(&r.out, "hello inventory bar {\"claims\":true}"));
+    ext_pledge_run_result_free(&r);
+  }
+
   /* a digest that is not the installed one is refused even for a trusted package */
   ext_pledge_run_options pinned = o;
   pinned.trust_path = NULL;

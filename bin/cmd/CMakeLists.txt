@@ -77,6 +77,7 @@ add_library(ext_cli_core STATIC
   src/registry.cpp
   src/platform.cpp
   src/relay.cpp
+  src/resolve.cpp
   src/resource.cpp
   src/sha256.cpp
   src/serve.cpp
@@ -165,6 +166,9 @@ if(EXT_CLI_BUILD_TESTS)
   add_test(NAME ext_cli_e2e_inventory
     COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e_inventory.sh" "$<TARGET_FILE:ext>")
   set_tests_properties(ext_cli_e2e_inventory PROPERTIES SKIP_RETURN_CODE 77)
+  add_test(NAME ext_cli_e2e_resolve
+    COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e_resolve.sh" "$<TARGET_FILE:ext>")
+  set_tests_properties(ext_cli_e2e_resolve PROPERTIES SKIP_RETURN_CODE 77)
   add_test(NAME ext_cli_e2e_source
     COMMAND sh "${CMAKE_CURRENT_SOURCE_DIR}/tests/e2e_source.sh" "$<TARGET_FILE:ext>")
   set_tests_properties(ext_cli_e2e_source PROPERTIES SKIP_RETURN_CODE 77)

@@ -814,6 +814,8 @@ typedef struct {
   const char *temp_root;
   uint32_t timeout_ms;                   /* 1 to 3600000 */
   size_t max_stdout, max_stderr;         /* up to 64 MiB and 1 MiB */
+  const uint8_t *stdin_data;             /* optional input written to stdin, or NULL */
+  size_t stdin_len;                      /* up to 4 MiB */
 } ext_pledge_run_options;
 enum {
   EXT_PLEDGE_RUN_OK,           /* it exited with status 0 */

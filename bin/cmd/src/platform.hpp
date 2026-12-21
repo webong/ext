@@ -134,6 +134,12 @@ std::int64_t read_native(NativeHandle h, char* buffer, std::size_t n);
 
 // The directories on PATH, in order, and the name with each suffix tried (".exe" and the rest on Windows).
 std::string find_in_path(const std::string& name);
+// Same as find_in_path, but searches the caller-supplied PATH list rather than the current environment.
+std::string find_in_path_list(const std::string& name, const std::string& path_list);
+// Runs a program directly (never through a shell) with inherited stdin/stdout/stderr and the given
+// environment, returning its exit status (or 128 + signal on POSIX). Sets *exec_errno if start fails.
+int run_inherited(const std::string& program, const std::vector<std::string>& argv,
+                  const std::vector<std::string>& env, int* exec_errno);
 
 struct CaptureOptions {
   std::string program;            // the file to run (found already)

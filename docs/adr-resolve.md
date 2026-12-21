@@ -1,12 +1,14 @@
 # ADR: Resolve a requirement to an installation
 
-Status: draft, started 2026-12-21. Nothing here is decided or built. This is the contract for
+Status: accepted on 2026-12-21 for v1. This is the contract for
 verb 2 of the [product direction](adr-product-direction.md#the-four-verbs), "resolve and
 install", tracked in [#332](https://github.com/webong/ext/issues/332) under
 [#231](https://github.com/webong/ext/issues/231). It builds on the
 [inventory](adr-inventory.md), which lists what installers have put on a machine, and leaves
 installing to [adapter actions](adr-adapter-actions.md) under the
-[privilege ADR](adr-privilege.md).
+[privilege ADR](adr-privilege.md). Its fixtures are `tests/fixtures/system/resolve/v1`, and
+`lib/ledger` owns claim validation, claim publication, selection, live binding checks and
+explanations.
 
 ## Context
 
@@ -64,15 +66,16 @@ not share a field or a resolver.
   such as `JAVA_HOME`, `ANDROID_NDK_ROOT`, `DEVELOPER_DIR`, a `PATH` prefix or a program's
   absolute path.
 
-## Proposed decisions
+## Decisions
 
-These are proposals. Each becomes a decision when it is accepted, with its date.
+Decided on 2026-12-21 for v1:
 
 1. **Adapters make claims; Ext never knows a capability by name.** Knowing that `openjdk@17`
    is a JDK, that a JDK's binding is `JAVA_HOME`, or that an Xcode's binding is `DEVELOPER_DIR`
    is native knowledge. Under `AGENTS.md`, that belongs in adapters. An adapter that declares
-   the new optional capability `claims` is called with the inventory installations it asks
-   about, and it returns a claim for each one it recognises. Two kinds of adapter make claims:
+   the new optional capability `claims` is called with the inventory installations on stdin as
+   a bounded version-1 JSON object (`{"version": 1, "installations": [...]}`), and it writes a
+   bounded version-1 claims report to stdout. Two kinds of adapter make claims:
    - an installer for its own installations (`android` claims its `ndk;27.2.12479018` as
      `android-ndk 27.2.12479018`; `xcode` claims each Xcode as `xcode`);
    - a runtime adapter, as in [program discovery](adr-program-discovery.md), for its family
@@ -83,61 +86,77 @@ These are proposals. Each becomes a decision when it is accepted, with its date.
    problem program discovery solved for programs.
 
 2. **Claims are observations in the ledger, in a namespace of their own.** Each claiming adapter
-   publishes into `ext.capability.<adapter>`, with the same coverage and deletion rules as the
-   inventory. A claim refers to its installation by the installation's vertex ID, as an
-   attribute, since edges stay within a namespace. A claim carries the capability, its version
-   and the binding template, with paths relative to the installation. Like every record in the
-   ledger, a claim grants nothing.
+   publishes into `ext.capability.<adapter>` (or `ext.capability.x-<sha256[:32]>` when the
+   adapter name cannot appear directly in a namespace), with the same coverage and deletion
+   rules as the inventory. A claim refers to its installation by the installation's vertex ID,
+   as an attribute, since edges stay within a namespace. A claim carries the capability, its
+   version and the binding template, with paths absolute or relative to `{root}`. Like every
+   record in the ledger, a claim grants nothing.
 
-3. **Resolve is a read of the ledger, under host policy.** Given a requirement, resolve collects
-   the claims for that capability whose version satisfies the constraint. It drops any claim
-   whose installation is no longer in the inventory, and chooses one in this order:
-   1. a host pin for this consumer or capability;
-   2. the narrowest scope (`project`, then `user`, then `system`, the inventory's scope kinds);
+3. **Resolve is a read-only query of the ledger, under host policy.** Given a requirement,
+   resolve collects the claims for that capability whose version satisfies the constraint and
+   whose required programs are present. It drops any claim whose installation is no longer in
+   the inventory or whose binding paths fail live verification, and chooses one in this order:
+   1. a host pin for this consumer or capability (missing or ineligible pin is `unsatisfied`,
+      never falling back; `require_pin` with no pin yields `ambiguous` when eligible candidates
+      exist, and `unsatisfied` when none do);
+   2. the narrowest scope kind (`project`, then `environment`, then `user`, then `system`, the
+      inventory's four scope kinds);
    3. the host's installer preference, if it has one;
    4. the highest version that satisfies the constraint;
-   5. the installation's vertex ID, so the answer is the same every time.
+   5. the installation's vertex ID, then the claim ID, so the answer is the same every time.
 
-   The answer always says which claim won, which rule decided it, and what else would have
-   satisfied the requirement. An answer nobody can explain is a regression to `sort -V | tail -1`.
+   Resolve performs no ledger writes in v1; recording consumer bindings is deferred to verb 3
+   (govern). The answer always says which claim won, which rule decided it, what alternatives
+   also satisfied the requirement, and why excluded claims were dropped. An answer nobody can
+   explain is a regression to `sort -V | tail -1`.
 
 4. **A binding is handed to one consumer and changes nothing else.** Resolve never runs
    `brew link`, `xcode-select -s`, `sdk default` or `nvm alias`, never writes a shim, and never
    edits a shell profile. The binding is given to the consumer: printed for a script, set in a
-   child's environment when `ext` starts the consumer, or returned to an embedded host. Two
-   consumers on one machine can hold different bindings for the same capability at the same
-   time.
+   child's environment when `ext` starts the consumer (`--exec`), or returned to an embedded
+   host. Two consumers on one machine can hold different bindings for the same capability at
+   the same time.
 
 5. **A binding is checked when it is used, not trusted from the scan.** Before handing over a
-   binding, resolve checks each of its paths with the ledger's exact filesystem check
-   (`host_path`) and each program with `program_inspect`. A path that is gone makes that claim
-   ineligible for this answer and is reported. It does not remove the claim: only a complete
-   scan does that, as in the inventory.
+   binding, resolve expands `{root}` from the installation and checks each binding path and
+   absolute environment path against the filesystem (`host_path`) and each program with
+   `program_inspect`. A path that is gone makes that claim ineligible for this answer and is
+   reported as `path-missing`. It does not remove the claim: only a complete scan does that,
+   as in the inventory.
 
-6. **Installing is the fallback, and only by opt-in.** When no claim satisfies a requirement,
-   resolve reports what it searched, which claims came close and why each one failed. Only when
-   the host allows it does resolve propose an install through the owning installer's
-   [action](adr-adapter-actions.md), with the action workflow's approval, privilege under the
-   [privilege ADR](adr-privilege.md), verification and inventory publication. The installed
-   software is then claimed and resolved like anything else. Resolve never installs by itself.
+6. **Installing is the fallback, and only by opt-in (network installs deferred).** When no
+   claim satisfies a requirement, resolve reports what it searched, which claims came close and
+   why each one failed, and changes nothing. Automatic or network-backed install proposals wait
+   until [adapter actions](adr-adapter-actions.md) decides network installs; resolve never
+   installs by itself.
 
 7. **Resolve is a workflow of `ext`, and its rules are the ledger's.** As with the inventory
    (inventory, decision 7), no product owns it. The ledger's C API owns the claim records,
-   validation, the selection rules and the explanation. The C++ `ext` and an embedded host only
-   run the adapters and present the answer. Nothing in C++ or Go repeats a rule of the ledger.
-   The caller composes the libraries, and none of them names another: pledge runs each claiming
-   adapter (`package_run`), the ledger records claims and selects, and Agenda carries an approved
-   install. The ledger's selection takes the claims and the host's policy as input. It does not
-   reach into pledge or Agenda for them.
+   validation, publication (`claims_namespace`, `claims_validate`, `claims_plan`,
+   `claims_record`, `claims_view`, `resolve_inventory`), the selection rules (`resolve_select`),
+   and live store resolution (`resolve`). The C++ `ext` (`ext package claims` and
+   `ext package resolve`) and embedded hosts only run the adapters and present the answer.
+   Nothing in C++ or Go repeats a rule of the ledger. The caller composes the libraries, and
+   none of them names another: pledge runs each claiming adapter (`package_run` with bounded
+   `stdin`), and the ledger records claims and resolves.
 
-## Proposed capability naming and fixture profile
+8. **Requirements are declared via CLI arguments and requirements files in v1.** Consumers pass
+   requirements on the command line or through `--file <path>` (a version-1 JSON requirements
+   file for scripts and projects). Adding a package manifest field is deferred until needed.
+
+9. **The command names follow `ext package inventory`.** `ext package claims [scan]` manages
+   claim observations and `ext package resolve` resolves requirements and optionally runs a
+   child command (`--exec`) with those bindings.
+
+## Capability naming and fixture profile
 
 Capability names describe what a consumer can use, independently of the adapter or
 installer that found it. Reuse a program-discovery `supports` family when its meaning
 matches; do not mechanically copy `supports`, `engine` or `role`. In particular,
 `jvm` does not imply `jdk`: the latter promises both `java` and `javac`.
 
-The draft vocabulary is recorded in
+The v1 shared vocabulary is recorded in
 [`capabilities.json`](../tests/fixtures/system/resolve/v1/capabilities.json).
 Family owners define the meaning and adapter conformance cases; this shared catalog records
 agreement, not native detection code. New names remain open to extension. Core treats names
@@ -146,20 +165,22 @@ adapter name. Standard names use lowercase ASCII letters, digits and hyphens, be
 with a letter. Private extensions use a reverse-domain prefix followed by `/` and that
 same local-name grammar; promotion to a shared name is an explicit contract change.
 
-For these draft fixtures, adapters supply a separate numeric `version` with one or more
-unsigned decimal components separated by dots (no leading zeroes except `0`). Comparison
-uses integer components, padding missing trailing components with zero. Constraints are
-only `=` and `>=`. Original vendor versions can remain in `reported_version`; normalization
-belongs to the adapter. Prereleases, ranges and cross-scheme comparison remain open, rather
-than silently imposing semantic versioning on Java, NDK or Xcode.
+In v1, adapters supply a separate numeric `version` with one or more unsigned decimal
+components separated by dots (no leading zeroes except `0`). Comparison uses arbitrary-length
+integer components, padding missing trailing components with zero. Constraints are `=` and
+`>=` (or omitted to accept any valid version). Original vendor versions can remain in
+`reported_version`; normalization belongs to the adapter. Prereleases, ranges and cross-scheme
+comparison remain deferred, rather than silently imposing semantic versioning on Java, NDK or
+Xcode.
 
 Fixtures also make these selection details explicit: pins never bypass eligibility; a
 missing or ineligible pin is unsatisfied, with no silent fallback. Partial scans retain
 previous observations and report their coverage; a complete scan may delete them. A retained
 claim is usable only if its installation still exists and its paths pass current checks.
-Scope ranking uses scope **kind**, not the installer's scope ID. Equal installations are
-finally ordered by claim ID after installation ID, so multiple claimants remain deterministic.
-An explicitly required but absent pin yields `ambiguous` when eligible candidates exist.
+Scope ranking uses scope **kind** (`project` > `environment` > `user` > `system`), not the
+installer's scope ID. Equal installations are finally ordered by claim ID after installation
+ID, so multiple claimants remain deterministic. An explicitly required but absent pin yields
+`ambiguous` when eligible candidates exist, and `unsatisfied` when none exist.
 
 ## Shape of the records
 
@@ -203,14 +224,16 @@ requires a pin and has none.
 
 ## The shell view
 
-A first proposal, following `ext package inventory`:
+Following `ext package inventory`:
 
-- `ext package resolve REQUIREMENT... [--json]` prints the answer for each requirement and
-  changes nothing.
-- `ext package resolve --exec REQUIREMENT... -- COMMAND` runs `COMMAND` with the bindings in its
-  environment, and only its environment.
-- `ext package claims scan` runs the claiming adapters, as `ext package inventory scan` runs the
-  installers.
+- `ext package claims [--adapter NAME] [--json]` reads recorded claims from the ledger without
+  scanning.
+- `ext package claims scan [--adapter NAME] [--json]` runs trusted claiming adapters with the
+  ledger's current inventory installations on stdin and records each outcome.
+- `ext package resolve [REQUIREMENT...] [--file PATH] [--pin ID] [--require-pin] [--prefer-installer NAME]... [--json]`
+  resolves each requirement from the ledger with live path verification and changes nothing.
+- `ext package resolve [REQUIREMENT...] [--file PATH] [POLICY...] --exec -- COMMAND [ARGS...]`
+  runs `COMMAND` directly with the resolved bindings applied to its environment only.
 
 An embedded host calls the same ledger operations and gets the same answer.
 
@@ -241,32 +264,26 @@ An embedded host calls the same ledger operations and gets the same answer.
   decision may map them to requirements.
 - Resolving dependencies between Ext packages. That is the package registry's `requires`.
 
-## Open questions
+## Remaining open questions (post-v1)
 
-1. **Where are requirements declared?** Candidates are a manifest field for Ext packages, a file
-   beside a script or project, and arguments on the command line. If it is a manifest field, it
-   needs a name that cannot be confused with `requires`.
-2. **Capability vocabulary governance.** The proposed naming profile and fixture catalog above
-   establish shared meanings. Who approves new shared names and incompatible revisions remains open.
-3. **Which constraint syntax?** Versions differ across families: Java's `17.0.13+11`, the NDK's
-   `27.2.12479018` and Xcode's `16.2 (16C5032a)`. The constraint either needs a comparison
-   that the claiming adapter supplies, or claims must normalise versions.
-4. **Are bindings recorded?** Recording which consumer received which binding would let govern
-   (verb 3) answer "what uses this JDK?" before an upgrade or a removal. It would also turn
-   every resolve into a write.
-5. **The name of the command.** `ext package resolve` follows the inventory, but "resolve" next
-   to "package" may read as resolving package dependencies.
-6. **Network installs.** The action profile today installs from a local pinned source only.
-   Installing the NDK with `sdkmanager` downloads, which needs the "network resolution" decision
-   that the actions ADR leaves open.
+1. **Manifest requirement field.** Package manifest declarations are deferred; v1 uses CLI
+   arguments and `--file` requirements files.
+2. **Capability vocabulary governance.** Who approves new shared names and incompatible
+   revisions beyond the v1 catalog remains open.
+3. **Extended constraint syntax.** Prereleases and version ranges beyond `=` / `>=` on
+   dot-separated integers remain deferred.
+4. **Recording consumer bindings.** Deferred to verb 3 (govern); v1 resolve is strictly
+   read-only.
+5. **Network installs.** Deferred until [adapter actions](adr-adapter-actions.md) decides
+   network resolution.
 
 ## Steps
 
-1. This draft, discussed on #332 until the open questions are decided.
+1. Draft and v1 decisions on #332. Done (2026-12-21).
 2. The `claims` operation, its fixtures and the ledger's claim namespace, with selection and its
-   explanation in the ledger's C API.
-3. Claims from the `android` and `xcode` installers and from a `java` runtime adapter, in
-   xallet/zip, held to conformance tests against the real tools.
-4. `ext package resolve`, its `--exec` form, and the same workflow through an embedded host.
-5. Ext's own scripts move to declared requirements.
-6. The install fallback, once the actions ADR decides network installs.
+   explanation in the ledger's C API (`lib/ledger`) and Go binding (`pkg/ext-go/cengine/ledger`).
+3. `ext package claims` and `ext package resolve` (including `--file` and `--exec`) in `bin/cmd`,
+   and wiring Ext's scripts to declared requirements.
+4. Claims from the `android` and `xcode` installers and from a `java` runtime adapter, in
+   `xallet/zip`, held to conformance tests against the real tools.
+5. The install fallback, once the actions ADR decides network installs.

@@ -213,10 +213,11 @@ func (x *Library) PackageValidate(in json.RawMessage) (json.RawMessage, error) {
 // invocation: the arguments its contract lays out for the operation from selection and arguments,
 // and EXT_ADAPTER_API, EXT_ADAPTER_NAME, EXT_ADAPTER_COMMAND, EXT_ADAPTER_REAL_COMMAND,
 // EXT_PROJECT_DIR, EXT_PROFILE and EXT_ADAPTER_VALUE_<KEY> set over that environment), in its own
-// process group, with no input, bounded by timeout_ms and max_stdout, and the copy is removed. The
-// outcome is state: ok (exit 0), failed, timeout, too_large or invalid_output (the output is not
-// UTF-8); a package that may not run, or has no such entrypoint, is a status instead (denied,
-// mismatch, unsupported). The caller owns policy: what to run and what the output means.
+// process group, with optional bounded stdin (up to 4 MiB; empty when omitted), bounded by
+// timeout_ms and max_stdout, and the copy is removed. The outcome is state: ok (exit 0), failed,
+// timeout, too_large or invalid_output (the output is not UTF-8); a package that may not run, or
+// has no such entrypoint, is a status instead (denied, mismatch, unsupported). The caller owns
+// policy: what to run and what the output means.
 func (x *Library) PackageRun(in LibraryPackageRunInput) (json.RawMessage, error) {
 	var out json.RawMessage
 	err := x.o.CallWith("package_run", in, &out, nil)
@@ -1599,6 +1600,7 @@ type LibraryPackageRunInput struct {
 	PackagesRoot   string                       `json:"packages_root"`
 	Protocol       string                       `json:"protocol"`
 	ReviewedDigest string                       `json:"reviewed_digest,omitempty"`
+	Stdin          string                       `json:"stdin,omitempty"`
 	TempRoot       string                       `json:"temp_root,omitempty"`
 	TimeoutMS      int64                        `json:"timeout_ms"`
 	Trust          *LibraryPackageRunInputTrust `json:"trust,omitempty"`

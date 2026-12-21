@@ -21,6 +21,7 @@
 #define MAX_TIMEOUT_MS 3600000u
 #define MAX_STDOUT (64u << 20)
 #define MAX_STDERR (1u << 20)
+#define MAX_STDIN (4u << 20)
 #define WRITER_WAIT_MS 10000
 #define MAX_ARGUMENTS 1024
 #define MAX_VALUES 256
@@ -514,7 +515,10 @@ static ext_pledge_status run(const ext_pledge_run_options *o, const char *execut
   invocation_free(&v);
   if (s)
     return s;
-  ext_channel_close_input(c);
+  size_t stdin_off = 0;
+  int stdin_open = o->stdin_data && o->stdin_len > 0;
+  if (!stdin_open)
+    ext_channel_close_input(c);
   const uint64_t deadline = now_ms() + o->timeout_ms;
   size_t cap = 0;
   uint8_t chunk[16384];
@@ -526,8 +530,29 @@ static ext_pledge_status run(const ext_pledge_run_options *o, const char *execut
       r->state = EXT_PLEDGE_RUN_TIMEOUT;
       break;
     }
+    if (stdin_open) {
+      while (stdin_off < o->stdin_len) {
+        ptrdiff_t w = ext_channel_write(c, o->stdin_data + stdin_off, o->stdin_len - stdin_off);
+        if (w < 0) {
+          stdin_open = 0;
+          ext_channel_close_input(c);
+          break;
+        }
+        if (w == 0)
+          break;
+        stdin_off += (size_t)w;
+      }
+      if (stdin_open && stdin_off >= o->stdin_len) {
+        stdin_open = 0;
+        ext_channel_close_input(c);
+      }
+    }
     uint64_t left = deadline - now;
-    (void)ext_channel_wait(c, 0, left < 50 ? (int)left : 50);
+    int wait_ms = left < 50 ? (int)left : 50;
+    if (stdin_open)
+      (void)ext_channel_wait(c, 1, wait_ms < 10 ? wait_ms : 10);
+    else
+      (void)ext_channel_wait(c, 0, wait_ms);
     for (;;) {
       ptrdiff_t n = ext_channel_read(c, chunk, sizeof chunk);
       if (n < 0) {
@@ -548,6 +573,10 @@ static ext_pledge_status run(const ext_pledge_run_options *o, const char *execut
     }
     /* A child that has exited but left the output open (a background helper) ends the run. */
     if (!eof && r->state == EXT_PLEDGE_RUN_OK && ext_channel_exit_code(c) >= 0) {
+      if (stdin_open) {
+        stdin_open = 0;
+        ext_channel_close_input(c);
+      }
       pause_ms(10);
       for (ptrdiff_t n; (n = ext_channel_read(c, chunk, sizeof chunk)) > 0;)
         if (r->out.len + (size_t)n > o->max_stdout || !append(&r->out, &cap, chunk, (size_t)n))
@@ -588,6 +617,7 @@ ext_pledge_status ext_pledge_package_run(const ext_pledge_run_options *o, ext_pl
       !o->contract || !o->version || !o->protocol || !o->operation || !*o->operation ||
       !o->environment || !o->timeout_ms || o->timeout_ms > MAX_TIMEOUT_MS || !o->max_stdout ||
       o->max_stdout > MAX_STDOUT || o->max_stderr > MAX_STDERR ||
+      o->stdin_len > MAX_STDIN || (o->stdin_len && !o->stdin_data) ||
       (!o->reviewed_digest && !o->trust_path) || (o->trust_path && !o->trust_scope))
     return EXT_PLEDGE_INVALID;
   if (o->adapter && (strncmp(o->protocol, "ext.adapter/", 12) || count(o->adapter->arguments) > MAX_ARGUMENTS ||
@@ -741,7 +771,7 @@ static ext_pledge_status adapter_in(yyjson_val *a, ext_pledge_adapter_invocation
 ext_pledge_status ext_interface_package_run(yyjson_val *in, char **out, size_t *out_len) {
   if (!EXT_FIELDS(in, "packages_root", "home", "id", "layout", "reviewed_digest", "trust", "contract",
                   "version", "protocol", "os", "arch", "operation", "environment", "adapter",
-                  "temp_root", "timeout_ms", "max_stdout", "max_stderr"))
+                  "temp_root", "timeout_ms", "max_stdout", "max_stderr", "stdin"))
     return EXT_PLEDGE_INVALID;
   ext_pledge_run_options o = {0};
   ext_pledge_store_layout layout;
@@ -778,6 +808,13 @@ ext_pledge_status ext_interface_package_run(yyjson_val *in, char **out, size_t *
   o.timeout_ms = timeout > MAX_TIMEOUT_MS ? 0 : (uint32_t)timeout;
   o.max_stdout = max_stdout > (int64_t)MAX_STDOUT ? 0 : (size_t)max_stdout;
   o.max_stderr = max_stderr > (int64_t)MAX_STDERR ? MAX_STDERR + 1 : (size_t)max_stderr;
+  yyjson_val *stdin_val = yyjson_obj_get(in, "stdin");
+  if (stdin_val) {
+    if (!yyjson_is_str(stdin_val) || yyjson_get_len(stdin_val) > MAX_STDIN)
+      return EXT_PLEDGE_INVALID;
+    o.stdin_data = (const uint8_t *)yyjson_get_str(stdin_val);
+    o.stdin_len = yyjson_get_len(stdin_val);
+  }
   const char **entries = NULL;
   if ((s = environment_in(yyjson_obj_get(in, "environment"), &entries)))
     return s;

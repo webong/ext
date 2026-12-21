@@ -329,7 +329,7 @@ static int sb_refresh(ll_backend *b, ll_state *state) {
   if (sb->stale) return reload(sb, state);
   int rc = begin_read_tx(sb);
   if (rc) return rc;
-  sqlite3_int64 version;
+  sqlite3_int64 version = 0; /* GCC 11 cannot see read_data_version set it when rc is 0 */
   rc = read_data_version(sb, &version);
   if (!rc && version == sb->data_version) {
     end_read_tx(sb);

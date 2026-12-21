@@ -257,6 +257,8 @@ None. The three questions raised on 2026-12-03 were decided on 2026-12-05 (decis
    ledger store from its caller, so an embedded host uses it without the CLI;
    `examples/inventory` shows one.
 6. Release the adapters as sealed packages and an `ext` binary with `ext package inventory`.
+   Done: the adapters' `v0.1.0` releases in xallet/zip and xallet/vat (2026-12-06) and `ext-v0.4.2`
+   (2026-12-21).
 
 ## Repeatable installed-adapter acceptance
 

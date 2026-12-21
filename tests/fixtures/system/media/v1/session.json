@@ -1,0 +1,23 @@
+{
+  "endpoints": {
+    "endpoints": [
+      { "id": "approved", "name": "Approved app capture", "kinds": ["video", "appAudio"], "formats": ["jpeg", "pcm-s16le"] }
+    ],
+    "maxSampleBytes": 262144,
+    "maxDurationMs": 300000,
+    "idleTimeoutMs": 2000
+  },
+  "open": { "endpoint": "approved", "kinds": ["appAudio"], "durationMs": 20000 },
+  "pending": {},
+  "read": {
+    "sample": {
+      "kind": "appAudio",
+      "format": "pcm-s16le",
+      "sequence": 1,
+      "timestampUs": 12000,
+      "bytes": "NBLczQ==",
+      "sampleRate": 48000,
+      "channels": 2
+    }
+  }
+}

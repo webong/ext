@@ -54,20 +54,31 @@ public final class SystemMediaProjection implements AutoCloseable {
         checkMainThread();
         if (closed || started) throw new IllegalStateException("projection is closed or already used");
         validateDisplay(surface, width, height, densityDpi);
-        if (maxDurationMillis < 1 || maxDurationMillis > MAX_DURATION_MILLIS) {
-            throw new IllegalArgumentException("projection duration must be from 1 ms to one hour");
-        }
-        started = true; // Android projection tokens are single-use, including failed starts.
+        startLifetime(maxDurationMillis);
         try {
             display = projection.createVirtualDisplay(
                     "Ext system capture", width, height, densityDpi,
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null);
             if (display == null) throw new IllegalStateException("virtual display is unavailable");
-            main.postDelayed(expire, maxDurationMillis);
         } catch (RuntimeException exception) {
             close();
             throw exception;
         }
+    }
+
+    /** Starts a projection lifetime for an approved audio-only capture without a virtual display. */
+    public void startAudioOnly(long maxDurationMillis) {
+        checkMainThread();
+        if (closed || started) throw new IllegalStateException("projection is closed or already used");
+        startLifetime(maxDurationMillis);
+    }
+
+    private void startLifetime(long maxDurationMillis) {
+        if (maxDurationMillis < 1 || maxDurationMillis > MAX_DURATION_MILLIS) {
+            throw new IllegalArgumentException("projection duration must be from 1 ms to one hour");
+        }
+        started = true; // Android projection tokens are single-use, including failed starts.
+        main.postDelayed(expire, maxDurationMillis);
     }
 
     public void resize(Surface surface, int width, int height, int densityDpi) {
@@ -106,12 +117,23 @@ public final class SystemMediaProjection implements AutoCloseable {
         } else {
             configurePlaybackCapture(builder);
         }
-        AudioRecord recorder = builder.build();
+        AudioRecord recorder;
+        try {
+            recorder = builder.build();
+        } catch (UnsupportedOperationException refused) {
+            // The format passed getMinBufferSize, so a microphone that will not build was refused:
+            // without RECORD_AUDIO, AudioFlinger declines the record track and build() throws this.
+            if (microphone) throw new SecurityException("Android did not grant microphone capture", refused);
+            throw refused;
+        }
         try {
             if (recorder.getState() != AudioRecord.STATE_INITIALIZED) {
                 throw new IllegalStateException("native audio capture initialization failed");
             }
             recorder.startRecording();
+            if (recorder.getRecordingState() != AudioRecord.RECORDSTATE_RECORDING) {
+                throw new SecurityException("Android did not grant audio capture");
+            }
             audio.add(recorder);
             return recorder;
         } catch (RuntimeException exception) {
@@ -129,14 +151,20 @@ public final class SystemMediaProjection implements AutoCloseable {
         main.removeCallbacks(expire);
         for (AudioRecord recorder : audio) {
             try { recorder.stop(); } catch (RuntimeException ignored) { }
-            recorder.release();
+            try { recorder.release(); } catch (IllegalStateException ignored) { }
         }
         audio.clear();
-        if (display != null) display.release();
-        display = null;
-        projection.unregisterCallback(callback);
-        if (stopProjection) projection.stop();
-        onStopped.run();
+        try {
+            if (display != null) display.release();
+        } finally {
+            display = null;
+            try {
+                projection.unregisterCallback(callback);
+                if (stopProjection) projection.stop();
+            } finally {
+                onStopped.run();
+            }
+        }
     }
 
     private void configurePlaybackCapture(AudioRecord.Builder builder) {

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="io.github.webong.ext.system.mediatest">
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <application android:label="Ext media fixture" android:allowBackup="false">
+        <activity android:name=".MediaActivity" android:exported="true" />
+        <service android:name=".ProjectionService" android:foregroundServiceType="mediaProjection"
+            android:exported="false" />
+    </application>
+</manifest>

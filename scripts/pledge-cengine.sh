@@ -39,15 +39,19 @@ linkage="${EXT_CENGINE_LINKAGE:-static}"
 # The Go side reaches the engine through cengine/pledge over its cgo driver (cgoengine/pledge/linked),
 # which names no library: the link flags below are the ones it needs.
 go_tags=ext_pledge_cgo
-# The Rust binding is ext-io's pledge module; its tests build the download helper too.
-rust_features=(--features pledge-download)
+# The Rust binding is ext-io's engine module, which names no library: EXT_ENGINE_LINK links
+# lib/pledge by its prefix. Its tests build the download helper too.
+rust_features=(--features engine,download)
+shared_suffix=so
+if [[ "$(uname -s)" == Darwin ]]; then shared_suffix=dylib; fi
+rust_link="libext_pledge_host_static.a"
 engine_link=(-lext_pledge_host_static -lpthread -lm)
 if [[ "$(uname -s)" == Linux ]]; then engine_link+=(-ldl); fi
 engine_cflags=(-DEXT_PLEDGE_HOST_STATIC)
 case "$linkage" in
   static) ;;
   dynamic)
-    rust_features=(--features pledge-download,pledge-shared)
+    rust_link="libext_pledge_host.$shared_suffix"
     engine_link=(-lext_pledge_host)
     engine_cflags=(-UEXT_PLEDGE_HOST_STATIC)
     ;;
@@ -156,14 +160,14 @@ if wants_binding go; then
 fi
 if wants_binding rust; then
   cargo fmt --manifest-path pkg/ext-rust/Cargo.toml -- --check
-  EXT_ENGINE_LIB_DIR="$build_dir/release" RUSTFLAGS="-C link-arg=-Wl,-rpath,$build_dir/release" cargo test "${rust_features[@]}" --locked --manifest-path pkg/ext-rust/Cargo.toml
+  EXT_ENGINE_LINK="ext_pledge=$build_dir/release/$rust_link" EXT_ENGINE_LDFLAGS="-lpthread -lm" RUSTFLAGS="-C link-arg=-Wl,-rpath,$build_dir/release" cargo test "${rust_features[@]}" --locked --manifest-path pkg/ext-rust/Cargo.toml
 fi
 if wants_binding zig; then
   "$zig_bin" fmt --check pkg/ext-zig/engine
   "$zig_bin" build --build-file pkg/ext-zig/engine/build.zig -Dengine-include="$PWD/lib/pledge/include" -Dengine-lib="$build_dir/release" -Dshared="$([[ "$linkage" == dynamic ]] && echo true || echo false)" test
 fi
 if wants_host rust; then
-  EXT_ENGINE_LIB_DIR="$build_dir/release" RUSTFLAGS="-C link-arg=-Wl,-rpath,$build_dir/release" cargo build "${rust_features[@]}" --locked --manifest-path pkg/ext-rust/Cargo.toml --example pledge_host
+  EXT_ENGINE_LINK="ext_pledge=$build_dir/release/$rust_link" EXT_ENGINE_LDFLAGS="-lpthread -lm" RUSTFLAGS="-C link-arg=-Wl,-rpath,$build_dir/release" cargo build "${rust_features[@]}" --locked --manifest-path pkg/ext-rust/Cargo.toml --example engine_host
 fi
 if wants_host zig; then
   "$zig_bin" fmt --check pkg/ext-zig/examples/cengine/main.zig
@@ -183,7 +187,7 @@ if wants_host go; then
   go build -tags "$go_tags" -o "$build_dir/go-host" ./pkg/ext-go/cgoengine/pledge/examples/host
   "$build_dir/go-host" "${inputs[@]}" > "$build_dir/go.jsonl"
 fi
-if wants_host rust; then "$CARGO_TARGET_DIR/debug/examples/pledge_host" "$EXT_CENGINE_GUEST" "$build_dir/descriptor.json" "$build_dir/echo.json" "$build_dir/public-error.json" > "$build_dir/rust.jsonl"; fi
+if wants_host rust; then "$CARGO_TARGET_DIR/debug/examples/engine_host" "$EXT_CENGINE_GUEST" "$build_dir/descriptor.json" "$build_dir/echo.json" "$build_dir/public-error.json" > "$build_dir/rust.jsonl"; fi
 if wants_host zig; then "$build_dir/zig-host" "${inputs[@]}" > "$build_dir/zig.jsonl"; fi
 if wants_host node; then node pkg/ext-ts/examples/cengine/host.cjs "$build_dir/ext_pledge_host.node" "${inputs[@]}" > "$build_dir/node.jsonl"; fi
 python3 - "$build_dir" $hosts <<'PY'

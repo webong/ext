@@ -258,8 +258,8 @@ and the .NET packages are `ExtIO` and `ExtIO.Host`. The host parts that Ruby and
 separate packages, `ext-io-host`, so that a guest needs no native build.
 
 **One namespace per area.** A package offers each area of ext as a namespace: `ext_io::addon` behind the
-Cargo feature `addon` (on by default) and `ext_io::pledge` behind `pledge` (the binding of `lib/pledge`, which
-links the C library), and the subpaths `ext-io/plugin`, `ext-io/plugin/node` and
+Cargo feature `addon` (on by default), `ext_io::engine` behind `engine` (every library of the engine through
+the interface they share, linked or loaded at run time) and `ext_io::download` behind `download`, and the subpaths `ext-io/plugin`, `ext-io/plugin/node` and
 `ext-io/plugin/engine`, which hold both sides; the SDKs that split the sides name them `guest` and `host`
 (`ext_io.guest` and `ext_io.host`, `EXT::IO::Guest` and `EXT::IO::Host`, `EXT\IO\Guest` and `EXT\IO\Host`,
 `EXT.IO.Guest` and `EXT.IO.Host`). Only the plugin area exists. The names `system`,

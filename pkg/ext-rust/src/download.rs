@@ -1,6 +1,6 @@
-//! Downloading a package archive over HTTPS, for [`Store::install_archive`] to
-//! install (feature `download`). The engine has no HTTPS, so the binding fetches
-//! the file and the engine checks it against the pinned digest.
+//! Downloading an archive over HTTPS (feature `download`), such as a package archive a store
+//! installs from a path (`install_archive` of `lib/pledge`'s store). The engine does no networking,
+//! so the caller fetches the file and the engine checks it against the pinned digest.
 //!
 //! The rules are those of every binding (lib/pledge/testdata/v1/download-cases.json):
 //! only `https` URLs with a host and without user information or a fragment, for the
@@ -8,14 +8,11 @@
 //! `Authorization`, `Cookie` and `Referer` are not sent after a redirect; the body is
 //! no larger than the limit, whatever `Content-Length` says; and a download that
 //! fails leaves no file and never changes one that existed. The content is not
-//! verified here: [`Store::install_archive`] checks it against the pinned digest
-//! before anything is extracted.
-use crate::pledge::{store::Store, Error};
+//! verified here: whoever uses the file checks it against the digest it pinned.
 use std::{
     fmt, fs,
     io::{self, Read, Write},
-    path::{Path, PathBuf},
-    sync::atomic::{AtomicUsize, Ordering},
+    path::Path,
     time::Duration,
 };
 use ureq::tls::{Certificate, RootCerts, TlsConfig};
@@ -38,8 +35,6 @@ pub enum DownloadError {
     Status(u16),
     /// The transfer or the file failed, including a destination that exists.
     Io(io::Error),
-    /// The engine refused the downloaded archive.
-    Store(Error),
 }
 impl fmt::Display for DownloadError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -47,7 +42,6 @@ impl fmt::Display for DownloadError {
             Self::Invalid(why) => write!(f, "download refused: {why}"),
             Self::Status(code) => write!(f, "download: origin returned HTTP {code}"),
             Self::Io(err) => write!(f, "download: {err}"),
-            Self::Store(err) => write!(f, "install: {err}"),
         }
     }
 }
@@ -55,7 +49,6 @@ impl std::error::Error for DownloadError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Io(err) => Some(err),
-            Self::Store(err) => Some(err),
             _ => None,
         }
     }
@@ -74,15 +67,10 @@ impl From<ureq::Error> for DownloadError {
     }
 }
 impl DownloadError {
-    /// The engine status this failure is: [`Error::INVALID`] for a refusal by the
-    /// rules, the engine's own status for [`DownloadError::Store`], and `None` for
-    /// a failure of the origin or the transfer.
-    pub fn status(&self) -> Option<Error> {
-        match self {
-            Self::Invalid(_) => Some(Error::INVALID),
-            Self::Store(err) => Some(*err),
-            _ => None,
-        }
+    /// Whether the download rules refused it (the shared fixtures' "invalid"), as opposed to a
+    /// failure of the origin or the transfer.
+    pub fn is_refusal(&self) -> bool {
+        matches!(self, Self::Invalid(_))
     }
 }
 
@@ -224,51 +212,6 @@ impl Downloader {
         };
         let _ = fs::remove_file(destination);
         Err(failure)
-    }
-
-    /// Downloads `url` under the store's archive limit into a new private
-    /// directory of the system's temporary directory, installs it with
-    /// [`Store::install_archive`] and removes the download, whatever happened.
-    pub fn install(
-        &self,
-        store: &Store,
-        url: &str,
-        sha256: &str,
-        id: Option<&str>,
-        preserve_executable: bool,
-    ) -> Result<Vec<u8>, DownloadError> {
-        let scratch = Scratch::new()?;
-        let archive = scratch.0.join("archive");
-        self.download(url, &archive, store.max_archive_bytes(), &[])?;
-        let path = archive
-            .to_str()
-            .ok_or(DownloadError::Store(Error::INVALID))?;
-        store
-            .install_archive(path, sha256, id, preserve_executable)
-            .map_err(DownloadError::Store)
-    }
-}
-
-/// A private directory removed when it goes out of scope.
-struct Scratch(PathBuf);
-impl Scratch {
-    fn new() -> io::Result<Self> {
-        static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let path = std::env::temp_dir().join(format!(
-            "ext-download-{}-{}",
-            std::process::id(),
-            NEXT.fetch_add(1, Ordering::Relaxed)
-        ));
-        let mut builder = fs::DirBuilder::new();
-        #[cfg(unix)]
-        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
-        builder.create(&path)?;
-        Ok(Self(path))
-    }
-}
-impl Drop for Scratch {
-    fn drop(&mut self) {
-        let _ = fs::remove_dir_all(&self.0);
     }
 }
 

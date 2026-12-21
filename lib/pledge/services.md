@@ -207,8 +207,8 @@ not an isolation boundary.
 - Go: `cengine/pledge` (`Library.EngineCall`, `EngineValue`, the package, digest and sealing
   helpers) over any driver; the instance and stream managers are not bound in Go since the direct
   cgo binding was removed (2026-12-17).
-- Rust: `ext_io::pledge` in `pkg/ext-rust` (feature `pledge`), with safe host/guest/service
-  wrappers and raw resource FFI.
+- Rust: `ext_io::engine` in `pkg/ext-rust` (feature `engine`), which binds every library of the
+  engine through the shared interface and its description; the services are `Library::call`.
 - Zig: `ext_pledge_engine` in `pkg/ext-zig/engine`, with host/guest/service wrappers
   and the complete header-generated FFI.
 - Node: `loadEngine` in `pkg/ext-ts/engine`, with asynchronous host/guest

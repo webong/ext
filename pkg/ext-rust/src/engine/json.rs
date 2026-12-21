@@ -88,12 +88,6 @@ pub(crate) fn string(s: &str) -> String {
     out
 }
 
-/// `items` as a JSON array of strings.
-pub(crate) fn strings(items: &[&str]) -> String {
-    let all: Vec<String> = items.iter().map(|s| string(s)).collect();
-    format!("[{}]", all.join(","))
-}
-
 fn skip_ws(s: &[u8], mut i: usize) -> usize {
     while i < s.len() && matches!(s[i], b' ' | b'\t' | b'\n' | b'\r') {
         i += 1;
@@ -176,6 +170,5 @@ mod tests {
     #[test]
     fn writes_strings() {
         assert_eq!(string("a\"b\\c\n\u{1}é"), r#""a\"b\\c\n\u0001é""#);
-        assert_eq!(strings(&["x", "y"]), r#"["x","y"]"#);
     }
 }

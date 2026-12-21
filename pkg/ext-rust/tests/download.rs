@@ -2,11 +2,7 @@
 //! served from a local HTTPS origin with a certificate made for the test, beside a plain
 //! HTTP server that must never receive a request. The fixtures are outside this crate,
 //! so the test skips when the crate is used without the repository.
-use ext_io::pledge::{
-    download::{DownloadError, Downloader, MAX_REDIRECTS},
-    store::{Limits, Store},
-    Error,
-};
+use ext_io::download::{DownloadError, Downloader, MAX_REDIRECTS};
 use rustls::pki_types::{CertificateDer, PrivateKeyDer, PrivatePkcs8KeyDer};
 use serde_json::Value;
 use std::{
@@ -305,66 +301,5 @@ fn download_cases() {
             0,
             "{name}: a request went to the plain HTTP server"
         );
-    }
-}
-
-#[test]
-fn install_downloads_then_installs() {
-    let dir = fixtures();
-    let Ok(archive) = fs::read(dir.join("archives/tar-plain.bin")) else {
-        eprintln!("skipped: needs the repository's lib/pledge/testdata");
-        return;
-    };
-    let cases: Value =
-        serde_json::from_slice(&fs::read(dir.join("archive-cases.json")).unwrap()).unwrap();
-    let sha256 = cases["cases"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .flat_map(|case| case["steps"].as_array().unwrap())
-        .find(|step| step["install"] == "archives/tar-plain.bin")
-        .and_then(|step| step["sha256"].as_str())
-        .unwrap()
-        .to_owned();
-    let servers = serve(HashMap::from([(
-        "/archive".to_owned(),
-        Answer::Body {
-            status: 200,
-            body: archive,
-            chunked: false,
-        },
-    )]));
-    let downloader = Downloader::new().with_root_certificates(&[&servers.root]);
-    let url = format!("https://{}/archive", servers.origin);
-    let scratch = Scratch::new();
-    let root = scratch.0.join("plugins");
-    let store = Store::open(root.to_str().unwrap(), Limits::default()).unwrap();
-
-    let other = "0".repeat(64);
-    match downloader.install(&store, &url, &other, None, false) {
-        Err(DownloadError::Store(err)) => assert_eq!(err, Error::MISMATCH),
-        other => panic!("a wrong digest installed: {other:?}"),
-    }
-    let manifest = downloader
-        .install(&store, &url, &sha256, Some("example/archive"), false)
-        .unwrap();
-    let manifest: Value = serde_json::from_slice(&manifest).unwrap();
-    assert_eq!(manifest["identity"]["revision"], "r1");
-    let receipt: Value =
-        serde_json::from_slice(&store.receipt("example/archive").unwrap()).unwrap();
-    assert_eq!(receipt["artifact_sha256"], sha256.as_str());
-
-    // The archive limit of the store bounds the download.
-    let small = Store::open(
-        scratch.0.join("small").to_str().unwrap(),
-        Limits {
-            max_archive_bytes: 64,
-            ..Limits::default()
-        },
-    )
-    .unwrap();
-    match downloader.install(&small, &url, &sha256, None, false) {
-        Err(err) => assert_eq!(err.status(), Some(Error::INVALID), "{err}"),
-        Ok(_) => panic!("an archive over the limit installed"),
     }
 }

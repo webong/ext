@@ -3,31 +3,27 @@ name = "ext-io"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.88"
-description = "ext for Rust: the addon SDK for ext.io.pc/v1 and the binding of the ext engine"
+description = "ext for Rust: the addon SDK for ext.io.pc/v1 and the binding of the ext engine's C libraries"
 license = "MIT"
 readme = "README.md"
 repository = "https://github.com/webong/ext"
 homepage = "https://github.com/webong/ext/tree/main/pkg/ext-rust"
 keywords = ["addon", "sdk", "ext", "ffi", "wasi"]
 categories = ["development-tools"]
-# The engine's C library, when a pledge feature links it (build.rs); nothing is linked otherwise.
-links = "ext_pledge"
+# The engine's C libraries EXT_ENGINE_LINK names (build.rs); nothing is linked otherwise.
+links = "ext_engine"
 
 [features]
 default = ["addon"]
 # `ext_io::addon`: the ext.io.pc/v1 guest SDK. An area added later (the names system, web and int
 # are reserved) gets a feature of its own, so an addon-only build compiles none of it.
 addon = ["dep:serde", "dep:serde_json", "dep:time"]
-# `ext_io::pledge`: the binding of the engine's lib/pledge (hosts, the guest registry, the package
-# store, live peers, the services). Links its host library from EXT_ENGINE_LIB_DIR.
-pledge = ["pledge-guest"]
-# Only the guest core of lib/pledge (`ext_io::pledge::Guest`, the services and the errors), for a
-# native or wasm32-wasip1 guest: links the guest library in place of the host library.
-pledge-guest = []
-# Link the engine's shared library in place of its static archive.
-pledge-shared = []
-# `ext_io::pledge::download`: an HTTPS download helper (ureq over rustls) for archives the store installs.
-pledge-download = ["pledge", "dep:ureq"]
+# `ext_io::engine`: any of the engine's C libraries (lib/pledge, lib/ledger, lib/agenda, ...)
+# through the interface they share, driven by each library's own description. Links what
+# EXT_ENGINE_LINK names; a library can also be loaded from a path at run time.
+engine = ["dep:serde", "dep:serde_json"]
+# `ext_io::download`: an HTTPS download under the shared rules (ureq over rustls).
+download = ["dep:ureq"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"], optional = true }
@@ -44,7 +40,8 @@ serde_json = "1"
 rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
 
-# The addon examples and tests need the addon SDK; the pledge ones need the engine's library.
+# The addon examples and tests need the addon SDK; the engine ones need the engine feature and,
+# to do anything, a library linked (EXT_ENGINE_LINK) or named for loading (EXT_ENGINE_LOAD).
 [[example]]
 name = "guest"
 required-features = ["addon"]
@@ -68,44 +65,8 @@ crate-type = ["cdylib"]
 required-features = ["addon"]
 
 [[example]]
-name = "pledge_guest"
-required-features = ["pledge-guest"]
-
-[[example]]
-name = "pledge_host"
-required-features = ["pledge"]
-
-[[example]]
-name = "pledge_peer_driver"
-required-features = ["pledge"]
-
-[[test]]
-name = "pledge_archive"
-required-features = ["pledge"]
-
-[[test]]
-name = "pledge_frames"
-required-features = ["pledge"]
-
-[[test]]
-name = "pledge_host"
-required-features = ["pledge"]
-
-[[test]]
-name = "pledge_registry"
-required-features = ["pledge"]
-
-[[test]]
-name = "pledge_resources"
-required-features = ["pledge"]
-
-[[test]]
-name = "pledge_store"
-required-features = ["pledge"]
-
-[[test]]
-name = "pledge_download"
-required-features = ["pledge-download"]
+name = "engine_host"
+required-features = ["engine"]
 
 [[test]]
 name = "capability"
@@ -122,3 +83,31 @@ required-features = ["addon"]
 [[test]]
 name = "serve"
 required-features = ["addon"]
+
+[[test]]
+name = "engine_core"
+required-features = ["engine"]
+
+[[test]]
+name = "engine_host"
+required-features = ["engine"]
+
+[[test]]
+name = "engine_registry"
+required-features = ["engine"]
+
+[[test]]
+name = "engine_store"
+required-features = ["engine"]
+
+[[test]]
+name = "engine_ledger"
+required-features = ["engine"]
+
+[[test]]
+name = "engine_agenda"
+required-features = ["engine"]
+
+[[test]]
+name = "download"
+required-features = ["download"]

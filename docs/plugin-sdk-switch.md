@@ -73,10 +73,10 @@ package's `descriptor` key on purpose).
 The code is the smaller part. The price is what an application needs to build or ship:
 
 - **Rust.** `ext-io` today needs only crates (`serde`, `serde_json`, `time`, `libloading`) and
-  builds for WASI. The engine crate needs the C engine's static library
-  (`EXT_ENGINE_LIB_DIR`), and has a `guest-only` feature and a `wasm32-wasip1` build. Folding it
-  in means either vendoring the C sources and compiling them from `build.rs` (a C toolchain for
-  every user of `ext-io`) or shipping prebuilt libraries. Not tried.
+  builds for WASI. Its `engine` feature binds the engine's libraries through their shared
+  interface, linked from what `EXT_ENGINE_LINK` names or loaded at run time, and compiles no C.
+  Folding the C sources in means either vendoring them and compiling them from `build.rs` (a C
+  toolchain for every user of `ext-io`) or shipping prebuilt libraries. Not tried.
 - **Zig.** `build.zig` can compile C itself and cross-compile it, WASI included, so this is the
   cheapest. Today the engine package (`pkg/ext-zig/engine`) links a library built beforehand with
   CMake (`-Dengine-lib=`), and the SDK (`pkg/ext-zig`) does not use the engine at all. The Zig

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Compile and execute the portable C guest core and its Rust binding in WASI.
+# Compile and execute the portable C guest core in WASI. A Rust addon in WASI is the pure-Rust
+# addon SDK (ext_io::addon), which needs no C; plugin-crosslang.sh runs it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 build_dir="${EXT_WASI_CORE_BUILD_DIR:-}"
@@ -14,8 +15,4 @@ cmake -S lib/pledge -B "$build_dir/core" -DEXT_BUILD_HOST=OFF \
   -DEXT_ZIG="$zig_bin"
 cmake --build "$build_dir/core" -j 4
 go run ./pkg/ext-go/wasm/runtime/cmd/wasirun "$build_dir/core/ext_pledge_guest_core_test"
-EXT_ENGINE_LIB_DIR="$build_dir/core" CARGO_TARGET_DIR="$build_dir/cargo" \
-  cargo build --locked --manifest-path pkg/ext-rust/Cargo.toml \
-  --target wasm32-wasip1 --no-default-features --features pledge-guest --example pledge_guest
-go run ./pkg/ext-go/wasm/runtime/cmd/wasirun "$build_dir/cargo/wasm32-wasip1/debug/examples/pledge_guest.wasm"
 echo "Portable guest artifacts: $build_dir"

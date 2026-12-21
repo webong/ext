@@ -13,7 +13,7 @@ can write a host, without a second engine.
 | Language | Guest | Host | Host runs on |
 | --- | --- | --- | --- |
 | Go (`pkg/ext-go`) | Yes | Yes: sessions, process, `cshared`, `nativego`, wazero (`wasm`), hashicorp, store, trust | The pure-Go engine, `cgoengine` or `c2goengine` ([selection](adr-engine-selection.md)) |
-| Rust (`pkg/ext-rust`) | Yes (`ext_io::addon`) | `ext_io::pledge` binds `lib/pledge` (hosts over processes and shared libraries, the registry, the store); its own host was removed on 2026-12-21 | The C engine |
+| Rust (`pkg/ext-rust`) | Yes (`ext_io::addon`) | `ext_io::engine` binds every library of the engine through the shared interface, so a host, the registry and the store are `lib/pledge` objects; its own host was removed on 2026-12-21 | The C engine |
 | Zig (`pkg/ext-zig`) | Yes | `host.zig` over a backend it supplies; the engine package (`pkg/ext-zig/engine`) binds `ext_pledge_host` | Its own code, or the C engine through the separate package |
 | TypeScript (`pkg/ext-ts`) | Yes | `index.mjs` over a transport (`node.mjs`); the Node addon (`engine/addon.c`) binds `ext_pledge_host` | Its own code, or the C engine through the addon |
 | Swift (`pkg/ext-darwin`) | Yes | WebView and WAMR hosts, store | The C engine |

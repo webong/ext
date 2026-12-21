@@ -3,12 +3,13 @@
 //!
 //! - `addon` (default): authoring what runs on ext, an `ext.io.pc/v1` guest in pure Rust: typed
 //!   operations, the serve loop, frames and the C ABI export. Needs no C library.
-//! - `pledge`: the binding of the engine's `lib/pledge` (hosts, the guest registry, the package
-//!   store, live peers, the services); `pledge-guest` is its guest core alone. Links the C library.
-//!
-//! The engine's other libraries, `lib/ledger` and `lib/agenda`, get a module of their own when a
-//! Rust caller needs them.
+//! - `engine`: the engine's C libraries (`lib/pledge`, `lib/ledger`, `lib/agenda`, ...) through the
+//!   one interface they share, driven by each library's description. It names no library: a Rust
+//!   host, store or supervisor is an object of the library the caller chooses.
+//! - `download`: an HTTPS download under the shared rules, for archives a store installs.
 #[cfg(feature = "addon")]
 pub mod addon;
-#[cfg(feature = "pledge-guest")]
-pub mod pledge;
+#[cfg(feature = "download")]
+pub mod download;
+#[cfg(feature = "engine")]
+pub mod engine;

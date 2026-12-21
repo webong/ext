@@ -23,7 +23,8 @@ repetitions (the table shows medians), and an optional fourth limits the backend
 | `objects/loose` | The object layout over a prototype directory backend with one file per object, every new object synced before the head moves |
 | `objects/pack` | The object layout over a prototype append-only pack with the head in the same file: one sync per commit, as `file` |
 
-The two directory backends are prototypes for step 3, in this file only. They keep the head in the
+The two directory backends are prototypes of a file layout on objects (step 3 of the ADR, deferred
+because of these measurements), in this file only. They keep the head in the
 process, so they measure what a layout costs, not how processes share one.
 
 Each run registers a namespace, loads the records in transactions of 1000, then times commits of

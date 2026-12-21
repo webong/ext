@@ -31,8 +31,8 @@ during the run and its stored bytes per commit differ from `objects/pack`'s at t
 1. **A durable commit costs its syncs.** The file backend and the pack prototype both sync once per
    commit and take about 3 ms; the layout's own work is about 1% of that. One file per object
    syncs every new object (about nine syncs a commit) and takes 30 to 38 ms, and reopening 20,000
-   records from 20,000 files takes 2.6 s. Step 3 should write a commit's objects and its head
-   with one sync, as the pack prototype does, and not use loose objects.
+   records from 20,000 files takes 2.6 s. A file layout on objects would write a commit's objects
+   and its head with one sync, as the pack prototype does, and not use loose objects.
 2. **The layout costs 25 to 35 µs of CPU a commit**, six to eight times the in-memory graph alone.
    That matters for a store that never syncs, not for a durable one.
 3. **Writes are 12 to 16 times larger.** A one-record commit stores 4 to 5.3 KB of objects where
@@ -44,6 +44,10 @@ during the run and its stored bytes per commit differ from `objects/pack`'s at t
    records, 2.4 s against 1.2 s at 400,000): every record is its own object, read, checked against
    its hash and parsed.
 5. **Loading in bulk costs 2 to 3 times as much per record** (20 µs against 8 to 10 µs), all of it CPU.
+
+The object layout wins none of these against the v1 file backend, so the file backend stays the
+default local store and rebuilding it on objects is deferred
+([the ADR](../../../../docs/adr-ledger-object-store.md), decision 6).
 
 ## Leaf size
 

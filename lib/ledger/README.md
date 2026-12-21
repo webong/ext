@@ -19,7 +19,7 @@ For the package migration, see [Migrating package facts](../../docs/adr-ext-grap
 | Part | State |
 | --- | --- |
 | Store | Done: `include/ext_ledger.h`, memory and file backends, the whole store contract |
-| Object backends | Steps 1 and 2 of [the object store ADR](../../docs/adr-ledger-object-store.md): `ext_ledger_backend`, the `objects.json` layout over it, collection, and an in-memory backend; the file layout v2 is next |
+| Object backends | Steps 1 and 2 of [the object store ADR](../../docs/adr-ledger-object-store.md): `ext_ledger_backend`, the `objects.json` layout over it, collection, and an in-memory backend. The v1 file backend stays the default local store; moving SQLite to an adapter is next |
 | SQLite backend | Done, optional (`EXT_LEDGER_SQLITE`): the `tables.json` layout, which the Go store writes too |
 | Reader | Done: `ext_ledger_store_open_reader`, which never locks or writes, and the `ext-ledger` command |
 | Recorder | Done for what it is given: `ext_ledger_recorder_open` and `ext_ledger_recorder_record`, shells, web origins, host inventory, processes and adapter contexts, held to `lib/ledger/testdata/recorder/v1` |

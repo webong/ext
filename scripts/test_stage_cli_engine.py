@@ -3,6 +3,7 @@ import os
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
 import tempfile
 import unittest
 
@@ -54,6 +55,26 @@ class CLIEngineStageTests(unittest.TestCase):
                                 env=env, capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(list(output.glob("ext-*")), [])
+
+    @unittest.skipIf(os.name == "nt", "POSIX executable mode check")
+    def test_non_executable_staged_ext_is_made_executable(self):
+        host = json.loads(subprocess.check_output(["go", "env", "-json", "GOHOSTOS", "GOHOSTARCH"], text=True))
+        host_os, host_arch = host["GOHOSTOS"], host["GOHOSTARCH"]
+        target = f"{host_os}/{host_arch}"
+        native_root = self.root / "release-native"
+        staged = native_root / host_os / host_arch
+        self.call("stage", self.library, target, staged, "--ledger", self.library)
+        stub_ext = staged / "ext"
+        stub_ext.write_text("#!/bin/sh\nexit 0\n")
+        os.chmod(stub_ext, 0o644)
+        output = self.root / "release-dist"
+        env = dict(os.environ, EXT_RELEASE_NATIVE_DIR=str(native_root), EXT_RELEASE_TARGETS=target)
+        result = subprocess.run(["sh", str(ROOT / "scripts/build-release-ext.sh"), "0.0.0-test", str(output)],
+                                env=env, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        with tarfile.open(output / f"ext-{host_os}-{host_arch}.tar.gz", "r:gz") as archive:
+            member = archive.getmember("ext/bin/ext")
+            self.assertEqual(member.mode & 0o777, 0o755)
 
 
 if __name__ == "__main__":

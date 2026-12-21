@@ -185,8 +185,10 @@ shared host/session cases when Python is selected.
 ### Embedded peers
 
 Use `engine.peer(mode, **options)` with a C engine that exposes the described
-`peer` object. Supply the absolute `ledger_library` and `ledger_path` when
-sharing a file ledger. The native transport supports macOS and Linux.
+`peer` object. The directory of live peers is the caller's: answer each
+`peer_directory` event (`{operation, input}`) with the operation's result (for
+example from a `lib/ledger` file store). The native transport supports macOS
+and Linux.
 
 The peer object exposes `start()`, `status()`, `events()`, `answer()`,
 `stop()`, and `close()`. Drain events on a thread that can apply the app's

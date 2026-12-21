@@ -69,10 +69,9 @@ The engine must expose the described `package_writer` object (older engines repo
 
 `Engine.LivePeerServer`, `LivePeerDirectory`, and `LivePeerClient` use the
 native same-user Unix sockets on macOS and Linux and local named pipes on
-Windows. Both hosts use the
-same file ledger. Supply absolute `ledgerPath` and `ledgerLibrary` together
-when the engine should call the ledger directly. When the app supplies the
-ledger, it answers `peer_directory` events with the ledger's JSON result.
+Windows. The directory of live peers is the caller's: drain `Events()` and
+answer each `peer_directory` event (`{operation, input}`) with the operation's
+JSON result (for example from a shared `lib/ledger` file store) or an error.
 Opening a peer on other platforms or against an earlier engine raises
 `HostException` with status `unsupported`.
 

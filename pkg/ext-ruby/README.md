@@ -158,8 +158,10 @@ never on an engine thread.
 
 ### Embedded peers
 
-Use `Engine#peer(mode:, ledger_library:, ledger_path:, **options)` with a C
-engine that provides the `peer` object and an explicit shared file ledger.
+Use `Engine#peer(mode:, **options)` with a C engine that provides the `peer`
+object. The directory of live peers is the caller's: answer each
+`peer_directory` event (`{operation, input}`) with the operation's result (for
+example from a `lib/ledger` file store).
 Pass `namespace:` and `descriptor:` for a server, or the selected
 `advertisement:` and `binding_digest:` for a client. Multiple handles can
 share one engine so an application can publish and consume at the same time.

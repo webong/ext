@@ -836,7 +836,7 @@ done:
   yyjson_mut_doc_free(d);
   return s;
 }
-/* Ext graph is shared data, not a dependency on the ledger runtime. */
+/* An Ext graph is shared data: the caller decides where it is recorded. */
 void ext_package_graph_identity(yyjson_val *identity, char key[65]) {
   uint8_t hash[32];
   identity_hash(identity, hash);

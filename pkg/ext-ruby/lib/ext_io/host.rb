@@ -99,11 +99,12 @@ module EXT
           end
         end
 
-        # Open a publishing, consuming, or discovery handle using the selected ledger.
-        # Native peer option keys follow the described interface. With a block,
-        # always release the handle when the block exits.
-        def peer(mode:, ledger_library:, ledger_path:, **options)
-          config = options.merge(object: "peer", mode: mode, ledger_library: ledger_library, ledger_path: ledger_path)
+        # Open a publishing, consuming, or discovery handle. Native peer option keys
+        # follow the described interface. The directory of live peers is the caller's:
+        # answer each peer_directory event ({operation, input}) with the operation's
+        # result. With a block, always release the handle when the block exits.
+        def peer(mode:, **options)
+          config = options.merge(object: "peer", mode: mode)
           peer = Peer.new(@engine.peer(JSON.generate(config)))
           return peer unless block_given?
 

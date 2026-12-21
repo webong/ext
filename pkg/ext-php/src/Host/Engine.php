@@ -143,10 +143,13 @@ final class Engine
         return new PackageWriter($this, $root);
     }
 
-    /** Open a publishing, consuming, or discovery handle using the selected ledger. */
-    public function peer(string $mode, string $ledgerLibrary, string $ledgerPath, array $options = []): Peer
+    /**
+     * Open a publishing, consuming, or discovery handle. The directory of live peers is the
+     * caller's: answer each peer_directory event ({operation, input}) with the operation's result.
+     */
+    public function peer(string $mode, array $options = []): Peer
     {
-        return new Peer($this, ['mode' => $mode, 'ledger_library' => $ledgerLibrary, 'ledger_path' => $ledgerPath] + $options);
+        return new Peer($this, ['mode' => $mode] + $options);
     }
 
     /** Hold the native writer across a workflow, releasing even when it throws. */

@@ -213,13 +213,13 @@ export interface LayeredPackageStore {
 export interface PeerSessionRef { namespace: string; id: string }
 export interface PeerAdvertisement { session: PeerSessionRef; socket: string; descriptor: unknown }
 export interface PeerRegistration extends PeerAdvertisement { binding_digest: string }
-/** An explicitly selected ledger and the file ledger path shared by the hosts. */
-export interface PeerLedgerOptions { ledger_library?: string; ledger_path?: string }
-export type PeerConfig = PeerLedgerOptions & (
+/** The directory of live peers is the caller's: a peer asks it through `peer_directory` events,
+ * `{operation, input}` for `peer_list`, `peer_publish` or `peer_withdraw`, which the caller answers
+ * with the operation's result (from a ledger store it opens, say) or an error. */
+export type PeerConfig =
  {mode: 'directory'} |
  {mode: 'server'; namespace: string; session_id?: string; descriptor: unknown} |
- {mode: 'client'; advertisement: PeerAdvertisement; binding_digest: string}
-);
+ {mode: 'client'; advertisement: PeerAdvertisement; binding_digest: string};
 export interface PeerSelection {
  identity: {id: string; revision: string; version?: string};
  contract: ContractRef;

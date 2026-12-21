@@ -90,11 +90,10 @@ serve `Guest.invoke` over an app-owned transport such as a bound service.
 Create a `LivePeer.server`, `.directory`, or `.client` in a
 try-with-resources block. The server publishes one app-owned contract after
 `startServer()` and reaches `ready` once its lease and listener are usable.
-Drain `events()` on an application thread, apply owner policy with
-`answerPolicy`, and answer admitted invocations with the full Ext response
-envelope in `answerResult`. If both absolute ledger paths are supplied, the
-engine calls the selected ledger library. Otherwise the app answers
-`peer_directory` with the ledger operation's result.
+Drain `events()` on an application thread, answer each `peer_directory` event
+with the operation's result from the app's directory (for example a shared
+`lib/ledger` file store), apply owner policy with `answerPolicy`, and answer
+admitted invocations with the full Ext response envelope in `answerResult`.
 
 The directory's `startSelect` resolves an exact identity and contract, with
 optional session and operation selectors. Pass the selected advertisement

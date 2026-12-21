@@ -1,5 +1,5 @@
 /* Stateless approved-action decisions. Hosts authenticate approvers, commit
- * Ledger transactions, validate inventory through Ledger and invoke Plugin.
+ * graph transactions, validate inventory and invoke operations.
  * Nothing in this module runs processes or owns native installer policy. */
 #include "action.h"
 #include "ext_agenda.h"

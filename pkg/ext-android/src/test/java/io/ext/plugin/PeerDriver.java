@@ -46,13 +46,11 @@ public final class PeerDriver {
         if (method.equals("open")) {
             if (peers.containsKey(name)) throw new GuestException(18);
             var values = Json.object(Json.parse(input));
-            String path = text(values, "ledger_path");
-            String library = text(values, "ledger_library");
             LivePeer peer = switch (text(values, "mode")) {
                 case "server" -> LivePeer.server(Json.member(input, "descriptor"), text(values, "namespace"),
-                                                  text(values, "session_id"), path, library);
-                case "client" -> LivePeer.client(Json.member(input, "advertisement"), text(values, "binding_digest"), path, library);
-                case "directory" -> LivePeer.directory(path, library);
+                                                  text(values, "session_id"));
+                case "client" -> LivePeer.client(Json.member(input, "advertisement"), text(values, "binding_digest"));
+                case "directory" -> LivePeer.directory();
                 default -> throw new GuestException(1);
             };
             peers.put(name, peer);

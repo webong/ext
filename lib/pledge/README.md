@@ -471,9 +471,9 @@ liveness fixtures run on POSIX. No external adapter repository is fetched.
 ### Live peer transport
 
 The described `peer` object owns same-user Unix socket publication and calls
-on macOS and Linux. It authenticates both endpoints, pins the leased ledger
-registration, and handles descriptor validation, renewal, bounded connections,
-and shutdown. The host supplies policy through the caller-thread
-`peer_review`, `peer_invoke`, and `peer_renew` events. The host can select a
-ledger library and path or forward `peer_directory` events to its bound ledger.
+on macOS and Linux (and local named pipes on Windows). It authenticates both
+endpoints, pins the leased directory registration, and handles descriptor
+validation, renewal, bounded connections, and shutdown. The host supplies
+policy through the caller-thread `peer_review`, `peer_invoke`, and `peer_renew`
+events, and answers `peer_directory` events from its own directory of live peers.
 See the [native peer interface](../../docs/live-peer-native-interface.md).

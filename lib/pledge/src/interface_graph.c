@@ -334,7 +334,7 @@ static ext_pledge_status start_graph(ext_interface_graph *g, yyjson_val *in) {
   if(s) { ext_interface_graph_shutdown(g); cleanup(g); }
   return s;
 }
-/* The caller correlates a live observation with ledger's process identities.
+/* The caller correlates a live observation with its own process identities.
  * Channel ownership prevents reaping/PID reuse until graph shutdown. Recheck
  * every live session before publishing; a failed/closing graph yields no partial
  * desired namespace that could accidentally erase another observation. */

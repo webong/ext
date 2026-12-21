@@ -260,7 +260,7 @@ static void hash_uint(ext_hash *hash, uint64_t number) {
   ext_hash_update(hash, bytes, sizeof(bytes));
 }
 
-/* Graph attributes pass through Ledger's JSON number model. Use exactly
+/* Graph attributes use the Ext graph JSON number model. Use exactly
  * representable epoch values and counters when they participate in decisions. */
 static bool optional_uint(yyjson_val *object, const char *key, uint64_t max, uint64_t *out) {
   yyjson_val *value = yyjson_obj_get(object, key);

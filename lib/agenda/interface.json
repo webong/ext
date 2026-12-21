@@ -84,15 +84,15 @@
               },
               "approval": {
                 "type": "object",
-                "description": "Attributes of the approval work vertex read from Ledger."
+                "description": "Attributes of the approval work vertex read from the graph store."
               },
               "selection": {
                 "type": "object",
-                "description": "Current trusted adapter identity and dependency digests obtained from Plugin."
+                "description": "Current trusted adapter identity and dependency digests supplied by the caller."
               },
               "work": {
                 "type": "object",
-                "description": "Attributes of the execution work vertex read from Ledger."
+                "description": "Attributes of the execution work vertex read from the graph store."
               },
               "resume": {
                 "type": "boolean"
@@ -143,7 +143,7 @@
           }
         },
         "action_verify": {
-          "about": "Check expected installation evidence after the host validates the report with Ledger inventory_validate. Return publish only for a matching complete target scope.",
+          "about": "Check expected installation evidence after the host validates the inventory report. Return publish only for a matching complete target scope.",
           "input": {
             "type": "object",
             "required": [
@@ -156,7 +156,7 @@
               },
               "evidence": {
                 "type": "object",
-                "description": "Verification with inventory already validated by Ledger inventory_validate."
+                "description": "Verification with an inventory report already validated by the host."
               }
             }
           },
@@ -310,7 +310,7 @@
             "type": "object",
             "required": ["snapshot", "run_id"],
             "properties": {
-              "snapshot": {"type": "object", "description": "The ext.workflow namespace snapshot from Ledger."},
+              "snapshot": {"type": "object", "description": "The ext.workflow namespace snapshot from the graph store."},
               "run_id": {"type": "string"},
               "definition": {"type": "object", "description": "Optional assertion of the pinned definition."},
               "now": {"type": "integer", "minimum": 0, "description": "Caller-supplied Unix seconds for retry eligibility."}
@@ -347,7 +347,7 @@
             "type": "object",
             "required": ["snapshot", "event"],
             "properties": {
-              "snapshot": {"type": "object", "description": "The ext.workflow namespace snapshot from Ledger."},
+              "snapshot": {"type": "object", "description": "The ext.workflow namespace snapshot from the graph store."},
               "event": {
                 "type": "object",
                 "required": ["kind", "id", "run_id"],

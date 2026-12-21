@@ -220,10 +220,12 @@ so their hooks run there too, on the Lua thread of the engine call that waits:
 ### Embedded peers
 
 Use `engine:peer(config)` with a C engine that provides the `peer` object.
-Set `mode`, `ledger_library`, and `ledger_path`. A server takes `namespace`
+Set `mode` and its mode-specific fields. A server takes `namespace`
 and `descriptor`. A client takes the selected `advertisement` and
-`binding_digest`. Multiple handles can share one engine so an application can
-publish and consume at the same time.
+`binding_digest`. The directory of live peers is the caller's: answer each
+`peer_directory` event (`{operation, input}`) with the operation's result (for
+example from a `lib/ledger` file store). Multiple handles can share one engine
+so an application can publish and consume at the same time.
 For discovery, set `mode = "directory"` and start `operation = "list"` or
 `operation = "select"`. For selection pass a `selection` table with exact
 identity and contract, plus an operation or session if needed.

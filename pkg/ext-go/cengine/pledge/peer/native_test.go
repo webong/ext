@@ -17,7 +17,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/webong/ext/pkg/ext-go/cengine/library"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin"
 )
 
@@ -182,54 +181,6 @@ func TestPeerNativeWireAdmission(t *testing.T) {
 	os.Chmod(filepath.Dir(ad.Socket), 0700)
 	if !errors.Is(err, plugin.ErrDenied) {
 		t.Fatalf("unsafe endpoint: %v", err)
-	}
-}
-
-func TestPeerNativeLedgerForwarding(t *testing.T) {
-	_, engine := testLibraries(t)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	config := map[string]any{"mode": "server", "namespace": "example.native", "descriptor": testDescriptor("example/native"), "ledger_library": os.Getenv("EXT_LEDGER_LIBRARY"), "ledger_path": filepath.Join(t.TempDir(), "ledger")}
-	obj, err := engine.Objects().Open("peer", config, library.Handlers{"peer_review": func(json.RawMessage) (any, error) { return nil, nil }, "peer_renew": func(json.RawMessage) (any, error) { return nil, nil }})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer obj.Close()
-	if err := obj.Call("start", nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	ready, err := await(ctx, obj, true)
-	if err != nil {
-		t.Fatal(err)
-	}
-	directory, err := engine.Objects().Open("peer", map[string]any{"mode": "directory", "ledger_library": config["ledger_library"], "ledger_path": config["ledger_path"]}, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer directory.Close()
-	if err := directory.Call("start", map[string]any{"operation": "list"}, nil); err != nil {
-		t.Fatal(err)
-	}
-	result, err := await(ctx, directory, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var ads []wireAdvertisement
-	if err := json.Unmarshal(result.Result, &ads); err != nil || len(ads) != 1 || ads[0].Session != ready.Advertisement.Session {
-		t.Fatalf("native list: %s %v", result.Result, err)
-	}
-	if err := directory.Call("stop", nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	result, err = await(ctx, directory, false)
-	if err != nil || result.State != "closed" {
-		t.Fatalf("stop: %+v %v", result, err)
-	}
-	if err := obj.Call("stop", nil, nil); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := await(ctx, obj, false); err != nil {
-		t.Fatal(err)
 	}
 }
 

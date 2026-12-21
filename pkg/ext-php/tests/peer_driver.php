@@ -21,7 +21,7 @@ try {
                 if (isset($handles[$name])) {
                     throw HostError::of(18, 'peer open');
                 }
-                $handles[$name] = $engine->peer($input['mode'], $input['ledger_library'], $input['ledger_path'], $input);
+                $handles[$name] = $engine->peer($input['mode'], $input);
                 $result = null;
             } else {
                 $peer = $handles[$name] ?? throw HostError::of(10, 'peer lookup');

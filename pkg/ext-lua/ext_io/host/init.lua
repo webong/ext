@@ -112,8 +112,9 @@ end
 local Peer = {}
 local Peer_mt = { __index = Peer, __name = "ext_io.host.Peer" }
 
---- Open a publishing, consuming, or discovery handle using the selected ledger.
---- Supply mode, ledger_library, ledger_path, and the mode's native options.
+--- Open a publishing, consuming, or discovery handle. Supply mode and the mode's native
+--- options. The directory of live peers is the caller's: answer each peer_directory event
+--- ({operation, input}) with the operation's result.
 function Engine:peer(config)
   local input = { object = "peer" }
   for key, value in pairs(config) do

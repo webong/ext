@@ -19,9 +19,9 @@ export EXT_PLEDGE_LIBRARY="$build/plugin/libext_pledge_host.$suffix"
 export EXT_LEDGER_LIBRARY="$build/ledger/libext_ledger.$suffix"
 export EXT_ACCEPTANCE_LIBRARY="$EXT_PLEDGE_LIBRARY"
 [[ -f "$EXT_PLEDGE_LIBRARY" && -f "$EXT_LEDGER_LIBRARY" ]]
-"$build/plugin/ext_peer_test" "$EXT_LEDGER_LIBRARY" "$build/native-peer-ledger"
+"$build/plugin/ext_peer_test"
 go test ./pkg/ext-go/cengine/pledge/peer -count=1 -timeout=1m -json | python3 scripts/check-go-test-results.py \
- TestPeerPublishConnectAndDetach TestPeerHandshakeAndExpiredLease TestPeerNativeLifecycle TestPeerNativeWireAdmission TestPeerNativeLedgerForwarding TestPeerPublicationCollisionPreservesOwner
+ TestPeerPublishConnectAndDetach TestPeerHandshakeAndExpiredLease TestPeerNativeLifecycle TestPeerNativeWireAdmission TestPeerPublicationCollisionPreservesOwner
 go test ./examples/plugins/go/plugin-peer -count=1 -timeout=1m -json | python3 scripts/check-go-test-results.py TestEmbeddedPeer
 go test ./examples/plugins/go/selected-browser-peer -count=1 -timeout=1m -json | python3 scripts/check-go-test-results.py TestCPeerToBrowserNativePort
 # Independent ext homes on the same machine: the C++ command's end-to-end peer test.

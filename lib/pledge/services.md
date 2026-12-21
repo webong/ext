@@ -472,7 +472,7 @@ adoption remains application work.
 
 `package.graph {packages, os, arch}` resolves the manifests for the explicit
 target and returns `{schema, transaction}` in the Ext graph data model. Pass
-these unchanged to ledger's `store.register` and `store.apply` if persistence is
+these unchanged to a graph store's `register` and `apply` if persistence is
 wanted. The libraries remain independent. Projection grants no authority and
 does not launch or install anything. Missing/ambiguous dependencies and invalid
 manifests retain the resolver's errors.
@@ -498,7 +498,7 @@ its root; `close` shuts down the entire graph and removes owned copies after
 active native calls finish. See [configuration, policy and lifetime](../../docs/adr-ext-graph.md#c-execution-lifecycle).
 
 `execution_graph.observe` returns the complete ready session set and child PID
-locators. `snapshot` correlates that set with caller-supplied ledger process
+locators. `snapshot` correlates that set with caller-supplied process identity
 references and emits a schema/transaction for a dedicated namespace, with
 session/package/process links and routed session edges. See
 [Ext graph](../../docs/adr-ext-graph.md#live-sessions-and-reconciliation) for

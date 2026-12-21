@@ -9,7 +9,8 @@ import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * Native live-peer lifecycle for desktop JNI on macOS and Linux. Android raises engine status
- * 4 (unsupported). Drain events on an application thread to apply review and invocation policy.
+ * 4 (unsupported). Drain events on an application thread to answer directory, review and
+ * invocation events using the app's directory and policy.
  * Byte arrays are complete UTF-8 JSON values and issued numeric tickets are unsigned 64-bit
  * values carried in a Java long.
  */
@@ -26,19 +27,15 @@ public final class LivePeer implements AutoCloseable {
     /** A native event. Only a nonzero ticket needs an answer. */
     public record Event(long sequence, long ticket, String kind, byte[] data) {}
 
-    private LivePeer(StringBuilder configuration, String ledgerPath, String ledgerLibrary) throws GuestException {
-        if (ledgerPath != null) {
-            string(configuration, "ledger_path", ledgerPath);
-        }
-        if (ledgerLibrary != null) {
-            string(configuration, "ledger_library", ledgerLibrary);
-        }
+    private LivePeer(StringBuilder configuration) throws GuestException {
         handle = new AtomicLong(NativeEngine.peerOpen(finish(configuration)));
     }
 
-    /** Opens a server for one app-owned contract. Publish it with {@link #startServer()}. */
-    public static LivePeer server(byte[] descriptor, String namespace, String sessionId,
-                                  String ledgerPath, String ledgerLibrary) throws GuestException {
+    /**
+     * Opens a server for one app-owned contract. Publish it with {@link #startServer()}.
+     * Answer each {@code peer_directory} event ({@code {operation, input}}) with the operation's result.
+     */
+    public static LivePeer server(byte[] descriptor, String namespace, String sessionId) throws GuestException {
         requireSupported();
         StringBuilder config = new StringBuilder("{\"object\":\"peer\",\"mode\":\"server\"");
         json(config, "descriptor", Objects.requireNonNull(descriptor, "descriptor"));
@@ -46,23 +43,28 @@ public final class LivePeer implements AutoCloseable {
         if (sessionId != null) {
             string(config, "session_id", sessionId);
         }
-        return new LivePeer(config, ledgerPath, ledgerLibrary);
+        return new LivePeer(config);
     }
 
-    /** Opens a client pinned to one caller-selected ledger advertisement and digest. */
-    public static LivePeer client(byte[] advertisement, String bindingDigest,
-                                  String ledgerPath, String ledgerLibrary) throws GuestException {
+    /**
+     * Opens a client pinned to one caller-selected advertisement and digest.
+     * Answer each {@code peer_directory} event ({@code {operation, input}}) with the operation's result.
+     */
+    public static LivePeer client(byte[] advertisement, String bindingDigest) throws GuestException {
         requireSupported();
         StringBuilder config = new StringBuilder("{\"object\":\"peer\",\"mode\":\"client\"");
         json(config, "advertisement", Objects.requireNonNull(advertisement, "advertisement"));
         string(config, "binding_digest", Objects.requireNonNull(bindingDigest, "bindingDigest"));
-        return new LivePeer(config, ledgerPath, ledgerLibrary);
+        return new LivePeer(config);
     }
 
-    /** Opens a directory for listing or selecting active native peer advertisements. */
-    public static LivePeer directory(String ledgerPath, String ledgerLibrary) throws GuestException {
+    /**
+     * Opens a directory for listing or selecting active native peer advertisements.
+     * Answer each {@code peer_directory} event ({@code {operation, input}}) with the operation's result.
+     */
+    public static LivePeer directory() throws GuestException {
         requireSupported();
-        return new LivePeer(new StringBuilder("{\"object\":\"peer\",\"mode\":\"directory\""), ledgerPath, ledgerLibrary);
+        return new LivePeer(new StringBuilder("{\"object\":\"peer\",\"mode\":\"directory\""));
     }
 
     private static void requireSupported() throws GuestException {

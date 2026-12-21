@@ -1,5 +1,5 @@
 /* The library interface: the plugin engine's objects behind four functions, opened from JSON,
- * called by operation name with JSON in and out, closed by handle, as lib/ledger's are. A binding
+ * called by operation name with JSON in and out, closed by handle, as every library of lib/ is. A binding
  * in any language binds these and nothing else; the typed API stays for C callers. Handle 0 is the
  * library itself: the pure services of ext_pledge_services_call and the digests and trust records.
  * Handles are never reused; an object is freed once it is closed and no call holds it.
@@ -799,8 +799,8 @@ ext_pledge_status ext_pledge_close(uint64_t handle) {
 
 void ext_pledge_free(void *p) { free(p); }
 
-/* The interface's code names are identifiers, as every library of lib/ names its codes (lib/ledger's
- * not_found is the same word), so a binding can go by name. */
+/* The interface's code names are identifiers in the one vocabulary every library of lib/ names its
+ * codes from (not_found is the same word everywhere), so a binding can go by name. */
 const char *ext_pledge_code_name(int32_t code) {
   static const char *const names[] = {"ok",       "invalid",   "denied",   "mismatch", "unsupported",
                                       "closed",   "timeout",   "io",       "out_of_memory", "draining",

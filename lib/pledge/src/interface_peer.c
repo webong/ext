@@ -12,40 +12,6 @@
 #ifdef EXT_PEER_SUPPORTED
 #include "sync.h"
 #include <stdio.h>
-#ifdef _WIN32
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-typedef HMODULE ledger_image;
-typedef void (*ledger_export)(void);
-#define ledger_symbol(image, name) (ledger_export)GetProcAddress(image, name)
-#define close_ledger FreeLibrary
-
-static ledger_image open_ledger(const char *path) {
-  int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, NULL, 0);
-  if (!n || n > 32768)
-    return NULL;
-  wchar_t *wide = malloc((size_t)n * sizeof *wide);
-  if (!wide)
-    return NULL;
-  ledger_image library = NULL;
-  if (MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, path, -1, wide, n))
-    library = LoadLibraryExW(wide, NULL,
-                             LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR |
-                             LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
-  free(wide);
-  return library;
-}
-#else
-#include <dlfcn.h>
-typedef void *ledger_image;
-typedef void *ledger_export;
-#define ledger_symbol dlsym
-#define close_ledger dlclose
-
-static ledger_image open_ledger(const char *path) {
-  return dlopen(path, RTLD_NOW | RTLD_LOCAL);
-}
-#endif
 #define get yyjson_obj_get
 #define ROOT(d) yyjson_doc_get_root(d)
 #define CONNECTIONS 16
@@ -66,14 +32,6 @@ struct ext_interface_peer {
   ext_peer_listener *listener;
   char digest[65];
   struct peer_connection *connections;
-  ledger_image ledger;
-  int (*ledger_open)(const char *, size_t, uint64_t *);
-  int (*ledger_call)(uint64_t, const char *, const char *, size_t, char **,
-                     size_t *);
-  int (*ledger_close)(uint64_t);
-  void (*ledger_free)(void *);
-  const char *(*ledger_code)(int);
-  uint32_t (*ledger_abi)(void);
 };
 struct peer_connection {
   ext_interface_peer *peer;
@@ -104,13 +62,6 @@ static yyjson_mut_doc *object(void) {
 static int copy(yyjson_mut_doc *d, yyjson_mut_val *o, const char *k,
                 yyjson_val *v) {
   return v && yyjson_mut_obj_add_val(d, o, k, yyjson_val_mut_copy(d, v));
-}
-static ext_pledge_status named(const char *name) {
-  if (name)
-    for (int i = 0; i <= EXT_PLEDGE_CAPACITY; i++)
-      if (!strcmp(name, ext_pledge_code_name(i)))
-        return (ext_pledge_status)i;
-  return EXT_PLEDGE_IO;
 }
 /* Asks the worker to stop; the caller holds h->mu. */
 static void request_stop(ext_interface_peer *h) {
@@ -155,6 +106,46 @@ static ext_pledge_status event(ext_interface_peer *h, const char *kind,
   free(result);
   return s;
 }
+/* The status a code names; one the engine does not name is EXT_PLEDGE_IO. */
+static ext_pledge_status named(const char *name) {
+  if (name)
+    for (int i = 0; i <= EXT_PLEDGE_CAPACITY; i++)
+      if (!strcmp(name, ext_pledge_code_name(i)))
+        return (ext_pledge_status)i;
+  return EXT_PLEDGE_IO;
+}
+/* Asks the caller's directory: a payload is the operation's result, and an error is the status
+ * its code names (the caller answers its directory's own refusals, such as exists or expired). */
+static ext_pledge_status directory_event(ext_interface_peer *h, yyjson_val *input,
+                                         int64_t until, yyjson_doc **out) {
+  int64_t left = until - now();
+  if (left <= 0)
+    return EXT_PLEDGE_TIMEOUT;
+  size_t n = 0, len = 0;
+  char *json = yyjson_val_write(input, 0, &n), *result = NULL;
+  if (!json)
+    return EXT_PLEDGE_NOMEM;
+  int is_error = 0;
+  int answered = ext_interface_events_ask(h->events, "peer_directory", NULL, (uint8_t *)json, n,
+                                          (uint32_t)left, NULL, &is_error, &result, &len);
+  free(json);
+  ext_pledge_status s = EXT_PLEDGE_OK;
+  yyjson_doc *doc = answered ? ext_parse((uint8_t *)result, len) : NULL;
+  free(result);
+  if (!answered)
+    s = now() >= until ? EXT_PLEDGE_TIMEOUT : EXT_PLEDGE_CANCELED;
+  else if (!doc)
+    s = EXT_PLEDGE_INVALID;
+  else if (is_error && !(s = named(str(ROOT(doc), "code"))))
+    s = EXT_PLEDGE_IO; /* an error that names success is no answer */
+  if (s || !out)
+    yyjson_doc_free(doc);
+  else
+    *out = doc;
+  return s;
+}
+/* The directory belongs to the caller: each of its operations is a peer_directory
+ * event, {operation, input}, that the caller answers with the operation's result. */
 static ext_pledge_status directory(ext_interface_peer *h, const char *op,
                                    yyjson_mut_doc *in, int64_t until,
                                    yyjson_doc **out) {
@@ -163,51 +154,23 @@ static ext_pledge_status directory(ext_interface_peer *h, const char *op,
   if (left <= 0)
     return EXT_PLEDGE_TIMEOUT;
   yyjson_mut_obj_add_int(in, yyjson_mut_doc_get_root(in), "timeout_ms", left);
-  size_t n = 0, len = 0;
-  char *json = yyjson_mut_write(in, 0, &n), *result = NULL;
+  size_t n = 0;
+  char *json = yyjson_mut_write(in, 0, &n);
   if (!json)
     return EXT_PLEDGE_NOMEM;
-  ext_pledge_status s = EXT_PLEDGE_OK;
-  if (h->ledger) {
-    yyjson_mut_doc *config = object();
-    yyjson_mut_val *o = yyjson_mut_doc_get_root(config);
-    yyjson_mut_obj_add_str(config, o, "object", "store");
-    yyjson_mut_obj_add_str(config, o, "backend", "file");
-    yyjson_mut_obj_add_str(config, o, "path",
-                           str(ROOT(h->config), "ledger_path"));
-    size_t cn = 0;
-    char *cj = yyjson_mut_write(config, 0, &cn);
-    uint64_t handle = 0;
-    int rc = cj ? h->ledger_open(cj, cn, &handle) : -1;
-    free(cj);
-    yyjson_mut_doc_free(config);
-    if (!rc) {
-      rc = h->ledger_call(handle, op, json, n, &result, &len);
-      h->ledger_close(handle);
-    }
-    if (rc)
-      s = named(h->ledger_code(rc));
-    if (!s) {
-      *out = ext_parse((uint8_t *)result, len);
-      if (!*out)
-        s = EXT_PLEDGE_INVALID;
-    }
-    h->ledger_free(result);
-  } else {
-    yyjson_doc *input = ext_parse((uint8_t *)json, n);
-    yyjson_mut_doc *envelope = object();
-    yyjson_mut_val *o = yyjson_mut_doc_get_root(envelope);
-    yyjson_mut_obj_add_str(envelope, o, "operation", op);
-    copy(envelope, o, "input", ROOT(input));
-    size_t en = 0;
-    char *ej = yyjson_mut_write(envelope, 0, &en);
-    yyjson_doc *request = ext_parse((uint8_t *)ej, en);
-    s = event(h, "peer_directory", ROOT(request), until, out);
-    free(ej);
-    yyjson_doc_free(input);
-    yyjson_doc_free(request);
-    yyjson_mut_doc_free(envelope);
-  }
+  yyjson_doc *input = ext_parse((uint8_t *)json, n);
+  yyjson_mut_doc *envelope = object();
+  yyjson_mut_val *o = yyjson_mut_doc_get_root(envelope);
+  yyjson_mut_obj_add_str(envelope, o, "operation", op);
+  copy(envelope, o, "input", ROOT(input));
+  size_t en = 0;
+  char *ej = yyjson_mut_write(envelope, 0, &en);
+  yyjson_doc *request = ext_parse((uint8_t *)ej, en);
+  ext_pledge_status s = directory_event(h, ROOT(request), until, out);
+  free(ej);
+  yyjson_doc_free(input);
+  yyjson_doc_free(request);
+  yyjson_mut_doc_free(envelope);
   free(json);
   return s;
 }
@@ -596,37 +559,6 @@ ext_pledge_status ext_interface_peer_open(yyjson_val *config,
     s = EXT_PLEDGE_NOMEM;
     goto fail;
   }
-  const char *lib = str(config, "ledger_library"),
-             *path = str(config, "ledger_path");
-  if (lib || path) {
-    if (!ext_path_is_absolute(lib) || !ext_path_is_absolute(path)) {
-      s = EXT_PLEDGE_INVALID;
-      goto fail;
-    }
-    h->ledger = open_ledger(lib);
-    if (!h->ledger) {
-      s = EXT_PLEDGE_IO;
-      goto fail;
-    }
-#define SYMBOL(field, name)                                                    \
-  ledger_export symbol_##field = ledger_symbol(h->ledger, name);                \
-  memcpy(&h->field, &symbol_##field, sizeof h->field);                           \
-  if (!h->field) {                                                             \
-    s = EXT_PLEDGE_MISMATCH;                                                   \
-    goto fail;                                                                 \
-  }
-    SYMBOL(ledger_open, "ext_ledger_open");
-    SYMBOL(ledger_call, "ext_ledger_call");
-    SYMBOL(ledger_close, "ext_ledger_close");
-    SYMBOL(ledger_free, "ext_ledger_free");
-    SYMBOL(ledger_code, "ext_ledger_code_name");
-    SYMBOL(ledger_abi, "ext_ledger_abi_version");
-#undef SYMBOL
-    if (h->ledger_abi() != 1) {
-      s = EXT_PLEDGE_MISMATCH;
-      goto fail;
-    }
-  }
   if (m == 0) {
     const char *ns = str(config, "namespace"), *id = str(config, "session_id");
     char random[33];
@@ -767,8 +699,6 @@ void ext_interface_peer_free(ext_interface_peer *h) {
   yyjson_doc_free(h->result);
   if (h->events)
     ext_interface_host_free(h->events);
-  if (h->ledger)
-    close_ledger(h->ledger);
   ext_runtime_release(h->runtime);
   if (h->has_wake)
     ext_notifier_destroy(&h->wake);

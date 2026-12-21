@@ -22,7 +22,7 @@ int agenda_resolve_bound(yyjson_val *bindings, yyjson_val *context,
 bool agenda_graph_value(yyjson_val *value);
 
 /* Hashes bounded JSON with unique object keys. A missing value and JSON null
- * are distinct. Numbers use Ledger's binary64 value domain. */
+ * are distinct. Numbers use the Ext graph binary64 value domain. */
 void agenda_hash_json(ext_hash *hash, yyjson_val *value);
 
 #endif

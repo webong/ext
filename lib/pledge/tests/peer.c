@@ -1,6 +1,7 @@
-/* Native peer lifetime through the described ABI, including direct ledger
- * forwarding. Usage: ext_peer_test <absolute ledger shared library> <absolute
- * empty ledger path>. Policy answers stay on this caller thread. */
+/* Native peer lifetime through the described ABI. The directory of live peers is the
+ * caller's: this test answers each peer_directory event from a directory of its own, in
+ * memory, as an application answers it from whatever store it keeps. Policy and directory
+ * answers stay on this caller thread. */
 #define _POSIX_C_SOURCE 200809L
 #include "peer_io.h"
 #include "progress.h"
@@ -92,39 +93,121 @@ static uint64_t open_config(yyjson_mut_doc *d) {
   }
   return h;
 }
-static yyjson_mut_doc *config(const char *mode, const char *lib,
-                              const char *path) {
+static yyjson_mut_doc *config(const char *mode) {
   yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
   assert(d);
   yyjson_mut_val *o = yyjson_mut_obj(d);
   yyjson_mut_doc_set_root(d, o);
   yyjson_mut_obj_add_str(d, o, "object", "peer");
   yyjson_mut_obj_add_str(d, o, "mode", mode);
-  yyjson_mut_obj_add_str(d, o, "ledger_library", lib);
-  yyjson_mut_obj_add_str(d, o, "ledger_path", path);
   return d;
 }
-static void policy(uint64_t server) {
-  yyjson_doc *events = call(server, "events", "{}");
+/* The caller's directory: the registrations published, by session id. */
+#define DIRECTORY 4
+static struct {
+  char *id, *registration;
+} entries[DIRECTORY];
+/* An opaque binding digest: the peer only compares the directory's own. */
+static const char *binding_digest =
+    "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+static void answer(uint64_t h, int64_t ticket, const char *field,
+                   yyjson_mut_doc *d, yyjson_mut_val *value) {
+  yyjson_mut_val *o = yyjson_mut_obj(d);
+  yyjson_mut_obj_add_int(d, o, "ticket", ticket);
+  yyjson_mut_obj_add_val(d, o, field, value);
+  yyjson_mut_doc_set_root(d, o);
+  char *json = yyjson_mut_write(d, 0, NULL);
+  assert(json);
+  discard(h, "answer", json);
+  free(json);
+}
+static void directory_answer(uint64_t h, int64_t ticket, yyjson_val *data) {
+  const char *op = yyjson_get_str(yyjson_obj_get(data, "operation"));
+  yyjson_val *in = yyjson_obj_get(data, "input");
+  const char *id = yyjson_get_str(yyjson_obj_get(in, "id"));
+  yyjson_mut_doc *d = yyjson_mut_doc_new(NULL);
+  assert(d && op);
+  if (!strcmp(op, "peer_list")) {
+    yyjson_mut_val *rows = yyjson_mut_arr(d);
+    for (int i = 0; i < DIRECTORY; i++) {
+      if (!entries[i].id)
+        continue;
+      yyjson_doc *reg = ext_parse((uint8_t *)entries[i].registration,
+                                  strlen(entries[i].registration));
+      assert(reg);
+      yyjson_mut_val *row = yyjson_mut_arr_add_obj(d, rows);
+      yyjson_mut_obj_add_strcpy(d, row, "id", entries[i].id);
+      yyjson_mut_val *attr = yyjson_mut_obj_add_obj(d, row, "attributes");
+      yyjson_mut_obj_add_val(d, attr, "registration",
+                             yyjson_val_mut_copy(d, yyjson_doc_get_root(reg)));
+      yyjson_mut_obj_add_str(d, attr, "binding_digest", binding_digest);
+      yyjson_doc_free(reg);
+    }
+    answer(h, ticket, "payload", d, rows);
+  } else if (!strcmp(op, "peer_publish") && id) {
+    int slot = -1;
+    for (int i = 0; i < DIRECTORY; i++)
+      if (entries[i].id ? !strcmp(entries[i].id, id) : slot < 0)
+        slot = i;
+    assert(slot >= 0);
+    free(entries[slot].id);
+    free(entries[slot].registration);
+    entries[slot].id = strdup(id);
+    entries[slot].registration =
+        yyjson_val_write(yyjson_obj_get(in, "registration"), 0, NULL);
+    assert(entries[slot].id && entries[slot].registration);
+    answer(h, ticket, "payload", d, yyjson_mut_obj(d));
+  } else if (!strcmp(op, "peer_withdraw") && id) {
+    int found = 0;
+    for (int i = 0; i < DIRECTORY; i++)
+      if (entries[i].id && !strcmp(entries[i].id, id)) {
+        free(entries[i].id);
+        free(entries[i].registration);
+        entries[i].id = entries[i].registration = NULL;
+        found = 1;
+      }
+    yyjson_mut_val *e = yyjson_mut_obj(d);
+    yyjson_mut_obj_add_str(d, e, "code", "not_found");
+    yyjson_mut_obj_add_str(d, e, "message", "not published");
+    if (found)
+      answer(h, ticket, "payload", d, yyjson_mut_obj(d));
+    else
+      answer(h, ticket, "error", d, e);
+  } else {
+    yyjson_mut_val *e = yyjson_mut_obj(d);
+    yyjson_mut_obj_add_str(d, e, "code", "unsupported");
+    yyjson_mut_obj_add_str(d, e, "message", "not a directory operation");
+    answer(h, ticket, "error", d, e);
+  }
+  yyjson_mut_doc_free(d);
+}
+/* Answers what a peer asks: the publisher's review and renewal are approved, and the
+ * directory is answered from the test's own. */
+static void serve(uint64_t h) {
+  yyjson_doc *events = call(h, "events", "{}");
   size_t i, n;
   yyjson_val *e;
   yyjson_arr_foreach(yyjson_doc_get_root(events), i, n, e) {
     const char *kind = yyjson_get_str(yyjson_obj_get(e, "kind"));
-    assert(kind &&
-           (!strcmp(kind, "peer_review") || !strcmp(kind, "peer_renew")));
     int64_t ticket = 0;
-    assert(ext_int64(yyjson_obj_get(e, "ticket"), &ticket));
-    char answer[128];
-    snprintf(answer, sizeof answer, "{\"ticket\":%lld,\"payload\":null}",
+    assert(kind && ext_int64(yyjson_obj_get(e, "ticket"), &ticket));
+    if (!strcmp(kind, "peer_directory")) {
+      directory_answer(h, ticket, yyjson_obj_get(e, "data"));
+      continue;
+    }
+    assert(!strcmp(kind, "peer_review") || !strcmp(kind, "peer_renew"));
+    char reply[128];
+    snprintf(reply, sizeof reply, "{\"ticket\":%lld,\"payload\":null}",
              (long long)ticket);
-    discard(server, "answer", answer);
+    discard(h, "answer", reply);
   }
   yyjson_doc_free(events);
 }
 static yyjson_doc *wait_state(uint64_t h, uint64_t server, const char *want) {
   for (int i = 0; i < 1000; i++) {
-    if (server)
-      policy(server);
+    serve(h);
+    if (server && server != h)
+      serve(server);
     yyjson_doc *d = call(h, "status", "{}");
     yyjson_val *root = yyjson_doc_get_root(d);
     const char *state = yyjson_get_str(yyjson_obj_get(root, "state"));
@@ -145,11 +228,10 @@ static yyjson_doc *wait_state(uint64_t h, uint64_t server, const char *want) {
   fprintf(stderr, "waiting for %s timed out\n", want);
   abort();
 }
-int main(int argc, char **argv) {
-  assert(argc == 3);
+int main(void) {
   yyjson_doc *desc = ext_parse((uint8_t *)descriptor, strlen(descriptor));
   assert(desc);
-  yyjson_mut_doc *d = config("server", argv[1], argv[2]);
+  yyjson_mut_doc *d = config("server");
   yyjson_mut_val *root = yyjson_mut_doc_get_root(d);
   yyjson_mut_obj_add_str(d, root, "namespace", "example.native");
   yyjson_mut_obj_add_val(d, root, "descriptor",
@@ -162,13 +244,13 @@ int main(int argc, char **argv) {
   char *socket = strdup(endpoint);
   assert(socket && ext_peer_endpoint_valid(socket) && endpoint_exists(socket));
   yyjson_doc_free(ready);
-  uint64_t directory = open_config(config("directory", argv[1], argv[2]));
+  uint64_t directory = open_config(config("directory"));
   discard(directory, "start", "{\"operation\":\"list\"}");
   yyjson_doc *listed = wait_state(directory, server, "done");
   yyjson_val *ads = yyjson_obj_get(yyjson_doc_get_root(listed), "result");
   assert(yyjson_arr_size(ads) == 1);
   yyjson_val *ad = yyjson_arr_get_first(ads);
-  d = config("client", argv[1], argv[2]);
+  d = config("client");
   root = yyjson_mut_doc_get_root(d);
   yyjson_mut_val *advert = yyjson_val_mut_copy(d, ad);
   yyjson_mut_obj_remove_str(advert, "binding_digest");
@@ -206,7 +288,7 @@ int main(int argc, char **argv) {
   assert(ext_pledge_close(server) == EXT_PLEDGE_OK);
   free(socket);
   // An unpublished server must also remove its endpoint when forcibly closed.
-  d = config("server", argv[1], argv[2]);
+  d = config("server");
   root = yyjson_mut_doc_get_root(d);
   yyjson_mut_obj_add_str(d, root, "namespace", "example.native");
   desc = ext_parse((uint8_t *)descriptor, strlen(descriptor));

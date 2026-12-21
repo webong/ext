@@ -202,8 +202,9 @@ class Engine:
     def peer(self, mode, **options):
         """Open a native peer directory, publisher, or client.
 
-        Options follow the C peer interface. Pass ``ledger_path`` and
-        ``ledger_library`` to use a shared file ledger from the native worker.
+        Options follow the C peer interface. The directory of live peers is the
+        caller's: answer each ``peer_directory`` event (``{operation, input}``)
+        with the operation's result.
         """
         return Peer(self, mode, **options)
 
@@ -594,9 +595,6 @@ class Peer:
         lib.ext_pledge_close.restype = I
         lib.ext_pledge_free.argtypes = [ctypes.c_void_p]
         lib.ext_pledge_free.restype = None
-        for key in ("ledger_library", "ledger_path"):
-            if key in options:
-                options[key] = os.fspath(options[key])
         config = _encode(dict(options, object="peer", mode=mode))
         handle = ctypes.c_uint64()
         status = lib.ext_pledge_open(config, len(config), ctypes.byref(handle))

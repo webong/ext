@@ -686,8 +686,8 @@ func (x *ExecutionGraph) Sequence(in json.RawMessage) (int64, error) {
 
 // Snapshot runs snapshot on the execution_graph. Project sessions, process references and routes
 // into a complete dedicated namespace. processes must match observe order and session/PID and
-// contain ledger process_identity references for local nodes, null for externally supplied nodes.
-// Caller owns correlation and namespace; facts grant no authority.
+// contain the caller's process identity references for local nodes, null for externally supplied
+// nodes. Caller owns correlation and namespace; facts grant no authority.
 func (x *ExecutionGraph) Snapshot(in ExecutionGraphSnapshotInput) (json.RawMessage, error) {
 	var out json.RawMessage
 	err := x.o.CallWith("snapshot", in, &out, nil)
@@ -1220,7 +1220,9 @@ type Peer struct{ o *library.Object }
 // PeerHandlers serve the events of a peer. A nil one is no handler.
 type PeerHandlers struct {
 	// PeerDirectory answers peer_directory with a payload, or an error passed on as the public error
-	// when it marshals to an object with a code.
+	// when it marshals to an object with a code. The caller's directory of live peers: {operation,
+	// input} for one of its operations (peer_list, peer_publish, peer_withdraw), answered with that
+	// operation's result. The engine keeps no directory of its own.
 	PeerDirectory func(data json.RawMessage) (any, error)
 	// PeerInvoke answers peer_invoke with a payload, or an error passed on as the public error when it
 	// marshals to an object with a code.
@@ -2005,8 +2007,6 @@ type PeerConfig struct {
 	Advertisement json.RawMessage `json:"advertisement,omitempty"`
 	BindingDigest string          `json:"binding_digest,omitempty"`
 	Descriptor    json.RawMessage `json:"descriptor,omitempty"`
-	LedgerLibrary string          `json:"ledger_library,omitempty"`
-	LedgerPath    string          `json:"ledger_path,omitempty"`
 	Mode          string          `json:"mode"`
 	Namespace     string          `json:"namespace,omitempty"`
 	SessionID     string          `json:"session_id,omitempty"`

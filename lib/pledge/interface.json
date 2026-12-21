@@ -66,7 +66,7 @@
 
         "process_exit": {"input": {"type": "object"}, "output": {"type": "integer"}, "about": "Root child exit code, -1 while running; POSIX signals use 128+signal. Observation does not close the graph."},
         "observe": {"about": "Complete live session observations, with random instance-qualified session IDs, selected identity/contract/routes and child PID locators (null with binding for externally supplied nodes). Closed unless every host is ready.","input": {"type": "object"},"output": {"type": "array"}},
-        "snapshot": {"about": "Project sessions, process references and routes into a complete dedicated namespace. processes must match observe order and session/PID and contain ledger process_identity references for local nodes, null for externally supplied nodes. Caller owns correlation and namespace; facts grant no authority.","input": {"type": "object","required": ["namespace","processes"],"properties": {"namespace": {"type": "string"},"processes": {"type": "array"}}},"output": {"type": "object"}},
+        "snapshot": {"about": "Project sessions, process references and routes into a complete dedicated namespace. processes must match observe order and session/PID and contain the caller's process identity references for local nodes, null for externally supplied nodes. Caller owns correlation and namespace; facts grant no authority.","input": {"type": "object","required": ["namespace","processes"],"properties": {"namespace": {"type": "string"},"processes": {"type": "array"}}},"output": {"type": "object"}},
         "plan": {
           "input": {
             "type": "object"
@@ -398,12 +398,6 @@
           },
           "binding_digest": {
             "type": "string"
-          },
-          "ledger_library": {
-            "type": "string"
-          },
-          "ledger_path": {
-            "type": "string"
           }
         }
       },
@@ -461,6 +455,7 @@
       },
       "events": {
         "peer_directory": {
+          "about": "The caller's directory of live peers: {operation, input} for one of its operations (peer_list, peer_publish, peer_withdraw), answered with that operation's result. The engine keeps no directory of its own.",
           "answer": "result",
           "data": {
             "type": "object"

@@ -148,9 +148,12 @@ public sealed unsafe class Engine
     /// </summary>
     public PackageWriter PackageWriter(string root) => new(Api, root);
 
-    /// <summary>Opens a server for one app-owned contract. Publish it with <see cref="LivePeer.StartServer"/>.</summary>
-    public LivePeer LivePeerServer(JsonNode descriptor, string @namespace, string? sessionId = null,
-        string? ledgerPath = null, string? ledgerLibrary = null)
+    /// <summary>
+    /// Opens a server for one app-owned contract. Publish it with <see cref="LivePeer.StartServer"/>.
+    /// The directory of live peers is the caller's: answer each <c>peer_directory</c> event
+    /// (<c>{operation, input}</c>) with the operation's result.
+    /// </summary>
+    public LivePeer LivePeerServer(JsonNode descriptor, string @namespace, string? sessionId = null)
     {
         var config = new JsonObject
         {
@@ -163,23 +166,28 @@ public sealed unsafe class Engine
         {
             config["session_id"] = sessionId;
         }
-        return new LivePeer(Api, config, ledgerPath, ledgerLibrary);
+        return new LivePeer(Api, config);
     }
 
-    /// <summary>Opens a client pinned to one caller-selected ledger advertisement and digest.</summary>
-    public LivePeer LivePeerClient(JsonNode advertisement, string bindingDigest,
-        string? ledgerPath = null, string? ledgerLibrary = null) =>
+    /// <summary>
+    /// Opens a client pinned to one caller-selected advertisement and digest.
+    /// Answer each <c>peer_directory</c> event (<c>{operation, input}</c>) with the operation's result.
+    /// </summary>
+    public LivePeer LivePeerClient(JsonNode advertisement, string bindingDigest) =>
         new(Api, new JsonObject
         {
             ["object"] = "peer",
             ["mode"] = "client",
             ["advertisement"] = advertisement.DeepClone(),
             ["binding_digest"] = bindingDigest,
-        }, ledgerPath, ledgerLibrary);
+        });
 
-    /// <summary>Opens a directory for listing or selecting active native peer advertisements.</summary>
-    public LivePeer LivePeerDirectory(string? ledgerPath = null, string? ledgerLibrary = null) =>
-        new(Api, new JsonObject { ["object"] = "peer", ["mode"] = "directory" }, ledgerPath, ledgerLibrary);
+    /// <summary>
+    /// Opens a directory handle for listing or selecting active native peer advertisements.
+    /// Answer each <c>peer_directory</c> event (<c>{operation, input}</c>) with the operation's result.
+    /// </summary>
+    public LivePeer LivePeerDirectory() =>
+        new(Api, new JsonObject { ["object"] = "peer", ["mode"] = "directory" });
 
     private static byte[] Encode(JsonNode descriptor) => Encoding.UTF8.GetBytes(descriptor.ToJsonString());
 

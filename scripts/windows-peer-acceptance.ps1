@@ -19,7 +19,7 @@ try {
     $env:EXT_PLEDGE_LIBRARY = (Get-Item (Join-Path $plugin 'Release/ext_pledge_host.dll')).FullName
     $env:EXT_LEDGER_LIBRARY = (Get-Item (Join-Path $ledger 'Release/ext_ledger.dll')).FullName
 
-    & (Join-Path $plugin 'Release/ext_peer_test.exe') $env:EXT_LEDGER_LIBRARY (Join-Path $OutputDir 'test-ledger')
+    & (Join-Path $plugin 'Release/ext_peer_test.exe')
 
     $failures = [System.Collections.Generic.List[string]]::new()
     try {

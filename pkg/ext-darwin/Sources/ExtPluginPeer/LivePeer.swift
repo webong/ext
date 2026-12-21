@@ -27,8 +27,8 @@ public final class LivePeer: @unchecked Sendable {
     private let lock = NSLock()
     private var handle: UInt64
 
-    /// Pass a server, client or directory configuration. Only pass a trusted
-    /// library path if selecting a dynamically loaded ledger.
+    /// Pass a server, client or directory configuration. The directory of live peers
+    /// is the caller's: answer each `peer_directory` event with the operation's result.
     public init(configuration: [String: Any]) throws {
         var config = configuration
         config["object"] = "peer"

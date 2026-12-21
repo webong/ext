@@ -277,7 +277,7 @@ void agenda_hash_json(ext_hash *hash, yyjson_val *value) {
       break;
     case YYJSON_TYPE_NUM: {
       _Static_assert(sizeof(double) == sizeof(uint64_t) && DBL_MANT_DIG == 53 && DBL_MAX_EXP == 1024,
-                     "Ledger numbers require IEEE-754 binary64");
+                     "Ext graph numbers require IEEE-754 binary64");
       hash_tag(hash, 'd');
       double number = yyjson_get_num(value);
       uint64_t bits = 0;

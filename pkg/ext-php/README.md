@@ -178,8 +178,10 @@ so their hooks are FFI callbacks too, inside the FFI call of an engine call that
 
 ### Embedded peers
 
-Use `Engine::peer($mode, $ledgerLibrary, $ledgerPath, $options)` with a C
-engine that provides the `peer` object and an explicit shared file ledger.
+Use `Engine::peer($mode, $options)` with a C engine that provides the `peer`
+object. The directory of live peers is the caller's: answer each
+`peer_directory` event (`{operation, input}`) with the operation's result (for
+example from a `lib/ledger` file store).
 The server takes `namespace` and `descriptor` options. The client takes the
 selected `advertisement` and `binding_digest`. Multiple peer handles can
 share one engine so an application can publish and consume at the same time.

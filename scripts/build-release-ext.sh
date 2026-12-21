@@ -47,6 +47,7 @@ case "$host" in windows/*) host_ext=ext.exe ;; *) host_ext=ext ;; esac
 sealer=$(mktemp -d "$OUTPUT/.ext-sealer.XXXXXX")
 trap 'rm -rf "$sealer"' EXIT INT TERM
 cp "$NATIVE/$host/$host_ext" "$sealer/$host_ext"
+case "$host" in windows/*) ;; *) chmod 0755 "$sealer/$host_ext" ;; esac
 python3 "$ROOT/scripts/stage-cli-engine.py" verify "$NATIVE/$host" "$host" "$sealer/ext-lib"
 SEAL="$sealer/$host_ext"
 
@@ -59,6 +60,7 @@ build_bundle() {
   mkdir -p "$bundle/bin/ext-packages"
   # ext is C++ and built natively for each target beside its engine (scripts/release/ext/native.sh).
   cp "$NATIVE/$os/$arch/ext$extension" "$bundle/bin/ext$extension"
+  [ "$os" = windows ] || chmod 0755 "$bundle/bin/ext$extension"
   for product in ctx ctn cto; do
     case "$product" in
       ctx) product_version=$CTX_VERSION ;;

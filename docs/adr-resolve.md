@@ -282,8 +282,10 @@ An embedded host calls the same ledger operations and gets the same answer.
 1. Draft and v1 decisions on #332. Done (2026-12-21).
 2. The `claims` operation, its fixtures and the ledger's claim namespace, with selection and its
    explanation in the ledger's C API (`lib/ledger`) and Go binding (`pkg/ext-go/cengine/ledger`).
+   Done (#329).
 3. `ext package claims` and `ext package resolve` (including `--file` and `--exec`) in `bin/cmd`,
-   and wiring Ext's scripts to declared requirements.
+   and wiring Ext's scripts to declared requirements. Done (#329), released in `ext-v0.4.0`.
 4. Claims from the `android` and `xcode` installers and from a `java` runtime adapter, in
-   `xallet/zip`, held to conformance tests against the real tools.
+   `xallet/zip`, held to conformance tests against the real tools. Done (xallet/zip#6), released
+   as `android-v0.2.0`, `xcode-v0.2.0` and `jvm-v0.1.0`.
 5. The install fallback, once the actions ADR decides network installs.

@@ -212,12 +212,15 @@ static void quote_arg(lj_buf *b, const char *s) {
 struct ll_proc {
   HANDLE process, job, out;
   DWORD pid;
-  int reaped, code;
+  int reaped, code, adopted;
+  char identity[65];
   ll_thread *reader;
   volatile int stop;
   ll_proc_sink sink;
   void *sink_arg;
 };
+
+static void kill_tree(DWORD root);
 
 static void drain(void *arg) {
   ll_proc *p = arg;
@@ -260,13 +263,20 @@ int ll_proc_spawn(const ll_proc_spec *spec, ll_proc **out, int64_t *pid) {
     wenv[wn] = 0;
   }
   wchar_t *wcmd = wide(cmd.ptr), *wpath = wide(spec->path), *wdir = spec->dir && *spec->dir ? wide(spec->dir) : NULL;
+  wchar_t *wlog = spec->log_path && *spec->log_path ? wide(spec->log_path) : NULL;
   lj_buf_free(&cmd);
   lj_buf_free(&env);
   int rc = 0;
   HANDLE read_end = NULL, write_end = NULL, nul_in = INVALID_HANDLE_VALUE, job = NULL;
   SECURITY_ATTRIBUTES sa = {sizeof sa, NULL, TRUE};
-  if (!wenv || !wcmd || !wpath || (spec->dir && *spec->dir && !wdir)) rc = EXT_LEDGER_IO;
-  if (!rc && spec->sink) {
+  if (!wenv || !wcmd || !wpath || (spec->dir && *spec->dir && !wdir) || (spec->log_path && *spec->log_path && !wlog)) rc = EXT_LEDGER_IO;
+  if (!rc && wlog) {
+    write_end = CreateFileW(wlog, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, &sa, OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, NULL);
+    if (write_end == INVALID_HANDLE_VALUE) {
+      write_end = NULL;
+      rc = EXT_LEDGER_IO;
+    }
+  } else if (!rc && spec->sink) {
     if (!CreatePipe(&read_end, &write_end, &sa, 0)) rc = EXT_LEDGER_IO;
     else SetHandleInformation(read_end, HANDLE_FLAG_INHERIT, 0);
   } else if (!rc && (write_end = CreateFileW(L"NUL", GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa, OPEN_EXISTING, 0, NULL)) == INVALID_HANDLE_VALUE) {
@@ -277,8 +287,10 @@ int ll_proc_spawn(const ll_proc_spec *spec, ll_proc **out, int64_t *pid) {
   if (!rc) {
     JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits;
     memset(&limits, 0, sizeof limits);
-    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-    if (!(job = CreateJobObjectW(NULL, NULL)) || !SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof limits)) rc = EXT_LEDGER_IO;
+    if (!spec->outlive) limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+    if (!(job = CreateJobObjectW(NULL, NULL)) ||
+        (!spec->outlive && !SetInformationJobObject(job, JobObjectExtendedLimitInformation, &limits, sizeof limits)))
+      rc = EXT_LEDGER_IO;
   }
   PROCESS_INFORMATION pi;
   memset(&pi, 0, sizeof pi);
@@ -318,6 +330,7 @@ int ll_proc_spawn(const ll_proc_spec *spec, ll_proc **out, int64_t *pid) {
   free(wcmd);
   free(wpath);
   free(wdir);
+  free(wlog);
   if (write_end) CloseHandle(write_end);
   if (nul_in != INVALID_HANDLE_VALUE) CloseHandle(nul_in);
   if (pi.hThread) CloseHandle(pi.hThread);
@@ -350,6 +363,37 @@ int ll_proc_spawn(const ll_proc_spec *spec, ll_proc **out, int64_t *pid) {
   return 0;
 }
 
+int ll_proc_attach(int64_t pid, const char *identity, ll_proc **out) {
+  *out = NULL;
+  if (pid <= 0 || pid > 0xffffffffLL || !identity || !*identity) return EXT_LEDGER_INVALID;
+  char current[65];
+  if (!ll_proc_alive(pid)) return EXT_LEDGER_NOT_FOUND;
+  if (ll_proc_identity(pid, current) || strcmp(current, identity) != 0) return EXT_LEDGER_CHANGED;
+  HANDLE h = OpenProcess(SYNCHRONIZE | PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE, FALSE, (DWORD)pid);
+  if (!h) return ll_proc_alive(pid) ? EXT_LEDGER_DENIED : EXT_LEDGER_NOT_FOUND;
+  DWORD code = 0;
+  if (!GetExitCodeProcess(h, &code) || code != STILL_ACTIVE) {
+    CloseHandle(h);
+    return EXT_LEDGER_NOT_FOUND;
+  }
+  /* Re-check identity after opening the handle so a PID reused in the gap is never adopted. */
+  if (ll_proc_identity(pid, current) || strcmp(current, identity) != 0) {
+    CloseHandle(h);
+    return EXT_LEDGER_CHANGED;
+  }
+  ll_proc *p = calloc(1, sizeof *p);
+  if (!p) {
+    CloseHandle(h);
+    return EXT_LEDGER_IO;
+  }
+  p->process = h;
+  p->pid = (DWORD)pid;
+  p->adopted = 1;
+  memcpy(p->identity, identity, sizeof p->identity);
+  *out = p;
+  return 0;
+}
+
 int ll_proc_wait(ll_proc *p, int64_t timeout_ms, int *code) {
   if (!p->reaped) {
     if (WaitForSingleObject(p->process, timeout_ms < 0 ? INFINITE : (DWORD)timeout_ms) != WAIT_OBJECT_0) return EXT_LEDGER_TIMEOUT;
@@ -364,7 +408,25 @@ int ll_proc_wait(ll_proc *p, int64_t timeout_ms, int *code) {
 
 void ll_proc_terminate(ll_proc *p, int force) {
   (void)force; /* a console process tree has no polite signal from outside its console */
-  if (p->job) TerminateJobObject(p->job, 1);
+  if (p->job) {
+    TerminateJobObject(p->job, 1);
+  } else if (p->adopted) {
+    char current[65];
+    if (ll_proc_identity(p->pid, current) == 0 && strcmp(current, p->identity) == 0) {
+      kill_tree(p->pid);
+      TerminateProcess(p->process, 1);
+    }
+  }
+}
+
+void ll_proc_detach(ll_proc *p) {
+  if (!p) return;
+  ll_flag_store(&p->stop, 1);
+  ll_thread_join(p->reader);
+  if (p->out) CloseHandle(p->out);
+  if (p->job) CloseHandle(p->job);
+  if (p->process) CloseHandle(p->process);
+  free(p);
 }
 
 void ll_proc_close(ll_proc *p) {
@@ -377,8 +439,8 @@ void ll_proc_close(ll_proc *p) {
   ll_flag_store(&p->stop, 1);
   ll_thread_join(p->reader);
   if (p->out) CloseHandle(p->out);
-  CloseHandle(p->job);
-  CloseHandle(p->process);
+  if (p->job) CloseHandle(p->job);
+  if (p->process) CloseHandle(p->process);
   free(p);
 }
 

@@ -308,6 +308,8 @@ struct ll_backend {
 
 int ll_dir_open(const ext_ledger_context *ctx, const char *dir, int read_only, ll_state *state, ll_backend **out);
 int ll_sqlite_open(const ext_ledger_context *ctx, const char *path, ll_state *state, ll_backend **out);
+/* The directory path of a writable file store, or NULL for memory/reader/sqlite stores. */
+const char *ll_store_dir(const ext_ledger_store *store);
 /* The SQLite backend's CREATE statements, NULL-terminated; NULL in a build without it. */
 const char *const *ll_sqlite_layout(void);
 

@@ -279,6 +279,8 @@ static int open_supervisor(const lj_value *config, uint64_t *handle) {
       rc = EXT_LEDGER_INVALID;
     o.require_checksum = boolean(v, "require_checksum");
     o.orphan_policy = str(v, "orphan_policy");
+    o.outlive = boolean(v, "outlive");
+    o.log_dir = str(v, "log_dir");
     const char *id = str(v, "runtime_id");
     if (id) {
       size_t n = strlen(id);

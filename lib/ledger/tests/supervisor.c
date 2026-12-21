@@ -4,12 +4,14 @@
 #include "ext_ledger.h"
 #include "json.h"
 #include "ledger_internal.h"
+#include "process.h"
 #include "testutil.h"
 
 #ifdef _WIN32
 #define getpid_ GetCurrentProcessId
 #else
 #include <sys/wait.h>
+#include <unistd.h>
 #define getpid_ getpid
 #endif
 #if defined(__APPLE__)
@@ -68,6 +70,25 @@ static int helper(void) {
 #endif
     write_text(getenv("EXT_TREE_STARTED"), "started");
     ll_sleep_ms(30000);
+    return 0;
+  }
+  if (env_is("EXT_SUPERVISOR_ADOPT_WORKER", "1")) {
+    fputs("before-host-exit\n", stdout);
+    fflush(stdout);
+    const char *trigger = getenv("EXT_ADOPT_TRIGGER");
+    int triggered = 0;
+    for (int i = 0; i < 3000; i++) {
+      if (!triggered && trigger) {
+        FILE *f = fopen(trigger, "rb");
+        if (f) {
+          fclose(f);
+          triggered = 1;
+          fputs("after-adoption\n", stdout);
+          fflush(stdout);
+        }
+      }
+      ll_sleep_ms(10);
+    }
     return 0;
   }
   if (env_is("EXT_SUPERVISOR_HOLD", "1")) ll_sleep_ms(30000);
@@ -517,19 +538,31 @@ static void failed_readiness_crashes(void) {
   ext_ledger_store_close(store);
 }
 
-static void seed(ext_ledger_store *store, const char *id, int64_t lease_offset_ms) {
+static void seed_with_identity(ext_ledger_store *store, const char *id, int64_t lease_offset_ms, const char *identity) {
   CHECK(ext_ledger_store_register(store, NULL, "{\"namespace\":\"ext.runtime\",\"version\":\"1\"}", 41) == 0, "register");
   ll_time t = ll_time_utc(ll_time_now());
   t.sec += lease_offset_ms / 1000;
   lj_buf at = {0};
   ll_time_write(&at, &t);
   char tx[1024];
-  int n = snprintf(tx, sizeof tx,
-                   "{\"namespace\":\"ext.runtime\",\"vertices\":[{\"id\":\"process/%s\",\"kind\":\"ext.runtime/process-instance\","
-                   "\"attributes\":{\"runtime_id\":\"test-runtime\",\"state\":\"running\",\"pid\":%lu,\"lease_until\":%.*s}}]}",
-                   id, (unsigned long)getpid_(), (int)at.len, at.ptr);
+  int n;
+  if (identity) {
+    n = snprintf(tx, sizeof tx,
+                 "{\"namespace\":\"ext.runtime\",\"vertices\":[{\"id\":\"process/%s\",\"kind\":\"ext.runtime/process-instance\","
+                 "\"attributes\":{\"runtime_id\":\"test-runtime\",\"state\":\"running\",\"pid\":%lu,\"process_identity\":\"%s\",\"isolated\":true,\"lease_until\":%.*s}}]}",
+                 id, (unsigned long)getpid_(), identity, (int)at.len, at.ptr);
+  } else {
+    n = snprintf(tx, sizeof tx,
+                 "{\"namespace\":\"ext.runtime\",\"vertices\":[{\"id\":\"process/%s\",\"kind\":\"ext.runtime/process-instance\","
+                 "\"attributes\":{\"runtime_id\":\"test-runtime\",\"state\":\"running\",\"pid\":%lu,\"lease_until\":%.*s}}]}",
+                 id, (unsigned long)getpid_(), (int)at.len, at.ptr);
+  }
   lj_buf_free(&at);
   CHECK(ext_ledger_store_apply(store, NULL, tx, (size_t)n, NULL, NULL) == 0, "seed");
+}
+
+static void seed(ext_ledger_store *store, const char *id, int64_t lease_offset_ms) {
+  seed_with_identity(store, id, lease_offset_ms, NULL);
 }
 
 static void expired_lease_marks_orphan_and_blocks_start(void) {
@@ -669,15 +702,240 @@ static void stop_terminates_descendants(void) {
   ext_ledger_store_close(store);
 }
 
+/* Runs in a separate host process: starts an outliving worker, records its id/pid/identity,
+ * and exits abruptly without closing the supervisor. */
+static int host_child(const char *store_dir, const char *info_file, const char *trigger_file) {
+  ext_ledger_store *store = NULL;
+  if (ext_ledger_store_open(NULL, store_dir, NULL, &store)) return 10;
+  ext_ledger_supervisor_options o = {0};
+  o.runtime_id = "adopt-rt";
+  o.orphan_policy = "adopt";
+  o.lease_ms = 150;
+  o.outlive = 1;
+  ext_ledger_supervisor *s = NULL;
+  if (ext_ledger_supervisor_open(store, &o, &s)) return 11;
+  lj_buf b = {0};
+  char *cmd = json_self();
+  lj_buf_puts(&b, "{\"artifact\":{\"id\":\"adopt-worker\",\"revision\":\"rev-1\"},\"command\":");
+  lj_buf_puts(&b, cmd);
+  lj_buf_puts(&b, ",\"args\":[\"helper\"],\"environment\":{\"EXT_SUPERVISOR_ADOPT_WORKER\":\"1\",\"EXT_ADOPT_TRIGGER\":");
+  lj_write_string(&b, trigger_file, strlen(trigger_file));
+  lj_buf_puts(&b, "},\"endpoints\":[{\"id\":\"ep-1\",\"address\":\"unix:///tmp/adopt.sock\",\"transport\":\"unix\",\"direction\":\"listen\"},"
+                  "{\"id\":\"ep-2\",\"address\":\"tcp://127.0.0.1:9100\",\"transport\":\"tcp\"}],"
+                  "\"connections\":[{\"id\":\"conn-1\",\"source_endpoint\":\"ep-1\",\"target_endpoint\":\"ep-2\",\"metadata\":{\"role\":\"rpc\"}}],"
+                  "\"dependencies\":[\"storage\"]}");
+  size_t n = 0;
+  char *spec = lj_buf_take(&b, &n);
+  int rc = 0;
+  char *id = start(s, spec, NULL, &rc);
+  free(spec);
+  free(cmd);
+  if (!id) return 12;
+  lj_value *ready = await_state(s, id, "ready", &rc);
+  if (!ready) return 13;
+  int64_t pid = pid_of(ready);
+  const char *identity = field(ready, "process_identity");
+  char info[512];
+  snprintf(info, sizeof info, "%s\n%lld\n%s\n", id, (long long)pid, identity);
+  write_text(info_file, info);
+  /* Wait briefly so the worker flushes its initial output before we exit. */
+  ll_sleep_ms(100);
+  /* Simulate an abrupt host exit: no supervisor_close, no process stop. */
+  _exit(0);
+}
+
+typedef struct {
+  ext_ledger_supervisor *s;
+  const char *id;
+  const char *needle;
+} log_watch;
+
+static int logs_contain(void *arg) {
+  log_watch *lw = arg;
+  char *logs = NULL;
+  size_t len = 0;
+  if (ext_ledger_supervisor_logs(lw->s, lw->id, &logs, &len)) return 0;
+  int ok = logs && strstr(logs, lw->needle) != NULL;
+  ext_ledger_free(logs);
+  return ok;
+}
+
+static void outlive_host_exit_adopt_and_stop(void) {
+  char *dir = temp_path("adopt"), store_dir[1400], info_file[1400], trigger_file[1400];
+  ll_mkdir(dir);
+  snprintf(store_dir, sizeof store_dir, "%s/store", dir);
+  snprintf(info_file, sizeof info_file, "%s/info", dir);
+  snprintf(trigger_file, sizeof trigger_file, "%s/trigger", dir);
+
+  /* Spawn a real host child process that starts a worker and exits abruptly. */
+  char *path = NULL;
+  CHECK(ll_look_path(self, &path) == 0, "look_path self");
+  size_t env_n = 0;
+  char **env = ll_environ_copy(&env_n);
+  const char *argv[] = {self, "host_child", store_dir, info_file, trigger_file, NULL};
+  ll_proc_spec ps = {path ? path : self, argv, NULL, (const char *const *)env, NULL, NULL, 0, NULL};
+  ll_proc *host = NULL;
+  int64_t host_pid = 0;
+  int rc = ll_proc_spawn(&ps, &host, &host_pid);
+  for (size_t i = 0; env && i < env_n; i++) free(env[i]);
+  free(env);
+  free(path);
+  CHECK(rc == 0 && host, "spawn host_child: %s", ext_ledger_code_name(rc));
+  int host_code = -1;
+  if (host) {
+    CHECK(ll_proc_wait(host, 15000, &host_code) == 0 && host_code == 0, "host_child exit: %d", host_code);
+    ll_proc_close(host);
+  }
+  size_t ilen = 0;
+  char *info = read_file(info_file, &ilen);
+  CHECK(info != NULL, "read host_child info");
+  char id[64] = {0}, identity[80] = {0};
+  long long pid_ll = 0;
+  if (info) {
+    CHECK(sscanf(info, "%63s %lld %79s", id, &pid_ll, identity) == 3, "parse info: %s", info);
+    free(info);
+  }
+  int64_t pid = (int64_t)pid_ll;
+  CHECK(pid > 0 && ll_proc_alive(pid), "worker did not outlive host exit (pid %lld)", pid_ll);
+
+  /* Wait for the predecessor's 150 ms lease to expire, then reopen with adopt. */
+  ll_sleep_ms(300);
+  ext_ledger_store *store = NULL;
+  CHECK(ext_ledger_store_open(NULL, store_dir, NULL, &store) == 0, "reopen store");
+  ext_ledger_supervisor_options o = {0};
+  o.runtime_id = "adopt-rt";
+  o.orphan_policy = "adopt";
+  o.lease_ms = 150;
+  o.outlive = 1;
+  ext_ledger_supervisor *s = NULL;
+  CHECK(ext_ledger_supervisor_open(store, &o, &s) == 0, "reopen supervisor with adopt");
+  char *orphans = NULL;
+  size_t olen = 0;
+  CHECK(ext_ledger_supervisor_orphans(s, &orphans, &olen) == 0 && strcmp(orphans, "[]") == 0, "unexpected orphans: %s", orphans ? orphans : "");
+  ext_ledger_free(orphans);
+  lj_value *inst = instance(s, id);
+  CHECK(inst != NULL, "adopted instance missing");
+  if (inst) {
+    CHECK(strcmp(field(inst, "state"), "ready") == 0, "adopted state: %s", field(inst, "state"));
+    CHECK(pid_of(inst) == pid, "adopted pid changed: %lld vs %lld", (long long)pid_of(inst), pid_ll);
+    CHECK(strcmp(field(inst, "process_identity"), identity) == 0, "adopted identity mismatch");
+    CHECK(number(inst, "crash_count") == 0, "adopted crash_count");
+    const lj_value *eps = lj_get(inst, "endpoints");
+    const lj_value *conns = lj_get(inst, "connections");
+    const lj_value *deps = lj_get(inst, "dependencies");
+    CHECK(eps && eps->type == LJ_ARRAY && eps->u.array.len == 2, "adopted endpoints missing");
+    CHECK(conns && conns->type == LJ_ARRAY && conns->u.array.len == 1, "adopted connections missing");
+    CHECK(deps && deps->type == LJ_ARRAY && deps->u.array.len == 1, "adopted dependencies missing");
+    lj_free(inst);
+  }
+  log_watch lw1 = {s, id, "before-host-exit"};
+  CHECK(wait_for(logs_contain, &lw1), "missing pre-exit output");
+  write_text(trigger_file, "go");
+  log_watch lw2 = {s, id, "after-adoption"};
+  CHECK(wait_for(logs_contain, &lw2), "missing post-adoption remaining output");
+  int healthy = 0;
+  CHECK(ext_ledger_supervisor_health(s, id, 1, &healthy) == 0 && healthy, "adopted health check");
+
+  /* Clean close with outlive detaches without stopping and clears lease for immediate re-adoption. */
+  ext_ledger_supervisor_close(s);
+  ext_ledger_store_close(store);
+  CHECK(ll_proc_alive(pid), "outlive close terminated the adopted worker");
+
+  ext_ledger_store *store2 = NULL;
+  ext_ledger_supervisor *s2 = NULL;
+  CHECK(ext_ledger_store_open(NULL, store_dir, NULL, &store2) == 0, "reopen store2");
+  CHECK(ext_ledger_supervisor_open(store2, &o, &s2) == 0, "immediate re-adopt after clean detach");
+  lj_value *inst2 = instance(s2, id);
+  CHECK(inst2 && pid_of(inst2) == pid && strcmp(field(inst2, "state"), "ready") == 0, "re-adopted instance mismatch");
+  lj_free(inst2);
+
+  /* Explicit stop terminates the adopted worker with confirmation. */
+  CHECK(ext_ledger_supervisor_stop(s2, NULL, id) == 0, "stop adopted worker");
+  CHECK(!ll_proc_alive(pid), "adopted worker still alive after stop");
+  lj_value *stopped = instance(s2, id);
+  CHECK(stopped && strcmp(field(stopped, "state"), "stopped") == 0, "stopped state after adopted stop");
+  lj_free(stopped);
+  lj_value *v = process_vertex(store2, id);
+  CHECK(v && strcmp(field(lj_get(v, "attributes"), "state"), "stopped") == 0, "graph state after adopted stop");
+  lj_free(v);
+
+  ext_ledger_supervisor_close(s2);
+  ext_ledger_store_close(store2);
+  free(dir);
+}
+
+static void adopt_never_adopts_reused_pid(void) {
+  ext_ledger_store *store = memory();
+  /* Seed a live PID (ourselves!) with a stale/different process_identity. */
+  seed_with_identity(store, "reused", -60000, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+  ext_ledger_supervisor_options o = {0};
+  o.runtime_id = "test-runtime";
+  o.orphan_policy = "adopt";
+  ext_ledger_supervisor *s = NULL;
+  CHECK(ext_ledger_supervisor_open(store, &o, &s) == 0, "open adopt with reused pid");
+  char *list = NULL, *orphans = NULL;
+  size_t len = 0;
+  CHECK(ext_ledger_supervisor_instances(s, &list, &len) == 0 && strcmp(list, "[]") == 0, "reused PID was adopted: %s", list ? list : "");
+  ext_ledger_free(list);
+  CHECK(ext_ledger_supervisor_orphans(s, &orphans, &len) == 0 && strcmp(orphans, "[]") == 0, "reused PID left as orphan: %s", orphans ? orphans : "");
+  ext_ledger_free(orphans);
+  lj_value *v = process_vertex(store, "reused");
+  CHECK(v && strcmp(field(lj_get(v, "attributes"), "state"), "stopped") == 0, "reused PID vertex not marked stopped");
+  CHECK(v && !lj_get(lj_get(v, "attributes"), "pid"), "reused PID kept pid attribute");
+  lj_free(v);
+  ext_ledger_supervisor_close(s);
+
+  /* Also: a live PID without any recorded process_identity must never be adopted. */
+  seed(store, "noid", -60000);
+  CHECK(ext_ledger_supervisor_open(store, &o, &s) == 0, "open adopt without identity");
+  CHECK(ext_ledger_supervisor_instances(s, &list, &len) == 0 && strcmp(list, "[]") == 0, "unverified PID was adopted: %s", list ? list : "");
+  ext_ledger_free(list);
+  CHECK(ext_ledger_supervisor_orphans(s, &orphans, &len) == 0 && strstr(orphans, "\"id\":\"noid\"") != NULL, "unverified PID not marked orphan: %s", orphans ? orphans : "");
+  ext_ledger_free(orphans);
+  ext_ledger_supervisor_close(s);
+  ext_ledger_store_close(store);
+}
+
+static void caller_owns_restart_decisions(void) {
+  ext_ledger_store *store = memory();
+  ext_ledger_supervisor *s = NULL;
+  CHECK(ext_ledger_supervisor_open(store, NULL, &s) == 0, "open");
+  char spec[4096], *cmd = json_self();
+  /* No restart section: exits once with code 5, reported to caller with no automatic restart. */
+  snprintf(spec, sizeof spec,
+           "{\"artifact\":{\"id\":\"oneshot\",\"revision\":\"1\"},\"command\":%s,\"args\":[\"helper\"],"
+           "\"environment\":{\"EXT_SUPERVISOR_EXIT_CODE\":\"5\"}}",
+           cmd);
+  int rc = 0;
+  char *id = start(s, spec, NULL, &rc);
+  CHECK(id != NULL, "start oneshot: %s", ext_ledger_code_name(rc));
+  if (id) {
+    lj_value *done = await_state(s, id, "stopped,crashed", &rc);
+    CHECK(done && strcmp(field(done, "state"), "crashed") == 0, "expected crashed");
+    CHECK(done && number(done, "exit_code") == 5, "expected exit_code 5");
+    CHECK(done && number(done, "crash_count") == 1, "unexpected restart: crash_count=%.0f", done ? number(done, "crash_count") : -1.0);
+    lj_free(done);
+    lj_value *v = process_vertex(store, id);
+    CHECK(v && strcmp(field(lj_get(v, "attributes"), "state"), "crashed") == 0, "graph state");
+    CHECK(v && number(lj_get(v, "attributes"), "exit_code") == 5, "graph exit_code");
+    lj_free(v);
+  }
+  free(id);
+  free(cmd);
+  ext_ledger_supervisor_close(s);
+  ext_ledger_store_close(store);
+}
+
 static void (*const cases[])(void) = {
     crash_restart_and_bounded_logs, lifecycle_facts_and_secret_references, stop_and_health_projection, instance_never_leads_graph,
     checksum_rejected_before_start, invalid_specs, caller_reports_readiness, failed_readiness_crashes,
     expired_lease_marks_orphan_and_blocks_start, active_lease_rejects_second_supervisor, terminal_instance_retention_bounds_graph,
-    stop_terminates_descendants,
+    stop_terminates_descendants, outlive_host_exit_adopt_and_stop, adopt_never_adopts_reused_pid, caller_owns_restart_decisions,
 };
 
 int main(int argc, char **argv) {
   self = argv[0];
+  if (argc > 4 && strcmp(argv[1], "host_child") == 0) return host_child(argv[2], argv[3], argv[4]);
   if (argc > 2 && strcmp(argv[1], "grandchild") == 0) return grandchild(argv[2]);
   if (argc > 1 && strcmp(argv[1], "helper") == 0) return helper();
   setvbuf(stdout, NULL, _IONBF, 0);

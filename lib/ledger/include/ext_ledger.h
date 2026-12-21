@@ -214,9 +214,11 @@ typedef struct {
   int64_t log_limit;         /* bytes of output kept per instance; 0: 65536 */
   const char *runtime_id;    /* NULL or "": "local" */
   int require_checksum;      /* refuse an artifact without a checksum */
-  const char *orphan_policy; /* "mark" (NULL) blocks starts until resolved; "terminate" ends identity-matched trees */
+  const char *orphan_policy; /* "mark" (NULL) blocks starts until resolved; "terminate" ends identity-matched trees; "adopt" takes over identity-matched running processes */
   int64_t lease_ms;          /* 0: 15000; at least 3 */
   int64_t retain_terminal;   /* stopped or crashed instances kept; 0: 256 */
+  int outlive;               /* let supervised processes outlive the host and detach on close */
+  const char *log_dir;       /* optional directory for per-instance logs when outlive is set */
 } ext_ledger_supervisor_options;
 
 /* Registers ext.runtime on store and recovers what an earlier supervisor of the

@@ -78,7 +78,7 @@
     },
     "supervisor": {
       "about": "Supervises processes, recording them in a store.",
-      "config": {"type": "object", "required": ["object", "store"], "properties": {"object": {"const": "supervisor"}, "store": {"type": "integer"}, "options": {"type": "object", "properties": {"log_limit": {"type": "integer"}, "runtime_id": {"type": "string"}, "require_checksum": {"type": "boolean"}, "orphan_policy": {"type": "string"}, "lease_ms": {"type": "integer"}, "retain_terminal": {"type": "integer"}}}}},
+      "config": {"type": "object", "required": ["object", "store"], "properties": {"object": {"const": "supervisor"}, "store": {"type": "integer"}, "options": {"type": "object", "properties": {"log_limit": {"type": "integer"}, "runtime_id": {"type": "string"}, "require_checksum": {"type": "boolean"}, "orphan_policy": {"type": "string"}, "lease_ms": {"type": "integer"}, "retain_terminal": {"type": "integer"}, "outlive": {"type": "boolean"}, "log_dir": {"type": "string"}}}}},
       "operations": {
         "start": {"input": {"type": "object", "required": ["spec"], "properties": {"spec": {"type": "object"}, "secrets": {"type": "object"}, "timeout_ms": {"type": "integer"}}}, "output": {"type": "object"}},
         "ready": {"input": {"type": "object", "required": ["id", "pid", "ready"], "properties": {"id": {"type": "string"}, "pid": {"type": "integer"}, "ready": {"type": "boolean"}}}, "output": {}},

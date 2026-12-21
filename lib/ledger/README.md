@@ -214,11 +214,18 @@ including one that cannot take a call from a C thread:
 - **Secrets.** The caller resolves secrets and passes them to `ext_ledger_supervisor_start`; they
   go only into each launch's environment, are never projected and are wiped when the instance is
   freed, and the output of a process given any is discarded.
-- **Leases and orphans.** An active instance's fact carries `lease_until`, renewed every third of
-  the lease. A supervisor opened while another of the same runtime holds a live lease answers
-  `EXT_LEDGER_BUSY`; processes whose lease expired are orphans, which block new starts until
-  `ext_ledger_supervisor_resolve_orphan` ends them (never a reused PID: the process identity is a
-  digest of its PID and start time) or, with the `terminate` policy, are ended at once.
+- **Leases, orphans and adoption.** An active instance's fact carries `lease_until`, renewed every
+  third of the lease. A supervisor opened while another of the same runtime holds a live lease
+  answers `EXT_LEDGER_BUSY`; processes whose lease expired are recovered according to
+  `orphan_policy`: `mark` (default) blocks new starts until `ext_ledger_supervisor_resolve_orphan`
+  ends them (never a reused PID: the process identity is a digest of its PID and start time);
+  `terminate` ends identity-matched trees at once; `adopt` takes over identity-matched running
+  processes as live instances with their state, endpoints, connections, dependencies and log tail,
+  never adopting a reused or unverified PID. With `outlive` set, processes start detached from the
+  host's lifetime (in their own session on POSIX, without `KILL_ON_JOB_CLOSE` on Windows, with
+  output appended to per-instance files in `log_dir` or `<store>.supervisor-logs` when no secrets
+  are passed) and survive host exit or `ext_ledger_supervisor_close` until stopped explicitly.
+  Omitting `restart` (or setting `max_attempts: 0`) leaves restart decisions completely to the caller.
 - **Bounds.** Each instance keeps the tail of its output (`log_limit`), and stopped or crashed
   instances beyond `retain_terminal` leave both the supervisor and the graph.
 

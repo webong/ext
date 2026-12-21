@@ -144,7 +144,8 @@ int ll_look_path(const char *command, char **path) {
 
 struct ll_proc {
   pid_t pid;
-  int reaped, code, out;
+  int reaped, code, out, adopted;
+  char identity[65];
   ll_thread *reader;
   volatile int stop;
   ll_proc_sink sink;
@@ -185,7 +186,14 @@ int ll_proc_spawn(const ll_proc_spec *spec, ll_proc **out, int64_t *pid) {
   if (pipe(status)) return EXT_LEDGER_IO;
   set_cloexec(status[0]);
   set_cloexec(status[1]);
-  if (spec->sink) {
+  if (spec->log_path && *spec->log_path) {
+    output[1] = open(spec->log_path, O_WRONLY | O_CREAT | O_APPEND, 0600);
+    if (output[1] < 0) {
+      close(status[0]);
+      close(status[1]);
+      return EXT_LEDGER_IO;
+    }
+  } else if (spec->sink) {
     if (pipe(output)) {
       close(status[0]);
       close(status[1]);
@@ -203,7 +211,8 @@ int ll_proc_spawn(const ll_proc_spec *spec, ll_proc **out, int64_t *pid) {
   pid_t child = fork();
   if (child == 0) {
     /* Only async-signal-safe calls from here to exec. */
-    setpgid(0, 0);
+    if (spec->outlive) setsid();
+    else setpgid(0, 0);
     int err = 0;
     if (null_in < 0 || dup2(null_in, 0) < 0 || dup2(output[1], 1) < 0 || dup2(output[1], 2) < 0) err = errno ? errno : EIO;
     if (!err && spec->dir && *spec->dir && chdir(spec->dir)) err = errno;
@@ -228,7 +237,7 @@ int ll_proc_spawn(const ll_proc_spec *spec, ll_proc **out, int64_t *pid) {
     if (output[0] >= 0) close(output[0]);
     return EXT_LEDGER_IO;
   }
-  setpgid(child, child); /* either side may win the race */
+  if (!spec->outlive) setpgid(child, child); /* either side may win the race */
   int err = 0;
   ssize_t n;
   while ((n = read(status[0], &err, sizeof err)) < 0 && errno == EINTR) {
@@ -262,9 +271,51 @@ int ll_proc_spawn(const ll_proc_spec *spec, ll_proc **out, int64_t *pid) {
 #endif
 }
 
+int ll_proc_attach(int64_t pid, const char *identity, ll_proc **out) {
+  *out = NULL;
+  if (pid <= 0 || pid > 0x7fffffff || !identity || !*identity) return EXT_LEDGER_INVALID;
+  /* Reap if this process was our own child detached earlier and has since exited. */
+  if (waitpid((pid_t)pid, NULL, WNOHANG) == (pid_t)pid) return EXT_LEDGER_NOT_FOUND;
+  if (!ll_proc_alive(pid)) return EXT_LEDGER_NOT_FOUND;
+  char current[65];
+  if (ll_proc_identity(pid, current) || strcmp(current, identity) != 0) return EXT_LEDGER_CHANGED;
+  if (getpgid((pid_t)pid) != (pid_t)pid) return EXT_LEDGER_DENIED;
+  ll_proc *p = calloc(1, sizeof *p);
+  if (!p) return EXT_LEDGER_IO;
+  p->pid = (pid_t)pid;
+  p->out = -1;
+  p->adopted = 1;
+  memcpy(p->identity, identity, sizeof p->identity);
+  *out = p;
+  return 0;
+}
+
+static int adopted_still_same(const ll_proc *p) {
+  if (!ll_proc_alive(p->pid)) return 0;
+  char current[65];
+  return ll_proc_identity(p->pid, current) == 0 && strcmp(current, p->identity) == 0;
+}
+
 int ll_proc_wait(ll_proc *p, int64_t timeout_ms, int *code) {
-  int64_t deadline = ll_now_unix_ms() + (timeout_ms > 0 ? timeout_ms : 0);
+  int64_t deadline = timeout_ms < 0 ? 0 : ll_now_unix_ms() + timeout_ms;
   while (!p->reaped) {
+    if (p->adopted) {
+      int st;
+      pid_t r = waitpid(p->pid, &st, WNOHANG);
+      if (r == p->pid) {
+        p->reaped = 1;
+        p->code = WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+        break;
+      }
+      if (!adopted_still_same(p)) {
+        p->reaped = 1;
+        p->code = -1;
+        break;
+      }
+      if (timeout_ms >= 0 && ll_now_unix_ms() >= deadline) return EXT_LEDGER_TIMEOUT;
+      ll_sleep_ms(10);
+      continue;
+    }
     int st;
     pid_t r = waitpid(p->pid, &st, WNOHANG);
     if (r == p->pid) {
@@ -277,7 +328,7 @@ int ll_proc_wait(ll_proc *p, int64_t timeout_ms, int *code) {
       p->code = -1;
       break;
     }
-    if (ll_now_unix_ms() >= deadline) return EXT_LEDGER_TIMEOUT;
+    if (timeout_ms >= 0 && ll_now_unix_ms() >= deadline) return EXT_LEDGER_TIMEOUT;
     ll_sleep_ms(5);
   }
   *code = p->code;
@@ -285,7 +336,19 @@ int ll_proc_wait(ll_proc *p, int64_t timeout_ms, int *code) {
 }
 
 void ll_proc_terminate(ll_proc *p, int force) {
-  if (p->pid > 0) kill(-p->pid, force ? SIGKILL : SIGTERM);
+  if (p->pid <= 0) return;
+  if (p->adopted) {
+    if (!adopted_still_same(p) || getpgid(p->pid) != p->pid) return;
+  }
+  kill(-p->pid, force ? SIGKILL : SIGTERM);
+}
+
+void ll_proc_detach(ll_proc *p) {
+  if (!p) return;
+  ll_flag_store(&p->stop, 1);
+  ll_thread_join(p->reader);
+  if (p->out >= 0) close(p->out);
+  free(p);
 }
 
 void ll_proc_close(ll_proc *p) {

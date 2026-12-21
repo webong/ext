@@ -88,4 +88,21 @@ rm -rf "$out"
 )
 ci_import_env
 
+# The host reviews grants for the installed audio resource guest.
+(
+set -euo pipefail
+guest="pkg/ext-darwin/act/capture/audio/Guest"
+swift build --disable-sandbox --package-path "$guest" -c release --product ExtAudioGuest
+binary="$(swift build --disable-sandbox --package-path "$guest" -c release --show-bin-path)/ExtAudioGuest"
+out="dist/ext-macos-$VERSION/system.audio.macos"
+case "$(uname -m)" in
+  arm64) guest_arch=arm64 ;;
+  x86_64) guest_arch=amd64 ;;
+  *) echo 'unsupported macOS guest architecture' >&2; exit 1 ;;
+esac
+python3 scripts/release/pack-resource-guest.py "$guest/ext.json" "$binary" "$out" darwin "$guest_arch"
+rm -rf "$out"
+)
+ci_import_env
+
 apple_ship ext-macos

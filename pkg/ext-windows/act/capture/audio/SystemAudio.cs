@@ -259,6 +259,7 @@ internal static class AudioCapability
 public static class SystemAudio
 {
     // HRESULTs that say what is missing rather than that a call failed.
+    internal const int EAccessDenied = unchecked((int)0x80070005);
     internal const int ENotFound = unchecked((int)0x80070490);
     internal const int DeviceInvalidated = unchecked((int)0x88890004); // AUDCLNT_E_DEVICE_INVALIDATED
     internal const int ServiceNotRunning = unchecked((int)0x88890010); // AUDCLNT_E_SERVICE_NOT_RUNNING
@@ -335,6 +336,10 @@ public static class SystemAudio
     public static SystemAudioCapture Capture(string endpointId, bool systemAudio = false, AudioCaptureLimits? limits = null) =>
         new(endpointId, systemAudio, limits ?? AudioCaptureLimits.Default);
 
+    internal static SystemAudioCapture CapturePcm16(string endpointId, bool systemAudio, AudioCaptureLimits limits) =>
+        new(endpointId, systemAudio, limits,
+            new WaveFormat(SystemAudioPlayback.SampleRate, SystemAudioPlayback.BitsPerSample, SystemAudioPlayback.Channels));
+
     public static SystemAudioPlayback Playback(string endpointId) => new(endpointId);
 
     /// <summary>The device enumerator; failing to make one means there is no audio service.</summary>
@@ -409,6 +414,7 @@ public static class SystemAudio
     /// </summary>
     internal static AudioException Native(COMException e, string message) => e.HResult switch
     {
+        EAccessDenied => new AudioException("denied", "Windows denied audio access", e),
         ENotFound or DeviceInvalidated => new AudioException("unavailable", "the audio endpoint is unavailable", e),
         ServiceNotRunning => new AudioException("unsupported", "this session has no audio service", e),
         _ => new AudioException("io", message, e),
@@ -442,7 +448,7 @@ public sealed class SystemAudioCapture : IDisposable
     public event Action<ReadOnlyMemory<byte>>? Samples;
     public event Action<AudioCaptureStop>? Stopped;
 
-    internal SystemAudioCapture(string endpointId, bool systemAudio, AudioCaptureLimits limits)
+    internal SystemAudioCapture(string endpointId, bool systemAudio, AudioCaptureLimits limits, WaveFormat? format = null)
     {
         Limits = limits;
         budget = new AudioCaptureBudget(limits.MaxBytes);
@@ -451,6 +457,8 @@ public sealed class SystemAudioCapture : IDisposable
         try
         {
             capture = systemAudio ? new WasapiLoopbackCapture(device) : new WasapiCapture(device);
+            // NAudio uses shared-mode WASAPI with the automatic PCM conversion flags.
+            if (format is not null) capture.WaveFormat = format;
             capture.DataAvailable += (_, value) => Deliver(value.Buffer, value.BytesRecorded);
             capture.RecordingStopped += (_, value) => Finished(value.Exception);
         }
@@ -568,6 +576,15 @@ public sealed class SystemAudioPlayback : IDisposable
     private readonly BufferedWaveProvider buffer;
     private readonly object gate = new();
     private bool disposed;
+    private volatile Exception? playbackFailure;
+
+    internal AudioException? Failure => playbackFailure switch
+    {
+        COMException error => SystemAudio.Native(error, "WASAPI playback stopped"),
+        AudioException error => error,
+        { } error => new AudioException("io", "WASAPI playback stopped", error),
+        null => null,
+    };
 
     internal SystemAudioPlayback(string endpointId)
     {
@@ -577,6 +594,8 @@ public sealed class SystemAudioPlayback : IDisposable
         {
             buffer = Buffer();
             created = new WasapiOut(device, AudioClientShareMode.Shared, true, 60);
+            created.PlaybackStopped += (_, args) => playbackFailure =
+                args.Exception ?? new AudioException("unavailable", "WASAPI playback stopped");
             created.Init(buffer);
             created.Play();
             output = created;
@@ -640,6 +659,7 @@ public sealed class SystemAudioPlayback : IDisposable
         lock (gate)
         {
             if (disposed) throw new AudioException("canceled", "audio playback is closed");
+            if (Failure is { } failure) throw failure;
             CheckPacket(bytes.Length, MaxPacketBytes, nameof(bytes));
             if (bytes.Length > buffer.BufferLength - buffer.BufferedBytes)
                 throw new AudioException("busy", "the playback buffer is full");

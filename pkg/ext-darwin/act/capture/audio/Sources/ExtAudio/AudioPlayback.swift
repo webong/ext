@@ -1,5 +1,9 @@
 import AVFoundation
 import Foundation
+#if os(macOS)
+import AudioToolbox
+import CoreAudio
+#endif
 
 public enum SystemAudioPlaybackError: Error, Equatable {
     case invalidPacket
@@ -31,9 +35,13 @@ public final class SystemAudioPlayback: @unchecked Sendable {
     private let engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
     private let lock = NSLock()
+    private let playerLock = NSLock()
     private let maxPacketBytes: Int
     private let maxPendingPackets: Int
     private var pending = 0
+#if os(macOS)
+    private var configurationObserver: NSObjectProtocol?
+#endif
     private var closed = false
     private let format = AVAudioFormat(
         standardFormatWithSampleRate: SystemAudioPlayback.sampleRate,
@@ -41,7 +49,44 @@ public final class SystemAudioPlayback: @unchecked Sendable {
     )!
 
     /// Defaults allow a 20 ms packet and at most 240 ms of queued playback.
-    public init(maxPacketBytes: Int = 3_840, maxPendingPackets: Int = 12) throws {
+    public convenience init(maxPacketBytes: Int = 3_840, maxPendingPackets: Int = 12) throws {
+        try self.init(maxPacketBytes: maxPacketBytes, maxPendingPackets: maxPendingPackets, selectOutput: { _ in })
+    }
+
+#if os(macOS)
+    /// Starts playback on the exact Core Audio device selected by the caller.
+    public convenience init(deviceID: AudioDeviceID, maxPacketBytes: Int = 3_840,
+                            maxPendingPackets: Int = 12, onRouteEnd: @escaping @Sendable () -> Void = {}) throws {
+        try self.init(maxPacketBytes: maxPacketBytes, maxPendingPackets: maxPendingPackets) { output in
+            var device = deviceID
+            guard let unit = output.audioUnit,
+                  AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
+                                       &device, UInt32(MemoryLayout<AudioDeviceID>.size)) == noErr
+            else { throw SystemAudioPlaybackError.nativeFailure }
+        }
+        configurationObserver = NotificationCenter.default.addObserver(
+            forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil
+        ) { [weak self] _ in
+            // Defer teardown outside the engine's notification callback.
+            DispatchQueue.global().async { [weak self] in
+                guard let self else { return }
+                self.close()
+                onRouteEnd()
+            }
+        }
+        var selected = AudioDeviceID(kAudioObjectUnknown)
+        var size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        guard let unit = engine.outputNode.audioUnit,
+              AudioUnitGetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
+                                   &selected, &size) == noErr, selected == deviceID else {
+            close()
+            throw SystemAudioPlaybackError.nativeFailure
+        }
+    }
+#endif
+
+    private init(maxPacketBytes: Int, maxPendingPackets: Int,
+                 selectOutput: (AVAudioOutputNode) throws -> Void) throws {
         guard maxPacketBytes > 0, maxPacketBytes <= 192_000,
               maxPacketBytes.isMultiple(of: Self.bytesPerFrame),
               (1...1_000).contains(maxPendingPackets) else {
@@ -49,6 +94,7 @@ public final class SystemAudioPlayback: @unchecked Sendable {
         }
         self.maxPacketBytes = maxPacketBytes
         self.maxPendingPackets = maxPendingPackets
+        try selectOutput(engine.outputNode)
         engine.attach(player)
         engine.connect(player, to: engine.mainMixerNode, format: format)
         do {
@@ -63,6 +109,8 @@ public final class SystemAudioPlayback: @unchecked Sendable {
     /// and close may come from different threads.
     public func write(_ pcm: Data) throws {
         try Self.validate(pcm, maxBytes: maxPacketBytes)
+        playerLock.lock()
+        defer { playerLock.unlock() }
         lock.lock()
         guard !closed else {
             lock.unlock()
@@ -99,11 +147,18 @@ public final class SystemAudioPlayback: @unchecked Sendable {
     }
 
     public func close() {
+        playerLock.lock()
+        defer { playerLock.unlock() }
         lock.lock()
         let wasClosed = closed
         closed = true
         lock.unlock()
         if !wasClosed {
+#if os(macOS)
+            if let configurationObserver {
+                NotificationCenter.default.removeObserver(configurationObserver)
+            }
+#endif
             player.stop()
             engine.stop()
         }

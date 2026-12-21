@@ -133,8 +133,8 @@ static void merkle_maps(void) {
     ll_s k = key_of(buf, sizeof buf, i);
     ll_tree_del(t, &k);
   }
-  ll_tree *small = fresh(10);
-  tree_root(small, &b, want);
+  ll_tree *shrunk = fresh(10);
+  tree_root(shrunk, &b, want);
   tree_root(t, &b, got);
   CHECK(strcmp(want, got) == 0, "a map deleted down to a leaf matches a fresh one");
   CHECK(ll_tree_count(t) == 10, "count after deletes %zu", ll_tree_count(t));
@@ -152,7 +152,7 @@ static void merkle_maps(void) {
   ll_tree_free(a);
   ll_tree_free(t);
   ll_tree_free(r);
-  ll_tree_free(small);
+  ll_tree_free(shrunk);
   ll_tree_free(e1);
   b.close(b.user);
 }

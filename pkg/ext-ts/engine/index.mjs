@@ -272,7 +272,7 @@ export function loadEngine(addonPath){
        value=>policy?{ticket:event.ticket,allow:value!==false}
          :value?.error!==undefined?{ticket:event.ticket,error:value.error}:{ticket:event.ticket,payload:value?.payload??null},
        ()=>policy?{ticket:event.ticket,allow:false}:{ticket:event.ticket,error:SERVICE_FAILED},
-     ).then(reply=>{if(!this.#closed){try{this.#object.call('answer',reply);}catch{}}}).finally(()=>clearTimeout(timer));
+     ).then(reply=>{if(!this.#closed&&!controller.signal.aborted){try{this.#object.call('answer',reply);}catch{}}}).finally(()=>clearTimeout(timer));
    }
    start(options){return this.#invoke('start',{},options);}
    invoke(envelope,options){return this.#invoke('invoke',{request:envelope},options);}
@@ -328,7 +328,7 @@ export function loadEngine(addonPath){
      Promise.resolve().then(()=>this.#handle(event.data,{signal:controller.signal,timeout:remaining})).then(
        value=>value?.error!==undefined?{ticket:event.ticket,error:value.error}:{ticket:event.ticket,payload:value?.payload??null},
        ()=>({ticket:event.ticket,error:PLUGIN_FAILED}),
-     ).then(reply=>{if(!this.#closed){try{this.#object.call('answer',reply);}catch{}}}).finally(()=>clearTimeout(timer));
+     ).then(reply=>{if(!this.#closed&&!controller.signal.aborted){try{this.#object.call('answer',reply);}catch{}}}).finally(()=>clearTimeout(timer));
    }
    close(){if(!this.#closed){this.#closed=true;this.#object.close();}}
  }

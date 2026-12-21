@@ -117,7 +117,15 @@ public final class SystemMediaProjection implements AutoCloseable {
         } else {
             configurePlaybackCapture(builder);
         }
-        AudioRecord recorder = builder.build();
+        AudioRecord recorder;
+        try {
+            recorder = builder.build();
+        } catch (UnsupportedOperationException refused) {
+            // The format passed getMinBufferSize, so a microphone that will not build was refused:
+            // without RECORD_AUDIO, AudioFlinger declines the record track and build() throws this.
+            if (microphone) throw new SecurityException("Android did not grant microphone capture", refused);
+            throw refused;
+        }
         try {
             if (recorder.getState() != AudioRecord.STATE_INITIALIZED) {
                 throw new IllegalStateException("native audio capture initialization failed");

@@ -150,10 +150,12 @@ to the repository root (`internal/fixtures`) and skip when run without the repos
 
 `lib/` holds libext, the portable C libraries every binding in `pkg/` is built on, and
 the three things Ext does for programs: `lib/pledge` lets them talk to each other, `lib/ledger`
-lets them find each other and `lib/agenda` lets them work together. *Plugin* is the word for
-what runs on them: a plugin is a program that makes its pledge (a contract) over `ext.io.pc/v1`,
-and every product, adapter and guest is one. The libraries and their bindings know no
-product, and no command line; `ext` is the one command and the products are plugins. Agenda
+lets them find each other and `lib/agenda` lets them work together; those three are the engine.
+*Addon* is the word for what is built on them, hosts and guests alike: an addon is a program that
+makes its pledge (a contract) over `ext.io.pc/v1`, and every product, adapter and guest is one.
+*Addon* replaces *plugin* (decided 2026-12-21); names that still say plugin are renamed as their
+code is touched, and the wire (`ext.io.pc/v1`, `plugin.json`) keeps its names. The libraries and their bindings know no
+product, and no command line; `ext` is the one command and the products are addons. Agenda
 evaluates versioned workflow graphs and proposes Ext graph transactions. Consumers commit them
 through ledger and dispatch authorized work through pledge. Code that talks to OS-provided implementations lives in
 its platform package, in the platform's language: `pkg/ext-darwin` (Swift),

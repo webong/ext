@@ -1,14 +1,7 @@
-use ext_io::plugin::{
-    guest,
-    host::{Backend, Session},
-    wire, *,
-};
+use ext_io::addon::{guest, wire, *};
 use serde::{Deserialize, Serialize};
 use std::{
-    sync::{
-        atomic::{AtomicBool, AtomicUsize, Ordering},
-        Arc,
-    },
+    sync::{atomic::AtomicBool, Arc},
     time::{Duration, SystemTime},
 };
 fn fixture() -> Descriptor {
@@ -80,27 +73,8 @@ fn registry() -> Registry {
     r.register(method(), |_, _, input| Ok(input)).unwrap();
     r
 }
-struct Local {
-    g: Guest,
-    closed: Arc<AtomicUsize>,
-}
-impl Backend for Local {
-    fn exchange(&mut self, op: u32, input: Vec<u8>, _: SystemTime) -> Result<Vec<u8>> {
-        if op == 1 {
-            wire::encode(&self.g.descriptor())
-        } else {
-            wire::encode(&self.g.invoke(
-                wire::typed(wire::decode(&input)?)?,
-                Arc::new(std::sync::atomic::AtomicBool::new(false)),
-            )?)
-        }
-    }
-    fn close(&mut self) {
-        self.closed.fetch_add(1, Ordering::SeqCst);
-    }
-}
 #[test]
-fn typed_host_guest_policy_and_cleanup() {
+fn a_typed_guest_checks_its_input() {
     let r = registry();
     let g = r.guest(Arc::new(|_| Ok(()))).unwrap();
     let response = g
@@ -121,61 +95,6 @@ fn typed_host_guest_policy_and_cleanup() {
         )
         .unwrap();
     assert_eq!(response["error"]["code"], "invalid_input");
-    let closed = Arc::new(AtomicUsize::new(0));
-    let mut s = Session::open(
-        r.descriptor(),
-        |_| Ok(()),
-        || {
-            Ok(Box::new(Local {
-                g,
-                closed: closed.clone(),
-            }))
-        },
-        Arc::new(|_| Ok(())),
-    )
-    .unwrap();
-    assert_eq!(
-        s.call(
-            &method(),
-            Message {
-                text: "hello".into()
-            }
-        )
-        .unwrap()
-        .text,
-        "hello"
-    );
-    assert!(s
-        .call(
-            &method(),
-            Message {
-                text: "too long input".into()
-            }
-        )
-        .is_err());
-    s.close();
-    s.close();
-    assert_eq!(closed.load(Ordering::SeqCst), 1);
-    assert!(s
-        .call(
-            &method(),
-            Message {
-                text: "hello".into()
-            }
-        )
-        .is_err());
-    let called = AtomicUsize::new(0);
-    assert!(Session::open(
-        r.descriptor(),
-        |_| Err(Error::Denied),
-        || {
-            called.fetch_add(1, Ordering::SeqCst);
-            Err(Error::Transport)
-        },
-        Arc::new(|_| Ok(()))
-    )
-    .is_err());
-    assert_eq!(called.load(Ordering::SeqCst), 0);
 }
 #[test]
 fn guest_denial_and_cabi_ownership() {

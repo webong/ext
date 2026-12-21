@@ -298,49 +298,41 @@ func TestForeignGuests(t *testing.T) {
 		})
 	}
 }
+
+// TestForeignHosts runs the hosts a language implements itself against Go guests. Zig's
+// host.zig is its own; Rust hosts on the C engine (ext-io's pledge module, tested in its crate).
 func TestForeignHosts(t *testing.T) {
-	for _, language := range []string{"RUST", "ZIG"} {
+	for _, language := range []string{"ZIG"} {
 		t.Run(language, func(t *testing.T) {
 			host := artifact(t, language+"_HOST")
 			shared := artifact(t, "GO_SHARED")
-			args := []string{shared}
-			if language == "RUST" {
-				args = []string{"cshared", shared}
-			}
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			if out, err := exec.CommandContext(ctx, host, args...).CombinedOutput(); err != nil {
+			if out, err := exec.CommandContext(ctx, host, shared).CombinedOutput(); err != nil {
 				t.Fatalf("foreign host: %v\n%s", err, out)
 			}
-			if language == "RUST" {
-				guest := artifact(t, "GO_GUEST")
-				if out, err := exec.CommandContext(ctx, host, "process", guest).CombinedOutput(); err != nil {
-					t.Fatalf("Rust process host: %v\n%s", err, out)
-				}
-			} else {
-				cmd := exec.CommandContext(ctx, host, "--stdio")
-				in, err := cmd.StdinPipe()
-				if err != nil {
-					t.Fatal(err)
-				}
-				out, err := cmd.StdoutPipe()
-				if err != nil {
-					t.Fatal(err)
-				}
-				if err = cmd.Start(); err != nil {
-					t.Fatal(err)
-				}
-				g, err := plugintest.Guest()
-				if err != nil {
-					t.Fatal(err)
-				}
-				conn := &duplex{Reader: out, Writer: in, read: out, write: in}
-				if err := jsonline.ServeGuest(ctx, conn, g); err != nil {
-					t.Error(err)
-				}
-				if err := cmd.Wait(); err != nil {
-					t.Error(err)
-				}
+			cmd := exec.CommandContext(ctx, host, "--stdio")
+			in, err := cmd.StdinPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := cmd.StdoutPipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err = cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			g, err := plugintest.Guest()
+			if err != nil {
+				t.Fatal(err)
+			}
+			conn := &duplex{Reader: out, Writer: in, read: out, write: in}
+			if err := jsonline.ServeGuest(ctx, conn, g); err != nil {
+				t.Error(err)
+			}
+			if err := cmd.Wait(); err != nil {
+				t.Error(err)
 			}
 		})
 	}

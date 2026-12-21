@@ -134,7 +134,7 @@ Go reaches it through `SealPackage` in `pkg/ext-go/cgoengine/pledge`.
 - Instance leases and replacement, scoped pull-stream lifecycle and expiry.
 - Metadata-only observation and typed Go registry integration.
 - C-owned result buffers returned to the caller and freed through the same ABI.
-- Bindings in [Go](../../pkg/ext-go/README.md), [Rust](../../pkg/ext-rust/engine/README.md),
+- Bindings in [Go](../../pkg/ext-go/README.md), [Rust](../../pkg/ext-rust/README.md),
   [Zig](../../pkg/ext-zig/engine/README.md) and [Node](../../pkg/ext-ts/engine/README.md).
   They are additive while the existing language SDKs remain the reference.
   Each binding's glue lives with the binding; Go reaches the engine through its library

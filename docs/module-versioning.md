@@ -257,8 +257,9 @@ Composer), because the bare `ext` is taken on crates.io, PyPI, npm and RubyGems;
 and the .NET packages are `ExtIO` and `ExtIO.Host`. The host parts that Ruby and Lua build as native code are
 separate packages, `ext-io-host`, so that a guest needs no native build.
 
-**One namespace per area.** A package offers each area of ext as a namespace: `ext_io::plugin` behind the
-Cargo feature `plugin` (on by default) and the subpaths `ext-io/plugin`, `ext-io/plugin/node` and
+**One namespace per area.** A package offers each area of ext as a namespace: `ext_io::addon` behind the
+Cargo feature `addon` (on by default) and `ext_io::pledge` behind `pledge` (the binding of `lib/pledge`, which
+links the C library), and the subpaths `ext-io/plugin`, `ext-io/plugin/node` and
 `ext-io/plugin/engine`, which hold both sides; the SDKs that split the sides name them `guest` and `host`
 (`ext_io.guest` and `ext_io.host`, `EXT::IO::Guest` and `EXT::IO::Host`, `EXT\IO\Guest` and `EXT\IO\Host`,
 `EXT.IO.Guest` and `EXT.IO.Host`). Only the plugin area exists. The names `system`,
@@ -274,4 +275,5 @@ own (for example `ext-io-web`). The packages of different languages version sepa
 what lets a Rust host call a Python guest is the protocol version, `ext.io.pc/v1`.
 
 These names do not change with the packages: the C ABI (`ext_pledge_guest_*`, `ext_pledge_guest.h`), the
-`ext.io.pc/v1` protocol, and the unpublished `ext-pledge-engine` crate (`pkg/ext-rust/engine`).
+`ext.io.pc/v1` protocol. The Rust engine binding was the unpublished crate `ext-pledge-engine`
+(`pkg/ext-rust/engine`) until 2026-12-21; it is now `ext-io`'s `pledge` module.

@@ -13,7 +13,7 @@ can write a host, without a second engine.
 | Language | Guest | Host | Host runs on |
 | --- | --- | --- | --- |
 | Go (`pkg/ext-go`) | Yes | Yes: sessions, process, `cshared`, `nativego`, wazero (`wasm`), hashicorp, store, trust | The pure-Go engine, `cgoengine` or `c2goengine` ([selection](adr-engine-selection.md)) |
-| Rust (`pkg/ext-rust`) | Yes | `plugin/host.rs`, `plugin/native.rs` (loads C-ABI guests with `libloading`); the engine crate (`pkg/ext-rust/engine`) binds `ext_pledge_host` and the store | Its own code, or the C engine through the separate crate |
+| Rust (`pkg/ext-rust`) | Yes (`ext_io::addon`) | `ext_io::pledge` binds `lib/pledge` (hosts over processes and shared libraries, the registry, the store); its own host was removed on 2026-12-21 | The C engine |
 | Zig (`pkg/ext-zig`) | Yes | `host.zig` over a backend it supplies; the engine package (`pkg/ext-zig/engine`) binds `ext_pledge_host` | Its own code, or the C engine through the separate package |
 | TypeScript (`pkg/ext-ts`) | Yes | `index.mjs` over a transport (`node.mjs`); the Node addon (`engine/addon.c`) binds `ext_pledge_host` | Its own code, or the C engine through the addon |
 | Swift (`pkg/ext-darwin`) | Yes | WebView and WAMR hosts, store | The C engine |
@@ -85,7 +85,7 @@ and stream clients.
 ### 1. A shared-library guest backend in the C engine
 
 Today the engine starts processes and runs reactors but cannot load a C-ABI guest. Go
-(`runtime/cshared`) and Rust (`plugin/native.rs`) each load one themselves, the other hosts
+(`runtime/cshared`) and Rust (`plugin/native.rs`, removed since) each load one themselves, the other hosts
 cannot load one at all, and [plugin-runtimes.md](plugin-runtimes.md) tells any other host that it "must
 implement CTX selection, validation and admission policy itself". A constructor,
 `ext_pledge_shared_library_backend_create`, closes that. It returns an `EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT`

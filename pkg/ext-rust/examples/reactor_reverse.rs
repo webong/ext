@@ -2,7 +2,7 @@
 //! `reactor.test/v1` `ask` makes one reverse call of `host.svc/v1`, the operation
 //! and payload its input names, and returns how it came out. The WAMR backend's
 //! test (`lib/pledge/wamr/tests`) and the mobile WAMR hosts run it.
-use ext_io::plugin::{guest::Registry, *};
+use ext_io::addon::{guest::Registry, *};
 use serde_json::{json, Value};
 use std::sync::Arc;
 
@@ -47,4 +47,4 @@ fn factory() -> Result<Guest> {
     r.guest(Arc::new(move |req| req.validate(&d)))
 }
 
-ext_io::plugin::export_guest!(factory);
+ext_io::addon::export_guest!(factory);

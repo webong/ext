@@ -10,8 +10,8 @@ adapters=$(cd "$EXT_ADAPTERS" && pwd -P)
 build=${EXT_ACTION_BUILD_DIR:-$(mktemp -d "${TMPDIR:-/tmp}/ext-ctx-action.XXXXXX")}
 mkdir -p "$build"
 build=$(cd "$build" && pwd -P)
-cmake -S lib/plugin -B "$build/plugin" -DEXT_BUILD_SHARED=ON -DCMAKE_BUILD_TYPE=Release
-cmake --build "$build/plugin" --target ext_plugin_host_shared -j 4
+cmake -S lib/pledge -B "$build/plugin" -DEXT_BUILD_SHARED=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build "$build/plugin" --target ext_pledge_host_shared -j 4
 cmake -S lib/ledger -B "$build/ledger" -DEXT_LEDGER_SHARED=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build "$build/ledger" -j 4
 cmake -S lib/agenda -B "$build/agenda" -DEXT_AGENDA_SHARED=ON -DCMAKE_BUILD_TYPE=Release
@@ -23,15 +23,16 @@ find_library() {
  done
  echo "Missing $stem" >&2; return 1
 }
-export EXT_PLUGIN_LIBRARY=$(find_library ext_plugin_host "$build/plugin")
+export EXT_PLEDGE_LIBRARY=$(find_library ext_pledge_host "$build/plugin")
 export EXT_LEDGER_LIBRARY=$(find_library ext_ledger "$build/ledger")
 export EXT_AGENDA_LIBRARY=$(find_library ext_agenda "$build/agenda")
 suffix=; [[ $(go env GOOS) != windows ]] || suffix=.exe
 cli="$build/ext$suffix"
-go build -o "$cli" ./cmd/ext
+cp "$(bash scripts/build-ext-cli.sh "$build/cli")" "$cli"
 mkdir -p "$build/ctx-package"
-go build -o "$build/ctx-package/ctx-guest$suffix" ./src/ctx/plugin
-go run ./cmd/ext/tools/package-product ctx acceptance "$(go env GOOS)" "$(go env GOARCH)" "$build/ctx-package/ctx-guest$suffix"
+go build -o "$build/ctx-package/ctx$suffix" ./src/ctx
+cp src/ctx/package.json "$build/ctx-package/ext.json"
+"$cli" package seal "$build/ctx-package" --version acceptance >/dev/null
 # Fresh fixture even if builds are reused.
 fixture_parent=$(mktemp -d "$build/run.XXXXXX")
 python3 "$adapters/python/agenda_acceptance.py" --ext "$cli" --root "$fixture_parent/fixture" --action-contract > "$fixture_parent/fixture.json"
@@ -48,7 +49,7 @@ if "$cli" ctx action execute "$run"; then echo 'Unapproved action executed' >&2;
 if "$cli" ctx action approve "$run" wrong; then echo 'Wrong digest approved' >&2; exit 1; fi
 "$cli" ctx action approve "$run" "$approval" > "$fixture_parent/approved.json"
 "$cli" ctx action execute "$run" > "$fixture_parent/completed.json"
-"$cli" ctx inventory --installer python --json > "$fixture_parent/inventory.json"
+"$cli" package inventory --installer python --json > "$fixture_parent/inventory.json"
 python3 - "$fixture_parent" <<'PY'
 import json,sys
 from pathlib import Path

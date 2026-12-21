@@ -1,7 +1,7 @@
 # Native live-peer interface
 
 Implementation contract for the live-peer migration. The existing described
-`ext_plugin_open/call/close` ABI remains the binding boundary. No foreign-language
+`ext_pledge_open/call/close` ABI remains the binding boundary. No foreign-language
 callback runs on a native worker thread: bindings drain `events` and supply
 `answer` on their own runtime thread.
 
@@ -16,9 +16,11 @@ contracts. C creates a private local endpoint and generates a session ID
 when absent. A client configuration contains `advertisement` (session, socket,
 descriptor) and its ledger `binding_digest`.
 
-Every mode accepts optional explicit absolute `ledger_library` and `ledger_path`
-fields together. C loads the described ledger ABI and owns registration encoding
-and decoding. Without them, `peer_directory` forwards to a host-supplied ledger.
+The directory of live peers is the caller's: every mode raises `peer_directory`
+events (`{operation, input}`) for `peer_list`, `peer_publish`, and
+`peer_withdraw`, and the caller answers each event with that operation's result
+or structured error. C owns registration encoding, timing, immutable binding
+checks and expiry; it never loads or names any directory library.
 
 Directory `start` accepts `operation: "list" | "select"`; select requires
 `selection: {identity, contract}` with optional exact `session` and `operation`.
@@ -41,10 +43,11 @@ Operations:
 
 ## Events and ownership
 
-- `peer_directory`: `{operation, input}` forwards to the selected C ledger's
-  `peer_publish`, `peer_list`, or `peer_withdraw`. The host selects the ledger;
-  C controls registration contents, timing, immutable binding checks and expiry.
-  Bindings return the ledger operation's JSON result, not a policy decision.
+- `peer_directory`: `{operation, input}` forwards to the caller's directory
+  (`peer_list`, `peer_publish`, or `peer_withdraw`, for example a `lib/ledger`
+  file store). The host owns the directory; C controls registration contents,
+  timing, immutable binding checks and expiry. Bindings return the directory
+  operation's JSON result (or structured error), not a policy decision.
 - `peer_review`: the advertised descriptor/session, checked before a handshake
   or invocation. The host rechecks its approval; a missing/failed answer denies.
 - `peer_invoke`: `{request, timeout_ms, deadline_ms}` with a validated request and the remaining
@@ -84,7 +87,7 @@ libraries and requires the peer binding, separately running embedded Go host,
 and Go CLI acceptance tests to pass; a skipped required test fails the check.
 The package acceptance gate runs these cases too. No adapters are downloaded.
 
-On macOS, [build the Apple frameworks and run the shared cases](../lib/plugin/testdata/v1/peer-cases.md#swift-on-macos)
+On macOS, [build the Apple frameworks and run the shared cases](../lib/pledge/testdata/v1/peer-cases.md#swift-on-macos)
 to exercise Swift as both publisher and consumer. `ExtPluginPeer.LivePeer`
 binds the described object in the macOS engine archive. `PeerHost` uses that
 same binding with the statically linked ledger and Swift authorization closures.

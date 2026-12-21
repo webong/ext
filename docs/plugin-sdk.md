@@ -33,16 +33,15 @@ protocols require an explicit binding or domain translation.
 | `pkg/ext-go/engine/plugin/package` | Portable manifests, artifact verification, preflight and graph projection |
 | `pkg/ext-go/engine/plugin/plugintest` | Reusable backend conformance tests |
 | `pkg/ext-go` | Go binding to the C engine; static by default, shared optional |
-| `pkg/ext-python` | Standard-library guest SDK (`ext_io.plugin`) serving JSON lines on stdin and stdout, and a host SDK (`ext_io.host`) that runs any plugin through the C engine with `ctypes` |
-| `pkg/ext-ruby` | Standard-library Ruby guest SDK (`ExtIO::Plugin`) serving JSON lines on stdin and stdout, and an opt-in host SDK (`ExtIO::Host`) that runs any plugin through the C engine with a native extension |
-| `pkg/ext-php` | PHP guest SDK (`ExtIO\Plugin`) serving JSON lines on stdin and stdout, and an opt-in host SDK (`ExtIO\Host`) that runs any plugin through the C engine with PHP FFI |
-| `pkg/ext-lua` | Pure-Lua guest SDK (`ext_io.plugin`) with its own JSON module, serving JSON lines on stdin and stdout, and an opt-in host SDK (`ext_io.host`) that runs any plugin through the C engine with a small C module |
-| `pkg/ext-dotnet` | .NET guest SDK (`ExtIO`, namespace `ExtIO.Plugin`) serving JSON lines on stdin and stdout, and a host SDK (`ExtIO.Host`) that runs any plugin through the C engine with P/Invoke, loading `libext_plugin_host` at run time |
+| `pkg/ext-python` | Standard-library guest SDK (`ext_io.guest`) serving JSON lines on stdin and stdout, and a host SDK (`ext_io.host`) that runs any plugin through the C engine with `ctypes` |
+| `pkg/ext-ruby` | Standard-library Ruby guest SDK (`EXT::IO::Guest`) serving JSON lines on stdin and stdout, and an opt-in host SDK (`EXT::IO::Host`) that runs any plugin through the C engine with a native extension |
+| `pkg/ext-php` | PHP guest SDK (`EXT\IO\Guest`) serving JSON lines on stdin and stdout, and an opt-in host SDK (`EXT\IO\Host`) that runs any plugin through the C engine with PHP FFI |
+| `pkg/ext-lua` | Pure-Lua guest SDK (`ext_io.guest`) with its own JSON module, serving JSON lines on stdin and stdout, and an opt-in host SDK (`ext_io.host`) that runs any plugin through the C engine with a small C module |
+| `pkg/ext-dotnet` | .NET guest SDK (package `ExtIO`, namespace `EXT.IO.Guest`) serving JSON lines on stdin and stdout, and a host SDK (`EXT.IO.Host`) that runs any plugin through the C engine with P/Invoke, loading `libext_pledge_host` at run time |
 | `pkg/ext-ts` | Portable JavaScript runtime and TypeScript declarations for hosts and guests |
 | `pkg/ext-rust` | Rust typed registry, host sessions, JSON-line/WASI guests and C ABI host/guest bindings |
 | `pkg/ext-zig` | Zig typed registry, host sessions, JSON-line/WASI guests, C ABI host/guest bindings, and the health, configuration and stream contracts with a stream client |
 | `tests/crosslang` | Cross-language host and guest interoperability tests (Rust, Zig, Go, Swift, Java, Python, Ruby, PHP, Lua, .NET), hosted by `pkg/ext-go`; a test-only module, never tagged |
-| `pkg/ext-go/hashicorp/cmd/ext-plugin` | Read-only package inspection and dependency resolution |
 
 ## Compatibility policy
 
@@ -199,8 +198,8 @@ handler with `plugin.ReverseFrom(ctx)`, which implements `author.Caller`; use
 `plugin.SessionReverseFrom(ctx)` for work that outlives the call. An operation
 that declares `progress` reports with `plugin.ProgressFrom(ctx)`, and the host
 reads it with `Session.CallProgress`. A package author declares host operations with
-`Manifest.WithReverse` (ExecutableManifest and SourceManifest take the
-operations' `Progress` flags in the contracts); a manifest generator writes the
+`Manifest.WithReverse` (`ExecutableManifest` and `SourceManifest` in `cengine/pledge/packages`
+take the operations' `Progress` flags in the contracts); a manifest generator writes the
 descriptor's `reverse` list and each operation's `progress` flag. A loopback
 data endpoint is declared with `engine/plugin/endpoint`. See the
 [design record](adr-plugin-reverse-progress-endpoints.md); the C engine and the
@@ -210,12 +209,12 @@ separate-connection approach the other SDKs still use.
 A host composes plugins with a guest registry: a reverse call one plugin makes is
 served by a forward call to another plugin, along an edge the host declares, so an
 edge needs no hand-written case in a `Handle`. In Go, `host.NewRegistry()` (in
-`engine/plugin/host` and `cgoengine/plugin/host`, with the same API) takes `Register(contract,
+`engine/plugin/host` and `cengine/pledge/host`, with the same API) takes `Register(contract,
 process)` for each process that serves a contract and `Route(fromContract,
 fromOperation, toContract, toOperation)` for each edge; a process opened with
 `Options.Registry` (and `Options.Reverse` for its `Authorize` and bounds, with no
 `Handle`) has its reverse calls served by it. In C the same is `ext_registry_*` in
-`ext_plugin_host.h`, attached to a source host with `ext_plugin_registry_attach`. The host stays
+`ext_pledge_host.h`, attached to a source host with `ext_pledge_registry_attach`. The host stays
 the authority: the source's reverse `Authorize` runs first and the target's own
 `Authorize` still applies to the forward call. Deadlines and cancellation carry
 into the forward call; payloads and errors pass through unchanged. An undeclared
@@ -223,7 +222,7 @@ edge is answered `reverse_undeclared`, an unregistered (or closed) target
 `reverse_unavailable`, and an edge whose target is already on the call chain
 (A to A, A to B to A) `denied`, so a cycle is refused instead of waiting out its
 deadline. Nothing changes on the wire, and the registry discovers and starts
-nothing. The shared cases are `lib/plugin/testdata/v1/registry-cases.json`.
+nothing. The shared cases are `lib/pledge/testdata/v1/registry-cases.json`.
 
 For guest-to-host calls, expose the host service as another `Guest` and give the
 plugin an explicitly admitted reverse `Session` implementing `author.Caller`.
@@ -255,14 +254,16 @@ remain host-owned. Graph records do not grant permissions; restart generations,
 transactional activation and rollback remain part of the host's composition.
 
 ```sh
-go run ./pkg/ext-go/hashicorp/cmd/ext-plugin inspect --entry main examples/plugins/go/plugin-package/plugin.json
-go run ./pkg/ext-go/hashicorp/cmd/ext-plugin resolve examples/plugins/go/plugin-package/plugin.json
+ext package test examples/plugins/go/plugin-package --manifest plugin.json
+ext package install examples/plugins/go/plugin-package --manifest plugin.json
+ext package plan
 ```
 
-Add `--root DIR` to verify artifact contents. `inspect` reports `trusted: false`
-because this read-only tool has no publisher trust policy. It never executes or
-installs the inspected code. Host runtime requirements and dependency versions
-are checked before launch; errors identify the missing contract or dependency.
+`ext package test` checks the manifest and every declared artifact for this platform without executing
+anything. `install` stores the package untrusted, and `plan` resolves it with the installed packages, reporting
+the provider-before-consumer order, missing or ambiguous providers and anything awaiting approval. Host runtime
+requirements and dependency versions are checked before launch; errors identify the missing contract or
+dependency.
 
 ## Observability and conformance
 
@@ -281,7 +282,7 @@ specific process cleanup remains covered by each runtime's own tests. Parser
 fixtures and domain/schema tests complement the behavioral backend suite.
 
 ```sh
-go test -race ./pkg/ext-go/hashicorp/... ./pkg/ext-go/hashicorp/cmd/ext-plugin
+go test -race ./pkg/ext-go/hashicorp/...
 node --test pkg/ext-ts/test.mjs
 go run ./examples/plugins/go/plugin-typescript
 ```
@@ -332,12 +333,12 @@ are separate steps; the TypeScript package remains private during development.
 
 ### C host embedding prototype
 
-`lib/plugin` is an opt-in experiment in sharing one native host engine
+`lib/pledge` is an opt-in experiment in sharing one native host engine
 between Go, Rust, Zig and Node.js. It implements the JSON-line subprocess
 backend and preserves the existing guest wire contract. It does not replace
 the Go plugin library or port its other runtimes/capabilities. See the
-[prototype guide](../lib/plugin/README.md) and
-[evaluation](../lib/plugin/evaluation.md) for ownership, scope and measured
+[prototype guide](../lib/pledge/README.md) and
+[evaluation](../lib/pledge/evaluation.md) for ownership, scope and measured
 tradeoffs. Ordinary Go builds do not depend on this C engine.
 
 
@@ -345,8 +346,7 @@ tradeoffs. Ordinary Go builds do not depend on this C engine.
 
 Go, C and language-native SDK hosts can coexist behind the same contract.
 `pkg/ext-go/engine/plugin/interop` plans explicit direct/bridged routes; `pkg/ext-go/engine/plugin/transport/bridge` exposes a
-verified backend as an Endpoint. `ext bridge` connects JSON-line hosts
-to HashiCorp gRPC/net/rpc guests, while HashiCorp servers can expose relay
-Endpoints in the reverse direction. See [interoperability](plugin-interoperability.md)
+verified backend as an Endpoint, and HashiCorp servers can expose relay
+Endpoints. See [interoperability](plugin-interoperability.md)
 for configuration, ownership and the tested host/guest matrix. This extends
 compatibility without replacing the existing Go engine.

@@ -1,9 +1,9 @@
-//! The download fixtures every binding runs: lib/plugin/testdata/v1/download-cases.json,
+//! The download fixtures every binding runs: lib/pledge/testdata/v1/download-cases.json,
 //! served from a local HTTPS origin with a certificate made for the test
 //! (testdata/origin.py, which needs python3 and openssl), beside a plain HTTP server
 //! that must never receive a request. The test skips without the fixtures or python3.
 const std = @import("std");
-const engine = @import("ext_plugin_engine");
+const engine = @import("ext_pledge_engine");
 const fixtures = @import("build_options").fixtures;
 const download = engine.download;
 const Io = std.Io;

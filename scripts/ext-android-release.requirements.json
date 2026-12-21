@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "requirements": [
+    {
+      "capability": "jdk",
+      "constraint": ">=17",
+      "programs": ["java", "javac"]
+    },
+    {
+      "capability": "android-ndk",
+      "constraint": "=27.2.12479018"
+    }
+  ]
+}

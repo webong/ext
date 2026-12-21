@@ -53,7 +53,8 @@ once, when it is reinstalled in the new form.
 a zip. The second record, `ctx-package.json`, is gone: the name and platform are
 in the manifest. The platform index is unchanged.
 
-**The loader.** `engine/plugin/host/adapter` stays a thin layer: `Adapter.Manifest` is
+**The loader.** CTX's loader (`src/ctx/internal/adapter`, formerly the shared
+`engine/plugin/host/adapter`, over the engine's store and trust since 2026-12-15) stays a thin layer: `Adapter.Manifest` is
 the projection hosts already use, filled from the package document, and
 `Adapter.Package` is the document itself. The exported API hosts depend on
 (`NewStore`, `Home`, `Manifest`, `HasCapability`, `HasBrowserShare`,

@@ -2,25 +2,25 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Tests;
+namespace EXT\IO\Tests;
 
-use ExtIO\Host\Engine;
-use ExtIO\Host\HostError;
-use ExtIO\Plugin\Json;
-use ExtIO\Plugin\RemoteError;
+use EXT\IO\Host\Engine;
+use EXT\IO\Host\HostError;
+use EXT\IO\Guest\Json;
+use EXT\IO\Guest\RemoteError;
 
 /**
- * The host SDK (ExtIO\Host) on the C engine, through FFI.
+ * The host SDK (EXT\IO\Host) on the C engine, through FFI.
  *
  * It needs the FFI extension, the engine's shared library (EXT_HOST_LIBRARY), and the reference
  * guest twice: EXT_GO_GUEST, the JSON-line Go guest, and EXT_GO_SHARED, the same guest as a C ABI
- * library. It runs every case of lib/plugin/testdata/v1/host-cases.json on both. Without them the
+ * library. It runs every case of lib/pledge/testdata/v1/host-cases.json on both. Without them the
  * host tests pass without running, after saying so, or fail when EXT_HOST_REQUIRED=1.
  * scripts/host-cases.sh builds everything and runs them.
  */
 final class HostTest extends TestCase
 {
-    private const FIXTURES = __DIR__ . '/../../../lib/plugin/testdata/v1';
+    private const FIXTURES = __DIR__ . '/../../../lib/pledge/testdata/v1';
 
     private static ?Engine $engine = null;
     private static bool $told = false;
@@ -62,7 +62,7 @@ final class HostTest extends TestCase
         // A script file and an argument list, not `php -r` through a shell: cmd.exe quotes differently.
         $script = sys_get_temp_dir() . \DIRECTORY_SEPARATOR . 'ext-php-guest-' . bin2hex(random_bytes(6)) . '.php';
         file_put_contents($script, '<?php require ' . var_export(__DIR__ . '/../autoload.php', true) . '; '
-            . 'ExtIO\\Plugin\\Json::encode(1); echo json_encode(class_exists("ExtIO\\\\Host\\\\Engine", false));');
+            . 'EXT\\IO\\Guest\\Json::encode(1); echo json_encode(class_exists("EXT\\\\IO\\\\Host\\\\Engine", false));');
         try {
             [$code, $out, $err] = Subprocess::run([\PHP_BINARY, $script], '');
         } finally {
@@ -129,7 +129,7 @@ final class HostTest extends TestCase
         }
     }
 
-    private function runCall(\ExtIO\Host\Host $h, \stdClass $contract, int $i, \stdClass $step): void
+    private function runCall(\EXT\IO\Host\Host $h, \stdClass $contract, int $i, \stdClass $step): void
     {
         $where = "step $i ({$step->call})";
         $outcome = 'result';
@@ -176,7 +176,7 @@ final class HostTest extends TestCase
         if (self::fixtures() === null) {
             return;
         }
-        self::assertThrows(\FFI\Exception::class, static fn () => new Engine('/does/not/exist/libext_plugin_host.so'));
+        self::assertThrows(\FFI\Exception::class, static fn () => new Engine('/does/not/exist/libext_pledge_host.so'));
     }
 
     public function testPoliciesSeeJson(): void
@@ -192,7 +192,7 @@ final class HostTest extends TestCase
         $h->start();
         self::assertJson(['value' => 1], $h->call($contract, 'echo', ['value' => 1]));
         $h->destroy();
-        self::assertJson(['verify' => 'ctx/conformance', 'authorize' => ['echo', ['value' => 1]]], $seen);
+        self::assertJson(['verify' => 'ext/conformance', 'authorize' => ['echo', ['value' => 1]]], $seen);
     }
 
     public function testThrowingPolicyDeniesAndKeepsTheSession(): void
@@ -340,8 +340,8 @@ final class HostTest extends TestCase
         $h = $engine->process(self::output($guest, '--descriptor'), $guest, ['--guest', $mode]);
         if ($serve) {
             $h->serve(
-                static fn (\ExtIO\Host\ReverseCall $call): bool => $call->remaining > 0 && Json::get($call->request, 'operation') !== 'secret',
-                static function (\ExtIO\Host\ReverseCall $call) use (&$handled): mixed {
+                static fn (\EXT\IO\Host\ReverseCall $call): bool => $call->remaining > 0 && Json::get($call->request, 'operation') !== 'secret',
+                static function (\EXT\IO\Host\ReverseCall $call) use (&$handled): mixed {
                     $handled[] = $call->request;
                     return match (Json::get($call->request, 'operation')) {
                         'sign' => 'signed',
@@ -398,7 +398,7 @@ final class HostTest extends TestCase
         [$engine, $guest] = $s;
         $handled = [];
         $h = $engine->process(self::output($guest, '--descriptor'), $guest, ['--guest', 'idle']);
-        $h->serve(static fn (): bool => true, static function (\ExtIO\Host\ReverseCall $call) use (&$handled): string {
+        $h->serve(static fn (): bool => true, static function (\EXT\IO\Host\ReverseCall $call) use (&$handled): string {
             $handled[] = $call->request;
             return 'signed';
         });
@@ -410,7 +410,7 @@ final class HostTest extends TestCase
         $h->destroy();
     }
 
-    private static function relay(Engine $engine, string $guest, \ExtIO\Host\Registry $registry, string $name, bool $denyForward = false, bool $denyReverse = false): \ExtIO\Host\Host
+    private static function relay(Engine $engine, string $guest, \EXT\IO\Host\Registry $registry, string $name, bool $denyForward = false, bool $denyReverse = false): \EXT\IO\Host\Host
     {
         $cases = realpath(self::FIXTURES . '/registry-cases.json');
         $h = $engine->process(self::output($guest, '--descriptor', $cases, $name), $guest, ['--guest', $cases, $name],
@@ -430,7 +430,7 @@ final class HostTest extends TestCase
         $guests = (array) $cases->guests;
         $contract = static fn (string $name): array => ['name' => $guests[$name], 'version' => 'v1'];
         foreach ($cases->cases as $c) {
-            $registry = new \ExtIO\Host\Registry($engine);
+            $registry = new \EXT\IO\Host\Registry($engine);
             $hosts = [];
             foreach (array_keys($guests) as $name) {
                 $hosts[$name] = self::relay($engine, $guest, $registry, $name,
@@ -466,7 +466,7 @@ final class HostTest extends TestCase
             return;
         }
         [$engine, , $guest] = $s;
-        $registry = new \ExtIO\Host\Registry($engine);
+        $registry = new \EXT\IO\Host\Registry($engine);
         $b = self::relay($engine, $guest, $registry, 'b');
         $status = static function (callable $f): string {
             try {
@@ -493,7 +493,7 @@ final class HostTest extends TestCase
         // A destroyed host has left the registry.
         self::assertSame('not_found', $status(static fn () => $registry->unregister($b1)));
         // Dropping the registry before its hosts, or the reverse, frees both safely.
-        $other = new \ExtIO\Host\Registry($engine);
+        $other = new \EXT\IO\Host\Registry($engine);
         $source = self::relay($engine, $guest, $other, 'a');
         $other = null;
         $source = null;
@@ -511,7 +511,7 @@ final class HostTest extends TestCase
             self::assertThrows(\Error::class, static fn() => clone $writer);
             $error = self::assertThrows(HostError::class, fn() => $engine->packageWriter($home));
             self::assertSame('exists', $error->status);
-            $code = 'require $argv[1]; try { $w=(new ExtIO\\Host\\Engine())->packageWriter($argv[2]); exit(3); } catch (ExtIO\\Host\\HostError $e) { exit($e->status === "exists" ? 0 : 4); }';
+            $code = 'require $argv[1]; try { $w=(new EXT\\IO\\Host\\Engine())->packageWriter($argv[2]); exit(3); } catch (EXT\\IO\\Host\\HostError $e) { exit($e->status === "exists" ? 0 : 4); }';
             [$status, $out, $err] = Subprocess::run([PHP_BINARY, '-r', $code, __DIR__ . '/../autoload.php', $home], '');
             self::assertSame(0, $status, $out . $err);
             $writer->close();

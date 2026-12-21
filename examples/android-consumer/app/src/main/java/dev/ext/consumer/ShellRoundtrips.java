@@ -1,19 +1,19 @@
 package dev.ext.consumer;
 
 import android.app.Activity;
-import io.github.webong.ext.clipboard.ClipboardItem;
-import io.github.webong.ext.clipboard.ClipboardPolicy;
-import io.github.webong.ext.clipboard.ClipboardRepresentation;
-import io.github.webong.ext.clipboard.ClipboardSnapshot;
-import io.github.webong.ext.clipboard.android.SystemClipboard;
-import io.github.webong.ext.system.SurfaceSnapshot;
-import io.github.webong.ext.system.AccessibilitySnapshot;
-import io.github.webong.ext.system.PermissionSnapshot;
-import io.github.webong.ext.system.android.SystemAccessibilityObserver;
-import io.github.webong.ext.system.android.SystemPermissionObserver;
-import io.github.webong.ext.system.android.SystemSurfaceObserver;
-import io.github.webong.ext.network.NetworkSnapshot;
-import io.github.webong.ext.network.android.SystemNetworkObserver;
+import io.ext.clipboard.ClipboardItem;
+import io.ext.clipboard.ClipboardPolicy;
+import io.ext.clipboard.ClipboardRepresentation;
+import io.ext.clipboard.ClipboardSnapshot;
+import io.ext.clipboard.android.SystemClipboard;
+import io.ext.system.SurfaceSnapshot;
+import io.ext.system.AccessibilitySnapshot;
+import io.ext.system.PermissionSnapshot;
+import io.ext.system.android.SystemAccessibilityObserver;
+import io.ext.system.android.SystemPermissionObserver;
+import io.ext.system.android.SystemSurfaceObserver;
+import io.ext.network.NetworkSnapshot;
+import io.ext.network.android.SystemNetworkObserver;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 
@@ -37,7 +37,7 @@ public final class ShellRoundtrips {
             try {
                 clipboard.write(initial, Collections.singletonList(item));
                 throw new AssertionError("stale generation was accepted");
-            } catch (io.github.webong.ext.clipboard.ClipboardException expected) {
+            } catch (io.ext.clipboard.ClipboardException expected) {
                 check(expected.code, expected.code.equals("changed"));
             }
             clipboard.clear(snapshot.generation);

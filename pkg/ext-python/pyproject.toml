@@ -25,4 +25,4 @@ requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
-packages = ["ext_io", "ext_io.plugin", "ext_io.host"]
+packages = ["ext_io", "ext_io.guest", "ext_io.host"]

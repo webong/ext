@@ -41,12 +41,12 @@ or call `Dispose` on the UI thread to revoke every registration.
 using var views = new AppWebViewHost(ApproveScriptAsync);
 var workspace = views.Register("selected", webView, webView.Profile, reviewedScripts);
 var descriptor = AppWebViewHost.CreateDescriptor(applicationIdentity);
-using var peer = engine.LivePeerServer(descriptor, "my-app", ledgerPath: ledgerPath,
-    ledgerLibrary: ledgerLibrary);
+using var peer = engine.LivePeerServer(descriptor, "my-app");
 peer.StartServer();
 ```
 
-Drain the peer events from a worker, authorize review, renewal, and each
+Drain the peer events from a worker, answer `peer_directory` events from your
+application's shared ledger store, authorize review, renewal, and each
 invocation with application policy, and pass the verified request and its
 native `deadline_ms` to `views.HandleAsync`. Answer with the returned Ext
 response. The view host dispatches to the owning UI thread. On application

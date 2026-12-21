@@ -3,11 +3,11 @@
 //   ExtIO.Conformance conformance <descriptor.json>   pkg/ext-go/engine/plugin/plugintest, TestDotnetGuest
 //   ExtIO.Conformance frames <frames-descriptor.json> tests/crosslang, TestDotnetFramesGuest
 //
-// The frames guest (lib/plugin/testdata/v1/frames-descriptor.json, docs/plugin-guest-frames.md)
+// The frames guest (lib/pledge/testdata/v1/frames-descriptor.json, docs/plugin-guest-frames.md)
 // reports progress and calls its host. It reads inline, so it answers the operations that need a
 // reader of its own (idle, collect, burst) with the public error "unsupported".
 using System.Text.Json.Nodes;
-using ExtIO.Plugin;
+using EXT.IO.Guest;
 
 if (args.Length != 2 || args[0] is not ("conformance" or "frames"))
 {

@@ -8,8 +8,7 @@ import (
 )
 
 // Serve's success path owns the process (go-plugin serves until the host
-// disconnects), so the real launch is covered by the guest in testdata, which
-// serves through it. Its refusals return at once and are checked here.
+// disconnects), so only its refusals, which return at once, are checked here.
 func TestServeRefusesBeforeServing(t *testing.T) {
 	var typedNil *plugin.Guest
 	if err := Serve(nil, "grpc"); !errors.Is(err, plugin.ErrDenied) {

@@ -6,7 +6,7 @@ driver takes from it; this script adds the archive's URL, its SHA-256 (from chec
 root directory.
 
 Usage: library-citation.py <layout.json> <version> <tag> <dist-dir> [base-url]
-  layout.json  {"library": "ext_plugin", "archive": "ext-plugin-{version}-{platform}.tar.gz",
+  layout.json  {"library": "ext_pledge", "archive": "ext-pledge-{version}-{platform}.tar.gz",
                 "assets": [{"platform": "linux-x86_64", "targets": ["linux/amd64"], "drivers": {...}}]}
                an asset may name its own "archive" pattern (a target's c2go translation is one)
   base-url     where the release's files are published; default the repository's GitHub release

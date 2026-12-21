@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost"
 	"io"
 	"net"
 	"strings"
@@ -32,7 +33,7 @@ func TestRoundTripAndRemoteErrors(t *testing.T) {
 			return r.Payload, nil
 		})
 	}()
-	s, err := plugin.Open(context.Background(), d, plugin.Options{
+	s, err := refhost.Open(context.Background(), d, plugin.Options{
 		Verify:    func(context.Context, plugin.Descriptor) error { return nil },
 		Connect:   func(context.Context, plugin.Descriptor) (plugin.Backend, error) { return NewClient(host), nil },
 		Authorize: func(context.Context, plugin.Request) error { return nil },

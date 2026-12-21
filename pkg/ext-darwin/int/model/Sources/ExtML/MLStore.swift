@@ -7,7 +7,7 @@ import Foundation
 /// publishes only after all checks pass.
 public final class MLStore {
     private let rootURL: URL
-    private let queue = DispatchQueue(label: "io.github.webong.ext.ml.store", attributes: .concurrent)
+    private let queue = DispatchQueue(label: "io.ext.ml.store", attributes: .concurrent)
 
     /// Maximum total bundle size in bytes.
     public let maxTotalBytes: Int64

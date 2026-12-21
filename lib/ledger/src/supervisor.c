@@ -1,4 +1,4 @@
-/* The process supervisor (pkg/ext-go/engine/ledger/supervisor in Go). It runs local component
+/* The process supervisor (pkg/ext-go/cengine/ledger/supervisor in Go). It runs local component
  * processes and projects their observed lifecycle into the ext.runtime
  * namespace. An instance's state changes under its lock, and its graph fact is
  * applied before that lock is released, so an observer never sees a state the
@@ -23,11 +23,13 @@ typedef struct {
   int alive;
 } sv_orphan;
 
+enum { OP_MARK = 0, OP_TERMINATE = 1, OP_ADOPT = 2 };
+
 struct ext_ledger_supervisor {
   ext_ledger_store *store;
   int64_t log_limit, lease_ms, retain;
-  int require_checksum, terminate_orphans;
-  char *runtime_id;
+  int require_checksum, orphan_policy, outlive;
+  char *runtime_id, *log_dir;
   char owner[33];
   ll_mutex *mu;
   ll_cond *cv;
@@ -43,20 +45,23 @@ struct sv_managed {
   char id[33];
   lj_value *spec;    /* normalised: artifact, endpoints, connections, dependencies, environment, args */
   lj_value *secrets; /* NAME -> value for every launch; never projected, wiped when freed */
-  char *command, *path, *dir;
+  char *command, *path, *dir, *log_path;
   int64_t max_attempts, initial_delay, max_delay, readiness_timeout;
   int await_ready;      /* readiness is the caller's to report */
+  int adopted;          /* adopted from a predecessor supervisor */
+  ll_proc *adopted_proc;
   int64_t ready_pid;    /* the launch a report is for */
   int ready_result;     /* 0 none yet, 1 ready, 2 not ready */
   ll_mutex *mu;
   ll_cond *cv;
   ext_ledger_context ctx; /* canceled when stopped */
+  volatile int detach_flag;
   const char *state, *health, *last_error;
   int64_t pid, crash_count;
   char identity[65];
   ll_time started, updated;
   int has_exit, exit_code;
-  int done, exited, refs, linked;
+  int done, exited, detached, refs, linked;
   ll_thread *thread;
   ll_mutex *log_mu;
   char *log;
@@ -319,11 +324,13 @@ static void wipe(lj_value *secrets) {
 }
 
 static void managed_free(sv_managed *m) {
+  if (m->adopted_proc) ll_proc_detach(m->adopted_proc);
   lj_free(m->spec);
   wipe(m->secrets);
   free(m->command);
   free(m->path);
   free(m->dir);
+  free(m->log_path);
   free(m->log);
   ll_mutex_free(m->mu);
   ll_mutex_free(m->log_mu);
@@ -452,7 +459,7 @@ static int project_locked(sv_managed *m) {
   int bad = set(attrs, "artifact_id", rec_str(aid)) | set(attrs, "artifact_revision", rec_str(rev)) | set(attrs, "state", rec_str(m->state)) |
             set(attrs, "runtime_id", rec_str(s->runtime_id)) | set(attrs, "crash_count", rec_num((double)m->crash_count)) |
             set(attrs, "supervisor_owner", rec_str(s->owner));
-  if (is_active(m->state) || m->state == ST_STOPPING) {
+  if ((is_active(m->state) || m->state == ST_STOPPING) && !m->detached) {
     ll_time until = now_utc();
     until.sec += s->lease_ms / 1000;
     until.nsec += (int32_t)((s->lease_ms % 1000) * 1000000);
@@ -465,6 +472,9 @@ static int project_locked(sv_managed *m) {
   if (m->health && *m->health) bad |= set(attrs, "health", rec_str(m->health));
   if (*sum) bad |= set(attrs, "artifact_checksum", rec_str(sum));
   if (m->pid > 0) bad |= set(attrs, "pid", rec_num((double)m->pid)) | set(attrs, "process_identity", rec_str(m->identity)) | set(attrs, "isolated", rec_bool(1));
+  if (m->has_exit) bad |= set(attrs, "exit_code", rec_num(m->exit_code));
+  if (m->log_path && *m->log_path) bad |= set(attrs, "log_path", rec_str(m->log_path));
+  if (m->await_ready) bad |= set(attrs, "await_readiness", rec_bool(1));
   if (m->last_error && *m->last_error) bad |= set(attrs, "last_error", rec_str(m->last_error));
   if (m->started.set) bad |= set(attrs, "started_at", time_value(&m->started));
   char *artifact = join2("artifact/", aid), *process = join2("process/", m->id), *runtime = join2("runtime/", s->runtime_id);
@@ -554,17 +564,18 @@ static void record_failure(sv_managed *m, const char *reason) { transition(m, ST
 static void record_stopped(sv_managed *m) { transition(m, ST_STOPPED, "unhealthy", NULL, 0); }
 
 static int canceled(sv_managed *m) { return ll_flag_load(&m->ctx.canceled) != 0; }
+static int detached(sv_managed *m) { return ll_flag_load(&m->detach_flag) != 0; }
 
-/* Sleeps for ms unless m is stopped first; 1 when the whole time passed. */
+/* Sleeps for ms unless m is stopped or detached first; 1 when the whole time passed. */
 static int sleep_unless_stopped(sv_managed *m, int64_t ms) {
   int64_t until = ll_now_unix_ms() + ms;
   ll_mutex_lock(m->mu);
-  while (!canceled(m)) {
+  while (!canceled(m) && !detached(m)) {
     int64_t left = until - ll_now_unix_ms();
     if (left <= 0) break;
     ll_cond_wait(m->cv, m->mu, left);
   }
-  int slept = !canceled(m);
+  int slept = !canceled(m) && !detached(m);
   ll_mutex_unlock(m->mu);
   return slept;
 }
@@ -647,7 +658,7 @@ static int wait_readiness(sv_managed *m) {
   int64_t pid = m->pid;
   int rc = 0;
   while (!(m->ready_pid == pid && m->ready_result)) {
-    if (canceled(m)) {
+    if (canceled(m) || detached(m)) {
       rc = EXT_LEDGER_CANCELED;
       break;
     }
@@ -664,11 +675,13 @@ static int wait_readiness(sv_managed *m) {
   return rc;
 }
 
-/* Waits for the process; when m is stopped (or stop is set), ends it politely, then by force after 5 s. */
+/* Waits for the process; when m is stopped (or stop is set), ends it politely,
+ * then by force after 5 s. When detached, returns without touching the process. */
 static int wait_process(sv_managed *m, ll_proc *p, int stop) {
   int code = 0;
-  while (!stop && !canceled(m))
+  while (!stop && !canceled(m) && !detached(m))
     if (ll_proc_wait(p, 20, &code) == 0) return code;
+  if (detached(m)) return 0;
   if (ll_proc_wait(p, 0, &code) == 0) return code;
   ll_proc_terminate(p, 0);
   if (ll_proc_wait(p, 5000, &code) == 0) return code;
@@ -678,6 +691,21 @@ static int wait_process(sv_managed *m, ll_proc *p, int stop) {
 }
 
 static void trim_instances(ext_ledger_supervisor *s, sv_managed *self);
+
+static void finish_detached(sv_managed *m, ll_proc *p) {
+  ext_ledger_supervisor *s = m->s;
+  ll_proc_detach(p);
+  ll_mutex_lock(m->mu);
+  m->detached = 1;
+  m->updated = now_utc();
+  project_locked(m);
+  m->done = 1;
+  ll_cond_broadcast(m->cv);
+  ll_mutex_unlock(m->mu);
+  ll_mutex_lock(s->mu);
+  m->exited = 1;
+  ll_mutex_unlock(s->mu);
+}
 
 static void run(void *arg) {
   sv_managed *m = arg;
@@ -693,6 +721,16 @@ static void run(void *arg) {
     if (canceled(m)) {
       record_stopped(m);
       break;
+    }
+    if (detached(m)) {
+      ll_mutex_lock(m->mu);
+      m->done = 1;
+      ll_cond_broadcast(m->cv);
+      ll_mutex_unlock(m->mu);
+      ll_mutex_lock(s->mu);
+      m->exited = 1;
+      ll_mutex_unlock(s->mu);
+      return;
     }
     if (verify_artifact(m->path, rec_field(lj_get(m->spec, "artifact"), "checksum"))) {
       record_failure(m, "artifact verification failed");
@@ -715,7 +753,15 @@ static void run(void *arg) {
     /* Any process given resolved secrets can print them. Discard its output
      * entirely; exact-value redaction cannot make arbitrary output safe. */
     int secret = m->secrets && m->secrets->u.object.len > 0;
-    ll_proc_spec ps = {m->path, argv, m->dir, (const char *const *)env, secret ? NULL : sink, m};
+    if (s->outlive && !secret && s->log_dir && !m->log_path) {
+      char *base = join3(s->log_dir, "/", m->id);
+      if (base) {
+        m->log_path = join2(base, ".log");
+        free(base);
+      }
+    }
+    ll_proc_spec ps = {m->path, argv, m->dir, (const char *const *)env, (!secret && !s->outlive) ? sink : NULL, m, s->outlive,
+                       (!secret && s->outlive) ? m->log_path : NULL};
     if (canceled(m)) {
       free(argv);
       free_environment(env);
@@ -732,13 +778,13 @@ static void run(void *arg) {
       attempt++;
       if (!should_restart(m, attempt)) break;
       if (!sleep_unless_stopped(m, backoff(m, attempt))) {
-        record_stopped(m);
+        if (!detached(m)) record_stopped(m);
         break;
       }
       continue;
     }
     /* Some restricted hosts deny process metadata reads. The process can
-     * still run, but recovery will never end an unverified PID. */
+     * still run, but recovery will never end or adopt an unverified PID. */
     char identity[65];
     if (ll_proc_identity(pid, identity)) identity[0] = 0;
     ll_mutex_lock(m->mu);
@@ -750,9 +796,13 @@ static void run(void *arg) {
     if (!m->started.set) m->started = m->updated;
     project_unlock(m);
     int ready = wait_readiness(m);
+    if (detached(m)) {
+      finish_detached(m, p);
+      return;
+    }
     if (ready == 0) {
       ll_mutex_lock(m->mu);
-      if (!canceled(m) && m->state == ST_RUNNING) {
+      if (!canceled(m) && !detached(m) && m->state == ST_RUNNING) {
         m->state = ST_READY;
         m->health = "healthy";
         m->updated = now_utc();
@@ -760,6 +810,10 @@ static void run(void *arg) {
       project_unlock(m);
     }
     int code = wait_process(m, p, ready != 0);
+    if (detached(m)) {
+      finish_detached(m, p);
+      return;
+    }
     ll_proc_terminate(p, 1); /* clear descendants even if the leader exited first */
     ll_proc_close(p);
     ll_mutex_lock(m->mu);
@@ -790,7 +844,7 @@ static void run(void *arg) {
     if (!should_restart(m, attempt)) break;
     transition(m, ST_RESTARTING, NULL, NULL, 0);
     if (!sleep_unless_stopped(m, backoff(m, attempt))) {
-      transition(m, ST_STOPPED, NULL, NULL, 0);
+      if (!detached(m)) transition(m, ST_STOPPED, NULL, NULL, 0);
       break;
     }
   }
@@ -801,6 +855,87 @@ static void run(void *arg) {
   trim_instances(s, m);
   ll_mutex_lock(s->mu);
   m->exited = 1; /* nothing of this thread touches m after this */
+  ll_mutex_unlock(s->mu);
+}
+
+/* Monitors an adopted process until it exits, is stopped, or is detached again.
+ * Adopted instances are never restarted automatically; callers own restart decisions. */
+static void run_adopted(void *arg) {
+  sv_managed *m = arg;
+  ext_ledger_supervisor *s = m->s;
+  ll_proc *p = m->adopted_proc;
+  m->adopted_proc = NULL;
+  int ready = 0, code = -1, exited = 0;
+  if (m->state == ST_RUNNING && m->await_ready) {
+    ready = wait_readiness(m);
+    if (detached(m)) {
+      finish_detached(m, p);
+      return;
+    }
+    if (ready == 0) {
+      ll_mutex_lock(m->mu);
+      if (!canceled(m) && !detached(m) && m->state == ST_RUNNING) {
+        m->state = ST_READY;
+        m->health = "healthy";
+        m->updated = now_utc();
+      }
+      project_unlock(m);
+    }
+  }
+  if (ready == 0) {
+    while (!canceled(m) && !detached(m)) {
+      if (ll_proc_wait(p, 20, &code) == 0) {
+        exited = 1;
+        break;
+      }
+    }
+    if (detached(m)) {
+      finish_detached(m, p);
+      return;
+    }
+  }
+  if (!exited) {
+    if (ll_proc_wait(p, 0, &code) != 0) {
+      ll_proc_terminate(p, 0);
+      if (ll_proc_wait(p, 5000, &code) != 0) {
+        ll_proc_terminate(p, 1);
+        ll_proc_wait(p, -1, &code);
+      }
+    }
+  }
+  ll_proc_close(p);
+  ll_mutex_lock(m->mu);
+  m->pid = 0;
+  m->identity[0] = 0;
+  m->health = "unhealthy";
+  m->updated = now_utc();
+  if (code >= 0) {
+    m->has_exit = 1;
+    m->exit_code = code;
+  }
+  if (canceled(m)) {
+    m->state = ST_STOPPED;
+    m->last_error = "";
+  } else if (ready) {
+    m->state = ST_CRASHED;
+    m->crash_count++;
+    m->last_error = "readiness or handshake failed";
+  } else if (code == 0) {
+    m->state = ST_STOPPED;
+    m->last_error = "";
+  } else {
+    m->state = ST_CRASHED;
+    m->crash_count++;
+    m->last_error = code >= 0 ? "process exited unsuccessfully" : "adopted process exited";
+  }
+  project_unlock(m);
+  ll_mutex_lock(m->mu);
+  m->done = 1;
+  ll_cond_broadcast(m->cv);
+  ll_mutex_unlock(m->mu);
+  trim_instances(s, m);
+  ll_mutex_lock(s->mu);
+  m->exited = 1;
   ll_mutex_unlock(s->mu);
 }
 
@@ -856,11 +991,162 @@ static void trim_instances(ext_ledger_supervisor *s, sv_managed *self) {
 
 /* ---- recovery ---- */
 
+static int64_t int_attribute(const lj_value *attrs, const char *key) {
+  const lj_value *v = lj_get(attrs, key);
+  return v && v->type == LJ_NUMBER ? (int64_t)v->u.number : 0;
+}
+
+static const lj_value *find_vertex(const lj_value *vs, const char *id) {
+  for (size_t i = 0; vs && i < vs->u.array.len; i++)
+    if (strcmp(rec_field(vs->u.array.items[i], "id"), id) == 0) return vs->u.array.items[i];
+  return NULL;
+}
+
+static lj_value *reconstruct_spec(const lj_value *snap, const lj_value *v, const char *id) {
+  const lj_value *vs = lj_get(snap, "vertices"), *es = lj_get(snap, "edges"), *attrs = lj_get(v, "attributes");
+  lj_value *spec = rec_obj(), *art = rec_obj(), *args = lj_new(LJ_ARRAY), *env = rec_obj(), *endpoints = lj_new(LJ_ARRAY),
+           *connections = lj_new(LJ_ARRAY), *deps = lj_new(LJ_ARRAY);
+  int bad = set(art, "id", rec_str(rec_field(attrs, "artifact_id"))) |
+            set(art, "revision", rec_str(rec_field(attrs, "artifact_revision"))) |
+            set(art, "checksum", rec_str(rec_field(attrs, "artifact_checksum"))) | set(spec, "artifact", art) |
+            set(spec, "command", rec_str("")) | set(spec, "args", args) | set(spec, "environment", env) |
+            set(spec, "endpoints", endpoints) | set(spec, "connections", connections) | set(spec, "dependencies", deps);
+  char *pid_vid = join2("process/", id);
+  bad |= !pid_vid;
+  for (size_t i = 0; !bad && es && i < es->u.array.len; i++) {
+    const lj_value *e = es->u.array.items[i];
+    if (strcmp(rec_field(e, "from"), pid_vid) != 0) continue;
+    const char *type = rec_field(e, "type"), *to = rec_field(e, "to");
+    if (strcmp(type, RT "/exposes-endpoint") == 0) {
+      const lj_value *ev = find_vertex(vs, to);
+      const lj_value *ea = ev ? lj_get(ev, "attributes") : NULL;
+      const char *eid = strncmp(to, "endpoint/", 9) == 0 ? to + 9 : to;
+      lj_value *ep = rec_obj();
+      const char *dir = ea ? rec_field(ea, "direction") : "";
+      bad |= set(ep, "id", rec_str(eid)) | set(ep, "address", rec_str(ea ? rec_field(ea, "address") : "")) |
+             set(ep, "transport", rec_str(ea ? rec_field(ea, "transport") : "")) |
+             (*dir ? set(ep, "direction", rec_str(dir)) : 0) | lj_array_push(endpoints, ep);
+    } else if (strcmp(type, RT "/depends-on") == 0) {
+      const lj_value *dv = find_vertex(vs, to);
+      const lj_value *da = dv ? lj_get(dv, "attributes") : NULL;
+      const char *cid = da && *rec_field(da, "component_id") ? rec_field(da, "component_id") : (strncmp(to, "dependency/", 11) == 0 ? to + 11 : to);
+      bad |= lj_array_push(deps, rec_str(cid));
+    }
+  }
+  for (size_t i = 0; !bad && es && i < es->u.array.len; i++) {
+    const lj_value *e = es->u.array.items[i];
+    if (strcmp(rec_field(e, "type"), RT "/connected-to") != 0) continue;
+    const char *from = rec_field(e, "from"), *to = rec_field(e, "to");
+    const char *sid = strncmp(from, "endpoint/", 9) == 0 ? from + 9 : from;
+    const char *tid = strncmp(to, "endpoint/", 9) == 0 ? to + 9 : to;
+    int has_s = 0, has_t = 0;
+    for (size_t j = 0; j < endpoints->u.array.len; j++) {
+      const char *eid = rec_field(endpoints->u.array.items[j], "id");
+      has_s |= strcmp(eid, sid) == 0;
+      has_t |= strcmp(eid, tid) == 0;
+    }
+    if (!has_s || !has_t) continue;
+    const char *cid = rec_field(e, "id");
+    if (strncmp(cid, "connected-to/", 13) == 0) cid += 13;
+    lj_value *c = rec_obj();
+    const lj_value *meta = lj_get(e, "attributes");
+    bad |= set(c, "id", rec_str(cid)) | set(c, "source_endpoint", rec_str(sid)) | set(c, "target_endpoint", rec_str(tid)) |
+           (meta && meta->type == LJ_OBJECT && meta->u.object.len ? set(c, "metadata", lj_clone(meta)) : 0) | lj_array_push(connections, c);
+  }
+  free(pid_vid);
+  if (bad) {
+    lj_free(spec);
+    return NULL;
+  }
+  return spec;
+}
+
+static int adopt_instance(ext_ledger_supervisor *s, const lj_value *snap, const lj_value *v, const char *id, const char *st,
+                          int64_t pid, const char *identity, ll_proc *p) {
+  if (strlen(id) >= sizeof((sv_managed *)0)->id) {
+    ll_proc_detach(p);
+    return EXT_LEDGER_INVALID;
+  }
+  const lj_value *attrs = lj_get(v, "attributes");
+  lj_value *spec = reconstruct_spec(snap, v, id);
+  sv_managed *m = spec ? calloc(1, sizeof *m) : NULL;
+  if (!m) {
+    lj_free(spec);
+    ll_proc_detach(p);
+    return EXT_LEDGER_IO;
+  }
+  m->s = s;
+  strcpy(m->id, id);
+  m->spec = spec;
+  m->adopted = 1;
+  m->adopted_proc = p;
+  m->pid = pid;
+  memcpy(m->identity, identity, sizeof m->identity);
+  m->crash_count = int_attribute(attrs, "crash_count");
+  const char *started = str_field(attrs, "started_at");
+  if (started) ll_time_parse(started, strlen(started), &m->started);
+  const char *log_path = str_field(attrs, "log_path");
+  if (log_path && *log_path) m->log_path = copy_string(log_path);
+  const lj_value *await = lj_get(attrs, "await_readiness");
+  m->await_ready = await && await->type == LJ_BOOL && await->u.boolean;
+  const char *restore = st;
+  if (restore == ST_ORPHANED) {
+    const char *prev = state_of(str_field(attrs, "previous_state"));
+    if (prev && (prev == ST_READY || prev == ST_RUNNING)) restore = prev;
+    else restore = strcmp(rec_field(attrs, "health"), "healthy") == 0 ? ST_READY : ST_RUNNING;
+  }
+  if (restore == ST_READY) {
+    m->state = ST_READY;
+    m->health = "healthy";
+  } else {
+    m->state = ST_RUNNING;
+    m->health = "starting";
+  }
+  m->last_error = "";
+  m->updated = now_utc();
+  m->mu = ll_mutex_new();
+  m->log_mu = ll_mutex_new();
+  m->cv = ll_cond_new();
+  m->refs = 1;
+  if (!m->mu || !m->log_mu || !m->cv || (log_path && *log_path && !m->log_path)) {
+    managed_free(m);
+    return EXT_LEDGER_IO;
+  }
+  ll_mutex_lock(m->mu);
+  int rc = project_locked(m);
+  ll_mutex_unlock(m->mu);
+  if (rc) {
+    managed_free(m);
+    return rc;
+  }
+  ll_mutex_lock(s->mu);
+  m->next = s->list;
+  s->list = m;
+  m->linked = 1;
+  ll_mutex_unlock(s->mu);
+  if (ll_thread_start(&m->thread, run_adopted, m)) {
+    ll_mutex_lock(s->mu);
+    for (sv_managed **pp = &s->list; *pp; pp = &(*pp)->next)
+      if (*pp == m) {
+        *pp = m->next;
+        break;
+      }
+    m->linked = 0;
+    unref_locked(m);
+    ll_mutex_unlock(s->mu);
+    return EXT_LEDGER_IO;
+  }
+  return 0;
+}
+
 static lj_value *recovered_vertex(const ext_ledger_supervisor *s, const lj_value *v, const char *state, int alive) {
   lj_value *out = rec_obj(), *attrs = lj_clone(lj_get(v, "attributes"));
   if (!attrs) attrs = rec_obj();
   int bad = !attrs || attrs->type != LJ_OBJECT;
   if (!bad) {
+    const char *prev = str_field(attrs, "state");
+    if (alive && strcmp(state, ST_ORPHANED) == 0 && prev && strcmp(prev, ST_ORPHANED) != 0 && !str_field(attrs, "previous_state"))
+      bad |= set(attrs, "previous_state", rec_str(prev));
     bad |= set(attrs, "state", rec_str(state)) | set(attrs, "health", rec_str("unhealthy")) | set(attrs, "supervisor_owner", rec_str(s->owner));
     const char *drop[] = {"lease_until", "pid", "process_identity"};
     for (size_t d = 0; d < (alive ? 1u : 3u); d++)
@@ -893,11 +1179,6 @@ static int mark_recovered(ext_ledger_supervisor *s, const lj_value *v, const cha
   return apply(s->store, tx);
 }
 
-static int64_t int_attribute(const lj_value *attrs, const char *key) {
-  const lj_value *v = lj_get(attrs, key);
-  return v && v->type == LJ_NUMBER ? (int64_t)v->u.number : 0;
-}
-
 static int mine(const ext_ledger_supervisor *s, const lj_value *v, const char **state) {
   const lj_value *attrs = lj_get(v, "attributes");
   *state = rec_field(attrs, "state");
@@ -910,6 +1191,21 @@ static int recover_orphans(ext_ledger_supervisor *s) {
   if (rc) return rc;
   const lj_value *vs = lj_get(snap, "vertices");
   ll_time now = now_utc();
+  /* Pass 1: fail closed if any instance of this runtime still has a live supervisor lease. */
+  for (size_t i = 0; vs && i < vs->u.array.len; i++) {
+    const lj_value *v = vs->u.array.items[i], *attrs = lj_get(v, "attributes");
+    const char *state;
+    if (!mine(s, v, &state)) continue;
+    const char *st = state_of(state);
+    if (!st || !(is_active(st) || st == ST_STOPPING || st == ST_ORPHANED)) continue;
+    const char *lease = str_field(attrs, "lease_until");
+    ll_time until;
+    if (lease && ll_time_parse(lease, strlen(lease), &until) == 0 && time_before(&now, &until) && st != ST_ORPHANED) {
+      lj_free(snap);
+      return EXT_LEDGER_BUSY; /* the runtime still has a live supervisor lease */
+    }
+  }
+  /* Pass 2: recover, adopt, terminate, or mark each instance. */
   for (size_t i = 0; !rc && vs && i < vs->u.array.len; i++) {
     const lj_value *v = vs->u.array.items[i], *attrs = lj_get(v, "attributes");
     const char *state;
@@ -921,18 +1217,26 @@ static int recover_orphans(ext_ledger_supervisor *s) {
     int64_t pid = int_attribute(attrs, "pid");
     const char *identity = rec_field(attrs, "process_identity");
     int alive = pid > 0 && ll_proc_alive(pid);
-    const char *lease = str_field(attrs, "lease_until");
-    ll_time until;
-    if (lease && ll_time_parse(lease, strlen(lease), &until) == 0 && time_before(&now, &until) && st != ST_ORPHANED) {
-      rc = EXT_LEDGER_BUSY; /* the runtime still has a live supervisor lease */
-      break;
-    }
     if (!alive) {
       rc = mark_recovered(s, v, ST_STOPPED, 0);
       continue;
     }
     const lj_value *isolated = lj_get(attrs, "isolated");
-    if (s->terminate_orphans && *identity && isolated && isolated->type == LJ_BOOL && isolated->u.boolean && ll_proc_terminate_orphan(pid, identity) == 0) {
+    if (s->orphan_policy == OP_ADOPT && *identity) {
+      ll_proc *p = NULL;
+      int arc = ll_proc_attach(pid, identity, &p);
+      if (arc == EXT_LEDGER_NOT_FOUND || arc == EXT_LEDGER_CHANGED) {
+        /* Original process exited (and its PID may have been reused): never adopt. */
+        rc = mark_recovered(s, v, ST_STOPPED, 0);
+        continue;
+      }
+      if (arc == 0) {
+        rc = adopt_instance(s, snap, v, id, st, pid, identity, p);
+        continue;
+      }
+    }
+    if (s->orphan_policy == OP_TERMINATE && *identity && isolated && isolated->type == LJ_BOOL && isolated->u.boolean &&
+        ll_proc_terminate_orphan(pid, identity) == 0) {
       rc = mark_recovered(s, v, ST_STOPPED, 0);
       continue;
     }
@@ -1056,6 +1360,7 @@ static void supervisor_free(ext_ledger_supervisor *s) {
   }
   free(s->orphans);
   free(s->runtime_id);
+  free(s->log_dir);
   ll_mutex_free(s->mu);
   ll_cond_free(s->cv);
   free(s);
@@ -1074,7 +1379,11 @@ int ext_ledger_supervisor_open(ext_ledger_store *store, const ext_ledger_supervi
   if (o.lease_ms < 3) return EXT_LEDGER_INVALID; /* lease duration must be at least 3 milliseconds */
   if (o.retain_terminal <= 0) o.retain_terminal = 256;
   if (!o.orphan_policy || !*o.orphan_policy) o.orphan_policy = "mark";
-  if (strcmp(o.orphan_policy, "mark") != 0 && strcmp(o.orphan_policy, "terminate") != 0) return EXT_LEDGER_INVALID;
+  int policy = OP_MARK;
+  if (strcmp(o.orphan_policy, "mark") == 0) policy = OP_MARK;
+  else if (strcmp(o.orphan_policy, "terminate") == 0) policy = OP_TERMINATE;
+  else if (strcmp(o.orphan_policy, "adopt") == 0) policy = OP_ADOPT;
+  else return EXT_LEDGER_INVALID;
   static const char schema[] = "{\"namespace\":\"" RT "\",\"version\":\"1\"}";
   int rc = ext_ledger_store_register(store, NULL, schema, sizeof schema - 1);
   if (rc) return rc;
@@ -1085,14 +1394,55 @@ int ext_ledger_supervisor_open(ext_ledger_store *store, const ext_ledger_supervi
   s->lease_ms = o.lease_ms;
   s->retain = o.retain_terminal;
   s->require_checksum = o.require_checksum;
-  s->terminate_orphans = strcmp(o.orphan_policy, "terminate") == 0;
+  s->orphan_policy = policy;
+  s->outlive = o.outlive != 0;
   s->runtime_id = copy_string(o.runtime_id);
+  if (o.log_dir && *o.log_dir) {
+    s->log_dir = copy_string(o.log_dir);
+    if (!s->log_dir) rc = EXT_LEDGER_IO;
+  } else if (s->outlive && ll_store_dir(store)) {
+    /* Place logs beside the file store directory, never inside its strict ledger.json layout. */
+    const char *base = ll_store_dir(store);
+    size_t blen = strlen(base);
+    while (blen > 1 && (base[blen - 1] == '/' || base[blen - 1] == '\\')) blen--;
+    char *trimmed = malloc(blen + 1);
+    if (!trimmed) rc = EXT_LEDGER_IO;
+    else {
+      memcpy(trimmed, base, blen);
+      trimmed[blen] = 0;
+      s->log_dir = join2(trimmed, ".supervisor-logs");
+      free(trimmed);
+      if (!s->log_dir) rc = EXT_LEDGER_IO;
+    }
+  }
+  if (!rc && s->log_dir) rc = ll_mkdir(s->log_dir);
   s->mu = ll_mutex_new();
   s->cv = ll_cond_new();
-  if (!s->runtime_id || !s->mu || !s->cv || ll_random_hex(s->owner, 16)) rc = EXT_LEDGER_IO;
+  if (!rc && (!s->runtime_id || !s->mu || !s->cv || ll_random_hex(s->owner, 16))) rc = EXT_LEDGER_IO;
   if (!rc) rc = recover_orphans(s);
   if (!rc && ll_thread_start(&s->lease, renew_leases, s)) rc = EXT_LEDGER_IO;
   if (rc) {
+    /* Detach any instances already adopted during recovery without ending them. */
+    if (s->mu) {
+      ll_mutex_lock(s->mu);
+      sv_managed *rest = s->list;
+      s->list = NULL;
+      for (sv_managed *m = rest; m; m = m->next) {
+        ll_flag_store(&m->detach_flag, 1);
+        ll_mutex_lock(m->mu);
+        ll_cond_broadcast(m->cv);
+        ll_mutex_unlock(m->mu);
+      }
+      ll_mutex_unlock(s->mu);
+      while (rest) {
+        sv_managed *m = rest;
+        rest = m->next;
+        ll_thread_join(m->thread);
+        m->thread = NULL;
+        m->linked = 0;
+        unref(m);
+      }
+    }
     supervisor_free(s);
     return rc;
   }
@@ -1344,6 +1694,48 @@ int ext_ledger_supervisor_logs(ext_ledger_supervisor *s, const char *id, char **
   *out = NULL;
   sv_managed *m = lookup(s, id);
   if (!m) return EXT_LEDGER_NOT_FOUND;
+  ll_mutex_lock(m->mu);
+  char *log_path = m->log_path ? copy_string(m->log_path) : NULL;
+  int had_path = m->log_path != NULL;
+  ll_mutex_unlock(m->mu);
+  if (had_path) {
+    unref(m);
+    if (!log_path) return EXT_LEDGER_IO;
+    ll_file *f = NULL;
+    int rc = ll_file_open(log_path, LL_READ, &f);
+    free(log_path);
+    if (rc == EXT_LEDGER_NOT_FOUND) {
+      char *empty = calloc(1, 1);
+      if (!empty) return EXT_LEDGER_IO;
+      *out = empty;
+      if (out_len) *out_len = 0;
+      return 0;
+    }
+    if (rc) return rc;
+    uint64_t size = 0;
+    rc = ll_file_size(f, &size);
+    uint64_t limit = (uint64_t)s->log_limit;
+    uint64_t off = size > limit ? size - limit : 0;
+    size_t want = (size_t)(size - off);
+    char *copy = rc ? NULL : malloc(want + 1);
+    if (!rc && !copy) rc = EXT_LEDGER_IO;
+    size_t pos = 0;
+    while (!rc && pos < want) {
+      size_t got = 0;
+      rc = ll_file_read_at(f, off + pos, copy + pos, want - pos, &got);
+      if (!got) break;
+      pos += got;
+    }
+    ll_file_close(f);
+    if (rc) {
+      free(copy);
+      return rc;
+    }
+    copy[pos] = 0;
+    *out = copy;
+    if (out_len) *out_len = pos;
+    return 0;
+  }
   ll_mutex_lock(m->log_mu);
   char *copy = malloc(m->log_len + 1);
   if (copy) {
@@ -1430,6 +1822,35 @@ int ext_ledger_supervisor_resolve_orphan(ext_ledger_supervisor *s, const ext_led
 
 void ext_ledger_supervisor_close(ext_ledger_supervisor *s) {
   if (!s) return;
+  if (s->outlive) {
+    /* Stop renewing leases first so no lease is rewritten after detach clears it. */
+    ll_mutex_lock(s->mu);
+    s->closed = 1;
+    s->stopping = 1;
+    ll_cond_broadcast(s->cv);
+    ll_mutex_unlock(s->mu);
+    ll_thread_join(s->lease);
+    ll_mutex_lock(s->mu);
+    sv_managed *rest = s->list;
+    s->list = NULL;
+    for (sv_managed *m = rest; m; m = m->next) {
+      ll_flag_store(&m->detach_flag, 1);
+      ll_mutex_lock(m->mu);
+      ll_cond_broadcast(m->cv);
+      ll_mutex_unlock(m->mu);
+    }
+    ll_mutex_unlock(s->mu);
+    while (rest) {
+      sv_managed *m = rest;
+      rest = m->next;
+      ll_thread_join(m->thread);
+      m->thread = NULL;
+      m->linked = 0;
+      unref(m);
+    }
+    supervisor_free(s);
+    return;
+  }
   ll_mutex_lock(s->mu);
   s->closed = 1;
   size_t n = 0;

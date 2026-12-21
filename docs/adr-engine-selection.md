@@ -4,25 +4,25 @@ Status: accepted and built on the engine stack (`engine/c2goengine`, the `cengin
 `cgoengine` rename, the selection package, and the `contract` → `engine` rename with the
 selection in `core`). The branches are pull requests; tags are the coordinator's.
 
-Superseded in part on 2026-11-19: the C engine in `lib/plugin` is now the main plugin engine, and
+Superseded in part on 2026-11-19: the C engine in `lib/pledge` is now the main plugin engine, and
 the decision "The oracle stays the oracle" below no longer holds. New engine and host features land
 in C first, the pure-Go engine follows to keep parity, and where the engines disagree the C engine and
 the shared fixtures decide. The rest of this record (the three engines, the names, who chooses) stands.
 See [engine parity](plugin-engine-parity.md).
 
 Moved on 2026-11-22: the selection package became `pkg/ext-go/plugin` (umbrella), with its names and
-order from `pkg/ext-go/core/driver`. Removed on 2026-11-24: Go binds lib/plugin through its library
+order from `pkg/ext-go/core/driver`. Removed on 2026-11-24: Go binds lib/pledge through its library
 interface, driven by its description (`cengine/library`), and no package chooses between the engines. The import
 path `pkg/ext-go/core` is the `core` module, which has no root package. See
 [the library opener](adr-library-opener.md).
 
-The C engine in `lib/plugin` can be reached three ways, and `pkg/ext-go` picks between
+The C engine in `lib/pledge` can be reached three ways, and `pkg/ext-go` picks between
 them. The three are named alike, as engines:
 
 | engine | module | needs | role |
 | --- | --- | --- | --- |
 | the pure-Go engine | `pkg/ext-go/engine` (formerly `contract`) | nothing | the **oracle**: written separately, so a bug in the C cannot hide in it; also the portable default |
-| the C engine through cgo | `pkg/ext-go/cgoengine` (formerly `cengine`) | cgo and `libext_plugin_host_static` | the C itself at native speed |
+| the C engine through cgo | `pkg/ext-go/cgoengine` (formerly `cengine`) | cgo and `libext_pledge_host_static` | the C itself at native speed |
 | the C engine translated to Go | `pkg/ext-go/c2goengine` | nothing (Go 1.26 for the module) | the C run as Go by ccgo: about twice as slow as native, about twice as fast as the oracle on the services measured |
 
 The package that chooses between them is `pkg/ext-go/core`, in the umbrella module.
@@ -36,7 +36,7 @@ process or an instance manager are skipped there.
 ## Decisions
 
 **The oracle stays the oracle** (superseded on 2026-11-19, see the status above). The pure-Go engine is never replaced by another engine. A
-change to the plugin contract lands in `engine` and `lib/plugin` together, and `enginetest`
+change to the plugin contract lands in `engine` and `lib/pledge` together, and `enginetest`
 compares them. An engine that disagrees with the oracle is the one that is wrong until
 proven otherwise.
 
@@ -116,8 +116,8 @@ A module path and its tags are a pair (see `docs/module-history.md`, the section
 - Moved with the modules: their directories and `go.work` entries, the subpackages, every
   import, `scripts/cengine-sync.sh` (now `scripts/cgoengine-sync.sh`), the workflows, the docs
   and the arch tests.
-- Kept: the build tags `ext_cengine` and `ext_cengine_shared`, the `EXT_CENGINE_*` variables,
-  `scripts/plugin-cengine*.sh` and the `examples/cengine` directories of the other language
+- Kept (until 2026-12-17, when the direct binding was removed and the tags went with it): the build tags `ext_cengine` and `ext_cengine_shared`, the `EXT_CENGINE_*` variables,
+  `scripts/pledge-cengine*.sh` and the `examples/cengine` directories of the other language
   bindings. They name the C engine, not the Go module, and are public build lines of every
   consumer.
 

@@ -3,7 +3,10 @@ package supervisor
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,6 +17,9 @@ import (
 func TestNativeSupervisorChild(t *testing.T) {
 	if os.Getenv("EXT_SUPERVISOR_FIXTURE") != "1" {
 		return
+	}
+	if os.Getenv("EXT_SUPERVISOR_OUTLIVE_LOG") == "1" {
+		fmt.Println("outlive-hello")
 	}
 	time.Sleep(30 * time.Second)
 	os.Exit(0)
@@ -88,6 +94,103 @@ func TestNativeSupervisor(t *testing.T) {
 		t.Fatalf("closed: %v", err)
 	}
 	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNativeSupervisorOutliveAndAdopt(t *testing.T) {
+	path := os.Getenv("EXT_LEDGER_LIBRARY")
+	if path == "" {
+		t.Skip("requires EXT_LEDGER_LIBRARY")
+	}
+	n, err := library.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l, err := ledger.Bind(n)
+	if err != nil {
+		t.Fatal(err)
+	}
+	storeDir := filepath.Join(t.TempDir(), "ledger")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	s1, err := l.OpenStore(ctx, "file", storeDir, ledger.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	opts := NativeOptions{RuntimeID: "go-adopt", OrphanPolicy: "adopt", Outlive: true, LeaseMilliseconds: 200}
+	sup1, err := OpenNative(ctx, s1, opts)
+	if err != nil {
+		s1.Close()
+		t.Fatal(err)
+	}
+	executable, err := os.Executable()
+	if err != nil {
+		sup1.Close()
+		s1.Close()
+		t.Fatal(err)
+	}
+	started, err := sup1.Start(ctx, NativeSpec{
+		Artifact:  Artifact{ID: "adopt-go", Revision: "1"},
+		Command:   executable,
+		Args:      []string{"-test.run=^TestNativeSupervisorChild$"},
+		Environment: map[string]string{"EXT_SUPERVISOR_FIXTURE": "1", "EXT_SUPERVISOR_OUTLIVE_LOG": "1"},
+		Endpoints: []Endpoint{{ID: "ep-go", Address: "unix:///tmp/go-adopt.sock", Transport: "unix"}},
+	}, nil)
+	if err != nil {
+		sup1.Close()
+		s1.Close()
+		t.Fatal(err)
+	}
+	ready, err := sup1.Await(ctx, started.ID, StateReady)
+	if err != nil {
+		sup1.Stop(ctx, started.ID)
+		sup1.Close()
+		s1.Close()
+		t.Fatal(err)
+	}
+	// Close with Outlive=true detaches without ending the worker.
+	if err := sup1.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := s1.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s2, err := l.OpenStore(ctx, "file", storeDir, ledger.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s2.Close()
+	sup2, err := OpenNative(ctx, s2, opts)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer sup2.Close()
+	adopted, err := sup2.Instance(ctx, started.ID)
+	if err != nil {
+		t.Fatalf("adopted instance missing: %v", err)
+	}
+	if adopted.PID != ready.PID || adopted.State != StateReady || len(adopted.Endpoints) != 1 {
+		t.Fatalf("adopted mismatch: got %+v want pid=%d state=ready", adopted, ready.PID)
+	}
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		logs, err := sup2.Logs(ctx, started.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(logs, "outlive-hello") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("expected outlive-hello in adopted logs, got %q", logs)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err := sup2.Stop(ctx, started.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := sup2.Await(ctx, started.ID, StateStopped); err != nil {
 		t.Fatal(err)
 	}
 }

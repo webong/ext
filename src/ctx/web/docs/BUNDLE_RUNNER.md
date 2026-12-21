@@ -1,7 +1,7 @@
 # Local web bundles
 
 Go `bundle.Run`, Swift `ExtWebKit.BundleRunner`, and Java
-`io.github.webong.ext.web.android.BundleRunner` run an immutable directory of web
+`io.ext.web.android.BundleRunner` run an immutable directory of web
 content. All implementations live in `src/ctx/web`; the mobile SDK packages ship
 these sources. They do not depend on the plugin engine, Expo, or product adapters.
 

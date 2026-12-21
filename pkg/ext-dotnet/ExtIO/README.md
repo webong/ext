@@ -7,7 +7,7 @@ Ruby, PHP, Lua or .NET's own `ExtIO.Host`) can run it as a process. It uses the 
 
 ```csharp
 using System.Text.Json.Nodes;
-using ExtIO.Plugin;
+using EXT.IO.Guest;
 
 Guest.ServeStdio("plugin.json", (contract, operation, payload) => operation switch
 {
@@ -36,6 +36,6 @@ descriptor), validates every request the way the Go host does, and calls the han
 - **Standard output.** `ServeStdio` sends `Console.Out` to standard error, so stray
   `Console.WriteLine` output cannot corrupt the protocol stream.
 
-The rules are checked against the shared fixtures in `lib/plugin/testdata/v1` (frames, the progress
+The rules are checked against the shared fixtures in `lib/pledge/testdata/v1` (frames, the progress
 rate limiter and the wire model) by `ExtIO.Tests`. The Go conformance and frames suites run the guest
 in `ExtIO.Conformance` (`scripts/lang/csharp.sh test`).

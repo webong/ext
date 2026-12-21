@@ -6,7 +6,7 @@ import (
 	"os"
 
 	"github.com/webong/ext/src/ctx/internal/config"
-	modpkg "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	modpkg "github.com/webong/ext/src/ctx/internal/adapter"
 )
 
 func shareSpaceCommand(resolver *config.Resolver, space string, args []string, stdout, stderr io.Writer) int {
@@ -64,7 +64,7 @@ func shareSpaceCommand(resolver *config.Resolver, space string, args []string, s
 		}
 		if matched == nil {
 			if untrusted != nil {
-				fmt.Fprintf(stderr, "ctx: adapter %s offers share space %s but is not trusted; run ctx adapter trust %s after reviewing it\n", untrusted.Manifest.Name, space, untrusted.Manifest.Name)
+				fmt.Fprintf(stderr, "ctx: adapter %s offers share space %s but is not trusted; run ext package trust %s after reviewing it\n", untrusted.Manifest.Name, space, untrusted.Manifest.Name)
 				return 1
 			}
 			fmt.Fprintf(stderr, "ctx: no share space %s is registered\n", space)

@@ -9,7 +9,7 @@ before dispatch. The app reviews each operation independently of native consent.
 | SDK | Media capture | Audio playback |
 | --- | --- | --- |
 | iOS Swift SDK | `ExtMediaPeer` exposes ReplayKit in-app capture and a ReplayKit Broadcast Upload Extension. The approved source determines whether video, app audio or microphone samples are delivered. | `ExtAudioPeer` with the SDK's `ExtAudio`. The app sets its AVAudioSession and approves the output grant separately. |
-| Android AAR | `io.github.webong.ext.system.android.SystemMediaGuest` exposes authorized MediaProjection video and optional capturable app audio on Android 10 or later. The app owns the projection intent result and foreground service. | The same guest can advertise independent `ext.system.audio/v1` playback through the Android audio track. |
+| Android AAR | `io.ext.system.android.SystemMediaGuest` exposes authorized MediaProjection video and optional capturable app audio on Android 10 or later. The app owns the projection intent result and foreground service. | The same guest can advertise independent `ext.system.audio/v1` playback through the Android audio track. |
 
 These capabilities ship with the respective SDK builds from this source. The
 app and any upload extension are installed under app ownership. The app

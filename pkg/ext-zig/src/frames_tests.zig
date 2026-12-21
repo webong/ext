@@ -1,7 +1,7 @@
-// Progress events and reverse calls: the shared fixtures (lib/plugin/testdata/v1), which the Go
+// Progress events and reverse calls: the shared fixtures (lib/pledge/testdata/v1), which the Go
 // contract computes and every SDK reproduces, and the router behind jsonline.serve, run against a
-// scripted host. The fixtures are read from EXT_FIXTURES, or from ../../lib/plugin/testdata/v1 or
-// lib/plugin/testdata/v1 (the build root or the repository root, whichever the test runs in).
+// scripted host. The fixtures are read from EXT_FIXTURES, or from ../../lib/pledge/testdata/v1 or
+// lib/pledge/testdata/v1 (the build root or the repository root, whichever the test runs in).
 const std = @import("std");
 const w = @import("wire.zig");
 const f = @import("frames.zig");
@@ -23,9 +23,9 @@ fn readFixture(a: A, name: []const u8) ![]u8 {
         candidates[count] = std.mem.span(dir);
         count += 1;
     }
-    candidates[count] = "../../lib/plugin/testdata/v1";
+    candidates[count] = "../../lib/pledge/testdata/v1";
     count += 1;
-    candidates[count] = "lib/plugin/testdata/v1";
+    candidates[count] = "lib/pledge/testdata/v1";
     count += 1;
     for (candidates[0..count]) |dir| {
         const path = try std.fmt.allocPrint(a, "{s}/{s}\x00", .{ dir, name });

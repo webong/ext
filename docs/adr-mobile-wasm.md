@@ -9,10 +9,10 @@ from a project's own README on 2026-10-08) or **unverified**.
 A Swift or Kotlin app that hosts third-party ext plugins cannot load downloaded
 native code: iOS and Google Play forbid it (**unverified**: the exact store rules
 were not read). Interpreted WebAssembly is the usual way around that. The shared C
-engine in `lib/plugin` has no WebAssembly runtime, and the Go implementation
+engine in `lib/pledge` has no WebAssembly runtime, and the Go implementation
 in `pkg/ext-go/wasm/runtime` uses wazero. What should mobile hosts use?
 
-## Option 1: a C-callable interpreter in `lib/plugin`
+## Option 1: a C-callable interpreter in `lib/pledge`
 
 Every binding (Swift, Kotlin, the rest) would get it. Candidates, from their READMEs:
 
@@ -111,8 +111,8 @@ pages, which is why the web engine gained an opt-in `CrossOriginIsolation` optio
 That is fragile inside an app's embedded webview, where the page is not served over
 ordinary HTTP.
 
-The plugin C ABI (`lib/plugin/include/ext_plugin_guest.h`) is the other shape: a handful
-of synchronous functions (`ext_plugin_guest_open`, `ext_plugin_guest_call`, `ext_plugin_guest_close`)
+The plugin C ABI (`lib/pledge/include/ext_pledge_guest.h`) is the other shape: a handful
+of synchronous functions (`ext_pledge_guest_open`, `ext_pledge_guest_call`, `ext_pledge_guest_close`)
 with caller-owned buffers. A guest compiled to WebAssembly that **exports** those
 functions (a reactor) needs no blocking input, no Worker and no isolation. The page,
 or any interpreter, just calls the exports. The contract, including the allocation
@@ -130,7 +130,7 @@ decided by the project owner after the evidence above.
    Android). It ships nothing extra, and the spike shows the hard part works. A
    host loads the guest into a hidden webview and passes `ext.io.pc/v1` messages
    across the page boundary. Its isolation is `restricted`.
-2. **Fallback: WAMR** as an in-process interpreter in `lib/plugin`, for hosts
+2. **Fallback: WAMR** as an in-process interpreter in `lib/pledge`, for hosts
    where the webview is unsuitable: no usable webview, a need for the stricter
    `sandboxed` guarantee, or behaviour that must not depend on the platform's
    browser. Prototype it with the build options noted above (instruction metering
@@ -138,10 +138,10 @@ decided by the project owner after the evidence above.
    startup time, memory or deterministic fuel matter more than avoiding a Rust
    build. Do not pick wasm3 alone because of its maintenance notice.
 3. **One guest format for both: a WebAssembly reactor.** The guest exports the
-   existing `ext_plugin_guest_*` functions plus an allocation export, so the same module
+   existing `ext_pledge_guest_*` functions plus an allocation export, so the same module
    runs in a webview and in an interpreter, and neither needs a blocking input
    queue, a Worker, a `SharedArrayBuffer` or cross-origin isolation. The allocation
-   convention (`ext_plugin_guest_alloc` and `ext_plugin_guest_free`) is defined in
+   convention (`ext_pledge_guest_alloc` and `ext_pledge_guest_free`) is defined in
    [the reactor ABI](plugin-reactor-abi.md).
 4. **Keep the command-style stdio guest** as a desktop and server format. It works in
    browsers only with the isolation machinery in the spike, so it is not the mobile
@@ -168,7 +168,7 @@ Reported by the mobile SDK session, not re-run here:
   webview early and keep it, not create one per call. Nothing was measured on a
   physical device, so treat these as simulator figures.
 
-**The WAMR fallback is built** in [`lib/plugin/wamr`](../lib/plugin/wamr/README.md), behind the engine's extension-backend interface. The Rust SDK's conformance reactor passes its test on macOS, in the iOS 18.3 Simulator and on an Android 14 emulator, and a deadline, cancel or close stops a running guest in about the time asked (300 ms, 200 ms, 200 ms). On macOS, connecting took 34 to 43 ms and a call's median was about 0.4 ms, with 12 MB of memory. Building it taught three things the earlier evaluation did not: reference types and bulk memory must be on for toolchain-built reactors to load; WAMR only warns about an unknown import and loads the module anyway, so the backend checks imports itself; and the engine's own subprocess backend needs Android API 28.
+**The WAMR fallback is built** in [`lib/pledge/wamr`](../lib/pledge/wamr/README.md), behind the engine's extension-backend interface. The Rust SDK's conformance reactor passes its test on macOS, in the iOS 18.3 Simulator and on an Android 14 emulator, and a deadline, cancel or close stops a running guest in about the time asked (300 ms, 200 ms, 200 ms). On macOS, connecting took 34 to 43 ms and a call's median was about 0.4 ms, with 12 MB of memory. Building it taught three things the earlier evaluation did not: reference types and bulk memory must be on for toolchain-built reactors to load; WAMR only warns about an unknown import and loads the module anyway, so the backend checks imports itself; and the engine's own subprocess backend needs Android API 28.
 
 A second run by another agent, also on a simulator and emulator only, saw the same
 results for the browser route and measured an in-app WKWebView start-up of 8.24 s with a

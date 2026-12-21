@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost/process"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/inprocess"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 	"net"
@@ -39,7 +39,7 @@ func TestBindings(t *testing.T) {
 	})
 }
 func TestFrozenV1Fixtures(t *testing.T) {
-	data, err := os.ReadFile("../../../../../lib/plugin/testdata/v1/descriptor.json")
+	data, err := os.ReadFile("../../../../../lib/pledge/testdata/v1/descriptor.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestFrozenV1Fixtures(t *testing.T) {
 	if err := plugin.MatchHandshake(d, plugintest.Descriptor()); err != nil {
 		t.Fatal(err)
 	}
-	data, err = os.ReadFile("../../../../../lib/plugin/testdata/v1/invalid.json")
+	data, err = os.ReadFile("../../../../../lib/pledge/testdata/v1/invalid.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func warmUpPython(t *testing.T, python, dir string) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, python, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import ext_io.plugin", dir)
+	cmd := exec.CommandContext(ctx, python, "-I", "-c", "import sys; sys.path.insert(0, sys.argv[1]); import ext_io.guest", dir)
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("python warm-up failed: %v\n%s", err, out)
 	}

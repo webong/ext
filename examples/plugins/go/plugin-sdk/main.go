@@ -7,7 +7,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
-	cgoengine "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	cgoengine "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/author"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/capability"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/instance"

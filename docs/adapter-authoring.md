@@ -8,7 +8,7 @@ the `ext.adapter/2.0` tool contract; a provider such as `xallet.app/tab/coreml` 
 `model.tensor/v1` and is still a sealed Ext package.
 
 Use `ext` as the main installation entry point. The commands below use
-`ext package`. CTX provides project-aware management through `ext ctx adapter`.
+`ext package`. CTX and CTN consume installed adapters and do not manage them;
 CTN can consume installed adapters without running CTX; `ext ctn adapter ls` is read-only.
 
 Adapters belong to Ext, not to the interface that invokes them. CTX and CTN

@@ -2,18 +2,18 @@
 
 declare(strict_types=1);
 
-// The frames conformance guest (lib/plugin/testdata/v1/frames-descriptor.json,
+// The frames conformance guest (lib/pledge/testdata/v1/frames-descriptor.json,
 // docs/plugin-guest-frames.md): reports progress and calls its host. It reads inline, so it
 // answers the operations that need a reader of its own (idle, collect, burst) with the public
 // error "unsupported".
 
 require __DIR__ . '/../autoload.php';
 
-use ExtIO\Plugin;
-use ExtIO\Plugin\CallInfo;
-use ExtIO\Plugin\FrameError;
-use ExtIO\Plugin\Progress;
-use ExtIO\Plugin\RemoteError;
+use EXT\IO\Guest;
+use EXT\IO\Guest\CallInfo;
+use EXT\IO\Guest\FrameError;
+use EXT\IO\Guest\Progress;
+use EXT\IO\Guest\RemoteError;
 
 const HOST = ['host.svc', 'v1'];
 
@@ -44,7 +44,7 @@ function report(CallInfo $call, Progress $event): ?string
 
 function handle(string $contract, string $operation, mixed $payload): mixed
 {
-    $call = Plugin\currentCall();
+    $call = Guest\currentCall();
     $payload = $payload instanceof stdClass ? $payload : new stdClass();
     switch ($operation) {
         case 'stream':
@@ -55,7 +55,7 @@ function handle(string $contract, string $operation, mixed $payload): mixed
         case 'flood':
             $dropped = 0;
             for ($i = 0, $n = $payload->count ?? 300; $i < $n; $i++) {
-                if (report($call, Progress::log('x')) === Plugin\DROPPED) {
+                if (report($call, Progress::log('x')) === Guest\DROPPED) {
                     $dropped++;
                 }
             }
@@ -68,7 +68,7 @@ function handle(string $contract, string $operation, mixed $payload): mixed
                 'bytes' => $limits?->bytesPerSecond ?? 0,
             ];
         case 'split':
-            $pieces = Plugin\splitProgressText($payload->text);
+            $pieces = Guest\splitProgressText($payload->text);
             foreach ($pieces as $piece) {
                 report($call, Progress::out($piece));
             }
@@ -102,4 +102,4 @@ function handle(string $contract, string $operation, mixed $payload): mixed
     throw new RuntimeException('unknown operation');
 }
 
-Plugin\serveStdio(__DIR__ . '/../../../lib/plugin/testdata/v1/frames-descriptor.json', handle(...), redactErrors: true);
+Guest\serveStdio(__DIR__ . '/../../../lib/pledge/testdata/v1/frames-descriptor.json', handle(...), redactErrors: true);

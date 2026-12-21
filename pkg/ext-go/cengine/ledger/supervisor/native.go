@@ -18,6 +18,8 @@ type NativeOptions struct {
 	OrphanPolicy      string `json:"orphan_policy,omitempty"`
 	LeaseMilliseconds int64  `json:"lease_ms,omitempty"`
 	RetainTerminal    int    `json:"retain_terminal,omitempty"`
+	Outlive           bool   `json:"outlive,omitempty"`
+	LogDir            string `json:"log_dir,omitempty"`
 }
 type NativeRestart struct {
 	MaxAttempts              int   `json:"max_attempts,omitempty"`

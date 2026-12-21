@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// Go programs reach the plugin system through pkg/ext-go/cgoengine/plugin, which
+// Go programs reach the plugin system through pkg/ext-go/cgoengine/pledge, which
 // re-exports the data model that lives in pkg/ext-go/engine/plugin and runs on
 // the C engine or in pure Go. Only the plugin
 // library itself and the runtime backends that implement engine.Backend
@@ -54,7 +54,7 @@ func TestGoProgramsImportCgoengineNotTheEnginePackage(t *testing.T) {
 				}
 				if name == pluginRoot {
 					rel, _ := filepath.Rel(root, path)
-					t.Errorf("%s imports %s; import github.com/webong/ext/pkg/ext-go/cgoengine/plugin instead", filepath.ToSlash(rel), name)
+					t.Errorf("%s imports %s; import github.com/webong/ext/pkg/ext-go/cgoengine/pledge instead", filepath.ToSlash(rel), name)
 				}
 			}
 			return nil

@@ -20,14 +20,12 @@ the detailed API reference.
 ## Entry points and compatibility
 
 `ext` is the only public executable. Adapter management
-runs through `ext adapter …`; `ext ctx adapter …` exposes the same
-commands with CTX's project selection. `ext ctn …` consumes installed capabilities;
-`ext ctn adapter ls` lists adapters but does not install them. Both management
-entry points call `pkg/ext-go/engine/plugin/host/adapter/adaptercmd`.
+runs through `ext package …` and `ext source …`. `ext ctx …` and `ext ctn …` consume installed
+capabilities; `ext ctn adapter ls` lists adapters but does not install them.
 
 `ext package doctor NAME` checks package integrity, trust and target compatibility
-without executing the adapter. `ext ctx adapter doctor NAME` retains CTX's project selection
-and invocation policy through a callback into the shared command.
+without executing the adapter. `ctx doctor` runs each selected adapter's own diagnostics with the
+project's selection.
 
 These are ext adapters regardless of which product invokes them. Availability
 requires a compatible declared capability, the configured adapter home, package
@@ -390,12 +388,12 @@ script. A declarative adapter cannot also have an executable, commands, `support
 `engine` or a selector. `nvm` and `xcode` are declarative.
 
 An installer can also report everything it has installed through the optional
-`inventory` capability. CTX calls `inventory` with no arguments during `ctx graph scan`
+`inventory` capability. `ext package inventory scan` calls `inventory` with no arguments
 and expects one report on stdout: scopes with their coverage, the installations in each,
 and instances such as containers. The bounds are 4 MiB and 30 seconds. A run that fails,
-times out or prints something that is not a valid report changes no record; CTX records
+times out or prints something that is not a valid report changes no record; `ext` records
 the failure and keeps what earlier scans saw. A complete scope is replaced by what it
-lists, and a partial or refused one only gains and updates records. `ctx inventory`
+lists, and a partial or refused one only gains and updates records. `ext package inventory`
 shows what the graph holds. The report, its rules and the deletion rule are in
 [the inventory ADR](adr-inventory.md) and `tests/fixtures/system/inventory/v1`. A
 declarative installer has no executable, so it cannot serve `inventory`.
@@ -532,7 +530,9 @@ use a different path, event set, and template format while using the same ctx
 commands.
 
 The package includes a `claude` launcher file that delegates to
-`ctx run claude "$@"`. When trusted, ctx installs that launcher beside `ctx`.
+`ctx run claude "$@"`, declared as a file artifact in the package's `ext.launcher/v1`
+metadata (`{"launchers":[{"name":"claude","artifact":"launcher"}]}`). When the package is
+trusted, `ext package trust` installs that launcher beside `ext`.
 It locates the real CLI with the shim directory excluded from `PATH` and passes
 its absolute path in `EXT_ADAPTER_REAL_COMMAND`, preventing recursive shim
 calls. Computer commands do not require a project selection; the adapter still
@@ -568,7 +568,7 @@ configuration are decided by the selected adapter's CLI.
 
 The optional `claude_code` and `codex` packages install `claude` and `codex`
 shims. Put ctx's bin directory before the vendor CLI directory on `PATH`, then
-activate them with `ctx setup --adapters claude_code,codex`. `ctx run claude
+install and trust them with `ext package`. `ctx run claude
 --version` and `ctx run codex --version` reach the installed CLIs. To install
 project hooks, provide a handler executable; ctx passes the event name as its
 first argument and preserves the vendor's JSON stdin/stdout, stderr, and exit
@@ -845,9 +845,8 @@ context when launching their underlying tool.
 ## Lifecycle
 
 ~~~sh
-ext adapter available
-ext adapter add example
-ext adapter refresh
+ext source import-catalog ./catalog
+ext source list
 ext package test ./example
 ext package install ./example
 ext package inspect example
@@ -929,12 +928,10 @@ ext package install --source example
 ext package trust example
 ~~~
 
-The optional installer-provided catalog lives under `$EXT_HOME/catalog/adapters`
-(or `EXT_CATALOG_HOME`). A default core-only installation has no catalog.
-Request adapter selection with the installer to obtain it; `ctx setup` and
-`ext adapter add` then copy selected catalog packages into the active adapter
-store and trust their checksums. Catalog membership is installer metadata, not
-a privilege or manifest property.
+A catalog is an `ext source`: `ext source import-catalog <directory>` reviews a directory of
+packages as a named source, and `ext package install --source <name>` installs from it. Neither
+the installer nor `ext source refresh` installs or trusts anything. Catalog membership is
+source metadata, not a privilege or manifest property.
 
 Direct `ext package install ./directory` installation does not imply trust. Trust
 records a checksum over every file in the adapter directory. Any subsequent

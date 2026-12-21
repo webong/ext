@@ -11,8 +11,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/processgraph"
-	modpkg "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/processgraph"
+	modpkg "github.com/webong/ext/src/ctx/internal/adapter"
 	"github.com/webong/ext/src/ctx/internal/config"
 	systemgraph "github.com/webong/ext/src/ctx/internal/graphapi"
 	"github.com/webong/ext/src/ctx/internal/launch"
@@ -81,9 +81,6 @@ func RunContext(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	if args[0] == "action" {
 		return actionCommand(args[1:], stdout, stderr)
 	}
-	if args[0] == "inventory" {
-		return inventoryCommand(args[1:], stdout, stderr)
-	}
 	if args[0] == "service" {
 		return serviceCommand(args[1:], stdout, stderr)
 	}
@@ -121,8 +118,6 @@ func RunContext(ctx context.Context, args []string, stdout, stderr io.Writer) in
 		return explain(resolver, stdout, stderr)
 	case "env":
 		return showEnvironment(resolver, stdout, stderr)
-	case "adapter":
-		return adapterCommand(resolver, args[1:], stdout, stderr)
 	case "computer":
 		return computerCommand(args[1:], stdout, stderr)
 	case "manager":
@@ -137,8 +132,6 @@ func RunContext(ctx context.Context, args []string, stdout, stderr io.Writer) in
 			return 2
 		}
 		return computerPlugin(resolver, args[2:], stdout, stderr)
-	case "setup":
-		return setupCommand(args[1:], os.Stdin, stdout, stderr)
 	case "set":
 		return setContext(resolver, args[1:], stdout, stderr)
 	case "clear":
@@ -214,7 +207,6 @@ usage:
   ctx set <selector> <name> [options]
   ctx clear [selector|profile]
   ctx profile <ls|show|use|set|unset|env|env-unset|clear> [arguments...]
-  ctx adapter <ls [runtime|surface]|available|add|refresh|inspect|build|pack|index|install|trust|test|doctor|remove> [arguments...]
   ctx computer hooks <print|install|remove> <adapter> [--events <name,...>] [--handler <executable>]
   ctx manager add <name> --provider <adapter> --selection <context>
       [--virtualizer <product>] [--machine <vm>] [--address <adapter-address>]
@@ -233,7 +225,6 @@ usage:
   ctx program installer <add <name> <pattern>...|remove <name>|ls>
       describe an installer yourself by the directories it keeps programs in
   ctx manager app <adapter> <status|start|stop|doctor>
-  ctx setup [adapters] [--all|--minimal|--adapters <name,...>]
   ctx ls <selector>
   ctx open [URL...]
   ctx browser manage <extension|userscript|bookmarklet|session> <action> [--target <browser:profile>] [--input <json>]

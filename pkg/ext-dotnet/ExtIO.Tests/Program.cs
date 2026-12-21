@@ -1,13 +1,13 @@
-// The .NET guest SDK (ExtIO) against the shared fixtures of lib/plugin/testdata/v1, which the Go
+// The .NET guest SDK (ExtIO) against the shared fixtures of lib/pledge/testdata/v1, which the Go
 // contract computes and every SDK reproduces (frames, the sender's rate limiter and the wire
 // model), and a served session end to end on in-memory streams.
 //
 //   dotnet run --project pkg/ext-dotnet/ExtIO.Tests [fixtures-dir]
 using System.Text;
 using System.Text.Json.Nodes;
-using ExtIO.Plugin;
+using EXT.IO.Guest;
 
-var fixtures = args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, "../../../../../../lib/plugin/testdata/v1");
+var fixtures = args.Length > 0 ? args[0] : Path.Combine(AppContext.BaseDirectory, "../../../../../../lib/pledge/testdata/v1");
 JsonNode Fixture(string name) => JsonNode.Parse(File.ReadAllText(Path.Combine(fixtures, name)))!;
 string S(JsonNode? n) => n!.GetValue<string>();
 long L(JsonNode? n) => n!.GetValue<long>();
@@ -218,9 +218,9 @@ Test("progress text splits on character boundaries", () =>
 
 string Hello() => "{\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"hello\",\"operation\":\"session.hello\",\"deadline\":\"2099-01-01T00:00:00Z\"}\n";
 string Request(string id, string op, string payload) =>
-    "{\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"" + id + "\",\"plugin\":{\"id\":\"ctx/conformance\",\"revision\":\"fixture-1\"}," +
+    "{\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"" + id + "\",\"plugin\":{\"id\":\"ext/conformance\",\"revision\":\"fixture-1\"}," +
     "\"contract\":{\"name\":\"ext.conformance\",\"version\":\"v1\"},\"operation\":\"" + op + "\",\"deadline\":\"2099-01-01T00:00:00Z\",\"payload\":" + payload + "}\n";
-var descriptor = (JsonObject)JsonNode.Parse("{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"ctx/conformance\",\"revision\":\"fixture-1\"},\"contracts\":[{\"name\":\"ext.conformance\",\"version\":\"v1\",\"operations\":[{\"name\":\"echo\"},{\"name\":\"fail\"},{\"name\":\"busy\"}]}]}")!;
+var descriptor = (JsonObject)JsonNode.Parse("{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"ext/conformance\",\"revision\":\"fixture-1\"},\"contracts\":[{\"name\":\"ext.conformance\",\"version\":\"v1\",\"operations\":[{\"name\":\"echo\"},{\"name\":\"fail\"},{\"name\":\"busy\"}]}]}")!;
 
 List<JsonNode> Serve(Guest guest, string input)
 {
@@ -239,7 +239,7 @@ Test("a served session answers hello and calls in order", () =>
     });
     var answers = Serve(guest, Hello() + Request("1", "echo", "{\"x\":[1,2.5,\"é\"]}") + Request("2", "busy", "null") + Request("3", "fail", "null") + Request("4", "missing", "null"));
     Check(answers.Count == 5, $"{answers.Count} answers");
-    Check(S(answers[0]["payload"]!["identity"]!["id"]) == "ctx/conformance", "hello answers the descriptor");
+    Check(S(answers[0]["payload"]!["identity"]!["id"]) == "ext/conformance", "hello answers the descriptor");
     Check(Encoding.ASCII.GetString(Wire.Encode(answers[1]["payload"])) == "{\"x\":[1,2.5,\"\\u00e9\"]}", "echo");
     Check(S(answers[2]["error"]!["code"]) == "busy" && L(answers[2]["error"]!["retryAfterMilliseconds"]) == 250, "remote error");
     Check(S(answers[3]["error"]!["code"]) == "provider_error" && S(answers[3]["error"]!["message"]) == "internal detail", "provider error");

@@ -17,22 +17,23 @@ import (
 
 	native "github.com/webong/ext/pkg/ext-go/cengine/ledger"
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	"github.com/webong/ext/src/ctx/internal/adapter"
 	"github.com/webong/ext/src/ctx/inventory"
 	contract "github.com/webong/ext/src/ctx/system/service/inventory"
 )
 
-// TestInstalledInventoryAcceptance is opt-in: scripts/inventory-acceptance.sh builds
-// the CLI and CTX package. Adapters come from the caller, never from Ext's CI.
+// TestInstalledInventoryAcceptance is opt-in: scripts/inventory-acceptance.sh builds the
+// CLI. Adapters come from the caller, never from Ext's CI. The CLI scans and shows the inventory
+// (`ext package inventory`); an embedded Go host then reads and extends the same ledger.
 func TestInstalledInventoryAcceptance(t *testing.T) {
 	cli := os.Getenv("EXT_INVENTORY_CLI")
 	if cli == "" {
 		t.Skip("run scripts/inventory-acceptance.sh with EXT_ADAPTERS")
 	}
-	sources, product := os.Getenv("EXT_ADAPTERS"), os.Getenv("EXT_INVENTORY_CTX")
+	sources := os.Getenv("EXT_ADAPTERS")
 	names := strings.Fields(os.Getenv("EXT_INVENTORY_INSTALLERS"))
-	if sources == "" || product == "" || len(names) < 2 {
-		t.Fatal("requires adapter sources, CTX package and at least two installers")
+	if sources == "" || len(names) < 2 {
+		t.Fatal("requires adapter sources and at least two installers")
 	}
 	seen := map[string]bool{}
 	for _, name := range names {
@@ -45,7 +46,7 @@ func TestInstalledInventoryAcceptance(t *testing.T) {
 	// store, broker credentials, configured program selection or graph policy.
 	for _, entry := range os.Environ() {
 		key, _, _ := strings.Cut(entry, "=")
-		if strings.HasPrefix(key, "EXT_") && key != "EXT_PLUGIN_LIBRARY" && key != "EXT_LEDGER_LIBRARY" {
+		if strings.HasPrefix(key, "EXT_") && key != "EXT_PLEDGE_LIBRARY" && key != "EXT_LEDGER_LIBRARY" {
 			t.Setenv(key, "")
 		}
 	}
@@ -73,8 +74,6 @@ func TestInstalledInventoryAcceptance(t *testing.T) {
 		}
 		return out.Bytes()
 	}
-	run("package", "install", product)
-	run("package", "trust", "ext/ctx")
 	for _, name := range names {
 		archive := filepath.Join(work, name+".zip")
 		run("package", "pack", filepath.Join(sources, name), "--output", archive)
@@ -96,7 +95,7 @@ func TestInstalledInventoryAcceptance(t *testing.T) {
 		var doc struct {
 			Installers []inventory.View `json:"installers"`
 		}
-		data := run("ctx", "inventory", "--installer", name, "--json")
+		data := run("package", "inventory", "--installer", name, "--json")
 		if err := json.Unmarshal(data, &doc); err != nil || len(doc.Installers) != 1 {
 			t.Fatalf("inventory view: %v: %s", err, data)
 		}
@@ -107,7 +106,7 @@ func TestInstalledInventoryAcceptance(t *testing.T) {
 			t.Fatalf("%s: inventory view unexpectedly scanned", name)
 		}
 	}
-	t.Logf("CLI scan: %s", run("ctx", "graph", "scan"))
+	t.Logf("CLI scan: %s", run("package", "inventory", "scan"))
 	baseline := map[string]inventory.View{}
 	for _, name := range names {
 		v := readCLI(name)

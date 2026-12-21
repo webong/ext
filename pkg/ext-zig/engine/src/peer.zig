@@ -16,7 +16,7 @@ pub const Peer = struct {
         }
 
         pub fn deinit(self: *Reply) void {
-            ffi.ext_plugin_free(self.data);
+            ffi.ext_pledge_free(self.data);
             self.* = .{};
         }
     };
@@ -24,7 +24,7 @@ pub const Peer = struct {
     /// Opens a JSON configuration with `"object":"peer"` and its mode-specific fields.
     pub fn init(configuration: []const u8) engine.Error!Peer {
         var handle: u64 = 0;
-        try engine.check(ffi.ext_plugin_open(configuration.ptr, configuration.len, &handle));
+        try engine.check(ffi.ext_pledge_open(configuration.ptr, configuration.len, &handle));
         return .{ .handle = handle };
     }
 
@@ -64,7 +64,7 @@ pub const Peer = struct {
     pub fn close(self: *Peer) engine.Error!void {
         const handle = self.handle;
         self.handle = 0;
-        if (handle != 0) try engine.check(ffi.ext_plugin_close(handle));
+        if (handle != 0) try engine.check(ffi.ext_pledge_close(handle));
     }
 
     pub fn deinit(self: *Peer) void {
@@ -75,7 +75,7 @@ pub const Peer = struct {
         if (self.handle == 0) return error.Closed;
         var reply: Reply = .{};
         errdefer reply.deinit();
-        try engine.check(ffi.ext_plugin_call(self.handle, operation.ptr, input.ptr, input.len, &reply.data, &reply.len));
+        try engine.check(ffi.ext_pledge_call(self.handle, operation.ptr, input.ptr, input.len, &reply.data, &reply.len));
         return reply;
     }
 };

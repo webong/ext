@@ -3,32 +3,111 @@ name = "ext-io"
 version = "0.1.0"
 edition = "2021"
 rust-version = "1.88"
-description = "ext for Rust: the typed plugin host and guest SDK for ext.io.pc/v1"
+description = "ext for Rust: the addon SDK for ext.io.pc/v1 and the binding of the ext engine's C libraries"
 license = "MIT"
 readme = "README.md"
 repository = "https://github.com/webong/ext"
 homepage = "https://github.com/webong/ext/tree/main/pkg/ext-rust"
-keywords = ["plugin", "sdk", "ext", "ffi", "wasi"]
+keywords = ["addon", "sdk", "ext", "ffi", "wasi"]
 categories = ["development-tools"]
+# The engine's C libraries EXT_ENGINE_LINK names (build.rs); nothing is linked otherwise.
+links = "ext_engine"
 
 [features]
-default = ["plugin"]
-# `ext_io::plugin`: the ext.io.pc/v1 host and guest SDK. An area added later (the names
-# system, web and int are reserved) gets a feature of its own, so a plugin-only build compiles none of it.
-plugin = ["dep:serde", "dep:serde_json", "dep:time", "dep:libloading"]
+default = ["addon"]
+# `ext_io::addon`: the ext.io.pc/v1 guest SDK. An area added later (the names system, web and int
+# are reserved) gets a feature of its own, so an addon-only build compiles none of it.
+addon = ["dep:serde", "dep:serde_json", "dep:time"]
+# `ext_io::engine`: any of the engine's C libraries (lib/pledge, lib/ledger, lib/agenda, ...)
+# through the interface they share, driven by each library's own description. Links what
+# EXT_ENGINE_LINK names; a library can also be loaded from a path at run time.
+engine = ["dep:serde", "dep:serde_json"]
+# `ext_io::download`: an HTTPS download under the shared rules (ureq over rustls).
+download = ["dep:ureq"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"], optional = true }
 serde_json = { version = "1", optional = true }
 time = { version = "0.3", features = ["formatting", "parsing"], optional = true }
+ureq = { version = "3.5.2", default-features = false, features = ["rustls"], optional = true }
 
-[target.'cfg(not(target_os = "wasi"))'.dependencies]
-libloading = { version = "0.8", optional = true }
+[dev-dependencies]
+serde_json = "1"
+
+# The network tests (the download helper and its TLS origin) never build for a WASM target: `ring`
+# has no wasm32-wasip1 build, and the WASI guest examples would otherwise pull these in.
+[target.'cfg(not(target_family = "wasm"))'.dev-dependencies]
+rcgen = { version = "0.14", default-features = false, features = ["crypto", "ring"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std"] }
+
+# The addon examples and tests need the addon SDK; the engine ones need the engine feature and,
+# to do anything, a library linked (EXT_ENGINE_LINK) or named for loading (EXT_ENGINE_LOAD).
+[[example]]
+name = "guest"
+required-features = ["addon"]
+
+[[example]]
+name = "frames"
+required-features = ["addon"]
+
+[[example]]
+name = "frames_inline"
+required-features = ["addon"]
 
 [[example]]
 name = "shared"
 crate-type = ["cdylib"]
+required-features = ["addon"]
 
 [[example]]
 name = "reactor_reverse"
 crate-type = ["cdylib"]
+required-features = ["addon"]
+
+[[example]]
+name = "engine_host"
+required-features = ["engine"]
+
+[[test]]
+name = "capability"
+required-features = ["addon"]
+
+[[test]]
+name = "contract"
+required-features = ["addon"]
+
+[[test]]
+name = "fixtures"
+required-features = ["addon"]
+
+[[test]]
+name = "serve"
+required-features = ["addon"]
+
+[[test]]
+name = "engine_core"
+required-features = ["engine"]
+
+[[test]]
+name = "engine_host"
+required-features = ["engine"]
+
+[[test]]
+name = "engine_registry"
+required-features = ["engine"]
+
+[[test]]
+name = "engine_store"
+required-features = ["engine"]
+
+[[test]]
+name = "engine_ledger"
+required-features = ["engine"]
+
+[[test]]
+name = "engine_agenda"
+required-features = ["engine"]
+
+[[test]]
+name = "download"
+required-features = ["download"]

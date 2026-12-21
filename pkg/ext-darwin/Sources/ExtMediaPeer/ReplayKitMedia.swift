@@ -81,7 +81,7 @@ open class MediaBroadcastHandler: SystemBroadcastHandler, @unchecked Sendable {
                 // cleanup was waiting to run.
                 guard sink.claimBroadcastStop() else { return }
                 self?.finishBroadcastWithError(NSError(
-                    domain: "io.github.webong.ext.media", code: 1,
+                    domain: "io.ext.media", code: 1,
                     userInfo: [NSLocalizedDescriptionKey: "Ext media session ended"]
                 ))
             }

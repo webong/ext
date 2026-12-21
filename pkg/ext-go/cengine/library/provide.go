@@ -24,7 +24,7 @@ var provided sync.Map // library -> Copy
 // ErrNotProvided is a library no package of this program provides a copy of.
 var ErrNotProvided = errors.New("no copy of this library is provided")
 
-// Provide records the copy of library (its C prefix, such as ext_plugin) this program carries. The
+// Provide records the copy of library (its C prefix, such as ext_pledge) this program carries. The
 // package ext bundle fetch writes calls it from init; a second, different copy of the same library is
 // a build mistake and panics.
 func Provide(library string, c Copy) {

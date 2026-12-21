@@ -24,14 +24,14 @@ type ReactorOptions = webwasm.ReactorOptions
 
 var reactorABI = webwasm.ReactorABI{
 	Version: reactorABIVersion, MaxMessageBytes: plugin.MaxFrameBytes, SuccessStatus: reactorOK,
-	VersionExport: "ext_plugin_guest_abi_version", OpenExport: "ext_plugin_guest_open",
-	CallExport: "ext_plugin_guest_call", CloseExport: "ext_plugin_guest_close",
-	AllocateExport: "ext_plugin_guest_alloc", FreeExport: "ext_plugin_guest_free",
+	VersionExport: "ext_pledge_guest_abi_version", OpenExport: "ext_pledge_guest_open",
+	CallExport: "ext_pledge_guest_call", CloseExport: "ext_pledge_guest_close",
+	AllocateExport: "ext_pledge_guest_alloc", FreeExport: "ext_pledge_guest_free",
 	InitializeExport: "_initialize", DisallowedExport: "_start",
-	// A reactor may call its host through ext_plugin.reverse
+	// A reactor may call its host through ext_pledge.reverse
 	// (docs/plugin-reactor-abi.md); this host carries no reverse calls yet, so it
 	// answers 2, unavailable, which the guest reports as reverse_unavailable.
-	StubImports: []webwasm.StubImport{{Module: "ext_plugin", Name: "reverse", Params: 5, Result: 2}},
+	StubImports: []webwasm.StubImport{{Module: "ext_pledge", Name: "reverse", Params: 5, Result: 2}},
 }
 
 type ReactorBackend struct {

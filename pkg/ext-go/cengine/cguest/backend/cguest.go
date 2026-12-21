@@ -1,4 +1,4 @@
-// Package backend runs plugin guests built as C shared libraries (lib/plugin/include/ext_plugin_guest.h),
+// Package backend runs plugin guests built as C shared libraries (lib/pledge/include/ext_pledge_guest.h),
 // including Go -buildmode=c-shared guests, as a plugin backend. cengine/cguest loads the library and
 // exchanges bytes; this package speaks the plugin protocol over it: ext.io.pc/v1 frames, the frame
 // limit and default deadline, the descriptor and response checks, and the engine's errors. Native

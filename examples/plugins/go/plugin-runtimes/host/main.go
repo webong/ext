@@ -14,7 +14,7 @@ import (
 
 	"github.com/webong/ext/examples/plugins/go/plugin-runtimes/echo"
 	cguest "github.com/webong/ext/pkg/ext-go/cengine/cguest/backend"
-	cgoengine "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	cgoengine "github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/author"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/nativego"
 	"github.com/webong/ext/pkg/ext-go/wasm"

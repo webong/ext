@@ -21,9 +21,9 @@ browser fallback, or built-in permission vocabulary.
 
 Consumers define domain contracts, payloads, authorization, configuration,
 discovery, package distribution, trust decisions, and endpoint authentication.
-The library supplies the generic mechanics around them: `pkg/ext-go/cgoengine/plugin/host/store`
+The library supplies the generic mechanics around them: `pkg/ext-go/cengine/pledge/host/store`
 installs, upgrades, lists, removes and re-verifies packages, and
-`pkg/ext-go/engine/plugin/host/process` launches process plugins (see below).
+the C engine launches process plugins (`cgoengine/pledge.OpenProcess`, see below).
 Product and native mechanisms selected through Ext belong in adapters, outside ext (see [adapter repositories](adapter-repositories.md)).
 Portable integrity and plugin runtime implementations belong in the library.
 A descriptor, graph
@@ -107,14 +107,14 @@ responses and public errors. The handler still owns domain authorization.
 `plugin.NewGuest` accepts a descriptor and `GuestOptions`; the same guest can
 be served by `jsonline.ServeGuest`, `hashicorp.Plugin`, a native Go factory,
 a WASI command, or the C ABI guest bridge. The host continues to
-use `plugin.Open` and `Session.Call` for every implementation. RPC bindings
+use one session (`pledge.Open` and `Session.Call`, from `cgoengine/pledge`) for every implementation. RPC bindings
 may invoke guest handlers concurrently, so handlers must synchronize mutable
 state. Transport shutdown does not itself destroy a shared guest endpoint.
 
 New backends implement `Backend` on the host side and bind `Endpoint` on the
 guest side. They preserve identity checking, cancellation, envelope limits,
 per-call authorization, and error semantics. They do not add a provider switch
-to `plugin.Open`. Distinct domain APIs retain their own declared contracts.
+to the session's `Open`. Distinct domain APIs retain their own declared contracts.
 
 Native execution inside the host cannot be forcibly terminated. Native Go
 loaders/initializers are synchronous and handlers must honor contexts. C ABI
@@ -169,7 +169,7 @@ A package host chooses a manifest path relative to the package root. Ext
 uses `ext.json` and accepts historical `plugin.json` packages when `ext.json`
 is absent. Existing library entry points without a layout still use
 `plugin.json`. A host can select a different path using
-`ext_plugin_store_open_with_layout`, the described store's `layout` option, or
+`ext_pledge_store_open_with_layout`, the described store's `layout` option, or
 `store.NewWithLayout` in Go. A pinned archive uses the same layout, and
 snapshots retain the selected manifest's bytes and path.
 
@@ -209,8 +209,9 @@ do not count toward the 4096-artifact limit. A tree may hold only regular files
 and directories; symbolic links and special files are rejected, so an author
 materializes links when staging. It must not overlap another artifact. An entrypoint may
 name a tree, as the `go-source` runtime of `pkg/ext-go/yaegi` does, except under
-the `process` runtime, which starts a single executable file. `packagekit.SourceManifest` turns a directory path into a tree
-artifact, `packagekit.TreeDigest(root, dir)` computes its digest, and
+the `process` runtime, which starts a single executable file. `SourceManifest` in `cengine/pledge/packages`
+turns a directory path into a tree artifact, `cgoengine/pledge.TreeDigest(root, dir)` has the engine compute its
+digest, and
 `Installed.ArtifactPath(name)` returns the verified directory.
 
 `store.Limits` bounds a tree: `MaxTreeFiles` (default 250000), `MaxTreeBytes`
@@ -241,8 +242,11 @@ because `cmd.exe` batch files expand `%`-sequences.
 
 ## Process backend
 
+(2026-12-16: hosts launch a process plugin through the C engine with `pledge.OpenProcess`,
+which keeps the rules below; the Go launcher described here is the test harness
+`engine/plugin/plugintest/refhost/process`.)
 `process.Start(ctx, Command)` launches the consumer's command and returns a
-`plugin.Backend` for `plugin.Open` over the child's stdin and stdout with the
+`plugin.Backend` for a session over the child's stdin and stdout with the
 JSON-line binding. `Command.Path` and `Args` are the whole launch decision, so
 a consumer can run a managed interpreter over a package script. The child gets
 a scrubbed environment, `PATH` plus `SystemRoot` on Windows plus explicit
@@ -251,7 +255,7 @@ a scrubbed environment, `PATH` plus `SystemRoot` on Windows plus explicit
 failure or `Close` kills and reaps the process, and a closed process answers
 `plugin.ErrClosed` thereafter. Frames are limited to 24 MiB. Remote errors
 carry `retryAfterMilliseconds`, bounded by `plugin.MaxRetryAfterMilliseconds`
-(one year). Verification and authorization stay with `plugin.Open`.
+(one year). Verification and authorization stay with the session.
 
 ## Host helper, dotted methods and authoring
 
@@ -273,13 +277,12 @@ Guests use `jsonline.ServeFunc(ctx, descriptor, fn, options)`, where fn receives
 remote error whose message (cut to 4096 bytes on a character boundary) reaches
 the host; `RedactErrors` sends a generic message instead.
 
-`packagekit.ExecutableManifest` and `packagekit.SourceManifest` build manifests
-from files; `store.WriteManifest` writes one beside its artifacts. The executable
-form pins the running GOOS/GOARCH and a `sha256:` revision of the file, and
-declares entrypoint `main` for the `process` runtime (`process.Profile`) speaking
-`ext.io.pc/v1`. The source form lists files as artifacts named by their paths
-(artifact names are lower-case) with a revision over the sorted path and digest
-pairs. `packagekit.LoadDescriptor` reads a descriptor from a manifest or a
+`ExecutableManifest` and `SourceManifest` in `cengine/pledge/packages` build manifests
+from files, sealed by the engine (lib/pledge's `package_seal`); `store.WriteManifest` writes one
+beside its artifacts. The executable form is sealed for the running GOOS/GOARCH, so the file's
+digest is its revision, and declares entrypoint `main` for the `process` runtime (`process.Profile`)
+speaking `ext.io.pc/v1`. The source form is a portable package (no target): it lists files as
+artifacts named by their paths, and its revision is the digest of its canonical manifest. `packagekit.LoadDescriptor` reads a descriptor from a manifest or a
 bare descriptor file.
 
 ## JSON-line binding
@@ -346,7 +349,8 @@ translation to `plugin.Backend`. Their existing method signatures and payloads
 must be mapped explicitly; a runtime framework cannot infer domain semantics.
 The translation must provide a verified descriptor and honor cancellation.
 
-The gRPC service schema is `pkg/ext-go/hashicorp/runtime.proto`. It uses standard
+The gRPC service schema is `pkg/ext-go/hashicorp/runtime.proto`: the service
+`ext.io.v1.Runtime` (`ext.plugin.v1.Runtime` until 2026-12-17), with `Handshake` and `Invoke`. It uses standard
 protobuf `Empty` and `BytesValue` messages carrying Ext JSON envelopes, so other
 languages can generate service stubs without a custom codec. Use the supplied
 `hashicorp.GRPCServer` factory for transport message limits. net/rpc checks the
@@ -414,7 +418,7 @@ versioned domain contracts may coexist in a descriptor.
 
 Run the end-to-end example with `go run ./examples/plugins/go/plugin`. Contract, admission,
 drain, integrity, malformed-frame, cancellation, concurrency, and Ext compatibility
-tests live under `pkg/ext-go/engine/`, `pkg/ext-go/engine/plugin/transport/jsonline/`, and `pkg/ext-go/engine/plugin/host/adapter/plugin_test.go`.
+tests live under `pkg/ext-go/engine/`, `pkg/ext-go/engine/plugin/transport/jsonline/`, and `src/ctx/internal/adapter/plugin_test.go`.
 HashiCorp tests under `pkg/ext-go/hashicorp/` launch real subprocesses over both
 RPC protocols with checksum verification and automatic TLS. They cover host
 admission, concurrent requests, structured errors, mismatch, cancellation, and

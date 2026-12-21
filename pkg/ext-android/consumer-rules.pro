@@ -4,28 +4,28 @@
 # Keep this list in step with the GetMethodID and FindClass calls in src/main/native/*.c.
 
 # ext_jni.c: the guest engine calls the handler and throws its exception by name.
--keepclassmembers class io.github.webong.ext.plugin.Guest {
+-keepclassmembers class io.ext.plugin.Guest {
     byte[] dispatch(byte[], int, java.lang.Object);
 }
--keep class io.github.webong.ext.plugin.GuestException {
+-keep class io.ext.plugin.GuestException {
     <init>(int);
 }
 
 # ext_wamr_jni.c: the WAMR host calls its policies and diagnostics, and throws by name. These
 # rules cost nothing in an app that does not use the WAMR build.
--keepclassmembers class io.github.webong.ext.plugin.WamrPluginHost {
+-keepclassmembers class io.ext.plugin.WamrPluginHost {
     boolean verify(byte[]);
     boolean authorize(byte[]);
     void diagnostic(byte[]);
     boolean reverseAuthorize(byte[]);
     byte[] reverseHandle(byte[]);
 }
--keep class io.github.webong.ext.plugin.WamrException {
+-keep class io.ext.plugin.WamrException {
     <init>(int, java.lang.String);
 }
 
 # lib/ledger/src/android_resources_jni.c exports this method by its JNI name.
--keep class io.github.webong.ext.system.android.SystemResourcesObserver {
+-keep class io.ext.system.android.SystemResourcesObserver {
     private static native java.lang.String collectNative();
 }
 

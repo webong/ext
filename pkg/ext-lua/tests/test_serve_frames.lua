@@ -1,9 +1,9 @@
 -- The inline router behind serve: progress events, reverse calls and the rules a host that breaks
 -- them meets. The host is a script in a coroutine: the guest resumes it whenever it needs input,
 -- which is exactly when a real host would see the guest waiting.
-local plugin = require("ext_io.plugin")
+local plugin = require("ext_io.guest")
 local json = require("ext_io.json")
-local frames = require("ext_io.plugin.frames")
+local frames = require("ext_io.guest.frames")
 local t = require("support")
 
 local tests = {}
@@ -324,7 +324,7 @@ test("a reverse call names the call and returns the answer", function()
     t.eq(request.payload, { n = 1 })
     -- The call's own limit: max_call_seconds from now, in milliseconds.
     t.ok(request.deadline:find("^%d%d%d%d%-%d%d%-%d%dT%d%d:%d%d:%d%d%.%d%d%dZ$"), request.deadline)
-    local limit = plugin.current_call == nil or require("ext_io.plugin.core").parse_deadline(request.deadline)
+    local limit = plugin.current_call == nil or require("ext_io.guest.core").parse_deadline(request.deadline)
     t.ok(limit > plugin.clock.now() + 25 and limit <= plugin.clock.now() + 31, request.deadline)
     host.send(answer("g1", { payload = "signed" }))
     local _, response = host.until_response(request_id)
@@ -346,7 +346,7 @@ test("a reverse call names the call and returns the answer", function()
     -- A timeout bounds the deadline the host is given.
     request_id = host.request("timeout")
     request = host.recv()
-    local bound = require("ext_io.plugin.core").parse_deadline(request.deadline)
+    local bound = require("ext_io.guest.core").parse_deadline(request.deadline)
     t.ok(bound <= plugin.clock.now() + 1, request.deadline)
     host.send(answer("g3", { payload = json.null }))
     _, response = host.until_response(request_id)
@@ -457,7 +457,7 @@ test("hello may not carry a rate or a parent", function()
 end)
 
 test("the byte reader of Lua 5.1 frames the same way", function()
-  local core = require("ext_io.plugin.core")
+  local core = require("ext_io.guest.core")
   local saved = core.byte_reader
   core.byte_reader = true
   local ok, err = pcall(function()

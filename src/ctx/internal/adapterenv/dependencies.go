@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	adapter "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	adapter "github.com/webong/ext/src/ctx/internal/adapter"
 )
 
 // Dependencies replaces inherited dependency hints with the selected manifest's

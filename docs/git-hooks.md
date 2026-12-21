@@ -2,9 +2,7 @@
 
 The optional `git` adapter manages small, project-local hook entries. It does
 not install a `git` shim, change `core.hooksPath`, or run hooks itself; Git runs
-the hook file as usual. Install the adapter with `ext ctx adapter add git` after
-obtaining the optional catalog, or select it during installation with
-`./install.sh --adapters git`.
+the hook file as usual. Install and trust it with `ext package install` and `ext package trust git`.
 
 From a non-bare Git repository:
 

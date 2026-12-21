@@ -28,12 +28,12 @@ build = {
   modules = {
     ["ext_io"] = "ext_io/init.lua",
     ["ext_io.json"] = "ext_io/json.lua",
-    ["ext_io.plugin"] = "ext_io/plugin/init.lua",
-    ["ext_io.plugin.capability"] = "ext_io/plugin/capability.lua",
-    ["ext_io.plugin.clock"] = "ext_io/plugin/clock.lua",
-    ["ext_io.plugin.core"] = "ext_io/plugin/core.lua",
-    ["ext_io.plugin.frames"] = "ext_io/plugin/frames.lua",
-    ["ext_io.plugin.guest"] = "ext_io/plugin/guest.lua",
+    ["ext_io.guest"] = "ext_io/guest/init.lua",
+    ["ext_io.guest.capability"] = "ext_io/guest/capability.lua",
+    ["ext_io.guest.clock"] = "ext_io/guest/clock.lua",
+    ["ext_io.guest.core"] = "ext_io/guest/core.lua",
+    ["ext_io.guest.frames"] = "ext_io/guest/frames.lua",
+    ["ext_io.guest.guest"] = "ext_io/guest/guest.lua",
   },
 }
 test = {

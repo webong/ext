@@ -1,5 +1,5 @@
 using System.Text.Json.Nodes;
-using ExtIO.Host;
+using EXT.IO.Host;
 
 internal static class PeerDriver
 {
@@ -56,14 +56,12 @@ internal static class PeerDriver
         {
             throw new HostException(18, "open peer");
         }
-        var path = Text(input, "ledger_path");
-        var library = Text(input, "ledger_library");
         var peer = Text(input, "mode") switch
         {
             "server" => engine.LivePeerServer(input["descriptor"]!, Text(input, "namespace")!,
-                Text(input, "session_id"), path, library),
-            "client" => engine.LivePeerClient(input["advertisement"]!, Text(input, "binding_digest")!, path, library),
-            "directory" => engine.LivePeerDirectory(path, library),
+                Text(input, "session_id")),
+            "client" => engine.LivePeerClient(input["advertisement"]!, Text(input, "binding_digest")!),
+            "directory" => engine.LivePeerDirectory(),
             _ => throw new HostException(1, "open peer"),
         };
         peers.Add(name, peer);

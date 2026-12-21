@@ -1,7 +1,7 @@
 // The page side of hosting a WebAssembly reactor (docs/plugin-reactor-abi.md) in a
 // web engine: a hidden WKWebView, an Android WebView, or a browser. It instantiates
 // the module and answers handshake and invoke messages, and talks to the native host
-// only through window.ext.host, the transport-neutral page API of src/ctx/web/engine/bundle
+// only through window.ext.host, the transport-neutral page API of the web bundle shim
 // (shim.js). This file is the single source: scripts/plugin-mobile-assets.sh embeds
 // it in the Swift and Java hosts, and fails its --check when they drift.
 //
@@ -84,7 +84,7 @@
   };
 
   function allocate(size) {
-    const pointer = exports.ext_plugin_guest_alloc(size) >>> 0;
+    const pointer = exports.ext_pledge_guest_alloc(size) >>> 0;
     if (pointer === 0) throw new Error("guest allocation of " + size + " bytes failed");
     return pointer;
   }
@@ -96,12 +96,12 @@
     const pointer = allocate(request.length);
     try {
       bytes().set(request, pointer);
-      const status = exports.ext_plugin_guest_call(session, operation, pointer, request.length, responsePointer, MAX_FRAME, lengthPointer);
+      const status = exports.ext_pledge_guest_call(session, operation, pointer, request.length, responsePointer, MAX_FRAME, lengthPointer);
       if (status !== 0) return { status, frame: "" };
       const length = view().getUint32(lengthPointer, true);
       return { status: 0, frame: decoder.decode(bytes().slice(responsePointer, responsePointer + length)) };
     } finally {
-      exports.ext_plugin_guest_free(pointer, request.length);
+      exports.ext_pledge_guest_free(pointer, request.length);
     }
   }
 
@@ -124,17 +124,17 @@
       const raw = atob(MODULE_BASE64);
       const module = new Uint8Array(raw.length);
       for (let i = 0; i < raw.length; i++) module[i] = raw.charCodeAt(i);
-      // ext_plugin.reverse (docs/plugin-reactor-abi.md): a web view carries no reverse
+      // ext_pledge.reverse (docs/plugin-reactor-abi.md): a web view carries no reverse
       // calls yet, so it answers 2, unavailable.
-      const { instance } = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: wasi, ext_plugin: { reverse: () => 2 } });
+      const { instance } = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: wasi, ext_pledge: { reverse: () => 2 } });
       exports = instance.exports;
       if (exports._start) throw new Error("the module is a command (_start), not a reactor");
-      for (const name of ["memory", "ext_plugin_guest_abi_version", "ext_plugin_guest_open", "ext_plugin_guest_call", "ext_plugin_guest_close", "ext_plugin_guest_alloc", "ext_plugin_guest_free"]) {
+      for (const name of ["memory", "ext_pledge_guest_abi_version", "ext_pledge_guest_open", "ext_pledge_guest_call", "ext_pledge_guest_close", "ext_pledge_guest_alloc", "ext_pledge_guest_free"]) {
         if (!exports[name]) throw new Error("the module does not export " + name);
       }
       if (exports._initialize) exports._initialize();
-      if (exports.ext_plugin_guest_abi_version() !== 1) throw new Error("unsupported ext.plugin ABI version");
-      session = exports.ext_plugin_guest_open();
+      if (exports.ext_pledge_guest_abi_version() !== 1) throw new Error("unsupported ext.plugin ABI version");
+      session = exports.ext_pledge_guest_open();
       if (session === 0n) throw new Error("the guest could not open a session");
       responsePointer = allocate(MAX_FRAME);
       lengthPointer = allocate(4);

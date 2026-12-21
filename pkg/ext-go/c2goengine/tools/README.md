@@ -16,7 +16,7 @@ GOWORK=off go run . -library ledger -out /tmp/my-ledger.go
 ```
 
 The built-in recipes locate the Ext checkout from the working directory. Their
-default outputs remain `plugin/internal/ccgo/generated_<goos>_<goarch>.go` and
+default outputs remain `pledge/internal/ccgo/generated_<goos>_<goarch>.go` and
 `ledger/internal/ccgo/generated_<goos>_<goarch>.go` within `c2goengine`.
 Generation runs for the current OS and architecture, as before.
 
@@ -94,7 +94,7 @@ from the input directory.
 
 `-recipe` and `-translations` are mutually exclusive. Explicit missing or invalid
 inputs fail; they never silently select a built-in recipe. Omitting both keeps
-the plugin default, or the library named by `-library`.
+the pledge default, or the library named by `-library`.
 
 ## Calling generation from Go
 

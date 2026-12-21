@@ -11,10 +11,10 @@ cd "$ext"
 work="$(mktemp -d /tmp/ext-clipboard-macos.XXXXXX)"
 trap 'rm -rf -- "$work"' EXIT
 
-if [[ -z "${EXT_PLUGIN_LIBRARY:-}" ]]; then
-  cmake -S lib/plugin -B "$work/plugin" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON >/dev/null
-  cmake --build "$work/plugin" --target ext_plugin_host_shared -j 4 >/dev/null
-  export EXT_PLUGIN_LIBRARY="$work/plugin/libext_plugin_host.dylib"
+if [[ -z "${EXT_PLEDGE_LIBRARY:-}" ]]; then
+  cmake -S lib/pledge -B "$work/plugin" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON >/dev/null
+  cmake --build "$work/plugin" --target ext_pledge_host_shared -j 4 >/dev/null
+  export EXT_PLEDGE_LIBRARY="$work/plugin/libext_pledge_host.dylib"
 fi
 export CLANG_MODULE_CACHE_PATH="$work/clang"
 export SWIFTPM_MODULECACHE_OVERRIDE="$work/clang"

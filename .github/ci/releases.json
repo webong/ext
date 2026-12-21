@@ -136,54 +136,54 @@
       "registry": null,
       "distribute": true
     },
-    "ext-plugin": {
+    "ext-pledge": {
       "tag_prefixes": [
-        "ext-plugin-v"
+        "ext-pledge-v"
       ],
       "workflow": "engine",
       "version_default": null,
       "publishes": "prebuilt C plugin engine and its ccgo translation (GitHub release)",
       "build": [
         {
-          "name": "ext-plugin build (linux-x86_64)",
+          "name": "ext-pledge build (linux-x86_64)",
           "runner": "ubuntu-22.04",
-          "script": "scripts/release/ext-plugin/build.sh",
+          "script": "scripts/release/ext-pledge/build.sh",
           "vars": {
             "OS": "ubuntu-22.04",
             "PLATFORM": "linux-x86_64"
           },
           "setup": {},
-          "artifact": "release-ext-plugin-linux-x86_64",
+          "artifact": "release-ext-pledge-linux-x86_64",
           "timeout": 30
         },
         {
-          "name": "ext-plugin build (linux-aarch64)",
+          "name": "ext-pledge build (linux-aarch64)",
           "runner": "ubuntu-22.04-arm",
-          "script": "scripts/release/ext-plugin/build.sh",
+          "script": "scripts/release/ext-pledge/build.sh",
           "vars": {
             "OS": "ubuntu-22.04-arm",
             "PLATFORM": "linux-aarch64"
           },
           "setup": {},
-          "artifact": "release-ext-plugin-linux-aarch64",
+          "artifact": "release-ext-pledge-linux-aarch64",
           "timeout": 30
         },
         {
-          "name": "ext-plugin build (macos-universal)",
+          "name": "ext-pledge build (macos-universal)",
           "runner": "macos-latest",
-          "script": "scripts/release/ext-plugin/build.sh",
+          "script": "scripts/release/ext-pledge/build.sh",
           "vars": {
             "OS": "macos-latest",
             "PLATFORM": "macos-universal"
           },
           "setup": {},
-          "artifact": "release-ext-plugin-macos-universal",
+          "artifact": "release-ext-pledge-macos-universal",
           "timeout": 30
         },
         {
-          "name": "ext-plugin build (windows-x86_64)",
+          "name": "ext-pledge build (windows-x86_64)",
           "runner": "windows-latest",
-          "script": "scripts/release/ext-plugin/build.sh",
+          "script": "scripts/release/ext-pledge/build.sh",
           "vars": {
             "MSVC": "amd64",
             "OS": "windows-latest",
@@ -193,13 +193,13 @@
             "msvc": "true",
             "msvc_arch": "amd64"
           },
-          "artifact": "release-ext-plugin-windows-x86_64",
+          "artifact": "release-ext-pledge-windows-x86_64",
           "timeout": 30
         },
         {
-          "name": "ext-plugin build (windows-aarch64)",
+          "name": "ext-pledge build (windows-aarch64)",
           "runner": "windows-11-arm",
-          "script": "scripts/release/ext-plugin/build.sh",
+          "script": "scripts/release/ext-pledge/build.sh",
           "vars": {
             "MSVC": "arm64",
             "OS": "windows-11-arm",
@@ -209,13 +209,13 @@
             "msvc": "true",
             "msvc_arch": "arm64"
           },
-          "artifact": "release-ext-plugin-windows-aarch64",
+          "artifact": "release-ext-pledge-windows-aarch64",
           "timeout": 30
         },
         {
-          "name": "ext-plugin c2go (linux-amd64)",
+          "name": "ext-pledge c2go (linux-amd64)",
           "runner": "ubuntu-latest",
-          "script": "scripts/release/ext-plugin/c2go.sh",
+          "script": "scripts/release/ext-pledge/c2go.sh",
           "vars": {
             "GOARCH": "amd64",
             "GOOS": "linux",
@@ -223,16 +223,16 @@
             "RACE": "-race"
           },
           "setup": {
-            "go": "1.26.x",
+            "go": "1.27.x",
             "go_cache": "true"
           },
-          "artifact": "release-ext-plugin-c2go-linux-amd64",
+          "artifact": "release-ext-pledge-c2go-linux-amd64",
           "timeout": 60
         },
         {
-          "name": "ext-plugin c2go (linux-arm64)",
+          "name": "ext-pledge c2go (linux-arm64)",
           "runner": "ubuntu-24.04-arm",
-          "script": "scripts/release/ext-plugin/c2go.sh",
+          "script": "scripts/release/ext-pledge/c2go.sh",
           "vars": {
             "GOARCH": "arm64",
             "GOOS": "linux",
@@ -240,16 +240,16 @@
             "RACE": "-race"
           },
           "setup": {
-            "go": "1.26.x",
+            "go": "1.27.x",
             "go_cache": "true"
           },
-          "artifact": "release-ext-plugin-c2go-linux-arm64",
+          "artifact": "release-ext-pledge-c2go-linux-arm64",
           "timeout": 60
         },
         {
-          "name": "ext-plugin c2go (darwin-arm64)",
+          "name": "ext-pledge c2go (darwin-arm64)",
           "runner": "macos-latest",
-          "script": "scripts/release/ext-plugin/c2go.sh",
+          "script": "scripts/release/ext-pledge/c2go.sh",
           "vars": {
             "GOARCH": "arm64",
             "GOOS": "darwin",
@@ -257,16 +257,16 @@
             "RACE": ""
           },
           "setup": {
-            "go": "1.26.x",
+            "go": "1.27.x",
             "go_cache": "true"
           },
-          "artifact": "release-ext-plugin-c2go-darwin-arm64",
+          "artifact": "release-ext-pledge-c2go-darwin-arm64",
           "timeout": 60
         },
         {
-          "name": "ext-plugin c2go (darwin-amd64)",
+          "name": "ext-pledge c2go (darwin-amd64)",
           "runner": "macos-15-intel",
-          "script": "scripts/release/ext-plugin/c2go.sh",
+          "script": "scripts/release/ext-pledge/c2go.sh",
           "vars": {
             "GOARCH": "amd64",
             "GOOS": "darwin",
@@ -274,16 +274,16 @@
             "RACE": ""
           },
           "setup": {
-            "go": "1.26.x",
+            "go": "1.27.x",
             "go_cache": "true"
           },
-          "artifact": "release-ext-plugin-c2go-darwin-amd64",
+          "artifact": "release-ext-pledge-c2go-darwin-amd64",
           "timeout": 60
         },
         {
-          "name": "ext-plugin c2go (windows-amd64)",
+          "name": "ext-pledge c2go (windows-amd64)",
           "runner": "windows-latest",
-          "script": "scripts/release/ext-plugin/c2go.sh",
+          "script": "scripts/release/ext-pledge/c2go.sh",
           "vars": {
             "GOARCH": "amd64",
             "GOOS": "windows",
@@ -293,19 +293,19 @@
             "RACE": ""
           },
           "setup": {
-            "go": "1.26.x",
+            "go": "1.27.x",
             "go_cache": "true",
             "msys2_msystem": "MINGW64",
             "msys2_install": "mingw-w64-x86_64-gcc"
           },
-          "artifact": "release-ext-plugin-c2go-windows-amd64",
+          "artifact": "release-ext-pledge-c2go-windows-amd64",
           "timeout": 60,
           "autocrlf_off": true
         },
         {
-          "name": "ext-plugin c2go (windows-arm64)",
+          "name": "ext-pledge c2go (windows-arm64)",
           "runner": "windows-11-arm",
-          "script": "scripts/release/ext-plugin/c2go.sh",
+          "script": "scripts/release/ext-pledge/c2go.sh",
           "vars": {
             "CC": "clang",
             "GOARCH": "arm64",
@@ -316,12 +316,12 @@
             "RACE": ""
           },
           "setup": {
-            "go": "1.26.x",
+            "go": "1.27.x",
             "go_cache": "true",
             "msys2_msystem": "CLANGARM64",
             "msys2_install": "mingw-w64-clang-aarch64-clang"
           },
-          "artifact": "release-ext-plugin-c2go-windows-arm64",
+          "artifact": "release-ext-pledge-c2go-windows-arm64",
           "timeout": 60,
           "autocrlf_off": true
         }
@@ -703,7 +703,7 @@
             "OS": "ubuntu-22.04",
             "PLATFORM": "linux-x86_64"
           },
-          "setup": {"go": "1.26.x"},
+          "setup": {"go": "1.27.x"},
           "artifact": "release-ext-native-linux-x86_64",
           "timeout": 30
         },
@@ -715,7 +715,7 @@
             "OS": "ubuntu-22.04-arm",
             "PLATFORM": "linux-aarch64"
           },
-          "setup": {"go": "1.26.x"},
+          "setup": {"go": "1.27.x"},
           "artifact": "release-ext-native-linux-aarch64",
           "timeout": 30
         },
@@ -765,7 +765,7 @@
         }
       ],
       "publish_setup": {
-        "go": "1.26.x",
+        "go": "1.27.x",
         "go_cache": "true"
       },
       "registry": null,

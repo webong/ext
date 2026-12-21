@@ -10,7 +10,7 @@ and [wire fixtures](../../../tests/fixtures/system/action/v1/cases.json).
 
 ## Through the installed CTX product
 
-Start with `ctx graph scan` and `ctx inventory --json` to inspect known scopes.
+Start with `ext package inventory scan` and `ext package inventory --json` to inspect known scopes.
 Create an intent using the chosen installer's scope and package vocabulary:
 
 ```json
@@ -32,7 +32,7 @@ ctx action plan --installer NAME --request intent.json
 ctx action approve RUN DIGEST
 ctx action execute RUN
 ctx action status RUN
-ctx inventory --installer NAME --json
+ext package inventory --installer NAME --json
 # After the original executor has stopped, recover uncertain effects:
 ctx action resume RUN
 ```
@@ -68,7 +68,7 @@ err = host.Execute(ctx, planned.Proposal.Run, true)
 ```
 
 Handle every returned error in application code. `OpenInstalled` snapshots the
-trusted dependency closure using the C plugin library (`EXT_PLUGIN_LIBRARY` or a
+trusted dependency closure using the C plugin library (`EXT_PLEDGE_LIBRARY` or a
 provided library). Shell adapters that make nested Ext calls also need the host's
 Ext executable (`EXT_HOST_EXECUTABLE`). A custom `Session` must provide equivalent
 trust/snapshot guarantees and respect cancellation and output bounds.

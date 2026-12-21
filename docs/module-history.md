@@ -597,3 +597,213 @@ approve their digests explicitly in the current store.
 The default `cgoengine/plugin` package store, digest and trust operations execute
 in C through the shared-library interface. Linked cgo uses the same C engine.
 The Go reference store adapter exists only in conformance tests.
+
+### Pledge (2026-12-15)
+
+`lib/plugin` is `lib/pledge`, so that *plugin* can be the one word for what runs on Ext, with
+pledge, ledger and agenda as the three libraries under it. The C names are `ext_pledge_*` and
+`EXT_PLEDGE_*` (they were `ext_plugin_*` and `EXT_PLUGIN_*`), the libraries are `libext_pledge_host`
+and `libext_pledge_guest`, the CMake package is `ext_pledge`, the environment variable is
+`EXT_PLEDGE_LIBRARY`, the release is `ext-pledge-vX.Y.Z` (the `ext-plugin-v*` tags stay where they
+are), the CI area is `engine/pledge`, and the Go bindings are `cengine/pledge`, `cgoengine/pledge`
+and `c2goengine/pledge`, whose package clause is `pledge` too: code that imported one without an
+alias now names it `pledge`. `engine/plugin`, the plugin data model, keeps its name. There are no
+aliases for the old names.
+
+### No adapter manager in ext-go (2026-12-15)
+
+`pkg/ext-go/engine/plugin/host/adapter` is gone. It was a Go copy of what `lib/pledge` does (the
+installed store, digests, trust, sealing, packaging, downloads) wrapped around ctx's `ctx.adapter/v1`
+model. The engine now also owns invoking an adapter: `package_run` runs one operation once from a
+private copy of the reviewed package, and `adapter_invocation` lays out the program, arguments and
+environment for a host that streams the adapter itself. Go reaches both through `cgoengine/pledge`
+(`RunPackage`, `PrepareAdapter`). The ctx model moved, as private code, to `src/ctx/internal/adapter`,
+and CTN reads the little it needs in `src/ctn/internal/adapter`. Packing, indexing, installing from
+a source and Go builds of adapters are `ext package`'s.
+
+### Language namespaces drop github/webong; the guest side is `guest` (2026-12-15)
+
+The Java packages and JNI symbols of `pkg/ext-android` (and the consumer examples) moved from
+`io.github.webong.ext` to `io.ext`, with the source trees from `io/github/webong/ext` to `io/ext`. The
+SDK namespaces now name ext alone, and the SDKs that split the two sides call them `guest` and `host`:
+*plugin* is the word for both sides, so it no longer names the guest one.
+
+| SDK | Guest, was | Guest, now | Host, now |
+| --- | --- | --- | --- |
+| Python | `ext_io.plugin` | `ext_io.guest` | `ext_io.host` |
+| Lua | `ext_io.plugin` | `ext_io.guest` | `ext_io.host` |
+| Ruby | `ExtIO::Plugin` (`ext_io/plugin`) | `EXT::IO::Guest` (`ext_io/guest`) | `EXT::IO::Host` |
+| PHP | `ExtIO\Plugin` | `EXT\IO\Guest` | `EXT\IO\Host` |
+| .NET | `ExtIO.Plugin` | `EXT.IO.Guest` | `EXT.IO.Host` |
+
+The guest type keeps its name (`guest.Guest`, `EXT::IO::Guest::Guest`, `EXT\IO\Guest\Guest`,
+`EXT.IO.Guest.Guest`). Java's `io.ext.plugin`, Rust's `ext_io::plugin` and the TypeScript `ext-io/plugin`
+subpaths hold both sides and keep the word. Package names are unchanged: the Composer package
+`webong/ext-io`, the gems `ext-io` and `ext-io-host`, the rocks, the PyPI package `ext-io` and the NuGet
+packages `ExtIO` and `ExtIO.Host`. Go module paths still start with `github.com/webong/ext`.
+
+### Sealing is the engine's (2026-12-16)
+
+Sealing a package had three copies: `ext package pack|build|test` and `pack --descriptor` in
+`bin/cmd/src/author.cpp` (with its own canonical manifest writer for the default revision), ctx's
+`Seal` for adapter templates, and an unused Go `engine/plugin/package/author`. `lib/pledge` now owns it
+as `ext_pledge_package_seal` (library operation `package_seal`): target filtering, artifact digests,
+the target recorded on every artifact, the revision rule and the canonical manifest, which it returns.
+The C++ command copies the declared files and writes the result, and ctx keeps only its template
+conventions (dropping the other platform's launcher, listing the unlisted files, marking directories
+as trees) before calling `pledge.SealPackage`. `engine/plugin/package/author` is removed. Two of ctx's
+results changed to match the one rule: an adapter's revision is the bare digest of its launcher (it was
+`sha256:<digest>`), and a declarative adapter's is the digest of its canonical manifest (it was the
+digest of its `program_roots` file); and every file of a sealed adapter now carries the target, not
+only its launcher.
+
+The fourth copy, `scripts/package-product.py`, wrote the products' `ext.json` in Python for the release
+bundle, the source installers and the acceptance scripts. It is removed: `src/<product>/package.json` is
+now a package template, and those scripts run `ext package seal <dir> --version <version>`, which seals
+a template in a directory in place. For the one template to serve every target, `lib/pledge` takes a
+template for its target before checking it (`ext_pledge_package_template`, library operation
+`package_template`), so targets' artifacts may share a name or path, and a template that keeps no
+entrypoint for the target is `UNSUPPORTED`. `ext package pack|build|test` check templates that way too
+(they checked every target's artifacts together), and take `--version`.
+
+### Products install and trust through the engine (2026-12-16)
+
+ctx and ctn opened, installed and verified packages with the pure-Go `engine/plugin/host/store` and read
+trust with the Go `engine/plugin/host/trust` file, beside the engine-routed `cgoengine/pledge/host/store`
+and the engine's trust calls. They, the agenda examples and `tests/crosslang` now use the routed store, and
+products read and record trust with `TrustStateOf`, `TrustRecord` and `TrustRevoke`. Two more sealing
+copies went with it: the Go store's `SealExecutable` (now only on the routed store, sealed by
+`package_seal`) and `src/ctn/inference.PackageExecutable`, which hashed and wrote its own manifest. CTN's
+bridges (`inference`, `model`, `perception`, `realtime`) no longer export `PackageExecutable` or
+`ExecutablePackage`, since a bridge links no C: each gives its `Descriptor` and `Protocol`, and ctn's
+`package` commands seal through the routed store. The architecture rule now asks the routed packages to
+cover their references rather than match them. The pure-Go store and trust file remain as references for
+the backends that must not link the engine (`yaegi` and `cengine/pledge/host`). `cengine/pledge/host` was
+later removed: it had no importers outside its own tests, and `cgoengine/pledge/host` is the one host.
+
+### core keeps only the WebAssembly contract (2026-12-16)
+
+`core/driver` moved to `cengine/driver`, beside the drivers it chooses among (the import path changes;
+the API does not). `core/dirlock` is removed: the package-writer lock is the engine's `package_writer`
+object, the same `.package-write.lock` directory, which ctx and ctn now take through
+`cengine/pledge.AcquirePackageWriter` (it fails with `ErrPackageWriterBusy`). `core` now holds only
+`core/wasm`, and only the `wasm` module requires it.
+
+### The ledger records move to cengine/ledger (2026-12-16)
+
+`engine/ledger`, `engine/ledger/observation`, `engine/ledger/supervisor` and `engine/ledger/ledgertest`
+moved into the `cengine` module: the records, errors and `Store` interface are now declared in
+`cengine/ledger` itself (which had re-exported them as aliases, so code that used `cengine/ledger`
+needs no change), and the others are `cengine/ledger/observation`, `cengine/ledger/supervisor` and
+`cengine/ledger/ledgertest`. No guest or runtime backend used them, so `engine` no longer carries
+them. Users of the old paths change the import; the names and types are the same.
+
+### Host conventions move to cengine/pledge (2026-12-16)
+
+`engine/plugin/host/home` moved to `cengine/pledge/home` unchanged. The trust state that hosts read
+(`State`, `Untrusted`, `Trusted`, `Changed`) is now `cengine/pledge/trust`, and
+`cgoengine/pledge.TrustStateOf` returns it; ctx and ctn take it from there. `engine/plugin/host/trust`
+keeps the pure-Go trust file and its own `State` only for the pure-Go store, until that store is
+removed. `engine/plugin/host/storelayout` stays in `engine` for now: the pure-Go store, and the routed
+store's archive extraction that still calls into it, take a `storelayout.Layout`, and `engine` cannot
+import `cengine`.
+
+### The pure-Go store and trust file are removed (2026-12-16)
+
+`engine/plugin/host/store` and `engine/plugin/host/trust` are gone. The package store in Go is
+`cgoengine/pledge/host/store`, on the engine; it keeps `Download`, `NewDownloadClient`, `ExtractArchive` and
+`SafeArchivePath` as Go (moved from the pure-Go store, with the archive fixture writer
+`TestWriteArchiveFixtures`), since the engine leaves fetching to its caller. `engine/plugin/host/storelayout`
+moved to `cengine/pledge/storelayout` unchanged. `yaegi.PackageOptions` takes the manifest and a
+`yaegi.Package` (`Verify`, `ArtifactPath`), which the routed store's `Installed` satisfies, instead of the
+pure-Go store's `Installed`. The tests that compared the C store with the pure-Go one were removed; the ones
+that checked the engine alone (closed stores, refused arguments and roots, scoped trust, the store digest)
+stay, written against the engine only. `engine/plugin/host/process` stays for now: it is still the
+transport of many tests and of the guest checks in `plugintest`.
+
+### The Go session becomes a test harness (2026-12-16)
+
+`plugin.Open`, `plugin.Session` and the reverse session moved out of `engine/plugin` into the test
+harness `engine/plugin/plugintest/refhost` (`refhost.Open`, `refhost.Session`), and the JSON-line process
+launcher `engine/plugin/host/process` moved to `engine/plugin/plugintest/refhost/process`. `engine/plugin`
+keeps the data model a session takes (`Options`, `State`, `ReverseOptions`) and has no host session: hosts
+use `cgoengine/pledge` (`Open`, `OpenProcess`). Only tests, `plugintest`'s guest checks and the `go` engine
+of `pkg/ext-go/bench` import the harness, which `src/ctx/internal/arch` enforces. The session checks in
+`plugintest/enginetest` no longer run the Go session beside the engine under test: they hold it to the
+outcomes in `enginetest/session-expectations.json`, recorded from the C engine (`EXT_UPDATE_FIXTURES=1`
+records them again), and `TestRefhostMeetsTheRecordedSessionOutcomes` keeps the harness to the same
+recording. They lost their `MatchGo` suffix (`SessionErrorCauses`, `OpenErrorCauses`, `DrainErrorCauses` and
+the four observer checks); the instance checks, which compare with the Go guest SDK's manager, keep it.
+CTN's bridge tests open the C session. Guest SDK and backend tests keep running on the harness without the
+C library.
+
+### Drivers register; bindings choose (2026-12-17)
+
+A cgo or c2go driver of a library of `lib/` registers itself from its package's `init`
+(`cengine/library.Register`), so a program has it exactly when it imports that package:
+`cgoengine/pledge/linked` and `cgoengine/ledger` (cgo) and `c2goengine/ledger` (c2go). `library.Select`
+binds a library's interface through the driver a program names or the best it holds, in the order cgo,
+c2go, purego, and never another one; `cengine/pledge.Default` and the new `cengine/ledger.Default` ask
+it with `EXT_ENGINE`, and `Select(name)` names one. purego's copy is found in one place,
+`library.Shared` (`pledge.SharedLibrary`, `ledger.SharedLibrary`): the environment variable, a copy the
+program carries, then `ext-lib` beside the executable. ctx (`graphapi`, `nativeprocess`,
+`adaptersnapshot`) and cto (`processowner`) use the bindings' `Default` in place of their own copies of
+that search; ctn keeps purego's copy because it hands the file to the packages it starts. The `go`
+driver name is gone with the pure-Go host: `EXT_ENGINE=go` is an unknown driver.
+
+### The host, store and package helpers move to cengine/pledge (2026-12-17)
+
+`cgoengine/pledge/host` (with `host/store` and `host/commandscope`) and `cgoengine/pledge/packages` moved
+to `cengine/pledge/host` and `cengine/pledge/packages`, unchanged in API. They run on the engine
+`cengine/pledge.Default` binds, through whichever driver the program holds, instead of on
+`cgoengine/pledge`. `cengine/pledge` gained the package store (`OpenPackageStore`,
+`OpenLayeredPackageStore` and their records), `StoreDigest`, the trust calls, `EngineValue`,
+`VerifyPackage`, `DirectoryDigest`, `ArtifactDigest`, `FileDigest`, `TreeDigest` and `SealPackage`;
+`cgoengine/pledge`'s default build forwards its names to them. `host.Registry` makes the engine's
+registry on first use. The package tests that ran only in the `ext_cengine` build
+(`TestNamedDependencyFixtures`, `TestPackageDifferential`) now run on the interface.
+
+### The direct cgo binding of the engine is removed (2026-12-17)
+
+`cgoengine/pledge` built with the `ext_cengine` tag (and `ext_cengine_shared`) was a second,
+hand-written Go binding that called lib/pledge's functions directly through cgo. It was removed with
+its tests, its header (`ext_go_bridge.h`) and its fault guest. Go reaches the engine only through its
+library interface: `cengine/pledge` over purego, cgo (`cgoengine/pledge/linked`, tag
+`ext_pledge_cgo`, chosen by importing it) or c2go. `cgoengine/pledge` keeps its default API as a
+forwarder (`Open`, `OpenProcess`, `GuestRegistry`, the store, digests, sealing, `RunPackage`,
+`PrepareAdapter`, the data model), so importers keep building. The engine-only APIs (`New`,
+`NewWithBackend`, `NewProcess`, `NewLaunch`, `Host`, `Policy`, `BackendOptions`, `Instances`,
+`Streams`, `EngineCall`, `ValidateJSON`) are gone: no product used them, and the interface has no
+guest, instance or stream object. The Go comparisons of the C guest dispatcher, instance manager and
+stream service with the Go guest SDK went with them; lib/pledge's own tests still cover those.
+The scripts that built with `ext_cengine` (`pledge-cengine.sh`, `pledge-test.sh`, `plugin-crosslang.sh`
+and `ext-lua.sh` in their C mode) link the engine for the cgo driver instead, and the Go host of the
+cross-language host check (`cgoengine/pledge/examples/host`) uses `cengine/pledge` over it. Running
+crosslang over the interface found that a failing reverse handler was answered with the interface's
+own default message, "the host's handler failed", where the engine and every other host say "host
+service failed"; `lib/pledge/interface.json` now uses the engine's message.
+
+### c2go is a driver of the engine's interface (2026-12-17)
+
+The translation of lib/pledge now includes its library interface (`interface.c` and the objects it
+serves: store, registry, trust, package run and seal, execution graph, command scopes, peers), on
+64-bit Linux and macOS. `c2goengine/pledge/internal/ccgo.Driver` transports `ext_pledge_open`, `_call`
+and `_close` through it and registers as the c2go driver when its package is imported (also when a
+project fetches it with `ext bundle fetch -driver c2go`); `c2goengine/pledge.Bind` names it, and
+`cengine/pledge` runs on it, held to `pledgetest` (`TestTranslatedDriver`). The hand-written c2go
+sessions and instance manager (`Open`, `OpenProcess`, `Session`, `NewInstances`, `HostAvailable`,
+`ProcessOptions`, `LaunchOptions`) are removed; `EngineCall` stays for the services, which is all the
+Windows translation offers. The translation needed `strtok_r`, `mkdtemp`, `getpeereid` (refusing:
+no peers), and on macOS `dirfd` and `fcntl` duplication, in its shims; the Go channel layer gained
+`close_input` and the child's exit status. miniz's inflate decoder does not survive ccgo (gotos into
+blocks), so the translated store installs plain tar archives only.
+
+### The HashiCorp gRPC service is ext.io.v1.Runtime (2026-12-17)
+
+`pkg/ext-go/hashicorp`'s gRPC service was renamed from `ext.plugin.v1.Runtime` to `ext.io.v1.Runtime`
+(`runtime.proto`'s package is `ext.io.v1`), in line with the `ext.io.pc/v1` protocol and the `ext.io/v1`
+manifest. The method paths change with it (`/ext.io.v1.Runtime/Handshake`, `/ext.io.v1.Runtime/Invoke`),
+so a host and a plugin built on either side of the change do not talk over gRPC; net/rpc, the
+handshake cookie and the `ext` dispense name are unchanged. `TestServiceNameMatchesTheProto` keeps the Go
+service and the proto in step. The example host (`examples/plugins/go/plugin-hashicorp`) and the README
+now open the session on `cengine/pledge` rather than the compatibility `cgoengine/pledge`.

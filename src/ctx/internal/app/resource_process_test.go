@@ -10,16 +10,15 @@ import (
 	"testing"
 	"time"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/trust"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/home"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/store"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/storelayout"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 )
 
 func resourceFixture() int {
-	var d plugin.Descriptor
+	var d pledge.Descriptor
 	if json.Unmarshal([]byte(os.Getenv("EXT_CTX_RESOURCE_FIXTURE")), &d) != nil {
 		return 2
 	}
@@ -38,21 +37,21 @@ func resourceFixture() int {
 
 // Fixture guests exercise resource launch and trust, without touching desktop APIs.
 func TestResourceProcessGraph(t *testing.T) {
-	if os.Getenv("EXT_PLUGIN_LIBRARY") == "" {
-		t.Skip("requires EXT_PLUGIN_LIBRARY")
+	if os.Getenv("EXT_PLEDGE_LIBRARY") == "" {
+		t.Skip("requires EXT_PLEDGE_LIBRARY")
 	}
 	if runtime.GOOS != "darwin" && runtime.GOOS != "windows" {
 		t.Skip("resource guests are selected only on Darwin and Windows")
 	}
 	t.Setenv("EXT_HOME", t.TempDir())
 	id, protocol, ref := "system.surface."+runtime.GOOS, surfaceGuestProtocol, surfaceGuestContract
-	open := func(ctx context.Context) (*plugin.Session, func(), error) {
+	open := func(ctx context.Context) (*pledge.Session, func(), error) {
 		b, close, err := openSurfaceBackend(ctx)
 		return b.session, close, err
 	}
 	if runtime.GOOS == "windows" {
 		id, protocol, ref = clipboardGuestID("windows"), clipboardProtocol, clipboardContract
-		open = func(ctx context.Context) (*plugin.Session, func(), error) {
+		open = func(ctx context.Context) (*pledge.Session, func(), error) {
 			b, close, err := openClipboardBackend(ctx)
 			if err != nil {
 				return nil, nil, err
@@ -61,7 +60,7 @@ func TestResourceProcessGraph(t *testing.T) {
 		}
 	}
 	dir := t.TempDir()
-	_, err := store.SealExecutable(store.ExecutablePackage{Descriptor: plugin.Descriptor{APIVersion: plugin.APIVersion, Identity: plugin.Identity{ID: id, Version: "1.0.0"}, Contracts: []plugin.Contract{{ContractRef: ref, Operations: []plugin.Operation{{Name: "probe"}}}}}, Protocol: protocol, Binary: os.Args[0], OutputDir: filepath.Join(dir, "package"), OS: runtime.GOOS, Arch: runtime.GOARCH})
+	_, err := store.SealExecutable(store.ExecutablePackage{Descriptor: pledge.Descriptor{APIVersion: pledge.APIVersion, Identity: pledge.Identity{ID: id, Version: "1.0.0"}, Contracts: []pledge.Contract{{ContractRef: ref, Operations: []pledge.Operation{{Name: "probe"}}}}}, Protocol: protocol, Binary: os.Args[0], OutputDir: filepath.Join(dir, "package"), OS: runtime.GOOS, Arch: runtime.GOARCH})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,18 +74,14 @@ func TestResourceProcessGraph(t *testing.T) {
 	}
 	descriptor, _ := json.Marshal(installed.Manifest.Descriptor)
 	t.Setenv("EXT_CTX_RESOURCE_FIXTURE", string(descriptor))
-	if _, _, err = open(context.Background()); !errors.Is(err, plugin.ErrDenied) {
+	if _, _, err = open(context.Background()); !errors.Is(err, pledge.ErrDenied) {
 		t.Fatalf("untrusted: %v", err)
 	}
 	digest, err := installed.Digest()
 	if err != nil {
 		t.Fatal(err)
 	}
-	trusted, err := trust.New(filepath.Join(home.Packages(), ".package-trust.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err = trusted.Record("ext.command/v1", id, digest); err != nil {
+	if err = pledge.TrustRecord(filepath.Join(home.Packages(), ".package-trust.json"), "ext.command/v1", id, digest); err != nil {
 		t.Fatal(err)
 	}
 	session, close, err := open(context.Background())
@@ -108,10 +103,10 @@ func TestResourceProcessGraph(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer close()
-	if err = trusted.Revoke("ext.command/v1", id); err != nil {
+	if err = pledge.TrustRevoke(filepath.Join(home.Packages(), ".package-trust.json"), "ext.command/v1", id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err = session.Call(context.Background(), ref, "probe", json.RawMessage(`{}`)); !errors.Is(err, plugin.ErrDenied) {
+	if _, err = session.Call(context.Background(), ref, "probe", json.RawMessage(`{}`)); !errors.Is(err, pledge.ErrDenied) {
 		t.Fatalf("revoked: %v", err)
 	}
 }

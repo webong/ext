@@ -6,7 +6,7 @@ require_relative "helper"
 require "timeout"
 
 module ServeFrames
-  P = ExtIO::Plugin
+  P = EXT::IO::Guest
   IDENT = { "id" => "rb/frames", "revision" => "r1" }.freeze
   CONTRACT = ["test.frames", "v1"].freeze
   HOST = ["host.svc", "v1"].freeze
@@ -199,8 +199,8 @@ module ServeFrames
 end
 
 class ServeFramesTest < Minitest::Test
-  P = ExtIO::Plugin
-  F = ExtIO::Plugin::Frames
+  P = EXT::IO::Guest
+  F = EXT::IO::Guest::Frames
   include ServeFrames
 
   def started
@@ -379,7 +379,7 @@ class ServeFramesTest < Minitest::Test
 end
 
 class SplitTest < Minitest::Test
-  P = ExtIO::Plugin
+  P = EXT::IO::Guest
 
   def test_text_is_cut_on_characters
     pieces = P.split_progress_text(("é" * 1500) + "\xff".dup.force_encoding("UTF-8")) # 3000 bytes, then a replacement

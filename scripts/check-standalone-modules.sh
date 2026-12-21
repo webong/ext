@@ -7,8 +7,7 @@
 # published yet (a release in progress) cannot be checked until that tag
 # exists. Skips fail the release gate by default. Development checks can opt in
 # to allowing skips; explicitly selected modules are always required. The
-# executable-only cmd/ext module and the workspace modules under tests/ and
-# examples/ are not checked. Adapters live in their own repositories; a module
+# workspace modules under tests/ and examples/ are not checked. Adapters live in their own repositories; a module
 # under adapters/ is rejected.
 #
 # Environment:
@@ -46,12 +45,6 @@ for dir in $modules; do
         failed=$((failed + 1))
       fi
       continue ;;
-    cmd/ext)
-      if [ -n "${STANDALONE_ONLY:-}" ]; then
-        echo "FAIL $dir: executable-only module cannot be checked standalone"
-        failed=$((failed + 1))
-      fi
-      continue ;;
     tests/*|examples/*)
       # Test and teaching-example modules are never tagged or published, so a consumer never
       # resolves them; they build with the workspace.
@@ -79,7 +72,7 @@ for dir in $modules; do
   checked=$((checked + 1))
   ok=1
   for goos in $systems; do
-    # The translation of the C engine (pkg/ext-go/c2goengine/plugin/internal/ccgo) is written by ccgo and
+    # The translation of the C engine (pkg/ext-go/c2goengine/pledge/internal/ccgo) is written by ccgo and
     # reports thousands of vet diagnostics that are not ours to fix; every other package is vetted.
     # A module with no package in a default build (the umbrella, whose only program needs build
     # tags) has nothing to vet; go mod tidy -diff still checks it.

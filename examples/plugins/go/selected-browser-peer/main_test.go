@@ -15,20 +15,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 )
 
 func TestNativeMessageBoundsAndVersion(t *testing.T) {
 	for _, size := range []uint32{0, maxNativeMessage + 1} {
 		var header [4]byte
 		binary.NativeEndian.PutUint32(header[:], size)
-		if _, err := readNative(bytes.NewReader(header[:])); !errors.Is(err, plugin.ErrInvalid) {
+		if _, err := readNative(bytes.NewReader(header[:])); !errors.Is(err, pledge.ErrInvalid) {
 			t.Fatalf("read size %d: %v", size, err)
 		}
 	}
 	var output bytes.Buffer
 	err := writeNative(&output, nativeMessage{Type: "result", Value: json.RawMessage(`"` + strings.Repeat("x", maxNativeMessage) + `"`)})
-	if !errors.Is(err, plugin.ErrInvalid) || output.Len() != 0 {
+	if !errors.Is(err, pledge.ErrInvalid) || output.Len() != 0 {
 		t.Fatalf("oversized write: %v, wrote %d bytes", err, output.Len())
 	}
 	for _, raw := range []string{
@@ -56,7 +56,7 @@ func TestVerifyRequestRejectsAmbiguousCredentials(t *testing.T) {
 		`{"credential":"` + credential + `","caller":"forged","input":{}}`,
 		`{"credential":"wrong","input":{}}`,
 	} {
-		if _, err := verifyRequest(path, json.RawMessage(input)); !errors.Is(err, plugin.ErrDenied) {
+		if _, err := verifyRequest(path, json.RawMessage(input)); !errors.Is(err, pledge.ErrDenied) {
 			t.Fatalf("authorization accepted malformed request: %v", err)
 		}
 	}
@@ -137,8 +137,8 @@ func TestNativeRelayCancelsAnInFlightCall(t *testing.T) {
 }
 
 func TestCPeerToBrowserNativePort(t *testing.T) {
-	if os.Getenv("EXT_PLUGIN_LIBRARY") == "" || os.Getenv("EXT_LEDGER_LIBRARY") == "" {
-		t.Skip("set EXT_PLUGIN_LIBRARY and EXT_LEDGER_LIBRARY to exercise the C peer")
+	if os.Getenv("EXT_PLEDGE_LIBRARY") == "" || os.Getenv("EXT_LEDGER_LIBRARY") == "" {
+		t.Skip("set EXT_PLEDGE_LIBRARY and EXT_LEDGER_LIBRARY to exercise the C peer")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
@@ -147,7 +147,7 @@ func TestCPeerToBrowserNativePort(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	identity := plugin.Identity{ID: "fixture/selected-browser", Revision: "fixture-1"}
+	identity := pledge.Identity{ID: "fixture/selected-browser", Revision: "fixture-1"}
 	credentialPath := filepath.Join(dir, "credential")
 	oldPath := filepath.Join(dir, "old")
 	setCredential := func(path string, marker byte) {
@@ -199,7 +199,7 @@ func TestCPeerToBrowserNativePort(t *testing.T) {
 	}
 	setCredential(credentialPath, 8)
 	_, err = call(ctx, directory, identity, "capabilities", oldPath, want)
-	var denied *plugin.RemoteError
+	var denied *pledge.RemoteError
 	if !errors.As(err, &denied) || denied.Code != "denied" || calls.Load() != 1 {
 		t.Fatalf("revoked credential reached browser, calls %d, error %v", calls.Load(), err)
 	}
@@ -242,7 +242,7 @@ func fixtureBrowser(in io.Reader, out io.Writer, calls *atomic.Int32) error {
 			return err
 		}
 		var value browserInput
-		if err := plugin.Decode(frame.Value, &value); err != nil {
+		if err := pledge.Decode(frame.Value, &value); err != nil {
 			return err
 		}
 		if frame.Type != "call" || frame.Method != "capabilities" || value.Deadline <= time.Now().UnixMilli() {

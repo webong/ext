@@ -2,7 +2,7 @@ import CExtEngine
 import Foundation
 
 /// The rules for progress events and reverse calls (docs/plugin-guest-frames.md), which are the
-/// Go contract's and are pinned by lib/plugin/testdata/v1/{frame-cases,progress-limiter-cases}.json:
+/// Go contract's and are pinned by lib/pledge/testdata/v1/{frame-cases,progress-limiter-cases}.json:
 /// what a frame may carry, the sender's rate limit and the shape of the host's answer. The engine
 /// parses and validates the requests the host sends; this judges the frames a guest writes and reads.
 enum Frames {
@@ -250,8 +250,8 @@ enum Frames {
 
     /// Parses a frame the way the engine reads one: strictly, then into values.
     static func decode(_ frame: [UInt8]) throws -> JSONValue {
-        let status = frame.withUnsafeBufferPointer { ext_plugin_host_validate_json($0.baseAddress, $0.count) }
-        guard status == ext_plugin_status(EXT_PLUGIN_OK) else { throw Violation() }
+        let status = frame.withUnsafeBufferPointer { ext_pledge_host_validate_json($0.baseAddress, $0.count) }
+        guard status == ext_pledge_status(EXT_PLEDGE_OK) else { throw Violation() }
         do { return try JSONValue.parse(frame) } catch { throw Violation() }
     }
 

@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-const grpcServiceName = "ext.plugin.v1.Runtime"
+const grpcServiceName = "ext.io.v1.Runtime"
 const grpcMaxMessage = plugin.MaxFrameBytes + 1024 // protobuf envelope overhead
 
 // GRPCServer is a go-plugin ServeConfig.GRPCServer factory with explicit wire

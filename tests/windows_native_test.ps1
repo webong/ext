@@ -46,6 +46,10 @@ try {
     Assert-Success 'ext source installation'
     $extVersion = (& (Join-Path $extBin 'ext.exe') version | Select-Object -First 1)
     if ($extVersion -notmatch '^ext ') { throw "ext.exe version printed: $extVersion" }
+    # The installer leaves the products alone; one is installed on its own.
+    if (Test-Path (Join-Path $extBin 'ext-packages')) { throw 'the installer installed a product' }
+    & (Join-Path $root 'scripts\install-product.ps1') -BinDir $extBin ctx
+    Assert-Success 'ctx product installation'
     $ctxViaExt = (& (Join-Path $extBin 'ext.exe') ctx version | Select-Object -First 1)
     if ($ctxViaExt -notmatch '^ctx ') { throw "ext ctx version printed: $ctxViaExt" }
 
@@ -61,8 +65,26 @@ try {
         return
     }
 
-    & (Join-Path $root 'install.ps1') -BinDir $bin -ConfigDir $config -AllAdapters
+    & (Join-Path $root 'install.ps1') -BinDir $bin -ConfigDir $config
     Assert-Success 'source installation'
+    & (Join-Path $root 'scripts\install-product.ps1') -BinDir $bin ctx
+    Assert-Success 'ctx product installation'
+    $env:EXT_BIN_DIR = $bin
+    # Adapters are Ext packages: ext installs and trusts each one, and ctx only consumes them.
+    Get-ChildItem $adaptersDir -Directory | ForEach-Object {
+        # An adapter source directory is unsealed: pack it, then install the archive under its digest.
+        $archive = Join-Path $testRoot "pkg-$($_.Name).zip"
+        if (Test-Path $archive) { Remove-Item $archive -Force }
+        & (Join-Path $bin 'ext.exe') package pack $_.FullName --output $archive | Out-Null
+        Assert-Success "pack adapter $($_.Name)"
+        $digest = (Get-FileHash -Algorithm SHA256 $archive).Hash.ToLowerInvariant()
+        & (Join-Path $bin 'ext.exe') package install $archive --sha256 $digest | Out-Null
+        Assert-Success "install adapter $($_.Name)"
+        & (Join-Path $bin 'ext.exe') package trust $_.Name | Out-Null
+        Assert-Success "trust adapter $($_.Name)"
+    }
+    & (Join-Path $bin 'ext.exe') ctx completion powershell | Set-Content -Encoding UTF8 (Join-Path $config 'ctx-completion.ps1')
+    Assert-Success 'completion generation'
     $completionTokens = $null; $completionErrors = $null
     [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $config 'ctx-completion.ps1'), [ref]$completionTokens, [ref]$completionErrors) | Out-Null
     if ($completionErrors.Count -gt 0) { throw "Generated completion has syntax errors: $($completionErrors -join '; ')" }
@@ -178,7 +200,7 @@ echo %*
         $fixtureAdapters = @('aws', 'gcloud', 'kube', 'postgres', 'mysql', 'firefox', 'docker')
         Get-ChildItem (Join-Path $config 'adapters') -Directory | ForEach-Object {
             if ($fixtureAdapters -notcontains $_.Name) {
-                & $ctx adapter remove $_.Name | Out-Null
+                & (Join-Path $bin 'ext.exe') package remove $_.Name | Out-Null
                 Assert-Success "remove unexercised adapter $($_.Name)"
             }
         }

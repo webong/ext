@@ -8,10 +8,10 @@
 export INPUT_VERSION="${INPUT_VERSION_DISPATCH:-}"
 export REF_NAME="${GITHUB_REF_NAME:-}"
 export REF_TYPE="${GITHUB_REF_TYPE:-}"
-declared=$(ruby -e 'require_relative "pkg/ext-ruby/lib/ext_io/plugin/version"; print ExtIO::Plugin::VERSION')
+declared=$(ruby -e 'require_relative "pkg/ext-ruby/lib/ext_io/guest/version"; print EXT::IO::Guest::VERSION')
 if [[ "$REF_TYPE" == tag ]]; then version="${REF_NAME#ext-ruby-v}"; else version="${INPUT_VERSION:-$declared}"; fi
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version '$version' must look like 0.1.0" >&2; exit 1; }
-[[ "$declared" == "$version" ]] || { echo "pkg/ext-ruby/lib/ext_io/plugin/version.rb says $declared but the release is $version" >&2; exit 1; }
+[[ "$declared" == "$version" ]] || { echo "pkg/ext-ruby/lib/ext_io/guest/version.rb says $declared but the release is $version" >&2; exit 1; }
 echo "VERSION=$version" >>"$GITHUB_ENV"
 )
 ci_import_env
@@ -39,11 +39,11 @@ ci_import_env
 set -euo pipefail
 out="$GITHUB_WORKSPACE/dist/ext-ruby-$VERSION"
 home="$(mktemp -d)"
-export GEM_HOME="$home" GEM_PATH="$home" EXT_HOST_INCLUDE="$GITHUB_WORKSPACE/lib/plugin/include"
+export GEM_HOME="$home" GEM_PATH="$home" EXT_HOST_INCLUDE="$GITHUB_WORKSPACE/lib/pledge/include"
 gem install --local --no-document "$out/ext-io-$VERSION.gem"
 gem install --local --no-document "$out/ext-io-host-$VERSION.gem"
 cd "$home"
-ruby -e 'require "ext_io/plugin"; require "ext_io/host"; puts "loads ext_io/plugin and ext_io/host"'
+ruby -e 'require "ext_io/guest"; require "ext_io/host"; puts "loads ext_io/guest and ext_io/host"'
 )
 ci_import_env
 
@@ -54,7 +54,7 @@ set -euo pipefail
 tree="$(mktemp -d)/ext-ruby"
 mkdir -p "$tree/include"
 git archive --format=tar HEAD:pkg/ext-ruby -- . ':!test' | tar -x -C "$tree"
-cp lib/plugin/include/ext_plugin_host.h "$tree/include/"
+cp lib/pledge/include/ext_pledge_host.h "$tree/include/"
 # Built from the tree alone, the host gem carries the header and its extension finds it.
 home="$(mktemp -d)"
 (cd "$tree" && gem build ext-io.gemspec --output "$home/ext-io.gem" && gem build ext-io-host.gemspec --output "$home/ext-io-host.gem")

@@ -24,24 +24,41 @@ var edits = []struct{ file, old, new string }{
 	// ... and 128-bit integers, which ccgo does not support everywhere (not on windows/arm64). -U on
 	// the compiler's own macro is not honored on every platform, so the switch is set in the source.
 	{"util/yyjson/yyjson.c", "#    define YYJSON_HAS_INT128 1", "#    define YYJSON_HAS_INT128 0"},
+	// miniz's inflate decoder is a coroutine (cases inside loops) that ccgo translates to gotos into
+	// blocks, which Go refuses: the store's archive code gets a decoder that refuses (shim/tinfl_none.c).
+	{"lib/pledge/src/archive.c", `#include "miniz/miniz_tinfl.c"`, `#include "tinfl_none.c"`},
 }
 
 // defines and flags passed to ccgo, besides the include directories and the sources. They give the
 // translator plain C where yyjson would use compiler extensions: no alignment or inlining attributes
 // and no 128-bit integers (the last is also set in the source, see edits).
 var flags = []string{
-	"-DEXT_PLUGIN_HOST_STATIC", "-DEXT_PLUGIN_HOST_BUILD",
+	"-DEXT_PLEDGE_HOST_STATIC", "-DEXT_PLEDGE_HOST_BUILD", "-DEXT_REACTOR_USE_POLL",
 	"-Dyyjson_align(x)=", "-Dyyjson_inline=", "-Dyyjson_noinline=", "-U__SIZEOF_INT128__",
 }
 
 // hostSources are translated besides core_sources on a platform that has the host: the engine's
-// session, filesystem, instance and stream code with its POSIX parts. The channel layer
-// (channel_posix.c) is replaced by shim/channel_go.c and the Go code in plugin/internal/ccgo. Windows has the
-// core only.
+// session, filesystem, instance and stream code with its POSIX parts, and its library interface
+// (ext_pledge_open, _call, _close) with the objects it serves: the store, the registry, trust, package
+// run and seal, the execution graph, command scopes and peers. The channel layer (channel_posix.c) is
+// replaced by shim/channel_go.c and the Go code in pledge/internal/ccgo. Windows has the core only.
 var hostSources = []string{
-	"lib/plugin/src/host.c", "lib/plugin/src/fs_posix.c", "lib/plugin/src/random_posix.c",
-	"lib/plugin/src/integrity.c", "lib/plugin/src/instances.c", "lib/plugin/src/streams.c",
+	"lib/pledge/src/reactor.c", "lib/pledge/src/worker_pool.c", "lib/pledge/src/runtime.c",
+	"lib/pledge/src/host.c", "lib/pledge/src/fs_posix.c", "lib/pledge/src/random_posix.c",
+	"lib/pledge/src/integrity.c", "lib/pledge/src/instances.c", "lib/pledge/src/streams.c",
+	"lib/pledge/src/command_socket.c", "lib/pledge/src/registry.c", "lib/pledge/src/library.c",
+	"lib/pledge/src/fs_write_posix.c", "lib/pledge/src/archive.c", "lib/pledge/src/store.c",
+	"lib/pledge/src/package_run.c", "lib/pledge/src/package_seal.c", "lib/pledge/src/trust.c",
+	"lib/pledge/src/interface.c", "lib/pledge/src/interface_host.c", "lib/pledge/src/interface_graph.c",
+	"lib/pledge/src/execution_processes.c", "lib/pledge/src/interface_scope.c",
+	"lib/pledge/src/interface_peer.c", "lib/pledge/src/interface_guest.c", "lib/pledge/src/peer_io.c",
+	descriptionSource,
 }
+
+// descriptionSource is the library interface's description (lib/pledge/interface.json) as C, which
+// describe serves; the translation writes it as CMakeLists.txt does.
+const descriptionSource = "interface_description.c"
+
 var hostShims = []string{"shim/channel_go.c", "shim/missing.c"}
 
 // windowsShims are translated on Windows only; see shim/windows.c.
@@ -53,21 +70,21 @@ func hasHost(goos string) bool { return goos != "windows" }
 var coreSources = regexp.MustCompile(`(?s)set\(core_sources\s+([^)]*)\)`)
 
 func generatePlugin(ctx context.Context, log io.Writer, root, out string) (digest string, err error) {
-	plugin := filepath.Join(root, "lib", "plugin")
+	plugin := filepath.Join(root, "lib", "pledge")
 	cmake, err := os.ReadFile(filepath.Join(plugin, "CMakeLists.txt"))
 	if err != nil {
 		return "", err
 	}
 	match := coreSources.FindSubmatch(cmake)
 	if match == nil {
-		return "", fmt.Errorf("core_sources not found in lib/plugin/CMakeLists.txt")
+		return "", fmt.Errorf("core_sources not found in lib/pledge/CMakeLists.txt")
 	}
 	core := strings.Fields(string(match[1]))
 	if len(core) == 0 {
 		return "", fmt.Errorf("core_sources is empty")
 	}
 	for i, source := range core {
-		core[i] = path.Join("lib/plugin", source)
+		core[i] = path.Join("lib/pledge", source)
 	}
 	sources := core
 	host := hasHost(runtime.GOOS)
@@ -84,12 +101,25 @@ func generatePlugin(ctx context.Context, log io.Writer, root, out string) (diges
 	}
 	defer os.RemoveAll(work)
 	csrc := filepath.Join(work, "csrc")
-	for _, dir := range []string{"lib/plugin/src", "lib/plugin/include", "lib/plugin/vendor", "util/sha256", "util/yyjson"} {
+	for _, dir := range []string{"lib/pledge/src", "lib/pledge/include", "lib/pledge/vendor", "util/sha256", "util/yyjson"} {
 		if err := copyTree(filepath.Join(root, dir), filepath.Join(csrc, dir)); err != nil {
 			return "", err
 		}
 	}
 	if err := copyFS(shims, "shim", filepath.Join(csrc, "shim")); err != nil {
+		return "", err
+	}
+	description, err := os.ReadFile(filepath.Join(plugin, "interface.json"))
+	if err != nil {
+		return "", err
+	}
+	var described strings.Builder
+	described.WriteString("/* Generated from interface.json by c2goengine/tools. */\n#include <stddef.h>\nconst char ext_interface_description[] = {")
+	for _, b := range description {
+		fmt.Fprintf(&described, "%d,", b)
+	}
+	described.WriteString("0};\nconst size_t ext_interface_description_len = sizeof ext_interface_description - 1;\n")
+	if err := os.WriteFile(filepath.Join(csrc, descriptionSource), []byte(described.String()), 0o644); err != nil {
 		return "", err
 	}
 	for _, e := range edits {
@@ -129,7 +159,7 @@ func generatePlugin(ctx context.Context, log io.Writer, root, out string) (diges
 	// ccgo works from the directory it is given and writes that directory's relative paths into its
 	// output, so the same sources give the same bytes wherever the copy lives.
 	args := []string{"ccgo", "-o", "engine.go", "--package-name", "ccgo",
-		"-I", "csrc/shim", "-I", "csrc/lib/plugin/src", "-I", "csrc/lib/plugin/vendor", "-I", "csrc/lib/plugin/include",
+		"-I", "csrc/shim", "-I", "csrc/lib/pledge/src", "-I", "csrc/lib/pledge/vendor", "-I", "csrc/lib/pledge/include",
 		"-I", "csrc/util/sha256", "-I", "csrc/util/yyjson"}
 	args = append(args, flags...)
 	args = append(args, "-include", "csrc/shim/compat_core.h")
@@ -150,7 +180,7 @@ func generatePlugin(ctx context.Context, log io.Writer, root, out string) (diges
 	if !bytes.HasPrefix(first, []byte("// Code generated ")) || !bytes.HasSuffix(first, []byte("DO NOT EDIT.")) {
 		return "", fmt.Errorf("the output does not start with a generated-code marker")
 	}
-	// The digest goes on the line after the marker, where plugin/internal/ccgo's tests read it.
+	// The digest goes on the line after the marker, where pledge/internal/ccgo's tests read it.
 	var marked bytes.Buffer
 	marked.Write(first)
 	marked.WriteString("\n" + inputsMarker + digest + "\n")

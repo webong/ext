@@ -44,7 +44,7 @@ set -euo pipefail
 venv="$(mktemp -d)"
 python3 -m venv "$venv"
 "$venv/bin/pip" install --quiet "dist/ext-python-$VERSION/ext_io-$VERSION-py3-none-any.whl"
-(cd "$venv" && "$venv/bin/python" -I -c 'import ext_io.plugin, ext_io.host; print("imports ext_io.plugin and ext_io.host")')
+(cd "$venv" && "$venv/bin/python" -I -c 'import ext_io.guest, ext_io.host; print("imports ext_io.guest and ext_io.host")')
 )
 ci_import_env
 

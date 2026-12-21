@@ -43,6 +43,16 @@ inventory schema in the selected namespace, read its snapshot, call the planner,
 then commit with `store.reconcile`. On `changed`, read again and recompute; never
 apply a stale plan over newer observations.
 
+The workflow of one installer's namespace is in the library too, so every host runs the same
+rules over the same graph. `inventory_namespace` (library level, `{installer}`) returns the
+namespace, `ext.inventory.<name>` or, for a name the ledger does not take as it is,
+`ext.inventory.x-<first 16 bytes of its SHA-256 in hex>`, with the schema that registers it.
+`inventory_record` (on a store, `{installer, report, run}`) registers the namespace, reads it,
+plans and commits with a revision check, planning once more on `changed`; a null report records a
+failed run. `inventory_view` (on a store, `{installer}`) returns whether the installer was
+scanned, its last run and its scopes with their installations and instances. A host only runs the
+adapters (the library invokes none) and renders what it gets back.
+
 A complete scope replaces its records. Partial coverage only adds/updates;
 missing scopes survive unless `all_scopes` explicitly closes the set. Failed runs
 record their outcome without deleting observations. Identity, coverage validation,
@@ -80,6 +90,11 @@ Options: `EXT_LEDGER_SHARED` (also a shared library), `EXT_LEDGER_SQLITE` (the S
 linked against the system's SQLite), `EXT_LEDGER_SANITIZE` (address and undefined-behaviour
 sanitizers). C11, no third-party code: the JSON reader and writer, SHA-256 and CRC-32 are the
 library's own.
+
+The static library is position-independent and exports nothing: `EXT::ledger_static` defines
+`EXT_LEDGER_STATIC` for its consumers, which leaves `EXT_LEDGER_API` empty, so a shared library that
+links it in (as workload and workflow do) keeps the ledger's API to itself. Manual consumers of the
+archive define `EXT_LEDGER_STATIC`. `scripts/embed-test.sh` checks it with Agenda and pledge.
 
 ## The API
 
@@ -148,7 +163,7 @@ or supervisor open on it refuses to close (`EXT_LEDGER_BUSY`). The typed functio
 `ext_ledger_store_*`, `ext_ledger_recorder_*`, `ext_ledger_supervisor_*` and `ext_ledger_collect*`.
 
 [`interface.json`](interface.json) describes the interface: its objects and their configs, each
-operation's input and output as JSON Schema, and the code names (code 0 is `ok`, as in lib/plugin).
+operation's input and output as JSON Schema, and the code names (code 0 is `ok`, as in lib/pledge).
 CMake compiles it into the library, `describe` on handle 0 serves it as it is, and the interface test
 holds the two equal. A binding is driven by it (ext-go's `cengine/library.Describe`, whose test calls
 every operation it lists and requires an answer) or generated from it (`ext bundle bind`), so adding an
@@ -199,11 +214,18 @@ including one that cannot take a call from a C thread:
 - **Secrets.** The caller resolves secrets and passes them to `ext_ledger_supervisor_start`; they
   go only into each launch's environment, are never projected and are wiped when the instance is
   freed, and the output of a process given any is discarded.
-- **Leases and orphans.** An active instance's fact carries `lease_until`, renewed every third of
-  the lease. A supervisor opened while another of the same runtime holds a live lease answers
-  `EXT_LEDGER_BUSY`; processes whose lease expired are orphans, which block new starts until
-  `ext_ledger_supervisor_resolve_orphan` ends them (never a reused PID: the process identity is a
-  digest of its PID and start time) or, with the `terminate` policy, are ended at once.
+- **Leases, orphans and adoption.** An active instance's fact carries `lease_until`, renewed every
+  third of the lease. A supervisor opened while another of the same runtime holds a live lease
+  answers `EXT_LEDGER_BUSY`; processes whose lease expired are recovered according to
+  `orphan_policy`: `mark` (default) blocks new starts until `ext_ledger_supervisor_resolve_orphan`
+  ends them (never a reused PID: the process identity is a digest of its PID and start time);
+  `terminate` ends identity-matched trees at once; `adopt` takes over identity-matched running
+  processes as live instances with their state, endpoints, connections, dependencies and log tail,
+  never adopting a reused or unverified PID. With `outlive` set, processes start detached from the
+  host's lifetime (in their own session on POSIX, without `KILL_ON_JOB_CLOSE` on Windows, with
+  output appended to per-instance files in `log_dir` or `<store>.supervisor-logs` when no secrets
+  are passed) and survive host exit or `ext_ledger_supervisor_close` until stopped explicitly.
+  Omitting `restart` (or setting `max_attempts: 0`) leaves restart decisions completely to the caller.
 - **Bounds.** Each instance keeps the tail of its output (`log_limit`), and stopped or crashed
   instances beyond `retain_terminal` leave both the supervisor and the graph.
 
@@ -252,7 +274,7 @@ nothing used it, and sandboxing has its own contracts ([the decision](../../docs
 | `src/process_posix.c`, `src/process_win32.c` | Starting, waiting for and ending process trees; threads and random IDs |
 | `tests/supervisor.c` | Native lifecycle, recovery and containment tests, with the test binary as its own child |
 
-Like `lib/plugin`, the tree holds no Go code.
+Like `lib/pledge`, the tree holds no Go code.
 
 ### Reconciling an owned graph
 

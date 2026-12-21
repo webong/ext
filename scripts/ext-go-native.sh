@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# The Go bindings of the C libraries, required to run against the real lib/plugin and lib/ledger:
+# The Go bindings of the C libraries, required to run against the real lib/pledge and lib/ledger:
 # the plugin sessions and registry, the command scope, the supervisor, the native ledger, and the
 # same ledger through a linked cgo driver. Each named test must pass, not skip
 # (scripts/check-go-test-results.py), so a missing library fails instead of skipping quietly.
 #
 # Environment:
-#   EXT_PLUGIN_BUILD_DIR  an existing Release build of lib/plugin with its shared library
+#   EXT_PLEDGE_BUILD_DIR  an existing Release build of lib/pledge with its shared library
 #                         (EXT_BUILD_SHARED=ON), as CI's shared lib build provides
 #   EXT_LEDGER_BUILD_DIR  an existing Release build of lib/ledger with its shared library
 #   EXT_GO_NATIVE_BUILD_DIR  where to build either one that is not given (default: a temporary directory)
@@ -27,11 +27,11 @@ if command -v cygpath >/dev/null 2>&1; then
   repo=$(cygpath -m "$repo")
 fi
 
-plugin="${EXT_PLUGIN_BUILD_DIR:-}"
+plugin="${EXT_PLEDGE_BUILD_DIR:-}"
 if [[ -z "$plugin" ]]; then
   plugin="$build_dir/plugin"
-  cmake -S lib/plugin -B "$plugin" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
-  cmake --build "$plugin" --target ext_plugin_host_shared --config Release -j 4
+  cmake -S lib/pledge -B "$plugin" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
+  cmake --build "$plugin" --target ext_pledge_host_shared --config Release -j 4
 fi
 ledger="${EXT_LEDGER_BUILD_DIR:-}"
 if [[ -z "$ledger" ]]; then
@@ -40,7 +40,7 @@ if [[ -z "$ledger" ]]; then
   cmake --build "$ledger" --config Release -j 4
 fi
 library_path=""
-for candidate in libext_plugin_host.dylib libext_plugin_host.so libext_plugin_host.dll ext_plugin_host.dll Release/ext_plugin_host.dll; do
+for candidate in libext_pledge_host.dylib libext_pledge_host.so libext_pledge_host.dll ext_pledge_host.dll Release/ext_pledge_host.dll; do
   if [[ -f "$plugin/$candidate" ]]; then library_path="$plugin/$candidate"; break; fi
 done
 [[ -n "$library_path" ]] || { echo "Required C engine library missing in $plugin" >&2; exit 1; }
@@ -49,20 +49,21 @@ for candidate in libext_ledger.dylib libext_ledger.so libext_ledger.dll ext_ledg
   if [[ -f "$ledger/$candidate" ]]; then ledger_path="$ledger/$candidate"; break; fi
 done
 [[ -n "$ledger_path" ]] || { echo "Required C ledger library missing in $ledger" >&2; exit 1; }
-export EXT_PLUGIN_LIBRARY="$library_path" EXT_LEDGER_LIBRARY="$ledger_path"
+export EXT_PLEDGE_LIBRARY="$library_path" EXT_LEDGER_LIBRARY="$ledger_path"
 
-# The plugin binding: sessions, the registry and the command scope.
-go test ./pkg/ext-go/cengine/plugin -count=1 -json | python3 scripts/check-go-test-results.py TestNativeSession TestNativeSessionPreservesCallerContextAndTransportError TestNativeRegistryReleasesClosedTargets
-go test ./pkg/ext-go/cgoengine/plugin -run '^TestSharedLibrarySessionServesReverseCallsAndProgress$' -count=1 -json | python3 scripts/check-go-test-results.py TestSharedLibrarySessionServesReverseCallsAndProgress
-go test ./pkg/ext-go/cengine/plugin/host -count=1 -json | python3 scripts/check-go-test-results.py TestRegistryCases
-EXT_PLUGIN_BUILD="$(dirname "$library_path")" go test ./pkg/ext-go/cengine/library -run "^TestCommandScopeDescription$" -count=1 -json | python3 scripts/check-go-test-results.py TestCommandScopeDescription
+# The plugin binding: one Go API (cengine/pledge) held to the same checks (pledgetest) through
+# each driver of the engine's interface, purego here and the linked C library below.
+go test ./pkg/ext-go/cengine/pledge -count=1 -json | python3 scripts/check-go-test-results.py TestPuregoDriver/Engine/SessionErrorCauses TestPuregoDriver/Engine/ProcessObserverEvents TestPuregoDriver/RegistryReleasesClosedTargets TestPuregoDriver/SessionPreservesCallerContextAndTransportError
+go test ./pkg/ext-go/cgoengine/pledge -run '^TestSharedLibrarySessionServesReverseCallsAndProgress$' -count=1 -json | python3 scripts/check-go-test-results.py TestSharedLibrarySessionServesReverseCallsAndProgress
+go test ./pkg/ext-go/cengine/pledge/host -count=1 -json | python3 scripts/check-go-test-results.py TestRegistryCases
+EXT_PLEDGE_BUILD="$(dirname "$library_path")" go test ./pkg/ext-go/cengine/library -run "^TestCommandScopeDescription$" -count=1 -json | python3 scripts/check-go-test-results.py TestCommandScopeDescription
 process_cases=(TestCommandNodes/binary-stdio TestCommandNodes/exit TestCommandNodes/cancellation TestCommandNodes/closed TestCommandNodes/start-failure TestCommandNodes/writer-error)
 if [[ "$(go env GOOS)" != windows ]]; then process_cases+=(TestCommandNodes/extra-file); fi
-go test ./pkg/ext-go/cgoengine/plugin/host/processgraph -count=1 -json | \
+go test ./pkg/ext-go/cengine/pledge/processgraph -count=1 -json | \
   python3 scripts/check-go-test-results.py "${process_cases[@]}" TestCommandPipe
 
-go test ./pkg/ext-go/cgoengine/plugin/host/commandscope -count=1 -json | python3 scripts/check-go-test-results.py TestNativeCommandScope
-EXT_PLUGIN_BUILD="$(dirname "$library_path")" go test ./pkg/ext-go/cengine/library -run '^TestDescribedPackageWriter$' -count=1 -timeout=2m
+go test ./pkg/ext-go/cengine/pledge/host/commandscope -count=1 -json | python3 scripts/check-go-test-results.py TestNativeCommandScope
+EXT_PLEDGE_BUILD="$(dirname "$library_path")" go test ./pkg/ext-go/cengine/library -run '^TestDescribedPackageWriter$' -count=1 -timeout=2m
 
 # The ledger binding: the supervisor, the native ledger, and the same ledger through a linked C
 # driver. No fallback allowed.
@@ -76,5 +77,16 @@ case "$(go env GOOS)" in
   windows) ledger_run_path="$(dirname "$ledger_path"):$PATH"
     if command -v cygpath >/dev/null 2>&1; then ledger_run_path="$(cygpath -u "$(dirname "$ledger_path")"):$PATH"; fi ;;
 esac
-PATH="$ledger_run_path" CGO_ENABLED=1 CGO_CFLAGS="-I$repo/lib/ledger/include" CGO_LDFLAGS="$ledger_link" go test -tags ext_ledger_cgo ./pkg/ext-go/cgoengine/ledger -run '^TestLinkedLedgerConformance$' -count=1 -json | python3 scripts/check-go-test-results.py TestLinkedLedgerConformance
+PATH="$ledger_run_path" CGO_ENABLED=1 CGO_CFLAGS="-I$repo/lib/ledger/include" CGO_LDFLAGS="$ledger_link" go test -tags ext_ledger_cgo ./pkg/ext-go/cgoengine/ledger -run '^(TestLinkedLedgerConformance|TestDefaultChoosesTheLinkedLedger)$' -count=1 -json | python3 scripts/check-go-test-results.py TestLinkedLedgerConformance TestDefaultChoosesTheLinkedLedger
+pledge_link="$library_path"
+pledge_run_path="$PATH"
+case "$(go env GOOS)" in
+  darwin|linux) pledge_link="$pledge_link -Wl,-rpath,$(dirname "$library_path")" ;;
+  windows) pledge_run_path="$(dirname "$library_path"):$PATH"
+    if command -v cygpath >/dev/null 2>&1; then pledge_run_path="$(cygpath -u "$(dirname "$library_path")"):$PATH"; fi ;;
+esac
+# RunPackage runs POSIX shell scripts, so it skips on Windows.
+linked_cases=(TestLinkedDriver/Engine/SessionErrorCauses TestLinkedDriver/Engine/ProcessObserverEvents TestLinkedDriver/RegistryReleasesClosedTargets TestLinkedDriver/PackageWriter TestDefaultChoosesTheLinkedDriver)
+if [[ "$(go env GOOS)" != windows ]]; then linked_cases+=(TestLinkedDriver/RunPackage); fi
+PATH="$pledge_run_path" CGO_ENABLED=1 CGO_CFLAGS="-I$repo/lib/pledge/include" CGO_LDFLAGS="$pledge_link" go test -tags ext_pledge_cgo ./pkg/ext-go/cgoengine/pledge/linked -run '^(TestLinkedDriver|TestDefaultChoosesTheLinkedDriver)$' -count=1 -json | python3 scripts/check-go-test-results.py "${linked_cases[@]}"
 echo "ext-go native binding tests passed"

@@ -3,7 +3,7 @@
 --- It needs ext_io.host.core on package.cpath (scripts/ext-lua-host.sh builds it), the engine's
 --- shared library (EXT_HOST_LIBRARY), and the reference guest twice: EXT_GO_GUEST, the JSON-line
 --- Go guest, and EXT_GO_SHARED, the same guest as a C ABI library. It runs every case of
---- lib/plugin/testdata/v1/host-cases.json on both. Without them these tests are skipped, or fail
+--- lib/pledge/testdata/v1/host-cases.json on both. Without them these tests are skipped, or fail
 --- when EXT_HOST_REQUIRED=1. scripts/host-cases.sh builds everything and runs them.
 local t = require("support")
 local json = require("ext_io.json")
@@ -17,7 +17,7 @@ case("requiring the guest never loads the host", function()
   local lua = t.interpreter()
   local root = t.ROOT
   local code = string.format(
-    "package.path = %q .. package.path; require('ext_io.plugin'); io.write(tostring(package.loaded['ext_io.host'] ~= nil or package.loaded['ext_io.host.core'] ~= nil))",
+    "package.path = %q .. package.path; require('ext_io.guest'); io.write(tostring(package.loaded['ext_io.host'] ~= nil or package.loaded['ext_io.host.core'] ~= nil))",
     root .. "/?.lua;" .. root .. "/?/init.lua;")
   local command = string.format("%q -e %q", lua, code)
   -- cmd /c drops the first and last quote of a line that starts with one: quote the whole line.
@@ -104,7 +104,7 @@ case("package writer scoped cleanup and ownership", function()
 end)
 
 case("a missing library is reported", function()
-  t.raises(function() host.Engine("/does/not/exist/libext_plugin_host.so") end)
+  t.raises(function() host.Engine("/does/not/exist/libext_pledge_host.so") end)
 end)
 
 -- Every case of host-cases.json, on both reference guests.
@@ -203,7 +203,7 @@ case("policies see JSON", function()
   h:start()
   t.eq(h:call(echo, "echo", { value = 1 }), { value = 1 })
   h:destroy()
-  t.eq(seen, { verify = "ctx/conformance", operation = "echo", payload = { value = 1 } })
+  t.eq(seen, { verify = "ext/conformance", operation = "echo", payload = { value = 1 } })
 end)
 
 case("a raising policy denies and keeps the session", function()
@@ -296,8 +296,8 @@ case("collected hosts are freed", function()
 end)
 
 -- Reverse services and the guest registry, against the engine's scripted guests:
--- EXT_REVERSE_TEST_GUEST (lib/plugin/tests/reverse.c) and EXT_REGISTRY_TEST_GUEST
--- (lib/plugin/tests/registry.c), which scripts/host-cases.sh builds.
+-- EXT_REVERSE_TEST_GUEST (lib/pledge/tests/reverse.c) and EXT_REGISTRY_TEST_GUEST
+-- (lib/pledge/tests/registry.c), which scripts/host-cases.sh builds.
 local REVERSE, RELAY = os.getenv("EXT_REVERSE_TEST_GUEST") or "", os.getenv("EXT_REGISTRY_TEST_GUEST") or ""
 if REVERSE == "" or RELAY == "" then
   if REQUIRED then

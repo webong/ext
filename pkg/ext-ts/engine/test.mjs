@@ -6,11 +6,11 @@ import {join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {loadEngine,status} from './index.mjs';
-// Archive install and the download helper; scripts/plugin-cengine.sh runs this file only.
+// Archive install and the download helper; scripts/pledge-cengine.sh runs this file only.
 import './archive.test.mjs';
 import './download.test.mjs';
 const engine=loadEngine(process.env.EXT_ENGINE_ADDON);
-const descriptor=JSON.parse(await readFile(new URL('../../../lib/plugin/testdata/v1/descriptor.json',import.meta.url)));
+const descriptor=JSON.parse(await readFile(new URL('../../../lib/pledge/testdata/v1/descriptor.json',import.meta.url)));
 function envelope(operation='echo',payload={value:7}){return {apiVersion:'ext.io.pc/v1',id:'1',plugin:descriptor.identity,contract:{name:'ext.conformance',version:'v1'},operation,payload,deadline:new Date(Date.now()+5000).toISOString()};}
 test('C services and async guest dispatch',async()=>{
  assert.deepEqual(engine.service('descriptor.validate',descriptor),descriptor);
@@ -28,6 +28,19 @@ test('abort with a late promise is safe',async()=>{
  const abort=new AbortController();setTimeout(()=>abort.abort(),5);
  await assert.rejects(g.invoke(envelope(),{signal:abort.signal}),e=>e.status===12);g.close();await new Promise(r=>setTimeout(r,80));
 });
+test('guest requests are answered from the JS thread, concurrently and within their time',async()=>{
+ const g=new engine.Guest({descriptor,maxCallDuration:200,handle:async(r,context)=>{
+  if(r.operation==='wait'){assert.ok(context.timeout<=200);await new Promise(resolve=>context.signal.addEventListener('abort',resolve));return {payload:'late'};}
+  await new Promise(resolve=>setTimeout(resolve,r.payload.value));return {payload:r.payload};
+ }});
+ try{
+  const replies=await Promise.all([30,10,20].map(value=>g.invoke(envelope('echo',{value}))));
+  assert.deepEqual(replies.map(r=>r.payload),[{value:30},{value:10},{value:20}]);
+  const hung=await g.invoke(envelope('wait'));
+  assert.equal(hung.error?.code,'operation_failed');assert.equal(hung.payload,undefined);
+ }finally{g.close();}
+ await assert.rejects(g.invoke(envelope()),/guest closed/);
+});
 test('C host with async policy, generated calls and drain',{skip:!process.env.EXT_CENGINE_GUEST},async()=>{
  let verified=0,authorized=0;
  const host=await engine.Host.open({executable:process.env.EXT_CENGINE_GUEST,descriptor,verify:async()=>{verified++;return true;},authorize:async()=>{authorized++;return true;}});
@@ -35,6 +48,32 @@ test('C host with async policy, generated calls and drain',{skip:!process.env.EX
 });
 test('C host denies before launch',{skip:!process.env.EXT_CENGINE_GUEST},async()=>{
  await assert.rejects(engine.Host.open({executable:process.env.EXT_CENGINE_GUEST,descriptor,verify:()=>false,authorize:()=>true}),e=>e.status===2);
+});
+test('C host calls cancel, close and hold the loop from Node\'s own loop',{skip:!process.env.EXT_CENGINE_GUEST},async()=>{
+ const conformance={name:'ext.conformance',version:'v1'};
+ const host=await engine.Host.open({executable:process.env.EXT_CENGINE_GUEST,descriptor,verify:()=>true,authorize:()=>true});
+ try{
+  const abort=new AbortController();
+  const waiting=host.call(conformance,'wait',null,{signal:abort.signal,timeout:10_000});
+  setTimeout(()=>abort.abort(),20);
+  await assert.rejects(waiting,e=>e.status===12&&e.code==='canceled');
+  const before=new AbortController();before.abort();
+  await assert.rejects(host.call(conformance,'echo',{value:4},{signal:before.signal}),e=>e.status===12);
+ }finally{host.close();}
+ // A call abandoned in flight ends the session, so closing is checked on a host of its own.
+ const other=await engine.Host.open({executable:process.env.EXT_CENGINE_GUEST,descriptor,verify:()=>true,authorize:()=>true});
+ const pending=other.call(conformance,'wait',null,{timeout:10_000});
+ await new Promise(resolve=>setTimeout(resolve,20));
+ other.close();
+ await assert.rejects(pending,e=>e.status===5&&e.code==='closed');
+ await assert.rejects(other.call(conformance,'echo',{}),e=>e.status===5);
+ // Nothing but a waiting call keeps a process alive, and it ends once the call settles.
+ const script=`import {loadEngine} from ${JSON.stringify(new URL('./index.mjs',import.meta.url).href)};
+  const engine=loadEngine(process.env.EXT_ENGINE_ADDON);
+  const host=await engine.Host.open({executable:process.env.EXT_CENGINE_GUEST,descriptor:${JSON.stringify(descriptor)},verify:async()=>{await new Promise(r=>setTimeout(r,30));return true;},authorize:()=>true});
+  host.call({name:'ext.conformance',version:'v1'},'echo',{value:5}).then(r=>{console.log(JSON.stringify(r.payload));host.close();});`;
+ const out=execFileSync(process.execPath,['--input-type=module','-e',script],{env:process.env,timeout:20_000}).toString();
+ assert.equal(out.trim(),'{"value":5}');
 });
 test('C integrity work and symlink rejection',async()=>{
  const root=await mkdtemp(join(tmpdir(),'ext-node-integrity-'));
@@ -128,7 +167,7 @@ test('malformed requests are public invalid_request responses',async()=>{
 });
 
 // Progress events, reverse calls and data endpoints. The plugin is the C engine's
-// scripted test guest (lib/plugin/tests/reverse.c), started as `<guest> --guest
+// scripted test guest (lib/pledge/tests/reverse.c), started as `<guest> --guest
 // <mode>`; set EXT_REVERSE_TEST_GUEST to the built ext_reverse_test.
 const reverseGuest=process.env.EXT_REVERSE_TEST_GUEST;
 const reverseSkip=!reverseGuest;
@@ -213,7 +252,7 @@ test('reverse options are checked before anything starts',()=>{
  assert.throws(()=>new engine.Host({...base,reverse:{authorize(){},handle(){},timeout:0}}),TypeError);
 });
 test('data endpoints reproduce every outcome of the shared fixture',async()=>{
- const fixture=JSON.parse(await readFile(new URL('../../../lib/plugin/testdata/v1/endpoint-cases.json',import.meta.url)));
+ const fixture=JSON.parse(await readFile(new URL('../../../lib/pledge/testdata/v1/endpoint-cases.json',import.meta.url)));
  const outcome=fn=>{try{fn();return 'ok';}catch(error){return {[status.INVALID]:'invalid',[status.DENIED]:'denied',[status.EXPIRED]:'expired'}[error.status]??'error '+error.message;}};
  assert.equal(fixture.cases.length,213);
  const seen=new Set();
@@ -495,12 +534,12 @@ test('C layered view refuses what is not a set of roots',async()=>{
  }finally{await rm(base,{recursive:true,force:true});}
 });
 
-// The guest registry: the shared cases (lib/plugin/testdata/v1/registry-cases.json)
-// against the C engine's relay guest (lib/plugin/tests/registry.c); set
+// The guest registry: the shared cases (lib/pledge/testdata/v1/registry-cases.json)
+// against the C engine's relay guest (lib/pledge/tests/registry.c); set
 // EXT_REGISTRY_TEST_GUEST to the built ext_registry_test.
 const registryGuest=process.env.EXT_REGISTRY_TEST_GUEST;
 const registrySkip=!registryGuest;
-const registryCasesPath=process.env.EXT_REGISTRY_CASES??new URL('../../../lib/plugin/testdata/v1/registry-cases.json',import.meta.url).pathname;
+const registryCasesPath=process.env.EXT_REGISTRY_CASES??new URL('../../../lib/pledge/testdata/v1/registry-cases.json',import.meta.url).pathname;
 async function relayHost(registry,name,{denyForward=false,denyReverse=false}={}){
  const descriptor=JSON.parse(execFileSync(registryGuest,['--descriptor',registryCasesPath,name]).toString());
  return engine.Host.open({executable:registryGuest,arguments:['--guest',registryCasesPath,name],descriptor,verify:()=>true,authorize:()=>!denyForward,registry,reverse:{authorize:()=>!denyReverse}});
@@ -589,4 +628,44 @@ test('stores and layered views retain the host-selected manifest filename',async
   layered=new engine.LayeredPackageStore([root],{manifestPath:'chosen.json'});
   assert.equal(JSON.parse((await layered.load('example/custom')).manifest).identity.id,'example/custom');
  } finally { if(layered)await layered.close();if(store)await store.close();await rm(base,{recursive:true,force:true}); }
+});
+
+test('peer events wait on libuv poll via notify_fd without starving the worker pool',{skip:process.platform==='win32'},async()=>{
+ const code=`import assert from 'node:assert/strict';
+  import {stat} from 'node:fs/promises';
+  import {loadEngine} from ${JSON.stringify(new URL('./index.mjs',import.meta.url).href)};
+  const engine=loadEngine(process.env.EXT_ENGINE_ADDON);
+  const peers=Array.from({length:6},()=>new engine.Peer({mode:'directory'}));
+  try{
+   assert.deepEqual(await peers[0].events({timeout_ms:30}),[]);
+   const t0=Date.now();
+   const waits=peers.map(p=>p.events({timeout_ms:5000}).then(()=>'ok',e=>e.code));
+   // With UV_THREADPOOL_SIZE=1, if events() consumed a libuv worker thread this stat()
+   // and close() would stall for 5000ms.
+   const st=await stat(process.execPath);
+   assert.ok(st.size>0);
+   await Promise.all(peers.map(p=>p.close()));
+   const codes=await Promise.all(waits);
+   const elapsed=Date.now()-t0;
+   assert.ok(elapsed<2000,'expected immediate wakeup on close, took '+elapsed+'ms');
+   for(const c of codes)assert.ok(c==='closed'||c==='not_found','unexpected code: '+c);
+  }finally{await Promise.allSettled(peers.map(p=>p.close()));}`;
+ execFileSync(process.execPath,['--input-type=module','-e',code],{env:{...process.env,UV_THREADPOOL_SIZE:'1'}});
+});
+
+test('EngineObject retains its watch callback across idle GC',async()=>{
+ const code=`import assert from 'node:assert/strict';
+  import {readFile} from 'node:fs/promises';
+  import {loadEngine} from ${JSON.stringify(new URL('./index.mjs',import.meta.url).href)};
+  const engine=loadEngine(process.env.EXT_ENGINE_ADDON);
+  const descriptor=JSON.parse(await readFile(${JSON.stringify(new URL('../../../lib/pledge/testdata/v1/descriptor.json',import.meta.url).pathname)},'utf8'));
+  const envelope=()=>({apiVersion:'ext.io.pc/v1',id:'1',plugin:descriptor.identity,contract:{name:'ext.conformance',version:'v1'},operation:'echo',payload:{value:7},deadline:new Date(Date.now()+5000).toISOString()});
+  const g=new engine.Guest({descriptor,handle:async r=>({payload:r.payload})});
+  try{
+   assert.deepEqual((await g.invoke(envelope())).payload,{value:7});
+   globalThis.gc();
+   globalThis.gc();
+   assert.deepEqual((await g.invoke(envelope())).payload,{value:7});
+  }finally{g.close();}`;
+ execFileSync(process.execPath,['--expose-gc','--input-type=module','-e',code],{env:process.env});
 });

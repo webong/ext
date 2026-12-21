@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""Drive the shared peer cases through a described C peer binding."""
+"""Drive the shared peer cases through a described C peer binding.
+
+The directory of live peers is the caller's: this driver answers each peer_directory event
+from a file store of lib/ledger, which it opens itself. The two libraries never meet.
+"""
 
 import argparse
+import ctypes
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
 import json
@@ -34,7 +39,7 @@ class Binding:
             )
         else:
             self.process = None
-            self.engine = host.Engine(os.environ.get("EXT_PLUGIN_LIBRARY"))
+            self.engine = host.Engine(os.environ.get("EXT_PLEDGE_LIBRARY"))
 
     def apply(self, method, name, **fields):
         if self.process:
@@ -77,10 +82,54 @@ class Binding:
                 handle.close()
 
 
+class Directory:
+    """The peers' directory: a lib/ledger file store, one store object per operation."""
+
+    OPERATIONS = ("peer_list", "peer_publish", "peer_withdraw")
+
+    def __init__(self, library, path):
+        lib = ctypes.CDLL(library)
+        P, S, I = ctypes.POINTER, ctypes.c_size_t, ctypes.c_int
+        lib.ext_ledger_open.argtypes = [ctypes.c_char_p, S, P(ctypes.c_uint64)]
+        lib.ext_ledger_open.restype = I
+        lib.ext_ledger_call.argtypes = [
+            ctypes.c_uint64, ctypes.c_char_p, ctypes.c_char_p, S, P(ctypes.c_void_p), P(S),
+        ]
+        lib.ext_ledger_call.restype = I
+        lib.ext_ledger_close.argtypes = [ctypes.c_uint64]
+        lib.ext_ledger_close.restype = I
+        lib.ext_ledger_free.argtypes = [ctypes.c_void_p]
+        lib.ext_ledger_free.restype = None
+        lib.ext_ledger_code_name.argtypes = [I]
+        lib.ext_ledger_code_name.restype = ctypes.c_char_p
+        self.lib = lib
+        self.config = json.dumps({"object": "store", "backend": "file", "path": str(path)}).encode()
+
+    def answer(self, data):
+        """The answer to one peer_directory event: the operation's result, or its error."""
+        operation, payload = data.get("operation"), json.dumps(data.get("input") or {}).encode()
+        if operation not in self.OPERATIONS:
+            return {"error": {"code": "unsupported", "message": "not a directory operation"}}
+        lib, handle = self.lib, ctypes.c_uint64()
+        status = lib.ext_ledger_open(self.config, len(self.config), ctypes.byref(handle))
+        out, size = ctypes.c_void_p(), ctypes.c_size_t()
+        if not status:
+            status = lib.ext_ledger_call(handle, operation.encode(), payload, len(payload),
+                                         ctypes.byref(out), ctypes.byref(size))
+            result = ctypes.string_at(out, size.value) if not status and out else b"null"
+            lib.ext_ledger_free(out)
+            lib.ext_ledger_close(handle)
+        if status:
+            code = lib.ext_ledger_code_name(status).decode()
+            return {"error": {"code": code, "message": "the directory refused " + operation}}
+        return {"payload": json.loads(result)}
+
+
 class CaseDriver:
     def __init__(self, binding, ledger, descriptor):
         self.binding = binding
-        self.config = {"ledger_library": os.environ["EXT_LEDGER_LIBRARY"], "ledger_path": ledger}
+        self.directory = Directory(os.environ["EXT_LEDGER_LIBRARY"], ledger)
+        self.config = {}
         self.descriptor = descriptor
         contract = descriptor["contracts"][0]
         self.contract = {key: contract[key] for key in ("name", "version")}
@@ -88,13 +137,20 @@ class CaseDriver:
         self.servers = {}
         self.clients = {}
 
-    def pump(self):
-        for name, review in self.servers.items():
+    def pump(self, waiting=None):
+        handles = dict(self.servers)
+        if waiting is not None and waiting not in handles:
+            handles[waiting] = None
+        for name, review in handles.items():
             for event in self.binding.apply("events", name, timeout_ms=0, max=16):
                 ticket, kind = event["ticket"], event["kind"]
                 if not ticket:
                     continue
-                if kind == "peer_review" and review == "deny":
+                if kind == "peer_directory":
+                    self.binding.apply("answer", name, ticket=ticket, **self.directory.answer(event["data"]))
+                elif name not in self.servers:
+                    raise RuntimeError(f"unexpected native peer event {kind!r} on {name!r}")
+                elif kind == "peer_review" and review == "deny":
                     self.binding.apply("answer", name, ticket=ticket,
                                        error={"code": "denied", "message": "fixture publisher denied review"})
                 elif kind in ("peer_review", "peer_renew"):
@@ -116,7 +172,7 @@ class CaseDriver:
     def wait(self, name, state):
         deadline = time.monotonic() + 7
         while True:
-            self.pump()
+            self.pump(name)
             status = self.binding.apply("status", name)
             code = status.get("code", "ok")
             if type(code) is int:

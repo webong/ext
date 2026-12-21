@@ -33,10 +33,13 @@ case "${EXT_CROSSLANG_ENGINE:-go}" in
   go) ;;
   c)
     : "${EXT_CENGINE_BUILD_DIR:?set EXT_CENGINE_BUILD_DIR to the native C runner directory}"
-    go_tags=(-tags ext_cengine)
-    if [[ "${EXT_CENGINE_LINKAGE:-static}" == dynamic ]]; then go_tags=(-tags ext_cengine,ext_cengine_shared); fi
-    export CGO_LDFLAGS="${CGO_LDFLAGS:-} -L$EXT_CENGINE_BUILD_DIR/release -Wl,-rpath,$EXT_CENGINE_BUILD_DIR/release"
-    export CGO_CFLAGS="${CGO_CFLAGS:-} -I$PWD/lib/plugin/include" # cgoengine carries no headers: point it at the engine's
+    # The engine's cgo driver (cgoengine/pledge/linked) names no library: link the build's here.
+    go_tags=(-tags ext_pledge_cgo)
+    engine_link="-lext_pledge_host_static -lpthread -lm" engine_cflags="-DEXT_PLEDGE_HOST_STATIC"
+    if [[ "$(uname -s)" == Linux ]]; then engine_link="$engine_link -ldl"; fi
+    if [[ "${EXT_CENGINE_LINKAGE:-static}" == dynamic ]]; then engine_link="-lext_pledge_host" engine_cflags=""; fi
+    export CGO_LDFLAGS="${CGO_LDFLAGS:-} -L$EXT_CENGINE_BUILD_DIR/release -Wl,-rpath,$EXT_CENGINE_BUILD_DIR/release $engine_link"
+    export CGO_CFLAGS="${CGO_CFLAGS:-} -I$PWD/lib/pledge/include $engine_cflags" # ext-go carries no headers: point it at the engine's
     ;;
   *) echo 'EXT_CROSSLANG_ENGINE must be go or c' >&2; exit 1 ;;
 esac
@@ -53,8 +56,8 @@ cargo build --release --locked --manifest-path pkg/ext-rust/Cargo.toml --target 
 # The frames guest (progress events and reverse calls) as a WASI command: no threads.
 cargo build --release --locked --manifest-path pkg/ext-rust/Cargo.toml --target wasm32-wasip1 --example frames
 # The shared example is the same guest as a WebAssembly reactor: the C ABI plus
-# ext_plugin_guest_alloc/ext_plugin_guest_free (docs/plugin-reactor-abi.md); reactor_reverse is a
-# reactor that calls its host through ext_plugin.reverse.
+# ext_pledge_guest_alloc/ext_pledge_guest_free (docs/plugin-reactor-abi.md); reactor_reverse is a
+# reactor that calls its host through ext_pledge.reverse.
 cargo build --release --locked --manifest-path pkg/ext-rust/Cargo.toml --target wasm32-wasip1 --example shared --example reactor_reverse
 fi
 if checks zig; then "$ZIG_BIN" build test --build-file pkg/ext-zig/build.zig --prefix "$build_dir/zig"; fi
@@ -112,7 +115,7 @@ LAUNCHER
 fi
 go build -buildmode=c-shared -o "$build_dir/go-shared.$extension" ./tests/crosslang/testdata/go-shared
 export EXT_GO_GUEST="$build_dir/go-guest" EXT_GO_SHARED="$build_dir/go-shared.$extension"
-export EXT_RUST_GUEST="$CARGO_TARGET_DIR/debug/examples/guest" EXT_RUST_HOST="$CARGO_TARGET_DIR/debug/examples/host"
+export EXT_RUST_GUEST="$CARGO_TARGET_DIR/debug/examples/guest"
 export EXT_RUST_SHARED="$CARGO_TARGET_DIR/debug/examples/libshared.$extension"
 export EXT_RUST_WASM="$CARGO_TARGET_DIR/wasm32-wasip1/release/examples/guest.wasm"
 export EXT_RUST_REACTOR="$CARGO_TARGET_DIR/wasm32-wasip1/release/examples/shared.wasm" EXT_REACTOR_REQUIRED=1

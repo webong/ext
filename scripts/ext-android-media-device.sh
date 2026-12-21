@@ -2,6 +2,17 @@
 # Build and run the interactive Ext-only media projection fixture against an AAR.
 # Usage: scripts/ext-android-media-device.sh [--build-only] path/to/ext-android.aar
 set -euo pipefail
+script_dir="$(cd "$(dirname "$0")" && pwd)"
+script_path="$script_dir/$(basename "$0")"
+req_file="$script_dir/ext-android-media-device.requirements.json"
+if [[ -z "${EXT_ANDROID_MEDIA_DEVICE_RESOLVED:-}" && -z "${JAVA_HOME:-}" ]]; then
+  ext_cmd="${EXT_BIN:-$(command -v ext || true)}"
+  if [[ -n "$ext_cmd" && -f "$req_file" ]]; then
+    if "$ext_cmd" package resolve --file "$req_file" --json >/dev/null 2>&1; then
+      exec env EXT_ANDROID_MEDIA_DEVICE_RESOLVED=1 "$ext_cmd" package resolve --file "$req_file" --exec -- "$script_path" ${1+"$@"}
+    fi
+  fi
+fi
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
 platform="$(ls -d "$sdk"/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -1)"
 tools="$(ls -d "$sdk"/build-tools/* 2>/dev/null | sort -V | tail -1)"
@@ -13,7 +24,7 @@ aar="$(cd "$(dirname "$aar")" && pwd -P)/$(basename "$aar")"
 cd "$(dirname "$0")/.."
 fixture=pkg/ext-android/fixtures/media
 work="$(mktemp -d "${TMPDIR:-/tmp}/ext-android-media.XXXXXX")"
-package=io.github.webong.ext.system.mediatest
+package=io.ext.system.mediatest
 adb="$sdk/platform-tools/adb"
 installed=
 cleanup() {
@@ -25,7 +36,7 @@ trap cleanup EXIT
 unzip -q "$aar" -d "$work/aar"
 mkdir -p "$work/classes" "$work/apk" "$work/apk/lib"
 javac -Xlint:all --release 17 -classpath "$platform:$work/aar/classes.jar" -d "$work/classes" \
-  "$fixture"/java/io/github/webong/ext/system/mediatest/*.java
+  "$fixture"/java/io/ext/system/mediatest/*.java
 jar cf "$work/test.jar" -C "$work/classes" .
 "$tools/d8" --lib "$platform" --min-api 28 --output "$work/apk" "$work/test.jar" "$work/aar/classes.jar"
 cp -R "$work/aar/jni/." "$work/apk/lib/"

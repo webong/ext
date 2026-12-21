@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds ext_io.host.core, the C module under the Lua host (pkg/ext-lua/ext_io/host), for one Lua,
 # into <out-dir>/ext_io/host/core.so (core.dll on Windows); put "<out-dir>/?.so" ("<out-dir>/?.dll")
-# on package.cpath to load it. It needs the Lua headers and ext_plugin_host.h only: the module loads the
+# on package.cpath to load it. It needs the Lua headers and ext_pledge_host.h only: the module loads the
 # engine's shared library at run time.
 #
 # On Windows a module links against the Lua library itself, so it also needs that library: the
@@ -76,11 +76,11 @@ if [[ -n "$windows" ]]; then
     # From the scratch directory, so the object file needs no path: cl misreads an -Fo path on
     # another drive.
     { (cd "$scratch" && "$cc" -nologo -c -O2 -MD -W3 -WX -D_CRT_SECURE_NO_WARNINGS -I"$(winpath "$incdir")" \
-        -I"$(winpath "$root/lib/plugin/include")" "$(winpath "$root/pkg/ext-lua/ext_io/host/core.c")" &&
+        -I"$(winpath "$root/lib/pledge/include")" "$(winpath "$root/pkg/ext-lua/ext_io/host/core.c")" &&
       "$linker" -nologo -dll -out:"$(winpath "$module")" core.obj "$(winpath "$lib")")
     } >"$scratch/cl.log" 2>&1 || { cat "$scratch/cl.log" >&2; exit 1; }
   else
-    "$cc" -O2 -std=c99 -Wall -Wextra -Werror -shared -I"$(winpath "$incdir")" -Ilib/plugin/include \
+    "$cc" -O2 -std=c99 -Wall -Wextra -Werror -shared -I"$(winpath "$incdir")" -Ilib/pledge/include \
       pkg/ext-lua/ext_io/host/core.c "$(winpath "$lib")" -o "$(winpath "$module")"
   fi
 else
@@ -89,6 +89,6 @@ else
     *) link=(-shared -fPIC) ;;
   esac
   "$cc" -O2 -std=c99 -Wall -Wextra -Werror -fvisibility=hidden "${link[@]}" \
-    -I"$incdir" -Ilib/plugin/include pkg/ext-lua/ext_io/host/core.c -o "$module"
+    -I"$incdir" -Ilib/pledge/include pkg/ext-lua/ext_io/host/core.c -o "$module"
 fi
 echo "built $module for $("$lua" -v 2>&1 | head -1) ($incdir)"

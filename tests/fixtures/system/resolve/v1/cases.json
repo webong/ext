@@ -1,0 +1,1308 @@
+{
+  "profile": "resolve-v1",
+  "status": "v1",
+  "cases": [
+    {
+      "id": "keg-only-jdk",
+      "requirement": {
+        "capability": "jdk",
+        "constraint": ">=17"
+      },
+      "policy": {},
+      "claims": [
+        {
+          "id": "jdk-a",
+          "installation": "jdk-a-installation",
+          "installer": "homebrew",
+          "scope_kind": "system",
+          "capability": "jdk",
+          "version": "17.0.13",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          },
+          "linked": false
+        }
+      ],
+      "expected": {
+        "status": "resolved",
+        "chosen": "jdk-a",
+        "rule": "only-candidate",
+        "effects": [],
+        "binding": {
+          "env": {
+            "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+          },
+          "path": [
+            "/opt/homebrew/opt/openjdk@17/bin"
+          ],
+          "programs": {
+            "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+            "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+          }
+        }
+      }
+    },
+    {
+      "id": "highest-version",
+      "requirement": {
+        "capability": "jdk",
+        "constraint": ">=17"
+      },
+      "policy": {},
+      "claims": [
+        {
+          "id": "jdk-a",
+          "installation": "jdk-a-installation",
+          "installer": "homebrew",
+          "scope_kind": "system",
+          "capability": "jdk",
+          "version": "17.0.13",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        },
+        {
+          "id": "jdk-b",
+          "installation": "jdk-b-installation",
+          "installer": "homebrew",
+          "scope_kind": "system",
+          "capability": "jdk",
+          "version": "21.0.1",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "status": "resolved",
+        "chosen": "jdk-b",
+        "rule": "highest-version",
+        "effects": [],
+        "binding": {
+          "env": {
+            "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+          },
+          "path": [
+            "/opt/homebrew/opt/openjdk@17/bin"
+          ],
+          "programs": {
+            "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+            "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+          }
+        }
+      }
+    },
+    {
+      "id": "pin-beats-newer",
+      "requirement": {
+        "capability": "jdk",
+        "constraint": ">=17"
+      },
+      "policy": {
+        "pin": "jdk-a"
+      },
+      "claims": [
+        {
+          "id": "jdk-a",
+          "installation": "jdk-a-installation",
+          "installer": "homebrew",
+          "scope_kind": "system",
+          "capability": "jdk",
+          "version": "17.0.13",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        },
+        {
+          "id": "jdk-b",
+          "installation": "jdk-b-installation",
+          "installer": "homebrew",
+          "scope_kind": "system",
+          "capability": "jdk",
+          "version": "21.0.1",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "status": "resolved",
+        "chosen": "jdk-a",
+        "rule": "host-pin",
+        "effects": [],
+        "binding": {
+          "env": {
+            "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+          },
+          "path": [
+            "/opt/homebrew/opt/openjdk@17/bin"
+          ],
+          "programs": {
+            "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+            "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+          }
+        }
+      }
+    },
+    {
+      "id": "project-beats-system",
+      "requirement": {
+        "capability": "jdk",
+        "constraint": ">=17"
+      },
+      "policy": {},
+      "claims": [
+        {
+          "id": "jdk-a",
+          "installation": "jdk-a-installation",
+          "installer": "homebrew",
+          "scope_kind": "project",
+          "capability": "jdk",
+          "version": "17.0.13",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        },
+        {
+          "id": "jdk-b",
+          "installation": "jdk-b-installation",
+          "installer": "homebrew",
+          "scope_kind": "system",
+          "capability": "jdk",
+          "version": "21.0.1",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "status": "resolved",
+        "chosen": "jdk-a",
+        "rule": "scope",
+        "effects": [],
+        "binding": {
+          "env": {
+            "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+          },
+          "path": [
+            "/opt/homebrew/opt/openjdk@17/bin"
+          ],
+          "programs": {
+            "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+            "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+          }
+        }
+      }
+    },
+    {
+      "id": "installer-preference",
+      "requirement": {
+        "capability": "jdk",
+        "constraint": ">=17"
+      },
+      "policy": {
+        "installers": [
+          "homebrew",
+          "sdkman"
+        ]
+      },
+      "claims": [
+        {
+          "id": "jdk-a",
+          "installation": "jdk-a-installation",
+          "installer": "homebrew",
+          "scope_kind": "system",
+          "capability": "jdk",
+          "version": "17.0.13",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        },
+        {
+          "id": "jdk-b",
+          "installation": "jdk-b-installation",
+          "installer": "sdkman",
+          "scope_kind": "system",
+          "capability": "jdk",
+          "version": "21.0.1",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "status": "resolved",
+        "chosen": "jdk-a",
+        "rule": "installer-preference",
+        "effects": [],
+        "binding": {
+          "env": {
+            "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+          },
+          "path": [
+            "/opt/homebrew/opt/openjdk@17/bin"
+          ],
+          "programs": {
+            "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+            "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+          }
+        }
+      }
+    },
+    {
+      "id": "stable-tie",
+      "requirement": {
+        "capability": "jdk",
+        "constraint": ">=17"
+      },
+      "policy": {},
+      "claims": [
+        {
+          "id": "jdk-b",
+          "installation": "jdk-b-installation",
+          "installer": "homebrew",
+          "scope_kind": "system",
+          "capability": "jdk",
+          "version": "17.0.13",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        },
+        {
+          "id": "jdk-a",
+          "installation": "jdk-a-installation",
+          "installer": "homebrew",
+          "scope_kind": "system",
+          "capability": "jdk",
+          "version": "17.0.13",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "status": "resolved",
+        "chosen": "jdk-a",
+        "rule": "installation-id",
+        "effects": [],
+        "binding": {
+          "env": {
+            "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+          },
+          "path": [
+            "/opt/homebrew/opt/openjdk@17/bin"
+          ],
+          "programs": {
+            "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+            "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+          }
+        }
+      }
+    },
+    {
+      "id": "retained-partial-claim",
+      "requirement": {
+        "capability": "jdk",
+        "constraint": ">=17"
+      },
+      "policy": {},
+      "claims": [
+        {
+          "id": "jdk-a",
+          "installation": "jdk-a-installation",
+          "installer": "homebrew",
+          "scope_kind": "system",
+          "capability": "jdk",
+          "version": "17.0.13",
+          "coverage": "partial",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "status": "resolved",
+        "chosen": "jdk-a",
+        "rule": "only-candidate",
+        "effects": [],
+        "binding": {
+          "env": {
+            "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+          },
+          "path": [
+            "/opt/homebrew/opt/openjdk@17/bin"
+          ],
+          "programs": {
+            "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+            "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+          }
+        }
+      }
+    },
+    {
+      "id": "missing-path-falls-back",
+      "requirement": {
+        "capability": "jdk",
+        "constraint": ">=17"
+      },
+      "policy": {},
+      "claims": [
+        {
+          "id": "jdk-a",
+          "installation": "jdk-a-installation",
+          "installer": "homebrew",
+          "scope_kind": "system",
+          "capability": "jdk",
+          "version": "17.0.13",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": false,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        },
+        {
+          "id": "jdk-b",
+          "installation": "jdk-b-installation",
+          "installer": "homebrew",
+          "scope_kind": "system",
+          "capability": "jdk",
+          "version": "17.0.13",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "status": "resolved",
+        "chosen": "jdk-b",
+        "rule": "only-candidate",
+        "effects": [],
+        "binding": {
+          "env": {
+            "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+          },
+          "path": [
+            "/opt/homebrew/opt/openjdk@17/bin"
+          ],
+          "programs": {
+            "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+            "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+          }
+        },
+        "excluded": {
+          "jdk-a": "path-missing"
+        }
+      }
+    },
+    {
+      "id": "deleted-installation",
+      "requirement": {
+        "capability": "jdk",
+        "constraint": ">=17"
+      },
+      "policy": {},
+      "claims": [
+        {
+          "id": "jdk-a",
+          "installation": "jdk-a-installation",
+          "installer": "homebrew",
+          "scope_kind": "system",
+          "capability": "jdk",
+          "version": "17.0.13",
+          "coverage": "complete",
+          "installation_present": false,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "status": "unsatisfied",
+        "chosen": null,
+        "rule": null,
+        "effects": [],
+        "excluded": {
+          "jdk-a": "installation-missing"
+        }
+      }
+    },
+    {
+      "id": "invalid-pin-no-fallback",
+      "requirement": {
+        "capability": "jdk",
+        "constraint": ">=17"
+      },
+      "policy": {
+        "pin": "jdk-a"
+      },
+      "claims": [
+        {
+          "id": "jdk-a",
+          "installation": "jdk-a-installation",
+          "installer": "homebrew",
+          "scope_kind": "system",
+          "capability": "jdk",
+          "version": "17.0.13",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": false,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        },
+        {
+          "id": "jdk-b",
+          "installation": "jdk-b-installation",
+          "installer": "homebrew",
+          "scope_kind": "system",
+          "capability": "jdk",
+          "version": "17.0.13",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "status": "unsatisfied",
+        "chosen": null,
+        "rule": null,
+        "effects": [],
+        "excluded": {
+          "jdk-a": "path-missing"
+        }
+      }
+    },
+    {
+      "id": "pin-required",
+      "requirement": {
+        "capability": "jdk",
+        "constraint": ">=17"
+      },
+      "policy": {
+        "require_pin": true
+      },
+      "claims": [
+        {
+          "id": "jdk-a",
+          "installation": "jdk-a-installation",
+          "installer": "homebrew",
+          "scope_kind": "system",
+          "capability": "jdk",
+          "version": "17.0.13",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        },
+        {
+          "id": "jdk-b",
+          "installation": "jdk-b-installation",
+          "installer": "homebrew",
+          "scope_kind": "system",
+          "capability": "jdk",
+          "version": "17.0.13",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "status": "ambiguous",
+        "chosen": null,
+        "rule": null,
+        "effects": []
+      }
+    },
+    {
+      "id": "unmet-no-install",
+      "requirement": {
+        "capability": "jdk",
+        "constraint": ">=17"
+      },
+      "policy": {},
+      "claims": [
+        {
+          "id": "jdk-a",
+          "installation": "jdk-a-installation",
+          "installer": "homebrew",
+          "scope_kind": "system",
+          "capability": "jdk",
+          "version": "11.0.1",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "status": "unsatisfied",
+        "chosen": null,
+        "rule": null,
+        "effects": [],
+        "excluded": {
+          "jdk-a": "version-mismatch"
+        }
+      }
+    },
+    {
+      "id": "numeric-not-lexical",
+      "requirement": {
+        "capability": "jdk",
+        "constraint": ">=17"
+      },
+      "policy": {},
+      "claims": [
+        {
+          "id": "jdk-a",
+          "installation": "jdk-a-installation",
+          "installer": "homebrew",
+          "scope_kind": "system",
+          "capability": "jdk",
+          "version": "17.0.9",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        },
+        {
+          "id": "jdk-b",
+          "installation": "jdk-b-installation",
+          "installer": "homebrew",
+          "scope_kind": "system",
+          "capability": "jdk",
+          "version": "17.0.10",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "status": "resolved",
+        "chosen": "jdk-b",
+        "rule": "highest-version",
+        "effects": [],
+        "binding": {
+          "env": {
+            "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+          },
+          "path": [
+            "/opt/homebrew/opt/openjdk@17/bin"
+          ],
+          "programs": {
+            "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+            "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+          }
+        }
+      }
+    },
+    {
+      "id": "family-is-not-capability",
+      "requirement": {
+        "capability": "jdk",
+        "constraint": ">=17"
+      },
+      "policy": {},
+      "claims": [
+        {
+          "id": "jdk-a",
+          "installation": "jdk-a-installation",
+          "installer": "homebrew",
+          "scope_kind": "system",
+          "capability": "jvm",
+          "version": "17.0.13",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "status": "unsatisfied",
+        "chosen": null,
+        "rule": null,
+        "effects": [],
+        "excluded": {
+          "jdk-a": "capability-mismatch"
+        }
+      }
+    },
+    {
+      "id": "xcode-beside-selected-clt",
+      "requirement": {
+        "capability": "xcode",
+        "constraint": ">=16.2",
+        "programs": [
+          "xcodebuild"
+        ]
+      },
+      "policy": {},
+      "claims": [
+        {
+          "id": "xcode-16",
+          "installation": "xcode-16-installation",
+          "installer": "xcode",
+          "scope_kind": "system",
+          "capability": "xcode",
+          "version": "16.2",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "DEVELOPER_DIR": "/Applications/Xcode.app/Contents/Developer"
+            },
+            "programs": {
+              "xcodebuild": "/Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild"
+            },
+            "path": []
+          }
+        }
+      ],
+      "expected": {
+        "status": "resolved",
+        "chosen": "xcode-16",
+        "rule": "only-candidate",
+        "effects": [],
+        "binding": {
+          "env": {
+            "DEVELOPER_DIR": "/Applications/Xcode.app/Contents/Developer"
+          },
+          "programs": {
+            "xcodebuild": "/Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild"
+          },
+          "path": []
+        }
+      }
+    },
+    {
+      "id": "exact-ndk-beside-newer",
+      "requirement": {
+        "capability": "android-ndk",
+        "constraint": "=27.2.12479018"
+      },
+      "policy": {},
+      "claims": [
+        {
+          "id": "ndk-27",
+          "installation": "ndk-27-installation",
+          "installer": "android",
+          "scope_kind": "system",
+          "capability": "android-ndk",
+          "version": "27.2.12479018",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "ANDROID_NDK_ROOT": "/sdk/ndk/27.2.12479018"
+            },
+            "path": [],
+            "programs": {}
+          }
+        },
+        {
+          "id": "ndk-28",
+          "installation": "ndk-28-installation",
+          "installer": "android",
+          "scope_kind": "system",
+          "capability": "android-ndk",
+          "version": "28.0.13004108",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "ANDROID_NDK_ROOT": "/sdk/ndk/28.0.13004108"
+            },
+            "path": [],
+            "programs": {}
+          }
+        }
+      ],
+      "expected": {
+        "status": "resolved",
+        "chosen": "ndk-27",
+        "rule": "only-candidate",
+        "effects": [],
+        "binding": {
+          "env": {
+            "ANDROID_NDK_ROOT": "/sdk/ndk/27.2.12479018"
+          },
+          "path": [],
+          "programs": {}
+        },
+        "excluded": {
+          "ndk-28": "version-mismatch"
+        }
+      }
+    },
+    {
+      "id": "environment-scope-between-project-and-user",
+      "requirement": {
+        "capability": "jdk",
+        "constraint": ">=17"
+      },
+      "policy": {},
+      "claims": [
+        {
+          "id": "jdk-user",
+          "installation": "jdk-user-installation",
+          "installer": "sdkman",
+          "scope_kind": "user",
+          "capability": "jdk",
+          "version": "21.0.1",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/users/test/.sdkman/candidates/java/21"
+            },
+            "path": [
+              "/users/test/.sdkman/candidates/java/21/bin"
+            ],
+            "programs": {
+              "java": "/users/test/.sdkman/candidates/java/21/bin/java",
+              "javac": "/users/test/.sdkman/candidates/java/21/bin/javac"
+            }
+          }
+        },
+        {
+          "id": "jdk-env",
+          "installation": "jdk-env-installation",
+          "installer": "sdkman",
+          "scope_kind": "environment",
+          "capability": "jdk",
+          "version": "17.0.13",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/envs/dev/jdk-17"
+            },
+            "path": [
+              "/envs/dev/jdk-17/bin"
+            ],
+            "programs": {
+              "java": "/envs/dev/jdk-17/bin/java",
+              "javac": "/envs/dev/jdk-17/bin/javac"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "status": "resolved",
+        "chosen": "jdk-env",
+        "rule": "scope",
+        "effects": [],
+        "binding": {
+          "env": {
+            "JAVA_HOME": "/envs/dev/jdk-17"
+          },
+          "path": [
+            "/envs/dev/jdk-17/bin"
+          ],
+          "programs": {
+            "java": "/envs/dev/jdk-17/bin/java",
+            "javac": "/envs/dev/jdk-17/bin/javac"
+          }
+        }
+      }
+    },
+    {
+      "id": "same-installation-claim-id-tie",
+      "requirement": {
+        "capability": "jdk",
+        "constraint": ">=17"
+      },
+      "policy": {},
+      "claims": [
+        {
+          "id": "claim-z",
+          "installation": "same-installation",
+          "installer": "homebrew",
+          "scope_kind": "system",
+          "capability": "jdk",
+          "version": "17.0.13",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        },
+        {
+          "id": "claim-a",
+          "installation": "same-installation",
+          "installer": "homebrew",
+          "scope_kind": "system",
+          "capability": "jdk",
+          "version": "17.0.13",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "status": "resolved",
+        "chosen": "claim-a",
+        "rule": "claim-id",
+        "effects": [],
+        "binding": {
+          "env": {
+            "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+          },
+          "path": [
+            "/opt/homebrew/opt/openjdk@17/bin"
+          ],
+          "programs": {
+            "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+            "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+          }
+        }
+      }
+    },
+    {
+      "id": "missing-required-program",
+      "requirement": {
+        "capability": "xcode",
+        "constraint": ">=16.2",
+        "programs": [
+          "xcodebuild"
+        ]
+      },
+      "policy": {},
+      "claims": [
+        {
+          "id": "clt-16",
+          "installation": "clt-16-installation",
+          "installer": "xcode",
+          "scope_kind": "system",
+          "capability": "xcode",
+          "version": "16.3",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "DEVELOPER_DIR": "/Library/Developer/CommandLineTools"
+            },
+            "path": [],
+            "programs": {
+              "clang": "/Library/Developer/CommandLineTools/usr/bin/clang"
+            }
+          }
+        },
+        {
+          "id": "xcode-16",
+          "installation": "xcode-16-installation",
+          "installer": "xcode",
+          "scope_kind": "system",
+          "capability": "xcode",
+          "version": "16.2",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "DEVELOPER_DIR": "/Applications/Xcode.app/Contents/Developer"
+            },
+            "path": [],
+            "programs": {
+              "xcodebuild": "/Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "status": "resolved",
+        "chosen": "xcode-16",
+        "rule": "only-candidate",
+        "effects": [],
+        "binding": {
+          "env": {
+            "DEVELOPER_DIR": "/Applications/Xcode.app/Contents/Developer"
+          },
+          "path": [],
+          "programs": {
+            "xcodebuild": "/Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild"
+          }
+        },
+        "excluded": {
+          "clt-16": "program-missing"
+        }
+      }
+    },
+    {
+      "id": "missing-pin-unsatisfied",
+      "requirement": {
+        "capability": "jdk",
+        "constraint": ">=17"
+      },
+      "policy": {
+        "pin": "jdk-nonexistent"
+      },
+      "claims": [
+        {
+          "id": "jdk-a",
+          "installation": "jdk-a-installation",
+          "installer": "homebrew",
+          "scope_kind": "system",
+          "capability": "jdk",
+          "version": "17.0.13",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "status": "unsatisfied",
+        "chosen": null,
+        "rule": null,
+        "effects": []
+      }
+    },
+    {
+      "id": "pin-required-no-eligible",
+      "requirement": {
+        "capability": "jdk",
+        "constraint": ">=21"
+      },
+      "policy": {
+        "require_pin": true
+      },
+      "claims": [
+        {
+          "id": "jdk-a",
+          "installation": "jdk-a-installation",
+          "installer": "homebrew",
+          "scope_kind": "system",
+          "capability": "jdk",
+          "version": "17.0.13",
+          "coverage": "complete",
+          "installation_present": true,
+          "paths_valid": true,
+          "binding": {
+            "env": {
+              "JAVA_HOME": "/opt/homebrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"
+            },
+            "path": [
+              "/opt/homebrew/opt/openjdk@17/bin"
+            ],
+            "programs": {
+              "java": "/opt/homebrew/opt/openjdk@17/bin/java",
+              "javac": "/opt/homebrew/opt/openjdk@17/bin/javac"
+            }
+          }
+        }
+      ],
+      "expected": {
+        "status": "unsatisfied",
+        "chosen": null,
+        "rule": null,
+        "effects": [],
+        "excluded": {
+          "jdk-a": "version-mismatch"
+        }
+      }
+    }
+  ]
+}

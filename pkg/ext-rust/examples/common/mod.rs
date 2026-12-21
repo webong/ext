@@ -1,9 +1,9 @@
-use ext_io::plugin::{guest::Registry, *};
+use ext_io::addon::{guest::Registry, *};
 use serde_json::Value;
 use std::{sync::Arc, time::Duration};
 pub fn factory() -> Result<Guest> {
     let mut r = Registry::new(Identity {
-        id: "ctx/conformance".into(),
+        id: "ext/conformance".into(),
         revision: "fixture-1".into(),
         version: String::new(),
     })?;

@@ -1,7 +1,6 @@
 go 1.26.0
 
 use (
-	./cmd/ext
 	./examples/agenda/go
 	./examples/inventory/go
 	./examples/ledger/go

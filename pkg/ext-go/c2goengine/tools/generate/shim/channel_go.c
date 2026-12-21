@@ -6,25 +6,27 @@
 
 typedef struct {
   int (*is_absolute)(const char *);
-  ext_plugin_status (*open)(const ext_launch *, ext_channel **);
-  ext_plugin_status (*wait)(ext_channel *, int, int);
+  ext_pledge_status (*open)(const ext_launch *, ext_channel **);
+  ext_pledge_status (*wait)(ext_channel *, int, int);
   ptrdiff_t (*read)(ext_channel *, uint8_t *, size_t);
   ptrdiff_t (*write)(ext_channel *, const uint8_t *, size_t);
   void (*kill)(ext_channel *);
   void (*destroy)(ext_channel *);
   size_t (*stderr_copy)(ext_channel *, uint8_t *, size_t);
   uint64_t (*process_id)(ext_channel *);
+  void (*close_input)(ext_channel *);
+  int (*exit_code)(ext_channel *);
 } ext_channel_ops;
 
 const ext_channel_ops *ext_channel_ops_table;
 #define ops (*ext_channel_ops_table)
 
 int ext_path_is_absolute(const char *path) { return ops.is_absolute(path); }
-ext_plugin_status ext_channel_open(const ext_launch *launch, ext_channel **out) {
-  if (launch->command) return EXT_PLUGIN_UNSUPPORTED;
+ext_pledge_status ext_channel_open(const ext_launch *launch, ext_channel **out) {
+  if (launch->command) return EXT_PLEDGE_UNSUPPORTED;
   return ops.open(launch, out);
 }
-ext_plugin_status ext_channel_wait(ext_channel *c, int write, int timeout_ms) {
+ext_pledge_status ext_channel_wait(ext_channel *c, int write, int timeout_ms) {
   return ops.wait(c, write, timeout_ms);
 }
 ptrdiff_t ext_channel_read(ext_channel *c, uint8_t *buffer, size_t length) {
@@ -41,5 +43,6 @@ size_t ext_channel_stderr(ext_channel *c, uint8_t *buffer, size_t capacity) {
 }
 
 uint64_t ext_channel_process_id(ext_channel *c) { return ops.process_id(c); }
+void ext_channel_close_input(ext_channel *c) { ops.close_input(c); }
 
-int ext_channel_exit_code(ext_channel *c) { (void)c; return -1; }
+int ext_channel_exit_code(ext_channel *c) { return ops.exit_code(c); }

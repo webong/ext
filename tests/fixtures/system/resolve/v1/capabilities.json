@@ -1,0 +1,35 @@
+{
+  "status": "v1",
+  "capabilities": [
+    {
+      "name": "jdk",
+      "family": "jvm",
+      "meaning": "Java development kit providing java and javac",
+      "required_programs": [
+        "java",
+        "javac"
+      ],
+      "environment": [
+        "JAVA_HOME"
+      ]
+    },
+    {
+      "name": "xcode",
+      "meaning": "Xcode developer tools providing xcodebuild",
+      "required_programs": [
+        "xcodebuild"
+      ],
+      "environment": [
+        "DEVELOPER_DIR"
+      ]
+    },
+    {
+      "name": "android-ndk",
+      "meaning": "Android native development kit at the requested revision",
+      "required_programs": [],
+      "environment": [
+        "ANDROID_NDK_ROOT"
+      ]
+    }
+  ]
+}

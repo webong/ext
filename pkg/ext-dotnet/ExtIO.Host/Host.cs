@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
-namespace ExtIO.Host;
+namespace EXT.IO.Host;
 
 /// <summary>A host failure: the engine's status by name (<see cref="Status"/>: "denied", "closed" ...).</summary>
 public sealed class HostException : Exception
@@ -47,7 +47,7 @@ public sealed class RemoteException(string code, string message, long? retryAfte
 public delegate bool Policy(JsonNode? json);
 
 /// <summary>
-/// The C engine (lib/plugin), loaded from a path, <c>EXT_HOST_LIBRARY</c>, or <c>libext_plugin_host</c>
+/// The C engine (lib/pledge), loaded from a path, <c>EXT_HOST_LIBRARY</c>, or <c>libext_pledge_host</c>
 /// on the loader path. The engine does the work a host must get right: admission, the handshake
 /// check against the descriptor, request and response validation, deadlines and the session's
 /// lifecycle; this binding only moves bytes and policy decisions. An engine is never unloaded.
@@ -62,9 +62,9 @@ public sealed unsafe class Engine
         path ??= System.Environment.GetEnvironmentVariable("EXT_HOST_LIBRARY");
         string[] candidates = !string.IsNullOrEmpty(path)
             ? [path]
-            : OperatingSystem.IsWindows() ? ["ext_plugin_host.dll"]
-            : OperatingSystem.IsMacOS() ? ["libext_plugin_host.dylib"]
-            : ["libext_plugin_host.so"];
+            : OperatingSystem.IsWindows() ? ["ext_pledge_host.dll"]
+            : OperatingSystem.IsMacOS() ? ["libext_pledge_host.dylib"]
+            : ["libext_pledge_host.so"];
         Exception? last = null;
         foreach (var candidate in candidates)
         {
@@ -76,7 +76,7 @@ public sealed unsafe class Engine
             last = new DllNotFoundException($"{candidate} could not be loaded");
         }
         throw new DllNotFoundException(
-            "the ext engine library was not found: set EXT_HOST_LIBRARY to libext_plugin_host, or pass its path", last);
+            "the ext engine library was not found: set EXT_HOST_LIBRARY to libext_pledge_host, or pass its path", last);
     }
 
     /// <summary>
@@ -117,7 +117,7 @@ public sealed unsafe class Engine
     }
 
     /// <summary>
-    /// A host for a guest library that exports the C ABI of ext_plugin_guest.h. <paramref name="path"/>
+    /// A host for a guest library that exports the C ABI of ext_pledge_guest.h. <paramref name="path"/>
     /// is an absolute path to a verified, revision-specific artifact; it is loaded when the host
     /// starts, after <paramref name="verify"/>, and is never unloaded. Its native code runs in this
     /// process with its full access.
@@ -148,9 +148,12 @@ public sealed unsafe class Engine
     /// </summary>
     public PackageWriter PackageWriter(string root) => new(Api, root);
 
-    /// <summary>Opens a server for one app-owned contract. Publish it with <see cref="LivePeer.StartServer"/>.</summary>
-    public LivePeer LivePeerServer(JsonNode descriptor, string @namespace, string? sessionId = null,
-        string? ledgerPath = null, string? ledgerLibrary = null)
+    /// <summary>
+    /// Opens a server for one app-owned contract. Publish it with <see cref="LivePeer.StartServer"/>.
+    /// The directory of live peers is the caller's: answer each <c>peer_directory</c> event
+    /// (<c>{operation, input}</c>) with the operation's result.
+    /// </summary>
+    public LivePeer LivePeerServer(JsonNode descriptor, string @namespace, string? sessionId = null)
     {
         var config = new JsonObject
         {
@@ -163,23 +166,28 @@ public sealed unsafe class Engine
         {
             config["session_id"] = sessionId;
         }
-        return new LivePeer(Api, config, ledgerPath, ledgerLibrary);
+        return new LivePeer(Api, config);
     }
 
-    /// <summary>Opens a client pinned to one caller-selected ledger advertisement and digest.</summary>
-    public LivePeer LivePeerClient(JsonNode advertisement, string bindingDigest,
-        string? ledgerPath = null, string? ledgerLibrary = null) =>
+    /// <summary>
+    /// Opens a client pinned to one caller-selected advertisement and digest.
+    /// Answer each <c>peer_directory</c> event (<c>{operation, input}</c>) with the operation's result.
+    /// </summary>
+    public LivePeer LivePeerClient(JsonNode advertisement, string bindingDigest) =>
         new(Api, new JsonObject
         {
             ["object"] = "peer",
             ["mode"] = "client",
             ["advertisement"] = advertisement.DeepClone(),
             ["binding_digest"] = bindingDigest,
-        }, ledgerPath, ledgerLibrary);
+        });
 
-    /// <summary>Opens a directory for listing or selecting active native peer advertisements.</summary>
-    public LivePeer LivePeerDirectory(string? ledgerPath = null, string? ledgerLibrary = null) =>
-        new(Api, new JsonObject { ["object"] = "peer", ["mode"] = "directory" }, ledgerPath, ledgerLibrary);
+    /// <summary>
+    /// Opens a directory handle for listing or selecting active native peer advertisements.
+    /// Answer each <c>peer_directory</c> event (<c>{operation, input}</c>) with the operation's result.
+    /// </summary>
+    public LivePeer LivePeerDirectory() =>
+        new(Api, new JsonObject { ["object"] = "peer", ["mode"] = "directory" });
 
     private static byte[] Encode(JsonNode descriptor) => Encoding.UTF8.GetBytes(descriptor.ToJsonString());
 

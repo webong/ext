@@ -14,15 +14,15 @@ import (
 
 	"github.com/webong/ext/pkg/ext-go/cengine/ledger"
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	native "github.com/webong/ext/pkg/ext-go/cengine/plugin"
-	"github.com/webong/ext/pkg/ext-go/cengine/plugin/peer"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
+	native "github.com/webong/ext/pkg/ext-go/cengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/peer"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 )
 
 // The example runs as its own process outside the checkout; its application
 // embeds Ext rather than invoking the CLI or hosting an installed package.
 func TestEmbeddedPeer(t *testing.T) {
-	if os.Getenv("EXT_PLUGIN_LIBRARY") == "" || os.Getenv("EXT_LEDGER_LIBRARY") == "" {
+	if os.Getenv("EXT_PLEDGE_LIBRARY") == "" || os.Getenv("EXT_LEDGER_LIBRARY") == "" {
 		t.Skip("run scripts/live-peer-acceptance.sh")
 	}
 	outside := t.TempDir()
@@ -78,15 +78,15 @@ func TestEmbeddedPeer(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	want := peer.Selection{Identity: plugin.Identity{ID: "example/embedded-go", Revision: "fixture-1"}, Contract: plugin.ContractRef{Name: "example.embedded", Version: "v1"}}
+	want := peer.Selection{Identity: pledge.Identity{ID: "example/embedded-go", Revision: "fixture-1"}, Contract: pledge.ContractRef{Name: "example.embedded", Version: "v1"}}
 	session, err := directory.Connect(ctx, engine, want, peer.ConnectOptions{Verify: func(_ context.Context, ad peer.Advertisement) error {
 		if ad.Descriptor.Identity != want.Identity {
-			return plugin.ErrDenied
+			return pledge.ErrDenied
 		}
 		return nil
-	}, Authorize: func(_ context.Context, req plugin.Request) error {
+	}, Authorize: func(_ context.Context, req pledge.Request) error {
 		if req.Operation != "status" {
-			return plugin.ErrDenied
+			return pledge.ErrDenied
 		}
 		return nil
 	}})

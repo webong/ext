@@ -18,9 +18,9 @@ cmake -S "$sdk" -B "$build_dir/native" -DCMAKE_BUILD_TYPE=Release -DEXT_WAMR_ROO
 cmake --build "$build_dir/native" --target extwamrjni -j 4 >/dev/null
 mkdir -p "$build_dir/classes"
 javac -Xlint:all -Werror -d "$build_dir/classes" \
-  "$sdk"/src/main/java/io/github/webong/ext/plugin/*.java \
-  pkg/ext-android/int/model/src/main/java/io/github/webong/ext/ml/*.java \
-  "$sdk"/src/test/java/io/github/webong/ext/plugin/WamrPluginHostTests.java
+  "$sdk"/src/main/java/io/ext/plugin/*.java \
+  pkg/ext-android/int/model/src/main/java/io/ext/ml/*.java \
+  "$sdk"/src/test/java/io/ext/plugin/WamrPluginHostTests.java
 java -ea -Djava.library.path="$build_dir/native" -cp "$build_dir/classes" \
-  io.github.webong.ext.plugin.WamrPluginHostTests "$build_dir/cargo/wasm32-wasip1/release/examples/shared.wasm" \
+  io.ext.plugin.WamrPluginHostTests "$build_dir/cargo/wasm32-wasip1/release/examples/shared.wasm" \
   "$build_dir/cargo/wasm32-wasip1/release/examples/reactor_reverse.wasm"

@@ -18,15 +18,15 @@ if command -v cygpath >/dev/null 2>&1; then
   build_dir=$(cygpath -m "$build_dir")
   repo=$(cygpath -m "$repo")
 fi
-cmake -S lib/plugin -B "$build_dir/plugin" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
-cmake --build "$build_dir/plugin" --target ext_plugin_host_shared ext_store_resolve_test ext_fixtures_test ext_interface_test ext_registry_test ext_fs_write_test --config Release -j 4
+cmake -S lib/pledge -B "$build_dir/plugin" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON
+cmake --build "$build_dir/plugin" --target ext_pledge_host_shared ext_store_resolve_test ext_fixtures_test ext_interface_test ext_registry_test ext_fs_write_test --config Release -j 4
 library_path=""
-for candidate in libext_plugin_host.dylib libext_plugin_host.so libext_plugin_host.dll ext_plugin_host.dll Release/ext_plugin_host.dll; do
+for candidate in libext_pledge_host.dylib libext_pledge_host.so libext_pledge_host.dll ext_pledge_host.dll Release/ext_pledge_host.dll; do
   if [[ -f "$build_dir/plugin/$candidate" ]]; then library_path="$build_dir/plugin/$candidate"; break; fi
 done
 [[ -n "$library_path" ]] || { echo "Required C engine library missing" >&2; exit 1; }
 export EXT_ACCEPTANCE_LIBRARY="$library_path"
-export EXT_PLUGIN_LIBRARY="$library_path"
+export EXT_PLEDGE_LIBRARY="$library_path"
 ledger_sqlite="${EXT_ACCEPTANCE_SQLITE:-OFF}"
 cmake -S lib/ledger -B "$build_dir/ledger" -DCMAKE_BUILD_TYPE=Release -DEXT_LEDGER_SHARED=ON -DEXT_LEDGER_TESTS=ON -DEXT_LEDGER_SQLITE="$ledger_sqlite"
 cmake --build "$build_dir/ledger" --config Release -j 4
@@ -49,7 +49,6 @@ ledger_backends=(file)
 if [[ "$ledger_sqlite" == ON ]]; then ledger_backends+=(sqlite); fi
 recovery_cases=()
 graph_migration_cases=()
-cli_migration_cases=()
 for backend in "${ledger_backends[@]}"; do
   recovery_cases+=("TestAgendaPluginRecovery/$backend" "TestAgendaWASIRecovery/$backend")
   graph_migration_cases+=(
@@ -57,7 +56,6 @@ for backend in "${ledger_backends[@]}"; do
     "TestExtGraphPackageNamespaceMigration/$backend/resume-copy"
     "TestExtGraphPackageNamespaceMigration/$backend/resume-references"
   )
-  cli_migration_cases+=("TestPackageGraphMigrationNative/$backend")
 done
 EXT_AGENDA_LIBRARY="$agenda_path" go test ./tests/crosslang -run '^(TestAgendaPluginRecovery|TestAgendaWASIRecovery)$' -count=1 -json | python3 scripts/check-go-test-results.py "${recovery_cases[@]}"
 
@@ -85,19 +83,11 @@ EXT_APPROVED_HOST="$approved_example/host$example_suffix" EXT_APPROVED_GUEST="$a
   go test ./examples/agenda/go/approved-action -run '^(TestApprovedArtifact|TestSnapshotInputs)$' -count=1 -timeout=5m -json | \
   python3 scripts/check-go-test-results.py TestApprovedArtifact TestSnapshotInputs
 
-# Command guests use C-owned graphs with separate protocol and standard streams.
-command_cli="$build_dir/command-ext$example_suffix"
-CGO_ENABLED=0 go build -o "$command_cli" ./cmd/ext
-command_cases=(TestCommandGraphCLI/binary-pipeline TestCommandGraphCLI/nested TestCommandGraphCLI/authentication TestCommandGraphCLI/exit-code TestCommandGraphCLI/deadline TestCommandGraphCLI/revoked-provider)
-if [[ "$(go env GOOS)" != windows ]]; then
-  command_cases+=(TestCommandGraphCLI/closed-pipeline TestCommandGraphCLI/cancellation TestCommandGraphCLI/inherited-fd)
-fi
-EXT_COMMAND_TEST_CLI="$command_cli" go test ./cmd/ext/internal/pkgcmd -run '^TestCommandGraphCLI$' -count=1 -timeout=3m -json | \
-  python3 scripts/check-go-test-results.py "${command_cases[@]}"
-
+# ext is the C++ command (bin/cmd); the Go tests below drive that binary.
+command_cli=$(bash scripts/build-ext-cli.sh "$build_dir/cli")
 # CTO keeps admission policy, while C owns admitted runners and the exec wrapper.
 cto_guest="$build_dir/cto-process-guest$example_suffix"
-CGO_ENABLED=0 go build -o "$cto_guest" ./src/cto/plugin
+CGO_ENABLED=0 go build -o "$cto_guest" ./src/cto
 cto_cases=(TestAdmissionCLI/ok-child TestAdmissionCLI/process-child TestAdmissionCLI/slow-child TestAdmissionCLI/fail TestAdmissionCLI/silent)
 if [[ "$(go env GOOS)" != windows ]]; then cto_cases+=(TestAdmissionCLI/cancellation TestAdmissionCLI/wrapper-fd); fi
 EXT_CTO_TEST_CLI="$command_cli" EXT_CTO_TEST_GUEST="$cto_guest" go test ./src/cto/internal/admission -run '^TestAdmissionCLI$' -count=1 -timeout=3m -json | \
@@ -109,16 +99,12 @@ if [[ "$(go env GOOS)" != windows ]]; then
   ctx_package="$build_dir/process-ctx"
   mkdir -p "$ctx_package" "$build_dir/ext-lib"
   cp "$library_path" "$build_dir/ext-lib/"
-  CGO_ENABLED=0 go build -o "$ctx_package/guest" ./src/ctx/plugin
-  go run ./cmd/ext/tools/package-product ctx acceptance "$(go env GOOS)" "$(go env GOARCH)" "$ctx_package/guest"
+  CGO_ENABLED=0 go build -o "$ctx_package/ctx" ./src/ctx
+  cp src/ctx/package.json "$ctx_package/ext.json"
+  "$command_cli" package seal "$ctx_package" --version acceptance >/dev/null
   EXT_COMMAND_TEST_CLI="$command_cli" EXT_CTX_TEST_PACKAGE="$ctx_package" \
     go test ./src/ctx/internal/app -run '^(TestAdapterExecutionCLI|TestCTXCommandExecutionCLI)$' -count=1 -timeout=3m -json | \
-    python3 scripts/check-go-test-results.py TestAdapterExecutionCLI/binary TestAdapterExecutionCLI/nested TestAdapterExecutionCLI/exit TestAdapterExecutionCLI/cancellation TestAdapterExecutionCLI/diagnostic TestAdapterExecutionCLI/revoked-provider TestCTXCommandExecutionCLI/binary TestCTXCommandExecutionCLI/shell-exit TestCTXCommandExecutionCLI/cancellation TestCTXCommandExecutionCLI/terminal
-  go build -o "$build_dir/process-hashicorp" ./pkg/ext-go/hashicorp/testdata/hashicorp-guest
-  go build -o "$build_dir/process-jsonline" ./tests/crosslang/testdata/go-guest
-  EXT_BRIDGE_REQUIRED=1 EXT_BRIDGE_EXECUTABLE="$command_cli" EXT_BRIDGE_GUEST="$build_dir/process-hashicorp" EXT_BRIDGE_JSONLINE_GUEST="$build_dir/process-jsonline" \
-    go test ./cmd/ext/internal/bridgecmd -count=1 -timeout=3m -json | \
-    python3 scripts/check-go-test-results.py TestBridgeConformance TestBridgeDenialAndPin TestReverseHashicorpFrontend TestAbruptBridgeDeathCleansGuest/grpc TestAbruptBridgeDeathCleansGuest/netrpc TestNormalAndStartupFailureCleanup/disconnect TestNormalAndStartupFailureCleanup/handshake-mismatch
+    python3 scripts/check-go-test-results.py TestAdapterExecutionCLI/binary TestAdapterExecutionCLI/nested TestAdapterExecutionCLI/exit TestAdapterExecutionCLI/cancellation TestAdapterExecutionCLI/revoked-provider TestCTXCommandExecutionCLI/binary TestCTXCommandExecutionCLI/shell-exit TestCTXCommandExecutionCLI/cancellation TestCTXCommandExecutionCLI/terminal
 fi
 
 # Resource fixtures use no platform APIs; selection still follows supported targets.
@@ -138,21 +124,18 @@ EXT_AGENDA_LIBRARY="$agenda_path" EXT_LEDGER_LIBRARY="$ledger_path" \
   python3 scripts/check-go-test-results.py TestApprovedActionWorkflow TestApprovedActionRefusesChangedEvidence TestApprovedActionProcessRecovery TestNativeProposalDigestCompatibility TestFixtures TestAmbiguousJSON
 
 if [[ -n "${EXT_ACCEPTANCE_ENV_FILE:-}" ]]; then
-  printf 'EXT_PLUGIN_LIBRARY=%s\nEXT_ACCEPTANCE_LIBRARY=%s\nEXT_LEDGER_LIBRARY=%s\n' "$library_path" "$library_path" "$ledger_path" >> "$EXT_ACCEPTANCE_ENV_FILE"
+  printf 'EXT_PLEDGE_LIBRARY=%s\nEXT_ACCEPTANCE_LIBRARY=%s\nEXT_LEDGER_LIBRARY=%s\n' "$library_path" "$library_path" "$ledger_path" >> "$EXT_ACCEPTANCE_ENV_FILE"
 fi
 
-EXT_PLUGIN_LIBRARY="$library_path" go test ./cmd/ext/internal/nativeplugin -run '^TestGraphPublicationOwnership$' -count=1 -json | python3 scripts/check-go-test-results.py TestGraphPublicationOwnership
 # The Go bindings' own native tests (plugin sessions, registry, command scope, supervisor, native and
 # linked ledger) are scripts/ext-go-native.sh, which core/go/native runs on each OS.
 go test ./src/ctx/internal/graphapi -count=1 -json | python3 scripts/check-go-test-results.py TestCurrentStoreDoesNotReadOldSQLite
-EXT_PLUGIN_LIBRARY="$library_path" go test ./src/ctx/internal/app -run '^(TestCTXRecordsSystemContextAndGraphCommandReadsIt|TestGraphProcessCLIValidation)$' -count=1 -json | python3 scripts/check-go-test-results.py TestCTXRecordsSystemContextAndGraphCommandReadsIt TestGraphProcessCLIValidation
-EXT_PLUGIN_LIBRARY="$library_path" EXT_LEDGER_LIBRARY="$ledger_path" go test ./tests/crosslang -run '^TestExtGraph(AcrossLibraries|Reconciliation|LiveProcess|ProcessIdentity|PackageNamespaceMigration.*)$' -count=1 -json | python3 scripts/check-go-test-results.py \
+EXT_PLEDGE_LIBRARY="$library_path" go test ./src/ctx/internal/app -run '^(TestCTXRecordsSystemContextAndGraphCommandReadsIt|TestGraphProcessCLIValidation)$' -count=1 -json | python3 scripts/check-go-test-results.py TestCTXRecordsSystemContextAndGraphCommandReadsIt TestGraphProcessCLIValidation
+EXT_PLEDGE_LIBRARY="$library_path" EXT_LEDGER_LIBRARY="$ledger_path" go test ./tests/crosslang -run '^TestExtGraph(AcrossLibraries|Reconciliation|LiveProcess|ProcessIdentity|PackageNamespaceMigration.*)$' -count=1 -json | python3 scripts/check-go-test-results.py \
   TestExtGraphAcrossLibraries TestExtGraphReconciliation TestExtGraphReconciliation/memory TestExtGraphReconciliation/file TestExtGraphLiveProcess TestExtGraphProcessIdentity \
   "${graph_migration_cases[@]}" \
   TestExtGraphPackageNamespaceMigrationConflict TestExtGraphPackageNamespaceMigrationConcurrent TestExtGraphPackageNamespaceMigrationReferenceOnly
-go test ./cmd/ext/internal/pkgcmd -run '^TestPackageGraphMigration' -count=1 -json | python3 scripts/check-go-test-results.py \
-  TestPackageGraphMigrationArguments TestPackageGraphMigrationNeedsExistingPath "${cli_migration_cases[@]}"
-EXT_PLUGIN_LIBRARY="$library_path" go test ./tests/crosslang -run '^TestReviewedPackageSnapshot$' -count=1 -json | python3 scripts/check-go-test-results.py TestReviewedPackageSnapshot
+EXT_PLEDGE_LIBRARY="$library_path" go test ./tests/crosslang -run '^TestReviewedPackageSnapshot$' -count=1 -json | python3 scripts/check-go-test-results.py TestReviewedPackageSnapshot
 resolve_test=""
 for candidate in ext_store_resolve_test ext_store_resolve_test.exe Release/ext_store_resolve_test.exe; do
   if [[ -f "$build_dir/plugin/$candidate" ]]; then resolve_test="$build_dir/plugin/$candidate"; break; fi
@@ -162,42 +145,21 @@ mkdir "$build_dir/resolve"
 "$resolve_test" "$build_dir/resolve"
 fixtures_test="$(dirname "$resolve_test")/ext_fixtures_test"
 [[ -f "$fixtures_test" ]] || fixtures_test="$fixtures_test.exe"
-"$fixtures_test" "$repo/lib/plugin/testdata/v1"
+"$fixtures_test" "$repo/lib/pledge/testdata/v1"
 interface_test="$(dirname "$resolve_test")/ext_interface_test"
 [[ -f "$interface_test" ]] || interface_test="$interface_test.exe"
 "$interface_test" "$build_dir/interface"
 registry_test="$(dirname "$resolve_test")/ext_registry_test"
 [[ -f "$registry_test" ]] || registry_test="$registry_test.exe"
-"$registry_test" "$repo/lib/plugin/testdata/v1/registry-cases.json"
-go test ./pkg/ext-go/engine/plugin/host/store -run '^TestResolveEntrypoint' -count=1
-resource_cases=()
-if [[ "$(go env GOOS)" != windows ]]; then
-  resource_cases=(TestAdapterAcrossProducts/nested-adapter-snapshots TestResourceDiscovery/cancel-list TestResourceDiscovery/cancel-call TestResourceDependencyGraph/cancel-chain)
-fi
-go test ./cmd/ext -run '^(TestEndToEnd|TestAdapterAcrossProducts|TestAdapterRegistryRelease|TestLegacyAdapterPlan|TestAdapterDependencyPlan|TestProviderThroughCLibrary|TestPackagePlan|TestBundleLifecycle|TestResourceDiscovery|TestResourceDependencyGraph)$' -count=1 -json -timeout=5m | python3 scripts/check-go-test-results.py \
-  TestEndToEnd TestAdapterAcrossProducts TestAdapterRegistryRelease TestLegacyAdapterPlan TestAdapterDependencyPlan TestProviderThroughCLibrary \
-  TestPackagePlan TestBundleLifecycle TestResourceDiscovery TestResourceDependencyGraph TestResourceDependencyGraph/startup-failure ${resource_cases[@]+"${resource_cases[@]}"}
+"$registry_test" "$repo/lib/pledge/testdata/v1/registry-cases.json"
+go test ./pkg/ext-go/cengine/pledge/host/store -run '^TestResolveEntrypoint' -count=1
 case "$(go env GOOS)" in
   darwin|linux)
-    go test ./pkg/ext-go/cengine/plugin/peer -count=1 -timeout=1m -json | python3 scripts/check-go-test-results.py \
-      TestPeerPublishConnectAndDetach TestPeerHandshakeAndExpiredLease TestPeerNativeLifecycle TestPeerNativeWireAdmission TestPeerNativeLedgerForwarding TestPeerPublicationCollisionPreservesOwner
+    go test ./pkg/ext-go/cengine/pledge/peer -count=1 -timeout=1m -json | python3 scripts/check-go-test-results.py \
+      TestPeerPublishConnectAndDetach TestPeerHandshakeAndExpiredLease TestPeerNativeLifecycle TestPeerNativeWireAdmission TestPeerPublicationCollisionPreservesOwner
     go test ./examples/plugins/go/plugin-peer -count=1 -timeout=1m -json | python3 scripts/check-go-test-results.py TestEmbeddedPeer
-    go test ./cmd/ext -run '^TestSameMachinePeers$' -count=1 -json -timeout=2m | python3 scripts/check-go-test-results.py TestSameMachinePeers
     ;;
 esac
-go test ./cmd/ext/internal/resourcecmd -count=1 -json | python3 scripts/check-go-test-results.py \
-  TestCanceledRequestDoesNotOpenStore TestDependencyGrants
-native_graph_cases=()
-if [[ "$(go env GOOS)" != windows ]]; then native_graph_cases=(TestCGraphCloseDuringStartup); fi
-EXT_PLUGIN_LIBRARY="$library_path" go test ./cmd/ext/internal/nativeplugin -count=1 -json | python3 scripts/check-go-test-results.py TestGraphSnapshotCopyFailureCleansPrivateStore ${native_graph_cases[@]+"${native_graph_cases[@]}"}
-EXT_PLUGIN_LIBRARY="$library_path" go test ./cmd/ext/internal/pkgcmd -run '^(TestDiscoveredCommandsRunFromPrivateSnapshots|TestCommandSnapshotSurvivesSourceRemoval)$' -count=1 -json | python3 scripts/check-go-test-results.py TestDiscoveredCommandsRunFromPrivateSnapshots TestDiscoveredCommandsRunFromPrivateSnapshots/stdio TestDiscoveredCommandsRunFromPrivateSnapshots/socket TestCommandSnapshotSurvivesSourceRemoval
-go test ./cmd/ext/internal/pkgcmd -run '^(TestManageProviderLifecycle|TestMigration.*)$' -count=1 -v -timeout=5m
-
-go test ./cmd/ext/internal/sourcecmd -count=1 -v -timeout=2m
-
-go test ./cmd/ext/internal/bundlecmd -count=1 -json -timeout=2m | python3 scripts/check-go-test-results.py \
-  TestInterruptedPublicationReconcilesEveryPackage TestNativeUpgradeRecovery \
-  TestNativeUpgradeProcessLoss TestNativeBundleInstallAndReplay TestNativeBundlePlanDoesNotFetch
 
 go test ./src/ctx/internal/adapterenv -count=1 -json | python3 scripts/check-go-test-results.py TestDeclaredDependenciesReplaceInheritedHints TestHostDispatcherReplacesInheritedHints
 if [[ "$(go env GOOS)" != windows ]]; then
@@ -205,23 +167,22 @@ if [[ "$(go env GOOS)" != windows ]]; then
 fi
 # Browser fixtures execute POSIX shell guests; require every selected case there.
 if [[ "$(go env GOOS)" != windows ]]; then
-  EXT_PLUGIN_LIBRARY="$library_path" go test ./src/ctx/internal/app/browserhost -count=1 -json | python3 scripts/check-go-test-results.py \
+  EXT_PLEDGE_LIBRARY="$library_path" go test ./src/ctx/internal/app/browserhost -count=1 -json | python3 scripts/check-go-test-results.py \
     TestBrowserInvocationSnapshotAndReadmission TestBrowserSnapshotCancellationCleanup TestBrowserInvocationUsesDeclaredDependencies TestBrowserSnapshotRejectsUnexpectedFile \
     TestQuerySourceOrderFallbackAndTrust TestQueryCancellationAndMalformedSources \
     TestNormalizeDispatchAndPortableRoundTrip TestNormalizeRejectsInvalidOptionsResponsesAndTimeout
 fi
 
 # Shared writer coordination, including product-owned catalog setup helpers.
-go test ./pkg/ext-go/core/dirlock ./cmd/ext/internal/packagelock -count=1
+go test ./pkg/ext-go/cengine/pledge -run '^TestPuregoDriver$/^PackageWriter$' -count=1 -json | python3 scripts/check-go-test-results.py TestPuregoDriver/PackageWriter
 go test ./src/ctn/internal/app -run '^(TestProviderMutationsCoordinateWithPackageWriter|TestProviderSessionsCoordinateWithPackageWriter|TestInferenceProviderRequiresTrustedPackage|TestPerceptionProviderPackageTrustAndCall|TestModelRunThroughTrustedProviderPackage)$' -count=1 -json | python3 scripts/check-go-test-results.py \
   TestProviderMutationsCoordinateWithPackageWriter TestProviderSessionsCoordinateWithPackageWriter TestPerceptionProviderPackageTrustAndCall/cancel-owned-session TestInferenceProviderRequiresTrustedPackage TestPerceptionProviderPackageTrustAndCall TestModelRunThroughTrustedProviderPackage
-EXT_PLUGIN_LIBRARY="$library_path" go test ./src/ctx/internal/app -run '^(TestCatalogWritersRespectPackageLock|TestCatalogAddInstallsPackageDependency)$' -count=1 -json | python3 scripts/check-go-test-results.py TestCatalogWritersRespectPackageLock TestCatalogAddInstallsPackageDependency
 
-go test ./pkg/ext-go/engine/plugin/host/adapter -run '^(TestProjectDependencies|TestDeclaredShareDependencies|TestPackageShareDependenciesTarget)$' -count=1 -json | python3 scripts/check-go-test-results.py TestProjectDependencies TestDeclaredShareDependencies TestPackageShareDependenciesTarget
+EXT_PLEDGE_LIBRARY="$library_path" go test ./src/ctx/internal/adapter -run '^(TestProjectDependencies|TestDeclaredShareDependencies|TestPackageShareDependenciesTarget)$' -count=1 -json | python3 scripts/check-go-test-results.py TestProjectDependencies TestDeclaredShareDependencies TestPackageShareDependenciesTarget
 go test ./src/ctx/internal/arch -run '^TestEveryAdapterSourceLoadsOnEveryPlatform$' -count=1 -json | python3 scripts/check-go-test-results.py TestEveryAdapterSourceLoadsOnEveryPlatform
 
 fs_test="$(dirname "$resolve_test")/ext_fs_write_test"
 [[ -f "$fs_test" ]] || fs_test="$fs_test.exe"
 "$fs_test" "$build_dir/writer-fs"
 
-go test ./pkg/ext-go/engine/ledger/observation -run "^TestRecorderWireRecords$" -count=1 -json | python3 scripts/check-go-test-results.py TestRecorderWireRecords
+go test ./pkg/ext-go/cengine/ledger/observation -run "^TestRecorderWireRecords$" -count=1 -json | python3 scripts/check-go-test-results.py TestRecorderWireRecords

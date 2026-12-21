@@ -18,14 +18,14 @@ export interface ReverseOptions {
  /** Milliseconds; zero or absent uses 30000. */
  timeout?: number; maxPayloadBytes?: number; maxInFlight?: number;
 }
-export const status: Readonly<{ INVALID: 1; DENIED: 2; MISMATCH: 3; UNSUPPORTED: 4; NOT_FOUND: 10; PROTOCOL: 16; EXPIRED: 17; EXISTS: 18; MISSING: 19 }>;
+export const status: Readonly<{ INVALID: 1; DENIED: 2; MISMATCH: 3; UNSUPPORTED: 4; CLOSED: 5; TIMEOUT: 6; NOT_FOUND: 10; CANCELED: 12; PROTOCOL: 16; EXPIRED: 17; EXISTS: 18; MISSING: 19 }>;
 export interface CallbackContext { timeout: number; signal: AbortSignal }
 export interface GuestReply { payload?: unknown; error?: { code: string; message: string; retryAfterMilliseconds?: number } }
 export interface HostOptions {
  executable: string; descriptor: unknown; arguments?: string[]; environment?: string[];
  verify(descriptor: unknown, context: CallbackContext): void | boolean | Promise<void | boolean>;
  authorize(request: unknown, context: CallbackContext): void | boolean | Promise<void | boolean>;
- /** Asynchronous metadata only. Best effort, bounded to 1024 queued events. */
+ /** Asynchronous metadata only. Best effort, sharing the host's queue of 1024 events. */
  observe?(event: EngineEvent): void;
  /** Offer reverse-call services to the plugin. */
  reverse?: ReverseOptions;
@@ -46,7 +46,13 @@ export interface Registry {
  route(from: RegistryEnd, to: RegistryEnd): void;
 }
 export interface EngineEvent { stage: string; code: string; durationMilliseconds: number; identity: {id: string; revision: string}; contract?: {name: string; version: string}; operation?: string; requestID?: string }
+/** A plugin served from JS. `handle` runs on the JS thread for each validated request; its signal aborts
+ * when the call's time (`maxCallDuration`, milliseconds, default 30000, and the invoke's timeout) runs out.
+ * A handler that throws or does not answer in time answers operation_failed. */
 export interface GuestOptions { descriptor: unknown; maxCallDuration?: number; handle(request: unknown, context: CallbackContext): GuestReply | Promise<GuestReply> }
+/** A host's calls run on the engine's own threads and settle from Node's loop; one rejects with an
+ * Error whose `status` and `code` are the engine's (`canceled` when its signal aborted, `closed` when
+ * the host was closed first). A call abandoned in flight ends the plugin's session. */
 export interface Host {
  start(options?: CallOptions): Promise<null>; invoke(envelope: unknown, options?: CallOptions): Promise<unknown>;
  call(contract: {name: string; version: string}, operation: string, payload?: unknown, options?: CallOptions): Promise<unknown>;
@@ -207,13 +213,13 @@ export interface LayeredPackageStore {
 export interface PeerSessionRef { namespace: string; id: string }
 export interface PeerAdvertisement { session: PeerSessionRef; socket: string; descriptor: unknown }
 export interface PeerRegistration extends PeerAdvertisement { binding_digest: string }
-/** An explicitly selected ledger and the file ledger path shared by the hosts. */
-export interface PeerLedgerOptions { ledger_library?: string; ledger_path?: string }
-export type PeerConfig = PeerLedgerOptions & (
+/** The directory of live peers is the caller's: a peer asks it through `peer_directory` events,
+ * `{operation, input}` for `peer_list`, `peer_publish` or `peer_withdraw`, which the caller answers
+ * with the operation's result (from a ledger store it opens, say) or an error. */
+export type PeerConfig =
  {mode: 'directory'} |
  {mode: 'server'; namespace: string; session_id?: string; descriptor: unknown} |
- {mode: 'client'; advertisement: PeerAdvertisement; binding_digest: string}
-);
+ {mode: 'client'; advertisement: PeerAdvertisement; binding_digest: string};
 export interface PeerSelection {
  identity: {id: string; revision: string; version?: string};
  contract: ContractRef;

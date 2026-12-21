@@ -1,8 +1,8 @@
 # Workspace management and userscript persistence
 
-Swift `ExtWeb.UserscriptStore` and Java `io.github.webong.ext.web.UserscriptStore`
+Swift `ExtWeb.UserscriptStore` and Java `io.ext.web.UserscriptStore`
 provide portable persistence. Native `ExtWebKit.WorkspaceManagement` and
-`io.github.webong.ext.web.android.WorkspaceManagement` route browser-management
+`io.ext.web.android.WorkspaceManagement` route browser-management
 requests into an existing `BrowserWorkspace`. The host supplies the workspace,
 profile identifier and private store directory; no browser, profile, filesystem
 location or external application is selected by the library.

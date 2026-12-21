@@ -5,7 +5,7 @@ directory. It supplies two modes in one binary. `serve` runs as the
 browser's Native Messaging application. `call` opens the live peer as a
 separate Ext host and selects the configured provider identity and revision.
 
-Build `lib/plugin` and `lib/ledger` using the same shared-library builds
+Build `lib/pledge` and `lib/ledger` using the same shared-library builds
 used for [Ext live peer acceptance](../../../../docs/live-peer-native-interface.md).
 From the repository root, build the example with:
 
@@ -28,7 +28,7 @@ The browser adapter's Native Messaging manifest should allow only the
 reviewed extension, with a launcher that runs:
 
 ```sh
-export EXT_PLUGIN_LIBRARY=/absolute/path/to/libext_plugin_host.dylib
+export EXT_PLEDGE_LIBRARY=/absolute/path/to/libext_pledge_host.dylib
 exec /absolute/path/selected-browser-peer serve \
   --ledger-library /absolute/path/to/libext_ledger.dylib \
   --ledger /absolute/path/browser-ledger.json \
@@ -48,7 +48,7 @@ the same ledger, provider defaults and credential to the call mode:
 
 ```sh
 printf '%s\n' '{"handle":"paste-the-selected-handle"}' |
-  EXT_PLUGIN_LIBRARY=/absolute/path/to/libext_plugin_host.dylib \
+  EXT_PLEDGE_LIBRARY=/absolute/path/to/libext_pledge_host.dylib \
   /absolute/path/selected-browser-peer call \
   --ledger-library /absolute/path/to/libext_ledger.dylib \
   --ledger /absolute/path/browser-ledger.json \

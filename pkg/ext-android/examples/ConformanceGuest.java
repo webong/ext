@@ -1,11 +1,11 @@
-import io.github.webong.ext.plugin.Call;
-import io.github.webong.ext.plugin.Contract;
-import io.github.webong.ext.plugin.Descriptor;
-import io.github.webong.ext.plugin.Guest;
-import io.github.webong.ext.plugin.Identity;
-import io.github.webong.ext.plugin.JsonLine;
-import io.github.webong.ext.plugin.Operation;
-import io.github.webong.ext.plugin.RemoteError;
+import io.ext.plugin.Call;
+import io.ext.plugin.Contract;
+import io.ext.plugin.Descriptor;
+import io.ext.plugin.Guest;
+import io.ext.plugin.Identity;
+import io.ext.plugin.JsonLine;
+import io.ext.plugin.Operation;
+import io.ext.plugin.RemoteError;
 import java.util.List;
 
 /**
@@ -17,7 +17,7 @@ public final class ConformanceGuest {
 
     public static void main(String[] args) throws Exception {
         Descriptor descriptor = new Descriptor(
-                new Identity("ctx/conformance", "fixture-1"),
+                new Identity("ext/conformance", "fixture-1"),
                 List.of(new Contract("ext.conformance", "v1", List.of(
                         new Operation("echo"), new Operation("wait"),
                         new Operation("private-error"), new Operation("public-error")))));

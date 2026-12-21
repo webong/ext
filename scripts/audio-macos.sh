@@ -7,13 +7,23 @@ if [[ $# -ne 0 || "$(uname -s)" != Darwin ]]; then
 fi
 ext="$(cd "$(dirname "$0")/.." && pwd -P)"
 cd "$ext"
+script_path="$ext/scripts/$(basename "$0")"
+req_file="$ext/scripts/audio-macos.requirements.json"
+if [[ -z "${EXT_AUDIO_MACOS_RESOLVED:-}" && -z "${DEVELOPER_DIR:-}" ]]; then
+  ext_cmd="${EXT_BIN:-$(command -v ext || true)}"
+  if [[ -n "$ext_cmd" && -f "$req_file" ]]; then
+    if "$ext_cmd" package resolve --file "$req_file" --json >/dev/null 2>&1; then
+      exec env EXT_AUDIO_MACOS_RESOLVED=1 "$ext_cmd" package resolve --file "$req_file" --exec -- "$script_path"
+    fi
+  fi
+fi
 work="$(mktemp -d /tmp/ext-audio-macos.XXXXXX)"
 trap 'rm -rf -- "$work"' EXIT
 
-if [[ -z "${EXT_PLUGIN_LIBRARY:-}" ]]; then
-  cmake -S lib/plugin -B "$work/plugin" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON >/dev/null
-  cmake --build "$work/plugin" --target ext_plugin_host_shared -j 4 >/dev/null
-  export EXT_PLUGIN_LIBRARY="$work/plugin/libext_plugin_host.dylib"
+if [[ -z "${EXT_PLEDGE_LIBRARY:-}" ]]; then
+  cmake -S lib/pledge -B "$work/plugin" -DCMAKE_BUILD_TYPE=Release -DEXT_BUILD_SHARED=ON >/dev/null
+  cmake --build "$work/plugin" --target ext_pledge_host_shared -j 4 >/dev/null
+  export EXT_PLEDGE_LIBRARY="$work/plugin/libext_pledge_host.dylib"
 fi
 export CLANG_MODULE_CACHE_PATH="$work/clang"
 export SWIFTPM_MODULECACHE_OVERRIDE="$work/clang"

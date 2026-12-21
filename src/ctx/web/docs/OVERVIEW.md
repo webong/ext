@@ -10,7 +10,7 @@ binding.
 | --- | --- | --- |
 | [`src/ctx/web`](../README.md) | The Go packages `github.com/webong/ext/src/ctx/web/...`: web code that runs on the host, outside any browser | `go test ./web/...` in `src/ctx` |
 | [`pkg/ext-darwin/web`](../../../../pkg/ext-darwin/web/README.md) | The SwiftPM packages `ExtWeb` and `ExtWebKit` | `scripts/web-ios.sh` |
-| [`pkg/ext-android/web`](../../../../pkg/ext-android/web/README.md) | The Java package `io.github.webong.ext.web` | `scripts/web-android.sh` |
+| [`pkg/ext-android/web`](../../../../pkg/ext-android/web/README.md) | The Java package `io.ext.web` | `scripts/web-android.sh` |
 | [`pkg/ext-windows/web`](../../../../pkg/ext-windows/web/README.md) | The .NET library `Ext.Web.Windows` | `dotnet build` and its console test project |
 | [`docs`](..) | Guides for the mobile modules | |
 | [`testdata`](../../../../tests/fixtures/web) | Language-neutral fixtures that the Go, Swift and Java modules all run | |

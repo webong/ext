@@ -28,10 +28,13 @@ case "${EXT_CROSSLANG_ENGINE:-go}" in
   go) ;;
   c)
     : "${EXT_CENGINE_BUILD_DIR:?set EXT_CENGINE_BUILD_DIR to the native C runner directory}"
-    go_tags=(-tags ext_cengine)
-    if [[ "${EXT_CENGINE_LINKAGE:-static}" == dynamic ]]; then go_tags=(-tags ext_cengine,ext_cengine_shared); fi
-    export CGO_LDFLAGS="${CGO_LDFLAGS:-} -L$EXT_CENGINE_BUILD_DIR/release -Wl,-rpath,$EXT_CENGINE_BUILD_DIR/release"
-    export CGO_CFLAGS="${CGO_CFLAGS:-} -I$PWD/lib/plugin/include" # cgoengine carries no headers: point it at the engine's
+    # The engine's cgo driver (cgoengine/pledge/linked) names no library: link the build's here.
+    go_tags=(-tags ext_pledge_cgo)
+    engine_link="-lext_pledge_host_static -lpthread -lm" engine_cflags="-DEXT_PLEDGE_HOST_STATIC"
+    if [[ "$(uname -s)" == Linux ]]; then engine_link="$engine_link -ldl"; fi
+    if [[ "${EXT_CENGINE_LINKAGE:-static}" == dynamic ]]; then engine_link="-lext_pledge_host" engine_cflags=""; fi
+    export CGO_LDFLAGS="${CGO_LDFLAGS:-} -L$EXT_CENGINE_BUILD_DIR/release -Wl,-rpath,$EXT_CENGINE_BUILD_DIR/release $engine_link"
+    export CGO_CFLAGS="${CGO_CFLAGS:-} -I$PWD/lib/pledge/include $engine_cflags" # ext-go carries no headers: point it at the engine's
     ;;
   *) echo 'EXT_CROSSLANG_ENGINE must be go or c' >&2; exit 1 ;;
 esac

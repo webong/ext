@@ -22,14 +22,21 @@ test -x "$EXT_BIN_DIR/ext"
 test ! -e "$EXT_BIN_DIR/ctx"
 test ! -e "$EXT_BIN_DIR/ctn"
 test ! -e "$EXT_BIN_DIR/cto"
-test -d "$EXT_BIN_DIR/ext-packages/ext%2fctx"
-test -d "$EXT_BIN_DIR/ext-packages/ext%2fctn"
-test -d "$EXT_BIN_DIR/ext-packages/ext%2fcto"
+# The installer leaves the products alone: ext alone is installed.
+test ! -e "$EXT_BIN_DIR/ext-packages"
+"$EXT_BIN_DIR/ext" version | grep -Eq '^ext '
+if "$EXT_BIN_DIR/ext" commands | grep -Eq '^(ctx|ctn|cto)[[:space:]]'; then
+  printf 'the installer installed a product\n' >&2
+  exit 1
+fi
+# A product is installed on its own, as an Ext package that is also a program.
+"$ROOT/scripts/install-product.sh" ctx ctn cto >/dev/null
 "$EXT_BIN_DIR/ext" commands | grep -Eq '^ctx[[:space:]]+package'
 "$EXT_BIN_DIR/ext" commands | grep -Eq '^ctn[[:space:]]+package'
 "$EXT_BIN_DIR/ext" commands | grep -Eq '^cto[[:space:]]+package'
 "$EXT_BIN_DIR/ext" ctx version | grep -Eq '^ctx '
 "$EXT_BIN_DIR/ext" ctn version | grep -Eq '^ctn '
+"$EXT_BIN_DIR/ext-packages/ext%2fctx/ctx" --version | grep -Eq '^ctx '
 cmp "$TEST_ROOT/config.before" "$EXT_HOME/config.toml"
 grep -Fxq 'profile = "client-a"' "$TEST_ROOT/project/.ctx"
 
@@ -45,7 +52,6 @@ stage="$TEST_ROOT/stage"
 release="$TEST_ROOT/release"
 mkdir -p "$stage/ext/bin" "$release"
 cp "$EXT_BIN_DIR/ext" "$stage/ext/bin/ext"
-cp -R "$EXT_BIN_DIR/ext-packages" "$stage/ext/bin/ext-packages"
 cp -R "$EXT_BIN_DIR/ext-lib" "$stage/ext/bin/ext-lib"
 os=$(uname -s | tr '[:upper:]' '[:lower:]')
 arch=$(uname -m)
@@ -61,7 +67,8 @@ fi
 EXT_HOME="$TEST_ROOT/remote-config" EXT_BIN_DIR="$TEST_ROOT/remote-bin" \
   EXT_INSTALL_SOURCE=0 EXT_RELEASE_BASE="file://$release" \
   "$ROOT/install.sh" --version 0.1.0-dev >/dev/null
-"$TEST_ROOT/remote-bin/ext" commands | grep -Eq '^cto[[:space:]]+package'
+"$TEST_ROOT/remote-bin/ext" version | grep -Eq '^ext '
+test ! -e "$TEST_ROOT/remote-bin/ext-packages"
 
 printf 'tampered' >> "$release/$asset"
 if EXT_HOME="$TEST_ROOT/bad-config" EXT_BIN_DIR="$TEST_ROOT/bad-bin" \

@@ -8,7 +8,7 @@ import shutil
 import subprocess
 
 ROOT = Path(__file__).resolve().parent.parent
-NAMES = {"darwin": "libext_plugin_host.dylib", "linux": "libext_plugin_host.so", "windows": "ext_plugin_host.dll"}
+NAMES = {"darwin": "libext_pledge_host.dylib", "linux": "libext_pledge_host.so", "windows": "ext_pledge_host.dll"}
 LEDGER_NAMES = {"darwin": "libext_ledger.dylib", "linux": "libext_ledger.so", "windows": "ext_ledger.dll"}
 TARGETS = {f"{os}/{arch}" for os in NAMES for arch in ("amd64", "arm64")}
 
@@ -34,7 +34,7 @@ def main():
     name = NAMES[args.target.split("/")[0]]
     ledger_name = LEDGER_NAMES[args.target.split("/")[0]]
     ledger_interface = ROOT / "lib/ledger/interface.json"
-    expected_interface = ROOT / "lib/plugin/interface.json"
+    expected_interface = ROOT / "lib/pledge/interface.json"
     if args.operation == "stage":
         if args.ledger is None:
             raise ValueError("staging requires --ledger from the same commit")

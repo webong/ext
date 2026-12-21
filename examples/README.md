@@ -31,8 +31,8 @@ go run ./examples/plugins/go/plugin-sdk --backend inprocess
 go run ./examples/plugins/go/plugin-typescript
 ```
 
-The plugin hosts use Ext's native library selection. Set `EXT_PLUGIN_LIBRARY` to
-a built `libext_plugin_host` when it is not installed in the normal search path.
+The plugin hosts use Ext's native library selection. Set `EXT_PLEDGE_LIBRARY` to
+a built `libext_pledge_host` when it is not installed in the normal search path.
 The ledger demo takes `EXT_LEDGER_LIBRARY` as the path to a built ledger library:
 
 ```sh

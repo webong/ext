@@ -1,0 +1,107 @@
+# ADR: CTX, CTN and CTO are programs, not Go libraries
+
+Status: accepted 2026-12-15. Phase 1 is done in the source; phases 2 and 3 are the direction.
+
+## Context
+
+CTX, CTN and CTO were Go modules whose root packages exported `Run`, `RunContext` and `Version`,
+with a private `plugin/` guest beside them that adapted `Run` to `ext.command/v1`. Their contract
+packages (`src/ctx/system`, `src/ctx/web`, `src/ctn/contract`, `src/cto/sandbox` and siblings) were
+imported by adapters, tests and examples. That made each product a library first and a program
+second, and made the Go import path a second API next to the Ext contracts.
+
+## Decision
+
+1. **Each product is a program.** The module root of `src/ctx`, `src/ctn` and `src/cto` is
+   `package main`. `go build ./src/<product>` builds the executable. No product exports `Run`,
+   `RunContext` or `Version`; the code is private (`internal/entry`, `internal/app`).
+2. **One binary, three ways in.** The command line is the default. When ext starts it as an installed
+   package (`EXT_COMMAND_ADDR` or `EXT_COMMAND_TOKEN` set) it serves `ext.command/v1` and the
+   capability contracts it declares (`cto.admission/v1` for CTO) over `ext.io.pc/v1`. There is no
+   second server: **the ext plugin contracts are the API.**
+3. **Standalone binaries ship.** `ctx`, `ctn` and `cto` are built into the release next to `ext`,
+   and `ext ctx`, `ext ctn`, `ext cto` and `ext sandbox` still dispatch through the package store.
+4. **Contracts are schemas, not Go packages** (direction). The contract of a capability is its JSON
+   schema and the fixtures in `tests/fixtures`; every language, Go included, generates its binding
+   from them (`ext bundle bind`). Product-owned Go packages are not imported from outside the
+   product.
+5. **Go stays the language** of the three programs.
+
+## What changed in phase 1
+
+- `src/<product>/main.go` is the program. `src/<product>/internal/entry` chooses command line or
+  guest. The `plugin/` directories and `ctx.go`, `ctn.go`, `cto.go` are gone.
+- Release builds, installers, acceptance scripts and the `base/ext` CI job build `./src/<product>`.
+- A standalone `ctn` has no route to CTO, so `ctn verify` reports content as unverified, as for any
+  host that supplies no reverse caller. Through ext the route is the package plan's.
+
+## The installer installs ext alone (decided 2026-12-15)
+
+`install.sh` and `install.ps1` build or download `ext` and its engine and ledger libraries, and
+nothing else. They no longer bundle, verify or install `ctx`, `ctn` or `cto`, accept the adapter
+selection options (`--all`, `--minimal`, `--interactive`, `--adapters`) or generate ctx's shell
+completion. A product is installed on its own with `scripts/install-product.sh` (or `.ps1`) from a
+source checkout, as an Ext package that is also a program.
+
+That leaves work that lived behind `ctx` only because the installer called it. It has to move into
+the `ext` CLI (`bin/cmd`) or the core libraries, so that ext does not need a product to install,
+verify or manage itself:
+
+| Today in ctx | Used by | Belongs in |
+|---|---|---|
+| `ctx setup`, `ctx adapter ...` | the installer's adapter selection, adapter management | **Done 2026-12-15:** removed from ctx. `ext package` and `ext source` manage adapters; `ctx doctor` still runs adapters with the project's selection |
+| `ctx graph status` | the installer's ledger check | `ext` (a status or doctor command over `lib/ledger`) |
+| `ctx completion`, `ctx hook` | shell integration | `ext` (completion for its own commands); `ctx hook` stays with ctx's contexts |
+| `ctx program ...` | recording which installer owns a program | inventory, now an `ext` workflow: `ext package inventory` ([inventory ADR](adr-inventory.md)) |
+
+Launchers are done too. A package declares them in the metadata key `ext.launcher/v1`
+(`{"launchers":[{"name":"claude","artifact":"launcher"}]}`, with an optional `os` per entry), each naming a file
+artifact of the sealed package, so its digest is part of what the user trusts. `ext package trust` copies them
+beside `ext` (`EXT_BIN_DIR` overrides), `untrust` and `remove` take them away, and a file ext did not install is
+never replaced. The legacy `commands` metadata under `ctx.adapter/v1` is not read: an adapter that ships a
+launcher adds the `ext.launcher/v1` declaration, which is owned by ext and names no product.
+
+What stays in ctx is what is about contexts: `set`, `clear`, `profile`, `env`, `resolve`, `run`,
+managers, browser and credential sharing, clipboard and actions. The split is not done: each row is a
+migration with its own tests, and until it lands `ext ctx ...` is the way to reach those commands.
+
+## Not done yet
+
+**Phase 2: capability contracts as the product API.** CTX, CTN and CTO each serve only
+`ext.command/v1` (and `cto.admission/v1`, `ctn.verify/v1`). Their operations (inventory, sandbox
+checks and the rest) are reached today by running a command and reading its output. Each needs a
+declared contract with a schema and fixtures, served by the same binary, so a program calls them
+through Ext rather than by scraping a command line.
+
+*First contract done, 2026-12-15:* `cto.admission/v1` is a contract in `tests/fixtures/cto/admission/v1`
+(`contract.json`, `schema.json`, `cases.json`; [the fixtures README](../tests/fixtures/cto/README.md)).
+CTO is held to it, and CTN's copy of the wire is now `src/ctn/internal/ctoadmission`, generated from the
+schema by `scripts/contractgen.py` and checked in CTN's CI job, so CTN carries no hand-written wire.
+The generator writes Go only so far and understands the subset of JSON Schema the engine's validator
+does; ctx and ctn operations follow the same pattern, one contract at a time.
+
+*Second contract done, 2026-12-15:* `ctn.verify/v1` (`tests/fixtures/ctn/verify/v1`, [README](../tests/fixtures/ctn/README.md))
+is content verification as an operation: a request names the content, optionally the evaluator and
+selection, and a timeout; the result is the verdict, the content's digest and what confined it. `ctn verify`
+is a thin command line over the same `app.Verify` that the package serves, and `src/ctn/package.json` declares
+the contract. Content that could not be checked is an `UNSUPPORTED` verdict, not an error. The generator now
+also understands a free-form object (generated as `json.RawMessage`), which carries CTO's report.
+
+*Packaging, 2026-12-15:* each product declares its package (identity, contracts, the commands it serves, and
+for CTN the reverse call and requirement on `cto.admission/v1`) in `src/<product>/package.json`, a package
+template whose `executable` is `<product>` on darwin and linux and `<product>.exe` on windows. The release
+bundle, the source installer and the acceptance scripts copy it beside the built program as `ext.json` and
+run `ext package seal <dir> --os <os> --arch <arch> --version <version>`, which seals it with lib/pledge's
+`package_seal` (2026-12-16; `scripts/package-product.py` did this in Python before). The Go `cmd/ext` that
+used to write these manifests is removed: the C++ `ext` is the only implementation, with no Go fallback.
+
+*Hosts, 2026-12-15:* a product does not assume ext hosts it. CTN calls `cto.admission/v1` through whatever
+host runs it, and when run alone it hosts the call itself over the engine's execution graph
+(`graphcall`), reaching the installed CTO package by the same plan and approval. No product knows ext.
+
+**Phase 3: remove the Go imports of product contract packages.** About 35 files outside the
+products (`tests/crosslang`, `examples/`) and the adapters in the xallet
+repositories import `src/ctx/system`, `src/ctx/web`, `src/ctn/contract/*` and `src/cto/sandbox`.
+Each needs the contract written down as schema and fixtures first, then a generated binding in
+place of the import. The packages inside a product can then become private. `src/ctx/internal/arch`
+should enforce it once the last outside importer is gone.

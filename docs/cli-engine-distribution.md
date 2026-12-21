@@ -12,6 +12,14 @@ actual library bytes, records their SHA-256, target, Git revision and interface
 digest, and rejects inconsistent inputs before CLI archive assembly. No new
 third-party library or downloaded unpinned engine is introduced.
 
+The same native jobs build `ext` itself (`bin/cmd`, C++) for their platform and stage it beside the engine
+(`<native>/<os>/<arch>/ext`, `ext.exe` on Windows); the macOS job builds one universal binary for both
+darwin targets. There is no cross-compilation and no Go `ext`. `build-release-ext.sh` copies that binary
+into each archive and builds only the product programs (Go) and seals each for its target with
+`ext package seal`, run by the runner's own `ext` from the native directory with its engine beside it.
+A release's native job configures `ext` with `EXT_CLI_REQUIRE_HTTPS`, so a missing libcurl fails the build
+(vcpkg's static libcurl on Windows) instead of producing an `ext` that refuses remote archives.
+
 `build-release-ext.sh` requires all six CLI targets by default, before compiling
 or emitting archives. The release prepare job explicitly clears any target
 subset override. A missing native job or artifact therefore fails preparation.
@@ -21,8 +29,8 @@ publish nothing and are not a way to pass the full release gate.
 
 Both installers require a bundled engine and run an empty package plan from the
 staged executable in a temporary home before copying it. Existing package stores
-are not used for this check. Source installation additionally requires CMake and
-a native C compiler, builds the canonical library, and carries it in the same
+are not used for this check. Source installation requires CMake and
+a native C compiler, builds `ext` and the canonical library, and carries it in the same
 layout. Root README installation instructions remain focused on the installer.
 
 The macOS native archive and file-based installer path have been exercised

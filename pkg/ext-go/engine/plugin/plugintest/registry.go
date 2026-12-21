@@ -16,7 +16,7 @@ import (
 )
 
 // RegistryCases is the shared guest registry fixture,
-// lib/plugin/testdata/v1/registry-cases.json: the relay guest, the guests a
+// lib/pledge/testdata/v1/registry-cases.json: the relay guest, the guests a
 // case opens, the edges it declares and the cases. Its "about" fields say what a
 // host runs.
 type RegistryCases struct {
@@ -73,7 +73,7 @@ type RegistryStep struct {
 }
 
 // RegistryCasesPath finds the fixture: it walks up from the working directory
-// to the repository's lib/plugin/testdata/v1, and reports os.ErrNotExist
+// to the repository's lib/pledge/testdata/v1, and reports os.ErrNotExist
 // outside the repository (a module fetched on its own).
 func RegistryCasesPath() (string, error) {
 	dir, err := os.Getwd()
@@ -81,7 +81,7 @@ func RegistryCasesPath() (string, error) {
 		return "", err
 	}
 	for {
-		path := filepath.Join(dir, "lib", "plugin", "testdata", "v1", "registry-cases.json")
+		path := filepath.Join(dir, "lib", "pledge", "testdata", "v1", "registry-cases.json")
 		if _, err := os.Stat(path); err == nil {
 			return path, nil
 		}

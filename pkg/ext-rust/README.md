@@ -1,9 +1,20 @@
-# ext for Rust (`ext-io`): plugin SDK
+# ext for Rust (`ext-io`)
 
-> **Why `ext-io`:** the bare name `ext` is taken on crates.io, PyPI and npm, so `ext-io` is the one package for all of ext's APIs, one namespace per area. Only `plugin` is built; `system`, `web` and `int` are reserved names, added when someone needs them.
+> **Why `ext-io`:** the bare name `ext` is taken on crates.io, PyPI and npm, so `ext-io` is the one package for all of ext's APIs, one module per area, each behind a Cargo feature of the same name. `system`, `web` and `int` are reserved names, added when someone needs them.
 
-`ext_io::plugin` is the Rust host/guest implementation of `ext.io.pc/v1`. It is behind the `plugin`
-Cargo feature, which is on by default. The crate has not been published to crates.io yet: use a path
+An *addon* is anything built on the ext libraries, its hosts and its guests. The crate has three areas:
+
+- **`ext_io::addon`** (feature `addon`, on by default) authors an addon's guest side in pure
+  Rust: typed operations, the serve loop over JSON lines, progress and reverse calls, and the C
+  ABI export. It needs no C library and builds for `wasm32-wasip1`.
+- **`ext_io::engine`** (feature `engine`) binds the engine, ext's C libraries (`lib/pledge`,
+  `lib/ledger`, `lib/agenda`), through the one interface they share. It names none of them: a
+  Rust host, package store, ledger store or supervisor is an object of the library the caller
+  chooses by name, driven by that library's description. See [Use the engine](#use-the-engine-ext_ioengine).
+- **`ext_io::download`** (feature `download`) downloads an archive over HTTPS under the shared
+  rules, for a store to install.
+
+The crate has not been published to crates.io yet: use a path
 dependency pointing at this directory, or a Git dependency pinned to a revision of
 [webong/ext](https://github.com/webong/ext). Rust 1.88+ is required by the locked
 dependencies; CI and local examples use Rust 1.98.1.
@@ -11,7 +22,7 @@ dependencies; CI and local examples use Rust 1.98.1.
 ## Write a typed guest
 
 ```rust
-use ext_io::plugin::{ContractRef, Guest, Identity, Method, Operation, Registry, Result};
+use ext_io::addon::{ContractRef, Guest, Identity, Method, Operation, Registry, Result};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -28,7 +39,7 @@ fn guest() -> Result<Guest> {
         Operation { name: "echo".into(), surface: "observation".into() },
     );
     echo.validate_input = |v| {
-        if v.text.len() > 256 { Err(ext_io::plugin::Error::Invalid) } else { Ok(()) }
+        if v.text.len() > 256 { Err(ext_io::addon::Error::Invalid) } else { Ok(()) }
     };
     registry.register(echo, |context, _request, input| {
         context.check()?;
@@ -36,7 +47,7 @@ fn guest() -> Result<Guest> {
     })?;
     registry.guest(Arc::new(|request| {
         // Apply your domain authorization here. This local example allows echo.
-        if request.operation == "echo" { Ok(()) } else { Err(ext_io::plugin::Error::Denied) }
+        if request.operation == "echo" { Ok(()) } else { Err(ext_io::addon::Error::Denied) }
     }))
 }
 ```
@@ -52,7 +63,7 @@ This crate does not implement the separate `ext.schema/v1` schema interpreter.
 **Standalone or WASI command:**
 
 ```rust,ignore
-ext_io::plugin::guest::serve_stdio(&guest()?)?;
+ext_io::addon::guest::serve_stdio(&guest()?)?;
 ```
 
 `serve_stdio` is `serve` on standard input and output; `serve` and `serve_with` take
@@ -94,10 +105,10 @@ the rules ends the session with `Error::Protocol`.
 **C shared library:** configure `crate-type = ["cdylib"]`, then export:
 
 ```rust,ignore
-ext_io::plugin::export_guest!(guest);
+ext_io::addon::export_guest!(guest);
 ```
 
-The macro supplies the four exports from the ext [C ABI](https://github.com/webong/ext/blob/main/lib/plugin/include/ext_plugin_guest.h).
+The macro supplies the four exports from the ext [C ABI](https://github.com/webong/ext/blob/main/lib/pledge/include/ext_pledge_guest.h).
 Each `open` calls the factory for an independent guest; up to 64 handles are
 admitted. Handle removal releases the guest when outstanding references finish.
 Guest-owned closure state can use `Arc`/`Drop` for resources. Panics are caught
@@ -105,35 +116,89 @@ at the C boundary when the build uses unwinding; `panic=abort` still terminates
 the process. Foreign callers must pass valid, non-overlapping owned buffers.
 They may not retain pointers, call a closed handle, or unload the library.
 
-## Host a plugin
+## Use the engine (`ext_io::engine`)
 
-`host::Session::open(selected, verify, connect, authorize)` requires policy
-callbacks. It owns the selection, verifies before connecting, then checks the
-entire handshake. `Session::call(&method, input)` reuses the typed method.
-`call_with_timeout` supplies a shorter deadline. `call_raw` returns JSON values
-for contracts where the host has no typed wrapper. Public errors are
-`Error::Remote`; other guest failures become `operation_failed`.
+Every library of the engine exports the same six functions under its prefix
+(`<prefix>_abi_version`, `_open`, `_call`, `_close`, `_free`, `_code_name`), takes and
+answers JSON, and describes itself: `describe` on handle 0 answers its `interface.json`, the
+objects it opens, their operations and the events they raise. `ext_io::engine` binds those six
+and reads the description, so the same code drives every library, and a library added to the
+engine needs no Rust of its own.
 
-Native host connections:
+A library is linked into the program or loaded at run time:
 
-- `native::Worker::process(path, args)` owns a child speaking `ext.io.pc/v1` JSON lines.
-  It inherits the host process environment and stderr. For different launch
-  policy or a supplied connection, implement `host::Backend` explicitly.
-- `native::Worker::cshared(absolute_path)` loads the ext C ABI v1. Verified immutable
-  paths are required; library constructors execute during connection. Images
-  are cached by canonical path and remain resident even after ABI failures.
-- Custom `host::Backend` implementations receive operation `1` with
-  `{"deadline": ...}` for handshake, or operation `2` with the request.
-  They return descriptor/response JSON and own transport deadlines and cleanup.
+```sh
+# Linked: EXT_ENGINE_LINK names each library by its prefix (a static archive or a shared library);
+# EXT_ENGINE_LDFLAGS adds what they need (-l, -L, -framework).
+EXT_ENGINE_LINK="ext_pledge=<build>/libext_pledge_host_static.a;ext_ledger=<build>/libext_ledger.a" \
+EXT_ENGINE_LDFLAGS="-lpthread -lm -framework CoreFoundation -framework ApplicationServices" \
+  cargo build --features engine
+```
 
-Sessions are serial mutable APIs. Closing/dropping a session closes its backend
-once. `close_and_wait(timeout)` additionally waits for worker cleanup with a
-caller-supplied bound. Transport errors, malformed responses, mismatch and
-dispatch timeout fail the session; authorization denial and intentional remote errors retain it.
-Native workers stop waiting on timeout. Process cleanup kills the owned child;
-C cleanup runs after outstanding native code returns. Constructor/open calls
-are synchronous and cannot be forcibly interrupted. There is no automatic
-retry, OS sandbox, process-tree containment or native-code unloading.
+```rust,ignore
+use ext_io::engine::{Handlers, Library};
+
+let pledge = Library::open("ext_pledge")?;                     // linked
+let ledger = Library::load("ext_ledger", "/path/libext_ledger.so".as_ref())?; // or loaded
+let host = pledge.open_object("host", config, Handlers::new()
+    .on("verify", |event| { /* review event.data */ Ok(Vec::new()) })
+    .on("authorize", |_| Ok(Vec::new())))?;
+host.call("start", b"")?;
+let response = host.call("call", br#"{"call":{"contract":{"name":"a.b","version":"v1"},"operation":"run","payload":{}}}"#)?;
+```
+
+- `Library::call` runs one of the library's own operations; an operation its description lacks
+  is `Error::UNSUPPORTED` before the library is asked. A failure is the library's code by its
+  name in the shared vocabulary (`Error::INVALID`, `Error::NOT_FOUND`, ...); errors compare by
+  name, since each library numbers its codes itself.
+- `Library::open_object` opens an object from its config (`"object"` is set to the kind).
+  Where the description gives the object the async model (`submit`, `results` and `cancel`, as
+  every `lib/pledge` object has), one thread per object waits on its readiness descriptor,
+  takes its results and serves its events, and each call is submitted and waited for: a
+  `Call` gives it a time limit (sent as `timeout_ms` when the operation takes one), a
+  `Cancel` (the call ends `Error::CANCELED`) and handlers for the events that operation raises
+  for this call only (progress, say). Closing the object ends the calls still waiting, with
+  `Error::CLOSED`. An object without the async model (`lib/ledger`'s) is called directly.
+- Events are answered as their description says: an `allow` event is allowed when its handler
+  returns `Ok`; a `result` event answers the handler's payload, a `Refusal::Public` error, or,
+  for `Refusal::Private`, a panic or no handler, the library's own default error; an event
+  that asks nothing is delivered in order on the object's thread. An event that asks runs on
+  a thread of its own, and `Event::is_canceled` tells a slow handler its answer is no longer
+  wanted.
+- `Library::open_raw` opens an object with no thread of the binding's own, for a caller with
+  an event loop: `notify_fd` is readable while it has results or events, and the async model's
+  own operations (`results`, `events`, `answer`) are direct calls.
+- An object that another depends on (a store under its watch, a registry its hosts name) is
+  kept open with `Object::keep`; the library refuses to close it before (`Error::BUSY`).
+
+Typed APIs for one library (a `Host`, a `Store`) are not written here: they are generated from
+its description, as `ext bundle bind` does for Go.
+
+The tests hold the binding to every library: `tests/engine_core.rs` (the description, the
+library's operations, the endpoint fixture, raw and driven objects), `tests/engine_host.rs`
+(policy, reverse calls, progress, cancellation, closing a host under a waiting call, the
+shared-library backend, run against the engine's scripted guest `ext_reverse_test`),
+`tests/engine_registry.rs` (the shared registry cases, with `ext_registry_test`),
+`tests/engine_store.rs` (every archive case), `tests/engine_ledger.rs` (a memory store, a watch
+and a supervised process) and `tests/engine_agenda.rs` (Agenda's shared checks). A test whose
+library is neither linked nor named in `EXT_ENGINE_LOAD` (`ext_pledge=/path/lib...;...`)
+skips.
+
+The engine has no HTTPS, so downloading is the crate's: the `download` feature adds
+`download::Downloader` (ureq 3 over rustls with ring; nothing else is added to the crate's
+dependencies when the feature is off). `Downloader::download` fetches an `https` URL into a
+new file under the shared rules: no user information, fragment or missing host, at most five
+redirects, each checked by the same rules, `Authorization`, `Cookie` and `Referer` dropped at
+the first redirect, a body limit enforced whatever `Content-Length` says, and no file left
+behind on failure (an existing destination is never changed). `DownloadError::Invalid` is a
+refusal by the rules, `Status` an HTTP status other than 200 and `Io` a transfer or file
+failure. The client trusts the Web PKI roots bundled by webpki-roots unless
+`with_root_certificates` names others, uses a proxy named by the environment, and has no
+timeout unless `with_timeout` sets one. `tests/download.rs` runs every case of
+`lib/pledge/testdata/v1/download-cases.json` against a local TLS server with a certificate
+made by rcgen for the test. A store installs the file with its `install_archive` operation.
+
+Linux and macOS are the platforms the engine is built and tested on today.
 
 Handlers call `CallContext::check()` around long work and honor its deadline.
 `serve` takes caller-supplied blocking `BufRead`/`Write`: it cannot interrupt
@@ -150,9 +215,16 @@ From the repository root:
 ```sh
 cargo test --locked --manifest-path pkg/ext-rust/Cargo.toml
 cargo build --locked --manifest-path pkg/ext-rust/Cargo.toml --examples
+# The engine, against CMake builds of lib/pledge, lib/ledger and lib/agenda (each optional, as are
+# the scripted test guests):
+EXT_ENGINE_LINK="ext_pledge=<build>/release/libext_pledge_host_static.a;ext_ledger=<ledger>/libext_ledger.a;ext_agenda=<agenda>/libext_agenda.a" \
+  EXT_ENGINE_LDFLAGS="-lpthread -lm" \
+  EXT_REVERSE_TEST_GUEST=<build>/release/ext_reverse_test EXT_REGISTRY_TEST_GUEST=<build>/release/ext_registry_test \
+  cargo test --locked --manifest-path pkg/ext-rust/Cargo.toml --features engine,download
 rustup target add wasm32-wasip1
 cargo build --locked --manifest-path pkg/ext-rust/Cargo.toml --target wasm32-wasip1 --example guest
 scripts/plugin-crosslang.sh
+scripts/pledge-cengine.sh    # EXT_CENGINE_BINDINGS=rust EXT_CENGINE_HOSTS=rust for Rust alone
 ```
 
 `examples/frames` is the frames conformance guest of
@@ -162,10 +234,10 @@ WASI command); the cross-language script runs all three through the Go session a
 the C engine. `tests/fixtures.rs` reproduces the shared frame, rate-limiter and model
 fixtures and `tests/serve.rs` covers the router.
 
-The examples share one fixture plugin providing echo, wait and deliberate error
-operations. `examples/guest.rs` is the command/WASI guest, `shared.rs` is the
-dynamic library, and `host.rs` exercises either a C library or a child command.
-The cross-language script supplies matching Go guests and verifies both sides.
+The addon examples share one fixture guest providing echo, wait and deliberate error
+operations. `examples/guest.rs` is the command/WASI guest and `shared.rs` the
+dynamic library. `engine_host.rs` is the host `scripts/pledge-cengine.sh` runs beside
+the other languages' hosts.
 It requires Zig 0.17.0 too; set `ZIG_BIN` if it is not on PATH.
 
 Wire parsing rejects duplicate keys, unknown envelope fields, invalid UTF-8,
@@ -173,4 +245,4 @@ trailing JSON, nesting beyond 64 and frames over 24 MiB. Rust JSON values use
 signed/unsigned 64-bit integers and finite floating-point numbers. Use decimal
 strings for larger exact numbers and integers outside JavaScript's safe range
 when a TypeScript peer is involved. ABI/version compatibility does not supply
-domain authorization or imply that arbitrary Rust libraries are ext plugins.
+domain authorization or imply that arbitrary Rust libraries are ext addons.

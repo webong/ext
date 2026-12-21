@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text;
-using ExtIO.Plugin;
+using EXT.IO.Guest;
 using Webong.Ext.System.Windows;
 
 internal sealed class WasapiAudioBackend : IAudioSessionBackend

@@ -6,6 +6,7 @@ import (
 	"errors"
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/bridge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/inprocess"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
@@ -131,7 +132,7 @@ func TestReadFailureIsNotCleanEOF(t *testing.T) {
 }
 
 func openRelay(ctx context.Context, d plugin.Descriptor, o plugin.Options) (*bridge.Relay, error) {
-	s, err := plugin.Open(ctx, d, o)
+	s, err := refhost.Open(ctx, d, o)
 	if err != nil {
 		return nil, err
 	}

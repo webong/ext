@@ -3,6 +3,7 @@ package realtime_test
 import (
 	"context"
 	"encoding/json"
+	cpledge "github.com/webong/ext/pkg/ext-go/cengine/pledge"
 	"os"
 	"testing"
 	"time"
@@ -10,21 +11,33 @@ import (
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/author"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/inprocess"
-	bridge "github.com/webong/ext/src/ctn/realtime"
 	domain "github.com/webong/ext/src/ctn/contract/realtime"
+	bridge "github.com/webong/ext/src/ctn/realtime"
 )
 
 func TestLanguageNeutralFixtures(t *testing.T) {
 	requestJSON, err := os.ReadFile("testdata/v1/open-request.json")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	var request domain.OpenRequest
-	if err := json.Unmarshal(requestJSON, &request); err != nil { t.Fatal(err) }
-	if err := request.Validate(); err != nil { t.Fatal(err) }
+	if err := json.Unmarshal(requestJSON, &request); err != nil {
+		t.Fatal(err)
+	}
+	if err := request.Validate(); err != nil {
+		t.Fatal(err)
+	}
 	eventJSON, err := os.ReadFile("testdata/v1/event.json")
-	if err != nil { t.Fatal(err) }
+	if err != nil {
+		t.Fatal(err)
+	}
 	var event domain.Event
-	if err := json.Unmarshal(eventJSON, &event); err != nil { t.Fatal(err) }
-	if err := event.Validate(); err != nil { t.Fatal(err) }
+	if err := json.Unmarshal(eventJSON, &event); err != nil {
+		t.Fatal(err)
+	}
+	if err := event.Validate(); err != nil {
+		t.Fatal(err)
+	}
 }
 
 type fixtureProvider struct{ session *fixtureSession }
@@ -71,7 +84,7 @@ func TestRealtimeHostGuestSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	pluginSession, err := plugin.Open(ctx, *descriptor, plugin.Options{
+	pluginSession, err := openC(ctx, *descriptor, plugin.Options{
 		Verify:    func(context.Context, plugin.Descriptor) error { return nil },
 		Authorize: authorize,
 		Connect:   func(context.Context, plugin.Descriptor) (plugin.Backend, error) { return backend, nil },
@@ -104,4 +117,13 @@ func TestRealtimeHostGuestSession(t *testing.T) {
 	if !provider.session.closed {
 		t.Fatal("provider session was not closed")
 	}
+}
+
+// openC opens a session through the C engine.
+func openC(ctx context.Context, d plugin.Descriptor, o plugin.Options) (*cpledge.Session, error) {
+	lib, err := cpledge.Default()
+	if err != nil {
+		return nil, err
+	}
+	return lib.Open(ctx, d, o)
 }

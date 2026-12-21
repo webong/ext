@@ -4,8 +4,8 @@ package adaptersnapshot
 import (
 	"context"
 	"fmt"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/commandscope"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/processgraph"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/commandscope"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/processgraph"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"os"
 	"os/exec"
@@ -14,10 +14,10 @@ import (
 	"runtime"
 
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	"github.com/webong/ext/pkg/ext-go/core/dirlock"
-	adapter "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
+	cpledge "github.com/webong/ext/pkg/ext-go/cengine/pledge"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/store"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/storelayout"
+	adapter "github.com/webong/ext/src/ctx/internal/adapter"
 )
 
 // Snapshot preparation takes the fail-fast package writer lock. Coordinate
@@ -42,7 +42,11 @@ func Prepare(ctx context.Context, owner *adapter.Store, candidate *adapter.Adapt
 	case <-ctx.Done():
 		return fail(ctx.Err())
 	}
-	release, err := dirlock.Acquire(filepath.Join(filepath.Dir(owner.Home), ".package-write.lock"))
+	writer, err := cpledge.Default()
+	if err != nil {
+		return fail(err)
+	}
+	release, err := writer.AcquirePackageWriter(filepath.Dir(owner.Home))
 	if err != nil {
 		return fail(err)
 	}
@@ -121,24 +125,11 @@ func Prepare(ctx context.Context, owner *adapter.Store, candidate *adapter.Adapt
 }
 
 func openLibrary() (*library.Described, error) {
-	var err error
-	path := os.Getenv("EXT_PLUGIN_LIBRARY")
-	var native *library.Library
-	if path != "" {
-		native, err = library.Open(path)
-	} else if _, ok := library.Provided("ext_plugin"); ok {
-		native, err = library.OpenProvided("ext_plugin", "")
-	} else {
-		return nil, fmt.Errorf("adapter snapshots require the ext host's EXT_PLUGIN_LIBRARY or a provided ext_plugin library")
-	}
+	lib, err := cpledge.Default()
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("adapter snapshots: %w", err)
 	}
-	api, err := library.BindInterface(native, "ext_plugin", 1)
-	if err != nil {
-		return nil, err
-	}
-	return library.Describe(api)
+	return lib.Objects(), nil
 }
 
 // RunSource is the explicitly requested local authoring diagnostic. It preserves

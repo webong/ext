@@ -11,7 +11,7 @@
 //	        library.Provide, so it travels inside the binary
 //
 // The project imports that package once (a blank import) to use it. Go runs no code before a build,
-// so this is a step the project runs first: go generate with `go tool ext bundle fetch`.
+// so this is a step the project runs first: go generate with `ext bundle fetch`.
 package fetch
 
 import (

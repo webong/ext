@@ -76,18 +76,18 @@ Go's `plugin.ProgressFrom` and `ReverseFrom` behave there.
 The Go contract is the oracle. `pkg/ext-go/engine/sdk_fixtures_test.go`
 computes these files from it, checks the committed copies against them, and rewrites
 them with `EXT_UPDATE_FIXTURES=1`. Each SDK reproduces every outcome, as for
-`endpoint-cases.json`; the C engine does too (`lib/plugin/tests/fixtures.c`).
+`endpoint-cases.json`; the C engine does too (`lib/pledge/tests/fixtures.c`).
 
 | File | Judges |
 | --- | --- |
-| `lib/plugin/testdata/v1/frame-cases.json` | progress frames, reverse requests and reverse responses: strict decoding and the frame's own rules |
-| `lib/plugin/testdata/v1/progress-limiter-cases.json` | the sender's token bucket on an injected clock: whether each event passes, the drop count it carries, the count still pending |
-| `lib/plugin/testdata/v1/model-cases.json` | descriptors with `progress` and `reverse`, and requests with a rate and a parent: validity, whether the call gets a reporter, the resolved rate |
+| `lib/pledge/testdata/v1/frame-cases.json` | progress frames, reverse requests and reverse responses: strict decoding and the frame's own rules |
+| `lib/pledge/testdata/v1/progress-limiter-cases.json` | the sender's token bucket on an injected clock: whether each event passes, the drop count it carries, the count still pending |
+| `lib/pledge/testdata/v1/model-cases.json` | descriptors with `progress` and `reverse`, and requests with a rate and a parent: validity, whether the call gets a reporter, the resolved rate |
 
 ## The frames conformance guest
 
-`lib/plugin/testdata/v1/frames-descriptor.json` is the descriptor every language's
-frames guest serves (identity `ctx/frames`, revision `fixture-1`); `plugintest.FramesGuest`
+`lib/pledge/testdata/v1/frames-descriptor.json` is the descriptor every language's
+frames guest serves (identity `ext/frames`, revision `fixture-1`); `plugintest.FramesGuest`
 is the reference. `plugintest.RunFrames` hosts a guest process through the Go session,
 and `tests/crosslang` runs the same suite through the C engine too, over a Go
 client and with the engine owning the process (`TestFramesGuests`; a language

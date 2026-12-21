@@ -1,7 +1,9 @@
 using System.Diagnostics;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Nodes;
-using ExtIO.Host;
+using EXT.IO.Host;
 using Webong.Ext.System.Windows;
 
 internal static class PackagePeerFixture
@@ -14,13 +16,14 @@ internal static class PackagePeerFixture
     {
         var ext = Setting("EXT_SURFACE_EXT");
         var archive = Setting("EXT_SURFACE_PACKAGE");
-        var native = Setting("EXT_PLUGIN_LIBRARY");
+        var native = Setting("EXT_PLEDGE_LIBRARY");
         var ledger = Setting("EXT_LEDGER_LIBRARY");
         var root = Directory.CreateTempSubdirectory("ext-surface-peer-");
         var services = new List<Process>();
         try
         {
             var ledgerPath = Path.Combine(root.FullName, "ledger");
+            var ledgerDirectory = new LedgerDirectory(ledger, ledgerPath);
             var engine = new Engine(native);
             string archiveDigest;
             using (var source = File.OpenRead(archive))
@@ -119,18 +122,18 @@ internal static class PackagePeerFixture
                 var ad = advertisement.DeepClone().AsObject();
                 var digest = ad["binding_digest"]!.GetValue<string>();
                 ad.Remove("binding_digest");
-                using var peer = engine.LivePeerClient(ad, digest, ledgerPath, ledger);
+                using var peer = engine.LivePeerClient(ad, digest);
                 start(peer);
-                return await Finish(peer);
+                return await Finish(peer, ledgerDirectory);
             }
 
             async Task<JsonObject> Select()
             {
                 for (var elapsed = Stopwatch.StartNew(); elapsed.Elapsed < Deadline; await Task.Delay(100))
                 {
-                    using var peer = engine.LivePeerDirectory(ledgerPath, ledger);
+                    using var peer = engine.LivePeerDirectory();
                     peer.StartList();
-                    var registrations = (await Finish(peer))!.AsArray();
+                    var registrations = (await Finish(peer, ledgerDirectory))!.AsArray();
                     if (registrations.Count == 1) return registrations[0]!.AsObject();
                 }
                 throw new TimeoutException("Expected one live package registration after the previous lease expired.");
@@ -199,15 +202,100 @@ internal static class PackagePeerFixture
         await process.WaitForExitAsync().WaitAsync(Deadline);
     }
 
-    private static async Task<JsonNode?> Finish(LivePeer peer)
+    private static async Task<JsonNode?> Finish(LivePeer peer, LedgerDirectory directory)
     {
         for (var elapsed = Stopwatch.StartNew(); elapsed.Elapsed < Deadline; await Task.Delay(25))
         {
+            foreach (var item in peer.Events(0))
+            {
+                if (item.Ticket != 0 && item.Kind == "peer_directory")
+                    directory.Answer(peer, item);
+            }
             var status = peer.Status();
             if (status.State == "done") return status.Result;
             if (status.State == "failed") throw new Exception($"Peer exchange failed: {status.Code}");
         }
         throw new TimeoutException("Peer exchange did not finish.");
+    }
+
+    private sealed class LedgerDirectory
+    {
+        private static readonly HashSet<string> Operations = ["peer_list", "peer_publish", "peer_withdraw"];
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int OpenFn(byte[] config, nuint len, out ulong handle);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int CallFn(ulong handle, byte[] op, byte[] input, nuint len, out nint output, out nuint outputLen);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate int CloseFn(ulong handle);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate void FreeFn(nint ptr);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        private delegate nint CodeNameFn(int code);
+
+        private readonly OpenFn open;
+        private readonly CallFn call;
+        private readonly CloseFn close;
+        private readonly FreeFn free;
+        private readonly CodeNameFn codeName;
+        private readonly byte[] config;
+
+        public LedgerDirectory(string libraryPath, string ledgerPath)
+        {
+            var lib = NativeLibrary.Load(libraryPath);
+            open = Marshal.GetDelegateForFunctionPointer<OpenFn>(NativeLibrary.GetExport(lib, "ext_ledger_open"));
+            call = Marshal.GetDelegateForFunctionPointer<CallFn>(NativeLibrary.GetExport(lib, "ext_ledger_call"));
+            close = Marshal.GetDelegateForFunctionPointer<CloseFn>(NativeLibrary.GetExport(lib, "ext_ledger_close"));
+            free = Marshal.GetDelegateForFunctionPointer<FreeFn>(NativeLibrary.GetExport(lib, "ext_ledger_free"));
+            codeName = Marshal.GetDelegateForFunctionPointer<CodeNameFn>(NativeLibrary.GetExport(lib, "ext_ledger_code_name"));
+            config = Encoding.UTF8.GetBytes(new JsonObject
+            {
+                ["object"] = "store",
+                ["backend"] = "file",
+                ["path"] = ledgerPath,
+            }.ToJsonString());
+        }
+
+        public void Answer(LivePeer peer, PeerEvent item)
+        {
+            var data = item.Data!.AsObject();
+            var operation = data["operation"]?.GetValue<string>() ?? "";
+            if (!Operations.Contains(operation))
+            {
+                peer.AnswerError(item.Ticket, "unsupported", "not a directory operation");
+                return;
+            }
+            var payload = Encoding.UTF8.GetBytes((data["input"] ?? new JsonObject()).ToJsonString());
+            var opBytes = Encoding.UTF8.GetBytes(operation + "\0");
+            var status = open(config, (nuint)config.Length, out var handle);
+            JsonNode? result = null;
+            if (status == 0)
+            {
+                nint output = 0;
+                try
+                {
+                    status = call(handle, opBytes, payload, (nuint)payload.Length, out output, out var size);
+                    if (status == 0 && output != 0 && size > 0)
+                    {
+                        var bytes = new byte[checked((int)size)];
+                        Marshal.Copy(output, bytes, 0, bytes.Length);
+                        result = JsonNode.Parse(bytes);
+                    }
+                }
+                finally
+                {
+                    if (output != 0) free(output);
+                    close(handle);
+                }
+            }
+            if (status != 0)
+            {
+                var code = Marshal.PtrToStringUTF8(codeName(status)) ?? "io";
+                peer.AnswerError(item.Ticket, code, "the directory refused " + operation);
+                return;
+            }
+            peer.AnswerResult(item.Ticket, result);
+        }
     }
 
     private static string Setting(string key) => Environment.GetEnvironmentVariable(key) is { } value && Path.IsPathFullyQualified(value)

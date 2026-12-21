@@ -60,11 +60,11 @@ start_app() {
 export EXT_SURFACE_LIVE_DISPLAY_CONTROL=0
 [[ "$filter" != LiveDisplayPointerTests ]] || export EXT_SURFACE_LIVE_DISPLAY_CONTROL=1
 state="$work/state.json"
-make_app "$app" io.github.webong.ext.surface-live
+make_app "$app" io.ext.surface-live
 if [[ "$filter" == LiveScopedAccessibilityTests ]]; then
   focus_app="$work/ExtSurfaceFocus.app"
   focus_state="$work/focus-state.json"
-  make_app "$focus_app" io.github.webong.ext.surface-live.focus
+  make_app "$focus_app" io.ext.surface-live.focus
   focus_pid="$(start_app "$focus_app" "$focus_state" 1)"
   pid="$(start_app "$app" "$state" 1)"
   export EXT_SURFACE_LIVE_FOCUS_STATE="$focus_state"

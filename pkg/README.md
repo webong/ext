@@ -33,7 +33,7 @@ depends on `cgoengine`.
 Language-facing plugin packages live here; `ext-go` is the Go one, a tree of
 modules that holds the contract, engine bindings and plugin-specific backends.
 The portable C engine and its public
-headers live in [`lib/plugin`](../lib/plugin/README.md); these packages bind to it.
+headers live in [`lib/pledge`](../lib/pledge/README.md); these packages bind to it.
 
 | Directory | Contents |
 | --- | --- |
@@ -41,10 +41,10 @@ headers live in [`lib/plugin`](../lib/plugin/README.md); these packages bind to 
 | [`ext-rust`](ext-rust/README.md) | Rust SDK and reusable C engine host/guest binding |
 | [`ext-zig`](ext-zig/README.md) | Zig SDK and header-generated C engine binding |
 | [`ext-ts`](ext-ts/README.md) | JavaScript SDK, TypeScript declarations and async Node C engine binding |
-| [`ext-python`](ext-python/README.md) | Standard-library Python guest SDK (`ext_io.plugin`) serving JSON lines, and a host SDK (`ext_io.host`) on the C engine |
-| [`ext-ruby`](ext-ruby/README.md) | Standard-library Ruby guest SDK (`ExtIO::Plugin`, gem `ext-io`) serving JSON lines, and a host SDK (`ExtIO::Host`, gem `ext-io-host`) on the C engine |
-| [`ext-php`](ext-php/README.md) | PHP guest SDK (`ExtIO\Plugin`, Composer `webong/ext-io`) serving JSON lines; needs only `ext-json`. Its host SDK (`ExtIO\Host`) runs plugins on the C engine through FFI |
-| [`ext-lua`](ext-lua/README.md) | Pure-Lua guest SDK (`ext_io.plugin`, rock `ext-io`) serving JSON lines on Lua 5.1 to 5.5 and LuaJIT, and a host SDK (`ext_io.host`, rock `ext-io-host`) on the C engine |
+| [`ext-python`](ext-python/README.md) | Standard-library Python guest SDK (`ext_io.guest`) serving JSON lines, and a host SDK (`ext_io.host`) on the C engine |
+| [`ext-ruby`](ext-ruby/README.md) | Standard-library Ruby guest SDK (`EXT::IO::Guest`, gem `ext-io`) serving JSON lines, and a host SDK (`EXT::IO::Host`, gem `ext-io-host`) on the C engine |
+| [`ext-php`](ext-php/README.md) | PHP guest SDK (`EXT\IO\Guest`, Composer `webong/ext-io`) serving JSON lines; needs only `ext-json`. Its host SDK (`EXT\IO\Host`) runs plugins on the C engine through FFI |
+| [`ext-lua`](ext-lua/README.md) | Pure-Lua guest SDK (`ext_io.guest`, rock `ext-io`) serving JSON lines on Lua 5.1 to 5.5 and LuaJIT, and a host SDK (`ext_io.host`, rock `ext-io-host`) on the C engine |
 | [`ext-dotnet`](ext-dotnet/README.md) | .NET guest SDK (`ExtIO`, serving JSON lines) and host SDK (`ExtIO.Host`, which runs any plugin through the C engine with P/Invoke), NuGet packages for `net8.0` |
 | [`ext-darwin`](ext-darwin/README.md) | Swift SDK for iOS and macOS: plugin guest and hosts, web and clipboard libraries, and local system and network observation; released as two packages, `ext-ios` (iOS and the Simulator) and `ext-macos` (macOS) |
 | [`ext-android`](ext-android/README.md) | Java SDK for Android: plugin guest and hosts, web and clipboard libraries, and app-scoped system and local network observation |
@@ -56,7 +56,7 @@ different package: it is for code that runs inside a browser extension, and it i
 that platform the way `ext-darwin` and `ext-android` are named for theirs. It does not use the
 plugin engine.
 
-The Go host binding import is `github.com/webong/ext/pkg/ext-go/cgoengine/plugin`; its package
+The Go host binding import is `github.com/webong/ext/pkg/ext-go/cgoengine/pledge`; its package
 name is `plugin`. Go guest C exports use
 `github.com/webong/ext/pkg/ext-go/cengine/cguest/guest`.
 

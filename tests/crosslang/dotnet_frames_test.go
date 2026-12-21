@@ -45,7 +45,7 @@ func dotnetFramesLauncher(t *testing.T) string {
 		}
 		t.Skip("set EXT_DOTNET_FRAMES_GUEST, or EXT_DOTNET_GUEST to a built ExtIO.Conformance.dll")
 	}
-	descriptor, err := filepath.Abs("../../lib/plugin/testdata/v1/frames-descriptor.json")
+	descriptor, err := filepath.Abs("../../lib/pledge/testdata/v1/frames-descriptor.json")
 	if err != nil {
 		t.Fatal(err)
 	}

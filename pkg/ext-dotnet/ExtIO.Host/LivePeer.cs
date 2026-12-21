@@ -2,7 +2,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Nodes;
 
-namespace ExtIO.Host;
+namespace EXT.IO.Host;
 
 /// <summary>Current native peer state, including the advertisement when ready and terminal result when present.</summary>
 public sealed record PeerStatus(string State, JsonNode? Advertisement, string? Code, JsonNode? Result);
@@ -13,7 +13,7 @@ public sealed record PeerEvent(ulong Sequence, ulong Ticket, string Kind, JsonNo
 /// <summary>
 /// A same-user native peer object. Calls initiate work and collect its results through
 /// <see cref="Status"/>. Drain <see cref="Events"/> on an application thread and answer
-/// review and invocation events using the app's policy.
+/// directory, review, and invocation events using the app's directory and policy.
 /// </summary>
 public sealed unsafe class LivePeer : IDisposable
 {
@@ -23,7 +23,7 @@ public sealed unsafe class LivePeer : IDisposable
     private readonly NativeApi api;
     private readonly PeerHandle handle;
 
-    internal LivePeer(NativeApi api, JsonObject config, string? ledgerPath, string? ledgerLibrary)
+    internal LivePeer(NativeApi api, JsonObject config)
     {
         this.api = api;
         if ((!OperatingSystem.IsMacOS() && !OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())
@@ -32,16 +32,6 @@ public sealed unsafe class LivePeer : IDisposable
             || Call(api, 0, "describe", new JsonObject())?["objects"]?["peer"] is null)
         {
             throw new HostException(Unsupported, "open peer");
-        }
-
-        // Omitted optional settings leave ledger handling with the native object and its event protocol.
-        if (ledgerPath is not null)
-        {
-            config["ledger_path"] = ledgerPath;
-        }
-        if (ledgerLibrary is not null)
-        {
-            config["ledger_library"] = ledgerLibrary;
         }
 
         var bytes = Encoding.UTF8.GetBytes(config.ToJsonString());

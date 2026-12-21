@@ -14,7 +14,7 @@ Selection, by event:
   release:<package> label
       add that package's dry-run builds to its owning workflow
 
-A job marked "lib" takes lib/plugin and lib/ledger from the run's build stage instead of building
+A job marked "lib" takes lib/pledge and lib/ledger from the run's build stage instead of building
 them: each of its Linux and macOS cells depends on one build for its runner (scripts/ci/build-lib.sh),
 which serves both linkages. A runner with only one such cell gets no build: that cell builds its own,
 which costs less than a build job. Windows cells still build their own.

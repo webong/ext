@@ -39,19 +39,19 @@ def snapshot(*roots):
 
 def main():
     build_env = {key: value for key, value in os.environ.items() if not key.startswith("EXT_")}
-    for key in ("GOOS", "GOARCH", "GOWORK", "EXT_PLUGIN_LIBRARY", "EXT_LEDGER_LIBRARY"):
+    for key in ("GOOS", "GOARCH", "GOWORK", "EXT_PLEDGE_LIBRARY", "EXT_LEDGER_LIBRARY"):
         build_env.pop(key, None)
     target = json.loads(run("go", "env", "-json", "GOHOSTOS", "GOHOSTARCH", env=build_env).stdout)
     system, arch = target["GOHOSTOS"], target["GOHOSTARCH"]
     if system not in ("darwin", "linux"):
         raise RuntimeError("this rehearsal covers the POSIX installer; Windows needs install.ps1")
-    library = "libext_plugin_host.dylib" if system == "darwin" else "libext_plugin_host.so"
+    library = "libext_pledge_host.dylib" if system == "darwin" else "libext_pledge_host.so"
     with tempfile.TemporaryDirectory(prefix="ext-install-rehearsal-") as temporary:
         work = Path(temporary)
         engine, native, archives = work / "engine", work / "native", work / "archives"
         print(f"Building and rehearsing {system}/{arch}", flush=True)
-        run("cmake", "-S", ROOT / "lib/plugin", "-B", engine, "-DCMAKE_BUILD_TYPE=Release", "-DEXT_BUILD_SHARED=ON", env=build_env)
-        run("cmake", "--build", engine, "--target", "ext_plugin_host_shared", "-j", "4", env=build_env)
+        run("cmake", "-S", ROOT / "lib/pledge", "-B", engine, "-DCMAKE_BUILD_TYPE=Release", "-DEXT_BUILD_SHARED=ON", env=build_env)
+        run("cmake", "--build", engine, "--target", "ext_pledge_host_shared", "-j", "4", env=build_env)
         ledger_build = work / "ledger"
         ledger_library = "libext_ledger.dylib" if system == "darwin" else "libext_ledger.so"
         run("cmake", "-S", ROOT / "lib/ledger", "-B", ledger_build, "-DEXT_LEDGER_SHARED=ON", "-DEXT_LEDGER_TESTS=OFF", env=build_env)

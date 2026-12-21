@@ -48,49 +48,58 @@ export EXT_DOCKER_DESKTOP_CLI="$TEST_ROOT/fake-bin/docker-desktop-cli"
 
 GOCACHE=${GOCACHE:-/tmp/ctx-go-build-cache} GOMODCACHE=${GOMODCACHE:-/tmp/ctx-go-mod-cache} \
   "$ROOT/install.sh" >/dev/null
+GOCACHE=${GOCACHE:-/tmp/ctx-go-build-cache} GOMODCACHE=${GOMODCACHE:-/tmp/ctx-go-mod-cache} \
+  "$ROOT/scripts/install-product.sh" ctx >/dev/null
 ctx() { "$EXT_BIN_DIR/ext" ctx "$@"; }
+ext() { "$EXT_BIN_DIR/ext" "$@"; }
+# Adapters are Ext packages: ext installs and trusts them, ctx only consumes them.
+# An adapter source directory is unsealed: pack it, then install the archive under its digest.
+install_adapter() {
+  zip="$TEST_ROOT/pkg-$(basename "$1").zip"
+  rm -f "$zip"
+  ext package pack "$1" --output "$zip" >/dev/null
+  if command -v shasum >/dev/null 2>&1; then digest=$(shasum -a 256 "$zip" | awk '{print $1}')
+  else digest=$(sha256sum "$zip" | awk '{print $1}'); fi
+  ext package install "$zip" --sha256 "$digest" >/dev/null
+}
+trusted() { ext package list | awk -v name="$1" '$1 == name && $3 == "trusted" { found = 1 } END { exit !found }'; }
 
-mkdir -p "$EXT_HOME/catalog/adapters"
+stage="$TEST_ROOT/adapters"
+mkdir -p "$stage"
 for adapter in docker podman nerdctl apple rancher_desktop orbstack docker_desktop firefox chrome kube aws gcloud postgres mysql git; do
-  cp -RL "$ADAPTERS/$adapter" "$EXT_HOME/catalog/adapters/$adapter"
+  cp -RL "$ADAPTERS/$adapter" "$stage/$adapter"
 done
 GOCACHE=${GOCACHE:-/tmp/ctx-go-build-cache} GOMODCACHE=${GOMODCACHE:-/tmp/ctx-go-mod-cache} \
-  adapter_build git "$EXT_HOME/catalog/adapters/git/ctx-git"
+  adapter_build git "$stage/git/ctx-git"
 case "$(uname -s)" in
   Darwin) credential_adapter=keychain; credential_executable=ctx-keychain ;;
   Linux) credential_adapter=secret_service; credential_executable=ctx-secret-service ;;
   *) credential_adapter= ;;
 esac
 if [ -n "$credential_adapter" ]; then
-  cp -RL "$ADAPTERS/$credential_adapter" "$EXT_HOME/catalog/adapters/$credential_adapter"
+  cp -RL "$ADAPTERS/$credential_adapter" "$stage/$credential_adapter"
   GOCACHE=${GOCACHE:-/tmp/ctx-go-build-cache} GOMODCACHE=${GOMODCACHE:-/tmp/ctx-go-mod-cache} \
-    adapter_build "$credential_adapter" "$EXT_HOME/catalog/adapters/$credential_adapter/$credential_executable"
+    adapter_build "$credential_adapter" "$stage/$credential_adapter/$credential_executable"
 fi
-ctx adapter available | grep -Eq '^docker[[:space:]]+manager[[:space:]]+available'
-ctx setup --adapters docker,podman,nerdctl,apple,rancher_desktop,orbstack,docker_desktop,firefox,chrome,kube,aws,gcloud,postgres,mysql,git >/dev/null
-for adapter in docker podman nerdctl apple rancher_desktop orbstack docker_desktop firefox chrome kube aws gcloud postgres mysql git; do
-  ctx adapter ls | grep -Eq "^${adapter}[[:space:]]+trusted"
+for adapter in docker podman nerdctl apple rancher_desktop orbstack docker_desktop firefox chrome kube aws gcloud postgres mysql git $credential_adapter; do
+  install_adapter "$stage/$adapter"
+  if trusted "$adapter"; then printf 'ext trusted %s on install\n' "$adapter" >&2; exit 1; fi
+  ext package trust "$adapter" >/dev/null
+  trusted "$adapter"
 done
-if [ -n "$credential_adapter" ]; then
-  ctx adapter ls | grep -Eq "^${credential_adapter}[[:space:]]+trusted"
-fi
-for engine in docker podman nerdctl; do test -x "$EXT_BIN_DIR/$engine"; done
-ctx adapter available | grep -Eq '^docker[[:space:]]+manager[[:space:]]+installed'
-ctx adapter remove nerdctl >/dev/null
-test ! -e "$EXT_BIN_DIR/nerdctl"
-ctx adapter add nerdctl >/dev/null
-test -x "$EXT_BIN_DIR/nerdctl"
-ctx adapter refresh >/dev/null
+ext package remove nerdctl >/dev/null
+if trusted nerdctl; then printf 'a removed adapter is still listed\n' >&2; exit 1; fi
+install_adapter "$stage/nerdctl"
+ext package trust nerdctl >/dev/null
 
-ctx adapter test "$ROOT/examples/adapters/echo" | grep -Fq 'adapter echo satisfies ext adapter API v2.0'
-ctx adapter install "$ROOT/examples/adapters/echo" >/dev/null
-if ctx adapter doctor echo >/dev/null 2>&1; then
+ext package test "$ROOT/examples/adapters/echo" >/dev/null
+install_adapter "$ROOT/examples/adapters/echo"
+if ctx run echo untrusted >/dev/null 2>&1; then
   printf 'native core executed an untrusted adapter\n' >&2
   exit 1
 fi
-ctx adapter trust echo >/dev/null
-ctx adapter inspect echo | grep -Fq 'api:          2.0'
-ctx adapter inspect echo | grep -Fq 'state:        trusted'
+ext package trust echo >/dev/null
+trusted echo
 
 mkdir -p "$HOME/Library/Application Support/Firefox"
 printf '%s\n' '[Profile0]' 'Name=client-a' > "$HOME/Library/Application Support/Firefox/profiles.ini"
@@ -158,13 +167,8 @@ test "$(ctx open https://example.test)" = '-na Firefox --args -P client-a https:
 ctx set browser chrome:'Profile 1' >/dev/null
 test "$(ctx open https://example.test)" = '-na Google Chrome --args --profile-directory=Profile 1 https://example.test'
 ctx set browser firefox:client-a >/dev/null
-ctx adapter inspect firefox | grep -Fq 'runtime:      browser'
-ctx adapter inspect firefox | grep -Fq 'surfaces:     web'
-ctx adapter inspect docker | grep -Fq 'runtime:      manager'
-ctx adapter inspect docker | grep -Fq 'surfaces:     shell'
-ctx adapter inspect docker | grep -Fq 'default:      true'
-ctx adapter ls manager | grep -Eq '^apple[[:space:]]+trusted'
-ctx adapter ls manager | grep -Eq '^docker[[:space:]]+trusted'
+trusted apple
+trusted docker
 ctx ls manager | grep -Fq 'docker:alpha'
 ctx ls manager | grep -Fq 'apple:local'
 ctx manager apps | grep -Fxq rancher_desktop
@@ -318,20 +322,20 @@ if ctx run echo changed >/dev/null 2>&1; then
   exit 1
 fi
 # Trust approves a verified package; it must not reseal modified installed bytes.
-if ctx adapter trust echo >/dev/null 2>&1; then
+if ext package trust echo >/dev/null 2>&1; then
   printf 'native core trusted a damaged sealed adapter\n' >&2
   exit 1
 fi
-ctx adapter remove echo >/dev/null
-ctx adapter install "$ROOT/examples/adapters/echo" >/dev/null
+ext package remove echo >/dev/null
+install_adapter "$ROOT/examples/adapters/echo"
 if ctx run echo reinstalled >/dev/null 2>&1; then
   printf 'reinstalled adapter retained trust\n' >&2
   exit 1
 fi
-ctx adapter trust echo >/dev/null
+ext package trust echo >/dev/null
 test "$(ctx run echo trusted-again)" = 'run[local] trusted-again'
 ctx clear echo >/dev/null
-ctx adapter remove echo >/dev/null
+ext package remove echo >/dev/null
 test ! -e "$EXT_HOME/adapters/echo"
 
 printf 'ctx native adapter tests passed\n'

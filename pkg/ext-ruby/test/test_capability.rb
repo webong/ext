@@ -4,7 +4,7 @@ require_relative "helper"
 
 class CapabilityTest < Minitest::Test
   include TestHelper
-  Cap = ExtIO::Plugin::Capability
+  Cap = EXT::IO::Guest::Capability
 
   IDENT = { "id" => "example/p", "revision" => "r1" }.freeze
   DESC = {

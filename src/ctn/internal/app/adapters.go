@@ -4,7 +4,8 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	hosttrust "github.com/webong/ext/pkg/ext-go/cengine/pledge/trust"
+	"github.com/webong/ext/src/ctn/internal/adapter"
 )
 
 // adapterCommand lists the adapters installed for this user. The store and the
@@ -15,7 +16,7 @@ func adapterCommand(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stderr, "ctn: usage: ctn adapter ls")
 		return 2
 	}
-	store := adapter.NewStore(adapter.Home())
+	store := adapter.Open()
 	installed, err := store.List()
 	if err != nil {
 		fmt.Fprintf(stderr, "ctn: %v\n", err)
@@ -23,14 +24,14 @@ func adapterCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	for _, a := range installed {
 		state := "untrusted"
-		if ok, err := store.IsTrusted(a); err == nil && ok {
+		if trust, err := store.TrustState(a); err == nil && trust == hosttrust.Trusted {
 			state = "trusted"
 		}
 		known := ""
-		if !a.IsKnownRuntime() {
+		if !adapter.KnownRuntime(a.Runtime) {
 			known = " (runtime unknown to this host)"
 		}
-		fmt.Fprintf(stdout, "%s\t%s\t%s%s\n", a.Manifest.Name, a.Manifest.Runtime, state, known)
+		fmt.Fprintf(stdout, "%s\t%s\t%s%s\n", a.Name, a.Runtime, state, known)
 	}
 	return 0
 }

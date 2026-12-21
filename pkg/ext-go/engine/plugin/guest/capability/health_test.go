@@ -7,6 +7,7 @@ import (
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/author"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/capability"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/instance"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/inprocess"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/validate/schema"
 	"testing"
@@ -33,7 +34,7 @@ func TestConfigurationAndHealth(t *testing.T) {
 	}
 	g, _ := r.Guest(author.Options{Authorize: func(context.Context, plugin.Request) error { return nil }})
 	b, _ := inprocess.New(g)
-	session, err := plugin.Open(ctx, r.Descriptor(), plugin.Options{Verify: func(context.Context, plugin.Descriptor) error { return nil }, Authorize: func(context.Context, plugin.Request) error { return nil }, Connect: func(context.Context, plugin.Descriptor) (plugin.Backend, error) { return b, nil }})
+	session, err := refhost.Open(ctx, r.Descriptor(), plugin.Options{Verify: func(context.Context, plugin.Descriptor) error { return nil }, Authorize: func(context.Context, plugin.Request) error { return nil }, Connect: func(context.Context, plugin.Descriptor) (plugin.Backend, error) { return b, nil }})
 	if err != nil {
 		t.Fatal(err)
 	}

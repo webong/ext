@@ -1,0 +1,17 @@
+{
+  "contract": "ctn.verify",
+  "version": "v1",
+  "schema": "schema.json",
+  "operations": [
+    {
+      "name": "run",
+      "request": "Request",
+      "result": "Result"
+    }
+  ],
+  "errors": [
+    "invalid",
+    "unavailable",
+    "canceled"
+  ]
+}

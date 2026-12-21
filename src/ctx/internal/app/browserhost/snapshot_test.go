@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/webong/ext/pkg/ext-go/core/dirlock"
-	adapter "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	cpledge "github.com/webong/ext/pkg/ext-go/cengine/pledge"
+	adapter "github.com/webong/ext/src/ctx/internal/adapter"
 	browser "github.com/webong/ext/src/ctx/web/manage/cookie"
 )
 
@@ -34,7 +34,7 @@ printf '%s' "$0"`
 	invoke := func() ([]byte, error) {
 		return sources[0].Invoke(context.Background(), "share", []string{"cookie", "query"}, nil)
 	}
-	release, err := dirlock.Acquire(lock)
+	release, err := holdWriter(lock)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestBrowserSnapshotCancellationCleanup(t *testing.T) {
 	if _, err := os.Stat(filepath.Dir(string(path))); !os.IsNotExist(err) {
 		t.Fatalf("canceled copy retained: %s %v", path, err)
 	}
-	release, err := dirlock.Acquire(filepath.Join(filepath.Dir(home), ".package-write.lock"))
+	release, err := holdWriter(filepath.Join(filepath.Dir(home), ".package-write.lock"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,4 +197,14 @@ func TestBrowserSnapshotRejectsUnexpectedFile(t *testing.T) {
 	if err == nil || len(out) != 0 {
 		t.Fatalf("unexpected file admitted: %q %v", out, err)
 	}
+}
+
+// holdWriter takes the package-writer lock at path (<home>/.package-write.lock) through the engine,
+// as a competing writer would.
+func holdWriter(path string) (func() error, error) {
+	lib, err := cpledge.Default()
+	if err != nil {
+		return nil, err
+	}
+	return lib.AcquirePackageWriter(filepath.Dir(path))
 }

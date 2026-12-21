@@ -24,7 +24,7 @@ missing/wrong approval, approval replay, changed source content, changed package
 changed destination, and host interruption before and after the effect. Every
 required test must run and pass. It executes the host from a temporary directory
 with `GOWORK=off`. Set `EXT_APPROVED_BUILD_DIR` to retain the build, or supply
-`EXT_PLUGIN_LIBRARY`, `EXT_LEDGER_LIBRARY` and `EXT_AGENDA_LIBRARY` to reuse explicit
+`EXT_PLEDGE_LIBRARY`, `EXT_LEDGER_LIBRARY` and `EXT_AGENDA_LIBRARY` to reuse explicit
 shared libraries. The artifact case also runs in `scripts/package-acceptance.sh`.
 
 A real installer run requires a fresh request prepared by an adapter repository:

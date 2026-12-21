@@ -10,12 +10,11 @@ import (
 	"os"
 	"path/filepath"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/process"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
-	hosttrust "github.com/webong/ext/pkg/ext-go/engine/plugin/host/trust"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/home"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/store"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/storelayout"
+	hosttrust "github.com/webong/ext/pkg/ext-go/cengine/pledge/trust"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	ml "github.com/webong/ext/src/ctn/contract/model"
 	mlplugin "github.com/webong/ext/src/ctn/model"
 )
@@ -166,8 +165,8 @@ func modelProviderCommand(args []string, stdout, stderr io.Writer) int {
 	}
 }
 
-func modelTrustFile() (*hosttrust.File, error) {
-	return hosttrust.New(filepath.Join(home.Packages(), ".package-trust.json"))
+func modelTrustFile() (packageTrust, error) {
+	return packageTrust{filepath.Join(home.Packages(), ".package-trust.json")}, nil
 }
 
 func resolveModelProvider(id string) (store.Entrypoint, string, error) {
@@ -192,7 +191,7 @@ func resolveModelProvider(id string) (store.Entrypoint, string, error) {
 		return store.Entrypoint{}, "", err
 	}
 	if state != hosttrust.Trusted {
-		return store.Entrypoint{}, "", fmt.Errorf("%w: model provider %s is not trusted or changed", plugin.ErrDenied, id)
+		return store.Entrypoint{}, "", fmt.Errorf("%w: model provider %s is not trusted or changed", pledge.ErrDenied, id)
 	}
 	selected, err := s.ResolveEntrypoint(id, mlplugin.ContractName, mlplugin.ContractVersion, mlplugin.Protocol, digest)
 	return selected, digest, err
@@ -212,12 +211,18 @@ func runTensorProvider(ctx context.Context, id, root string, ref ml.Reference, i
 	if err != nil {
 		return nil, err
 	}
+	executable, err := filepath.Abs(selected.Path)
+	if err != nil {
+		return nil, err
+	}
 	descriptor := selected.Package.Manifest.Descriptor
-	session, err := plugin.Open(ctx, descriptor, plugin.Options{
-		Verify: func(ctx context.Context, d plugin.Descriptor) error {
+	// The C engine launches the provider after Verify passes.
+	launch := pledge.LaunchOptions{ProcessOptions: pledge.ProcessOptions{Executable: executable, Arguments: []string{"run"}, Environment: os.Environ()}}
+	session, err := pledge.OpenProcess(ctx, descriptor, launch, pledge.Options{
+		Verify: func(ctx context.Context, d pledge.Descriptor) error {
 			current, currentDigest, err := resolveModelProvider(id)
 			if err != nil || currentDigest != digest || current.Artifact != selected.Artifact || filepath.Clean(current.Path) != filepath.Clean(selected.Path) {
-				return plugin.ErrDenied
+				return pledge.ErrDenied
 			}
 			f, err := os.Open(current.Path)
 			if err != nil {
@@ -229,16 +234,13 @@ func runTensorProvider(ctx context.Context, id, root string, ref ml.Reference, i
 				return err
 			}
 			if d.Identity.Revision != hex.EncodeToString(h.Sum(nil)) {
-				return plugin.ErrDenied
+				return pledge.ErrDenied
 			}
 			return nil
 		},
-		Connect: func(ctx context.Context, _ plugin.Descriptor) (plugin.Backend, error) {
-			return process.Start(ctx, process.Command{Path: selected.Path, Args: []string{"run"}, Env: os.Environ()})
-		},
-		Authorize: func(ctx context.Context, request plugin.Request) error {
+		Authorize: func(ctx context.Context, request pledge.Request) error {
 			if request.Contract != mlplugin.ContractRef || request.Operation != "infer" {
-				return plugin.ErrDenied
+				return pledge.ErrDenied
 			}
 			return ctx.Err()
 		},
@@ -251,7 +253,7 @@ func runTensorProvider(ctx context.Context, id, root string, ref ml.Reference, i
 	defer session.Abort()
 	response, err := mlplugin.NewClient(session).Infer(ctx, mlplugin.InferRequest{Root: root, Reference: ref.String(), Inputs: inputs})
 	if err != nil {
-		var remote *plugin.RemoteError
+		var remote *pledge.RemoteError
 		if errors.As(err, &remote) {
 			return nil, fmt.Errorf("model provider: %s", remote.Message)
 		}

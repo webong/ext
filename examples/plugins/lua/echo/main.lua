@@ -5,22 +5,22 @@
 -- ext.io.pc/v1 over its standard input and output.
 local here = (debug.getinfo(1, "S").source:match("^@(.*)[/\\][^/\\]*$")) or "."
 package.path = here .. "/../../../../pkg/ext-lua/?.lua;" .. here .. "/../../../../pkg/ext-lua/?/init.lua;" .. package.path
-local plugin = require("ext_io.plugin")
+local guest = require("ext_io.guest")
 
-local health = plugin.capability.Router():health(function()
+local health = guest.capability.Router():health(function()
   return { status = "healthy", ready = true }
 end)
 
 local function handler(contract, operation, payload)
   if contract == "ext.health" then return health(contract, operation, payload) end
   if operation == "busy" then
-    error(plugin.remote_error("busy", "try later", 250))
+    error(guest.remote_error("busy", "try later", 250))
   elseif operation == "count" then
-    local call = plugin.current_call()
+    local call = guest.current_call()
     local n = type(payload) == "table" and payload.to or 3
     for i = 1, n do
       -- "unsupported" when the host asked for no events: stop reporting then.
-      local ok = pcall(call.progress, call, plugin.Progress.fraction(i, n))
+      local ok = pcall(call.progress, call, guest.Progress.fraction(i, n))
       if not ok then break end
     end
     return { counted = n, seconds_left = math.floor(call:remaining()) }
@@ -28,4 +28,4 @@ local function handler(contract, operation, payload)
   return payload
 end
 
-plugin.serve_stdio(here .. "/plugin.json", handler)
+guest.serve_stdio(here .. "/plugin.json", handler)

@@ -1,11 +1,9 @@
 # Ext Agenda
 
 Agenda evaluates workflow definitions and turns events into Ext graph
-transactions. The host opens an Ext graph store through `lib/ledger` and
-applies both Agenda and Plugin transactions to that store. `ext.workflow` records
-workflow state and `ext.package` records package facts. The host claims work in
-the graph before invoking an authorized Plugin operation. The three libraries
-link independently.
+transactions. A host applies proposed transactions to its graph store and
+dispatches authorized work; `ext.workflow` records workflow state. Agenda does
+not link or load any graph store or execution library.
 
 ## Build and test
 
@@ -22,6 +20,9 @@ ctest --test-dir build/agenda --output-on-failure
 CMake installs `EXT::agenda_static`, optional `EXT::agenda_shared`, and
 `ext_agenda.h`. The `ext-agenda-vX.Y.Z` release workflow packages both libraries
 with the CMake metadata, interface description, licenses, and a citation.
+The static library exports nothing: `EXT::agenda_static` defines `EXT_AGENDA_STATIC`, which leaves
+`EXT_AGENDA_API` empty, so a shared library that links it in keeps Agenda's API to itself
+(`scripts/embed-test.sh`).
 Applications can load a supplied shared library through the
 [Go binding](../../pkg/ext-go/cengine/agenda/binding.go) or the C ABI. The
 [signal workflow](../../examples/agenda/go/README.md#signal-workflow-from-releases)
@@ -33,7 +34,7 @@ The [native fixtures](testdata/v1/cases.json) exercise the public C API,
 including definition validation, claims, deferred results, cancellation,
 retries, and output bindings. The package acceptance script also builds Plugin
 and Ledger and runs the shared graph store recovery test. To repeat that test,
-set `EXT_AGENDA_LIBRARY`, `EXT_PLUGIN_LIBRARY`, and `EXT_LEDGER_LIBRARY`
+set `EXT_AGENDA_LIBRARY`, `EXT_PLEDGE_LIBRARY`, and `EXT_LEDGER_LIBRARY`
 to the shared library paths and run:
 
 ```sh
@@ -61,7 +62,7 @@ Include [ext_agenda.h](include/ext_agenda.h). Library handle `0` serves
 Release returned JSON buffers with `ext_agenda_free`.
 [interface.json](interface.json) describes the operation inputs and outputs.
 
-1. Open the graph store through `lib/ledger` and register the result of `schema`.
+1. Open a graph store (for example `lib/ledger`) and register the result of `schema`.
 2. Read `store.snapshot` for `ext.workflow` and pass it with a `start` event to
    `transition`. The definition contains an ID, a version, and an ordered
    list of steps. Steps invoke named contract operations, wait for named
@@ -144,10 +145,10 @@ handle zero. It does not execute an installer or commit a transaction:
 | `claim_dispatch` | Proposed `transaction`, durable `commit`, `work_id`, `claim_id`, `attempt` | Reject acknowledgments, replayed commits, stale revisions or mismatched claims |
 
 These operations evaluate host-supplied facts. The host must authenticate its
-approver, obtain the current trusted Plugin selection, and pass the actual Ledger
-commit. Before `action_verify`, validate the full inventory report using Ledger's
-`inventory_validate`; Agenda checks the expected effect, not Ledger's inventory
-schema. This keeps the libraries independent. The initial action profile admits
+approver, obtain the current trusted package selection, and pass the actual
+graph commit. Before `action_verify`, validate the full inventory report
+against the graph store's inventory schema; Agenda checks the expected effect,
+not the inventory schema. This keeps the libraries independent. The initial action profile admits
 only privilege `none`. An uncertain mutation can be verified on resume but is
 never dispatched again. Recovery assumes one controller and a stopped original
 executor; this is not a distributed lease or an exactly-once effect guarantee.

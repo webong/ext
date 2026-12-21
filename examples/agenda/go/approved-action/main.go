@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -20,10 +21,9 @@ import (
 	"github.com/webong/ext/pkg/ext-go/cengine/agenda"
 	native "github.com/webong/ext/pkg/ext-go/cengine/ledger"
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/store"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/storelayout"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 )
 
@@ -45,7 +45,7 @@ type request struct {
 	Manifest      string             `json:"manifest"`
 	PackageDigest string             `json:"package_digest"`
 	Transport     string             `json:"transport"`
-	Contract      plugin.ContractRef `json:"contract"`
+	Contract      pledge.ContractRef `json:"contract"`
 	Inspect       call               `json:"inspect"`
 	Execute       call               `json:"execute"`
 	Verify        call               `json:"verify"`
@@ -110,11 +110,11 @@ func run(root, source, approval, interrupt, command string) error {
 		return err
 	}
 	defer db.Close()
-	p, err := library.Open(os.Getenv("EXT_PLUGIN_LIBRARY"))
+	p, err := library.Open(os.Getenv("EXT_PLEDGE_LIBRARY"))
 	if err != nil {
 		return err
 	}
-	api, err := library.BindInterface(p, "ext_plugin", 1)
+	api, err := library.BindInterface(p, "ext_pledge", 1)
 	if err != nil {
 		return err
 	}
@@ -445,7 +445,7 @@ func (h host) invoke(r request, c call, mutating bool) (string, error) {
 		if err = graph.Call("start", map[string]any{"reviews": []any{map[string]any{"identity": m.Descriptor.Identity, "digest": r.PackageDigest}}, "timeout_ms": 5000}, nil); err != nil {
 			return "", err
 		}
-		var response plugin.Response
+		var response pledge.Response
 		err = graph.Call("call", map[string]any{"call": map[string]any{"contract": r.Contract, "operation": c.Operation, "payload": c.Payload}, "timeout_ms": 30000}, &response)
 		if err != nil {
 			return "", err
@@ -474,26 +474,34 @@ func (h host) invoke(r request, c call, mutating bool) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		a, err := adapter.LoadDirectory(installed.Directory)
+		digest, err := pledge.DirectoryDigest(installed.Directory)
 		if err != nil {
 			return "", err
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-		defer cancel()
-		cmd, err := a.CommandContext(ctx, adapter.Invocation{Operation: c.Operation, Arguments: c.Arguments, RealCommand: c.RealCommand, Project: h.root})
+		entry, err := packages.ResolveEntrypoint(m.Name(), "ext.adapter", "2.0", "ext.adapter/2.0", digest)
 		if err != nil {
 			return "", err
 		}
 		// Do not inherit another host's broker or adapter selection. The reviewed
 		// invocation supplies its own real command; ordinary OS environment remains.
-		env := cmd.Env[:0]
-		for _, entry := range cmd.Env {
+		var env []string
+		for _, entry := range os.Environ() {
 			key, _, _ := strings.Cut(entry, "=")
-			if !strings.HasPrefix(key, "EXT_") || strings.HasPrefix(key, "EXT_ADAPTER_") {
+			if key != "" && !strings.HasPrefix(key, "EXT_") {
 				env = append(env, entry)
 			}
 		}
-		cmd.Env = env
+		// The adapter contract's arguments and environment are the engine's.
+		prepared, err := pledge.PrepareAdapter(pledge.AdapterCall{Executable: entry.Path, ID: m.Name(), Version: "2.0",
+			Operation: c.Operation, Environment: env,
+			Adapter: pledge.AdapterRequest{Selection: new(string), Arguments: c.Arguments, RealCommand: c.RealCommand, Project: h.root}})
+		if err != nil {
+			return "", err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, prepared.Program)
+		cmd.Args, cmd.Env = prepared.Arguments, prepared.Environment
 		cmd.WaitDelay = 2 * time.Second
 		out := &boundedOutput{}
 		failure := &boundedOutput{}

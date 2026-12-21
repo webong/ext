@@ -10,11 +10,11 @@ import (
 	"runtime"
 	"time"
 
-	plugin "github.com/webong/ext/pkg/ext-go/cgoengine/plugin"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/home"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/storelayout"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/trust"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/home"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/store"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/storelayout"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/trust"
+	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/src/ctx/internal/nativeprocess"
 	"github.com/webong/ext/src/ctx/system/capture/clipboard"
 )
@@ -22,16 +22,16 @@ import (
 const clipboardProtocol = "ext.system.clipboard/v1"
 const clipboardTrustScope = "ext.command/v1"
 
-var clipboardContract = plugin.ContractRef{Name: "ext.system.clipboard", Version: "v1"}
+var clipboardContract = pledge.ContractRef{Name: "ext.system.clipboard", Version: "v1"}
 
 // CTX selects an installed Ext resource guest. The native mechanism lives in
 // that guest's platform library; this backend only carries bounded requests.
-type clipboardGuestBackend struct{ session *plugin.Session }
+type clipboardGuestBackend struct{ session *pledge.Session }
 
 func openClipboardBackend(ctx context.Context) (clipboard.Backend, func(), error) {
 	guestID := clipboardGuestID(runtime.GOOS)
 	if guestID == "" {
-		return nil, nil, fmt.Errorf("%w: no clipboard resource guest is available for %s", plugin.ErrUnsupported, runtime.GOOS)
+		return nil, nil, fmt.Errorf("%w: no clipboard resource guest is available for %s", pledge.ErrUnsupported, runtime.GOOS)
 	}
 	s, err := store.NewWithLayout(home.Packages(), store.Limits{}, storelayout.Ext())
 	if err != nil {
@@ -44,7 +44,7 @@ func openClipboardBackend(ctx context.Context) (clipboard.Backend, func(), error
 	// The installed manifest and artifact were verified by ResolveEntrypoint.
 	// Rechecking on every call rejects a package replaced after the handshake.
 	descriptor := selected.Package.Manifest.Descriptor
-	verify := func(current plugin.Descriptor) error {
+	verify := func(current pledge.Descriptor) error {
 		fresh, err := store.NewWithLayout(home.Packages(), store.Limits{}, storelayout.Ext())
 		if err != nil {
 			return err
@@ -54,18 +54,18 @@ func openClipboardBackend(ctx context.Context) (clipboard.Backend, func(), error
 			again.Artifact != selected.Artifact ||
 			filepath.Clean(again.Path) != filepath.Clean(selected.Path) ||
 			again.Package.Manifest.Descriptor.Identity != current.Identity {
-			return plugin.ErrDenied
+			return pledge.ErrDenied
 		}
 		return nil
 	}
-	session, err := plugin.Open(ctx, descriptor, plugin.Options{
-		Verify: func(_ context.Context, current plugin.Descriptor) error { return verify(current) },
-		Connect: func(ctx context.Context, _ plugin.Descriptor) (plugin.Backend, error) {
+	session, err := pledge.Open(ctx, descriptor, pledge.Options{
+		Verify: func(_ context.Context, current pledge.Descriptor) error { return verify(current) },
+		Connect: func(ctx context.Context, _ pledge.Descriptor) (pledge.Backend, error) {
 			command := exec.Command(selected.Path, "run")
 			command.Env = os.Environ()
 			return nativeprocess.Connect(ctx, command)
 		},
-		Authorize: func(ctx context.Context, _ plugin.Request) error {
+		Authorize: func(ctx context.Context, _ pledge.Request) error {
 			if err := ctx.Err(); err != nil {
 				return err
 			}
@@ -99,16 +99,12 @@ func trustedClipboardEntrypoint(s *store.Store, guestID string) (store.Entrypoin
 	if err != nil {
 		return store.Entrypoint{}, err
 	}
-	file, err := trust.New(filepath.Join(home.Packages(), ".package-trust.json"))
-	if err != nil {
-		return store.Entrypoint{}, err
-	}
-	state, err := file.StateOf(clipboardTrustScope, guestID, digest)
+	state, err := pledge.TrustStateOf(filepath.Join(home.Packages(), ".package-trust.json"), clipboardTrustScope, guestID, digest)
 	if err != nil {
 		return store.Entrypoint{}, err
 	}
 	if state != trust.Trusted {
-		return store.Entrypoint{}, fmt.Errorf("%w: clipboard resource guest requires ext package trust %s", plugin.ErrDenied, guestID)
+		return store.Entrypoint{}, fmt.Errorf("%w: clipboard resource guest requires ext package trust %s", pledge.ErrDenied, guestID)
 	}
 	return s.ResolveEntrypoint(guestID, clipboardContract.Name, clipboardContract.Version, clipboardProtocol, digest)
 }

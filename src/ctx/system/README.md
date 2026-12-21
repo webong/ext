@@ -62,7 +62,7 @@ when it revalidates a target before native capture or input.
 | `pkg/ext-darwin/act/share` (`ExtShare`) | Apple share-extension normalization and keyboard-extension editing helpers |
 | `pkg/ext-darwin/act/capture/audio` (`ExtAudio`) | Bounded PCM playback |
 | `pkg/ext-darwin/act/clipboard`, `pkg/ext-darwin/net` | `ExtClipboard`, `ExtNetwork` |
-| Android implementations beside those libraries | App-visible share-intent and `InputMethodService` helpers, surface/accessibility/permission/resource APIs, MediaProjection capture, bounded PCM playback, clipboard and network observation. Java packages stay `io.github.webong.ext.system.*`, `...clipboard`, `...network` |
+| Android implementations beside those libraries | App-visible share-intent and `InputMethodService` helpers, surface/accessibility/permission/resource APIs, MediaProjection capture, bounded PCM playback, clipboard and network observation. Java packages stay `io.ext.system.*`, `...clipboard`, `...network` |
 | `pkg/ext-windows/act/capture/audio` (`Ext.Audio.Windows`) | Windows WASAPI endpoint discovery, system or microphone capture and bounded PCM playback for .NET consumers (NAudio) |
 | `pkg/ext-windows/act/clipboard` (`Ext.Clipboard.Windows`) | Generation-checked Win32 clipboard access for .NET consumers, with no package dependencies |
 
@@ -118,9 +118,9 @@ frames finite PCM16 data.
 The graph store, the recorder that writes what these collectors find into it, and the
 process supervisor are the ledger: [`lib/ledger`](../../../lib/ledger/README.md) in C and
 [`pkg/ext-go/cengine/ledger`](../../../pkg/ext-go/cengine/ledger/README.md) for its Go binding.
-The Go ledger uses its own wire records in `engine/ledger/observation` and does not require this module. Nothing here depends on the ledger. The path `res/graph` was used briefly
+The Go ledger uses its own wire records in `cengine/ledger/observation` and does not require this module. Nothing here depends on the ledger. The path `res/graph` was used briefly
 for an earlier form of this module (v0.1.x, deprecated), and then for the Go graph module until it moved
-into `pkg/ext-go/engine/ledger`.
+into `pkg/ext-go/engine/ledger` (now `pkg/ext-go/cengine/ledger`).
 See the migration table in [module history](../../../docs/module-history.md#migration).
 
 See [host discovery](../../../docs/host-discovery.md) and the

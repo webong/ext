@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
-using ExtIO.Plugin;
+using EXT.IO.Guest;
 using Webong.Ext.System.Windows;
 
 if (args.Length != 1 || args[0] != "run" || !OperatingSystem.IsWindows() ||

@@ -7,8 +7,9 @@ ledger and shown from the shell and from an embedded host. Its fixtures are
 `tests/fixtures/system/inventory/v1`, and the Go reference is
 `src/ctx/system/service/inventory`. Ledger's described C API now owns publication
 validation, identities and coverage-aware graph planning (`inventory_validate`,
-`inventory_key`, `inventory_plan`). CTX supplies its namespace/schema and commits
-with revision-checked reconciliation.
+`inventory_key`, `inventory_plan`, and over a store `inventory_namespace`, `inventory_record`
+and `inventory_view`). `ext package inventory` is the command line: it runs the adapters and
+hands each outcome to the ledger (decision 7).
 
 ## Context
 
@@ -33,11 +34,12 @@ the same thing.
 
 ## Decisions
 
-1. **CTX owns the contract as a new installer-adapter operation, `inventory`** (decided
-   2026-12-03). It sits beside `programs` and does not widen it. CTX calls it, checks it and
-   publishes the result. The contract's Go package is `src/ctx/system/service/inventory`, and
+1. **The contract is a new installer-adapter operation, `inventory`** (decided
+   2026-12-03; the caller changed on 2026-12-15, decision 7). It sits beside `programs` and does
+   not widen it. The host calls it, checks it and publishes the result. The contract's Go package is `src/ctx/system/service/inventory`, and
    its fixtures are `tests/fixtures/system/inventory/v1`.
-2. **The shell view is a read-only `ext ctx inventory`** (decided 2026-12-03). It reads what
+2. **The shell view is a read-only `ext package inventory`** (decided 2026-12-03 as
+   `ext ctx inventory`; moved by decision 7). It reads what
    the ledger holds and never scans on its own. For each installer and scope it shows the
    coverage and the time of the last scan. It has a `--json` form for scripts and agents.
    Program discovery's rule "there is no command that lists programs" stays true for
@@ -56,6 +58,20 @@ the same thing.
    only. The host inventory (shells, filesystems, webviews) keeps its name.
 6. **Keg-only and unlinked Homebrew installs are installations** (decided 2026-12-05), with
    `linked: false` as an attribute and their programs at their Cellar paths.
+7. **The inventory is a workflow of `ext`, not of CTX** (decided 2026-12-15).
+   `ext package inventory` shows what the ledger holds, and `ext package inventory scan` runs each
+   trusted installer adapter and records the answer. A product is a program and the `ext`
+   host is the one installer, so a view of what installers put on the machine belongs beside
+   `ext package`, whichever product a user has installed. The C++ `ext` asks pledge's `package_run` to run each adapter
+   from a private copy of the bytes that were approved, bounded in time (30 seconds) and output
+   (4 MiB), and leaves everything about the graph to the ledger library: validation, keys,
+   merging, the namespace and schema (`inventory_namespace`), the revision-checked publication
+   (`inventory_record`) and the view (`inventory_view`). The namespaces are
+   `ext.inventory.<installer>`, with no product in the name. CTX has no inventory command and
+   `ctx graph scan` no longer runs the installers; its actions still publish what they verify
+   through the Go package `src/ctx/inventory`, a thin layer over the same three operations that
+   an embedded Go host also uses. Nothing in C++ or Go repeats a rule of the ledger. An
+   adapter that declares requirements on other packages is not run by this command yet.
 
 The product direction's decisions apply as written. The inventory observes and never acts
 (decision 1 there). An installation is keyed by installer, scope and the installer's own ID,
@@ -154,18 +170,18 @@ failing collector loses its contexts at the next successful scan.
 
 ## Publication in the ledger
 
-Each installer has its own namespace, `ctx.inventory.<adapter>`. An adapter name the ledger does not accept in a namespace (one with an underscore, such as `docker_desktop`) becomes `ctx.inventory.x-` followed by the first 16 bytes of the name's SHA-256 in hex. The installer vertex `installer` records the last run: `ok`, or `failed` with its code and time. Its vertex kinds are
+Each installer has its own namespace, `ext.inventory.<adapter>`. An adapter name the ledger does not accept in a namespace (one with an underscore, such as `docker_desktop`) becomes `ext.inventory.x-` followed by the first 16 bytes of the name's SHA-256 in hex. The installer vertex `installer` records the last run: `ok`, or `failed` with its code and time. Its vertex kinds are
 `scope`, `installation` and `instance`, and its edge types are:
 
 - `in-scope`, from an installation or an instance to its scope;
 - `instance-of`, from an instance to its installation.
 
-CTX applies the merged state with `store.reconcile`, giving the namespace revision it read. Per
+The host applies the merged state with `store.reconcile`, giving the namespace revision it read. Per
 the [graph ADR](adr-ext-graph.md), only a complete snapshot of a namespace may drive deletion.
-The merged state is that snapshot: CTX builds it from what the ledger holds and from the
-report, so scopes that were not complete carry their records forward unchanged. A `changed`
-result means another writer moved the namespace. CTX reads the namespace again and merges
-once more. Edges stay within the namespace, so program paths are attributes. A reader joins them
+The merged state is that snapshot: the ledger's `inventory_plan` builds it from what the ledger
+holds and from the report, so scopes that were not complete carry their records forward
+unchanged. A `changed` result means another writer moved the namespace. The host reads the
+namespace again and plans once more. Edges stay within the namespace, so program paths are attributes. A reader joins them
 to `ext.system` program vertices by path, as program discovery joins an `executable`
 attribute.
 
@@ -174,15 +190,15 @@ authorizes a change to the software it describes.
 
 ## Scanning
 
-`ctx graph scan` calls `inventory` on every trusted adapter that declares it, concurrently with
-the existing observation pool, and publishes each valid report. Scans run as the user. A scope
-the user cannot read is reported as `permission-denied`, never by asking for elevation. The
-user's own adapters are trusted through the existing package trust: CTX runs no installer it
-has not approved.
+`ext package inventory scan [--installer NAME]` calls `inventory` on every trusted adapter that
+declares it, four at a time, and publishes each valid report. Scans run as the user. A scope the
+user cannot read is reported as `permission-denied`, never by asking for elevation. Adapters
+are trusted through the package trust of `ext package trust`: `ext` runs no installer that has
+not been approved, and one whose bytes changed since is not run.
 
 ## The shell view and embedded hosts
 
-`ext ctx inventory [--installer NAME] [--scope ID] [--json]` reads the namespaces. For each
+`ext package inventory [--installer NAME] [--scope ID] [--json]` reads the namespaces. For each
 installer it prints each scope with its coverage, time of last scan and number of records, and
 then the installations with their package, version, scope and source. When an installer has
 never been scanned, or its last run failed, the view says so instead of showing an empty list.
@@ -229,10 +245,10 @@ None. The three questions raised on 2026-12-03 were decided on 2026-12-05 (decis
 ## Steps
 
 1. This ADR, the fixtures and the Go contract package. Done.
-2. `inventory` in `ctx graph scan` and the ledger publication, with the fixtures run end to end
+2. `inventory` in the scan and the ledger publication, with the fixtures run end to end
    on memory and file stores. Done: `src/ctx/inventory` publishes, and its tests run the
    publication fixtures on the C ledger.
-3. `ext ctx inventory`. Done.
+3. The shell view. Done as `ext ctx inventory`, and moved to `ext package inventory` (decision 7).
 4. The six installers in their repositories, each with conformance tests against the real tool.
    Done: xallet/zip#1 (`homebrew`, `nvm`, `python`, `xcode`, `android`) and xallet/vat#1
    (`docker`, `podman`), merged on 2026-12-04. They declare `stability = "stable"`; the other
@@ -240,7 +256,7 @@ None. The three questions raised on 2026-12-03 were decided on 2026-12-05 (decis
 5. The embedded-host path, running the same workflow. `src/ctx/inventory` takes the runner and the
    ledger store from its caller, so an embedded host uses it without the CLI;
    `examples/inventory` shows one.
-6. Release the adapters as sealed packages and an `ext` binary with `ext ctx inventory`.
+6. Release the adapters as sealed packages and an `ext` binary with `ext package inventory`.
 
 ## Repeatable installed-adapter acceptance
 
@@ -261,12 +277,12 @@ the temporary build is removed on exit. The runtime home, installed package stor
 and ledgers are isolated from the user's Ext state. Native inventories are read
 with the current user's access; no native software is installed or removed.
 
-The gate builds the native libraries, CLI and private CTX command guest, then:
+The gate builds the native libraries and the CLI, then:
 
 - Seals and installs the supplied adapter packages using `ext package`, verifies
   that installation did not grant trust, and explicitly trusts the test copies.
-- Dispatches the installed CTX package through the real `ext` executable, checks
-  that reading inventory does not initiate a scan, and runs the graph scan.
+- Runs the real `ext` executable: checks that reading the inventory does not
+  initiate a scan, and runs `ext package inventory scan`.
 - Requires a successful, nonempty inventory from **every** selected installer.
 - Uses the public `inventory.Scan` API with a caller-owned runner and separate C
   file ledger, then reopens that store and compares installation identities,
@@ -279,7 +295,8 @@ The gate builds the native libraries, CLI and private CTX command guest, then:
 The incomplete-report replay is controlled fault injection, not a claim that a
 real native manager failed during the run. The adapter repositories own their
 native-tool failure tests. Ext's scripted CLI regression independently checks
-partial and failed adapter responses through its actual scan/invocation path.
+partial and failed adapter responses through its actual scan/invocation path
+(`bin/cmd/tests/e2e_inventory.sh`).
 The publication fixtures additionally cover scope replacement and deletion on
 complete scans, including preservation of omitted scopes.
 
@@ -292,12 +309,12 @@ packages, not independently published Go module resolution or every platform.
 
 ## Native publication boundary (2026-12-09)
 
-`src/ctx/inventory` delegates desired-snapshot construction to the C ledger through
-`cengine/ledger.NativeStore.InventoryPlan`. There is no Go publication fallback.
-The `Store` read interface is unchanged; decorators used for publication must
-forward the exported `inventory.Planner` interface to their native store. Existing
-native stores satisfy both interfaces. Older C libraries without `inventory_plan`
-return unsupported and must be upgraded alongside this host change.
+`src/ctx/inventory` delegates the namespace, the planning, the commit and the view to the C
+ledger through `cengine/ledger.NativeStore` (`InventoryNamespace`, `InventoryRecord` and
+`InventoryView`; `InventoryPlan` stays for a caller that commits itself). There is no Go
+publication fallback. Its `Store` interface is those two calls, and a decorator used for
+publication must forward them to its native store. Older C libraries without them return
+unsupported and must be upgraded alongside this host change.
 
 The Go contract's types, author-side validation, key helpers and compact fixture
 merge model stay portable for guest authors. Native publication independently

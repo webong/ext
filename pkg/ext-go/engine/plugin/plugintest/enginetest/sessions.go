@@ -12,8 +12,7 @@ import (
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 )
 
-// Session is the part of a session that the checks use, the same on the oracle (plugin.Session)
-// and on the engine under test.
+// Session is the part of the engine's session that the checks use.
 type Session interface {
 	Call(context.Context, plugin.ContractRef, string, json.RawMessage) (json.RawMessage, error)
 	State() plugin.State
@@ -126,12 +125,11 @@ func errorScenarios() []errorScenario {
 	}
 }
 
-// SessionErrorCausesMatchGo drives identical backends through the C-backed
-// session and the pure-Go session and requires the same error classes and the
-// same final state for every call.
-func SessionErrorCausesMatchGo(t *testing.T, e Engine) {
+// SessionErrorCauses drives scripted backends through the engine's session and
+// requires the recorded error classes and final state for every call.
+func SessionErrorCauses(t *testing.T, e Engine) {
 	if e.Open == nil {
-		t.Skip("the engine has no session to compare")
+		t.Skip("the engine has no session")
 	}
 	for _, sc := range errorScenarios() {
 		t.Run(sc.name, func(t *testing.T) {
@@ -150,15 +148,10 @@ func SessionErrorCausesMatchGo(t *testing.T, e Engine) {
 				results := sc.run(t, s, ref)
 				return fmt.Sprintf("%v state=%s closes=%d", results, s.State(), b.closes.Load()), b
 			}
-			goOut, _ := collect(func(ctx context.Context, d plugin.Descriptor, o plugin.Options) (Session, error) {
-				return plugin.Open(ctx, d, o)
-			})
 			cOut, _ := collect(func(ctx context.Context, d plugin.Descriptor, o plugin.Options) (Session, error) {
 				return e.Open(ctx, d, o)
 			})
-			if goOut != cOut {
-				t.Fatalf("error causes differ\n  go: %s\n  c:  %s", goOut, cOut)
-			}
+			expect(t, "SessionErrorCauses/"+sc.name, cOut)
 		})
 	}
 }
@@ -169,8 +162,7 @@ type openCase struct {
 	options func(*plugin.Options)
 }
 
-// openErrorCases are the ways admitting a plugin can fail, shared by the tests that compare the
-// C-backed session with the Go session.
+// openErrorCases are the ways admitting a plugin can fail.
 func openErrorCases() []openCase {
 	mismatched := testDescriptor()
 	mismatched.Identity.Revision = "r2"
@@ -194,10 +186,10 @@ func openErrorCases() []openCase {
 	}
 }
 
-// OpenErrorCausesMatchGo compares failures while admitting a plugin.
-func OpenErrorCausesMatchGo(t *testing.T, e Engine) {
+// OpenErrorCauses checks the failures while admitting a plugin.
+func OpenErrorCauses(t *testing.T, e Engine) {
 	if e.Open == nil {
-		t.Skip("the engine has no session to compare")
+		t.Skip("the engine has no session")
 	}
 	cases := openErrorCases()
 	for _, c := range cases {
@@ -220,13 +212,6 @@ func OpenErrorCausesMatchGo(t *testing.T, e Engine) {
 				}
 				return fmt.Sprintf("%s closes=%d", Causes(err), b.closes.Load())
 			}
-			goOut := run(func(ctx context.Context, d plugin.Descriptor, o plugin.Options) (Session, error) {
-				s, err := plugin.Open(ctx, d, o)
-				if err != nil {
-					return nil, err
-				}
-				return s, nil
-			})
 			cOut := run(func(ctx context.Context, d plugin.Descriptor, o plugin.Options) (Session, error) {
 				s, err := e.Open(ctx, d, o)
 				if err != nil {
@@ -234,19 +219,17 @@ func OpenErrorCausesMatchGo(t *testing.T, e Engine) {
 				}
 				return s, nil
 			})
-			if goOut != cOut {
-				t.Fatalf("open error causes differ\n  go: %s\n  c:  %s", goOut, cOut)
-			}
+			expect(t, "OpenErrorCauses/"+c.name, cOut)
 		})
 	}
 }
 
-// DrainErrorCausesMatchGo compares calls and closes while a call is in
+// DrainErrorCauses checks calls and closes while a call is in
 // flight. Every probe waits for the event it depends on, so nothing here races
 // a timer: drain with no deadline, then a close that times out.
-func DrainErrorCausesMatchGo(t *testing.T, e Engine) {
+func DrainErrorCauses(t *testing.T, e Engine) {
 	if e.Open == nil {
-		t.Skip("the engine has no session to compare")
+		t.Skip("the engine has no session")
 	}
 	type opener func(context.Context, plugin.Descriptor, plugin.Options) (Session, error)
 	rig := func(open opener) (s Session, b *testBackend, ref plugin.ContractRef, started, release chan struct{}, inflight chan string) {
@@ -297,15 +280,10 @@ func DrainErrorCausesMatchGo(t *testing.T, e Engine) {
 	}
 	for name, run := range map[string]func(opener) string{"drain-without-deadline": drainWithoutDeadline, "close-times-out": closeTimesOut} {
 		t.Run(name, func(t *testing.T) {
-			goOut := run(func(ctx context.Context, d plugin.Descriptor, o plugin.Options) (Session, error) {
-				return plugin.Open(ctx, d, o)
-			})
 			cOut := run(func(ctx context.Context, d plugin.Descriptor, o plugin.Options) (Session, error) {
 				return e.Open(ctx, d, o)
 			})
-			if goOut != cOut {
-				t.Fatalf("drain error causes differ\n  go: %s\n  c:  %s", goOut, cOut)
-			}
+			expect(t, "DrainErrorCauses/"+name, cOut)
 		})
 	}
 }

@@ -36,8 +36,8 @@ func TestExtGraphAcrossLibraries(t *testing.T) {
 		}
 		return described
 	}
-	plugin, ledger := open("EXT_PLUGIN_LIBRARY", "ext_plugin"), open("EXT_LEDGER_LIBRARY", "ext_ledger")
-	data, err := os.ReadFile(filepath.Join("..", "..", "lib", "plugin", "testdata", "v1", "graph-cases.json"))
+	plugin, ledger := open("EXT_PLEDGE_LIBRARY", "ext_pledge"), open("EXT_LEDGER_LIBRARY", "ext_ledger")
+	data, err := os.ReadFile(filepath.Join("..", "..", "lib", "pledge", "testdata", "v1", "graph-cases.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

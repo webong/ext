@@ -16,7 +16,7 @@ public enum EndpointError: Error, Equatable {
 }
 
 /// Loopback data endpoints: the engine's rules for the endpoint a host hands a
-/// plugin (`endpoint.check` and `endpoint.validate`, see lib/plugin/services.md).
+/// plugin (`endpoint.check` and `endpoint.validate`, see lib/pledge/services.md).
 /// A plugin checks what it receives before dialing; a host validates what it
 /// grants. Granting one (its lifetime, one-time tokens, dialing) stays with the caller.
 public enum Endpoint {
@@ -39,16 +39,16 @@ public enum Endpoint {
     }
 
     private static func call(_ operation: String, _ input: Data) throws {
-        var out = ext_plugin_buffer(data: nil, len: 0)
-        defer { ext_plugin_buffer_free(&out) }
-        let status: ext_plugin_status = input.withUnsafeBytes { raw in
-            ext_plugin_services_call(operation, raw.bindMemory(to: UInt8.self).baseAddress, raw.count, &out)
+        var out = ext_pledge_buffer(data: nil, len: 0)
+        defer { ext_pledge_buffer_free(&out) }
+        let status: ext_pledge_status = input.withUnsafeBytes { raw in
+            ext_pledge_services_call(operation, raw.bindMemory(to: UInt8.self).baseAddress, raw.count, &out)
         }
         switch status {
-        case ext_plugin_status(EXT_PLUGIN_OK): return
-        case ext_plugin_status(EXT_PLUGIN_INVALID): throw EndpointError.invalid
-        case ext_plugin_status(EXT_PLUGIN_DENIED): throw EndpointError.denied
-        case ext_plugin_status(EXT_PLUGIN_EXPIRED): throw EndpointError.expired
+        case ext_pledge_status(EXT_PLEDGE_OK): return
+        case ext_pledge_status(EXT_PLEDGE_INVALID): throw EndpointError.invalid
+        case ext_pledge_status(EXT_PLEDGE_DENIED): throw EndpointError.denied
+        case ext_pledge_status(EXT_PLEDGE_EXPIRED): throw EndpointError.expired
         default: throw EndpointError.engine(status)
         }
     }

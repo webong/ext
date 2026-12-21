@@ -9,6 +9,7 @@ import (
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/author"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/capability"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/stream"
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/validate/schema"
 	"github.com/webong/ext/pkg/ext-go/wasm"
@@ -82,7 +83,7 @@ func TestCapabilityGuests(t *testing.T) {
 func runCapability(t *testing.T, connect func(context.Context) (plugin.Backend, error)) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	session, err := plugin.Open(ctx, capabilityDescriptor(), plugin.Options{
+	session, err := refhost.Open(ctx, capabilityDescriptor(), plugin.Options{
 		Verify:    func(context.Context, plugin.Descriptor) error { return nil },
 		Authorize: func(context.Context, plugin.Request) error { return nil },
 		Connect:   func(ctx context.Context, _ plugin.Descriptor) (plugin.Backend, error) { return connect(ctx) },

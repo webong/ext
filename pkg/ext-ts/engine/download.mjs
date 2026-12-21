@@ -1,5 +1,5 @@
 // Download of a package archive over HTTPS, under the rules every binding shares
-// (lib/plugin/testdata/v1/download-cases.json): only https URLs with a host and
+// (lib/pledge/testdata/v1/download-cases.json): only https URLs with a host and
 // without user information or a fragment, for the first request and for every
 // redirect; at most MAX_REDIRECTS redirects; Authorization, Cookie and Referer
 // not sent after a redirect; a body no larger than the limit, whatever

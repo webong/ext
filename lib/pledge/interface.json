@@ -1,0 +1,504 @@
+{
+  "library": "ext_pledge",
+  "abi_version": 1,
+  "about": "lib/pledge's library interface: the engine's objects behind ext_pledge_open, ext_pledge_call and ext_pledge_close. Every binding is generated from, or driven by, this description; the C engine answers it as the describe operation of handle 0 and its tests hold the two equal.",
+  "codes": ["ok", "invalid", "denied", "mismatch", "unsupported", "closed", "timeout", "io", "out_of_memory", "draining", "not_found", "ambiguous", "canceled", "updating", "capacity", "sequence", "protocol", "expired", "exists", "missing"],
+  "objects": {
+    "library": {
+      "about": "Handle 0, the library itself: the pure services (services.md), the digests and the trust records. It is never opened or closed.",
+      "operations": {
+        "describe": {"about": "This description.", "input": {"type": "object"}, "output": {"type": "object"}},
+        "code_name": {"input": {"type": "object", "required": ["code"], "properties": {"code": {"type": "integer"}}}, "output": {"type": "string"}},
+        "directory_digest": {"input": {"type": "object", "required": ["root"], "properties": {"root": {"type": "string"}}}, "output": {"type": "string"}},
+        "artifact_digest": {"input": {"type": "object", "required": ["root", "path"], "properties": {"root": {"type": "string"}, "path": {"type": "string"}, "tree": {"type": "boolean"}}}, "output": {"type": "string"}},
+        "store_digest": {"input": {"type": "object", "required": ["root", "id"], "properties": {"root": {"type": "string"}, "id": {"type": "string"}, "layout": {"type": "object", "required": ["manifest_path"], "properties": {"manifest_path": {"type": "string"}, "fallback_path": {"type": "string"}}}}}, "output": {"type": "string"}},
+        "package_verify": {"input": {"type": "object", "required": ["manifest", "root"], "properties": {"manifest": {"type": "object"}, "root": {"type": "string"}}}, "output": {}},
+        "trust_state": {"input": {"type": "object", "required": ["path", "scope", "id", "digest"], "properties": {"path": {"type": "string"}, "scope": {"type": "string"}, "id": {"type": "string"}, "digest": {"type": "string"}}}, "output": {"type": "string"}},
+        "trust_record": {"input": {"type": "object", "required": ["path", "scope", "id", "digest"], "properties": {"path": {"type": "string"}, "scope": {"type": "string"}, "id": {"type": "string"}, "digest": {"type": "string"}}}, "output": {}},
+        "trust_revoke": {"input": {"type": "object", "required": ["path", "scope", "id"], "properties": {"path": {"type": "string"}, "scope": {"type": "string"}, "id": {"type": "string"}}}, "output": {}},
+        "package_run": {"about": "Run one installed package's command once from a private copy of the bytes that were reviewed: the package under packages_root (checked against reviewed_digest and/or the trust record, under the package writer lock of home) is copied below temp_root, its argv entrypoint for contract, version and protocol runs as `<entrypoint> <operation>` with exactly the environment given (with adapter, an ext.adapter protocol's invocation: the arguments its contract lays out for the operation from selection and arguments, and EXT_ADAPTER_API, EXT_ADAPTER_NAME, EXT_ADAPTER_COMMAND, EXT_ADAPTER_REAL_COMMAND, EXT_PROJECT_DIR, EXT_PROFILE and EXT_ADAPTER_VALUE_<KEY> set over that environment), in its own process group, with optional bounded stdin (up to 4 MiB; empty when omitted), bounded by timeout_ms and max_stdout, and the copy is removed. The outcome is state: ok (exit 0), failed, timeout, too_large or invalid_output (the output is not UTF-8); a package that may not run, or has no such entrypoint, is a status instead (denied, mismatch, unsupported). The caller owns policy: what to run and what the output means.", "input": {"type": "object", "required": ["packages_root", "home", "id", "contract", "version", "protocol", "operation", "environment", "timeout_ms", "max_stdout"], "properties": {"packages_root": {"type": "string"}, "home": {"type": "string"}, "id": {"type": "string"}, "layout": {"type": "object"}, "reviewed_digest": {"type": "string"}, "trust": {"type": "object", "required": ["path", "scope"], "properties": {"path": {"type": "string"}, "scope": {"type": "string"}}}, "contract": {"type": "string"}, "version": {"type": "string"}, "protocol": {"type": "string"}, "os": {"type": "string"}, "arch": {"type": "string"}, "operation": {"type": "string"}, "environment": {"type": "array", "items": {"type": "string"}}, "adapter": {"type": "object"}, "stdin": {"type": "string"}, "temp_root": {"type": "string"}, "timeout_ms": {"type": "integer"}, "max_stdout": {"type": "integer"}, "max_stderr": {"type": "integer"}}}, "output": {"type": "object"}},
+        "adapter_invocation": {"about": "What an adapter invocation starts, without starting it: for an executable of an installed, reviewed adapter, the program (on Windows: Windows PowerShell with an encoded command for a .ps1, cmd for a .cmd or .bat), its whole argv (argv[0] included) as the adapter contract lays it out for operation and the adapter's selection and arguments, and the environment given with EXT_ADAPTER_API (version), EXT_ADAPTER_NAME (id), EXT_ADAPTER_COMMAND, EXT_ADAPTER_REAL_COMMAND, EXT_PROJECT_DIR, EXT_PROFILE and EXT_ADAPTER_VALUE_<KEY> set over it, as package_run does. For a host that streams the adapter's input and output itself; review and trust stay with the caller.", "input": {"type": "object", "required": ["executable", "id", "version", "operation", "environment", "adapter"]}, "output": {"type": "object", "required": ["program", "arguments", "environment"]}},
+        "package_template": {"about": "The package template for one target, reading nothing: artifacts that name another os or arch are dropped with the entrypoints and assets that use them, so different targets' artifacts may share a name or a path; what is left is checked as package_seal will leave it (invalid), and a template with entrypoints must keep one for the target (unsupported). The output is that template in canonical form, its declared artifacts the target's.", "input": {"type": "object", "required": ["manifest", "os", "arch"], "properties": {"manifest": {"type": "object"}, "os": {"type": "string"}, "arch": {"type": "string"}}}, "output": {"type": "object"}},
+        "package_seal": {"about": "Seal a package template for one target, reading its artifacts in place under root and writing nothing: the template is taken for the target as package_template takes it; each kept artifact gets its digest (the directory digest for kind tree) and the target's os and arch when it names none (os and arch both empty seal a portable package: nothing is dropped and no target is recorded); a digest the template gives must match (mismatch); no artifact may be or hold manifest_path (default ext.json); an empty revision becomes the digest of the sole entrypoint's artifact, or with none or several the SHA-256 of the canonical manifest as sealed so far. The output is the sealed manifest in its canonical form, the bytes the revision covers (the package manifest's field order, compact, HTML-safe); writing it is the caller's.", "input": {"type": "object", "required": ["manifest", "root", "os", "arch"], "properties": {"manifest": {"type": "object"}, "root": {"type": "string"}, "manifest_path": {"type": "string"}, "os": {"type": "string"}, "arch": {"type": "string"}}}, "output": {"type": "object"}},
+        "resource.call.request.validate": {"about": "Validate an explicit resource call request before launch.", "input": {"type": "object", "required": ["resource", "contract", "operation", "input"]}, "output": {"type": "object"}},
+        "resource.result.validate": {"about": "Validate a result against the selected resource output schema.", "input": {"type": "object", "required": ["selection", "payload"]}, "output": {}},
+        "resource.call.validate": {"about": "Validate a payload against a selected resource operation schema. No invocation or authorization.", "input": {"type": "object", "required": ["selection", "payload"]}, "output": {}},
+        "resource.operation.select": {"about": "Select a resource-advertised operation also declared by its provider. No invocation or authorization.", "input": {"type": "object", "required": ["descriptor", "inspection", "requirement"]}, "output": {"type": "object"}},
+        "resource.error.validate": {"about": "Validate an ext.resource/v1 discovery error against its request; preserves the plugin error envelope.", "input": {"type": "object", "required": ["operation", "request", "error"]}, "output": {"type": "object"}},
+        "resource.response.validate": {"about": "Validate ext.resource/v1 page or inspection against the selected provider and request; no invocation or authorization.", "input": {"type": "object", "required": ["operation", "provider", "request", "response"]}, "output": {"type": "object"}},
+        "resource.request.validate": {"about": "Validate ext.resource/v1 list or inspect input; returns the request unchanged, without invoking or authorizing a provider.", "input": {"type": "object", "required": ["operation", "request"]}, "output": {"type": "object"}},
+        "bundle.plan": {"about": "Validate a pinned ext.bundle/v1 package selection and resolve its complete dependency graph; no download or trust grant.", "input": {"type": "object", "required": ["apiVersion", "target", "packages"]}, "output": {"type": "object"}},
+        "catalog.validate": {"about": "Validate the existing format_version 1 artifact index; this grants no trust and performs no download.", "input": {"type": "object", "required": ["format_version", "name", "packages"]}, "output": {"type": "object"}},
+        "catalog.select": {"about": "Select the pinned archive for one exact os/arch target; not_found when absent.", "input": {"type": "object", "required": ["index", "target"]}, "output": {"type": "object", "required": ["url", "sha256"]}},
+        "descriptor.validate": {"about": "services.md", "input": {"type": "object"}, "output": {"type": "object"}},
+        "descriptor.match": {"about": "services.md", "input": {"type": "object", "required": ["selected", "actual"]}, "output": {}},
+        "descriptor.select": {"about": "services.md", "input": {"type": "object", "required": ["candidates", "requirement"]}, "output": {"type": "object"}},
+        "descriptor.requirements": {"about": "services.md", "input": {"type": "object", "required": ["descriptor", "requirements"]}, "output": {}},
+        "protocol.negotiate": {"about": "services.md", "input": {"type": "object", "required": ["preferred", "offered"]}, "output": {"type": "string"}},
+        "request.validate": {"about": "services.md", "input": {"type": "object", "required": ["descriptor", "request"]}, "output": {"type": "object"}},
+        "response.validate": {"about": "services.md", "input": {"type": "object", "required": ["response", "requestID"]}, "output": {"type": "object"}},
+        "schema.validate": {"about": "services.md", "input": {"type": "object"}, "output": {"type": "object"}},
+        "schema.check": {"about": "services.md", "input": {"type": "object", "required": ["schema", "value"]}, "output": {}},
+        "route.resolve": {"about": "services.md", "input": {"type": "object", "required": ["hosts", "guests"]}, "output": {"type": "object"}},
+        "package.validate": {"about": "services.md", "input": {"type": "object"}, "output": {"type": "object"}},
+        "package.select": {"about": "services.md", "input": {"type": "object", "required": ["manifest", "name", "environment"]}, "output": {"type": "object"}},
+        "package.routes": {"about": "services.md", "input": {"type": "object", "required": ["packages", "os", "arch", "consumer"]}, "output": {"type": "array"}},
+        "package.execution": {"about": "Compile the reachable routed execution graph with provider-first startup order; no execution or authority.", "input": {"type": "object", "required": ["packages", "os", "arch", "root"]}, "output": {"type": "object", "required": ["root", "nodes", "order"]}},
+        "package.graph": {"about": "Resolve packages for a target and project declarative facts into an Ext graph schema and transaction; no execution, trust or storage.", "input": {"type": "object", "required": ["packages", "os", "arch"]}, "output": {"type": "object", "required": ["schema", "transaction"]}},
+        "package.resolve_for": {"about": "services.md", "input": {"type": "object", "required": ["packages", "os", "arch"]}, "output": {"type": "object"}},
+        "package.resolve": {"about": "services.md", "input": {"type": "array"}, "output": {"type": "object"}},
+        "frame.validate": {"about": "services.md", "input": {"type": "object"}, "output": {"type": "object"}},
+        "endpoint.check": {"about": "services.md", "input": {"type": "object"}, "output": {"type": "object"}},
+        "endpoint.validate": {"about": "services.md", "input": {"type": "object", "required": ["endpoint", "policy"]}, "output": {"type": "object"}}
+      }
+    },
+    "execution_graph": {
+      "about": "Owns a reviewed graph of local processes and host-contributed providers. Application owns source writer coordination and policy. Close stops consumers before providers; copies survive active calls and are removed last.",
+      "config": {
+        "type": "object",
+        "description": "Package graphs require packages, root, os and arch. mode=commands opens a host-authorized ordinary-command graph instead; it accepts no package fields and exposes process_start/poll/close.",
+        "properties": {"mode": {"type": "string", "enum": ["commands"]}, "temp_root": {"type": "string", "description": "Required only for local directory packages."}, "packages": {"type": "array", "items": {"type": "object", "required": ["manifest"], "properties": {"manifest": {"type": "object"}, "directory": {"type": "string"}, "binding": {"type": "object", "required": ["host", "digest"]}, "layout": {"type": "object"}, "launch": {"type": "object", "description": "Optional host-owned launch: kind process or command; environment, working_directory; command standard is three POSIX fd or Windows HANDLE values, extra_fds is a POSIX list (3..64). The graph always supplies the verified executable."}}}}, "layout": {"type": "object", "required": ["manifest_path"], "properties": {"manifest_path": {"type": "string"}, "fallback_path": {"type": "string"}}}}
+      },
+      "operations": {
+        "process_start": {"about": "Start an ordinary command node (no guest handshake). Host-only policy; command_scope restricts artifact to its reviewed snapshot. Borrowed standard handles are duplicated at start. extra_fds map to child descriptors 3 onward (POSIX only).", "input": {"type": "object", "required": ["executable", "arguments", "environment", "standard"], "properties": {"artifact": {"type": "string", "description": "Required by command_scope: a regular file in its reviewed snapshot. Host policy may select an interpreter as executable."}, "external_liveness": {"type": "boolean", "description": "Host-only: worker already has a private parent-death monitor; do not preempt its cleanup with another guard."}, "executable": {"type": "string"}, "arguments": {"type": "array", "items": {"type": "string"}}, "environment": {"type": "array", "items": {"type": "string"}}, "directory": {"type": "string"}, "standard": {"type": "array", "items": {"type": "integer"}}, "extra_fds": {"type": "array", "items": {"type": "integer"}}}}, "output": {"type": "integer"}},
+        "process_poll": {"about": "Observe a command node. exit is -1 while running or the shell exit code. C owns reaping.", "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}, "output": {"type": "object"}},
+        "process_close": {"about": "Kill the command process group/job and reap its leader, then release this node. Graph close does this for all remaining nodes before snapshots are removed.", "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}, "output": {"type": "null"}},
+
+        "process_exit": {"input": {"type": "object"}, "output": {"type": "integer"}, "about": "Root child exit code, -1 while running; POSIX signals use 128+signal. Observation does not close the graph."},
+        "observe": {"about": "Complete live session observations, with random instance-qualified session IDs, selected identity/contract/routes and child PID locators (null with binding for externally supplied nodes). Closed unless every host is ready.","input": {"type": "object"},"output": {"type": "array"}},
+        "snapshot": {"about": "Project sessions, process references and routes into a complete dedicated namespace. processes must match observe order and session/PID and contain the caller's process identity references for local nodes, null for externally supplied nodes. Caller owns correlation and namespace; facts grant no authority.","input": {"type": "object","required": ["namespace","processes"],"properties": {"namespace": {"type": "string"},"processes": {"type": "array"}}},"output": {"type": "object"}},
+        "plan": {
+          "input": {
+            "type": "object"
+          },
+          "output": {
+            "type": "object"
+          }
+        },
+        "start": {
+          "input": {
+            "type": "object",
+            "required": [
+              "reviews"
+            ],
+            "properties": {
+              "reviews": {
+                "type": "array"
+              },
+              "timeout_ms": {
+                "type": "integer"
+              }
+            }
+          },
+          "output": {}
+        },
+        "call": {
+          "raises": ["progress"],
+          "input": {
+            "type": "object",
+            "required": [
+              "call"
+            ]
+          },
+          "output": {
+            "type": "object"
+          }
+        },
+        "events": {
+          "input": {
+            "type": "object",
+            "properties": {
+              "timeout_ms": {
+                "type": "integer"
+              },
+              "max": {
+                "type": "integer"
+              }
+            }
+          },
+          "output": {
+            "type": "array"
+          }
+        },
+        "answer": {
+          "input": {
+            "type": "object",
+            "required": [
+              "ticket"
+            ]
+          },
+          "output": {}
+        },
+        "sequence": {
+          "input": {
+            "type": "object"
+          },
+          "output": {
+            "type": "integer"
+          }
+        },
+        "submit": {"about": "Runs any other operation of this object on the engine's worker pool and returns at once with its id; its outcome arrives in results. The asynchronous operations themselves are not submitted.", "input": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string"}, "input": {"type": "object"}}}, "output": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}},
+        "results": {"about": "Takes the finished submitted operations, oldest first, each {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at all) for one; closed once the handle is closed and none remain.", "input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}, "max": {"type": "integer"}}}, "output": {"type": "array"}},
+        "cancel": {"about": "Signals the cancellation of a submitted operation still running; an operation that honours it (a host's start, call, invoke and drain, a guest's invoke) ends canceled. not_found once it has finished.", "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}, "output": {}},
+        "notify_fd": {"about": "The object's readiness descriptor (an eventfd on Linux, a pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows): readable while the object has events to take, results to collect, or is closing. Owned by the handle; watch it, do not read or close it.", "input": {"type": "object"}, "output": {"type": "integer"}}
+      },
+      "events": {
+        "progress": {"about": "A progress or log event of the call whose tag it carries.", "answer": "none", "call": true, "data": {"type": "object"}},
+        "backend_connect": {
+          "answer": "result",
+          "data": {"type": "object", "required": ["identity", "request"]},
+          "default_error": {"code": "unavailable", "message": "external provider connection failed"}
+        },
+        "backend_invoke": {
+          "answer": "result",
+          "data": {"type": "object", "required": ["identity", "request"]},
+          "default_error": {"code": "unavailable", "message": "external provider invocation failed"}
+        },
+        "reverse_authorize": {
+          "answer": "allow",
+          "data": {
+            "type": "object",
+            "required": [
+              "consumer",
+              "provider",
+              "request"
+            ]
+          },
+          "about": "An active reverse request with its exact consumer and provider identities. Denied unless the application answers allow."
+        }
+      }
+    },
+    "package_writer": {
+      "about": "An exclusive cooperating-writer directory at root/.package-write.lock. Open fails with exists on contention; close releases after checking ownership. Protect the home from hostile mutation. No automatic stale-lock recovery. Hold across planning, publication and trust changes; store operations do not acquire it implicitly.",
+      "config": {"type": "object", "required": ["object", "root"], "properties": {"object": {"const": "package_writer"}, "root": {"type": "string"}}},
+      "operations": {
+        "submit": {"about": "Runs any other operation of this object on the engine's worker pool and returns at once with its id; its outcome arrives in results. The asynchronous operations themselves are not submitted.", "input": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string"}, "input": {"type": "object"}}}, "output": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}},
+        "results": {"about": "Takes the finished submitted operations, oldest first, each {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at all) for one; closed once the handle is closed and none remain.", "input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}, "max": {"type": "integer"}}}, "output": {"type": "array"}},
+        "cancel": {"about": "Signals the cancellation of a submitted operation still running; an operation that honours it (a host's start, call, invoke and drain, a guest's invoke) ends canceled. not_found once it has finished.", "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}, "output": {}},
+        "notify_fd": {"about": "The object's readiness descriptor (an eventfd on Linux, a pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows): readable while the object has events to take, results to collect, or is closing. Owned by the handle; watch it, do not read or close it.", "input": {"type": "object"}, "output": {"type": "integer"}}
+      }
+    },
+    "store": {
+      "about": "An installed package store at one root.",
+      "config": {"type": "object", "required": ["object", "root"], "properties": {"layout": {"type": "object", "required": ["manifest_path"], "properties": {"manifest_path": {"type": "string"}, "fallback_path": {"type": "string"}}}, "object": {"const": "store"}, "root": {"type": "string"}, "limits": {"type": "object", "properties": {"max_artifact_bytes": {"type": "integer"}, "max_tree_files": {"type": "integer"}, "max_tree_bytes": {"type": "integer"}}}}},
+      "operations": {
+        "install": {"input": {"type": "object", "required": ["source"], "properties": {"source": {"type": "string"}, "preserve_executable": {"type": "boolean"}}}, "output": {"type": "object"}},
+        "upgrade": {"input": {"type": "object", "required": ["source"], "properties": {"source": {"type": "string"}, "preserve_executable": {"type": "boolean"}}}, "output": {"type": "object"}},
+        "replace": {"input": {"type": "object", "required": ["source"], "properties": {"source": {"type": "string"}, "preserve_executable": {"type": "boolean"}}}, "output": {"type": "object"}},
+        "install_archive": {"input": {"type": "object", "required": ["archive", "sha256"], "properties": {"archive": {"type": "string"}, "sha256": {"type": "string"}, "id": {"type": "string"}, "preserve_executable": {"type": "boolean"}, "max_archive_bytes": {"type": "integer"}}}, "output": {"type": "object"}},
+        "remove": {"input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}, "output": {}},
+        "load": {"input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}, "output": {"type": "object"}},
+        "receipt": {"input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}, "output": {"type": "object"}},
+        "ids": {"input": {"type": "object"}, "output": {"type": "array"}},
+        "list": {"input": {"type": "object"}, "output": {"type": "array"}},
+        "verify": {"input": {"type": "object"}, "output": {}},
+        "list_unverified": {"input": {"type": "object"}, "output": {"type": "array"}},
+        "snapshot": {"about": "Copy a digest-reviewed package into this private store without replacement or trust; caller owns writer coordination and cleanup.", "input": {"type": "object", "required": ["source", "id", "reviewed_digest"], "properties": {"source": {"type": "string"}, "id": {"type": "string"}, "reviewed_digest": {"type": "string"}}}, "output": {"type": "object"}},
+        "resolve_entrypoint": {"input": {"type": "object", "required": ["id", "contract", "version", "protocol"], "properties": {"id": {"type": "string"}, "contract": {"type": "string"}, "version": {"type": "string"}, "protocol": {"type": "string"}, "reviewed_digest": {"type": "string"}, "os": {"type": "string"}, "arch": {"type": "string"}}}, "output": {"type": "object"}},
+        "submit": {"about": "Runs any other operation of this object on the engine's worker pool and returns at once with its id; its outcome arrives in results. The asynchronous operations themselves are not submitted.", "input": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string"}, "input": {"type": "object"}}}, "output": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}},
+        "results": {"about": "Takes the finished submitted operations, oldest first, each {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at all) for one; closed once the handle is closed and none remain.", "input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}, "max": {"type": "integer"}}}, "output": {"type": "array"}},
+        "cancel": {"about": "Signals the cancellation of a submitted operation still running; an operation that honours it (a host's start, call, invoke and drain, a guest's invoke) ends canceled. not_found once it has finished.", "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}, "output": {}},
+        "notify_fd": {"about": "The object's readiness descriptor (an eventfd on Linux, a pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows): readable while the object has events to take, results to collect, or is closing. Owned by the handle; watch it, do not read or close it.", "input": {"type": "object"}, "output": {"type": "integer"}}
+      }
+    },
+    "layered": {
+      "about": "Several store roots read as one, the first holding an id winning.",
+      "config": {"type": "object", "required": ["object", "roots"], "properties": {"layout": {"type": "object", "required": ["manifest_path"], "properties": {"manifest_path": {"type": "string"}, "fallback_path": {"type": "string"}}}, "object": {"const": "layered"}, "roots": {"type": "array", "items": {"type": "string"}}, "limits": {"type": "object"}}},
+      "operations": {
+        "load": {"input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "string"}}}, "output": {"type": "object", "properties": {"layer": {"type": "integer"}, "manifest": {"type": "object"}}}},
+        "list": {"input": {"type": "object"}, "output": {"type": "array"}},
+        "verify": {"input": {"type": "object"}, "output": {}},
+        "list_unverified": {"input": {"type": "object"}, "output": {"type": "array"}},
+        "submit": {"about": "Runs any other operation of this object on the engine's worker pool and returns at once with its id; its outcome arrives in results. The asynchronous operations themselves are not submitted.", "input": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string"}, "input": {"type": "object"}}}, "output": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}},
+        "results": {"about": "Takes the finished submitted operations, oldest first, each {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at all) for one; closed once the handle is closed and none remain.", "input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}, "max": {"type": "integer"}}}, "output": {"type": "array"}},
+        "cancel": {"about": "Signals the cancellation of a submitted operation still running; an operation that honours it (a host's start, call, invoke and drain, a guest's invoke) ends canceled. not_found once it has finished.", "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}, "output": {}},
+        "notify_fd": {"about": "The object's readiness descriptor (an eventfd on Linux, a pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows): readable while the object has events to take, results to collect, or is closing. Owned by the handle; watch it, do not read or close it.", "input": {"type": "object"}, "output": {"type": "integer"}}
+      }
+    },
+    "registry": {
+      "config": {"type":"object","required":["object"],"properties":{"object":{"const":"registry"}}},
+      "operations": {
+        "register": {"input":{"type":"object","required":["name","version","target"]},"output":{}},
+        "unregister": {"input":{"type":"object","required":["name","version"]},"output":{}},
+        "route": {"input":{"type":"object","required":["name","version","operation","target_name","target_version","target_operation"]},"output":{}},
+        "submit": {"about": "Runs any other operation of this object on the engine's worker pool and returns at once with its id; its outcome arrives in results. The asynchronous operations themselves are not submitted.", "input": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string"}, "input": {"type": "object"}}}, "output": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}},
+        "results": {"about": "Takes the finished submitted operations, oldest first, each {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at all) for one; closed once the handle is closed and none remain.", "input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}, "max": {"type": "integer"}}}, "output": {"type": "array"}},
+        "cancel": {"about": "Signals the cancellation of a submitted operation still running; an operation that honours it (a host's start, call, invoke and drain, a guest's invoke) ends canceled. not_found once it has finished.", "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}, "output": {}},
+        "notify_fd": {"about": "The object's readiness descriptor (an eventfd on Linux, a pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows): readable while the object has events to take, results to collect, or is closing. Owned by the handle; watch it, do not read or close it.", "input": {"type": "object"}, "output": {"type": "integer"}}
+      }
+    },
+    "host": {
+      "about": "A session with one plugin over a child process or a C ABI shared library. Its callbacks are events.",
+      "config": {"type": "object", "required": ["object", "descriptor", "backend", "verify", "authorize"], "properties": {
+        "object": {"const": "host"},
+        "descriptor": {"type": "object"},
+        "backend": {"type": "object", "required": ["kind"], "properties": {"kind": {"enum": ["process", "command", "shared_library", "events"]}, "artifact": {"type": "string", "description": "Required by command_scope: a regular file in its reviewed snapshot. Host policy may select an interpreter as executable."}, "external_liveness": {"type": "boolean", "description": "Host-only: worker already has a private parent-death monitor; do not preempt its cleanup with another guard."}, "executable": {"type": "string"}, "arguments": {"type": "array", "items": {"type": "string"}}, "environment": {"type": "array", "items": {"type": "string"}}, "working_directory": {"type": "string"}, "stderr_bytes": {"type": "integer"}, "standard": {"type": "array", "minItems": 3, "maxItems": 3, "items": {"type": "integer", "minimum": 0}, "description": "Borrowed stdin, stdout and stderr POSIX fds or Windows HANDLEs for command launches."}, "extra_fds": {"type": "array", "items": {"type": "integer", "minimum": 3, "maximum": 64}, "description": "Explicit POSIX descriptors inherited by command guests."}, "path": {"type": "string"}}},
+        "requirements": {"type": "array"},
+        "registry": {"type":"integer"},
+        "routes": {"type": "array", "items": {"type": "object", "required": ["contract", "operation", "target"]}},
+        "verify": {"enum": ["allow", "event"]},
+        "authorize": {"enum": ["allow", "event"]},
+        "observe": {"type": "boolean"},
+        "services": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}, "max_payload_bytes": {"type": "integer"}, "max_in_flight": {"type": "integer"}}},
+        "event_timeout_ms": {"type": "integer"}}},
+      "operations": {
+        "backend_progress": {"input": {"type": "object", "required": ["frame"]}, "output": {"type": "boolean"}},
+        "backend_reverse": {"input": {"type": "object", "required": ["frame"]}, "output": {"type": "object"}},
+        "process_exit": {"input": {"type": "object"}, "output": {"type": "integer"}, "about": "Child exit code, -1 while running; POSIX signals use 128+signal."},
+        "process_id": {"about": "Live child PID locator; closed unless ready, unsupported for non-process backends. Not a durable process identity.","input": {"type": "object"},"output": {"type": "integer"}},
+        "start": {"input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}}}, "output": {}},
+        "call": {"about": "A call the engine fills in (identity, deadline, id). With progress, its progress events carry the call's tag.", "input": {"type": "object", "required": ["call"], "properties": {"call": {"type": "object", "required": ["contract", "operation"]}, "timeout_ms": {"type": "integer"}, "tag": {"type": "string"}, "progress": {"type": "object", "properties": {"events_per_second": {"type": "integer"}, "bytes_per_second": {"type": "integer"}}}}}, "output": {"type": "object"}, "raises": ["progress", "authorize", "observe", "backend_invoke", "reverse_authorize", "reverse"]},
+        "invoke": {"input": {"type": "object", "required": ["request"], "properties": {"request": {"type": "object"}, "timeout_ms": {"type": "integer"}}}, "output": {"type": "object"}},
+        "drain": {"input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}}}, "output": {}},
+        "state": {"input": {"type": "object"}, "output": {"enum": ["created", "ready", "draining", "closed", "failed"]}},
+        "stderr": {"input": {"type": "object"}, "output": {"type": "string"}},
+        "events": {"input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}, "max": {"type": "integer"}}}, "output": {"type": "array"}},
+        "answer": {"input": {"type": "object", "required": ["ticket"]}, "output": {}},
+        "sequence": {"input": {"type": "object"}, "output": {"type": "integer"}},
+        "submit": {"about": "Runs any other operation of this object on the engine's worker pool and returns at once with its id; its outcome arrives in results. The asynchronous operations themselves are not submitted.", "input": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string"}, "input": {"type": "object"}}}, "output": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}},
+        "results": {"about": "Takes the finished submitted operations, oldest first, each {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at all) for one; closed once the handle is closed and none remain.", "input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}, "max": {"type": "integer"}}}, "output": {"type": "array"}},
+        "cancel": {"about": "Signals the cancellation of a submitted operation still running; an operation that honours it (a host's start, call, invoke and drain, a guest's invoke) ends canceled. not_found once it has finished.", "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}, "output": {}},
+        "notify_fd": {"about": "The object's readiness descriptor (an eventfd on Linux, a pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows): readable while the object has events to take, results to collect, or is closing. Owned by the handle; watch it, do not read or close it.", "input": {"type": "object"}, "output": {"type": "integer"}}
+      },
+      "events": {
+        "backend_connect": {"answer": "result", "data": {}, "default_error": {"code": "operation_failed", "message": "backend connection failed"}},
+        "backend_invoke": {"call": true, "answer": "result", "data": {"type": "object"}, "default_error": {"code": "operation_failed", "message": "backend invocation failed"}},
+        "backend_close": {"answer": "none", "data": {}},
+        "verify": {"about": "The verify policy, when verify is event: the descriptor the host is about to admit, with the tag of the start that admits it.", "call": true, "answer": "allow", "data": {"type": "object"}},
+        "authorize": {"about": "The authorize policy, when authorize is event: every request before it is sent.", "call": true, "answer": "allow", "data": {"type": "object"}},
+        "reverse_authorize": {"about": "A reverse call the plugin makes, before it is served (with services).", "call": true, "answer": "allow", "data": {"type": "object"}},
+        "reverse": {"about": "A reverse call to serve: answered with a payload or a public error.", "call": true, "answer": "result", "data": {"type": "object"}, "default_error": {"code": "operation_failed", "message": "host service failed"}},
+        "progress": {"about": "A progress or log event of the call whose tag it carries.", "answer": "none", "call": true, "data": {"type": "object"}},
+        "observe": {"about": "An observer event (with observe).", "call": true, "answer": "none", "data": {"type": "object"}},
+        "dropped": {"about": "How many events were dropped since the last delivery: the queue was full.", "answer": "none", "data": {"type": "integer"}}
+      }
+    },
+    "guest": {
+      "about": "A plugin served by the binding: the engine validates each request and frames its response, and the request is an event the binding answers with a payload or a public error.",
+      "config": {"type": "object", "required": ["object", "descriptor"], "properties": {
+        "object": {"const": "guest"},
+        "descriptor": {"type": "object"},
+        "max_call_ms": {"type": "integer", "description": "The longest a request may take; 0 or absent is 30000."}}},
+      "operations": {
+        "descriptor": {"input": {"type": "object"}, "output": {"type": "object"}},
+        "invoke": {"about": "One request envelope in, its response envelope out: a request the guest does not serve, or one not answered in time, is answered with a public error. invalid when the request cannot be read at all.", "input": {"type": "object", "required": ["request"], "properties": {"request": {"type": "object"}, "timeout_ms": {"type": "integer"}, "tag": {"type": "string"}}}, "output": {"type": "object"}},
+        "events": {"input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}, "max": {"type": "integer"}}}, "output": {"type": "array"}},
+        "answer": {"input": {"type": "object", "required": ["ticket"]}, "output": {}},
+        "sequence": {"input": {"type": "object"}, "output": {"type": "integer"}},
+        "submit": {"about": "Runs any other operation of this object on the engine's worker pool and returns at once with its id; its outcome arrives in results. The asynchronous operations themselves are not submitted.", "input": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string"}, "input": {"type": "object"}}}, "output": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}},
+        "results": {"about": "Takes the finished submitted operations, oldest first, each {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at all) for one; closed once the handle is closed and none remain.", "input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}, "max": {"type": "integer"}}}, "output": {"type": "array"}},
+        "cancel": {"about": "Signals the cancellation of a submitted operation still running; an operation that honours it (a host's start, call, invoke and drain, a guest's invoke) ends canceled. not_found once it has finished.", "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}, "output": {}},
+        "notify_fd": {"about": "The object's readiness descriptor (an eventfd on Linux, a pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows): readable while the object has events to take, results to collect, or is closing. Owned by the handle; watch it, do not read or close it.", "input": {"type": "object"}, "output": {"type": "integer"}}
+      },
+      "events": {
+        "request": {"about": "A validated request to serve, with the tag of its invoke; it waits as long as its call allows.", "call": true, "answer": "result", "data": {"type": "object"}, "default_error": {"code": "operation_failed", "message": "plugin operation failed"}}
+      }
+    },
+    "command_scope": {
+      "about": "Reviewed dependency snapshots owned by one command broker. Application policy receives authenticated consumer identity; an environment address never grants package approval.",
+      "config": {
+        "type": "object",
+        "required": [
+          "packages",
+          "root",
+          "os",
+          "arch",
+          "temp_root"
+        ],
+        "properties": {"layout": {"type": "object", "required": ["manifest_path"], "properties": {"manifest_path": {"type": "string"}, "fallback_path": {"type": "string"}}}}
+      },
+      "operations": {
+        "process_start": {"about": "Start an ordinary command node (no guest handshake). Host-only policy; command_scope restricts artifact to its reviewed snapshot. Borrowed standard handles are duplicated at start. extra_fds map to child descriptors 3 onward (POSIX only).", "input": {"type": "object", "required": ["executable", "arguments", "environment", "standard"], "properties": {"artifact": {"type": "string", "description": "Required by command_scope: a regular file in its reviewed snapshot. Host policy may select an interpreter as executable."}, "external_liveness": {"type": "boolean", "description": "Host-only: worker already has a private parent-death monitor; do not preempt its cleanup with another guard."}, "executable": {"type": "string"}, "arguments": {"type": "array", "items": {"type": "string"}}, "environment": {"type": "array", "items": {"type": "string"}}, "directory": {"type": "string"}, "standard": {"type": "array", "items": {"type": "integer"}}, "extra_fds": {"type": "array", "items": {"type": "integer"}}}}, "output": {"type": "integer"}},
+        "process_poll": {"about": "Observe a command node. exit is -1 while running or the shell exit code. C owns reaping.", "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}, "output": {"type": "object"}},
+        "process_close": {"about": "Kill the command process group/job and reap its leader, then release this node. Graph close does this for all remaining nodes before snapshots are removed.", "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}, "output": {"type": "null"}},
+
+        "view": {
+          "about": "Host-only snapshot directory, selected consumer tokens and resolved bindings. Never expose all tokens to a guest.",
+          "input": {
+            "type": "object"
+          },
+          "output": {
+            "type": "object"
+          }
+        },
+        "dispatch": {
+          "input": {
+            "type": "object",
+            "required": [
+              "token",
+              "request"
+            ]
+          },
+          "output": {
+            "type": "object"
+          }
+        },
+        "events": {
+          "input": {
+            "type": "object"
+          },
+          "output": {
+            "type": "array"
+          }
+        },
+        "answer": {
+          "input": {
+            "type": "object"
+          },
+          "output": {}
+        },
+        "sequence": {
+          "input": {
+            "type": "object"
+          },
+          "output": {
+            "type": "integer"
+          }
+        },
+        "submit": {"about": "Runs any other operation of this object on the engine's worker pool and returns at once with its id; its outcome arrives in results. The asynchronous operations themselves are not submitted.", "input": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string"}, "input": {"type": "object"}}}, "output": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}},
+        "results": {"about": "Takes the finished submitted operations, oldest first, each {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at all) for one; closed once the handle is closed and none remain.", "input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}, "max": {"type": "integer"}}}, "output": {"type": "array"}},
+        "cancel": {"about": "Signals the cancellation of a submitted operation still running; an operation that honours it (a host's start, call, invoke and drain, a guest's invoke) ends canceled. not_found once it has finished.", "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}, "output": {}},
+        "notify_fd": {"about": "The object's readiness descriptor (an eventfd on Linux, a pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows): readable while the object has events to take, results to collect, or is closing. Owned by the handle; watch it, do not read or close it.", "input": {"type": "object"}, "output": {"type": "integer"}}
+      },
+      "events": {
+        "dispatch": {
+          "answer": "result",
+          "data": {
+            "type": "object"
+          },
+          "default_error": {
+            "code": "denied",
+            "message": "command not authorized"
+          }
+        }
+      }
+    },
+    "peer": {
+      "about": "Same-user local peers on macOS, Linux and Windows. C owns transport, authentication, leases and cancellation; runtime-thread events supply host policy.",
+      "config": {
+        "type": "object",
+        "required": [
+          "mode"
+        ],
+        "properties": {
+          "mode": {
+            "type": "string"
+          },
+          "namespace": {
+            "type": "string"
+          },
+          "session_id": {
+            "type": "string"
+          },
+          "descriptor": {
+            "type": "object"
+          },
+          "advertisement": {
+            "type": "object"
+          },
+          "binding_digest": {
+            "type": "string"
+          }
+        }
+      },
+      "operations": {
+        "start": {
+          "input": {
+            "type": "object"
+          },
+          "output": {
+            "type": "object"
+          }
+        },
+        "status": {
+          "input": {
+            "type": "object"
+          },
+          "output": {
+            "type": "object"
+          }
+        },
+        "stop": {
+          "input": {
+            "type": "object"
+          },
+          "output": {
+            "type": "object"
+          }
+        },
+        "events": {
+          "input": {
+            "type": "object"
+          },
+          "output": {
+            "type": "array"
+          }
+        },
+        "answer": {
+          "input": {
+            "type": "object"
+          },
+          "output": {}
+        },
+        "sequence": {
+          "input": {
+            "type": "object"
+          },
+          "output": {
+            "type": "integer"
+          }
+        },
+        "submit": {"about": "Runs any other operation of this object on the engine's worker pool and returns at once with its id; its outcome arrives in results. The asynchronous operations themselves are not submitted.", "input": {"type": "object", "required": ["op"], "properties": {"op": {"type": "string"}, "input": {"type": "object"}}}, "output": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}},
+        "results": {"about": "Takes the finished submitted operations, oldest first, each {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at all) for one; closed once the handle is closed and none remain.", "input": {"type": "object", "properties": {"timeout_ms": {"type": "integer"}, "max": {"type": "integer"}}}, "output": {"type": "array"}},
+        "cancel": {"about": "Signals the cancellation of a submitted operation still running; an operation that honours it (a host's start, call, invoke and drain, a guest's invoke) ends canceled. not_found once it has finished.", "input": {"type": "object", "required": ["id"], "properties": {"id": {"type": "integer"}}}, "output": {}},
+        "notify_fd": {"about": "The object's readiness descriptor (an eventfd on Linux, a pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows): readable while the object has events to take, results to collect, or is closing. Owned by the handle; watch it, do not read or close it.", "input": {"type": "object"}, "output": {"type": "integer"}}
+      },
+      "events": {
+        "peer_directory": {
+          "about": "The caller's directory of live peers: {operation, input} for one of its operations (peer_list, peer_publish, peer_withdraw), answered with that operation's result. The engine keeps no directory of its own.",
+          "answer": "result",
+          "data": {
+            "type": "object"
+          },
+          "default_error": {
+            "code": "denied",
+            "message": "peer host did not approve"
+          }
+        },
+        "peer_review": {
+          "answer": "result",
+          "data": {
+            "type": "object"
+          },
+          "default_error": {
+            "code": "denied",
+            "message": "peer host did not approve"
+          }
+        },
+        "peer_invoke": {
+          "answer": "result",
+          "data": {
+            "type": "object"
+          },
+          "default_error": {
+            "code": "denied",
+            "message": "peer host did not approve"
+          }
+        },
+        "peer_renew": {
+          "answer": "result",
+          "data": {
+            "type": "object"
+          },
+          "default_error": {
+            "code": "denied",
+            "message": "peer host did not approve"
+          }
+        }
+      }
+    }
+  },
+  "events": {
+    "about": "Objects with events answer events, answer and sequence. An event is {seq, ticket, kind, tag?, data}; ticket is not 0 for one that asks, and an asking event not answered in time is a denial. answer allow is {ticket, allow}; answer result is {ticket, payload} or {ticket, error}. seq counts queued events from 1; once an operation returns, every event it raised has a seq no greater than what sequence then says. events fails with closed or not_found once the object is closed."
+  }
+}

@@ -34,8 +34,21 @@ TARGETS=${EXT_RELEASE_TARGETS:-"darwin/amd64 darwin/arm64 linux/amd64 linux/arm6
 verify=$(mktemp -d "$OUTPUT/.engine-check.XXXXXX")
 for target in $TARGETS; do
   python3 "$ROOT/scripts/stage-cli-engine.py" verify "$NATIVE/$target" "$target" "$verify/$target"
+  case "$target" in windows/*) built=ext.exe ;; *) built=ext ;; esac
+  [ -f "$NATIVE/$target/$built" ] || { printf 'ext: no native ext was built for %s\n' "$target" >&2; exit 1; }
 done
 rm -rf "$verify"
+
+# Each product is sealed for its target by this runner's own ext (ext package seal, lib/pledge's
+# package_seal), laid out as a bundle is so it finds its engine beside it.
+host=$(go env GOHOSTOS)/$(go env GOHOSTARCH)
+case "$host" in windows/*) host_ext=ext.exe ;; *) host_ext=ext ;; esac
+[ -f "$NATIVE/$host/$host_ext" ] || { printf 'ext: no native ext for this runner (%s) to seal the products with\n' "$host" >&2; exit 1; }
+sealer=$(mktemp -d "$OUTPUT/.ext-sealer.XXXXXX")
+trap 'rm -rf "$sealer"' EXIT INT TERM
+cp "$NATIVE/$host/$host_ext" "$sealer/$host_ext"
+python3 "$ROOT/scripts/stage-cli-engine.py" verify "$NATIVE/$host" "$host" "$sealer/ext-lib"
+SEAL="$sealer/$host_ext"
 
 build_bundle() {
   os=$1
@@ -44,9 +57,8 @@ build_bundle() {
   staging=$(mktemp -d "$OUTPUT/.ext-release.XXXXXX")
   bundle="$staging/ext"
   mkdir -p "$bundle/bin/ext-packages"
-  (cd "$ROOT" && CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
-    go build -trimpath -ldflags "-s -w -X github.com/webong/ext/cmd/ext/internal/app.Version=${VERSION#v}" \
-    -o "$bundle/bin/ext$extension" ./cmd/ext)
+  # ext is C++ and built natively for each target beside its engine (scripts/release/ext/native.sh).
+  cp "$NATIVE/$os/$arch/ext$extension" "$bundle/bin/ext$extension"
   for product in ctx ctn cto; do
     case "$product" in
       ctx) product_version=$CTX_VERSION ;;
@@ -57,8 +69,9 @@ build_bundle() {
     mkdir -p "$package_dir"
     (cd "$ROOT" && CGO_ENABLED=0 GOOS="$os" GOARCH="$arch" \
       go build -trimpath -ldflags "-s -w -X github.com/webong/ext/src/$product/internal/app.Version=$product_version" \
-      -o "$package_dir/$product$extension" "./src/$product/plugin")
-    (cd "$ROOT" && go run ./cmd/ext/tools/package-product "$product" "$product_version" "$os" "$arch" "$package_dir/$product$extension")
+      -o "$package_dir/$product$extension" "./src/$product")
+    cp "$ROOT/src/$product/package.json" "$package_dir/ext.json"
+    EXT_OFFLINE=1 "$SEAL" package seal "$package_dir" --os "$os" --arch "$arch" --version "$product_version" >/dev/null
   done
   python3 "$ROOT/scripts/stage-cli-engine.py" verify "$NATIVE/$os/$arch" "$os/$arch" "$bundle/bin/ext-lib"
   cp "$ROOT/LICENSE" "$bundle/"

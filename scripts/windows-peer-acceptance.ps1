@@ -12,21 +12,22 @@ New-Item -ItemType Directory -Force $packages | Out-Null
 
 Push-Location (Split-Path -Parent $PSScriptRoot)
 try {
-    cmake -S lib/plugin -B $plugin -A x64 -DEXT_BUILD_SHARED=ON
-    cmake --build $plugin --config Release --target ext_plugin_host_shared ext_peer_test --parallel
+    cmake -S lib/pledge -B $plugin -A x64 -DEXT_BUILD_SHARED=ON
+    cmake --build $plugin --config Release --target ext_pledge_host_shared ext_peer_test --parallel
     cmake -S lib/ledger -B $ledger -A x64 -DEXT_LEDGER_SHARED=ON -DEXT_LEDGER_TESTS=OFF
     cmake --build $ledger --config Release --target ext_ledger_shared --parallel
-    $env:EXT_PLUGIN_LIBRARY = (Get-Item (Join-Path $plugin 'Release/ext_plugin_host.dll')).FullName
+    $env:EXT_PLEDGE_LIBRARY = (Get-Item (Join-Path $plugin 'Release/ext_pledge_host.dll')).FullName
     $env:EXT_LEDGER_LIBRARY = (Get-Item (Join-Path $ledger 'Release/ext_ledger.dll')).FullName
 
-    & (Join-Path $plugin 'Release/ext_peer_test.exe') $env:EXT_LEDGER_LIBRARY (Join-Path $OutputDir 'test-ledger')
+    & (Join-Path $plugin 'Release/ext_peer_test.exe')
 
     $failures = [System.Collections.Generic.List[string]]::new()
     try {
         Write-Host 'Windows surface guest'
-        $env:CGO_ENABLED = '0'
-        $env:EXT_SURFACE_EXT = Join-Path $OutputDir ext.exe
-        go build -o $env:EXT_SURFACE_EXT ./cmd/ext
+        $extBuild = Join-Path $OutputDir 'ext-cli'
+        cmake -S bin/cmd -B $extBuild -A x64 -DEXT_CLI_BUILD_TESTS=OFF
+        cmake --build $extBuild --config Release --target ext --parallel
+        $env:EXT_SURFACE_EXT = (Get-Item (Join-Path $extBuild 'Release/ext.exe')).FullName
 
         $surface = 'pkg/ext-windows/act/capture/surface'
         dotnet publish "$surface/Guest/Ext.System.Surface.Guest.csproj" -c Release -r win-x64 --self-contained true `

@@ -31,7 +31,6 @@ func TestStandaloneReleaseGate(t *testing.T) {
 		{"missing required module", "1", "pkg/missing", "1", "0", "missing go.mod", true},
 		{"adapter explicitly required", "1", "adapters/provider", "1", "0", "adapters ship through the Ext package registry", true},
 		{"example explicitly required", "1", "examples/demo", "1", "0", "test and example modules are never published", true},
-		{"product explicitly required", "1", "cmd/ext", "1", "0", "executable-only module cannot be checked standalone", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()

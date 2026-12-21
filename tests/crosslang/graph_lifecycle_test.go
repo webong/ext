@@ -3,6 +3,7 @@ package crosslang_test
 import (
 	"encoding/json"
 	"errors"
+	sealer "github.com/webong/ext/pkg/ext-go/cengine/pledge/packages"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,9 +11,9 @@ import (
 	"runtime"
 	"testing"
 
+	graphledger "github.com/webong/ext/pkg/ext-go/cengine/ledger"
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	graphledger "github.com/webong/ext/pkg/ext-go/engine/ledger"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/store"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/store"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest"
 )
@@ -129,7 +130,7 @@ func TestExtGraphReconciliation(t *testing.T) {
 }
 
 func TestExtGraphLiveProcess(t *testing.T) {
-	plugin, ledger := graphLibrary(t, "EXT_PLUGIN_LIBRARY", "ext_plugin"), graphLibrary(t, "EXT_LEDGER_LIBRARY", "ext_ledger")
+	plugin, ledger := graphLibrary(t, "EXT_PLEDGE_LIBRARY", "ext_pledge"), graphLibrary(t, "EXT_LEDGER_LIBRARY", "ext_ledger")
 	source, scratch := t.TempDir(), t.TempDir()
 	binary := filepath.Join(source, "guest")
 	if runtime.GOOS == "windows" {
@@ -152,7 +153,7 @@ func TestExtGraphLiveProcess(t *testing.T) {
 		if err := os.WriteFile(path, artifact, 0700); err != nil {
 			t.Fatal(err)
 		}
-		m, err := packagekit.ExecutableManifest(id, "", descriptor.Contracts, path)
+		m, err := sealer.ExecutableManifest(id, "", descriptor.Contracts, path)
 		if err != nil {
 			t.Fatal(err)
 		}

@@ -1,0 +1,470 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "cto.admission/v1. The validator in pkg/ext-go/engine/plugin/validate/jsonschema checks every fixture against it; sandbox.Policy.Validate and Report.Validate carry the rules a schema cannot state (canonical paths, class consistency).",
+  "$defs": {
+    "Boundary": {
+      "type": "string",
+      "enum": [
+        "in-process",
+        "process",
+        "confined",
+        "runtime",
+        "container",
+        "kernel"
+      ],
+      "description": "Where isolation is enforced. The levels are not a ranking."
+    },
+    "Access": {
+      "type": "string",
+      "enum": [
+        "read",
+        "write",
+        "execute"
+      ]
+    },
+    "Class": {
+      "type": "string",
+      "enum": [
+        "filesystem",
+        "network.none",
+        "network.ports",
+        "network.proxy",
+        "network.open",
+        "process",
+        "devices",
+        "environment",
+        "resources.memoryBytes",
+        "resources.milliCpu",
+        "resources.pids",
+        "resources.cpuTimeMs",
+        "resources.wallTimeMs",
+        "resources.openFiles",
+        "resources.writeBytes",
+        "lifecycle.fresh",
+        "lifecycle.workspace",
+        "lifecycle.snapshot.filesystem",
+        "lifecycle.snapshot.memory"
+      ]
+    },
+    "Path": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^(/|\\\\\\\\|[A-Za-z]:[\\\\/])",
+          "maxLength": 4096,
+          "description": "Absolute and slash-separated, with no empty, '.' or '..' component."
+        },
+        "access": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Access"
+          },
+          "minItems": 1,
+          "maxItems": 3,
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "access"
+      ],
+      "description": "Access to one absolute path and everything below it."
+    },
+    "Host": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "host",
+        "port"
+      ]
+    },
+    "Network": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "none",
+            "ports",
+            "proxy",
+            "open"
+          ],
+          "description": "An empty mode is none."
+        },
+        "ports": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          },
+          "maxItems": 256,
+          "uniqueItems": true
+        },
+        "hosts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Host"
+          },
+          "maxItems": 256
+        }
+      },
+      "additionalProperties": false
+    },
+    "ProcessPolicy": {
+      "type": "object",
+      "properties": {
+        "children": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "Resources": {
+      "type": "object",
+      "properties": {
+        "memoryBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Bytes of memory."
+        },
+        "milliCpu": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Thousandths of a CPU."
+        },
+        "pids": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Processes."
+        },
+        "cpuTimeMs": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "CPU time."
+        },
+        "wallTimeMs": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Wall time."
+        },
+        "openFiles": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Open files."
+        },
+        "writeBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Bytes written."
+        }
+      },
+      "additionalProperties": false,
+      "description": "Bounds. An absent field sets no bound; zero or negative is invalid."
+    },
+    "Secret": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "ref"
+      ]
+    },
+    "Environment": {
+      "type": "object",
+      "properties": {
+        "names": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 32768
+          },
+          "maxItems": 256,
+          "uniqueItems": true
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 32768
+          },
+          "maxItems": 256
+        },
+        "secrets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Secret"
+          },
+          "maxItems": 256
+        }
+      },
+      "additionalProperties": false
+    },
+    "Lifecycle": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "fresh",
+            "workspace",
+            "snapshot"
+          ],
+          "description": "An empty mode is fresh."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "restore": {
+          "type": "string",
+          "enum": [
+            "filesystem",
+            "memory"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
+    "Policy": {
+      "type": "object",
+      "properties": {
+        "filesystem": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Path"
+          },
+          "maxItems": 256
+        },
+        "network": {
+          "$ref": "#/$defs/Network"
+        },
+        "process": {
+          "$ref": "#/$defs/ProcessPolicy"
+        },
+        "devices": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "maxItems": 64,
+          "uniqueItems": true
+        },
+        "resources": {
+          "$ref": "#/$defs/Resources"
+        },
+        "environment": {
+          "$ref": "#/$defs/Environment"
+        },
+        "lifecycle": {
+          "$ref": "#/$defs/Lifecycle"
+        }
+      },
+      "additionalProperties": false,
+      "description": "What code can touch inside a boundary: a request, a policy or a grant. Everything not listed is denied."
+    },
+    "Refusal": {
+      "type": "object",
+      "properties": {
+        "class": {
+          "$ref": "#/$defs/Class"
+        },
+        "path": {
+          "type": "string"
+        },
+        "access": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Access"
+          }
+        },
+        "host": {
+          "$ref": "#/$defs/Host"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "class"
+      ]
+    },
+    "Report": {
+      "type": "object",
+      "properties": {
+        "boundary": {
+          "$ref": "#/$defs/Boundary"
+        },
+        "driver": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "grant": {
+          "$ref": "#/$defs/Policy"
+        },
+        "refused": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Refusal"
+          }
+        },
+        "enforced": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Class"
+          },
+          "uniqueItems": true
+        },
+        "unenforced": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Class"
+          },
+          "uniqueItems": true
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "boundary",
+        "grant",
+        "enforced"
+      ],
+      "description": "What the prepared runner reports: where it ran, what it granted and what it actually enforced."
+    },
+    "Request": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "pattern": "^(/|\\\\\\\\|[A-Za-z]:[\\\\/])",
+          "maxLength": 32768,
+          "description": "The runner, already selected and trusted by the consumer."
+        },
+        "args": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 32768
+          },
+          "maxItems": 256
+        },
+        "env": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 32768,
+            "pattern": "^[^=]+="
+          },
+          "maxItems": 1024
+        },
+        "dir": {
+          "type": "string",
+          "pattern": "^(/|\\\\\\\\|[A-Za-z]:[\\\\/])",
+          "maxLength": 32768
+        },
+        "accept": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Boundary"
+          },
+          "minItems": 1,
+          "maxItems": 6,
+          "uniqueItems": true,
+          "description": "The boundaries the consumer accepts."
+        },
+        "policy": {
+          "$ref": "#/$defs/Policy"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 86400000,
+          "description": "Bounds the whole run, preparation and admission included."
+        },
+        "maxOutputBytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1048576,
+          "description": "What is kept of each of stdout and stderr; zero uses 4096."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "path",
+        "accept",
+        "policy",
+        "timeoutMs"
+      ],
+      "description": "Asks CTO to run a runner's run-verified operation under admission."
+    },
+    "Result": {
+      "type": "object",
+      "properties": {
+        "report": {
+          "$ref": "#/$defs/Report"
+        },
+        "exitCode": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647
+        },
+        "stdout": {
+          "type": "string",
+          "format": "base64",
+          "description": "Base64 of the kept bytes."
+        },
+        "stderr": {
+          "type": "string",
+          "format": "base64",
+          "description": "Base64 of the kept bytes."
+        },
+        "timedOut": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "report",
+        "exitCode"
+      ],
+      "description": "The outcome of an admitted run. A refusal is an error with one of the contract's codes instead."
+    }
+  }
+}

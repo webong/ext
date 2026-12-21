@@ -1,14 +1,14 @@
 # frozen_string_literal: true
 
 $LOAD_PATH.unshift(File.expand_path("../lib", __dir__))
-require "ext_io/plugin"
+require "ext_io/guest"
 require "minitest/autorun"
 require "json"
 require "stringio"
 
 module TestHelper
-  P = ExtIO::Plugin
-  FIXTURES = File.expand_path("../../../lib/plugin/testdata/v1", __dir__)
+  P = EXT::IO::Guest
+  FIXTURES = File.expand_path("../../../lib/pledge/testdata/v1", __dir__)
 
   module_function
 

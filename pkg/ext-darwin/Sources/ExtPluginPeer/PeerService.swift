@@ -158,9 +158,9 @@ enum PeerWire {
     static func validate(_ data: Data) throws {
         guard !data.isEmpty, data.count <= maxFrame else { throw PeerError.invalid }
         let status = data.withUnsafeBytes { raw in
-            ext_plugin_host_validate_json(raw.bindMemory(to: UInt8.self).baseAddress, raw.count)
+            ext_pledge_host_validate_json(raw.bindMemory(to: UInt8.self).baseAddress, raw.count)
         }
-        guard status == ext_plugin_status(EXT_PLUGIN_OK) else { throw PeerError.invalid }
+        guard status == ext_pledge_status(EXT_PLEDGE_OK) else { throw PeerError.invalid }
     }
 
     struct Request: Encodable {

@@ -7,19 +7,6 @@ export {download,MAX_REDIRECTS,DEFAULT_MAX_BYTES} from './download.mjs';
 const require=createRequire(import.meta.url);
 const json=value=>JSON.stringify(value??null);
 const timeout=value=>{value??=30_000;if(!Number.isInteger(value)||value<1||value>0xffffffff)throw new TypeError('timeout must be 1..4294967295 milliseconds');return value;};
-// Cancellation belongs to each callback invocation. A late promise can settle
-// safely after native timeout; the addon retains no borrowed engine pointers.
-function callback(fn,policy){
-  if(typeof fn!=='function')throw new TypeError('callback required');
-  return (raw,remaining,reply)=>{
-    const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),remaining);timer.unref();
-    Promise.resolve().then(()=>fn(JSON.parse(raw),{signal:controller.signal,timeout:remaining})).then(value=>{
-      if(policy){reply(value===false?2:0,0,'null');return;}
-      if(value?.error!==undefined)reply(0,1,json(value.error));else reply(0,0,json(value?.payload));
-    }).catch(()=>reply(policy?2:7,0,'null')).finally(()=>clearTimeout(timer));
-  };
-}
-
 // Resource managers: C calls this function on engine threads; the addon blocks
 // the calling worker until reply. Fields are NUL separated after the operation.
 function managerCallback(handlers){
@@ -31,15 +18,6 @@ function managerCallback(handlers){
   };
 }
 const invalid=message=>Object.assign(new Error(message),{status:1});
-// Progress events are handed to the caller's function one at a time, in order, and
-// the call's promise settles only after the last one has been: a function that
-// throws or rejects must not fail the call.
-function progressCallback(fn){
-  return (raw,_remaining,reply)=>{
-    try{Promise.resolve(fn(JSON.parse(raw))).catch(()=>{});}catch{}
-    reply(0,0,'null');
-  };
-}
 const rate=(value,name,max)=>{
   if(value===undefined)return 0;
   if(!Number.isInteger(value)||value<0||value>max)throw new TypeError(name+' must be 0..'+max);
@@ -51,29 +29,10 @@ const natural=(value,name)=>{
   return value;
 };
 /** The statuses the engine reports in the `status` of a rejection. */
-export const status=Object.freeze({INVALID:1,DENIED:2,MISMATCH:3,UNSUPPORTED:4,NOT_FOUND:10,PROTOCOL:16,EXPIRED:17,EXISTS:18,MISSING:19});
+export const status=Object.freeze({INVALID:1,DENIED:2,MISMATCH:3,UNSUPPORTED:4,CLOSED:5,TIMEOUT:6,NOT_FOUND:10,CANCELED:12,PROTOCOL:16,EXPIRED:17,EXISTS:18,MISSING:19});
 /** Load a caller-selected addon built from this package and the C engine. */
 export function loadEngine(addonPath){
  const native=require(addonPath);
- async function request(handle,operation,input,options={}){
-   const duration=timeout(options.timeout);
-   // A call that reports progress hands each event to onProgress; the rate the
-   // plugin may report at travels to it in the request.
-   const progress=[];
-   if(options.onProgress!==undefined){
-     if(typeof options.onProgress!=='function')throw new TypeError('onProgress must be a function');
-     if(operation==='call'){
-       const rates=options.progress??{};
-       progress.push(progressCallback(options.onProgress),rate(rates.eventsPerSecond,'eventsPerSecond',1<<20),rate(rates.bytesPerSecond,'bytesPerSecond',2**30));
-     }
-   }
-   const cancel=native.newCancel();
-   const abort=()=>native.cancel(cancel);options.signal?.addEventListener('abort',abort,{once:true});
-   if(options.signal?.aborted)abort();
-   try{return JSON.parse(await native.request(handle,operation,json(input),duration,cancel,...progress));}
-   finally{options.signal?.removeEventListener('abort',abort);}
- }
-
  async function managerRequest(handle,operation,fields,options={},lease){
    const duration=timeout(options.timeout),cancel=native.newCancel();
    const abort=()=>native.cancel(cancel);options.signal?.addEventListener('abort',abort,{once:true});
@@ -146,9 +105,74 @@ export function loadEngine(addonPath){
      await managerRequest(this.#handle,'destroy',[],{timeout:60_000});
    }
  }
- const registryHandle=Symbol('registry'),hostHandle=Symbol('host');
+ const engineError=(code,status)=>Object.assign(new Error(code),{status,code});
+ const {CLOSED,CANCELED}=status;
+ /** An object of the engine's described interface (ext_pledge_open), driven from Node's own
+  * loop. An operation that may wait is submitted and settles when its result is taken; the
+  * object's events are handed to onEvent as they are queued; both are taken when the object's
+  * notify descriptor is readable, so no thread of Node's waits on the engine. */
+ class EngineObject{
+   #box;#pending=new Map();#onEvent;#onReady;#watched;#timer;#closed=false;
+   constructor(config,onEvent){
+     this.#box=native.open(json(config));this.#onEvent=onEvent;
+     this.#onReady=()=>this.#pump();
+     try{this.#watched=native.watch(this.#box,this.#onReady);}
+     catch(error){this.#onReady=undefined;native.close(this.#box);throw error;}
+   }
+   get handle(){return native.handleOf(this.#box);}
+   /** An operation that does not wait, run now: its result, or a throw with status and code. */
+   call(operation,input={}){return JSON.parse(native.call(this.#box,operation,json(input)));}
+   /** An operation run on the engine's pool: settles with its result, or rejects with status and
+    * code; an aborted signal cancels it and it rejects as canceled. */
+   submit(operation,input,signal){
+     if(this.#closed)return Promise.reject(engineError('closed',CLOSED));
+     let id;
+     try{({id}=this.call('submit',{op:operation,input}));}catch(error){return Promise.reject(error);}
+     return new Promise((resolve,reject)=>{
+       const abort=()=>{try{this.call('cancel',{id});}catch{}};
+       this.#pending.set(id,{resolve,reject,signal,abort});
+       if(this.#pending.size===1)this.#hold(true);
+       signal?.addEventListener('abort',abort,{once:true});
+       if(signal?.aborted)abort();
+     });
+   }
+   // While a call waits the watch holds the loop open, as the call's own work would.
+   #hold(on){
+     if(this.#watched){native.ref(this.#box,on);return;}
+     if(on)this.#timer??=setInterval(()=>this.#pump(),5);
+     else{clearInterval(this.#timer);this.#timer=undefined;}
+   }
+   // Results first, then every event queued so far, then the results settle: a call's events
+   // are queued before its result, so each reaches onEvent before its call settles.
+   #pump(){
+     if(this.#closed)return;
+     const results=[];
+     try{for(let batch;(batch=this.call('results',{timeout_ms:0,max:64})).length;){results.push(...batch);if(batch.length<64)break;}}catch{}
+     if(this.#onEvent){
+       try{for(let batch;(batch=this.call('events',{timeout_ms:0,max:64})).length;){for(const event of batch){try{this.#onEvent(event);}catch{}}if(batch.length<64)break;}}catch{}
+     }
+     for(const result of results)this.#settle(result);
+   }
+   #settle(result){
+     const call=this.#pending.get(result.id);if(!call)return;
+     this.#pending.delete(result.id);
+     if(this.#pending.size===0)this.#hold(false);
+     call.signal?.removeEventListener('abort',call.abort);
+     if(call.signal?.aborted)call.reject(engineError('canceled',CANCELED));
+     else if(result.status)call.reject(engineError(result.code,result.status));
+     else call.resolve(result.result);
+   }
+   /** Closes the object: its calls are canceled and reject as closed. */
+   close(){
+     if(this.#closed)return;
+     this.#closed=true;this.#onReady=undefined;this.#hold(false);native.close(this.#box);
+     for(const call of this.#pending.values()){call.signal?.removeEventListener('abort',call.abort);call.reject(engineError('closed',CLOSED));}
+     this.#pending.clear();
+   }
+ }
+ const registryObject=Symbol('registry'),hostObject=Symbol('host');
  const end=(value,name)=>({name:text(value?.name,name+'.name'),version:text(value?.version,name+'.version'),operation:text(value?.operation,name+'.operation')});
- /** A guest registry (ext_registry_* in ext_plugin_host.h): a reverse call one guest makes is
+ /** A guest registry (ext_registry_* in ext_pledge_host.h): a reverse call one guest makes is
   * served by a forward call to another guest, along an edge declared with route. An
   * undeclared edge is refused with reverse_undeclared, an unregistered target with
   * reverse_unavailable, and a call that would re-enter a host already on its call chain
@@ -156,62 +180,160 @@ export function loadEngine(addonPath){
   * is created with options.registry, and a target once register names a contract it
   * serves; it is unregistered when it is closed. Errors carry the engine's status. */
  class Registry{
-   #handle=native.createRegistry();
-   get [registryHandle](){return this.#handle;}
-   register(contract,host){native.registryRegister(this.#handle,text(contract?.name,'contract.name'),text(contract?.version,'contract.version'),host[hostHandle]);}
-   unregister(contract){native.registryUnregister(this.#handle,text(contract?.name,'contract.name'),text(contract?.version,'contract.version'));}
-   route(from,to){const f=end(from,'from'),t=end(to,'to');native.registryRoute(this.#handle,f.name,f.version,f.operation,t.name,t.version,t.operation);}
+   #object=new EngineObject({object:'registry'});#targets=new Map();
+   get [registryObject](){return this.#object;}
+   register(contract,host){
+     const name=text(contract?.name,'contract.name'),version=text(contract?.version,'contract.version');
+     if(!(host instanceof Host))throw new TypeError('host must be a Host');
+     const target=host[hostObject];
+     this.#object.call('register',{name,version,target:target.handle});
+     this.#targets.set(name+'\0'+version,host);
+     target.registered(this,name,version);
+   }
+   unregister(contract){
+     const name=text(contract?.name,'contract.name'),version=text(contract?.version,'contract.version');
+     this.#object.call('unregister',{name,version});
+     this.#targets.delete(name+'\0'+version);
+   }
+   route(from,to){const f=end(from,'from'),t=end(to,'to');this.#object.call('route',{name:f.name,version:f.version,operation:f.operation,target_name:t.name,target_version:t.version,target_operation:t.operation});}
  }
+ // Answers to events the host asks: a policy allows unless it returns false or fails; a reverse
+ // handler answers {payload} or {error}, and one that fails is the engine's own failure.
+ const SERVICE_FAILED={code:'operation_failed',message:'host service failed'};
  class Host{
-   #handle;#closed=false;
+   #object;#policy;#calls=new Map();#next=0;#eventTimeout=30_000;#registrations=[];#closed=false;
    constructor(options){
+     if(typeof options?.verify!=='function'||typeof options.authorize!=='function')throw new TypeError('verify and authorize are required');
      if(options.observe!==undefined&&typeof options.observe!=='function')throw new TypeError('observe must be a function');
-     const observe=options.observe===undefined?undefined:raw=>{try{Promise.resolve(options.observe(JSON.parse(raw))).catch(()=>{});}catch{}};
      // Services for the plugin's reverse calls: the engine admits a request (declared,
      // within bounds, before the plugin's deadline, below the in-flight bound) and
      // refuses it with a stable code; these two functions are the host's policy.
      // With options.registry the host is a source of that Registry: the registry serves
      // its reverse calls, so reverse.authorize is required and reverse.handle is not given.
      const reverse=options.reverse,registry=options.registry;
-     let authorizeReverse,handleReverse,bounds=[0,0,0];
      if(registry!==undefined&&!(registry instanceof Registry))throw new TypeError('registry must be a Registry');
      if(registry!==undefined&&(typeof reverse?.authorize!=='function'||reverse.handle!==undefined))throw new TypeError('a registry source needs reverse.authorize and no reverse.handle');
+     const config={object:'host',descriptor:options.descriptor,
+       backend:{kind:'process',executable:options.executable,arguments:options.arguments??[],environment:options.environment??[]},
+       verify:'event',authorize:'event',observe:options.observe!==undefined};
      if(reverse!==undefined){
        if(typeof reverse.authorize!=='function'||(registry===undefined&&typeof reverse.handle!=='function'))throw new TypeError('reverse.authorize and reverse.handle are required');
-       authorizeReverse=callback(reverse.authorize,true);handleReverse=registry===undefined?callback(reverse.handle,false):undefined;
-       bounds=[reverse.timeout===undefined?0:timeout(reverse.timeout),natural(reverse.maxPayloadBytes,'maxPayloadBytes'),natural(reverse.maxInFlight,'maxInFlight')];
+       config.services={timeout_ms:reverse.timeout===undefined?0:timeout(reverse.timeout),max_payload_bytes:natural(reverse.maxPayloadBytes,'maxPayloadBytes'),max_in_flight:natural(reverse.maxInFlight,'maxInFlight')};
      }
-     this.#handle=native.createHost(options.executable,json(options.descriptor),options.arguments??[],options.environment??[],callback(options.verify,true),callback(options.authorize,true),observe,authorizeReverse,handleReverse,bounds,registry?.[registryHandle]);
+     if(registry!==undefined)config.registry=registry[registryObject].handle;
+     this.#policy={verify:options.verify,authorize:options.authorize,observe:options.observe,reverseAuthorize:reverse?.authorize,reverse:registry===undefined?reverse?.handle:undefined,reverseTimeout:reverse?.timeout};
+     this.#object=new EngineObject(config,event=>this.#event(event));
    }
-   get [hostHandle](){if(this.#closed)throw new Error('host closed');return this.#handle;}
+   // What a Registry needs of a host it registers: its handle, and to be told so close leaves it.
+   get [hostObject](){
+     if(this.#closed)throw engineError('closed',CLOSED);
+     return {handle:this.#object.handle,registered:(registry,name,version)=>this.#registrations.push({registry,name,version})};
+   }
    static async open(options,callOptions){const h=new Host(options);try{await h.start(callOptions);return h;}catch(e){h.close();throw e;}}
-   #invoke(op,input,options){if(this.#closed)return Promise.reject(new Error('host closed'));return request(this.#handle,op,input,options);}
-   start(options){return this.#invoke('start',null,options);}
-   invoke(envelope,options){return this.#invoke('invoke',envelope,options);}
-   call(contract,operation,payload,options){return this.#invoke('call',{contract,operation,payload},options);}
-   async drain(options){await this.#invoke('drain',null,options);this.close();}
-   close(){if(!this.#closed){this.#closed=true;native.closeHost(this.#handle);this.#handle=null;}}
+   // Each call is tagged, so the events it causes (its policy questions and progress) are known as its.
+   #invoke(operation,input,options={}){
+     if(this.#closed)return Promise.reject(engineError('closed',CLOSED));
+     let duration,onProgress=options.onProgress,rates;
+     try{
+       duration=timeout(options.timeout);
+       if(onProgress!==undefined&&typeof onProgress!=='function')throw new TypeError('onProgress must be a function');
+       if(onProgress!==undefined&&operation==='call'){
+         const r=options.progress??{};
+         rates={events_per_second:rate(r.eventsPerSecond,'eventsPerSecond',1<<20),bytes_per_second:rate(r.bytesPerSecond,'bytesPerSecond',2**30)};
+       }
+     }catch(error){return Promise.reject(error);}
+     const tag='c'+(++this.#next);
+     this.#calls.set(tag,{deadline:Date.now()+duration,onProgress:rates?onProgress:undefined});
+     return this.#object.submit(operation,{...input,timeout_ms:duration,tag,...(rates?{progress:rates}:{})},options.signal)
+       .finally(()=>this.#calls.delete(tag));
+   }
+   #event(event){
+     switch(event.kind){
+       case 'verify':return this.#ask(event,this.#policy.verify,true);
+       case 'authorize':return this.#ask(event,this.#policy.authorize,true);
+       case 'reverse_authorize':return this.#ask(event,this.#policy.reverseAuthorize,true);
+       case 'reverse':return this.#ask(event,this.#policy.reverse,false);
+       case 'progress':return quietly(this.#calls.get(event.tag)?.onProgress,event.data);
+       case 'observe':return quietly(this.#policy.observe,event.data);
+     }
+   }
+   // The time an answer has: the event's own bound, and no more than its call has left.
+   #remaining(event){
+     let left=this.#eventTimeout;
+     if(event.kind.startsWith('reverse')&&this.#policy.reverseTimeout!==undefined)left=Math.min(left,this.#policy.reverseTimeout);
+     const call=this.#calls.get(event.tag);
+     if(call)left=Math.min(left,Math.max(1,call.deadline-Date.now()));
+     return left;
+   }
+   #ask(event,fn,policy){
+     const remaining=this.#remaining(event),controller=new AbortController();
+     const timer=setTimeout(()=>controller.abort(),remaining);timer.unref();
+     Promise.resolve().then(()=>fn(event.data,{signal:controller.signal,timeout:remaining})).then(
+       value=>policy?{ticket:event.ticket,allow:value!==false}
+         :value?.error!==undefined?{ticket:event.ticket,error:value.error}:{ticket:event.ticket,payload:value?.payload??null},
+       ()=>policy?{ticket:event.ticket,allow:false}:{ticket:event.ticket,error:SERVICE_FAILED},
+     ).then(reply=>{if(!this.#closed&&!controller.signal.aborted){try{this.#object.call('answer',reply);}catch{}}}).finally(()=>clearTimeout(timer));
+   }
+   start(options){return this.#invoke('start',{},options);}
+   invoke(envelope,options){return this.#invoke('invoke',{request:envelope},options);}
+   call(contract,operation,payload,options){return this.#invoke('call',{call:{contract,operation,payload}},options);}
+   async drain(options){await this.#invoke('drain',{},options);this.close();}
+   /** Closes the host: it leaves every registry it serves in first, and its calls reject as closed. */
+   close(){
+     if(this.#closed)return;
+     this.#closed=true;
+     for(const {registry,name,version} of this.#registrations.splice(0)){try{registry.unregister({name,version});}catch{}}
+     this.#object.close();
+   }
  }
+ // Progress and observations are handed over as they come; a function that throws or rejects
+ // does not fail anything.
+ function quietly(fn,value){if(typeof fn!=='function')return;try{Promise.resolve(fn(value)).catch(()=>{});}catch{}}
+ // What a guest answers when its handler fails: the engine's own failure, so nothing private leaks.
+ const PLUGIN_FAILED={code:'operation_failed',message:'plugin operation failed'};
+ /** A plugin served from JS: the engine validates each request and frames each response (the
+  * guest object of the described interface), and each request reaches options.handle on the JS
+  * thread as the guest's event, answered with {payload} or {error}. */
  class Guest{
-   #handle;#closed=false;
-   constructor(options){this.#handle=native.createGuest(json(options.descriptor),timeout(options.maxCallDuration),callback(options.handle,false));}
-   descriptor(){if(this.#closed)return Promise.reject(new Error('guest closed'));return request(this.#handle,'descriptor',null);}
+   #object;#handle;#maxCall;#calls=new Map();#next=0;#closed=false;
+   constructor(options){
+     if(typeof options?.handle!=='function')throw new TypeError('callback required');
+     this.#handle=options.handle;this.#maxCall=timeout(options.maxCallDuration);
+     this.#object=new EngineObject({object:'guest',descriptor:options.descriptor,max_call_ms:this.#maxCall},event=>this.#event(event));
+   }
+   async descriptor(){
+     if(this.#closed)throw new Error('guest closed');
+     return this.#object.call('descriptor');
+   }
    // A request the engine cannot even parse (for example an unusable ID) is
    // answered like every other malformed request: as a public invalid_request
    // response, matching the Go guest, not as a failed call.
-   async invoke(envelope,options){
+   async invoke(envelope,options={}){
      if(this.#closed)throw new Error('guest closed');
-     try{return await request(this.#handle,'guest.invoke',envelope,options);}
+     const duration=timeout(options.timeout),tag='g'+(++this.#next);
+     this.#calls.set(tag,Date.now()+Math.min(duration,this.#maxCall));
+     try{return await this.#object.submit('invoke',{request:envelope??null,timeout_ms:duration,tag},options.signal);}
      catch(error){
-       if(error?.status!==1)throw error;
+       if(error?.status!==status.INVALID)throw error;
        const id=typeof envelope?.id==='string'?envelope.id:'';
        return {apiVersion:'ext.io.pc/v1',id,error:{code:'invalid_request',message:'request does not match selected contract'}};
      }
+     finally{this.#calls.delete(tag);}
    }
-   close(){if(!this.#closed){this.#closed=true;native.closeHost(this.#handle);this.#handle=null;}}
+   #event(event){
+     if(event.kind!=='request'||!event.ticket)return;
+     const deadline=this.#calls.get(event.tag)??Date.now()+this.#maxCall;
+     const remaining=Math.max(1,deadline-Date.now()),controller=new AbortController();
+     const timer=setTimeout(()=>controller.abort(),remaining);timer.unref();
+     Promise.resolve().then(()=>this.#handle(event.data,{signal:controller.signal,timeout:remaining})).then(
+       value=>value?.error!==undefined?{ticket:event.ticket,error:value.error}:{ticket:event.ticket,payload:value?.payload??null},
+       ()=>({ticket:event.ticket,error:PLUGIN_FAILED}),
+     ).then(reply=>{if(!this.#closed&&!controller.signal.aborted){try{this.#object.call('answer',reply);}catch{}}}).finally(()=>clearTimeout(timer));
+   }
+   close(){if(!this.#closed){this.#closed=true;this.#object.close();}}
  }
  // The package store of the C engine: install, upgrade, replace, remove and load reviewed
- // packages under a root, as pkg/ext-go/engine/plugin/host/store does. A call settles with the
+ // packages under a root, as pkg/ext-go/cengine/pledge/host/store does. A call settles with the
  // installed plugin.json as text, or rejects with the engine's status.
  const size=(value,name)=>{
    if(value===undefined)return 0;
@@ -238,7 +360,17 @@ export function loadEngine(addonPath){
    }
    async start(input={}){await this.#request('start',input);}
    status(){return this.#request('status');}
-   events(options={}){return this.#request('events',options);}
+   events(options={}){
+     if(options&&typeof options==='object'&&!Array.isArray(options)){
+       const keys=Object.keys(options);
+       const okKeys=keys.every(k=>k==='timeout_ms'||k==='max');
+       const t=options.timeout_ms??0,m=options.max??64;
+       if(okKeys&&Number.isInteger(t)&&t>=0&&t<=0xffffffff&&Number.isInteger(m)&&m>=1&&m<=0xffffffff){
+         return Promise.resolve(native.peerEvents(this.#handle,t,m)).then(raw=>JSON.parse(raw));
+       }
+     }
+     return this.#request('events',options);
+   }
    async answer(reply){await this.#request('answer',reply);}
    async stop(){await this.#request('stop');}
    async close(){
@@ -269,7 +401,7 @@ export function loadEngine(addonPath){
    upgrade(source,options){return this.#call('upgrade',source,options?.preserveExecutable?1:0);}
    replace(source,options){return this.#call('replace',source,options?.preserveExecutable?1:0);}
    // Installs or upgrades from the archive file `archive` (zip, tar.gz or plain tar), which must have the
-   // SHA-256 `sha256` (see ext_plugin_store_install_archive in ext_plugin_host.h); resolves with the installed plugin.json.
+   // SHA-256 `sha256` (see ext_pledge_store_install_archive in ext_pledge_host.h); resolves with the installed plugin.json.
    // `id`, when given, is the package the archive must hold. The store's maxArchiveBytes bounds the file.
    installArchive(archive,sha256,options){
      if(typeof sha256!=='string')return Promise.reject(new TypeError('sha256 must be a string'));
@@ -295,12 +427,12 @@ export function loadEngine(addonPath){
    async remove(id){await this.#call('remove',id);}
    load(id){return this.#call('load',id);}
    async ids(){return JSON.parse(await this.#call('ids',''));}
-   // Whole-root reports; each resolves with the engine's JSON parsed (see ext_plugin_store_list in ext_plugin_host.h).
+   // Whole-root reports; each resolves with the engine's JSON parsed (see ext_pledge_store_list in ext_pledge_host.h).
    async list(){return JSON.parse(await this.#call('list',''));}
    async verify(){return JSON.parse(await this.#call('verify',''));}
    async listUnverified(){return JSON.parse(await this.#call('listUnverified',''));}
-   // The entrypoint a reviewed package offers for a protocol on a platform (see ext_plugin_store_resolve_entrypoint in
-   // ext_plugin_host.h); resolves with {name,artifact,path,digest}. `os` and `arch` are Go's GOOS and GOARCH names and
+   // The entrypoint a reviewed package offers for a protocol on a platform (see ext_pledge_store_resolve_entrypoint in
+   // ext_pledge_host.h); resolves with {name,artifact,path,digest}. `os` and `arch` are Go's GOOS and GOARCH names and
    // default to the platform the engine was built for.
    async resolveEntrypoint(request){
      const {id,contract,version,protocol,reviewedDigest,os,arch}=request??{};

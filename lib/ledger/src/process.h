@@ -27,17 +27,24 @@ typedef struct {
   const char *const *argv; /* argv[0] is the command; NULL-terminated */
   const char *dir;         /* NULL or "": the current directory */
   const char *const *env;  /* NAME=value, NULL-terminated */
-  ll_proc_sink sink;       /* NULL: output is discarded */
+  ll_proc_sink sink;       /* NULL: output goes to log_path or is discarded */
   void *sink_arg;
+  int outlive;             /* detach from host lifetime (setsid on POSIX, no KILL_ON_JOB_CLOSE on Windows) */
+  const char *log_path;    /* optional file path to append stdout+stderr to instead of a pipe */
 } ll_proc_spec;
 
 typedef struct ll_proc ll_proc;
 /* EXT_LEDGER_UNSUPPORTED where an application cannot start processes (iOS). */
 int ll_proc_spawn(const ll_proc_spec *spec, ll_proc **out, int64_t *pid);
-/* 0 once it exited, with its code (-1 when a signal ended it); EXT_LEDGER_TIMEOUT before. */
+/* Attaches to a still-running process whose identity matches (never adopts a reused PID).
+ * Returns EXT_LEDGER_NOT_FOUND when gone, EXT_LEDGER_CHANGED on identity mismatch. */
+int ll_proc_attach(int64_t pid, const char *identity, ll_proc **out);
+/* 0 once it exited, with its code (-1 when unknown or a signal ended it); EXT_LEDGER_TIMEOUT before. */
 int ll_proc_wait(ll_proc *p, int64_t timeout_ms, int *code);
 /* Ends the process tree: politely, or by force. */
 void ll_proc_terminate(ll_proc *p, int force);
+/* Releases the handle without terminating or waiting on the process. */
+void ll_proc_detach(ll_proc *p);
 /* Reaps the process (it must have exited) and stops collecting output. */
 void ll_proc_close(ll_proc *p);
 

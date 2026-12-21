@@ -11,7 +11,7 @@ import (
 // CaseFoldingMatchesGoForEveryRune compares how the engine and Go decide that two artifact paths
 // differ only in case, for every character whose lowercase differs from itself and for those next
 // to them that do not fold. The engine pins the Unicode simple lowercase mapping of one version
-// (lib/plugin/src/unicode_lower.h), where Go follows its toolchain: this test is what makes a
+// (lib/pledge/src/unicode_lower.h), where Go follows its toolchain: this test is what makes a
 // toolchain that moves ahead of the table visible, and is skipped, with the reason, until the table
 // is regenerated for it (pkg/ext-go/cgoengine/tools/README.md).
 func CaseFoldingMatchesGoForEveryRune(t *testing.T, e Engine) {

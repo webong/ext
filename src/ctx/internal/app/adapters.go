@@ -5,11 +5,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/commandscope"
-	"github.com/webong/ext/pkg/ext-go/cgoengine/plugin/host/processgraph"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/commandscope"
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge/processgraph"
 	"github.com/webong/ext/src/ctx/internal/adapterenv"
 	"github.com/webong/ext/src/ctx/internal/adaptersnapshot"
-	contract "github.com/webong/ext/src/ctx/system/service/inventory"
 	"io"
 	"os"
 	"os/exec"
@@ -19,9 +18,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/webong/ext/pkg/ext-go/core/dirlock"
-	modpkg "github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter/adaptercmd"
+	cpledge "github.com/webong/ext/pkg/ext-go/cengine/pledge"
+	modpkg "github.com/webong/ext/src/ctx/internal/adapter"
 	"github.com/webong/ext/src/ctx/internal/config"
 )
 
@@ -36,30 +34,6 @@ func sortedDependencySpaces(dependencies map[string]modpkg.Dependency) []string 
 	}
 	sort.Strings(spaces)
 	return spaces
-}
-
-func adapterCommand(resolver *config.Resolver, args []string, stdout, stderr io.Writer) int {
-	if len(args) > 0 {
-		switch args[0] {
-		case "install", "trust", "remove", "add", "refresh":
-			release, err := acquireAdapterWriter()
-			if err != nil {
-				return reportError(stderr, err)
-			}
-			defer func() { _ = release() }()
-		}
-	}
-	return (adaptercmd.Options{Name: "ctx", RunCommand: func(command *exec.Cmd) error {
-		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
-		defer cancel()
-		return adaptersnapshot.RunSource(ctx, command)
-	}, Doctor: func(candidate *modpkg.Adapter, stdout, stderr io.Writer) int {
-		selection, err := adapterSelection(resolver, candidate)
-		if err != nil {
-			return reportError(stderr, err)
-		}
-		return invokeAdapter(resolver, candidate, "doctor", selection, nil, "", stdout, stderr)
-	}}).Run(args, stdout, stderr)
 }
 
 func runAdapterTool(resolver *config.Resolver, tool string, args []string, stdout, stderr io.Writer) int {
@@ -446,9 +420,6 @@ func invokeAdapterIOWithEnv(resolver *config.Resolver, candidate *modpkg.Adapter
 		command.Env = setEnvironment(command.Env, key, value)
 	}
 	command.Env = scope.WithEnvironment(adapterenv.Dependencies(command.Env, candidate.Manifest.Dependencies), candidate.Package.Descriptor.Identity)
-	if operation == "inventory" {
-		return runAdapterCommand(ctx, scope, candidate.ExecutablePath(), command, nil, stdout, stderr, contract.Timeout)
-	}
 	if operation == "list" || operation == "observe" || operation == "programs" || (candidate.IsRuntime("browser") && operation == "share" && len(args) == 2 && args[0] == "status" && args[1] == "probe") {
 		return runAdapterCommand(ctx, scope, candidate.ExecutablePath(), command, nil, stdout, stderr, 10*time.Second)
 	}
@@ -494,5 +465,9 @@ func reportErrorCode(stderr io.Writer, err error, code int) int {
 // The compatibility commands share the package writer lock with ext package.
 // Keep it across dependency checks, content changes, trust and shim changes.
 func acquireAdapterWriter() (func() error, error) {
-	return dirlock.Acquire(filepath.Join(filepath.Dir(modpkg.Home()), ".package-write.lock"))
+	lib, err := cpledge.Default()
+	if err != nil {
+		return nil, err
+	}
+	return lib.AcquirePackageWriter(filepath.Dir(modpkg.Home()))
 }

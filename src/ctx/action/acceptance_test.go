@@ -5,7 +5,7 @@ import (
 	"os"
 	"testing"
 
-	"github.com/webong/ext/pkg/ext-go/engine/plugin/host/adapter"
+	"github.com/webong/ext/src/ctx/internal/adapter"
 	"github.com/webong/ext/src/ctx/inventory"
 	contract "github.com/webong/ext/src/ctx/system/service/action"
 )

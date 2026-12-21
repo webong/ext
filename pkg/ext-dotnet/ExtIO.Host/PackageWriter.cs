@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
 
-namespace ExtIO.Host;
+namespace EXT.IO.Host;
 
 /// <summary>An owned native package writer lock. Use a using scope for deterministic release.</summary>
 public sealed unsafe class PackageWriter : IDisposable

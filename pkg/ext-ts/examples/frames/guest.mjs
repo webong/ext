@@ -1,4 +1,4 @@
-// The frames conformance guest (lib/plugin/testdata/v1/frames-descriptor.json,
+// The frames conformance guest (lib/pledge/testdata/v1/frames-descriptor.json,
 // docs/plugin-guest-frames.md): reports progress and calls its host. It serves
 // standard input and output; protocol stdout is reserved for JSON-line frames.
 import { Registry, serveGuest, splitProgressText, FrameError, RemoteError } from '../../index.mjs';
@@ -105,7 +105,7 @@ const handlers = {
     }
 };
 
-const registry = new Registry({ id: 'ctx/frames', revision: 'fixture-1' });
+const registry = new Registry({ id: 'ext/frames', revision: 'fixture-1' });
 for (const [name, progress] of [['stream', true], ['flood', true], ['limits', true], ['split', true], ['plain', false], ['call', false], ['twice', false], ['idle', false], ['collect', false], ['burst', false]])
     registry.register({ contract: FRAMES, operation: progress ? { name, progress } : { name }, input: any, output: any }, handlers[name]);
 registry.declareReverse(HOST, ['sign', 'secret', 'empty', 'fail', 'errok', 'errretryok', 'big', 'hold'].map(name => name === 'sign' ? { name, surface: 'signing' } : { name }));

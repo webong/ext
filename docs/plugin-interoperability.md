@@ -95,102 +95,14 @@ read-ahead. Policy credentials are local to the bridge; caller identity and
 credentials are not automatically delegated. Use separate sessions/policies
 where callers have different authority.
 
-## HashiCorp bridge executable
+## HashiCorp
 
-`ext bridge` (implemented in `cmd/ext/internal/bridgecmd`) exposes a reviewed Ext guest through a JSON-line or
-HashiCorp frontend. Its default exposes a HashiCorp Ext guest as a JSON-line command. A Rust, Zig, JS, C or Go host uses its normal Ext JSON-line binding.
-The bridge contains Go and runs in its own process; the host does not need to
-embed the Go runtime. Both HashiCorp gRPC and net/rpc are supported explicitly.
+`pkg/ext-go/hashicorp` is a runtime backend for Go programs that want go-plugin (gRPC or net/rpc). A
+HashiCorp host launches its plugin binary itself and talks go-plugin to it; no Ext command sits in
+that path, and Ext ships no executable that translates between the two protocols. `ext bridge`
+serves JSON lines only.
 
-```text
-Host in any language
-  → ext.io.pc/v1 JSON lines
-  → ext bridge (Go)
-  → HashiCorp gRPC or net/rpc
-  → guest implementing the selected Ext domain contract
-```
-
-Invoke:
-
-```sh
-ext bridge --config /absolute/path/bridge.json
-```
-
-Configuration uses `ext.bridge/v1` and is reviewed local launch policy. The
-`descriptor` is the complete selected Ext descriptor, unchanged by the bridge:
-
-```json
-{
-  "apiVersion": "ext.bridge/v1",
-  "descriptor": {
-    "apiVersion": "ext.io.pc/v1",
-    "identity": {"id": "example/echo", "revision": "build-1"},
-    "contracts": [{"name": "example.echo", "version": "v1",
-      "operations": [{"name": "echo"}]}]
-  },
-  "process": {
-    "executable": "/absolute/path/to/guest",
-    "sha256": "REPLACE_WITH_REVIEWED_64_HEX_DIGEST",
-    "protocol": "grpc",
-    "arguments": [],
-    "environment": []
-  },
-  "allow": [{"contract": {"name": "example.echo", "version": "v1"},
-             "operation": "echo"}]
-}
-```
-
-Both allowlist and digest pin are required. A digest is content equality, not
-publisher authentication. The embedding application authenticates/protects the
-bridge binary, its configuration, the guest and any native/interpreter dependencies.
-Use immutable artifact paths. The bridge does not expand descriptor permissions
-from request data. The child environment is explicit; go-plugin adds its native
-handshake/authentication variables. Standard output is protocol-only.
-
-Invoke `ext bridge --config /absolute/path/bridge.json`; an explicit configuration
-is required. Launchers that cannot supply arguments can use a private wrapper
-that executes that command. A validated configuration snapshot is sent privately
-to the worker, avoiding a second read of mutable launch policy. Workers re-enter
-`ext bridge --watch-parent`; this internal mode uses inherited file descriptors.
-
-The Unix executable uses a parent-liveness pipe and a small worker subprocess.
-The worker owns the actual go-plugin client and doubles as the watchdog. On
-abrupt launcher death, it cancels serving and kills/reaps the direct HashiCorp
-guest. go-plugin never owns or kills its own watchdog.
-Normal disconnect also cancels upstream work and closes its owned go-plugin
-client. This is not arbitrary process-tree containment. The library connector
-alone does not supply the executable's watchdog. The executable is currently
-implemented for Linux, macOS and FreeBSD; Windows support remains pending.
-
-## Reverse direction and other implementations
-
-The production executable also supports a HashiCorp host talking to a JSON-line
-guest. Set `frontend` to `hashicorp-grpc` or `hashicorp-netrpc`, omit `process`,
-and provide a pinned `jsonline` selection:
-
-```json
-{
-  "frontend": "hashicorp-grpc",
-  "jsonline": {
-    "executable": "/absolute/path/to/jsonline-guest",
-    "sha256": "REPLACE_WITH_REVIEWED_64_HEX_DIGEST",
-    "arguments": [],
-    "environment": []
-  }
-}
-```
-
-These fields belong in the same `ext.bridge/v1` configuration with the complete
-`descriptor` and explicit `allow` list shown above. Select exactly one upstream
-process. The frontend uses Ext's HashiCorp handshake and plugin binding. Its
-worker owns the JSON-line guest; launcher death closes the private lifetime pipe
-so the worker can close and reap that guest even if go-plugin kills the frontend.
-
-The relay uses C-owned sessions by default. Supply the shared C engine, or
-build with `-tags ext_cengine` and the C library linker flags for linked C. The bridge's
-HashiCorp runtime code stays Go in its separate process.
-
-A Go HashiCorp server can expose a relay backed by a Rust/Zig JSON-line guest:
+A Go server can expose a relay backed by a Rust/Zig JSON-line guest:
 
 ```go
 session, err := host.Open(ctx, selected, optionsForJSONLineGuest)
@@ -203,51 +115,24 @@ binding := &hashicorp.Plugin{Guest: relay}
 
 Any backend implementing the shared Endpoint/Backend contract can participate
 in a relay. Existing non-Ext HashiCorp interfaces still require an explicit
-domain translation through `hashicorp.ConnectInterface`; the bridge cannot
+domain translation through `hashicorp.ConnectInterface`; the relay cannot
 infer the meaning of arbitrary native methods. HashiCorp's Go package is one
 implementation, while its gRPC protocol can also be implemented in other
 languages with the proper startup/service bindings.
-
-## Checked combinations
-
-`scripts/plugin-interop.sh` runs the proof using real subprocesses:
-
-| Host/front | Bridge/backend | Guest | Coverage |
-| --- | --- | --- | --- |
-| Go Session | generic Relay | in-process fixture | reusable backend conformance |
-| Go JSON-line | bridge executable / gRPC and net/rpc | Go Ext HashiCorp guest | conformance, allowlist, digest rejection, startup-failure and abrupt-death cleanup |
-| Go/Rust/Zig/Node through C engine | bridge executable / gRPC and net/rpc | Go Ext HashiCorp guest | echo and structured errors |
-| Independent TypeScript SDK | bridge executable / both transports | Go Ext HashiCorp guest | echo and structured errors |
-| Independent Rust/Zig SDKs | bridge executable / both transports | Go Ext HashiCorp guest | optional prebuilt-host checks |
-| Go HashiCorp host | production HashiCorp bridge frontend / JSON lines | Go guest | reverse-route conformance with gRPC and net/rpc |
-| Go HashiCorp host | production HashiCorp bridge frontend / JSON lines | Rust/Zig guests | optional prebuilt-guest conformance |
-
-The local proof includes the optional Rust/Zig rows when their artifact paths
-are supplied. Ordinary Go test runs skip executable-based tests unless
-`EXT_BRIDGE_REQUIRED=1` and artifact paths are set. The runner builds the required
-Go binaries and C-language examples; set `ZIG_BIN`/`NODE_INCLUDE_DIR` as described
-in the C prototype guide. `EXT_INTEROP_REUSE_CENGINE=1` reuses an existing verified
-runner output. Set `EXT_INTEROP_ENGINE=c` to repeat the bridge checks with
-C-owned sessions and `EXT_CENGINE_LINKAGE=dynamic` for the optional shared library.
-Both production directions have passed locally with Go and C session engines.
-It never enables unreviewed executable discovery.
-
-This is a tested interoperability path, not a claim that every arbitrary host,
-guest, runtime feature or native interface is interchangeable.
 
 ## Engine embedding and plugin execution
 
 Consumers choosing the experimental C engine get static embedding by default,
 with an optional shared library built from the same implementation. This choice
 is independent of the execution backend. A statically embedded engine can still
-launch a JSON-line guest or a reviewed HashiCorp bridge. A Node addon can contain
+launch a JSON-line guest. A Node addon can contain
 the static engine while remaining dynamically loaded by Node.
 
 The C ABI separates host selection/policy from backend configuration. Its current
 built-in backend remains JSON-line subprocess. Runtime extensions may supply
 additional mechanics through a versioned vtable; unknown kinds are unsupported.
 Native Go consumers can continue using the Go implementation without cgo. A
-central engine service is deferred. See the [C embedding guide](../lib/plugin/README.md)
+central engine service is deferred. See the [C embedding guide](../lib/pledge/README.md)
 for packaging, ABI migration and ownership rules.
 
 ## Same-machine peers
@@ -279,7 +164,7 @@ renewal.
 
 ### Embedded hosts
 
-The Go [`cengine/plugin/peer`](../pkg/ext-go/cengine/plugin/peer) package and
+The Go [`cengine/pledge/peer`](../pkg/ext-go/cengine/pledge/peer) package and
 [.NET `ExtIO.Host`](../pkg/ext-dotnet/ExtIO.Host) support macOS, Linux and
 Windows. Swift's `ExtPluginPeer` product supports macOS. Participants supply
 the same absolute path to a per-user **file** ledger. The transport verifies
@@ -293,7 +178,7 @@ reviewed descriptor in `ConnectOptions.Verify`, and grant only the
 operations allowed by `ConnectOptions.Authorize`. The consumer session uses
 the C plugin engine. The publisher supplies its own authorization policy
 and handler. Open installed local plugins in the same process using the
-existing [`cengine/plugin/host`](../pkg/ext-go/cengine/plugin/host) APIs.
+existing [`cengine/pledge/host`](../pkg/ext-go/cengine/pledge/host) APIs.
 
 In Swift, create a `PeerHost` for the ledger. It forwards the C peer's directory
 events to the statically linked C ledger. Publish a `PeerService` with
@@ -326,7 +211,7 @@ Swift on macOS, Rust, Zig, Node.js, Python, Ruby, PHP, Lua, .NET, and desktop
 Java use that object for the local transport, same-user authentication, ledger lease,
 and verified exchange. Each host supplies review and invocation decisions on
 its own runtime thread. See the [native peer interface](live-peer-native-interface.md)
-and the [shared conformance cases](../lib/plugin/testdata/v1/peer-cases.md).
+and the [shared conformance cases](../lib/pledge/testdata/v1/peer-cases.md).
 
 #### Registration and wire format
 
@@ -348,7 +233,7 @@ registration supplies discovery metadata. The consuming host applies its
 own policy and verifies the handshake before use.
 
 Pass the selected descriptor as an external package in the
-[`lib/plugin` execution graph](../lib/plugin/services.md), with
+[`lib/pledge` execution graph](../lib/pledge/services.md), with
 `binding.host` identifying the publishing host and `binding.digest` matching
 the ledger digest. Pass the same digest in the graph's reviewed bindings.
 Serve the graph's `backend_connect` and `backend_invoke` events using the

@@ -64,7 +64,7 @@ Built-in package mutations hold `EXT_HOME/.package-write.lock` across preflight
 and publication; bundle installation and explicit trust changes use the
 same lock. CTX adapter install/trust/remove/add/refresh and its catalog setup
 helpers participate too, including when CTX runs as an installed guest. They use
-the shared filesystem utility `pkg/ext-go/core/dirlock`; the lock remains
+the engine's `package_writer` (`cengine/pledge.AcquirePackageWriter`, the same directory as the CLI's); the lock remains
 held through dependency checks, trust and shim updates. An adapter-root override
 uses the same lock filename beside that store. Direct library clients do not yet
 participate automatically and must coordinate explicitly. Native C described
@@ -150,7 +150,7 @@ generic reverse calls in product consumers.
 
 ## Live dependency acceptance
 
-The staged software consumer in `cmd/ext/testdata/providerhost` resolves the
+The staged software consumer (the removed Go command's `providerhost` fixture) resolved the
 installed graph through C, checks both packages' current approvals before either
 launch, and obtains route candidates from C `package.routes`. It supplies one
 explicitly authorized route to the described C host.

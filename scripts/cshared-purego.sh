@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Holds the cgo-free C ABI loader (pkg/ext-go/cengine/cguest on purego) to the same cases as the
-# cgo loader: the cshared tests and the shared host cases (lib/plugin/testdata/v1/host-cases.json),
+# cgo loader: the cshared tests and the shared host cases (lib/pledge/testdata/v1/host-cases.json),
 # both with CGO_ENABLED=0. The guests are built with cgo, since -buildmode=c-shared needs it; only
 # the host is cgo-free. It also vets the loader's build tags on every platform it names.
 #

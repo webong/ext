@@ -1,9 +1,9 @@
-# The fixtures under lib/plugin/testdata are read by every language's tests, and some
+# The fixtures under lib/pledge/testdata are read by every language's tests, and some
 # are compared byte for byte with what the Go contract generates. They keep LF on
 # every platform, whatever core.autocrlf says.
-lib/plugin/testdata/** text eol=lf
+lib/pledge/testdata/** text eol=lf
 # The archive fixtures are binary: their SHA-256 is pinned in archive-cases.json.
-lib/plugin/testdata/v1/archives/** binary
+lib/pledge/testdata/v1/archives/** binary
 
 # Example plugins whose manifests pin their scripts by SHA-256 keep LF everywhere, so a Windows
 # checkout hashes the same bytes.
@@ -11,9 +11,9 @@ examples/plugins/ruby/** text eol=lf
 
 # The generated binding is compared byte for byte with what bind.Generate writes
 # (TestPluginBindIsCurrent), so a Windows checkout keeps it LF.
-tests/crosslang/internal/pluginbind/** text eol=lf
+tests/crosslang/internal/pledgebind/** text eol=lf
 
 # The library descriptions are staged with ext's release and verified by SHA-256 against the
 # publishing runner's checkout, so a Windows checkout must hash the same bytes.
-lib/plugin/interface.json text eol=lf
+lib/pledge/interface.json text eol=lf
 lib/ledger/interface.json text eol=lf

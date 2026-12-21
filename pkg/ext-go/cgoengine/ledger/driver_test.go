@@ -4,9 +4,11 @@ package ledger_test
 
 import (
 	"context"
+
+	"github.com/webong/ext/pkg/ext-go/cengine/driver"
 	model "github.com/webong/ext/pkg/ext-go/cengine/ledger"
+	"github.com/webong/ext/pkg/ext-go/cengine/ledger/ledgertest"
 	native "github.com/webong/ext/pkg/ext-go/cgoengine/ledger"
-	"github.com/webong/ext/pkg/ext-go/engine/ledger/ledgertest"
 	"testing"
 )
 
@@ -24,4 +26,26 @@ func TestLinkedLedgerConformance(t *testing.T) {
 	}}
 	ledgertest.Run(t, b)
 	ledgertest.RunBehaviour(t, b)
+}
+
+// TestDefaultChoosesTheLinkedLedger checks that importing this package is how a program chooses cgo:
+// with no shared library to find, cengine/ledger.Default opens a store through it.
+func TestDefaultChoosesTheLinkedLedger(t *testing.T) {
+	t.Setenv("EXT_LEDGER_LIBRARY", "")
+	t.Setenv(driver.Environment, "")
+	l, err := model.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := l.OpenStore(context.Background(), "memory", "", model.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(driver.Environment, "purego")
+	if _, err := model.Default(); err == nil {
+		t.Fatal("EXT_ENGINE=purego with no shared library bound anyway")
+	}
 }

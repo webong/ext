@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// fakeBackend is a test backend whose containment service admits it unless
+// fakeBackend is a test backend whose control service admits it unless
 // refused is set.
 type fakeBackend struct {
 	name    string

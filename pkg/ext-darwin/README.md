@@ -5,7 +5,7 @@ system observation, and network observation libraries are SwiftPM products.
 
 - **Plugin** (`ExtPluginGuest`, `ExtPluginExports`, `ExtPluginWebView`, `ExtPluginWamr`, `ExtPluginStore`, `ExtPluginPeer`): author an
   `ext.io.pc/v1` plugin in Swift, and Objective-C through the C headers, on the guest half of the
-  shared [C engine](../../lib/plugin/README.md); host a WebAssembly reactor in a web view or in WAMR;
+  shared [C engine](../../lib/pledge/README.md); host a WebAssembly reactor in a web view or in WAMR;
   keep installed `ext.io/v1` packages in the engine's package store and
   [publish or consume peer capabilities](#embedded-peer-hosts).
 - **Web** (`ExtWeb`): the cookie, userscript and bookmarklet rules of [`src/ctx/web`](../../src/ctx/web/docs/OVERVIEW.md),
@@ -19,7 +19,7 @@ The plugin part covers both halves for an app. Authoring a guest binds the engin
 strict JSON parsing, request validation against the descriptor, deadlines and error sanitizing; a Swift
 author supplies a descriptor and a handler. Hosting is the second half: a WebAssembly reactor in a
 hidden web view (see below), the first route of [the mobile decision](../../docs/adr-mobile-wasm.md),
-or in-process on the interpreter of [`lib/plugin/wamr`](../../lib/plugin/wamr/README.md) (the optional
+or in-process on the interpreter of [`lib/pledge/wamr`](../../lib/pledge/wamr/README.md) (the optional
 `ExtPluginWamr`, see Hosting a plugin in WAMR). iOS cannot spawn processes, so a host cannot use the
 engine's subprocess backend. Nothing is published yet.
 
@@ -44,16 +44,16 @@ func handle(_ call: Call) throws -> Data {
     return Data(#"{"greeting":"hello \#(input.name)"}"#.utf8)
 }
 
-@_cdecl("ext_plugin_guest_factory")
-public func ext_plugin_guest_factory() -> UnsafeMutableRawPointer? {
+@_cdecl("ext_pledge_guest_factory")
+public func ext_pledge_guest_factory() -> UnsafeMutableRawPointer? {
     exportGuest { try Guest(descriptor: descriptor, handler: handle) }
 }
 ```
 
 Build it as a `.library(type: .dynamic, ...)` product that depends on
 `ExtPluginGuest` and `ExtPluginExports`. The library then exports the four
-`ext_plugin_guest_*` symbols of [`ext_plugin_guest.h`](../../lib/plugin/include/ext_plugin_guest.h), so any
-`pkg/ext-go/cengine/cguest/backend` host can load it. Forgetting `ext_plugin_guest_factory` is a
+`ext_pledge_guest_*` symbols of [`ext_pledge_guest.h`](../../lib/pledge/include/ext_pledge_guest.h), so any
+`pkg/ext-go/cengine/cguest/backend` host can load it. Forgetting `ext_pledge_guest_factory` is a
 link error, not a run-time surprise.
 
 Use `ExtPluginGuest` alone, with `Guest.invoke`, to run a guest inside a process
@@ -195,7 +195,7 @@ host.close()
 - The host enforces the request deadline, a linear-memory cap and an optional
   instruction budget; a guest that overruns, traps or exhausts either ends the instance.
 - `WamrPluginHost.descriptor(of:)` reads a module's descriptor before it is trusted.
-- A reactor may call its host (`ext_plugin.reverse`, [the reactor ABI](../../docs/plugin-reactor-abi.md#calling-the-host)).
+- A reactor may call its host (`ext_pledge.reverse`, [the reactor ABI](../../docs/plugin-reactor-abi.md#calling-the-host)).
   `host.serve(authorize:handle:)`, before `start`, offers it the operations its descriptor
   lists under `reverse`: the hooks get the Request JSON on the thread inside `invoke` or
   `call(contract:version:operation:payload:)`, and `handle` returns `.payload` or
@@ -279,7 +279,7 @@ request that was never made, a malformed answer) ends the session: `JSONLine.ser
 flight is answered and the session ends; a reverse call still waiting fails with `closed`. One request may
 follow the hello without waiting for its answer. The engine validates the descriptor and each request;
 `Frames` judges the frames the guest writes and reads by the Go contract's rules, which `FramesFixtureTests`
-reproduces from the shared fixtures (`lib/plugin/testdata/v1`), and `RouterTests` covers the router on pipes.
+reproduces from the shared fixtures (`lib/pledge/testdata/v1`), and `RouterTests` covers the router on pipes.
 `ExtFramesGuest` is the frames conformance guest of
 [docs/plugin-guest-frames.md](../../docs/plugin-guest-frames.md); `scripts/plugin-crosslang.sh` runs it
 through the Go session and the C engine on macOS. It is a process, so it runs on macOS, not on iOS, which
@@ -288,7 +288,7 @@ cannot spawn one: on iOS the transport is whatever pipes the app opens.
 ## Data endpoints
 
 `Endpoint.check(_:)` and `Endpoint.validate(_:policy:)` run the engine's rules for the
-loopback endpoint a host hands a plugin (see `lib/plugin/services.md`): a plugin checks
+loopback endpoint a host hands a plugin (see `lib/pledge/services.md`): a plugin checks
 what it receives before dialing, a host validates what it grants. A refusal is an
 `EndpointError` (`invalid`, `denied` or `expired`) and never carries the endpoint, which
 is a credential.
@@ -296,7 +296,7 @@ is a credential.
 ## Package store
 
 `ExtPluginStore` binds the engine's package store (`ext_store_*` and `ext_layered_*` in
-[`ext_plugin_host.h`](../../lib/plugin/include/ext_plugin_host.h)), the one the Go, Rust, Node and Zig bindings use:
+[`ext_pledge_host.h`](../../lib/pledge/include/ext_pledge_host.h)), the one the Go, Rust, Node and Zig bindings use:
 install, upgrade, replace, remove and load reviewed `ext.io/v1` packages under a root the app
 supplies. A package is its `plugin.json` and the artifacts it lists, in a directory named by the package
 id with `/` written `%2f`. The store copies and re-verifies content; it never runs it or grants authority,
@@ -388,7 +388,7 @@ an escaping, absolute, case-duplicate or Windows-unsafe path, a zip64 archive an
 `invalid`; another digest or package is `mismatch`; zstd, xz and bzip2 are `unsupported`.
 
 `ArchiveDownloader` fetches the archive over HTTPS with `URLSession`, under the rules every binding follows
-([`download-cases.json`](../../lib/plugin/testdata/v1/download-cases.json)): `https` with a host and without
+([`download-cases.json`](../../lib/pledge/testdata/v1/download-cases.json)): `https` with a host and without
 user information or a fragment at every hop, at most five redirects, `Authorization`, `Cookie` and `Referer`
 removed on redirect (and no cookies of the session's own), the body bounded whatever `Content-Length` says,
 and a new owner-only file that a failed download removes. Failures are `ArchiveDownloadError`: `invalid`
@@ -408,7 +408,7 @@ try writer.close()
 swift test --package-path pkg/ext-darwin --filter ExtPluginStoreTests
 ```
 
-`ArchiveCasesTests` runs every case of `lib/plugin/testdata/v1/archive-cases.json`, and `DownloadCasesTests`
+`ArchiveCasesTests` runs every case of `lib/pledge/testdata/v1/archive-cases.json`, and `DownloadCasesTests`
 every case of `download-cases.json` against a local Network.framework TLS server, whose test identity is
 imported in memory (macOS 15 or iOS 18; the test skips before).
 
@@ -508,9 +508,9 @@ plugin needs no Swift code of its own:
   takes a block that returns the payload JSON, or returns `nil` and sets its error.
   `+[EXTGuest remoteErrorWithCode:message:retryAfterMilliseconds:]` makes a public error;
   any other error is private. `EXTCall` is what the block receives.
-- `EXTPluginExport` is the C ABI hook. Define `ext_plugin_guest_factory` as
+- `EXTPluginExport` is the C ABI hook. Define `ext_pledge_guest_factory` as
   `return [EXTPluginExport retainedPointerFor:MakeGuest()];` and the plugin exports the
-  four `ext_plugin_guest_*` symbols.
+  four `ext_pledge_guest_*` symbols.
 - `EXTWebViewPluginHost` hosts a reactor in a web view, with completion blocks.
 
 `scripts/ext-darwin-objc.sh` compiles and runs an Objective-C program
@@ -521,12 +521,12 @@ macOS. It is not run in the iOS Simulator.
 
 - [Evaluator adapters](../../docs/evaluator-adapters.md) are adapters that run programs
   (`jvm`, `wasm`, `evm`, `php`). They are a different thing from this SDK, which binds the
-  shared plugin engine, `lib/plugin`; the page explains the two senses of
+  shared plugin engine, `lib/pledge`; the page explains the two senses of
   "engine".
 - [The web engine](../../docs/web-engine.md) runs web content in a browser the host
   chooses, including the iOS Simulator and Android devices. It does not author plugins.
 - A WASM interpreter reachable from the C engine exists as the optional WAMR host
-  (`lib/plugin/wamr`, `ExtPluginWamr` here), built for and run on the iOS Simulator; it has not
+  (`lib/pledge/wamr`, `ExtPluginWamr` here), built for and run on the iOS Simulator; it has not
   run on a physical device. `pkg/ext-go/wasm/runtime`, which uses Go and wazero, is the separate Go route; its contract stays in `pkg/ext-go/core/wasm`.
 - [`src/ctx/web`](../../src/ctx/web/docs/OVERVIEW.md) is the Go home of the rules `ExtWeb` ports.
 
@@ -557,7 +557,7 @@ and the publication live. Async handlers should honor task cancellation and
 Hosts that manage their own event loop can use `LivePeer` directly. Its
 `start`, `status`, `events`, `answer`, `stop` and `close` methods expose the
 [native peer interface](../../docs/live-peer-native-interface.md). The
-[shared cases](../../lib/plugin/testdata/v1/peer-cases.md) exercise this API
+[shared cases](../../lib/pledge/testdata/v1/peer-cases.md) exercise this API
 in both roles.
 
 `ExtWebViewPeer.AppWebViewHost` exposes the reviewed script IDs for a specific

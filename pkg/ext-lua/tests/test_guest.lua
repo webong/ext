@@ -1,5 +1,5 @@
 -- The guest: hello, request validation, errors, strict framing, descriptors and standard output.
-local plugin = require("ext_io.plugin")
+local plugin = require("ext_io.guest")
 local json = require("ext_io.json")
 local t = require("support")
 
@@ -355,7 +355,7 @@ test("standard output carries only frames", function()
   local script, input, output, errors = dir .. "-guest.lua", dir .. "-in", dir .. "-out", dir .. "-err"
   t.write_file(script, string.format([[
 package.path = %q .. "/?.lua;" .. %q .. "/?/init.lua;" .. package.path
-local plugin = require("ext_io.plugin")
+local plugin = require("ext_io.guest")
 plugin.serve_stdio(plugin.json.decode(%q), function()
   print("noise on stdout")
   io.write("more noise\n")

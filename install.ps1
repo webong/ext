@@ -3,12 +3,10 @@ param(
     [string]$BinDir = $(if ($env:EXT_BIN_DIR) { $env:EXT_BIN_DIR } else { Join-Path $env:LOCALAPPDATA 'Programs\ext\bin' }),
     [string]$ConfigDir = $(if ($env:EXT_HOME) { $env:EXT_HOME } else { Join-Path $env:APPDATA 'ext' }),
     [string]$Version = $env:EXT_VERSION,
-    [switch]$Ext,
-    [switch]$AllAdapters,
-    [switch]$Minimal,
-    [string]$Adapters,
-    [switch]$Interactive
+    [switch]$Ext
 )
+# Installs the ext CLI. The products (ctx, ctn, cto) are separate programs and are not installed here;
+# scripts/install-product.ps1 installs one from a source checkout.
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
@@ -16,28 +14,31 @@ $temporary = Join-Path ([System.IO.Path]::GetTempPath()) ('ext-install-' + [guid
 $bundle = Join-Path $temporary 'ext'
 try {
     New-Item -ItemType Directory -Force -Path $temporary | Out-Null
-    if (Test-Path (Join-Path $root 'cmd\ext\main.go')) {
-        if (-not (Get-Command go -ErrorAction SilentlyContinue)) { throw 'Go is required for source installation.' }
-        $architecture = (& go env GOARCH).Trim()
-        $packages = Join-Path $bundle 'bin\ext-packages'
-        New-Item -ItemType Directory -Force -Path $packages | Out-Null
+    if (Test-Path (Join-Path $root 'bin\cmd\CMakeLists.txt')) {
+        New-Item -ItemType Directory -Force -Path (Join-Path $bundle 'bin') | Out-Null
         Push-Location $root
         try {
-            $env:CGO_ENABLED = '0'
-            & go build -trimpath -ldflags '-s -w' -o (Join-Path $bundle 'bin\ext.exe') ./cmd/ext
-            if ($LASTEXITCODE -ne 0) { throw 'Building ext failed.' }
             if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) { throw 'CMake and a C compiler are required for source installation.' }
+            $cliBuild = Join-Path $temporary 'cli'
+            $versionArgument = if ($Version) { @("-DEXT_VERSION=$Version") } else { @() }
+            & cmake -S (Join-Path $root 'bin/cmd') -B $cliBuild -DEXT_CLI_BUILD_TESTS=OFF @versionArgument
+            if ($LASTEXITCODE -ne 0) { throw 'Configuring ext failed.' }
+            & cmake --build $cliBuild --target ext --config Release -j 4
+            if ($LASTEXITCODE -ne 0) { throw 'Building ext failed.' }
+            $cli = @('Release/ext.exe', 'ext.exe') | ForEach-Object { Join-Path $cliBuild $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
+            if (-not $cli) { throw 'ext.exe missing.' }
+            Copy-Item $cli (Join-Path $bundle 'bin\ext.exe')
             $engineBuild = Join-Path $temporary 'engine'
-            & cmake -S (Join-Path $root 'lib/plugin') -B $engineBuild -DEXT_BUILD_SHARED=ON -DCMAKE_BUILD_TYPE=Release
+            & cmake -S (Join-Path $root 'lib/pledge') -B $engineBuild -DEXT_BUILD_SHARED=ON -DCMAKE_BUILD_TYPE=Release
             if ($LASTEXITCODE -ne 0) { throw 'Configuring the canonical engine failed.' }
-            & cmake --build $engineBuild --target ext_plugin_host_shared --config Release -j 4
+            & cmake --build $engineBuild --target ext_pledge_host_shared --config Release -j 4
             if ($LASTEXITCODE -ne 0) { throw 'Building the canonical engine failed.' }
-            $engineDLL = @('ext_plugin_host.dll', 'Release/ext_plugin_host.dll', 'libext_plugin_host.dll') | ForEach-Object { Join-Path $engineBuild $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
+            $engineDLL = @('ext_pledge_host.dll', 'Release/ext_pledge_host.dll', 'libext_pledge_host.dll') | ForEach-Object { Join-Path $engineBuild $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
             if (-not $engineDLL) { throw 'Canonical engine DLL missing.' }
             $engineDir = Join-Path $bundle 'bin/ext-lib'
             New-Item -ItemType Directory -Force -Path $engineDir | Out-Null
-            Copy-Item $engineDLL (Join-Path $engineDir 'ext_plugin_host.dll')
-            Copy-Item (Join-Path $root 'lib/plugin/interface.json') $engineDir
+            Copy-Item $engineDLL (Join-Path $engineDir 'ext_pledge_host.dll')
+            Copy-Item (Join-Path $root 'lib/pledge/interface.json') $engineDir
             $ledgerBuild = Join-Path $temporary 'ledger'
             & cmake -S (Join-Path $root 'lib/ledger') -B $ledgerBuild -DEXT_LEDGER_SHARED=ON -DEXT_LEDGER_TESTS=OFF -DCMAKE_BUILD_TYPE=Release
             if ($LASTEXITCODE -ne 0) { throw 'Configuring the C ledger failed.' }
@@ -47,15 +48,6 @@ try {
             if (-not $ledgerDLL) { throw 'C ledger DLL missing.' }
             Copy-Item $ledgerDLL (Join-Path $engineDir 'ext_ledger.dll')
             Copy-Item (Join-Path $root 'lib/ledger/interface.json') (Join-Path $engineDir 'ledger-interface.json')
-            foreach ($product in @('ctx', 'ctn', 'cto')) {
-                $packageDir = Join-Path $packages "ext%2f$product"
-                New-Item -ItemType Directory -Force -Path $packageDir | Out-Null
-                $guest = Join-Path $packageDir "$product.exe"
-                & go build -trimpath -ldflags '-s -w' -o $guest "./src/$product/plugin"
-                if ($LASTEXITCODE -ne 0) { throw "Building the $product package failed." }
-                & go run ./cmd/ext/tools/package-product $product dev windows $architecture $guest
-                if ($LASTEXITCODE -ne 0) { throw "Packaging $product failed." }
-            }
         } finally { Pop-Location }
     } else {
         $releases = Invoke-RestMethod 'https://api.github.com/repos/webong/ext/releases?per_page=100'
@@ -78,25 +70,24 @@ try {
     }
 
     $binary = Join-Path $bundle 'bin\ext.exe'
-    $packages = Join-Path $bundle 'bin\ext-packages'
-    if (-not (Test-Path $binary) -or -not (Test-Path $packages)) { throw 'The ext bundle is incomplete.' }
+    if (-not (Test-Path $binary)) { throw 'The ext bundle is incomplete.' }
     $engineDir = Join-Path $bundle 'bin/ext-lib'
-    if (-not (Test-Path (Join-Path $engineDir 'ext_plugin_host.dll'))) { throw 'The ext bundle is missing its canonical engine.' }
+    if (-not (Test-Path (Join-Path $engineDir 'ext_pledge_host.dll'))) { throw 'The ext bundle is missing its canonical engine.' }
     if (-not (Test-Path (Join-Path $engineDir 'ext_ledger.dll'))) { throw 'The ext bundle is missing its C ledger.' }
     $previousHome = $env:EXT_HOME
-    $previousLibrary = $env:EXT_PLUGIN_LIBRARY
+    $previousLibrary = $env:EXT_PLEDGE_LIBRARY
     $previousLedger = $env:EXT_LEDGER_LIBRARY
     try {
         $env:EXT_HOME = Join-Path $temporary 'verify-home'
-        $env:EXT_PLUGIN_LIBRARY = ''
+        $env:EXT_PLEDGE_LIBRARY = ''
         $env:EXT_LEDGER_LIBRARY = ''
         & $binary package plan | Out-Null
         if ($LASTEXITCODE -ne 0) { throw 'Bundled canonical engine failed verification.' }
-        & $binary ctx graph status | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw 'Bundled C ledger failed verification.' }
+        & $binary version | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw 'The bundled ext failed verification.' }
     } finally {
         $env:EXT_HOME = $previousHome
-        $env:EXT_PLUGIN_LIBRARY = $previousLibrary
+        $env:EXT_PLEDGE_LIBRARY = $previousLibrary
         $env:EXT_LEDGER_LIBRARY = $previousLedger
     }
     New-Item -ItemType Directory -Force -Path $BinDir, $ConfigDir | Out-Null
@@ -109,33 +100,10 @@ try {
     $targetEngine = Join-Path $BinDir 'ext-lib'
     New-Item -ItemType Directory -Force -Path $targetEngine | Out-Null
     Copy-Item (Join-Path $engineDir '*') $targetEngine -Force
-    $targetPackages = Join-Path $BinDir 'ext-packages'
-    if (Test-Path $targetPackages) { Remove-Item $targetPackages -Recurse -Force }
-    Copy-Item $packages $targetPackages -Recurse
     $env:EXT_HOME = $ConfigDir
     & $target commands | Out-Null
-    if ($LASTEXITCODE -ne 0) { throw 'Installed product packages failed verification.' }
-
-    if ($AllAdapters -or $Minimal -or $Adapters -or $Interactive) {
-        # The adapters live in their own repositories (xallet/tab, zip, vat and tip). EXT_ADAPTERS
-        # names a directory of them, one per adapter, as scripts/adapters.sh lays out; a source
-        # checkout that still holds adapters\ is used otherwise.
-        $adaptersDir = if ($env:EXT_ADAPTERS) { $env:EXT_ADAPTERS } else { Join-Path $root 'adapters' }
-        if (Test-Path $adaptersDir) {
-            $catalog = Join-Path $ConfigDir 'catalog\adapters'
-            New-Item -ItemType Directory -Force -Path $catalog | Out-Null
-            Get-ChildItem $adaptersDir -Directory | ForEach-Object { Copy-Item $_.FullName (Join-Path $catalog $_.Name) -Recurse -Force }
-        }
-        $env:EXT_BIN_DIR = $BinDir
-        if ($AllAdapters) { & $target ctx setup --all }
-        elseif ($Minimal) { & $target ctx setup --minimal }
-        elseif ($Adapters) { & $target ctx setup --adapters $Adapters }
-        else { & $target ctx setup }
-        if ($LASTEXITCODE -ne 0) { throw 'CTX adapter setup failed.' }
-    }
-    & $target ctx completion powershell | Set-Content -Encoding UTF8 (Join-Path $ConfigDir 'ctx-completion.ps1')
-    if ($LASTEXITCODE -ne 0) { throw 'CTX completion generation failed.' }
-    Write-Host "Installed ext and its CTX, CTN and CTO packages in $BinDir"
+    if ($LASTEXITCODE -ne 0) { throw 'The installed ext failed verification.' }
+    Write-Host "Installed ext in $BinDir"
 } finally {
     if (Test-Path $temporary) { Remove-Item $temporary -Recurse -Force }
 }

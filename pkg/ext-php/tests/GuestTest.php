@@ -2,14 +2,13 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Tests;
+namespace EXT\IO\Tests;
 
-use ExtIO\Plugin;
-use ExtIO\Plugin\Guest;
-use ExtIO\Plugin\Json;
-use ExtIO\Plugin\JsonInteger;
-use ExtIO\Plugin\ProtocolError;
-use ExtIO\Plugin\RemoteError;
+use EXT\IO\Guest;
+use EXT\IO\Guest\Json;
+use EXT\IO\Guest\JsonInteger;
+use EXT\IO\Guest\ProtocolError;
+use EXT\IO\Guest\RemoteError;
 
 final class GuestTest extends TestCase
 {
@@ -85,10 +84,10 @@ final class GuestTest extends TestCase
         fwrite($in, $bytes);
         rewind($in);
         $out = fopen('php://memory', 'w+b');
-        $guest = new Guest(self::desc(), $handler ?? self::handler(...), ...$options);
+        $guest = new Guest\Guest(self::desc(), $handler ?? self::handler(...), ...$options);
         $err = null;
         try {
-            Plugin\serve($guest, $in, $out);
+            Guest\serve($guest, $in, $out);
         } catch (ProtocolError $e) {
             $err = $e;
         }
@@ -100,7 +99,7 @@ final class GuestTest extends TestCase
         return [$lines, $err];
     }
 
-    private static function invoke(Guest $guest, array $request): array
+    private static function invoke(Guest\Guest $guest, array $request): array
     {
         return $guest->invoke(self::obj($request));
     }
@@ -124,7 +123,7 @@ final class GuestTest extends TestCase
 
     public function testEmptyResultIsNull(): void
     {
-        $guest = new Guest(self::desc(), static fn () => null);
+        $guest = new Guest\Guest(self::desc(), static fn () => null);
         $resp = self::invoke($guest, self::req());
         self::assertTrue(\array_key_exists('payload', $resp));
         self::assertNull($resp['payload']);
@@ -133,7 +132,7 @@ final class GuestTest extends TestCase
 
     public function testEmptyObjectsAndArraysStayApart(): void
     {
-        $guest = new Guest(self::desc(), self::handler(...));
+        $guest = new Guest\Guest(self::desc(), self::handler(...));
         $payload = Json::decode('{"o":{},"a":[],"n":[{}],"f":1.5,"z":1.0,"big":18446744073709551615,"neg":-0,"s":"a/bé "}');
         $resp = $guest->invoke(self::obj(self::req('echo', ['payload' => $payload])));
         self::assertSame('{"o":{},"a":[],"n":[{}],"f":1.5,"z":1.0,"big":18446744073709551615,"neg":0,"s":"a/bé\\u2028"}', Json::encode($resp['payload']));
@@ -152,7 +151,7 @@ final class GuestTest extends TestCase
             self::req('echo', ['deadline' => '0001-01-01T00:00:00Z']),
             self::req('session.hello'),
         ];
-        $guest = new Guest(self::desc(), self::handler(...));
+        $guest = new Guest\Guest(self::desc(), self::handler(...));
         foreach ($cases as $r) {
             $resp = self::invoke($guest, $r);
             self::assertSame('invalid_request', $resp['error']['code'], self::show($r));
@@ -166,59 +165,59 @@ final class GuestTest extends TestCase
     {
         $r = self::req();
         unset($r['deadline']);
-        self::assertSame('invalid_request', self::invoke(new Guest(self::desc(), self::handler(...)), $r)['error']['code']);
+        self::assertSame('invalid_request', self::invoke(new Guest\Guest(self::desc(), self::handler(...)), $r)['error']['code']);
     }
 
     public function testExpiredDeadline(): void
     {
-        $resp = self::invoke(new Guest(self::desc(), self::handler(...)), self::req('echo', ['deadline' => '2000-01-01T00:00:00Z']));
+        $resp = self::invoke(new Guest\Guest(self::desc(), self::handler(...)), self::req('echo', ['deadline' => '2000-01-01T00:00:00Z']));
         self::assertSame('provider_error', $resp['error']['code']);
     }
 
     public function testDeadlineOffsetsAndFractions(): void
     {
         foreach (['2999-01-01T00:00:00.123456789Z', '2999-01-01T05:30:00+05:30', '2999-01-01T00:00:00.5-07:00'] as $stamp) {
-            self::assertJson(['v' => 1], self::invoke(new Guest(self::desc(), self::handler(...)), self::req('echo', ['deadline' => $stamp]))['payload'], $stamp);
+            self::assertJson(['v' => 1], self::invoke(new Guest\Guest(self::desc(), self::handler(...)), self::req('echo', ['deadline' => $stamp]))['payload'], $stamp);
         }
     }
 
     public function testErrors(): void
     {
-        $guest = new Guest(self::desc(), self::handler(...));
+        $guest = new Guest\Guest(self::desc(), self::handler(...));
         $busy = self::invoke($guest, self::req('busy'))['error'];
         self::assertSame(['code' => 'busy', 'message' => 'later', 'retryAfterMilliseconds' => 250], $busy);
         $boom = self::invoke($guest, self::req('boom'))['error'];
         self::assertSame('provider_error', $boom['code']);
         self::assertSame(4096, \strlen($boom['message']));
-        $redacted = self::invoke(new Guest(self::desc(), self::handler(...), redactErrors: true), self::req('boom'))['error'];
+        $redacted = self::invoke(new Guest\Guest(self::desc(), self::handler(...), redactErrors: true), self::req('boom'))['error'];
         self::assertSame(['code' => 'operation_failed', 'message' => 'plugin operation failed'], $redacted);
-        $multibyte = new Guest(self::desc(), static fn () => throw new \RuntimeException(str_repeat('é', 4000)));
+        $multibyte = new Guest\Guest(self::desc(), static fn () => throw new \RuntimeException(str_repeat('é', 4000)));
         $message = self::invoke($multibyte, self::req())['error']['message'];
         self::assertTrue(\strlen($message) <= 4096 && preg_match('//u', $message) === 1);
         // A message that is not UTF-8 is repaired, so the response still encodes.
-        $binary = new Guest(self::desc(), static fn () => throw new \RuntimeException("bad \xff byte"));
+        $binary = new Guest\Guest(self::desc(), static fn () => throw new \RuntimeException("bad \xff byte"));
         self::assertSame("bad \u{FFFD} byte", self::invoke($binary, self::req())['error']['message']);
         // A PHP error (not an exception) is a provider error too.
-        $typed = new Guest(self::desc(), static fn () => intdiv(1, 0));
+        $typed = new Guest\Guest(self::desc(), static fn () => intdiv(1, 0));
         self::assertSame('provider_error', self::invoke($typed, self::req())['error']['code']);
     }
 
     public function testRemoteErrorValidation(): void
     {
-        foreach ([['Bad', 'm'], ['ok', str_repeat('x', 4097)], ['ok', 'm', -1], ['ok', 'm', Plugin\MAX_RETRY_AFTER_MS + 1], ['ok', 'm', true], ['ok', "\xff"], [1, 'm']] as $args) {
+        foreach ([['Bad', 'm'], ['ok', str_repeat('x', 4097)], ['ok', 'm', -1], ['ok', 'm', Guest\MAX_RETRY_AFTER_MS + 1], ['ok', 'm', true], ['ok', "\xff"], [1, 'm']] as $args) {
             self::assertThrows(\InvalidArgumentException::class, static fn () => new RemoteError(...$args), self::show($args));
         }
-        $e = new RemoteError('ok', 'm', Plugin\MAX_RETRY_AFTER_MS);
+        $e = new RemoteError('ok', 'm', Guest\MAX_RETRY_AFTER_MS);
         self::assertSame('ok', $e->getCode());
         self::assertSame('m', $e->getMessage());
-        self::assertSame(Plugin\MAX_RETRY_AFTER_MS, $e->retryAfterMs);
+        self::assertSame(Guest\MAX_RETRY_AFTER_MS, $e->retryAfterMs);
     }
 
     public function testUnserializableResultIsAnError(): void
     {
         $stream = fopen('php://memory', 'r');
         foreach ([static fn () => $stream, static fn () => NAN, static fn () => INF, static fn () => "\xff"] as $h) {
-            $resp = self::invoke(new Guest(self::desc(), $h), self::req());
+            $resp = self::invoke(new Guest\Guest(self::desc(), $h), self::req());
             self::assertSame('provider_error', $resp['error']['code']);
         }
     }
@@ -227,13 +226,13 @@ final class GuestTest extends TestCase
     {
         $seen = [];
         $h = static function () use (&$seen) {
-            $info = Plugin\currentCall();
+            $info = Guest\currentCall();
             $seen = ['op' => $info->operation, 'id' => $info->requestId, 'ok' => $info->remaining() > 0];
             return null;
         };
-        self::invoke(new Guest(self::desc(), $h), self::req());
+        self::invoke(new Guest\Guest(self::desc(), $h), self::req());
         self::assertSame(['op' => 'echo', 'id' => 'c1', 'ok' => true], $seen);
-        self::assertNull(Plugin\currentCall());
+        self::assertNull(Guest\currentCall());
     }
 
     public function testStrictJsonEndsStream(): void
@@ -294,7 +293,7 @@ final class GuestTest extends TestCase
 
     public function testFrameLimit(): void
     {
-        $limit = Plugin\MAX_FRAME_BYTES;
+        $limit = Guest\MAX_FRAME_BYTES;
         [, $err] = self::run(str_repeat('x', $limit + 1) . "\n");
         self::assertNotNull($err);
         [, $err] = self::run(str_repeat('x', $limit + 5)); // no newline, unbounded
@@ -305,7 +304,7 @@ final class GuestTest extends TestCase
 
     public function testOversizeResponseBecomesError(): void
     {
-        [$out] = self::run(self::frames(self::hello(), self::req()), [], static fn () => str_repeat('x', Plugin\MAX_FRAME_BYTES));
+        [$out] = self::run(self::frames(self::hello(), self::req()), [], static fn () => str_repeat('x', Guest\MAX_FRAME_BYTES));
         self::assertSame('response_too_large', $out[1]->error->code);
     }
 
@@ -323,12 +322,12 @@ final class GuestTest extends TestCase
             $pkg = "$dir/plugin.json";
             file_put_contents($bare, Json::encode(self::desc()));
             file_put_contents($pkg, Json::encode(array_merge((array)self::desc(), ['apiVersion' => 'ext.io/v1', 'kind' => 'package', 'artifacts' => []])));
-            self::assertJson(self::desc(), Plugin\loadDescriptor($bare));
-            self::assertJson(self::desc(), Plugin\loadDescriptor($pkg));
-            self::assertTrue(new Guest($pkg, self::handler(...)) instanceof Guest);
+            self::assertJson(self::desc(), Guest\loadDescriptor($bare));
+            self::assertJson(self::desc(), Guest\loadDescriptor($pkg));
+            self::assertTrue(new Guest\Guest($pkg, self::handler(...)) instanceof Guest\Guest);
             file_put_contents($pkg, Json::encode(['apiVersion' => 'other', 'descriptor' => self::desc()]));
-            self::assertThrows(\InvalidArgumentException::class, static fn () => Plugin\loadDescriptor($pkg));
-            self::assertThrows(\InvalidArgumentException::class, static fn () => Plugin\loadDescriptor("$dir/missing.json"));
+            self::assertThrows(\InvalidArgumentException::class, static fn () => Guest\loadDescriptor($pkg));
+            self::assertThrows(\InvalidArgumentException::class, static fn () => Guest\loadDescriptor("$dir/missing.json"));
         } finally {
             array_map('unlink', glob("$dir/*"));
             rmdir($dir);
@@ -353,11 +352,11 @@ final class GuestTest extends TestCase
             $mutate(static function (&$d) { $d['extra'] = 1; }),
         ];
         foreach ($bad as $d) {
-            self::assertThrows(\InvalidArgumentException::class, static fn () => Plugin\validateDescriptor($d), self::show($d));
+            self::assertThrows(\InvalidArgumentException::class, static fn () => Guest\validateDescriptor($d), self::show($d));
         }
-        self::assertThrows(\InvalidArgumentException::class, static fn () => new Guest($bad[0], self::handler(...)));
-        Plugin\validateDescriptor(self::desc());
-        Plugin\validateDescriptor(self::obj(self::desc()));
+        self::assertThrows(\InvalidArgumentException::class, static fn () => new Guest\Guest($bad[0], self::handler(...)));
+        Guest\validateDescriptor(self::desc());
+        Guest\validateDescriptor(self::obj(self::desc()));
     }
 
     public function testStdoutCarriesOnlyFrames(): void
@@ -368,7 +367,7 @@ final class GuestTest extends TestCase
         file_put_contents("$dir/guest.php", sprintf(<<<'PHP'
             <?php
             require %s;
-            ExtIO\Plugin\serveStdio(__DIR__ . '/plugin.json', function ($c, $o, $p) {
+            EXT\IO\Guest\serveStdio(__DIR__ . '/plugin.json', function ($c, $o, $p) {
                 echo "noise on stdout\n";
                 print "print noise\n";
                 file_put_contents('php://stdout', "raw noise\n");

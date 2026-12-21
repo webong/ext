@@ -14,12 +14,11 @@ import (
 
 	native "github.com/webong/ext/pkg/ext-go/cengine/ledger"
 	"github.com/webong/ext/pkg/ext-go/cengine/library"
-	ledger "github.com/webong/ext/pkg/ext-go/engine/ledger"
 	contract "github.com/webong/ext/src/ctx/system/service/inventory"
 )
 
 // stores opens a memory and a file store of the C ledger, or skips without EXT_LEDGER_LIBRARY.
-func stores(t *testing.T) map[string]func() Store {
+func stores(t *testing.T) map[string]func() *native.NativeStore {
 	t.Helper()
 	path := os.Getenv("EXT_LEDGER_LIBRARY")
 	if path == "" {
@@ -33,7 +32,7 @@ func stores(t *testing.T) map[string]func() Store {
 	if err != nil {
 		t.Fatal(err)
 	}
-	open := func(kind, location string) Store {
+	open := func(kind, location string) *native.NativeStore {
 		store, err := bound.OpenStore(context.Background(), kind, location, native.Options{})
 		if err != nil {
 			t.Fatal(err)
@@ -41,9 +40,9 @@ func stores(t *testing.T) map[string]func() Store {
 		t.Cleanup(func() { store.Close() })
 		return store
 	}
-	return map[string]func() Store{
-		"memory": func() Store { return open("memory", "") },
-		"file":   func() Store { return open("file", filepath.Join(t.TempDir(), "ledger")) },
+	return map[string]func() *native.NativeStore{
+		"memory": func() *native.NativeStore { return open("memory", "") },
+		"file":   func() *native.NativeStore { return open("file", filepath.Join(t.TempDir(), "ledger")) },
 	}
 }
 
@@ -247,7 +246,7 @@ func show(v any) string {
 	return string(data)
 }
 
-// TestGraphShape checks the namespace, the keys and the edges a report leaves in the ledger.
+// TestGraphShape checks the namespace, the keys and the edges a report leaves in the native.
 func TestGraphShape(t *testing.T) {
 	store := stores(t)["memory"]()
 	report := []byte(`{"version":1,"scopes":[{"id":"default","kind":"environment","coverage":{"state":"complete"},"observed_at":"2026-12-03T10:00:00Z"}],
@@ -258,13 +257,13 @@ func TestGraphShape(t *testing.T) {
 	if results[0].Status != StatusOK || results[0].Err != nil {
 		t.Fatalf("%+v", results[0])
 	}
-	snapshot, err := store.Snapshot(context.Background(), "ctx.inventory.docker")
+	snapshot, err := store.Snapshot(context.Background(), "ext.inventory.docker")
 	if err != nil {
 		t.Fatal(err)
 	}
 	ids := map[string]string{}
 	for _, vertex := range snapshot.Vertices {
-		ids[vertex.ID] = strings.TrimPrefix(vertex.Kind, "ctx.inventory.docker/")
+		ids[vertex.ID] = strings.TrimPrefix(vertex.Kind, "ext.inventory.docker/")
 	}
 	want := map[string]string{
 		"installer":                            "installer",
@@ -278,7 +277,7 @@ func TestGraphShape(t *testing.T) {
 	}
 	types := map[string]int{}
 	for _, edge := range snapshot.Edges {
-		types[strings.TrimPrefix(edge.Type, "ctx.inventory.docker/")]++
+		types[strings.TrimPrefix(edge.Type, "ext.inventory.docker/")]++
 	}
 	if types["in-scope"] != 3 || types["instance-of"] != 1 || len(snapshot.Edges) != 4 {
 		t.Fatalf("edges %v", types)
@@ -286,13 +285,22 @@ func TestGraphShape(t *testing.T) {
 }
 
 func TestNamespace(t *testing.T) {
-	if got := Namespace("homebrew"); got != "ctx.inventory.homebrew" {
+	store := stores(t)["memory"]()
+	namespace := func(name string) string {
+		t.Helper()
+		got, schema, err := store.InventoryNamespace(context.Background(), name)
+		if err != nil || schema.Namespace != got {
+			t.Fatal(got, schema.Namespace, err)
+		}
+		return got
+	}
+	if got := namespace("homebrew"); got != "ext.inventory.homebrew" {
 		t.Fatal(got)
 	}
-	if got := Namespace("docker_desktop"); !strings.HasPrefix(got, "ctx.inventory.x-") || len(got) != len("ctx.inventory.x-")+32 {
+	if got := namespace("docker_desktop"); !strings.HasPrefix(got, "ext.inventory.x-") || len(got) != len("ext.inventory.x-")+32 {
 		t.Fatal(got)
 	}
-	if Namespace("a_b") == Namespace("a-b") {
+	if namespace("a_b") == namespace("a-b") {
 		t.Fatal("names collide")
 	}
 }
@@ -335,4 +343,4 @@ func TestNeverScanned(t *testing.T) {
 }
 
 var _ Store = (*native.NativeStore)(nil)
-var _ = ledger.Schema{}
+var _ = native.Schema{}

@@ -311,8 +311,8 @@ class StdioTest < Minitest::Test
   def test_stdout_carries_only_frames
     lib = File.expand_path("../lib", __dir__)
     script = <<~RUBY
-      require "ext_io/plugin"
-      ExtIO::Plugin.serve_stdio(#{P.encode_frame(GuestTest::DESC).inspect}.then { |d| ExtIO::Plugin.decode_frame(d) }) do
+      require "ext_io/guest"
+      EXT::IO::Guest.serve_stdio(#{P.encode_frame(GuestTest::DESC).inspect}.then { |d| EXT::IO::Guest.decode_frame(d) }) do
         puts "noise on stdout"
         STDOUT.syswrite("raw noise\\n")
         system("echo child noise")

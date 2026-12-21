@@ -42,7 +42,7 @@ func TestRoundTrip(t *testing.T) {
 	if e != nil {
 		t.Fatal(e)
 	}
-	s, e := plugin.Open(ctx, *d, plugin.Options{Verify: func(context.Context, plugin.Descriptor) error { return nil }, Connect: func(context.Context, plugin.Descriptor) (plugin.Backend, error) { return b, nil }, Authorize: auth})
+	s, e := bridge.Open(ctx, *d, plugin.Options{Verify: func(context.Context, plugin.Descriptor) error { return nil }, Connect: func(context.Context, plugin.Descriptor) (plugin.Backend, error) { return b, nil }, Authorize: auth})
 	if e != nil {
 		t.Fatal(e)
 	}

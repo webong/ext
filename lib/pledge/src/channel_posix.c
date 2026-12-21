@@ -330,6 +330,13 @@ ext_pledge_status ext_channel_open(const ext_launch *launch,
     if (!err)
       err = posix_spawn_file_actions_addclose(&actions, errfds[1]);
   }
+#if defined(__APPLE__) && TARGET_OS_OSX
+  /* POSIX_SPAWN_CLOEXEC_DEFAULT closes every descriptor no action names, so a
+   * grouped guest whose stderr is not captured keeps the one it inherits. */
+  if (!err && launch->own_group && !launch->command &&
+      !launch->capture_stderr && fcntl(STDERR_FILENO, F_GETFD) >= 0)
+    err = posix_spawn_file_actions_addinherit_np(&actions, STDERR_FILENO);
+#endif
 #ifdef EXT_HAVE_SPAWN_CHDIR
   /* Newer macOS SDKs deprecate the _np name in favor of one older systems lack.
    */

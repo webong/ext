@@ -1,7 +1,9 @@
 # ADR: Sandbox contracts for ext and workload
 
 Status: accepted on 2026-11-19 and revised on 2026-11-22. The sandbox contract
-and local launch work belong to CTO. Later phases remain planned.
+and local launch work belong to CTO. Later phases remain planned. Amended on
+2026-12-21 for workload's one-time runs and its Rust core
+([#324](https://github.com/webong/ext/issues/324)); the decision is unchanged.
 
 ## Context
 
@@ -26,20 +28,29 @@ systems are policy leaks, not kernel escapes.
 
 ext is not the only place that runs code:
 
-- [`github.com/webong/workload`](https://github.com/webong/workload) is a Go library that
-  uses only the standard library. It runs long-running instances locally (Linux and macOS,
-  under its companion `workload-supervisor`), in Docker or on Kubernetes. It owns leases,
-  readiness, restarts, taking over processes that are still running, and confirmed
-  shutdown. It already returns an error for a resource limit a driver cannot enforce,
-  rather than ignoring it.
+- [`github.com/webong/workload`](https://github.com/webong/workload) runs long-running
+  instances and owns leases, readiness, restarts, taking over processes that are still
+  running, and confirmed stop. It returns an error for a resource limit a driver cannot
+  enforce, rather than ignoring it. It also runs a program once and returns its result
+  ([workload ADR 0002](https://github.com/webong/workload/blob/main/docs/adr/0002-run-programs-and-choose-interpreters.md)):
+  it chooses an interpreter from the ones the caller lists, stops the run at its deadline
+  with a confirmed stop, and is still not a queue, since it never records, retries or
+  replays runs. Today it is a Go module on the standard library, with local processes
+  under its companion `workload-supervisor`, containers through its `oci` library and
+  Kubernetes pods.
+  [Workload ADR 0003](https://github.com/webong/workload/blob/main/docs/adr/0003-rust-core-shipped-as-a-library.md)
+  (proposed 2026-12-14) moves its core to Rust on Ext's libraries, shipped as a library
+  and a program: section 8 describes what that core builds on.
 - [Xallet](https://github.com/xallet/pos) plans to adopt workload through its own Package
   adapters ([xallet/pos#1](https://github.com/xallet/pos/issues/1)) and keeps grants,
   approvals, placement and its Host Broker. Xallet also has code workload does not yet
   cover: VMs (QEMU, Apple Virtualization, UTM) with snapshots, and Windows process
   handling. [webong/workload#1](https://github.com/webong/workload/issues/1) moves restart
   decisions to the host.
-- ext's own plugin sessions are not long-running instances. workload is "not a queue for
-  one-time jobs", so ext launches its guests itself.
+- ext's own guests are sessions of `lib/pledge`'s host, which speak `ext.io.pc/v1`; ext
+  launches them itself. That no longer rests on workload lacking one-time runs: workload
+  runs ordinary programs, not guests written against a host protocol (its ADR 0002, section
+  7), and the only guests it hosts are its own drivers.
 
 If each of these invents its own words for boundary and policy, a consumer cannot state a
 requirement once and have it mean the same thing on every path.
@@ -48,7 +59,7 @@ requirement once and have it mean the same thing on every path.
 
 | Guest runtime | Boundary | Policy today |
 | --- | --- | --- |
-| The C engine's process launch (and the test-only Go launcher `engine/plugin/plugintest/refhost/process`) | None beyond the OS user | The environment is scrubbed to `PATH` (plus `SystemRoot` on Windows), retained stderr is capped, and canceling a call kills the child. Filesystem, network and resources are those of the user. |
+| The C engine's process launch (and the test-only Go launcher `engine/plugin/plugintest/refhost/process`) | None beyond the OS user | The environment is scrubbed to `PATH` (plus `SystemRoot` on Windows), retained stderr is capped, and the guest leads its own process group (a job object on Windows), so canceling a call or closing the session ends the guest's whole tree. Filesystem, network and resources are those of the user. |
 | WASI (`pkg/ext-go/wasm/runtime`, `pkg/ext-go/wasm`) | Runtime | Linear memory is limited (4096 pages by default). Directories, environment and arguments are explicit grants. The guest closes when its context is done. There is no fuel: CPU is bounded only by deadlines, and a blocking host callback cannot be interrupted. |
 | yaegi (`go-source`), native Go, C shared library (`cshared`) | None: the guest runs in the host's process | yaegi checks imports against an allowlist. That is a policy inside the host's own authority, not a boundary. |
 | go-plugin (`pkg/ext-go/hashicorp`) | None beyond the OS user | As for `process`. |
@@ -73,7 +84,7 @@ implement it. Consumers such as ctx, ctn, Xallet and Cymonkey choose the policy.
 | **CTO: contract** | The boundary levels, the policy and lifecycle vocabulary, the grant and enforcement rules, capability reporting, error codes and fixtures (sections 1 to 3) |
 | **CTO: local confinement** | Confining one local process on each OS and its egress proxy (section 4) |
 | **Ext libraries** | Boundary reporting in the plugin engine, WebAssembly policy, and recorded evidence in `lib/ledger` (sections 5 to 7) |
-| **workload** | Drivers that implement the contract for long-running instances: confined local processes, containers (including gVisor and Kata through the runtime or `RuntimeClass` setting), and VMs. Also leases, restarts, taking over running processes, snapshots and confirmed stop (section 8) |
+| **workload** | Drivers that implement the contract for long-running instances and one-time runs: confined local processes, containers (including gVisor and Kata through the runtime or `RuntimeClass` setting), and VMs. Also leases, restarts, taking over running processes, snapshots and confirmed stop (section 8) |
 | **Consumers** | What each package or assignment is granted, approval, placement and audit |
 
 This keeps containers and VM monitors out of ext, as decided on 2026-11-04, while still
@@ -225,8 +236,9 @@ A runner only needs a command line for the launch step and the report format, wh
 fixture:
 - When ext hosts the engine, the installed CTO package supplies `sandbox exec`.
 - Other hosts, such as the Python or Ruby hosts, configure the path to `ext`.
-- workload configures it the way it configures `workload-supervisor` today: as an absolute
-  path plus arguments. So workload's library keeps using only the standard library.
+- workload configures it as an absolute path plus arguments, the way its Go module
+  configures `workload-supervisor` today; its Rust core passes that launch step to ledger's
+  supervisor (section 8). Either way workload links no confinement code.
 
 The `app-sandbox` driver is the exception: `ext` cannot sign itself into App Sandbox
 without confining the whole `ext`. A consumer that chooses it builds a small helper that
@@ -293,21 +305,44 @@ records them.
 ### 8. What workload builds on this
 
 This section is direction for workload, not an ext decision. Its work is tracked in that
-repository.
+repository. It follows workload's ADR 0002 (one-time runs, accepted) and ADR 0003 (a Rust
+core on Ext's libraries, proposed); whether workload depends on Ext at all is still open
+there.
 
-- **Import `src/cto/sandbox`** and describe each driver by its boundary and capabilities.
+- **The core builds on Ext's C libraries**, linked statically with hidden symbols so that
+  only workload's own interface is exported ([#321](https://github.com/webong/ext/issues/321)),
+  through the Rust binding in `pkg/ext-rust` ([#320](https://github.com/webong/ext/issues/320)):
+  - `lib/ledger` holds its state, finds interpreters with `program_scan`, and its
+    supervisor is the local driver. The supervisor adopts processes that outlive their
+    host ([#322](https://github.com/webong/ext/issues/322)), which replaces
+    `workload-supervisor`.
+  - `lib/pledge` hosts its driver guests behind `workload.driver/v1`, on Linux, macOS and
+    Windows ([#323](https://github.com/webong/ext/issues/323)).
+  - The two keep separate process lifecycles, one for local instances and runs, one for
+    driver guests. Each contains the tree it starts in a process group (a job object on
+    Windows) and ends it as one; neither library depends on the other
+    ([#325](https://github.com/webong/ext/issues/325)).
+- **Hold to the contract's fixtures.** The sandbox contract is its fixtures in
+  `src/cto/sandbox/testdata`; the Rust core describes each driver by its boundary and
+  capabilities in those words, as the Go `src/cto/sandbox` package does, rather than
+  importing Go.
 - **`local`**: becomes `confined` when given a grant, by starting the worker through
-  `ext sandbox exec` under `workload-supervisor`. Windows support can come from Xallet's process
-  handling.
-- **`docker` and `kubernetes`**: report `container`, or `kernel` when gVisor or Kata is
-  selected through the runtime or `RuntimeClass`. Translate the grant into mounts, the
-  network and limits, and refuse what they cannot express.
-- **VM drivers**: QEMU and Apple Virtualization (the candidates from Xallet), then libkrun
-  and Firecracker. They report `kernel` and declare `snapshot` with `memory` where the VM
-  monitor supports it.
-- **Observations** carry the report of section 3.
-- **Restart decisions** stay as in webong/workload#1. They are lifecycle ownership, not
-  sandbox policy.
+  `ext sandbox exec` under ledger's supervisor. One-time runs are direct launches too and
+  take the same grant; a run is a plain process group with no lease or recovery, stopped
+  TERM then KILL at its deadline.
+- **Container and Kubernetes drivers are adapters** that speak `workload.driver/v1`, such
+  as those in `xallet/vat` for Docker, Podman and Apple Container, and must pass
+  workload's conformance kit. They report `container`, or `kernel` when gVisor or Kata is
+  selected through the runtime or `RuntimeClass`, translate the grant into mounts, the
+  network and limits, and refuse what they cannot express. Container runs confirm their
+  stop and remove.
+- **VM drivers** are adapters too: QEMU and Apple Virtualization (the candidates from
+  Xallet), then libkrun and Firecracker. They report `kernel` and declare `snapshot` with
+  `memory` where the VM monitor supports it.
+- **Observations and run results** carry the report of section 3.
+- **Restart decisions** stay with the host, as in webong/workload#1: the core raises them
+  as events the host answers. Restarts are not retries; retrying a workflow step belongs to
+  Agenda or the host. Both are lifecycle ownership, not sandbox policy.
 
 ### 9. Admission through CTO (`cto.admission/v1`)
 
@@ -374,6 +409,9 @@ Taken by the user on 2026-11-19.
    *Amended 2026-12-03:* CTO is one module, and `src/cto/sandbox` is a package of it, still on
    the standard library. CTN and CTO never import each other; CTN follows the admission wire and
    the fixtures. Workload requires `src/cto` to use the Go package.
+   *Amended 2026-12-21:* workload's Rust core (its ADR 0003) holds to the package's fixtures
+   in `src/cto/sandbox/testdata` instead of importing Go; its Go reference may still import
+   the package.
 2. **The launch step is CTO code.** `src/cto/internal/confine`
    exports `confine.Exec` within CTO, and the installed CTO package serves `ext sandbox exec`.
    Linux and Windows need no cgo; macOS calls `sandbox_init` through purego or cgo. A
@@ -426,8 +464,8 @@ workload's driver work runs in parallel from phase 1 on, in its own repository.
   driver or the OS, and can show the user what was enforced.
 - Package trust and confinement become separate questions: trust decides whether something
   may run, and the grant decides what it can do.
-- ext stays free of container and VM code, and workload stays limited to the standard
-  library.
+- ext stays free of container and VM code. workload keeps the rules, and its container
+  and VM drivers are adapters it loads through Ext.
 - CTO adds its sandbox module and local confinement package; Ext owns command
   dispatch in `bin/cmd`, one field in `BackendProfile`, and one in the manifest's entrypoints. The engine and
   manifest changes land in C first, under the rule in `AGENTS.md`.

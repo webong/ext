@@ -1,18 +1,19 @@
 # ADR: Ext as the manager of the software on a machine, offered in layers
 
-Status: living record, started 2026-11-26 and last brought up to date on 2026-12-03. This file mirrors the summary at the top of [issue #231](https://github.com/webong/ext/issues/231), which stays open to track the thinking on what ext is becoming. Updates land here as that thinking moves.
+Status: living record, started 2026-11-26 and last brought up to date on 2026-12-21. This file mirrors the summary at the top of [issue #231](https://github.com/webong/ext/issues/231), which stays open to track the thinking on what ext is becoming. Updates land here as that thinking moves.
 
 ## Context
 
 The README opens with "Ext is a toolkit for building extensible software." The code has outgrown that line:
 
-- **The C core is the engine.** `lib/pledge` is the main plugin engine and `lib/ledger` the graph store, recorder and supervisor. New engine and host features land in C first, with their fixtures, and reach the bindings after. Go binds the C libraries like every other language does, through cgo, the ccgo translation or purego ([library opener ADR](adr-library-opener.md), decision 8, 2026-11-23), and production Go sessions run on the C host. The pure-Go engine remains only as a conformance reference. Swift, Java, C#, Rust, Node, Zig, Python, Ruby, PHP and Lua are hosts or guests on the same contract.
+- **The C core is the engine: pledge, ledger and Agenda.** `lib/pledge` lets programs talk to each other (the addon engine), `lib/ledger` lets them find each other (the graph store, recorder and supervisor) and `lib/agenda` lets them work together (versioned workflow graphs that propose ledger transactions; [Agenda ADR](adr-agenda.md)). None of the three depends on or names another; callers compose them. New engine and host features land in C first, with their fixtures, and reach the bindings after. Go binds the C libraries like every other language does, through cgo, the ccgo translation or purego ([library opener ADR](adr-library-opener.md), decision 8, 2026-11-23), and production Go sessions run on the C host. The old Go session survives only as a test harness. Swift, Java, C#, Rust, Node, Zig, Python, Ruby, PHP and Lua are hosts or guests on the same contract.
+- **Addon is the word for what is built on the engine** (decided 2026-12-21). An addon is a program that makes its pledge, a contract, over `ext.io.pc/v1`: every product, adapter and guest is one. *Addon* replaces *plugin*; names that still say plugin are renamed as their code is touched, and the wire (`ext.io.pc/v1`, `plugin.json`) keeps its names.
 - **`ext` is the only public executable, and a dispatcher.** CTX (contexts), CTN (content) and CTO (control) are products built on Ext and installed as Ext packages. Each is a program (`src/<product>` is `package main`) that is its own CLI and ships as the package guest, and `ext ctx`, `ext ctn`, `ext cto` and `ext sandbox` resolve through the package store like any other command ([one public `ext` command](adr-ext-command.md)). Installing a command package extends the CLI without a rebuild.
 - **Products talk only over Ext.** A product never imports another product module. CTN asks CTO to admit its runners through `cto.admission/v1`, and ext answers that reverse call by routing it to the provider the package plan binds to CTN's requirement (`lib/pledge/src/interface_graph.c`). Nothing is chosen by package name. It is the first product-to-product route, and the model for the rest.
 - **Adapters live outside ext.** About 60 adapters moved on 2026-11-27, with their history, into the xallet adapter repositories ([adapter repositories](adapter-repositories.md)): `xallet/tab` (browsers, AI providers, coding agents, model runtimes), `xallet/zip` (package and version managers, language runtimes, toolchains), `xallet/vat` (containers, VMs, clusters, cloud, databases) and `xallet/tip` (audio, display, secrets, `systemd`, `ffmpeg`). Each ships as a sealed Ext package. Ext keeps the contracts, package trust and invocation they build on.
 - **Packages are the unit of everything:** the `ext.io/v1` manifest, the `ext.io.pc/v1` runtime protocol, pinned archives, sources kept separate from trust, a registry release path, capability-based install, sealed guests and package authoring.
 - **Containers stay out of ext.** CTO defines the sandbox contract in `src/cto/sandbox` ([sandboxing ADR](adr-sandboxing.md)). CTO is one Go module and the contract is a package of it. Container and OCI engine code lives in [`github.com/webong/workload`](https://github.com/webong/workload), whose OCI library ([workload#2](https://github.com/webong/workload/issues/2), first milestones merged in workload#3) reports through `src/cto/sandbox`.
-- **The first product modules are published:** `src/ctn/v0.1.0`, `src/cto/v0.1.0` and `pkg/ext-go/cgoengine/v0.6.0`, alongside the `ext-pledge` and `ext-ledger` library releases.
+- **The first product modules are published:** `src/ctn/v0.1.0`, `src/cto/v0.1.0` and `pkg/ext-go/cgoengine/v0.6.0`, alongside the `ext-pledge`, `ext-ledger` and `ext-agenda` library releases.
 
 So the project needs a statement of what ext is, both to guide what gets polished first and to explain it to newcomers.
 
@@ -27,14 +28,14 @@ Ext delivers this as a stack. Each layer is useful on its own, and the layers ar
 | Layer | What ext offers | Who uses it directly | Where it lives |
 |---|---|---|---|
 | **5. Experience** | One CLI: `ext commands`, `ext which`, `ext <command>`, and the products it dispatches to (`ext ctx`, `ext ctn`, `ext cto`). Later, agent and IDE integrations | End users, scripts, agents | `ext` (`bin/cmd`, C++), the only public executable; the products in `src/` ship as Ext packages |
-| **4. Machine management** | Inventory, install, update and govern software across package managers, under one trust model | Developers, teams, CI | `ext package` / `source` / `bundle` / `resource`, plus manager adapters |
+| **4. Machine management** | Inventory, resolve, install, update and govern software across package managers, under one trust model | Developers, teams, CI | `ext package` (`inventory`, `claims`, `resolve`) / `source` / `bundle` / `resource`, plus manager adapters |
 | **3. Capability catalog** | Adapters that put browsers, containers, AI providers, keychains, audio, display and SDKs behind contracts | Anyone who needs "a browser" or "a container runtime" without caring which one | [Adapter repositories](adapter-repositories.md): `xallet/tab`, `zip`, `vat`, `tip` |
 | **2. Distribution** | Package format, pinned archives, sources, registry, sealed guests, authoring, provenance | Package authors, hosts | Package store, registry, authoring tooling |
-| **1. Runtime** | Plugin contracts, invocation across languages, routing between packages, dependency resolution, trust and approval, supervision, ledger | App developers embedding ext | C core in `lib/` plus the language bindings |
+| **1. Runtime** | Addon contracts, invocation across languages, routing between packages, dependency resolution, trust and approval, supervision, ledger, workflows | App developers embedding ext | C core in `lib/` plus the language bindings |
 
 Rules that hold at every layer:
 
-- A layer depends only on layers below it, never above, and need not use all of them. `lib/pledge` and `lib/ledger` are each usable alone; neither imports the other. The CLI is one host of the runtime, adapters and products are packages, and machine management is adapters plus the ledger.
+- A layer depends only on layers below it, never above, and need not use all of them. `lib/pledge`, `lib/ledger` and `lib/agenda` are each usable alone; none imports or names another. The CLI is one host of the runtime, adapters and products are packages, and machine management is adapters plus the ledger.
 - Each layer is a separate way in. An embedder can use layer 1 without the CLI. A shell user can stay at layer 5 without ever seeing the C core.
 - Packages, products included, reach each other only through Ext: declared requirements, routed by the package plan, never by importing or launching one another by name.
 - Trust and the ledger run through every layer. Installing never grants permission to run, and the host keeps policy, selection and lifecycle.
@@ -61,6 +62,16 @@ As the manager of managers, ext should offer the same verbs across every source.
 
 Foundations are not workflows. Graph storage and reconciliation do not by themselves give a continuous inventory ([Ext graph ADR](adr-ext-graph.md) leaves publishing observations to applications), and having manager adapters does not by itself give uniform update, rollback or privilege semantics.
 
+### Where each verb stands (2026-12-21)
+
+| Verb | Demonstrated | Released in | Still to do |
+|---|---|---|---|
+| **1. Inventory** | Done: the first milestone. `ext package inventory [scan]` across the six managers of decision 3, published to the `ext.inventory.*` ledger namespaces ([inventory ADR](adr-inventory.md)) | `ext-v0.4.2`; adapters `homebrew`, `nvm`, `python`, `xcode`, `android` (xallet/zip) and `docker`, `podman` (xallet/vat) | — |
+| **2. Resolve** | v1 done (#332): adapters claim installations as capabilities (`jdk`, `xcode`, `android-ndk`), recorded in `ext.capability.*`; `ext package resolve` picks one by host policy and explains it, read-only ([resolve ADR](adr-resolve.md)) | `ext-v0.4.2`; xallet/zip `android-v0.2.0`, `xcode-v0.2.0`, `jvm-v0.1.0` | A requirement field in the package manifest; who approves new shared capability names; version ranges and prereleases |
+| **2. Install** | Started: `ext.action/v1` (prepare, execute, verify) installs one pinned local source under an Agenda approval, verified against the inventory ([adapter actions](adr-adapter-actions.md)); `python` implements it | xallet/zip `python-v0.2.0` | Network installs (a decision in the actions ADR), then the install fallback from resolve; `action` in the other five managers; elevated actions, which the [privilege ADR](adr-privilege.md) allows and CTX still refuses |
+| **3. Govern** | Not started as a workflow. Trust, elevation grants and resolve pins exist as separate decisions | — | Recording consumer bindings (deferred from resolve), pin and audit across managers, drift detection from ledger reconciliation |
+| **4. Act** | Not started | — | Update, remove and run, each a new contract decision and a host opt-in |
+
 ## Positioning
 
 | Tool | Overlap | Where ext differs |
@@ -85,7 +96,7 @@ The six questions left open on 2026-11-26 were decided on 2026-12-03.
 
 1. **Observe first; authoritative only by opt-in** (decided 2026-12-03). Ext reads and reconciles the state of brew, npm, pip and the other managers, and does not become the only path for changes. A host can opt in to make ext authoritative for a capability. A failed or partial scan is incomplete evidence, never a removal.
 2. **Capabilities and installations are separate records, linked, never merged** (decided 2026-12-03). A capability is a contract requirement. An installation is identified by its manager, its scope, the manager's own package id and its version. The ledger links each installation to the capabilities it provides. "Postgres from brew", "postgres in Docker" and "Postgres.app" are three installations that may satisfy the same requirement.
-3. **Six managers made excellent together** (decided 2026-12-03): Homebrew, npm/nvm, pip/python, Docker/Podman, Xcode and the Android SDK. Each is held to conformance tests against the real tool. The Android SDK has no adapter yet; it is written in `xallet/zip`.
+3. **Six managers made excellent together** (decided 2026-12-03): Homebrew, npm/nvm, pip/python, Docker/Podman, Xcode and the Android SDK. Each is held to conformance tests against the real tool. The Android SDK adapter was written for this in `xallet/zip` (xallet/zip#1).
 4. **Privilege is its own per-action grant** (decided 2026-12-03). An adapter declares which operations need elevation. Elevation is approved separately from package trust and from permission to invoke. The OS does the escalating (sudo, polkit, UAC), ext never holds root, inventory runs unprivileged, and the ledger records every elevated action. The contract is [the privilege ADR](adr-privilege.md).
 5. **One flagship workflow, shown two ways** (decided 2026-12-03). The same read-only inventory across managers is demonstrated by a shell user through `ext` ("see everything on my machine") and by an embedded host or agent. Installing under host approval, recorded in the ledger, follows on that workflow.
 6. **Freeze the language tiers; few first-class adapters** (decided 2026-12-03). The language tiers in the [architecture ADR](adr-architecture.md#language-tiers) stay as they are, and no language is promoted while the core is still moving. Only the managers in decision 3 are first-class adapters. The rest of the xallet adapters are marked experimental. The marker is the adapter metadata key `stability` (`stable` or `experimental`, the default; see [the adapter API](adapter-api.md)).
@@ -101,7 +112,7 @@ Inventory across the managers in decision 3, read-only:
 5. Explain the source and coverage of every result.
 6. Run the same workflow through an embedded host and through the `ext` CLI (decision 5).
 
-Fixtures pin identity, scan completeness, duplicate observations and deletion semantics before more adapters are covered. The contract is proposed in [the inventory ADR](adr-inventory.md).
+Fixtures pin identity, scan completeness, duplicate observations and deletion semantics before more adapters are covered. The contract is [the inventory ADR](adr-inventory.md), accepted on 2026-12-05. The milestone is done and released: the adapters on 2026-12-06 and the `ext` binary with `ext package inventory` in `ext-v0.4.2` (2026-12-21).
 
 ## Alternatives considered
 
@@ -119,3 +130,4 @@ Presenting these as layers of one system, rather than picking one, matches the a
 - **2026-12-03:** brought up to date with products as Ext packages behind the one `ext` executable, adapters in the xallet repositories, the C engine as the main engine with Go binding it, product-to-product calls over Ext (`cto.admission/v1`), CTO as one module, the first product module tags, and container code kept in workload. The six open questions were decided.
 - **2026-12-05:** the inventory ADR accepted, with `all_scopes` for scopes that disappear and the adapter view of the graph renamed from inventory to contexts. Decision 6 got its marker, the adapter metadata key `stability`. The first milestone's code is done in ext (#256) and in the adapters (xallet/zip#1, xallet/vat#1); releasing the adapter packages and an `ext` binary remains.
 - **2026-12-15:** the inventory moved from CTX to `ext`: `ext package inventory` shows it and `ext package inventory scan` records it, in the `ext.inventory.*` ledger namespaces, run by the C++ `ext` over the ledger's C functions. The first milestone passes against the real Homebrew and Python adapters (175 and 12 installations) with `scripts/inventory-acceptance.sh`.
+- **2026-12-21:** brought up to date. The engine is pledge, ledger and Agenda, and *addon* replaces *plugin*. Verb 2's resolve is done for v1 (#332): the ledger records capability claims, `ext package claims` and `ext package resolve` landed in #329, and the `android`, `xcode` and `jvm` adapters claim NDKs, Xcodes and JDKs (xallet/zip#6). `ext-v0.4.2` is the first `ext` release with `ext package inventory`, `claims` and `resolve`, released with the claiming adapters, which completes the first milestone's release. Installing has its first profile, an approved offline install through `ext.action/v1` (xallet/zip#5). The new section [Where each verb stands](#where-each-verb-stands-2026-12-21) records what is done and what remains.

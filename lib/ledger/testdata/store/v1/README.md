@@ -9,6 +9,7 @@ consumer's vocabulary.
 | `entities.schema.json` | The wire form of every entity (JSON Schema 2020-12): vertex, edge, provenance, reference, schema, relationship, transaction, commit, change, snapshot, path, the two queries and the store options |
 | `rules.json` | The naming, secret and size rules, the default bounds, the order in which a transaction is checked, and what each error code means here |
 | `ledger.json` | The file layout of a durable store: a directory with an append-only log and a checkpoint, the default durable form |
+| `objects.json` | The object layout of a durable store over a caller's backend: content-addressed objects, Merkle maps and a head ref moved by compare-and-swap, with map vectors |
 | `tables.json` | The SQLite layout of a durable store, the optional durable form |
 | `cases.json` | The operation cases |
 | `fingerprints.json` | Canonical JSON and SHA-256 of transactions, which idempotency keys bind to |

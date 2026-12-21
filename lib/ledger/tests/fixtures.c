@@ -1,5 +1,5 @@
 /* Runs the ledger store contract (cases.json and fingerprints.json) against
- * the memory and file backends, as pkg/ext-go/cengine/ledger/ledgertest does in Go. */
+ * the memory, file and object backends (and SQLite when it is built), as pkg/ext-go/cengine/ledger/ledgertest does in Go. */
 #include "ext_ledger.h"
 #include "ledger_internal.h"
 #include "testutil.h"
@@ -54,11 +54,30 @@ static ext_ledger_store_options options_of(const lj_value *c) {
   return opts;
 }
 
-typedef enum { B_MEMORY, B_FILE, B_SQLITE } backend;
-static const char *const backend_names[] = {"memory", "file", "sqlite"};
+typedef enum { B_MEMORY, B_FILE, B_SQLITE, B_OBJECTS } backend;
+static const char *const backend_names[] = {"memory", "file", "sqlite", "objects"};
+
+/* The object store of the case being run: its backend outlives a reopen. */
+static char objects_dir[1300];
+static ext_ledger_backend objects;
+
+static void objects_reset(void) {
+  if (objects.close) objects.close(objects.user);
+  memset(&objects, 0, sizeof objects);
+  objects_dir[0] = 0;
+}
 
 static int open_store(backend b, const char *dir, const ext_ledger_store_options *o, ext_ledger_store **out) {
   if (b == B_MEMORY) return ext_ledger_store_open_memory(o, out);
+  if (b == B_OBJECTS) {
+    if (strcmp(objects_dir, dir) != 0) {
+      objects_reset();
+      int rc = ext_ledger_backend_memory(&objects);
+      if (rc) return rc;
+      snprintf(objects_dir, sizeof objects_dir, "%s", dir);
+    }
+    return ext_ledger_store_open_backend(NULL, &objects, o, out);
+  }
   if (b == B_SQLITE) {
     char path[1300];
     snprintf(path, sizeof path, "%s/graph.db", dir);
@@ -308,12 +327,14 @@ int main(int argc, char **argv) {
     run_case(cases->u.array.items[i], B_MEMORY);
     run_case(cases->u.array.items[i], B_FILE);
     if (sqlite) run_case(cases->u.array.items[i], B_SQLITE);
+    run_case(cases->u.array.items[i], B_OBJECTS);
+    objects_reset();
   }
   lj_free(file);
   if (failures) {
     fprintf(stderr, "%d failures\n", failures);
     return 1;
   }
-  printf("ok: %zu cases on memory, file%s; fingerprints\n", n, sqlite ? ", sqlite; the sqlite layout" : "");
+  printf("ok: %zu cases on memory, file, objects%s; fingerprints\n", n, sqlite ? ", sqlite; the sqlite layout" : "");
   return 0;
 }

@@ -1,0 +1,59 @@
+{
+  "version": 1,
+  "layout": "ext.graph.objects/v1",
+  "about": "The object form of a durable ledger store, over storage a caller supplies (ext_ledger_backend): immutable objects named by the SHA-256 of their bytes, and refs that move by compare-and-swap. The backend stores bytes and never parses them; the ledger writes and checks every object. Stores in one process or several may share a backend: a writer that loses the compare-and-swap reads what won and writes again. See docs/adr-ledger-object-store.md.",
+  "backend": {
+    "get": "the bytes of an object by hash; not_found when absent",
+    "put": "store an object under its hash; storing one that is there already is not an error",
+    "ref_read": "the hash a ref holds; not_found when it holds none",
+    "ref_cas": "move a ref from an expected hash (or from holding none) to another, atomically for every user of the storage; changed when it no longer holds the expected one",
+    "changed": "optional: a token that differs whenever any ref may have moved, so a reader skips reading the head when nothing changed"
+  },
+  "hash": "SHA-256 of the object's bytes, written in an object as 64 lowercase hex digits. A reader recomputes it for every object it reads; a mismatch is io.",
+  "objects": {
+    "commit": {
+      "form": {"change": "<hash of the change, absent for a registration>", "cursor": "<uint64: the store cursor after it>", "fingerprint": "<the transaction fingerprint, present with idempotency_key>", "floor": "<uint64: the history floor after it, never above cursor>", "graph": "<hash of the map of namespaces after it>", "idempotency_key": "<string, absent when the transaction had none>", "layout": "ext.graph.objects/v1", "parent": "<hash of the commit before it, absent for the first>", "schema": "<hash of the schema registered, absent for a change>"},
+      "about": "A commit records exactly one of a change or a schema registration. A change advances the cursor by one; a registration keeps it."
+    },
+    "change": {"form": "<the change entity, with its cursor>", "about": "What the commit changed, as the changes operation returns it."},
+    "schema": {"form": "<the normalised schema entity>"},
+    "namespace": {"form": {"edges": "<hash of the map of its edges>", "revision": "<uint64>", "schema": "<hash of its schema>", "vertices": "<hash of the map of its vertices>"}},
+    "vertex": {"form": "<the vertex entity, with its namespace>"},
+    "edge": {"form": "<the edge entity, with its namespace>"},
+    "map": {
+      "about": "A Merkle map from string keys to hashes: the vertices and the edges of a namespace by ID, and the namespaces by name (the commit's graph). Its shape depends only on its entries, so equal maps have equal hashes.",
+      "leaf": {"form": {"entries": [["<key>", "<hash>"]]}, "when": "the node holds at most leaf_max entries, or is at depth 64", "order": "entries by the bytes of their keys, each key once"},
+      "branch": {"form": {"children": {"<hex digit>": "<hash of the child node>"}}, "when": "the node holds more than leaf_max entries", "children": "an entry goes to the child named by the hex digit at the node's depth (counting from 0 at the root) of the SHA-256 of its key; a child is present only when it holds an entry"},
+      "leaf_max": 256,
+      "empty": "the leaf with no entries"
+    }
+  },
+  "canonical": "Every object is canonical JSON (README.md, Canonical JSON).",
+  "refs": {
+    "head": "The last commit. Absent in an empty store."
+  },
+  "write": [
+    "read the head and catch up with every commit since the one the writer last saw",
+    "store the new records, the map nodes that changed, the namespace root, the map of namespaces, the change or schema and then the commit: every object before an object that names it",
+    "move head from the commit the writer saw to the new one; when it is changed, another writer won: catch up and plan the write again from the start"
+  ],
+  "read": [
+    "read the head commit; an absent head is the empty store",
+    "read the map of namespaces, each namespace's root, schema and maps, and every record they name: that is the state at the head's cursor",
+    "follow parent from the head while the commit's cursor is above the floor: those changes, oldest first, are the retained history, and their idempotency keys are the live ones"
+  ],
+  "catch_up": "A reader that saw an earlier head follows parent from the new head back to it and applies those commits in order. When the chain does not lead back to it, the reader reads the whole state again.",
+  "refused": {
+    "unsupported": "a commit names another layout",
+    "io": "an object does not match its hash, a reachable object is missing, an object is malformed, a map is not in its canonical shape, or commit cursors do not increase by one"
+  },
+  "vectors": {
+    "about": "Maps whose keys are k000, k001, ... (three digits, then as many as needed) and whose values are the SHA-256 of each key's bytes, with the hash of the root they make.",
+    "maps": [
+      {"entries": 0, "root": "d801aa1fb7ddcc330a5e3173372ea6af4a3d08ec58074478e85aa5603e926658"},
+      {"entries": 3, "root": "d473bd84b5eafb094f82c1b76f30fb61a8dd1aa0a180d2d07f7f335d62b23070"},
+      {"entries": 300, "root": "3b43e8dae4b67cfa0f86a6dbe482d96f7b634b9e3701981ec1211a87e3510d2e"},
+      {"entries": 5000, "root": "727a1546c30405acbe14532b6ef077df2fd114feee970602773250063bce332e"}
+    ]
+  }
+}

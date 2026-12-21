@@ -19,6 +19,7 @@ For the package migration, see [Migrating package facts](../../docs/adr-ext-grap
 | Part | State |
 | --- | --- |
 | Store | Done: `include/ext_ledger.h`, memory and file backends, the whole store contract |
+| Object backends | Step 1 of [the object store ADR](../../docs/adr-ledger-object-store.md): `ext_ledger_backend`, the `objects.json` layout over it, and an in-memory backend; garbage collection and the file layout v2 are next |
 | SQLite backend | Done, optional (`EXT_LEDGER_SQLITE`): the `tables.json` layout, which the Go store writes too |
 | Reader | Done: `ext_ledger_store_open_reader`, which never locks or writes, and the `ext-ledger` command |
 | Recorder | Done for what it is given: `ext_ledger_recorder_open` and `ext_ledger_recorder_record`, shells, web origins, host inventory, processes and adapter contexts, held to `lib/ledger/testdata/recorder/v1` |
@@ -242,6 +243,12 @@ nothing used it, and sandboxing has its own contracts ([the decision](../../docs
   `LockFileEx`) serialises writers, and readers never lock. Every handle keeps the state in memory
   and catches up by reading what other handles appended. Handles in one process and in many
   processes share a directory.
+- **backend** (`ext_ledger_store_open_backend`): storage the caller supplies as an `ext_ledger_backend`:
+  objects named by their SHA-256 and refs moved by compare-and-swap, laid out as
+  [`objects.json`](testdata/store/v1/objects.json) says. The backend only stores bytes; the ledger builds
+  and checks every object, so the graph rules hold in one place whatever the storage. Stores in one
+  process or several may share a backend: a writer that loses the compare-and-swap catches up and
+  writes again (`LL_RETRY` in `store.c`). `ext_ledger_backend_memory` is a backend in this process's memory.
 - **sqlite** (`ext_ledger_store_open_sqlite`): optional, linked against the system's SQLite (no vendored
   copy); `EXT_LEDGER_UNSUPPORTED` in a build without it. One database laid out as
   [`tables.json`](testdata/store/v1/tables.json) says. `scripts/ledger-sqlite-cross.sh` loads a frozen database
@@ -260,10 +267,13 @@ nothing used it, and sandboxing has its own contracts ([the decision](../../docs
 | `src/state.c` | The in-memory graph and the change a transaction makes |
 | `src/store.c` | The public API over the state and a backend |
 | `src/file.c` | The file backend |
+| `src/objects.c` | The object backend over an `ext_ledger_backend`, and the in-memory backend |
+| `src/tree.c` | The Merkle map of the object layout |
 | `src/sqlite.c`, `src/sqlite_none.c` | The SQLite backend, and its stand-in when it is not built |
 | `src/platform_posix.c`, `src/platform_win32.c` | Threads, time, files and locks |
 | `tests/fixtures.c` | Runs `cases.json` and `fingerprints.json` on every backend, and checks the SQLite tables against `tables.json` |
 | `tests/behaviour.c` | What the cases cannot hold: watches, concurrency, rewrites, torn writes, readers |
+| `tests/objects.c` | The object layout: the map vectors of `objects.json`, the shape of maps, stores racing on one backend, checked hashes |
 | `tests/command.cmake` | Drives `ext-ledger` as a shell would |
 | `cmd/ext-ledger.c` | The command |
 | `src/recorder.c`, `src/record_*.c` | The `ext.system` recorder: its environment and helpers, and one file per kind of observation |

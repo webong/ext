@@ -10,6 +10,9 @@
  *            checkpoint (ledger.json), shared by processes through an advisory
  *            lock. It needs nothing beyond the C library and the OS.
  *            ext_ledger_store_open_reader reads one without ever writing.
+ *   backend  ext_ledger_store_open_backend: content-addressed objects and refs
+ *            (objects.json) in storage the caller supplies as an
+ *            ext_ledger_backend, such as an addon's.
  *   sqlite   ext_ledger_store_open_sqlite: one SQLite database laid out as
  *            tables.json says. Optional: a build without EXT_LEDGER_SQLITE
  *            answers EXT_LEDGER_UNSUPPORTED.
@@ -95,6 +98,46 @@ EXT_LEDGER_API int ext_ledger_store_open(const ext_ledger_context *ctx, const ch
  * directory that holds no store answers EXT_LEDGER_NOT_FOUND. */
 EXT_LEDGER_API int ext_ledger_store_open_reader(const ext_ledger_context *ctx, const char *dir, const ext_ledger_store_options *options, ext_ledger_store **out);
 EXT_LEDGER_API int ext_ledger_store_open_sqlite(const ext_ledger_context *ctx, const char *path, const ext_ledger_store_options *options, ext_ledger_store **out);
+
+/* ---- object backends ----
+ * Storage a caller supplies: opaque objects, each named by the SHA-256 of its
+ * bytes, and named refs that move by compare-and-swap. Ledger gives the bytes
+ * their meaning (lib/ledger/testdata/store/v1/objects.json): it hashes, builds
+ * and checks every object, and a backend never parses one. Any number of
+ * stores, in one process or several, may share a backend; a store that loses
+ * a compare-and-swap catches up and writes again.
+ *
+ * Every function answers an ext_ledger_code. The store calls them from any
+ * thread, possibly at once from different stores, so a backend locks what it
+ * shares. It must outlive every store opened on it; the store never calls close. */
+#define EXT_LEDGER_HASH_SIZE 32
+#define EXT_LEDGER_BACKEND_VERSION 1
+
+typedef struct {
+  uint32_t version; /* EXT_LEDGER_BACKEND_VERSION: the members below */
+  void *user;       /* passed to every function */
+  /* The bytes of an object: NOT_FOUND when absent. *bytes is released with release. */
+  int (*get)(void *user, const uint8_t hash[EXT_LEDGER_HASH_SIZE], uint8_t **bytes, size_t *len);
+  void (*release)(void *user, uint8_t *bytes);
+  /* Stores an object. Storing one that is there already is not an error. */
+  int (*put)(void *user, const uint8_t hash[EXT_LEDGER_HASH_SIZE], const uint8_t *bytes, size_t len);
+  /* The hash a ref holds: NOT_FOUND when it holds none. */
+  int (*ref_read)(void *user, const char *name, uint8_t out[EXT_LEDGER_HASH_SIZE]);
+  /* Moves a ref from expected (NULL: holding none) to desired, atomically
+   * across every user of the storage: CHANGED when it no longer holds expected. */
+  int (*ref_cas)(void *user, const char *name, const uint8_t *expected, const uint8_t desired[EXT_LEDGER_HASH_SIZE]);
+  /* Optional (NULL: the store reads the head ref instead). A token that
+   * differs from the last one whenever any ref may have moved. */
+  int (*changed)(void *user, uint64_t *token);
+  /* Optional. Releases the backend; for the caller, never called by a store. */
+  void (*close)(void *user);
+} ext_ledger_backend;
+
+/* A store over a backend. The struct is copied; backend->user is not. */
+EXT_LEDGER_API int ext_ledger_store_open_backend(const ext_ledger_context *ctx, const ext_ledger_backend *backend, const ext_ledger_store_options *options, ext_ledger_store **out);
+/* A backend that keeps its objects and refs in this process's memory, shared
+ * by every store opened on it. Release it with out->close(out->user). */
+EXT_LEDGER_API int ext_ledger_backend_memory(ext_ledger_backend *out);
 /* Ends every watch and releases the store. Safe on NULL. */
 EXT_LEDGER_API void ext_ledger_store_close(ext_ledger_store *store);
 

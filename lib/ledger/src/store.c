@@ -148,6 +148,24 @@ int ext_ledger_store_open_sqlite(const ext_ledger_context *ctx, const char *path
   return open_durable(ctx, path, options, out, ll_sqlite_open);
 }
 
+int ext_ledger_store_open_backend(const ext_ledger_context *ctx, const ext_ledger_backend *backend, const ext_ledger_store_options *options,
+                                  ext_ledger_store **out) {
+  if (!out) return EXT_LEDGER_INVALID;
+  *out = NULL;
+  int rc = ll_ctx_check(ctx);
+  if (rc) return rc;
+  if (!backend) return EXT_LEDGER_INVALID;
+  ext_ledger_store *s;
+  if ((rc = make_store(options, &s))) return rc;
+  if ((rc = ll_objects_open(ctx, backend, &s->state, &s->backend))) {
+    ll_mutex_lock(s->mu);
+    release(s);
+    return rc;
+  }
+  *out = s;
+  return 0;
+}
+
 void ext_ledger_store_close(ext_ledger_store *s) {
   if (!s) return;
   ll_mutex_lock(s->mu);
@@ -178,6 +196,18 @@ static int begin_read(ext_ledger_store *s, const ext_ledger_context *ctx) {
 
 /* ---- writes ---- */
 
+/* After a write answered LL_RETRY because another writer committed first:
+ * whether to run it again, from begin_write, which catches up. Clears *rc then. */
+static int again(const ext_ledger_context *ctx, int *rc, int *attempt) {
+  if (*rc != LL_RETRY) return 0;
+  if (++*attempt >= LL_WRITE_ATTEMPTS) {
+    *rc = EXT_LEDGER_BUSY;
+    return 0;
+  }
+  if ((*rc = ll_ctx_check(ctx))) return 0;
+  return 1;
+}
+
 static int register_locked(ext_ledger_store *s, const ll_schema *schema) {
   int changed;
   int rc = ll_state_check_register(&s->state, schema, &changed);
@@ -203,12 +233,15 @@ int ext_ledger_store_register(ext_ledger_store *s, const ext_ledger_context *ctx
   }
   ll_schema_normalize(&schema);
   ll_mutex_lock(s->mu);
-  if (s->closed) rc = EXT_LEDGER_UNAVAILABLE;
-  else if (s->backend) rc = s->backend->ops->begin_write(s->backend, ctx, &s->state);
-  if (!rc) {
-    rc = register_locked(s, &schema);
-    if (s->backend) s->backend->ops->end_write(s->backend);
-  }
+  int attempt = 0;
+  do {
+    if (s->closed) rc = EXT_LEDGER_UNAVAILABLE;
+    else if (s->backend) rc = s->backend->ops->begin_write(s->backend, ctx, &s->state);
+    if (!rc) {
+      rc = register_locked(s, &schema);
+      if (s->backend) s->backend->ops->end_write(s->backend);
+    }
+  } while (again(ctx, &rc, &attempt));
   ll_mutex_unlock(s->mu);
   ll_schema_free(&schema);
   return rc;
@@ -298,12 +331,15 @@ int ext_ledger_store_apply(ext_ledger_store *s, const ext_ledger_context *ctx, c
     return rc;
   }
   ll_mutex_lock(s->mu);
-  if (s->closed) rc = EXT_LEDGER_UNAVAILABLE;
-  else if (s->backend) rc = s->backend->ops->begin_write(s->backend, ctx, &s->state);
-  if (!rc) {
-    rc = apply_locked(s, ctx, &t, fp, out, out_len);
-    if (s->backend) s->backend->ops->end_write(s->backend);
-  }
+  int attempt = 0;
+  do {
+    if (s->closed) rc = EXT_LEDGER_UNAVAILABLE;
+    else if (s->backend) rc = s->backend->ops->begin_write(s->backend, ctx, &s->state);
+    if (!rc) {
+      rc = apply_locked(s, ctx, &t, fp, out, out_len);
+      if (s->backend) s->backend->ops->end_write(s->backend);
+    }
+  } while (again(ctx, &rc, &attempt));
   ll_mutex_unlock(s->mu);
   ll_tx_free(&t);
   return rc;
@@ -332,6 +368,7 @@ int ext_ledger_store_migrate_namespace(ext_ledger_store *s, const ext_ledger_con
   if (!rc) {
     ll_mutex_lock(s->mu);
     if (s->closed) rc = EXT_LEDGER_UNAVAILABLE;
+    int attempt = 0;
     while (!rc) {
       rc = ll_ctx_check(ctx);
       if (!rc && s->backend) rc = s->backend->ops->begin_write(s->backend, ctx, &s->state);
@@ -357,6 +394,7 @@ int ext_ledger_store_migrate_namespace(ext_ledger_store *s, const ext_ledger_con
       }
       ll_tx_free(&tx);
       if (s->backend) s->backend->ops->end_write(s->backend);
+      if (again(ctx, &rc, &attempt)) continue; /* plan the same step again from the caught-up state */
       if (phase == LL_MIGRATE_DONE) break;
     }
     ll_mutex_unlock(s->mu);
@@ -420,21 +458,31 @@ int ext_ledger_store_reconcile(ext_ledger_store *s, const ext_ledger_context *ct
   if (!rc) rc = ll_check_tx(&t, &s->options);
   if (rc) { ll_tx_free(&t); return rc; }
   ll_mutex_lock(s->mu);
-  if (s->closed) rc = EXT_LEDGER_UNAVAILABLE;
-  else if (s->backend) rc = s->backend->ops->begin_write(s->backend, ctx, &s->state);
-  if (!rc) {
-    ll_namespace *ns = ll_state_ns(&s->state, LL_S(t.ns), t.ns.n);
-    if (!ns) rc = EXT_LEDGER_NOT_FOUND;
-    else if (ns->revision != t.expected) rc = EXT_LEDGER_CHANGED;
-    else if (ns->vertices.len + ns->edges.len > (size_t)s->options.max_snapshot_records) rc = EXT_LEDGER_TOO_LARGE;
-    if (!rc) rc = reconcile_deletions(&ns->vertices,t.vertices,t.nvertices,&t.delete_vertices,&t.ndelete_vertices);
-    if (!rc) rc = reconcile_deletions(&ns->edges,t.edges,t.nedges,&t.delete_edges,&t.ndelete_edges);
-    char fp[65];
-    if (!rc) rc = ll_check_tx(&t,&s->options);
-    if (!rc) rc = fingerprint(&t,fp);
-    if (!rc) rc = apply_locked(s,ctx,&t,fp,out,out_len);
-    if (s->backend) s->backend->ops->end_write(s->backend);
-  }
+  int attempt = 0;
+  do {
+    if (s->closed) rc = EXT_LEDGER_UNAVAILABLE;
+    else if (s->backend) rc = s->backend->ops->begin_write(s->backend, ctx, &s->state);
+    if (!rc) {
+      /* A retry plans the deletions again from the caught-up state. */
+      for (size_t i = 0; i < t.ndelete_vertices; i++) ll_s_free(&t.delete_vertices[i].id);
+      for (size_t i = 0; i < t.ndelete_edges; i++) ll_s_free(&t.delete_edges[i].id);
+      free(t.delete_vertices);
+      free(t.delete_edges);
+      t.delete_vertices = t.delete_edges = NULL;
+      t.ndelete_vertices = t.ndelete_edges = 0;
+      ll_namespace *ns = ll_state_ns(&s->state, LL_S(t.ns), t.ns.n);
+      if (!ns) rc = EXT_LEDGER_NOT_FOUND;
+      else if (ns->revision != t.expected) rc = EXT_LEDGER_CHANGED;
+      else if (ns->vertices.len + ns->edges.len > (size_t)s->options.max_snapshot_records) rc = EXT_LEDGER_TOO_LARGE;
+      if (!rc) rc = reconcile_deletions(&ns->vertices,t.vertices,t.nvertices,&t.delete_vertices,&t.ndelete_vertices);
+      if (!rc) rc = reconcile_deletions(&ns->edges,t.edges,t.nedges,&t.delete_edges,&t.ndelete_edges);
+      char fp[65];
+      if (!rc) rc = ll_check_tx(&t,&s->options);
+      if (!rc) rc = fingerprint(&t,fp);
+      if (!rc) rc = apply_locked(s,ctx,&t,fp,out,out_len);
+      if (s->backend) s->backend->ops->end_write(s->backend);
+    }
+  } while (again(ctx, &rc, &attempt));
   ll_mutex_unlock(s->mu);
   ll_tx_free(&t);
   return rc;
@@ -687,12 +735,15 @@ int ll_peer_update(ext_ledger_store *s, const ext_ledger_context *ctx, const lj_
   if (registration && (rc = ll_check_attributes(registration))) return rc;
   ll_s id = {name->u.string.ptr, name->u.string.len};
   ll_mutex_lock(s->mu);
-  if (s->closed) rc = EXT_LEDGER_UNAVAILABLE;
-  else if (s->backend) rc = s->backend->ops->begin_write(s->backend, ctx, &s->state);
-  if (!rc) {
-    rc = update_peer_locked(s, ctx, id, registration, ttl);
-    if (s->backend) s->backend->ops->end_write(s->backend);
-  }
+  int attempt = 0;
+  do {
+    if (s->closed) rc = EXT_LEDGER_UNAVAILABLE;
+    else if (s->backend) rc = s->backend->ops->begin_write(s->backend, ctx, &s->state);
+    if (!rc) {
+      rc = update_peer_locked(s, ctx, id, registration, ttl);
+      if (s->backend) s->backend->ops->end_write(s->backend);
+    }
+  } while (again(ctx, &rc, &attempt));
   ll_mutex_unlock(s->mu);
   return rc;
 }

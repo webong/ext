@@ -1,6 +1,6 @@
 # The ledger object store: git's model, SQLite's guarantees, no SQLite in C
 
-Status: proposed on 2026-12-21. Nothing is built yet; the order is in [Steps](#steps).
+Status: accepted on 2026-12-21. Steps 1 and 2 are built (`src/objects.c`, `src/tree.c`, `testdata/store/v1/objects.json`); the rest is the order in [Steps](#steps).
 
 ## Context
 
@@ -72,27 +72,31 @@ is a small table of functions over opaque objects and named refs. It carries no 
 
 ```c
 typedef struct {
-  int  (*get)(void *user, const uint8_t hash[32], char **bytes, size_t *len); /* not_found if absent */
-  int  (*put)(void *user, const uint8_t hash[32], const char *bytes, size_t len); /* idempotent */
-  int  (*has)(void *user, const uint8_t hash[32]);
-  int  (*ref_read)(void *user, const char *name, uint8_t out[32]);
-  /* Moves name from old (NULL: absent) to new; changed when it no longer holds old. */
-  int  (*ref_cas)(void *user, const char *name, const uint8_t *old, const uint8_t new_hash[32]);
-  /* A token that moves whenever any ref moved, from this handle or another. */
-  int  (*changed)(void *user, uint64_t *token);
-  int  (*each)(void *user, int (*fn)(void *arg, const uint8_t hash[32]), void *arg); /* for collection */
-  int  (*remove)(void *user, const uint8_t hash[32]);
-  void (*free)(void *user, char *bytes);
-  void (*close)(void *user);
+  uint32_t version; /* EXT_LEDGER_BACKEND_VERSION: the members below */
+  void *user;       /* passed to every function */
+  int (*get)(void *user, const uint8_t hash[32], uint8_t **bytes, size_t *len); /* not_found if absent */
+  void (*release)(void *user, uint8_t *bytes);
+  int (*put)(void *user, const uint8_t hash[32], const uint8_t *bytes, size_t len); /* idempotent */
+  int (*ref_read)(void *user, const char *name, uint8_t out[32]);
+  /* Moves name from expected (NULL: absent) to desired; changed when it no longer holds expected. */
+  int (*ref_cas)(void *user, const char *name, const uint8_t *expected, const uint8_t desired[32]);
+  /* Optional: a token that moves whenever any ref may have moved, from this handle or another. */
+  int (*changed)(void *user, uint64_t *token);
+  void (*close)(void *user); /* optional, for the caller; a store never calls it */
 } ext_ledger_backend;
 
 EXT_LEDGER_API int ext_ledger_store_open_backend(const ext_ledger_context *ctx,
-    const ext_ledger_backend *backend, void *user, const ext_ledger_store_options *options,
+    const ext_ledger_backend *backend, const ext_ledger_store_options *options,
     ext_ledger_store **out);
+EXT_LEDGER_API int ext_ledger_backend_memory(ext_ledger_backend *out);
 ```
 
-The final shape (batched `get` and `put`, a version field, how `free` is owned) is settled in step 1
-and recorded in `interface.json`. Everything that gives the bytes meaning stays in ledger:
+Version 1 has what a store needs to read and write. A later version adds the functions collection
+needs (listing and removing objects) and, if measurements call for them, batched `get` and `put`;
+`version` says which members a backend fills, so a version-1 backend keeps working. The contract is
+C function pointers, so it is part of `ext_ledger.h` and not of `interface.json`, whose JSON calls
+cannot carry a callback; a binding that only speaks `interface.json` reaches an addon's storage
+through its host (decision 8). Everything that gives the bytes meaning stays in ledger:
 
 - hashing and canonical form;
 - building trees and the commit chain;
@@ -163,12 +167,18 @@ libraries stay independent: callers compose them, and none names another. Ext na
 
 ## Steps
 
-1. **Contract.** Make `ext_ledger_backend` public in `ext_ledger.h` and `interface.json`, with a
-   backend conformance suite in `lib/ledger/tests`. Wrap the existing memory backend in it. No
-   change to the on-disk layout yet.
-2. **Object model.** Implement objects, namespace trees and the commit chain over the contract,
-   still loading the whole state into memory. Keep `cases.json` passing unchanged and measure
-   against the v1 file backend.
+1. **Contract.** Built. `ext_ledger_backend` is public in `ext_ledger.h`, with an in-memory
+   backend (`ext_ledger_backend_memory`) shared by every store opened on it. The memory and file
+   stores keep their own backends until step 3.
+2. **Object model.** Built. Objects, Merkle maps and the commit chain over the contract
+   (`objects.json`), still loading the whole state into memory. `cases.json` runs unchanged on
+   it, and `tests/objects.c` checks the map vectors, the shape of maps, stores racing on one
+   backend and refused objects. A writer that loses the compare-and-swap answers `LL_RETRY`
+   inside the library, and every write path in `store.c` catches up and runs again, up to
+   `LL_WRITE_ATTEMPTS` times before `busy`. Still to do: collecting unreachable objects once the
+   floor moves (which needs the version-2 functions, and a grace period so that a collector never
+   removes what a racing writer stored but has not yet committed), and measuring against the v1
+   file backend.
 3. **File layout v2.** Rebuild the file backend on the contract (loose objects, packs, refs, lock).
    Add v1-to-v2 migration and record the layout in `testdata/store/v1/ledger.json`, or in a v2
    beside it.

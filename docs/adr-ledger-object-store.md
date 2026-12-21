@@ -91,9 +91,11 @@ EXT_LEDGER_API int ext_ledger_store_open_backend(const ext_ledger_context *ctx,
 EXT_LEDGER_API int ext_ledger_backend_memory(ext_ledger_backend *out);
 ```
 
-Version 1 has what a store needs to read and write. A later version adds the functions collection
-needs (listing and removing objects) and, if measurements call for them, batched `get` and `put`;
-`version` says which members a backend fills, so a version-1 backend keeps working. The contract is
+Version 1 has what a store needs to read and write. Version 2 adds what collection needs: `each`
+lists every object with when it was last stored, `remove` removes one, and `put` of an object that
+is there already marks it as stored now (as git freshens an object it writes again). A later version
+may add batched `get` and `put` if measurements call for them. `version` says which members a
+backend fills, so a version-1 backend keeps working; it cannot be collected. The contract is
 C function pointers, so it is part of `ext_ledger.h` and not of `interface.json`, whose JSON calls
 cannot carry a callback; a binding that only speaks `interface.json` reaches an addon's storage
 through its host (decision 8). Everything that gives the bytes meaning stays in ledger:
@@ -175,9 +177,11 @@ libraries stay independent: callers compose them, and none names another. Ext na
    it, and `tests/objects.c` checks the map vectors, the shape of maps, stores racing on one
    backend and refused objects. A writer that loses the compare-and-swap answers `LL_RETRY`
    inside the library, and every write path in `store.c` catches up and runs again, up to
-   `LL_WRITE_ATTEMPTS` times before `busy`. Still to do: collecting unreachable objects once the
-   floor moves (which needs the version-2 functions, and a grace period so that a collector never
-   removes what a racing writer stored but has not yet committed), and measuring against the v1
+   `LL_WRITE_ATTEMPTS` times before `busy`. Collection is built too: `ext_ledger_store_collect`
+   marks what the head needs (its state, the commits a reader replays and their changes) and
+   removes the rest from a version-2 backend, keeping anything stored within a grace the caller
+   gives, which must exceed the longest write. It runs only when the caller asks; a reader whose
+   last head was collected reads the whole state again. Still to do: measuring against the v1
    file backend.
 3. **File layout v2.** Rebuild the file backend on the contract (loose objects, packs, refs, lock).
    Add v1-to-v2 migration and record the layout in `testdata/store/v1/ledger.json`, or in a v2

@@ -19,7 +19,7 @@ For the package migration, see [Migrating package facts](../../docs/adr-ext-grap
 | Part | State |
 | --- | --- |
 | Store | Done: `include/ext_ledger.h`, memory and file backends, the whole store contract |
-| Object backends | Step 1 of [the object store ADR](../../docs/adr-ledger-object-store.md): `ext_ledger_backend`, the `objects.json` layout over it, and an in-memory backend; garbage collection and the file layout v2 are next |
+| Object backends | Steps 1 and 2 of [the object store ADR](../../docs/adr-ledger-object-store.md): `ext_ledger_backend`, the `objects.json` layout over it, collection, and an in-memory backend; the file layout v2 is next |
 | SQLite backend | Done, optional (`EXT_LEDGER_SQLITE`): the `tables.json` layout, which the Go store writes too |
 | Reader | Done: `ext_ledger_store_open_reader`, which never locks or writes, and the `ext-ledger` command |
 | Recorder | Done for what it is given: `ext_ledger_recorder_open` and `ext_ledger_recorder_record`, shells, web origins, host inventory, processes and adapter contexts, held to `lib/ledger/testdata/recorder/v1` |
@@ -249,6 +249,8 @@ nothing used it, and sandboxing has its own contracts ([the decision](../../docs
   and checks every object, so the graph rules hold in one place whatever the storage. Stores in one
   process or several may share a backend: a writer that loses the compare-and-swap catches up and
   writes again (`LL_RETRY` in `store.c`). `ext_ledger_backend_memory` is a backend in this process's memory.
+  `ext_ledger_store_collect` removes what the head no longer needs, from a version-2 backend, when the
+  caller asks; its grace keeps whatever a racing writer stored but has not yet committed.
 - **sqlite** (`ext_ledger_store_open_sqlite`): optional, linked against the system's SQLite (no vendored
   copy); `EXT_LEDGER_UNSUPPORTED` in a build without it. One database laid out as
   [`tables.json`](testdata/store/v1/tables.json) says. `scripts/ledger-sqlite-cross.sh` loads a frozen database
@@ -273,7 +275,7 @@ nothing used it, and sandboxing has its own contracts ([the decision](../../docs
 | `src/platform_posix.c`, `src/platform_win32.c` | Threads, time, files and locks |
 | `tests/fixtures.c` | Runs `cases.json` and `fingerprints.json` on every backend, and checks the SQLite tables against `tables.json` |
 | `tests/behaviour.c` | What the cases cannot hold: watches, concurrency, rewrites, torn writes, readers |
-| `tests/objects.c` | The object layout: the map vectors of `objects.json`, the shape of maps, stores racing on one backend, checked hashes |
+| `tests/objects.c` | The object layout: the map vectors of `objects.json`, the shape of maps, stores racing on one backend, checked hashes, collection alone and while stores write |
 | `tests/command.cmake` | Drives `ext-ledger` as a shell would |
 | `cmd/ext-ledger.c` | The command |
 | `src/recorder.c`, `src/record_*.c` | The `ext.system` recorder: its environment and helpers, and one file per kind of observation |

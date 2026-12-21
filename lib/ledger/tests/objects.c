@@ -321,13 +321,21 @@ static int liar_ref_cas(void *user, const char *name, const uint8_t *expected, c
 static void checked(void) {
   liar l = {0};
   CHECK(ext_ledger_backend_memory(&l.inner) == 0, "memory backend");
-  ext_ledger_backend b = {EXT_LEDGER_BACKEND_VERSION, &l, liar_get, liar_release, liar_put, liar_ref_read, liar_ref_cas, NULL, NULL};
+  /* A version-1 backend, without changed: it works, but cannot be collected. */
+  ext_ledger_backend b = {.version = 1,
+                          .user = &l,
+                          .get = liar_get,
+                          .release = liar_release,
+                          .put = liar_put,
+                          .ref_read = liar_ref_read,
+                          .ref_cas = liar_ref_cas};
   ext_ledger_store *s;
   int rc = ext_ledger_store_open_backend(NULL, &b, NULL, &s);
-  CHECK(rc == 0, "open without changed: %s", ext_ledger_code_name(rc));
+  CHECK(rc == 0, "open a version-1 backend without changed: %s", ext_ledger_code_name(rc));
   if (!rc) {
     reg(s);
     CHECK(put(s, "a", NULL) == 0, "apply");
+    CHECK(ext_ledger_store_collect(s, NULL, 0, NULL, NULL) == EXT_LEDGER_UNSUPPORTED, "a version-1 backend cannot be collected");
     ext_ledger_store_close(s);
   }
   l.corrupt = 1;
@@ -336,13 +344,227 @@ static void checked(void) {
   if (!rc) ext_ledger_store_close(s);
 
   ext_ledger_backend bad = b;
-  bad.version = 2;
+  bad.version = EXT_LEDGER_BACKEND_VERSION + 1;
   CHECK(ext_ledger_store_open_backend(NULL, &bad, NULL, &s) == EXT_LEDGER_INVALID, "an unknown version is invalid");
+  bad.version = 2;
+  CHECK(ext_ledger_store_open_backend(NULL, &bad, NULL, &s) == EXT_LEDGER_INVALID, "version 2 without each and remove is invalid");
   bad = b;
   bad.ref_cas = NULL;
   CHECK(ext_ledger_store_open_backend(NULL, &bad, NULL, &s) == EXT_LEDGER_INVALID, "a missing function is invalid");
   CHECK(ext_ledger_store_open_backend(NULL, NULL, NULL, &s) == EXT_LEDGER_INVALID, "no backend is invalid");
   l.inner.close(l.inner.user);
+}
+
+/* ---- collection ---- */
+
+/* Writes vertex id with attribute n, so its earlier versions become garbage. */
+static int put_n(ext_ledger_store *s, const char *id, int n, const char *drop) {
+  char tx[512];
+  int len = snprintf(tx, sizeof tx, "{\"namespace\":\"" NS "\",\"vertices\":[{\"attributes\":{\"n\":%d},\"id\":\"%s\",\"kind\":\"" NS "/item\"}]", n, id);
+  if (drop) len += snprintf(tx + len, sizeof tx - (size_t)len, ",\"delete_vertices\":[{\"id\":\"%s\"}]", drop);
+  snprintf(tx + len, sizeof tx - (size_t)len, "}");
+  return ext_ledger_store_apply(s, NULL, tx, strlen(tx), NULL, NULL);
+}
+
+static int collect(ext_ledger_store *s, int64_t grace, uint64_t *removed, uint64_t *kept) {
+  char *out = NULL;
+  size_t n;
+  int rc = ext_ledger_store_collect(s, NULL, grace, &out, &n);
+  lj_value *v = rc ? NULL : lj_parse(out, n, NULL);
+  *removed = v ? (uint64_t)lj_get(v, "removed")->u.number : 0;
+  *kept = v ? (uint64_t)lj_get(v, "kept")->u.number : 0;
+  CHECK(rc || (v && lj_get(v, "reachable")->u.number > 0), "collect answers what it found: %s", out ? out : "");
+  lj_free(v);
+  ext_ledger_free(out);
+  return rc;
+}
+
+/* The retained changes after cursor after. */
+static char *history(ext_ledger_store *s, uint64_t after) {
+  char *out = NULL;
+  size_t n;
+  int rc = ext_ledger_store_changes(s, NULL, NS, after, 1000, &out, &n);
+  CHECK(rc == 0, "changes: %s", ext_ledger_code_name(rc));
+  return out;
+}
+
+static void same(char *want, char *got, const char *what) {
+  CHECK(want && got && strcmp(want, got) == 0, "%s:\n  want %.200s\n  got  %.200s", what, want ? want : "", got ? got : "");
+  ext_ledger_free(got);
+}
+
+static void collection(void) {
+  ext_ledger_backend b;
+  CHECK(ext_ledger_backend_memory(&b) == 0, "memory backend");
+  ext_ledger_store_options o = {.max_changes = 5}; /* the floor moves, so old commits go too */
+  ext_ledger_store *s, *idle;
+  int rc = ext_ledger_store_open_backend(NULL, &b, &o, &s);
+  CHECK(rc == 0, "open: %s", ext_ledger_code_name(rc));
+  if (rc) return;
+  reg(s);
+  CHECK(put_n(s, "v", 0, NULL) == 0, "first apply");
+  rc = ext_ledger_store_open_backend(NULL, &b, &o, &idle); /* sees cursor 1, then nothing until the end */
+  CHECK(rc == 0, "open idle: %s", ext_ledger_code_name(rc));
+  for (int i = 1; i <= 60; i++) {
+    char id[16], drop[16];
+    snprintf(id, sizeof id, "x%d", i);
+    snprintf(drop, sizeof drop, "x%d", i - 1);
+    CHECK(put_n(s, "v", i, i > 1 ? drop : NULL) == 0, "apply %d", i);
+    CHECK(put_n(s, id, i, NULL) == 0, "apply %s", id);
+  }
+  char *snap = snapshot(s);
+  const char *at = snap ? strstr(snap, "\"cursor\":") : NULL;
+  uint64_t floor = at ? strtoull(at + 9, NULL, 10) - 5 : 0; /* max_changes keeps the last five */
+  char *changes = history(s, floor);
+  CHECK(changes && strstr(changes, "\"cursor\""), "the retained history is there to compare");
+
+  uint64_t removed, kept;
+  CHECK(collect(s, 3600 * 1000, &removed, &kept) == 0 && removed == 0 && kept > 0, "within the grace nothing goes: %llu removed, %llu kept",
+        (unsigned long long)removed, (unsigned long long)kept);
+  ll_sleep_ms(5); /* an object stored in the millisecond a collection begins counts as within any grace */
+  CHECK(collect(s, 0, &removed, &kept) == 0 && removed > 0 && kept == 0, "without a grace the garbage goes: %llu removed, %llu kept",
+        (unsigned long long)removed, (unsigned long long)kept);
+  CHECK(collect(s, 0, &removed, &kept) == 0 && removed == 0, "a second collection finds nothing: %llu", (unsigned long long)removed);
+
+  /* Nothing a reader needs went: a new store, the writer and a store left behind all read the same. */
+  ext_ledger_store *fresh;
+  rc = ext_ledger_store_open_backend(NULL, &b, &o, &fresh);
+  CHECK(rc == 0, "open after collection: %s", ext_ledger_code_name(rc));
+  if (!rc) {
+    same(snap, snapshot(fresh), "a new store reads the snapshot");
+    same(changes, history(fresh, floor), "a new store reads the retained history");
+  }
+  same(snap, snapshot(s), "the writer reads the snapshot");
+  if (idle) same(snap, snapshot(idle), "a store whose last head was collected catches up");
+  CHECK(put_n(s, "v", 100, NULL) == 0, "the writer goes on");
+  if (idle) CHECK(put_n(idle, "late", 1, NULL) == 0, "so does the store left behind");
+  if (!rc) {
+    char *mine = snapshot(s);
+    same(mine, snapshot(fresh), "and the new store sees both");
+    ext_ledger_free(mine);
+    ext_ledger_store_close(fresh);
+  }
+  ext_ledger_free(snap);
+  ext_ledger_free(changes);
+
+  /* Stores without objects do not collect. */
+  ext_ledger_store *mem;
+  if (!ext_ledger_store_open_memory(NULL, &mem)) {
+    CHECK(ext_ledger_store_collect(mem, NULL, 0, NULL, NULL) == EXT_LEDGER_UNSUPPORTED, "a memory store does not collect");
+    CHECK(ext_ledger_store_collect(mem, NULL, -1, NULL, NULL) == EXT_LEDGER_INVALID, "a negative grace is invalid");
+    ext_ledger_store_close(mem);
+  }
+  ext_ledger_store_close(idle);
+  ext_ledger_store_close(s);
+  b.close(b.user);
+}
+
+static int stored_at(void *arg, const uint8_t hash[EXT_LEDGER_HASH_SIZE], int64_t stored) {
+  (void)hash;
+  *(int64_t *)arg = stored;
+  return 0;
+}
+
+/* Storing an object that is there already marks it as stored now, so a
+ * collection racing a writer that reuses an old object keeps it. */
+static void stored_again(void) {
+  ext_ledger_backend b;
+  CHECK(ext_ledger_backend_memory(&b) == 0, "memory backend");
+  const uint8_t hash[EXT_LEDGER_HASH_SIZE] = {1};
+  int64_t first = 0, second = 0;
+  CHECK(b.put(b.user, hash, (const uint8_t *)"x", 1) == 0, "put");
+  b.each(b.user, stored_at, &first);
+  ll_sleep_ms(20);
+  CHECK(b.put(b.user, hash, (const uint8_t *)"x", 1) == 0, "put again");
+  b.each(b.user, stored_at, &second);
+  CHECK(first > 0 && second > first, "storing again refreshes the time: %lld then %lld", (long long)first, (long long)second);
+  CHECK(b.remove(b.user, hash) == 0 && b.remove(b.user, hash) == 0, "remove, and remove what is absent");
+  uint8_t *bytes;
+  size_t len;
+  CHECK(b.get(b.user, hash, &bytes, &len) == EXT_LEDGER_NOT_FOUND, "a removed object is not found");
+  b.close(b.user);
+}
+
+/* Collection while other stores write: with a grace longer than any write
+ * takes, it never removes what a racing writer is about to commit. */
+enum { GRACE_MS = 1000, RACERS = 4, RACER_COMMITS = 40 };
+
+typedef struct {
+  ext_ledger_store *s;
+  int index, rc;
+} racer;
+
+
+#ifdef _WIN32
+static DWORD WINAPI race(LPVOID arg) {
+#else
+static void *race(void *arg) {
+#endif
+  racer *r = arg;
+  for (int i = 0; i < RACER_COMMITS && !r->rc; i++) {
+    char id[32];
+    snprintf(id, sizeof id, "r%d-%d", r->index, i % 5); /* overwrite, making garbage as it goes */
+    r->rc = put_n(r->s, id, i, NULL);
+  }
+  return 0;
+}
+
+static void racing_collection(void) {
+  ext_ledger_backend b;
+  CHECK(ext_ledger_backend_memory(&b) == 0, "memory backend");
+  ext_ledger_store *s[RACERS], *collector;
+  for (int i = 0; i < RACERS; i++)
+    if (ext_ledger_store_open_backend(NULL, &b, NULL, &s[i])) return;
+  if (ext_ledger_store_open_backend(NULL, &b, NULL, &collector)) return;
+  reg(s[0]);
+  for (int i = 0; i < 40; i++) CHECK(put_n(s[0], "old", i, NULL) == 0, "garbage %d", i);
+  ll_sleep_ms(GRACE_MS + 100); /* the garbage is now older than the grace */
+
+  racer rs[RACERS];
+#ifdef _WIN32
+  HANDLE th[RACERS];
+  for (int i = 0; i < RACERS; i++) {
+    rs[i] = (racer){s[i], i, 0};
+    th[i] = CreateThread(NULL, 0, race, &rs[i], 0, NULL);
+  }
+#else
+  pthread_t th[RACERS];
+  for (int i = 0; i < RACERS; i++) {
+    rs[i] = (racer){s[i], i, 0};
+    pthread_create(&th[i], NULL, race, &rs[i]);
+  }
+#endif
+  uint64_t removed = 0, total = 0, kept;
+  int rounds = 0;
+  for (; rounds < 20; rounds++) { /* collect over and over while they write */
+    if (collect(collector, GRACE_MS, &removed, &kept)) break;
+    total += removed;
+  }
+#ifdef _WIN32
+  WaitForMultipleObjects(RACERS, th, TRUE, INFINITE);
+  for (int i = 0; i < RACERS; i++) CloseHandle(th[i]);
+#else
+  for (int i = 0; i < RACERS; i++) pthread_join(th[i], NULL);
+#endif
+  for (int i = 0; i < RACERS; i++) CHECK(rs[i].rc == 0, "racer %d: %s", i, ext_ledger_code_name(rs[i].rc));
+  CHECK(rounds == 20 && total > 0, "the collector removed the old garbage: %llu over %d rounds", (unsigned long long)total, rounds);
+  collect(collector, GRACE_MS, &removed, &kept);
+
+  ext_ledger_store *fresh;
+  int rc = ext_ledger_store_open_backend(NULL, &b, NULL, &fresh);
+  CHECK(rc == 0, "open after racing collection: %s", ext_ledger_code_name(rc));
+  if (!rc) {
+    char *want = snapshot(s[0]);
+    CHECK(vertices_in(want) == 1 + RACERS * 5, "%zu vertices", vertices_in(want));
+    same(want, snapshot(fresh), "every commit survived collection");
+    char *changes = history(fresh, 0);
+    ext_ledger_free(changes);
+    ext_ledger_free(want);
+    ext_ledger_store_close(fresh);
+  }
+  for (int i = 0; i < RACERS; i++) ext_ledger_store_close(s[i]);
+  ext_ledger_store_close(collector);
+  b.close(b.user);
 }
 
 /* The vectors of objects.json, computed apart from this implementation. */
@@ -385,10 +607,13 @@ int main(int argc, char **argv) {
   merkle_maps();
   sharing();
   checked();
+  stored_again();
+  collection();
+  racing_collection();
   if (failures) {
     fprintf(stderr, "%d failures\n", failures);
     return 1;
   }
-  printf("ok: map vectors, merkle maps, %d stores sharing a backend, checked objects\n", STORES);
+  printf("ok: map vectors, merkle maps, %d stores sharing a backend, checked objects, collection, collection while writing\n", STORES);
   return 0;
 }

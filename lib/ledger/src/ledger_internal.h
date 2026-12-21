@@ -301,6 +301,8 @@ typedef struct {
   /* Runs after a commit with the floor applied, still under the writer lock: may rewrite the storage. */
   void (*maintain)(ll_backend *b, ll_state *state);
   void (*close)(ll_backend *b);
+  /* Optional (NULL: unsupported): removes what nothing reachable needs, ext_ledger_store_collect. */
+  int (*collect)(ll_backend *b, const ext_ledger_context *ctx, int64_t grace_ms, uint64_t counts[3]);
 } ll_backend_ops;
 
 struct ll_backend {
@@ -332,6 +334,8 @@ int ll_tree_write(ll_tree *t, ll_put_fn put, void *arg, char out[65]);
 int ll_tree_read(const char hash[65], ll_get_fn get, void *arg, ll_tree **out);
 int ll_tree_each(const ll_tree *t, int (*fn)(void *arg, const ll_s *key, const char hash[65]), void *arg);
 int ll_tree_is_hash(const char *s, size_t n); /* 64 lowercase hex digits */
+/* The hash of every node of a map that was written or read, the root first. */
+int ll_tree_each_node(const ll_tree *t, int (*fn)(void *arg, const char hash[65]), void *arg);
 
 int ll_dir_open(const ext_ledger_context *ctx, const char *dir, int read_only, ll_state *state, ll_backend **out);
 int ll_objects_open(const ext_ledger_context *ctx, const ext_ledger_backend *backend, ll_state *state, ll_backend **out);

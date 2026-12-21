@@ -194,6 +194,29 @@ static int begin_read(ext_ledger_store *s, const ext_ledger_context *ctx) {
   return 0;
 }
 
+int ext_ledger_store_collect(ext_ledger_store *s, const ext_ledger_context *ctx, int64_t grace_ms, char **out, size_t *out_len) {
+  if (out) *out = NULL;
+  if (!s || grace_ms < 0) return EXT_LEDGER_INVALID;
+  int rc = ll_ctx_check(ctx);
+  if (rc) return rc;
+  uint64_t counts[3] = {0};
+  ll_mutex_lock(s->mu);
+  if (s->closed) rc = EXT_LEDGER_UNAVAILABLE;
+  else if (!s->backend || !s->backend->ops->collect) rc = EXT_LEDGER_UNSUPPORTED;
+  else rc = s->backend->ops->collect(s->backend, ctx, grace_ms, counts);
+  ll_mutex_unlock(s->mu);
+  if (rc || !out) return rc;
+  lj_buf b = {0};
+  lj_buf_puts(&b, "{\"kept\":");
+  lj_write_uint(&b, counts[2]);
+  lj_buf_puts(&b, ",\"reachable\":");
+  lj_write_uint(&b, counts[0]);
+  lj_buf_puts(&b, ",\"removed\":");
+  lj_write_uint(&b, counts[1]);
+  lj_buf_putc(&b, '}');
+  return finish(&b, out, out_len);
+}
+
 /* ---- writes ---- */
 
 /* After a write answered LL_RETRY because another writer committed first:

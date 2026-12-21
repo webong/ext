@@ -4,10 +4,12 @@
   "about": "The object form of a durable ledger store, over storage a caller supplies (ext_ledger_backend): immutable objects named by the SHA-256 of their bytes, and refs that move by compare-and-swap. The backend stores bytes and never parses them; the ledger writes and checks every object. Stores in one process or several may share a backend: a writer that loses the compare-and-swap reads what won and writes again. See docs/adr-ledger-object-store.md.",
   "backend": {
     "get": "the bytes of an object by hash; not_found when absent",
-    "put": "store an object under its hash; storing one that is there already is not an error",
+    "put": "store an object under its hash; storing one that is there already is not an error, and from version 2 marks it as stored now",
     "ref_read": "the hash a ref holds; not_found when it holds none",
     "ref_cas": "move a ref from an expected hash (or from holding none) to another, atomically for every user of the storage; changed when it no longer holds the expected one",
-    "changed": "optional: a token that differs whenever any ref may have moved, so a reader skips reading the head when nothing changed"
+    "changed": "optional: a token that differs whenever any ref may have moved, so a reader skips reading the head when nothing changed",
+    "each": "version 2: every object's hash and when it was last stored, in Unix milliseconds",
+    "remove": "version 2: remove an object; removing one that is absent is not an error"
   },
   "hash": "SHA-256 of the object's bytes, written in an object as 64 lowercase hex digits. A reader recomputes it for every object it reads; a mismatch is io.",
   "objects": {
@@ -42,7 +44,17 @@
     "read the map of namespaces, each namespace's root, schema and maps, and every record they name: that is the state at the head's cursor",
     "follow parent from the head while the commit's cursor is above the floor: those changes, oldest first, are the retained history, and their idempotency keys are the live ones"
   ],
-  "catch_up": "A reader that saw an earlier head follows parent from the new head back to it and applies those commits in order. When the chain does not lead back to it, the reader reads the whole state again.",
+  "catch_up": "A reader that saw an earlier head follows parent from the new head back to it and applies those commits in order. When the chain does not lead back to it, or a commit on it was collected, the reader reads the whole state again.",
+  "collect": {
+    "when": "only when a caller asks (ext_ledger_store_collect), with a grace in milliseconds; a backend of version 2",
+    "reachable": [
+      "the head's map of namespaces, every namespace root, schema and map node, and every record the maps name",
+      "the commits from the head back to and including the first one at or under the head's floor, where a reader stops",
+      "the change or schema of each of those commits above the floor"
+    ],
+    "removed": "every object not reachable and last stored more than the grace before the collection began",
+    "grace": "longer than any writer sharing the backend takes from storing its first object to moving the head: an object a writer stored, or stored again, within the grace is kept although no head names it yet. 0 only when no other writer runs."
+  },
   "refused": {
     "unsupported": "a commit names another layout",
     "io": "an object does not match its hash, a reachable object is missing, an object is malformed, a map is not in its canonical shape, or commit cursors do not increase by one"

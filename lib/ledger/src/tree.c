@@ -392,3 +392,12 @@ int ll_tree_each(const ll_tree *t, int (*fn)(void *arg, const ll_s *key, const c
     }
   return 0;
 }
+
+int ll_tree_each_node(const ll_tree *t, int (*fn)(void *arg, const char hash[65]), void *arg) {
+  if (t->dirty) return EXT_LEDGER_IO; /* only a written or read map names its nodes */
+  int rc = fn(arg, t->hash);
+  if (rc || t->leaf) return rc;
+  for (int d = 0; d < FANOUT; d++)
+    if (t->child[d] && (rc = ll_tree_each_node(t->child[d], fn, arg))) return rc;
+  return 0;
+}

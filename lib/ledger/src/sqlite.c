@@ -518,7 +518,7 @@ static void sb_close(ll_backend *b) {
   free(sb);
 }
 
-static const ll_backend_ops sqlite_ops = {sb_refresh, sb_begin_write, sb_end_write, sb_write_schema, sb_write_commit, sb_maintain, sb_close};
+static const ll_backend_ops sqlite_ops = {sb_refresh, sb_begin_write, sb_end_write, sb_write_schema, sb_write_commit, sb_maintain, sb_close, NULL};
 
 /* ---- opening ---- */
 

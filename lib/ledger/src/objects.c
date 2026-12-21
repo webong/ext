@@ -7,6 +7,7 @@
  * nodes it changed. */
 #include "ledger_internal.h"
 
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -327,9 +328,10 @@ static int apply_commit(obj_backend *ob, ll_state *state, const commit *c, int g
   return rc;
 }
 
-/* The commits from head back to (not including) stop, newest first, or back to
- * the history floor when stop is NULL. *found reports reaching stop. */
-static int walk(obj_backend *ob, commit *head, const char *stop, uint64_t floor, commit **out, size_t *n, int *found) {
+/* The commits from head back to (not including) stop, newest first, giving up
+ * below cursor least; or, when stop is NULL, back to the history floor least.
+ * *found reports reaching stop. */
+static int walk(obj_backend *ob, commit *head, const char *stop, uint64_t least, commit **out, size_t *n, int *found) {
   *out = NULL;
   *n = 0;
   *found = 0;
@@ -338,7 +340,7 @@ static int walk(obj_backend *ob, commit *head, const char *stop, uint64_t floor,
   head->v = NULL; /* walk owns it now */
   int rc = 0;
   for (;;) {
-    if (!stop && cur.cursor <= floor) {
+    if (stop ? cur.cursor < least : cur.cursor <= least) {
       commit_free(&cur);
       break;
     }
@@ -454,14 +456,16 @@ static int ob_refresh(ll_backend *b, ll_state *state) {
   else if (rc == EXT_LEDGER_NOT_FOUND) rc = EXT_LEDGER_IO; /* the head went away */
   else if (!rc && !ob->has_head) return reload(ob, state); /* the first commit came from another handle */
   else if (!rc && memcmp(head, ob->head, 64) != 0) {
-    /* Replay the commits since the one this handle saw; start over when they
-     * do not lead back to it, as after another handle reset the storage. */
+    /* Replay the commits since the one this handle saw. Start over when they
+     * do not lead back to it: a collection removed the commits between, or
+     * another handle reset the storage. Reading the whole state again tells
+     * a real fault from those. */
     commit c;
     commit *list = NULL;
     size_t n = 0;
     int found = 0;
-    if (!(rc = read_commit(ob, head, &c))) rc = walk(ob, &c, ob->head, 0, &list, &n, &found);
-    if (!rc && !found) {
+    if (!(rc = read_commit(ob, head, &c))) rc = walk(ob, &c, ob->head, state->cursor, &list, &n, &found);
+    if (rc || !found) {
       commits_free(list, n);
       return reload(ob, state);
     }
@@ -616,7 +620,7 @@ static int ob_write_commit(ll_backend *b, ll_state *state, const ll_retained *r,
 
 static void ob_maintain(ll_backend *b, ll_state *state) {
   (void)b;
-  (void)state; /* collecting unreachable objects is a later step */
+  (void)state; /* collection runs when the caller asks: ext_ledger_store_collect */
 }
 
 static void ob_close(ll_backend *b) {
@@ -625,17 +629,150 @@ static void ob_close(ll_backend *b) {
   free(ob);
 }
 
-static const ll_backend_ops object_ops = {ob_refresh, ob_begin_write, ob_end_write, ob_write_schema, ob_write_commit, ob_maintain, ob_close};
+/* ---- collection ---- */
+
+typedef struct {
+  obj_backend *ob;
+  ll_map marks; /* hex hash -> non-NULL */
+  uint64_t reachable;
+} marker;
+
+static int mark(void *arg, const char hash[65]) {
+  marker *m = arg;
+  if (ll_map_get(&m->marks, hash, 64)) return 0;
+  if (ll_map_put(&m->marks, hash, 64, (void *)1)) return EXT_LEDGER_IO;
+  m->reachable++;
+  return 0;
+}
+
+static int mark_entry(void *arg, const ll_s *key, const char hash[65]) {
+  (void)key;
+  return mark(arg, hash);
+}
+
+/* Marks the nodes of a map and, with entries set, the objects its entries name. */
+static int mark_map(marker *m, const char root[65], int entries, ll_tree **out) {
+  ll_tree *t;
+  int rc = ll_tree_read(root, get_object, m->ob, &t);
+  if (rc) return rc;
+  rc = ll_tree_each_node(t, mark, m);
+  if (!rc && entries) rc = ll_tree_each(t, mark_entry, m);
+  if (rc || !out) ll_tree_free(t);
+  else *out = t;
+  return rc;
+}
+
+static int mark_namespace(void *arg, const ll_s *name, const char hash[65]) {
+  (void)name;
+  marker *m = arg;
+  lj_value *root;
+  int rc = mark(m, hash);
+  if (!rc) rc = get_object(m->ob, hash, &root);
+  if (rc) return rc;
+  char schema[65], vertices[65], edges[65];
+  if (hash_field(root, "schema", schema) || hash_field(root, "vertices", vertices) || hash_field(root, "edges", edges)) rc = EXT_LEDGER_IO;
+  lj_free(root);
+  if (!rc) rc = mark(m, schema);
+  if (!rc) rc = mark_map(m, vertices, 1, NULL);
+  if (!rc) rc = mark_map(m, edges, 1, NULL);
+  return rc;
+}
+
+/* What the head needs: its state, the commits a reader replays (down to and
+ * including the first one at or under the floor, where a reader stops) and
+ * the changes and schemas of those above the floor. */
+static int mark_head(marker *m, const char head[65]) {
+  commit c;
+  int rc = read_commit(m->ob, head, &c);
+  if (rc) return rc;
+  uint64_t floor = c.floor;
+  ll_tree *graph = NULL;
+  rc = mark_map(m, c.graph, 0, &graph);
+  if (!rc) rc = ll_tree_each(graph, mark_namespace, m);
+  ll_tree_free(graph);
+  char hash[65];
+  memcpy(hash, head, 65);
+  while (!rc) {
+    if ((rc = mark(m, hash))) break;
+    if (c.cursor <= floor) break;
+    if ((rc = mark(m, c.has_change ? c.change : c.schema))) break;
+    if (!c.has_parent) break;
+    memcpy(hash, c.parent, 65);
+    commit_free(&c);
+    rc = read_commit(m->ob, hash, &c);
+  }
+  commit_free(&c);
+  return rc;
+}
+
+typedef struct {
+  marker *m;
+  int64_t before; /* removable when last stored before this */
+  uint8_t (*doomed)[EXT_LEDGER_HASH_SIZE];
+  size_t n, cap;
+  uint64_t kept;
+} sweeper;
+
+static int sweep_one(void *arg, const uint8_t hash[EXT_LEDGER_HASH_SIZE], int64_t stored) {
+  sweeper *sw = arg;
+  char hex[65];
+  hex_of(hash, hex);
+  if (ll_map_get(&sw->m->marks, hex, 64)) return 0;
+  if (stored >= sw->before) {
+    sw->kept++;
+    return 0;
+  }
+  if (sw->n == sw->cap) {
+    size_t cap = sw->cap ? sw->cap * 2 : 256;
+    uint8_t(*grown)[EXT_LEDGER_HASH_SIZE] = realloc(sw->doomed, cap * sizeof *grown);
+    if (!grown) return EXT_LEDGER_IO;
+    sw->doomed = grown;
+    sw->cap = cap;
+  }
+  memcpy(sw->doomed[sw->n++], hash, EXT_LEDGER_HASH_SIZE);
+  return 0;
+}
+
+static int ob_collect(ll_backend *b, const ext_ledger_context *ctx, int64_t grace_ms, uint64_t counts[3]) {
+  obj_backend *ob = (obj_backend *)b;
+  if (ob->be.version < 2) return EXT_LEDGER_UNSUPPORTED;
+  /* Anything stored after this instant is kept, as is anything stored within
+   * the grace before it: a writer may be about to commit it. */
+  int64_t begun = ll_now_unix_ms();
+  marker m = {ob, {0}, 0};
+  char head[65];
+  int rc = read_head(ob, head);
+  if (rc == EXT_LEDGER_NOT_FOUND) rc = 0; /* no commit yet: nothing is reachable */
+  else if (!rc) rc = mark_head(&m, head);
+  if (!rc) rc = ll_ctx_check(ctx);
+  sweeper sw = {&m, begun - grace_ms, NULL, 0, 0, 0};
+  if (!rc) rc = ob->be.each(ob->be.user, sweep_one, &sw);
+  uint64_t removed = 0;
+  for (size_t i = 0; !rc && i < sw.n; i++) {
+    if ((rc = ll_ctx_check(ctx))) break;
+    if (!(rc = ob->be.remove(ob->be.user, sw.doomed[i]))) removed++;
+  }
+  free(sw.doomed);
+  ll_map_free(&m.marks);
+  counts[0] = m.reachable;
+  counts[1] = removed;
+  counts[2] = sw.kept;
+  return rc;
+}
+
+static const ll_backend_ops object_ops = {ob_refresh, ob_begin_write, ob_end_write, ob_write_schema, ob_write_commit, ob_maintain, ob_close, ob_collect};
 
 int ll_objects_open(const ext_ledger_context *ctx, const ext_ledger_backend *backend, ll_state *state, ll_backend **out) {
   (void)ctx;
-  if (!backend || backend->version != EXT_LEDGER_BACKEND_VERSION || !backend->get || !backend->release || !backend->put || !backend->ref_read ||
-      !backend->ref_cas)
+  if (!backend || backend->version < 1 || backend->version > EXT_LEDGER_BACKEND_VERSION || !backend->get || !backend->release ||
+      !backend->put || !backend->ref_read || !backend->ref_cas)
     return EXT_LEDGER_INVALID;
+  if (backend->version >= 2 && (!backend->each || !backend->remove)) return EXT_LEDGER_INVALID;
   obj_backend *ob = calloc(1, sizeof *ob);
   if (!ob) return EXT_LEDGER_IO;
   ob->backend.ops = &object_ops;
-  ob->be = *backend;
+  /* A version-1 caller's struct ends before the version-2 members. */
+  memcpy(&ob->be, backend, backend->version >= 2 ? sizeof *backend : offsetof(ext_ledger_backend, each));
   int rc = reload(ob, state);
   if (rc) {
     ob_close(&ob->backend);
@@ -648,8 +785,14 @@ int ll_objects_open(const ext_ledger_context *ctx, const ext_ledger_backend *bac
 /* ---- the memory backend ---- */
 
 typedef struct {
+  int64_t stored; /* Unix milliseconds */
+  size_t len;
+  char bytes[];
+} mem_object;
+
+typedef struct {
   ll_mutex *mu;
-  ll_map objects; /* raw hash -> lj_buf* */
+  ll_map objects; /* raw hash -> mem_object* */
   ll_map refs;    /* name -> uint8_t[32] */
   uint64_t token;
 } memory_backend;
@@ -657,13 +800,13 @@ typedef struct {
 static int mem_get(void *user, const uint8_t hash[EXT_LEDGER_HASH_SIZE], uint8_t **bytes, size_t *len) {
   memory_backend *m = user;
   ll_mutex_lock(m->mu);
-  const lj_buf *o = ll_map_get(&m->objects, (const char *)hash, EXT_LEDGER_HASH_SIZE);
+  const mem_object *o = ll_map_get(&m->objects, (const char *)hash, EXT_LEDGER_HASH_SIZE);
   int rc = o ? 0 : EXT_LEDGER_NOT_FOUND;
   if (o) {
     *bytes = malloc(o->len ? o->len : 1);
     if (!*bytes) rc = EXT_LEDGER_IO;
     else {
-      memcpy(*bytes, o->ptr, o->len);
+      memcpy(*bytes, o->bytes, o->len);
       *len = o->len;
     }
   }
@@ -679,18 +822,42 @@ static void mem_release(void *user, uint8_t *bytes) {
 static int mem_put(void *user, const uint8_t hash[EXT_LEDGER_HASH_SIZE], const uint8_t *bytes, size_t len) {
   memory_backend *m = user;
   int rc = 0;
+  int64_t now = ll_now_unix_ms();
   ll_mutex_lock(m->mu);
-  if (!ll_map_get(&m->objects, (const char *)hash, EXT_LEDGER_HASH_SIZE)) {
-    lj_buf *o = calloc(1, sizeof *o);
-    if (o) lj_buf_put(o, (const char *)bytes, len);
-    if (!o || o->oom || ll_map_put(&m->objects, (const char *)hash, EXT_LEDGER_HASH_SIZE, o)) {
-      if (o) lj_buf_free(o);
+  mem_object *o = ll_map_get(&m->objects, (const char *)hash, EXT_LEDGER_HASH_SIZE);
+  if (o) o->stored = now; /* stored again: collection keeps it */
+  else if (!(o = malloc(sizeof *o + (len ? len : 1)))) rc = EXT_LEDGER_IO;
+  else {
+    o->stored = now;
+    o->len = len;
+    memcpy(o->bytes, bytes, len);
+    if (ll_map_put(&m->objects, (const char *)hash, EXT_LEDGER_HASH_SIZE, o)) {
       free(o);
       rc = EXT_LEDGER_IO;
     }
   }
   ll_mutex_unlock(m->mu);
   return rc;
+}
+
+static int mem_each(void *user, int (*fn)(void *arg, const uint8_t hash[EXT_LEDGER_HASH_SIZE], int64_t stored_unix_ms), void *arg) {
+  memory_backend *m = user;
+  int rc = 0;
+  ll_mutex_lock(m->mu);
+  LL_MAP_EACH(&m->objects, slot) {
+    const mem_object *o = slot->value;
+    if ((rc = fn(arg, (const uint8_t *)slot->key.p, o->stored))) break;
+  }
+  ll_mutex_unlock(m->mu);
+  return rc;
+}
+
+static int mem_remove(void *user, const uint8_t hash[EXT_LEDGER_HASH_SIZE]) {
+  memory_backend *m = user;
+  ll_mutex_lock(m->mu);
+  free(ll_map_del(&m->objects, (const char *)hash, EXT_LEDGER_HASH_SIZE));
+  ll_mutex_unlock(m->mu);
+  return 0;
 }
 
 static int mem_ref_read(void *user, const char *name, uint8_t out[EXT_LEDGER_HASH_SIZE]) {
@@ -734,10 +901,7 @@ static int mem_changed(void *user, uint64_t *token) {
 static void mem_close(void *user) {
   memory_backend *m = user;
   if (!m) return;
-  LL_MAP_EACH(&m->objects, slot) {
-    lj_buf_free(slot->value);
-    free(slot->value);
-  }
+  LL_MAP_EACH(&m->objects, slot) free(slot->value);
   ll_map_free(&m->objects);
   LL_MAP_EACH(&m->refs, slot) free(slot->value);
   ll_map_free(&m->refs);
@@ -763,5 +927,7 @@ int ext_ledger_backend_memory(ext_ledger_backend *out) {
   out->ref_cas = mem_ref_cas;
   out->changed = mem_changed;
   out->close = mem_close;
+  out->each = mem_each;
+  out->remove = mem_remove;
   return 0;
 }

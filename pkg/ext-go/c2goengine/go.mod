@@ -3,8 +3,8 @@ module github.com/webong/ext/pkg/ext-go/c2goengine
 go 1.26.0
 
 require (
-	github.com/webong/ext/pkg/ext-go/cengine v0.1.0
-	github.com/webong/ext/pkg/ext-go/engine v0.5.0
+	github.com/webong/ext/pkg/ext-go/cengine v0.5.0
+	github.com/webong/ext/pkg/ext-go/engine v0.8.0
 	modernc.org/libc v1.79.0
 )
 
@@ -19,6 +19,4 @@ require (
 	modernc.org/memory v1.12.1 // indirect
 )
 
-require (
-	github.com/ebitengine/purego v0.11.3 // indirect
-)
+require github.com/ebitengine/purego v0.11.3 // indirect

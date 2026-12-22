@@ -12,9 +12,9 @@
 export INPUT_VERSION="${INPUT_VERSION_DISPATCH:-}"
 export REF_NAME="${GITHUB_REF_NAME}"
 export REF_TYPE="${GITHUB_REF_TYPE}"
-if [[ "$REF_TYPE" == tag ]]; then version="${REF_NAME#ext-web-v}"; else version="$INPUT_VERSION"; fi
-[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version '$version' must look like 0.1.0" >&2; exit 1; }
 declared=$(node -p "require('./pkg/ext-web/package.json').version")
+if [[ "$REF_TYPE" == tag ]]; then version="${REF_NAME#ext-web-v}"; else version="${INPUT_VERSION:-$declared}"; fi
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version '$version' must look like 0.1.0" >&2; exit 1; }
 [[ "$declared" == "$version" ]] || { echo "pkg/ext-web/package.json says $declared but the release is $version" >&2; exit 1; }
 echo "VERSION=$version" >>"$GITHUB_ENV"
 )

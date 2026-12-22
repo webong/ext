@@ -1,13 +1,13 @@
 -- LuaRocks package of the Lua host SDK (ext_io.host): an opt-in part beside the pure-Lua guest
 -- (ext-io), with one C module that loads the C engine's shared library (libext_pledge_host) at run time.
 -- It is built against the Lua headers and lib/pledge/include/ext_pledge_host.h, so it builds from a
--- checkout of the repository. `luarocks make ext-io-host-0.1.0-1.rockspec` here installs it.
+-- checkout of the repository. `luarocks make ext-io-host-0.2.0-1.rockspec` here installs it.
 rockspec_format = "3.0"
 package = "ext-io-host"
-version = "0.1.0-1"
+version = "0.2.0-1"
 source = {
   url = "git+https://github.com/webong/ext.git",
-  tag = "ext-lua-v0.1.0",
+  tag = "ext-lua-v0.2.0",
   dir = "ext/pkg/ext-lua",
 }
 description = {
@@ -24,7 +24,7 @@ description = {
 }
 dependencies = {
   "lua >= 5.1",
-  "ext-io == 0.1.0",
+  "ext-io == 0.2.0",
 }
 build = {
   type = "builtin",

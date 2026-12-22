@@ -2,10 +2,10 @@
 -- a published rock is built from the tag named in source.
 rockspec_format = "3.0"
 package = "ext-io"
-version = "0.1.0-1"
+version = "0.2.0-1"
 source = {
   url = "git+https://github.com/webong/ext.git",
-  tag = "ext-lua-v0.1.0",
+  tag = "ext-lua-v0.2.0",
   dir = "ext/pkg/ext-lua",
 }
 description = {

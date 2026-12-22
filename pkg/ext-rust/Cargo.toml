@@ -1,6 +1,6 @@
 [package]
 name = "ext-io"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 rust-version = "1.88"
 description = "ext for Rust: the addon SDK for ext.io.pc/v1 and the binding of the ext engine's C libraries"

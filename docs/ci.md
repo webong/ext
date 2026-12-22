@@ -123,6 +123,9 @@ Two things keep this from turning `main` red:
 
 - The macOS cells run in a matrix of their own, `test-macos` in `ci.yml`, at most two at a time per
   workflow (`max-parallel`), so fewer of them wait for a runner at once. Their check names are the same.
+- Cells marked `"self_hosted": true` run on a self-hosted macOS runner when the repository variable
+  `CI_SELF_HOSTED_MACOS` holds its labels (`self-hosted,ext-mac`), on a push, a manual run or a pull
+  request from a branch of this repository, never on a fork's. See below.
 - `rerun.yml` watches Engine, Core, Base and Runtime. When a run's first attempt fails only because
   jobs were never picked up (`scripts/ci/rerun_unacquired.py` decides), it re-runs that run's failed
   and cancelled jobs once. A run with a real failure is left alone. Like every `workflow_run`
@@ -135,6 +138,33 @@ Two things keep this from turning `main` red:
 Adding or removing a label re-plans a pull request's run, and a newer run of the same pull request or
 branch cancels the older one. Pull request tests use Linux by default. Platform labels, `ci:full`,
 and release dry runs can schedule other runners. Main tests cover every platform.
+
+### The self-hosted macOS runner
+
+A macOS cell marked `"self_hosted": true` in `areas.json` may run on a self-hosted Apple silicon runner
+instead of a hosted one. The planner sends it there when it is given that runner's labels: `ci.yml`
+passes the repository variable `CI_SELF_HOSTED_MACOS` (comma-separated, such as `self-hosted,ext-mac`)
+for a push, a manual run or a pull request from a branch of this repository, and nothing for a pull
+request from a fork. A routed cell keeps its name and `runner`, so its check keeps its name; it gains
+`runs_on` (the labels, which `ci.yml` runs it on) and `self_hosted`. It runs in the uncapped matrix,
+since the runner takes one job at a time, and its shared lib build is the runner's own
+(`<workflow>/lib (self-hosted-ext-mac)`), because a build holds the absolute paths of the machine it
+was made on. On that runner each cell first sets `HOME` to a directory under `$RUNNER_TEMP`, which the
+runner empties after every job: Ext finds its per-user roots, caches and trust from `$HOME`, and a
+test must not touch those of the machine's owner.
+
+Only cells whose setup stays inside the runner's own directories are marked: Go, Node and Java come
+from the runner's tool cache, Lua and Zig are built or unpacked in the job. The cells that set up
+Rust (rustup changes the user's default toolchain), Python (its macOS builds install system-wide),
+Ruby (its prebuilt Rubies expect the hosted tool cache path), PHP (installed with Homebrew) or .NET
+(installed in `~/.dotnet`) stay hosted, as do Swift (the runner may have only the Command Line Tools)
+and the Intel cells.
+
+The routing is not the security boundary: a fork's pull request can edit `ci.yml` itself. The
+repository therefore requires approval before a workflow from any outside contributor runs. To send
+every cell back to hosted runners, for instance while the runner's machine is away, clear the
+variable: `gh variable delete CI_SELF_HOSTED_MACOS`. A job sent to an offline self-hosted runner
+waits for it instead of failing.
 
 ## Labels
 

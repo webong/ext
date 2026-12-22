@@ -3,9 +3,9 @@ module github.com/webong/ext/pkg/ext-go
 go 1.26.0
 
 require (
-	github.com/webong/ext/pkg/ext-go/cengine v0.4.0
-	github.com/webong/ext/pkg/ext-go/cgoengine v0.5.0
-	github.com/webong/ext/pkg/ext-go/engine v0.7.0
+	github.com/webong/ext/pkg/ext-go/cengine v0.5.0
+	github.com/webong/ext/pkg/ext-go/cgoengine v0.7.0
+	github.com/webong/ext/pkg/ext-go/engine v0.8.0
 )
 
 require github.com/ebitengine/purego v0.11.3 // indirect

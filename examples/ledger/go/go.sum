@@ -1,2 +1,4 @@
 github.com/ebitengine/purego v0.11.3 h1:OB+JLpdm7ioymhyA+6s5kbb/uOuYycAgL8NNTFc5MLg=
 github.com/ebitengine/purego v0.11.3/go.mod h1:DCHPP08djqhNSoTfImcnHYQRZmd0qhakvrozqaEYhGQ=
+github.com/webong/ext/pkg/ext-go/cengine v0.5.0 h1:0S9nPxYRJhe71+GzZ18mad+5r+B50e3cSFFTqxI5cQY=
+github.com/webong/ext/pkg/ext-go/cengine v0.5.0/go.mod h1:dGu+1sry7VbX2EZ0gEke1Y3ap5mlYE9rI/8TYKBo7c4=

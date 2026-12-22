@@ -647,7 +647,7 @@
         "ext-web-v"
       ],
       "workflow": "runtime",
-      "version_default": "0.1.0",
+      "version_default": null,
       "publishes": "ext-web tarball (GitHub release)",
       "build": [
         {

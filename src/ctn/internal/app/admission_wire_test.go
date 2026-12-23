@@ -8,11 +8,11 @@ import (
 	"reflect"
 	"testing"
 
-	"github.com/webong/ext/src/ctn/internal/ctoadmission"
+	"github.com/webong/ext/src/ctn/internal/sandboxadmission"
 )
 
-// The wire of cto.admission/v1 is the contract in tests/fixtures/cto/admission/v1, and
-// internal/ctoadmission is generated from it. These tests hold the binding to the contract's
+// The wire of ext.sandbox.admission/v1 is the contract in tests/fixtures/sandbox/admission/v1, and
+// internal/sandboxadmission is generated from it. These tests hold the binding to the contract's
 // cases and CTN's request to the requirements of verification.
 func TestAdmissionBindingMatchesContractCases(t *testing.T) {
 	var cases struct {
@@ -40,11 +40,11 @@ func TestAdmissionBindingMatchesContractCases(t *testing.T) {
 		if c.Code != nil {
 			continue
 		}
-		var request ctoadmission.Request
+		var request sandboxadmission.Request
 		roundTrips(t, c.Name, c.Request, &request)
 	}
 	for _, c := range cases.Result {
-		var result ctoadmission.Result
+		var result sandboxadmission.Result
 		roundTrips(t, c.Name, c.Result, &result)
 	}
 }
@@ -71,7 +71,7 @@ func roundTrips(t *testing.T, name string, raw json.RawMessage, value any) {
 }
 
 func TestAdmissionRequestCarriesVerificationRequirements(t *testing.T) {
-	request := ctoadmission.Request{
+	request := sandboxadmission.Request{
 		Path: "/p", Args: []string{"a"}, Env: []string{"A=b"}, Dir: "/d",
 		Accept: verificationBoundaries, TimeoutMs: 1, MaxOutputBytes: keptOutputBytes,
 	}

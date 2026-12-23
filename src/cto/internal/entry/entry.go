@@ -1,6 +1,6 @@
 // Package entry is the cto executable. Run on its own it is a command line. Started by ext as an
 // installed package (EXT_COMMAND_ADDR and EXT_COMMAND_TOKEN set) it serves ext.command/v1 and
-// cto.admission/v1 over the connection ext gives it, so one binary is the CLI and the plugin.
+// ext.sandbox.admission/v1 over the connection ext gives it, so one binary is the CLI and the plugin.
 package entry
 
 import (
@@ -103,7 +103,7 @@ func serve() error {
 	return jsonline.ServeGuest(context.Background(), conn, guest)
 }
 
-// admit serves cto.admission/v1 run. A refusal is a RemoteError with the stable code of its
+// admit serves ext.sandbox.admission/v1 run. A refusal is a RemoteError with the stable code of its
 // cause, so the consumer can tell a runner without evidence from one that was denied.
 func admit(ctx context.Context, payload json.RawMessage) (any, error) {
 	var request sandbox.AdmissionRequest

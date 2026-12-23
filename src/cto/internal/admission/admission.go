@@ -1,4 +1,4 @@
-// Package admission is CTO's side of cto.admission/v1: it runs a consumer's selected runner,
+// Package admission is CTO's side of ext.sandbox.admission/v1: it runs a consumer's selected runner,
 // reads the sandbox report the runner sends before it executes guest code, decides with
 // sandbox.Admit and approves or refuses. The consumer states what it accepts; it never reads
 // the report before execution. See docs/adr-sandboxing.md, section 9.

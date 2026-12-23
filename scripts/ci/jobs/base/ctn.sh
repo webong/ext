@@ -7,8 +7,8 @@ ci_ext_libraries
 
 # The generated bindings (ext.sandbox.admission/v1, ext.content.verify/v1) are what their contracts in tests/fixtures generate
 (
-python3 scripts/contractgen.py go tests/fixtures/sandbox/admission/v1 --package ctoadmission --out src/ctn/internal/ctoadmission/wire.go --check
-python3 scripts/contractgen.py go tests/fixtures/content/verify/v1 --package ctnverify --out src/ctn/internal/ctnverify/wire.go --check
+python3 scripts/contractgen.py go tests/fixtures/sandbox/admission/v1 --package sandboxadmission --out src/ctn/internal/sandboxadmission/wire.go --check
+python3 scripts/contractgen.py go tests/fixtures/content/verify/v1 --package contentverify --out src/ctn/internal/contentverify/wire.go --check
 )
 
 # Test the modules

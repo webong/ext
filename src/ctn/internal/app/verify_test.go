@@ -16,8 +16,8 @@ import (
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/src/ctn/internal/adapter"
 	"github.com/webong/ext/src/ctn/internal/adapter/adaptertest"
-	"github.com/webong/ext/src/ctn/internal/ctnverify"
-	"github.com/webong/ext/src/ctn/internal/ctoadmission"
+	"github.com/webong/ext/src/ctn/internal/contentverify"
+	"github.com/webong/ext/src/ctn/internal/sandboxadmission"
 )
 
 // evaluatorStore installs a fake evaluator adapter into a temporary shared store and
@@ -91,7 +91,7 @@ func verifyWith(t *testing.T, cto pledge.ReverseCaller, args ...string) (int, st
 	return code, stdout.String(), stderr.String()
 }
 
-// standInCTO plays CTO's cto.admission/v1 run for CTN's tests: it checks what
+// standInCTO plays CTO's ext.sandbox.admission/v1 run for CTN's tests: it checks what
 // CTN asks for, runs the command, and approves a runtime report with an empty,
 // fully enforced grant. CTO's own admission is tested in src/cto; the ext
 // acceptance test runs the two together.
@@ -102,7 +102,7 @@ type standInCTO struct {
 
 func (c *standInCTO) Call(ctx context.Context, contract pledge.ContractRef, operation string, payload json.RawMessage) (json.RawMessage, error) {
 	c.t.Helper()
-	if contract != admissionContract || operation != ctoadmission.OperationRun {
+	if contract != admissionContract || operation != sandboxadmission.OperationRun {
 		c.t.Errorf("CTN called %v %s", contract, operation)
 		return nil, &pledge.RemoteError{Code: "invalid", Message: "wrong operation"}
 	}
@@ -114,7 +114,7 @@ func (c *standInCTO) Call(ctx context.Context, contract pledge.ContractRef, oper
 		string(request["maxOutputBytes"]) != "4096" || string(request["timeoutMs"]) == "0" {
 		c.t.Errorf("CTN's requirements: %s", payload)
 	}
-	var command ctoadmission.Request
+	var command sandboxadmission.Request
 	if err := json.Unmarshal(payload, &command); err != nil || !filepath.IsAbs(command.Path) || !filepath.IsAbs(command.Dir) || len(command.Env) == 0 {
 		c.t.Errorf("CTN's command: %s, %v", payload, err)
 	}
@@ -146,11 +146,11 @@ func (c *standInCTO) Call(ctx context.Context, contract pledge.ContractRef, oper
 	stdin.Close()
 	output, _ := io.ReadAll(reader)
 	cmd.Wait()
-	var report ctoadmission.Report
+	var report sandboxadmission.Report
 	if err := json.Unmarshal([]byte(line), &report); err != nil {
 		c.t.Fatal(err)
 	}
-	return json.Marshal(ctoadmission.Result{Report: report, ExitCode: cmd.ProcessState.ExitCode(), Stdout: output, Stderr: stderr.Bytes()})
+	return json.Marshal(sandboxadmission.Result{Report: report, ExitCode: cmd.ProcessState.ExitCode(), Stdout: output, Stderr: stderr.Bytes()})
 }
 
 func ran(log string) bool {
@@ -180,7 +180,7 @@ func TestVerifyJSONCarriesTheVerdictAndTheDigest(t *testing.T) {
 	_, install := evaluatorStore(t)
 	install("wasm", "wasm", sandboxed, "exit 0", true)
 	code, stdout, _ := verify(t, "--json", contentFile(t, "a.wasm", "payload"))
-	var v ctnverify.Result
+	var v contentverify.Result
 	if err := json.Unmarshal([]byte(stdout), &v); err != nil || code != 0 || v.Verdict != "PASS" || v.Isolation != "sandboxed" ||
 		!strings.Contains(string(v.Sandbox), `"driver":"fixture"`) ||
 		!strings.HasPrefix(v.Sha256, "239f59ed55e7") || len(v.Sha256) != 64 {
@@ -196,7 +196,7 @@ func TestVerifyReportsContentThatFailsWithItsOwnExitStatus(t *testing.T) {
 		t.Fatalf("%d %q", code, stdout)
 	}
 	code, stdout, _ = verify(t, "--json", contentFile(t, "bad2.wasm", "x"))
-	var v ctnverify.Result
+	var v contentverify.Result
 	if json.Unmarshal([]byte(stdout), &v); v.ExitCode != 7 || code != exitFail {
 		t.Fatalf("the content's own status must be reported: %d %+v", code, v)
 	}

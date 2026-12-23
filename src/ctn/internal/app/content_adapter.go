@@ -14,16 +14,16 @@ import (
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/src/ctn/internal/adapter"
 	"github.com/webong/ext/src/ctn/internal/content"
-	"github.com/webong/ext/src/ctn/internal/ctoadmission"
+	"github.com/webong/ext/src/ctn/internal/sandboxadmission"
 )
 
-// CTN runs an evaluator only through CTO's cto.admission/v1, which ext routes to
+// CTN runs an evaluator only through CTO's ext.sandbox.admission/v1, which ext routes to
 // the CTO package because CTN's package requires it (docs/adr-sandboxing.md,
 // section 9). CTO reads the runner's sandbox report and decides; CTN states what
-// it accepts; control says how the call reaches CTO. The wire is the contract in tests/fixtures/cto/admission/v1, and
-// internal/ctoadmission is generated from it (scripts/contractgen.py): CTN imports
+// it accepts; control says how the call reaches CTO. The wire is the contract in tests/fixtures/sandbox/admission/v1, and
+// internal/sandboxadmission is generated from it (scripts/contractgen.py): CTN imports
 // nothing of CTO.
-var admissionContract = pledge.ContractRef{Name: ctoadmission.ContractName, Version: ctoadmission.ContractVersion}
+var admissionContract = pledge.ContractRef{Name: sandboxadmission.ContractName, Version: sandboxadmission.ContractVersion}
 
 const (
 	// runVerified is the evaluator operation that sends sandbox evidence and
@@ -35,8 +35,8 @@ const (
 
 // verificationBoundaries are the boundaries CTN accepts for verification. A
 // plain or in-process runner is never accepted.
-var verificationBoundaries = []ctoadmission.Boundary{
-	ctoadmission.BoundaryRuntime, ctoadmission.BoundaryConfined, ctoadmission.BoundaryContainer, ctoadmission.BoundaryKernel,
+var verificationBoundaries = []sandboxadmission.Boundary{
+	sandboxadmission.BoundaryRuntime, sandboxadmission.BoundaryConfined, sandboxadmission.BoundaryContainer, sandboxadmission.BoundaryKernel,
 }
 
 // evaluatorBackend wraps the selected evaluator adapter as a content.Backend.
@@ -44,7 +44,7 @@ type evaluatorBackend struct {
 	store   *adapter.Store
 	adapter *adapter.Adapter
 	prefix  string
-	// caller reaches cto.admission/v1 (see control).
+	// caller reaches ext.sandbox.admission/v1 (see control).
 	caller pledge.ReverseCaller
 }
 
@@ -61,7 +61,7 @@ func (b *evaluatorBackend) Run(ctx context.Context, file, selection string, time
 	if err != nil {
 		return content.Run{}, err
 	}
-	request := ctoadmission.Request{
+	request := sandboxadmission.Request{
 		Path:           command.Program,
 		Args:           command.Arguments[1:],
 		Env:            command.Environment,
@@ -98,7 +98,7 @@ func (b *evaluatorBackend) Run(ctx context.Context, file, selection string, time
 		}
 	})
 	defer stop()
-	raw, err := b.caller.Call(callCtx, admissionContract, ctoadmission.OperationRun, payload)
+	raw, err := b.caller.Call(callCtx, admissionContract, sandboxadmission.OperationRun, payload)
 	if err != nil {
 		var remote *pledge.RemoteError
 		if errors.As(err, &remote) {
@@ -106,7 +106,7 @@ func (b *evaluatorBackend) Run(ctx context.Context, file, selection string, time
 		}
 		return content.Run{}, err
 	}
-	var result ctoadmission.Result
+	var result sandboxadmission.Result
 	if err := json.Unmarshal(raw, &result); err != nil {
 		return content.Run{}, fmt.Errorf("malformed admission result: %w", err)
 	}

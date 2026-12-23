@@ -123,7 +123,7 @@ the normal run output. A runner that cannot prepare the input can exit with a
 diagnostic on stderr before sending a report.
 
 CTN verifies the selected adapter's package trust, then asks CTO to run this
-operation through `cto.admission/v1` ([the sandboxing ADR](adr-sandboxing.md#9-admission-through-cto-ctoadmissionv1)).
+operation through `ext.sandbox.admission/v1` ([the sandboxing ADR](adr-sandboxing.md#9-admission-through-cto-extsandboxadmissionv1)).
 CTO reads the report and approves only an accepted boundary (`runtime`,
 `confined`, `container` or `kernel`), enforcement of every required class, and
 fresh state with no host access, the requirements CTN sends. The `observe` attributes describe discovery, so they have no role
@@ -132,7 +132,7 @@ in the JSON verdict's `sandbox` field. Embedded WASM and EVM support this
 operation. External WASM runtimes require their own enforcement evidence to
 participate in verified execution.
 
-A consumer can ask CTO to admit the runner through `cto.admission/v1`, as CTN
+A consumer can ask CTO to admit the runner through `ext.sandbox.admission/v1`, as CTN
 does. A Go consumer that runs the handshake itself can call
 `sandbox.ReadAdmissionReport` (from the `src/cto` module) with a buffered reader
 on the trusted launcher's stdout and decide with `sandbox.Admit`. The

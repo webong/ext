@@ -45,7 +45,7 @@ reviewed bytes, starts providers before consumers, and routes nested calls only
 to those pinned providers. The writer lock is released before command execution;
 replacement or revocation applies to subsequent invocations, not to bytes already
 reviewed and running. Bundled commands use their bundled store and release trust
-boundary. CTN's `cto.admission/v1` calls to CTO use this same graph.
+boundary. CTN's `ext.sandbox.admission/v1` calls to CTO use this same graph.
 
 The graph's `command` launch keeps the existing authenticated loopback handshake
 and inherits explicitly supplied standard handles. POSIX descriptor flags retain

@@ -114,7 +114,7 @@ def scope_cell(cell, targets, selected):
 
 
 def check_of(cell):
-    """A cell's area and job, as its script under scripts/ci/jobs names them: core/go/sdk, core/rust."""
+    """A cell's area and job, as its script under scripts/ci/jobs names them: engine/go/sdk, engine/rust."""
     return cell["script"].removeprefix("scripts/ci/jobs/").removesuffix(".sh")
 
 
@@ -152,7 +152,7 @@ def share_lib(cells):
 
 
 def workflow_of(area_name):
-    """The workflow an area's name starts with: core/go runs in core.yml."""
+    """The workflow an area's name starts with: engine/go runs in engine.yml."""
     return area_name.partition("/")[0]
 
 
@@ -231,7 +231,7 @@ def check(table):
         for job_name, job in area["jobs"].items():
             # A cell's script under scripts/ci/jobs is <area>.sh when the area has one job, and
             # <area>/<job>.sh otherwise. Its check is named for the area, with the job, when there
-            # are several, first in the brackets: core/go (sdk, ubuntu-latest), core/rust (ubuntu-latest).
+            # are several, first in the brackets: engine/go (sdk, ubuntu-latest), engine/rust (ubuntu-latest).
             check_name = name if len(area["jobs"]) == 1 else f"{name}/{job_name}"
             name_prefix = f"{name} (" if len(area["jobs"]) == 1 else f"{name} ({job_name}, "
             job_tools = job.get("tools", area["tools"])

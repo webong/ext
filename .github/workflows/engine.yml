@@ -1,6 +1,7 @@
 name: Engine
 
-# The C libraries in lib/ on every toolchain, and their C-to-Go translation (the engine/* areas). See docs/ci.md.
+# The language SDKs, Go among them (the engine/* areas). ci.yml builds lib/pledge and lib/ledger
+# once per runner before the matrix, for the jobs marked "lib". See docs/ci.md.
 on:
   push:
     branches: [main]

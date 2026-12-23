@@ -8,19 +8,19 @@ def job(name, conclusion, steps=13, runner="GitHub Actions 1"):
 
 class RerunTest(unittest.TestCase):
     def test_reruns_jobs_no_runner_took(self):
-        jobs = [job("checks / core/go (native, macos-latest)", "cancelled", 0, ""),
-                job("checks / core/go (sdk, ubuntu-latest)", "success"),
+        jobs = [job("checks / engine/go (native, macos-latest)", "cancelled", 0, ""),
+                job("checks / engine/go (sdk, ubuntu-latest)", "success"),
                 job("checks / Core result", "failure")]
-        self.assertEqual([j["name"] for j in should_rerun(jobs)], ["checks / core/go (native, macos-latest)"])
+        self.assertEqual([j["name"] for j in should_rerun(jobs)], ["checks / engine/go (native, macos-latest)"])
 
     def test_leaves_a_real_failure(self):
-        jobs = [job("checks / core/go (native, macos-latest)", "cancelled", 0, ""),
-                job("checks / core/go (sdk, ubuntu-latest)", "failure"),
+        jobs = [job("checks / engine/go (native, macos-latest)", "cancelled", 0, ""),
+                job("checks / engine/go (sdk, ubuntu-latest)", "failure"),
                 job("checks / Core result", "failure")]
         self.assertEqual(should_rerun(jobs), [])
 
     def test_leaves_a_job_cancelled_while_running(self):
-        jobs = [job("checks / core/go (native, macos-latest)", "cancelled"),
+        jobs = [job("checks / engine/go (native, macos-latest)", "cancelled"),
                 job("checks / Core result", "failure")]
         self.assertEqual(should_rerun(jobs), [])
 

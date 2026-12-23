@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # runtime/native/native: the native platform guests on each OS: the Linux network library and guest, the Windows
 # network and clipboard guests, the .NET ML library, and the ONNX guests through CTN when EXT_ADAPTERS is given.
-# The ext-go modules and their native bindings are core/go/native; the products are the Base workflow
-# (scripts/ci/jobs/base); lib/ledger's own tests, the private volume included, are engine/ledger.
+# The ext-go modules and their native bindings are engine/go/native; the products are the Base workflow
+# (scripts/ci/jobs/base); lib/ledger's own tests, the private volume included, are core/ledger.
 . "$(dirname "$0")/../../lib.sh"
 
 # (action actions/checkout@v5)

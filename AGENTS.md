@@ -483,10 +483,11 @@ The generic `cengine/library` remains library-neutral; the `cengine/pledge` and
 
 ## CI areas
 
-CI areas in `.github/ci/areas.json` are named for the workflow that runs them: `engine/*`
-(`engine.yml`) tests the C libraries in `lib/`, `core/*` (`core.yml`) every language SDK, Go among
+CI areas in `.github/ci/areas.json` are named for the workflow that runs them: `core/*`
+(`core.yml`) tests the C libraries in `lib/`, `engine/*` (`engine.yml`) every language SDK, Go among
 them, `base/*` (`base.yml`) the products built on them (the `ext` command, ctx, ctn and cto), and
-`runtime/*` (`runtime.yml`) the native platform packages. An area's name is what puts its
+`runtime/*` (`runtime.yml`) the native platform packages. These are CI names only: elsewhere "the
+engine" still means `lib/pledge`, `lib/ledger` and `lib/agenda`. An area's name is what puts its
 jobs in a workflow, and its checks are named for the area, with the job first in the brackets when there are several
-(`core/go (sdk, ubuntu-latest)`), and a job's script is `scripts/ci/jobs/<area>/<job>.sh`;
+(`engine/go (sdk, ubuntu-latest)`), and a job's script is `scripts/ci/jobs/<area>/<job>.sh`;
 `scripts/ci/plan.py --check` enforces both. See [CI](docs/ci.md).

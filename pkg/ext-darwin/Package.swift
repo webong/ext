@@ -43,6 +43,7 @@ let package = Package(
         .library(name: "ExtPointerPeer", targets: ["ExtPointerPeer"]),
         .library(name: "ExtHost", targets: ["ExtHost"]),
         .library(name: "ExtShare", targets: ["ExtShare"]),
+        .library(name: "ExtPrivilege", targets: ["ExtPrivilege"]),
         .library(name: "ExtAudio", targets: ["ExtAudio"]),
         .library(name: "ExtAudioPeer", targets: ["ExtAudioPeer"]),
         .library(name: "ExtMediaPeer", targets: ["ExtMediaPeer"]),
@@ -84,6 +85,9 @@ let package = Package(
         ]),
         .testTarget(name: "ExtHostTests", dependencies: ["ExtHost"]),
         .target(name: "ExtShare"),
+        .target(name: "ExtPrivilege", linkerSettings: [
+            .linkedFramework("Security", .when(platforms: [.macOS])),
+        ]),
         .target(name: "ExtAudio"),
         .target(name: "ExtAudioPeer", dependencies: ["ExtAudio", "ExtSystem", "ExtPluginGuest", "ExtPluginPeer"]),
         .target(name: "ExtMediaPeer", dependencies: ["ExtAudio", "ExtAudioPeer", "ExtSystem", "ExtPluginGuest", "ExtPluginPeer"]),

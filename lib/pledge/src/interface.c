@@ -879,6 +879,39 @@ static ext_pledge_status call_library(const char *op, yyjson_val *in, const char
                                                     : "\"untrusted\"",
                 out, out_len);
   }
+  if (!strcmp(op, "grant_state") || !strcmp(op, "grant_record") ||
+      !strcmp(op, "grant_revoke") || !strcmp(op, "grant_list")) {
+    const char *path = str(in, "path");
+    if (!path)
+      return EXT_PLEDGE_INVALID;
+    if (!strcmp(op, "grant_list")) {
+      const char *id = str(in, "id");
+      BUFFERED(ext_pledge_grant_list(path, id, &b_));
+    }
+    const char *id = str(in, "id");
+    if (!id)
+      return EXT_PLEDGE_INVALID;
+    if (!strcmp(op, "grant_revoke")) {
+      const char *operation = str(in, "operation");
+      ext_pledge_status s = ext_pledge_grant_revoke(path, id, operation);
+      return s ? s : null_out(out, out_len);
+    }
+    const char *operation = str(in, "operation");
+    if (!operation || !digest_of(str(in, "digest"), d))
+      return EXT_PLEDGE_INVALID;
+    if (!strcmp(op, "grant_record")) {
+      ext_pledge_status s = ext_pledge_grant_record(path, id, operation, d);
+      return s ? s : null_out(out, out_len);
+    }
+    ext_pledge_grant_state state;
+    ext_pledge_status s = ext_pledge_grant_state_of(path, id, operation, d, &state);
+    if (s)
+      return s;
+    return text(state == EXT_PLEDGE_GRANT_GRANTED ? "\"granted\""
+                : state == EXT_PLEDGE_GRANT_CHANGED ? "\"changed\""
+                                                    : "\"absent\"",
+                out, out_len);
+  }
   if (!strcmp(op, "package_run"))
     return ext_interface_package_run(in, out, out_len);
   if (!strcmp(op, "adapter_invocation"))

@@ -13,6 +13,7 @@ namespace ext {
 
 inline constexpr const char* kCommandScope = "ext.command/v1";
 inline constexpr const char* kTrustFile = ".package-trust.json";
+inline constexpr const char* kGrantsFile = ".package-grants.json";
 
 // One installed package: its manifest as the engine reports it.
 struct Installed {
@@ -23,6 +24,8 @@ struct Installed {
   std::string version() const { return manifest["identity"]["version"].str(); }
   std::string revision() const { return manifest["identity"]["revision"].str(); }
   bool supports(const std::string& contract, const std::string& version) const;
+  // True when any contract in the manifest declares operation with "privilege": "elevated".
+  bool declares_elevated(const std::string& operation) const;
   // "name/version, ..." of the contracts it serves.
   std::string contract_names() const;
   // The manifest declares requirements on other packages.
@@ -95,6 +98,27 @@ class Trust {
   void reload();
   std::string path_;
   std::vector<std::pair<std::string, std::string>> by_id_;  // id, digest
+};
+
+enum class GrantState { Absent, Granted, Changed };
+
+// Elevation grants per (package digest, operation), kept beside trust in
+// packages/.package-grants.json. A grant lets ext ask the OS to elevate an
+// operation; it never substitutes for package trust or OS authentication.
+class Grants {
+ public:
+  explicit Grants(const std::string& home);
+  const std::string& path() const { return path_; }
+  GrantState state(const PackageStore& store, const std::string& id, const std::string& operation) const;
+  bool granted(const PackageStore& store, const std::string& id, const std::string& operation) const;
+  void grant(const PackageStore& store, const std::string& id, const std::string& operation) const;
+  // Revokes one (id, operation) grant, or every grant for id when operation is empty.
+  void revoke(const std::string& id, const std::string& operation = "") const;
+  // Returns the JSON array of {"id","operation","digest"} objects (filtered by id when non-empty).
+  Json list(const std::string& id = "") const;
+
+ private:
+  std::string path_;
 };
 
 // One command a package declares in the metadata key "ext.command/v1".

@@ -1,0 +1,63 @@
+using System.Text;
+using Webong.Ext.System.Windows;
+
+static void Check(bool cond, string msg)
+{
+    if (!cond) throw new Exception("FAIL: " + msg);
+}
+
+sealed class StubExecutor(PrivilegeOutcome next) : IUacExecutor
+{
+    public int Calls { get; private set; }
+    public string? LastPipe { get; private set; }
+
+    public PrivilegeOutcome Execute(string executablePath, IReadOnlyList<string> arguments, string pipeName, int timeoutMs)
+    {
+        Calls++;
+        LastPipe = pipeName;
+        return next;
+    }
+}
+
+string dir = Path.Combine(Path.GetTempPath(), "ext-win-priv-" + Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(dir);
+try
+{
+    string bin = Path.Combine(dir, "tool.exe");
+    File.WriteAllBytes(bin, Encoding.UTF8.GetBytes("stub"));
+    string sha = PrivilegeValidation.Sha256File(bin);
+
+    // 1. Unprivileged-only operations rejected before invoking UAC.
+    var stub = new StubExecutor(new PrivilegeOutcome(PrivilegeResultCode.Ok, 0));
+    var elevator = new UacElevator(stub);
+    foreach (string op in new[] { "inventory", "observe", "list", "programs" })
+    {
+        var res = elevator.Elevate(new PrivilegeRequest("c1", "pkg/a", op, sha, bin, sha, Array.Empty<string>()));
+        Check(res.ResultCode == PrivilegeResultCode.Denied && stub.Calls == 0, $"must reject {op}");
+    }
+
+    // 2. Digest mismatch rejected before invoking UAC.
+    var badSha = new string('0', 64);
+    var mismatch = elevator.Elevate(new PrivilegeRequest("c2", "pkg/a", "install", sha, bin, badSha, Array.Empty<string>()));
+    Check(mismatch.ResultCode == PrivilegeResultCode.Denied && stub.Calls == 0, "must reject digest mismatch");
+
+    // 3. Valid request invokes UAC with a random pipe name.
+    var ok = elevator.Elevate(new PrivilegeRequest("c3", "pkg/a", "install", sha, bin, sha, new[] { "--scope", "sys" }));
+    Check(ok.ResultCode == PrivilegeResultCode.Ok && stub.Calls == 1, "valid request must execute");
+    Check(stub.LastPipe is not null && stub.LastPipe.StartsWith("ext-privilege-", StringComparison.Ordinal), "pipe name format");
+
+    // 4. Declined UAC prompt propagates Declined.
+    var declineStub = new StubExecutor(new PrivilegeOutcome(PrivilegeResultCode.Declined, -1, 10, null, "declined"));
+    var declined = new UacElevator(declineStub).Elevate(new PrivilegeRequest("c4", "pkg/a", "install", sha, bin, sha, Array.Empty<string>()));
+    Check(declined.ResultCode == PrivilegeResultCode.Declined && declineStub.Calls == 1, "declined prompt must propagate");
+
+    // 5. Argument quoting round-trip sanity.
+    Check(ShellExecuteUacExecutor.QuoteArgument("plain") == "plain", "plain arg");
+    Check(ShellExecuteUacExecutor.QuoteArgument("a b") == "\"a b\"", "spaced arg");
+
+    Console.WriteLine("Ext.Privilege.Windows tests passed");
+}
+finally
+{
+    Directory.Delete(dir, recursive: true);
+}

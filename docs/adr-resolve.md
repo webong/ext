@@ -266,12 +266,13 @@ An embedded host calls the same ledger operations and gets the same answer.
 
 ## Remaining open questions (post-v1)
 
-1. **Manifest requirement field.** Package manifest declarations are deferred; v1 uses CLI
-   arguments and `--file` requirements files.
+1. **Manifest requirement field.** Done (2026-12-23): `capabilityRequirements` in `ext.io/v1`
+   manifests (C and Go) and `ext package resolve --package <id>` in `bin/cmd`.
 2. **Capability vocabulary governance.** Who approves new shared names and incompatible
    revisions beyond the v1 catalog remains open.
-3. **Extended constraint syntax.** Prereleases and version ranges beyond `=` / `>=` on
-   dot-separated integers remain deferred.
+3. **Extended constraint syntax.** Done (2026-12-23): comma-separated ranges (`=`, `>=`, `>`,
+   `<=`, `<`, `^`, `~`) and SemVer prereleases (prereleases excluded unless requested by the
+   constraint) in `lib/ledger/src/resolve.c` and `bin/cmd/src/resolve.cpp`.
 4. **Recording consumer bindings.** Deferred to verb 3 (govern); v1 resolve is strictly
    read-only.
 5. **Network installs.** Deferred until [adapter actions](adr-adapter-actions.md) decides

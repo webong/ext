@@ -1,0 +1,127 @@
+{
+  "version": 1,
+  "about": "Fixtures for the ext.privilege ledger namespace: intent and outcome validation, ordering, and declined OS prompts.",
+  "intents": [
+    {
+      "name": "valid-install-intent",
+      "valid": true,
+      "intent": {
+        "id": "call-001",
+        "package": "homebrew/brew",
+        "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "operation": "install",
+        "arguments_digest": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+        "grant": "homebrew/brew:install:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "user": "alice",
+        "product": "ext",
+        "time": "2026-12-23T12:00:00Z"
+      }
+    },
+    {
+      "name": "reject-unprivileged-only-inventory",
+      "valid": false,
+      "intent": {
+        "id": "call-002",
+        "package": "homebrew/brew",
+        "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "operation": "inventory",
+        "arguments_digest": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+        "grant": "homebrew/brew:inventory:0123",
+        "user": "alice",
+        "product": "ext",
+        "time": "2026-12-23T12:00:00Z"
+      }
+    },
+    {
+      "name": "reject-bad-digest",
+      "valid": false,
+      "intent": {
+        "id": "call-003",
+        "package": "homebrew/brew",
+        "digest": "not-a-sha256",
+        "operation": "install",
+        "arguments_digest": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+        "grant": "g1",
+        "user": "alice",
+        "product": "ext",
+        "time": "2026-12-23T12:00:00Z"
+      }
+    },
+    {
+      "name": "reject-missing-grant",
+      "valid": false,
+      "intent": {
+        "id": "call-004",
+        "package": "homebrew/brew",
+        "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "operation": "install",
+        "arguments_digest": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+        "user": "alice",
+        "product": "ext",
+        "time": "2026-12-23T12:00:00Z"
+      }
+    },
+    {
+      "name": "reject-unknown-field",
+      "valid": false,
+      "intent": {
+        "id": "call-005",
+        "package": "homebrew/brew",
+        "digest": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "operation": "install",
+        "arguments_digest": "abcdef0123456789abcdef0123456789abcdef0123456789abcdef0123456789",
+        "grant": "g1",
+        "user": "alice",
+        "product": "ext",
+        "time": "2026-12-23T12:00:00Z",
+        "extra": "nope"
+      }
+    }
+  ],
+  "outcomes": [
+    {
+      "name": "valid-ok-outcome",
+      "valid": true,
+      "outcome": {
+        "intent_id": "call-001",
+        "exit_status": 0,
+        "duration_ms": 1420,
+        "result_code": "ok",
+        "time": "2026-12-23T12:00:02Z"
+      }
+    },
+    {
+      "name": "valid-declined-outcome",
+      "valid": true,
+      "outcome": {
+        "intent_id": "call-001",
+        "exit_status": -1,
+        "duration_ms": 850,
+        "result_code": "declined",
+        "time": "2026-12-23T12:00:01Z"
+      }
+    },
+    {
+      "name": "reject-negative-duration",
+      "valid": false,
+      "outcome": {
+        "intent_id": "call-001",
+        "exit_status": 0,
+        "duration_ms": -5,
+        "result_code": "ok",
+        "time": "2026-12-23T12:00:01Z"
+      }
+    },
+    {
+      "name": "reject-unknown-result-code",
+      "valid": false,
+      "outcome": {
+        "intent_id": "call-001",
+        "exit_status": 0,
+        "duration_ms": 10,
+        "result_code": "bogus",
+        "time": "2026-12-23T12:00:01Z"
+      }
+    }
+  ]
+}

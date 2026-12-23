@@ -256,11 +256,48 @@ static void test_services(const char *dir, const char *file) {
   printf("%zu %s cases\n", n, file);
 }
 
+static void test_privilege(const char *dir) {
+  yyjson_doc *doc = load(dir, "privilege-cases.json");
+  yyjson_val *root = yyjson_doc_get_root(doc), *c;
+  yyjson_val *descriptors = yyjson_obj_get(root, "descriptors");
+  yyjson_val *handshakes = yyjson_obj_get(root, "handshakes");
+  size_t i, n, checked = 0;
+  assert(yyjson_is_arr(descriptors) && yyjson_arr_size(descriptors) > 0);
+  assert(yyjson_is_arr(handshakes) && yyjson_arr_size(handshakes) > 0);
+  yyjson_arr_foreach(descriptors, i, n, c) {
+    const char *raw = str(c, "descriptor");
+    yyjson_doc *d = ext_parse((const uint8_t *)raw, strlen(raw));
+    int ok = d && ext_descriptor(yyjson_doc_get_root(d));
+    yyjson_doc_free(d);
+    int want = yyjson_get_bool(yyjson_obj_get(c, "valid"));
+    if (ok != want)
+      mismatch("privilege.descriptors", c, want ? "should be accepted" : "should be refused");
+    checked++;
+  }
+  yyjson_arr_foreach(handshakes, i, n, c) {
+    const char *sel = str(c, "selected"), *act = str(c, "actual");
+    yyjson_doc *sd = ext_parse((const uint8_t *)sel, strlen(sel));
+    yyjson_doc *ad = ext_parse((const uint8_t *)act, strlen(act));
+    assert(sd && ad);
+    int ok = ext_match(yyjson_doc_get_root(sd), yyjson_doc_get_root(ad));
+    yyjson_doc_free(sd);
+    yyjson_doc_free(ad);
+    int want = yyjson_get_bool(yyjson_obj_get(c, "match"));
+    if (ok != want)
+      mismatch("privilege.handshakes", c, want ? "should match" : "should mismatch");
+    checked++;
+  }
+  assert(!failures);
+  yyjson_doc_free(doc);
+  printf("%zu privilege cases\n", checked);
+}
+
 int main(int argc, char **argv) {
   assert(argc == 2);
   test_frames(argv[1]);
   test_limiter(argv[1]);
   test_model(argv[1]);
+  test_privilege(argv[1]);
   test_routes(argv[1]);
   test_services(argv[1], "catalog-cases.json");
   test_services(argv[1], "bundle-cases.json");

@@ -154,6 +154,30 @@ func (x *Library) FrameValidate(in json.RawMessage) (json.RawMessage, error) {
 	return out, err
 }
 
+// GrantList runs grant_list on the library.
+func (x *Library) GrantList(in LibraryGrantListInput) ([]json.RawMessage, error) {
+	var out []json.RawMessage
+	err := x.o.CallWith("grant_list", in, &out, nil)
+	return out, err
+}
+
+// GrantRecord runs grant_record on the library.
+func (x *Library) GrantRecord(in LibraryGrantRecordInput) error {
+	return x.o.CallWith("grant_record", in, nil, nil)
+}
+
+// GrantRevoke runs grant_revoke on the library.
+func (x *Library) GrantRevoke(in LibraryGrantRevokeInput) error {
+	return x.o.CallWith("grant_revoke", in, nil, nil)
+}
+
+// GrantState runs grant_state on the library.
+func (x *Library) GrantState(in LibraryGrantStateInput) (string, error) {
+	var out string
+	err := x.o.CallWith("grant_state", in, &out, nil)
+	return out, err
+}
+
 // PackageExecution runs package.execution on the library. Compile the reachable routed execution
 // graph with provider-first startup order; no execution or authority.
 func (x *Library) PackageExecution(in json.RawMessage) (json.RawMessage, error) {
@@ -1576,6 +1600,35 @@ type LibraryCodeNameInput struct {
 // LibraryDirectoryDigestInput is the JSON object the description gives for it.
 type LibraryDirectoryDigestInput struct {
 	Root string `json:"root"`
+}
+
+// LibraryGrantListInput is the JSON object the description gives for it.
+type LibraryGrantListInput struct {
+	ID   string `json:"id,omitempty"`
+	Path string `json:"path"`
+}
+
+// LibraryGrantRecordInput is the JSON object the description gives for it.
+type LibraryGrantRecordInput struct {
+	Digest    string `json:"digest"`
+	ID        string `json:"id"`
+	Operation string `json:"operation"`
+	Path      string `json:"path"`
+}
+
+// LibraryGrantRevokeInput is the JSON object the description gives for it.
+type LibraryGrantRevokeInput struct {
+	ID        string `json:"id"`
+	Operation string `json:"operation,omitempty"`
+	Path      string `json:"path"`
+}
+
+// LibraryGrantStateInput is the JSON object the description gives for it.
+type LibraryGrantStateInput struct {
+	Digest    string `json:"digest"`
+	ID        string `json:"id"`
+	Operation string `json:"operation"`
+	Path      string `json:"path"`
 }
 
 // LibraryPackageRunInputTrust is the JSON object the description gives for it.

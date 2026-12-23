@@ -333,3 +333,284 @@ ext_pledge_status ext_pledge_trust_revoke(const char *path, const char *scope,
   clear(&r);
   return s;
 }
+
+/* ---- elevation grants (ext.grants/v1) ----
+ * Stored as {"apiVersion":"ext.grants/v1","records":[{"id","operation","digest"}]}.
+ * Reuses the same record struct (id -> id, operation -> scope) and atomic write
+ * path, with its own schema version and operation rules. */
+
+static int unprivileged_only_op(const char *op) {
+  return !strcmp(op, "inventory") || !strcmp(op, "observe") ||
+         !strcmp(op, "list") || !strcmp(op, "programs");
+}
+
+static ext_pledge_status load_grants(const char *path, records *out) {
+  FILE *f = open_trust(path, 0);
+  if (!f)
+    return errno == ENOENT ? EXT_PLEDGE_OK : EXT_PLEDGE_IO;
+  uint8_t *data = malloc(TRUST_MAX_BYTES + 1);
+  if (!data) {
+    fclose(f);
+    return EXT_PLEDGE_NOMEM;
+  }
+  size_t n = fread(data, 1, TRUST_MAX_BYTES + 1, f);
+  ext_pledge_status s = ferror(f) ? EXT_PLEDGE_IO : n > TRUST_MAX_BYTES ? EXT_PLEDGE_INVALID : EXT_PLEDGE_OK;
+  if (fclose(f) && !s)
+    s = EXT_PLEDGE_IO;
+  if (!s) {
+    yyjson_doc *doc = ext_parse(data, n);
+    if (!doc)
+      s = EXT_PLEDGE_INVALID;
+    else {
+      yyjson_val *root = yyjson_doc_get_root(doc);
+      yyjson_val *version = yyjson_obj_get(root, "apiVersion");
+      yyjson_val *list = yyjson_obj_get(root, "records");
+      if (!yyjson_is_obj(root) || yyjson_obj_size(root) != 2 ||
+          !yyjson_equals_str(version, "ext.grants/v1") ||
+          !yyjson_is_arr(list) || yyjson_arr_size(list) > TRUST_MAX_RECORDS)
+        s = EXT_PLEDGE_INVALID;
+      else {
+        size_t i, count;
+        yyjson_val *entry;
+        yyjson_arr_foreach(list, i, count, entry) {
+          yyjson_val *iv = yyjson_obj_get(entry, "id");
+          yyjson_val *ov = yyjson_obj_get(entry, "operation");
+          yyjson_val *dv = yyjson_obj_get(entry, "digest");
+          const char *id = yyjson_get_str(iv), *op = yyjson_get_str(ov),
+                     *digest = yyjson_get_str(dv);
+          if (!yyjson_is_obj(entry) || yyjson_obj_size(entry) != 3 ||
+              !key_valid(id) || !key_valid(op) || unprivileged_only_op(op) ||
+              !hex_valid(digest) || find(out, op, id) >= 0) {
+            s = EXT_PLEDGE_INVALID;
+            break;
+          }
+          s = append(out, op, id, digest);
+          if (s)
+            break;
+        }
+      }
+      yyjson_doc_free(doc);
+    }
+  }
+  free(data);
+  if (s)
+    clear(out);
+  return s;
+}
+
+static int compare_grants(const void *a, const void *b) {
+  const record *x = a, *y = b;
+  int id = strcmp(x->id, y->id);
+  return id ? id : strcmp(x->scope, y->scope);
+}
+
+static ext_pledge_status encode_grants(records *r, char **out, size_t *length) {
+  if (r->count > 1)
+    qsort(r->items, r->count, sizeof(*r->items), compare_grants);
+  yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+  if (!doc)
+    return EXT_PLEDGE_NOMEM;
+  yyjson_mut_val *root = yyjson_mut_obj(doc), *list = yyjson_mut_arr(doc);
+  if (root)
+    yyjson_mut_doc_set_root(doc, root);
+  int ok = root && list &&
+           yyjson_mut_obj_add_str(doc, root, "apiVersion", "ext.grants/v1") &&
+           yyjson_mut_obj_add_val(doc, root, "records", list);
+  for (size_t i = 0; ok && i < r->count; i++) {
+    yyjson_mut_val *entry = yyjson_mut_obj(doc);
+    ok = entry && yyjson_mut_obj_add_strcpy(doc, entry, "id", r->items[i].id) &&
+         yyjson_mut_obj_add_strcpy(doc, entry, "operation", r->items[i].scope) &&
+         yyjson_mut_obj_add_str(doc, entry, "digest", r->items[i].digest) &&
+         yyjson_mut_arr_append(list, entry);
+  }
+  *out = ok ? yyjson_mut_write(doc, 0, length) : NULL;
+  yyjson_mut_doc_free(doc);
+  return *out ? EXT_PLEDGE_OK : EXT_PLEDGE_NOMEM;
+}
+
+static ext_pledge_status save_raw(const char *path, const char *data, size_t length) {
+  if (length > TRUST_MAX_BYTES)
+    return EXT_PLEDGE_CAPACITY;
+  uint8_t random[8];
+  ext_pledge_status s = ext_random_bytes(random, sizeof(random));
+  if (s)
+    return s;
+  char suffix[17];
+  static const char digits[] = "0123456789abcdef";
+  for (size_t i = 0; i < sizeof(random); i++) {
+    suffix[2 * i] = digits[random[i] >> 4];
+    suffix[2 * i + 1] = digits[random[i] & 15];
+  }
+  suffix[16] = 0;
+  size_t n = strlen(path);
+  char *tmp = malloc(n + sizeof(suffix) + 6);
+  if (!tmp)
+    return EXT_PLEDGE_NOMEM;
+  snprintf(tmp, n + sizeof(suffix) + 6, "%s.tmp-%s", path, suffix);
+#ifdef _WIN32
+  FILE *f = open_trust(tmp, 1);
+#else
+  int fd = open(tmp, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+  FILE *f = fd < 0 ? NULL : fdopen(fd, "wb");
+  if (!f && fd >= 0)
+    close(fd);
+#endif
+  if (!f)
+    s = EXT_PLEDGE_IO;
+  else {
+    if (fwrite(data, 1, length, f) != length || fputc('\n', f) == EOF || fflush(f))
+      s = EXT_PLEDGE_IO;
+#ifndef _WIN32
+    if (!s && fsync(fileno(f)))
+      s = EXT_PLEDGE_IO;
+#else
+    if (!s && _commit(_fileno(f)))
+      s = EXT_PLEDGE_IO;
+#endif
+    if (fclose(f) && !s)
+      s = EXT_PLEDGE_IO;
+  }
+  if (!s && !replace(tmp, path))
+    s = EXT_PLEDGE_IO;
+  if (s)
+    remove_temp(tmp);
+  free(tmp);
+  return s;
+}
+
+static ext_pledge_status save_grants(const char *path, records *r) {
+  char *data = NULL;
+  size_t length = 0;
+  ext_pledge_status s = encode_grants(r, &data, &length);
+  if (!s)
+    s = save_raw(path, data, length);
+  free(data);
+  return s;
+}
+
+ext_pledge_status ext_pledge_grant_state_of(const char *path, const char *id,
+                                            const char *operation,
+                                            const uint8_t current[32],
+                                            ext_pledge_grant_state *out) {
+  if (!path || !*path || !key_valid(id) || !key_valid(operation) || !current || !out)
+    return EXT_PLEDGE_INVALID;
+  records r = {0};
+  ext_pledge_status s = load_grants(path, &r);
+  if (!s) {
+    long index = find(&r, operation, id);
+    if (index < 0)
+      *out = EXT_PLEDGE_GRANT_ABSENT;
+    else {
+      char hex[65];
+      ext_hash_hex(current, hex);
+      *out = !strcmp(r.items[index].digest, hex) ? EXT_PLEDGE_GRANT_GRANTED
+                                                 : EXT_PLEDGE_GRANT_CHANGED;
+    }
+  }
+  clear(&r);
+  return s;
+}
+
+ext_pledge_status ext_pledge_grant_record(const char *path, const char *id,
+                                          const char *operation,
+                                          const uint8_t reviewed[32]) {
+  if (!path || !*path || !key_valid(id) || !key_valid(operation) ||
+      unprivileged_only_op(operation) || !reviewed)
+    return EXT_PLEDGE_INVALID;
+  records r = {0};
+  ext_pledge_status s = load_grants(path, &r);
+  if (!s) {
+    char hex[65];
+    ext_hash_hex(reviewed, hex);
+    long index = find(&r, operation, id);
+    if (index < 0)
+      s = append(&r, operation, id, hex);
+    else
+      memcpy(r.items[index].digest, hex, 65);
+    if (!s)
+      s = save_grants(path, &r);
+  }
+  clear(&r);
+  return s;
+}
+
+ext_pledge_status ext_pledge_grant_revoke(const char *path, const char *id,
+                                          const char *operation) {
+  if (!path || !*path || !key_valid(id) ||
+      (operation && *operation && !key_valid(operation)))
+    return EXT_PLEDGE_INVALID;
+  records r = {0};
+  ext_pledge_status s = load_grants(path, &r);
+  if (!s) {
+    int changed = 0;
+    if (operation && *operation) {
+      long index = find(&r, operation, id);
+      if (index >= 0) {
+        size_t at = (size_t)index;
+        free(r.items[at].scope);
+        free(r.items[at].id);
+        memmove(&r.items[at], &r.items[at + 1], (r.count - at - 1) * sizeof(record));
+        r.count--;
+        changed = 1;
+      }
+    } else {
+      size_t write = 0;
+      for (size_t i = 0; i < r.count; i++) {
+        if (!strcmp(r.items[i].id, id)) {
+          free(r.items[i].scope);
+          free(r.items[i].id);
+          changed = 1;
+        } else {
+          r.items[write++] = r.items[i];
+        }
+      }
+      r.count = write;
+    }
+    if (changed)
+      s = save_grants(path, &r);
+  }
+  clear(&r);
+  return s;
+}
+
+ext_pledge_status ext_pledge_grant_list(const char *path, const char *id,
+                                        ext_pledge_buffer *out) {
+  if (!path || !*path || !out || (id && *id && !key_valid(id)))
+    return EXT_PLEDGE_INVALID;
+  *out = (ext_pledge_buffer){0};
+  records r = {0};
+  ext_pledge_status s = load_grants(path, &r);
+  if (!s) {
+    if (r.count > 1)
+      qsort(r.items, r.count, sizeof(*r.items), compare_grants);
+    yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+    if (!doc)
+      s = EXT_PLEDGE_NOMEM;
+    else {
+      yyjson_mut_val *list = yyjson_mut_arr(doc);
+      if (list)
+        yyjson_mut_doc_set_root(doc, list);
+      int ok = list != NULL;
+      for (size_t i = 0; ok && i < r.count; i++) {
+        if (id && *id && strcmp(r.items[i].id, id))
+          continue;
+        yyjson_mut_val *entry = yyjson_mut_obj(doc);
+        ok = entry && yyjson_mut_obj_add_strcpy(doc, entry, "id", r.items[i].id) &&
+             yyjson_mut_obj_add_strcpy(doc, entry, "operation", r.items[i].scope) &&
+             yyjson_mut_obj_add_str(doc, entry, "digest", r.items[i].digest) &&
+             yyjson_mut_arr_append(list, entry);
+      }
+      size_t len = 0;
+      char *text = ok ? yyjson_mut_write(doc, 0, &len) : NULL;
+      yyjson_mut_doc_free(doc);
+      if (!text)
+        s = EXT_PLEDGE_NOMEM;
+      else {
+        out->data = (uint8_t *)text;
+        out->len = len;
+      }
+    }
+  }
+  clear(&r);
+  return s;
+}

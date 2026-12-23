@@ -1,0 +1,101 @@
+{
+  "apiVersion": "ext.io.pc/v1",
+  "descriptors": [
+    {
+      "name": "unprivileged-omitted",
+      "valid": true,
+      "descriptor": "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"example/pkg\",\"revision\":\"r1\"},\"contracts\":[{\"name\":\"ext.action\",\"version\":\"v1\",\"operations\":[{\"name\":\"install\"}]}]}"
+    },
+    {
+      "name": "unprivileged-empty",
+      "valid": true,
+      "descriptor": "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"example/pkg\",\"revision\":\"r1\"},\"contracts\":[{\"name\":\"ext.action\",\"version\":\"v1\",\"operations\":[{\"name\":\"install\",\"privilege\":\"\"}]}]}"
+    },
+    {
+      "name": "unprivileged-null",
+      "valid": true,
+      "descriptor": "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"example/pkg\",\"revision\":\"r1\"},\"contracts\":[{\"name\":\"ext.action\",\"version\":\"v1\",\"operations\":[{\"name\":\"install\",\"privilege\":null}]}]}"
+    },
+    {
+      "name": "elevated-action",
+      "valid": true,
+      "descriptor": "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"example/pkg\",\"revision\":\"r1\"},\"contracts\":[{\"name\":\"ext.action\",\"version\":\"v1\",\"operations\":[{\"name\":\"install\",\"privilege\":\"elevated\"}]}]}"
+    },
+    {
+      "name": "elevated-with-progress-and-surface",
+      "valid": true,
+      "descriptor": "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"example/pkg\",\"revision\":\"r1\"},\"contracts\":[{\"name\":\"ext.action\",\"version\":\"v1\",\"operations\":[{\"name\":\"apply\",\"surface\":\"action\",\"progress\":true,\"privilege\":\"elevated\"}]}]}"
+    },
+    {
+      "name": "reject-elevated-inventory",
+      "valid": false,
+      "descriptor": "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"example/pkg\",\"revision\":\"r1\"},\"contracts\":[{\"name\":\"ext.adapter\",\"version\":\"2.0\",\"operations\":[{\"name\":\"inventory\",\"privilege\":\"elevated\"}]}]}"
+    },
+    {
+      "name": "reject-elevated-observe",
+      "valid": false,
+      "descriptor": "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"example/pkg\",\"revision\":\"r1\"},\"contracts\":[{\"name\":\"ext.adapter\",\"version\":\"2.0\",\"operations\":[{\"name\":\"observe\",\"privilege\":\"elevated\"}]}]}"
+    },
+    {
+      "name": "reject-elevated-list",
+      "valid": false,
+      "descriptor": "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"example/pkg\",\"revision\":\"r1\"},\"contracts\":[{\"name\":\"ext.adapter\",\"version\":\"2.0\",\"operations\":[{\"name\":\"list\",\"privilege\":\"elevated\"}]}]}"
+    },
+    {
+      "name": "reject-elevated-programs",
+      "valid": false,
+      "descriptor": "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"example/pkg\",\"revision\":\"r1\"},\"contracts\":[{\"name\":\"ext.adapter\",\"version\":\"2.0\",\"operations\":[{\"name\":\"programs\",\"privilege\":\"elevated\"}]}]}"
+    },
+    {
+      "name": "reject-elevated-reverse",
+      "valid": false,
+      "descriptor": "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"example/pkg\",\"revision\":\"r1\"},\"contracts\":[{\"name\":\"ext.action\",\"version\":\"v1\",\"operations\":[{\"name\":\"install\"}]}],\"reverse\":[{\"name\":\"host.svc\",\"version\":\"v1\",\"operations\":[{\"name\":\"apply\",\"privilege\":\"elevated\"}]}]}"
+    },
+    {
+      "name": "reject-value-none",
+      "valid": false,
+      "descriptor": "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"example/pkg\",\"revision\":\"r1\"},\"contracts\":[{\"name\":\"ext.action\",\"version\":\"v1\",\"operations\":[{\"name\":\"install\",\"privilege\":\"none\"}]}]}"
+    },
+    {
+      "name": "reject-value-root",
+      "valid": false,
+      "descriptor": "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"example/pkg\",\"revision\":\"r1\"},\"contracts\":[{\"name\":\"ext.action\",\"version\":\"v1\",\"operations\":[{\"name\":\"install\",\"privilege\":\"root\"}]}]}"
+    },
+    {
+      "name": "reject-value-bool",
+      "valid": false,
+      "descriptor": "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"example/pkg\",\"revision\":\"r1\"},\"contracts\":[{\"name\":\"ext.action\",\"version\":\"v1\",\"operations\":[{\"name\":\"install\",\"privilege\":true}]}]}"
+    },
+    {
+      "name": "reject-value-number",
+      "valid": false,
+      "descriptor": "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"example/pkg\",\"revision\":\"r1\"},\"contracts\":[{\"name\":\"ext.action\",\"version\":\"v1\",\"operations\":[{\"name\":\"install\",\"privilege\":1}]}]}"
+    }
+  ],
+  "handshakes": [
+    {
+      "name": "both-elevated-match",
+      "match": true,
+      "selected": "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"example/pkg\",\"revision\":\"r1\"},\"contracts\":[{\"name\":\"ext.action\",\"version\":\"v1\",\"operations\":[{\"name\":\"install\",\"privilege\":\"elevated\"}]}]}",
+      "actual": "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"example/pkg\",\"revision\":\"r1\"},\"contracts\":[{\"name\":\"ext.action\",\"version\":\"v1\",\"operations\":[{\"name\":\"install\",\"privilege\":\"elevated\"}]}]}"
+    },
+    {
+      "name": "omitted-and-empty-match",
+      "match": true,
+      "selected": "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"example/pkg\",\"revision\":\"r1\"},\"contracts\":[{\"name\":\"ext.action\",\"version\":\"v1\",\"operations\":[{\"name\":\"install\"}]}]}",
+      "actual": "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"example/pkg\",\"revision\":\"r1\"},\"contracts\":[{\"name\":\"ext.action\",\"version\":\"v1\",\"operations\":[{\"name\":\"install\",\"privilege\":\"\"}]}]}"
+    },
+    {
+      "name": "unprivileged-vs-elevated-mismatch",
+      "match": false,
+      "selected": "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"example/pkg\",\"revision\":\"r1\"},\"contracts\":[{\"name\":\"ext.action\",\"version\":\"v1\",\"operations\":[{\"name\":\"install\"}]}]}",
+      "actual": "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"example/pkg\",\"revision\":\"r1\"},\"contracts\":[{\"name\":\"ext.action\",\"version\":\"v1\",\"operations\":[{\"name\":\"install\",\"privilege\":\"elevated\"}]}]}"
+    },
+    {
+      "name": "elevated-vs-unprivileged-mismatch",
+      "match": false,
+      "selected": "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"example/pkg\",\"revision\":\"r1\"},\"contracts\":[{\"name\":\"ext.action\",\"version\":\"v1\",\"operations\":[{\"name\":\"install\",\"privilege\":\"elevated\"}]}]}",
+      "actual": "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"example/pkg\",\"revision\":\"r1\"},\"contracts\":[{\"name\":\"ext.action\",\"version\":\"v1\",\"operations\":[{\"name\":\"install\"}]}]}"
+    }
+  ]
+}

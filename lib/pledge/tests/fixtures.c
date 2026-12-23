@@ -256,6 +256,44 @@ static void test_services(const char *dir, const char *file) {
   printf("%zu %s cases\n", n, file);
 }
 
+static void test_envelope(const char *dir) {
+  char path[1024];
+  snprintf(path, sizeof(path), "%s/../../../../tests/fixtures/envelope/v1/cases.json", dir);
+  FILE *f = fopen(path, "rb");
+  if (!f)
+    return; /* fixtures outside lib/pledge may be absent in standalone tarballs */
+  fclose(f);
+  yyjson_doc *doc = load(dir, "../../../../tests/fixtures/envelope/v1/cases.json");
+  yyjson_val *cases = yyjson_obj_get(yyjson_doc_get_root(doc), "cases"), *c;
+  size_t i, n;
+  assert(yyjson_is_arr(cases) && yyjson_arr_size(cases) >= 10);
+  yyjson_arr_foreach(cases, i, n, c) {
+    yyjson_mut_doc *req = yyjson_mut_doc_new(NULL);
+    yyjson_mut_val *root = yyjson_mut_obj(req);
+    yyjson_mut_doc_set_root(req, root);
+    yyjson_mut_obj_add_str(req, root, "kind", str(c, "kind"));
+    yyjson_mut_obj_add_val(req, root, "envelope",
+                           yyjson_val_mut_copy(req, yyjson_obj_get(c, "envelope")));
+    yyjson_val *schema = yyjson_obj_get(c, "schema");
+    if (schema)
+      yyjson_mut_obj_add_val(req, root, "schema", yyjson_val_mut_copy(req, schema));
+    size_t len = 0;
+    char *input = yyjson_mut_write(req, 0, &len);
+    yyjson_mut_doc_free(req);
+    assert(input);
+    ext_pledge_buffer out = {0};
+    ext_pledge_status got = ext_pledge_services_call("envelope.validate", (const uint8_t *)input, len, &out);
+    int want = yyjson_get_bool(yyjson_obj_get(c, "valid"));
+    if ((got == EXT_PLEDGE_OK) != want)
+      mismatch("envelope/v1", c, want ? "should be accepted" : "should be refused");
+    free(input);
+    ext_pledge_buffer_free(&out);
+  }
+  assert(!failures);
+  yyjson_doc_free(doc);
+  printf("%zu envelope/v1 cases\n", n);
+}
+
 static void test_privilege(const char *dir) {
   yyjson_doc *doc = load(dir, "privilege-cases.json");
   yyjson_val *root = yyjson_doc_get_root(doc), *c;
@@ -299,6 +337,7 @@ int main(int argc, char **argv) {
   test_model(argv[1]);
   test_privilege(argv[1]);
   test_routes(argv[1]);
+  test_envelope(argv[1]);
   test_services(argv[1], "catalog-cases.json");
   test_services(argv[1], "bundle-cases.json");
   test_services(argv[1], "resource-cases.json");

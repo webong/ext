@@ -17,6 +17,34 @@
           "input": {"type": "object"},
           "output": {"type": "object"}
         },
+        "action_validate": {
+          "about": "Validate an ext.action/v1 wire envelope (prepare, plan, invocation, execution, or verification) against the language-neutral contract rules.",
+          "input": {
+            "type": "object",
+            "required": [
+              "kind",
+              "message"
+            ],
+            "properties": {
+              "kind": {
+                "enum": [
+                  "prepare",
+                  "plan",
+                  "invocation",
+                  "execution",
+                  "verification"
+                ]
+              },
+              "message": {
+                "type": "object"
+              }
+            }
+          },
+          "output": {
+            "type": "object",
+            "properties": {}
+          }
+        },
         "action_proposal": {
           "about": "Validate and digest an ext.action/v1 proposal with the stable initial proposal encoding. Optional intent must match.",
           "input": {

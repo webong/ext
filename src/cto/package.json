@@ -45,7 +45,7 @@
       ]
     },
     {
-      "name": "cto.admission",
+      "name": "ext.sandbox.admission",
       "version": "v1",
       "operations": [
         {

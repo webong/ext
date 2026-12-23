@@ -147,6 +147,14 @@ func (x *Library) EndpointValidate(in json.RawMessage) (json.RawMessage, error) 
 	return out, err
 }
 
+// EnvelopeValidate runs envelope.validate on the library. Validate a universal ext.envelope/v1
+// request or response envelope and, when schema is provided, check envelope.data against it.
+func (x *Library) EnvelopeValidate(in LibraryEnvelopeValidateInput) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("envelope.validate", in, &out, nil)
+	return out, err
+}
+
 // FrameValidate runs frame.validate on the library. services.md
 func (x *Library) FrameValidate(in json.RawMessage) (json.RawMessage, error) {
 	var out json.RawMessage
@@ -1600,6 +1608,13 @@ type LibraryCodeNameInput struct {
 // LibraryDirectoryDigestInput is the JSON object the description gives for it.
 type LibraryDirectoryDigestInput struct {
 	Root string `json:"root"`
+}
+
+// LibraryEnvelopeValidateInput is the JSON object the description gives for it.
+type LibraryEnvelopeValidateInput struct {
+	Envelope json.RawMessage `json:"envelope"`
+	Kind     string          `json:"kind"`
+	Schema   json.RawMessage `json:"schema,omitempty"`
 }
 
 // LibraryGrantListInput is the JSON object the description gives for it.

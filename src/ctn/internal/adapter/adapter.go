@@ -29,7 +29,7 @@ const (
 	// `ext package trust` writes it.
 	trustScope = protocol
 	// metadataKey is the adapter metadata object of docs/adapter-api.md.
-	metadataKey = "ctx.adapter/v1"
+	metadataKey = "ext.adapter/v1"
 )
 
 // Adapter is one installed adapter.

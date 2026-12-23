@@ -13,11 +13,11 @@ import (
 	"github.com/webong/ext/pkg/ext-go/cengine/pledge/home"
 	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/store"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
-	"github.com/webong/ext/src/ctn/internal/ctoadmission"
+	"github.com/webong/ext/src/ctn/internal/sandboxadmission"
 )
 
 // installCTO builds the CTO program, seals it as the package ext/cto the way a release does,
-// installs it into the shared store and, when approve is set, approves it for cto.admission/v1.
+// installs it into the shared store and, when approve is set, approves it for ext.sandbox.admission/v1.
 func installCTO(t *testing.T, approve bool) {
 	t.Helper()
 	path := os.Getenv("EXT_PLEDGE_LIBRARY")
@@ -35,7 +35,7 @@ func installCTO(t *testing.T, approve bool) {
 	}
 	contracts := []pledge.Contract{
 		{ContractRef: pledge.ContractRef{Name: "ext.command", Version: "v1"}, Operations: []pledge.Operation{{Name: "run", Progress: true}}},
-		{ContractRef: pledge.ContractRef{Name: ctoadmission.ContractName, Version: ctoadmission.ContractVersion}, Operations: []pledge.Operation{{Name: ctoadmission.OperationRun}}},
+		{ContractRef: pledge.ContractRef{Name: sandboxadmission.ContractName, Version: sandboxadmission.ContractVersion}, Operations: []pledge.Operation{{Name: sandboxadmission.OperationRun}}},
 	}
 	manifest, err := sealer.ExecutableManifest("ext/cto", "dev", contracts, executable)
 	if err != nil {
@@ -67,7 +67,7 @@ func installCTO(t *testing.T, approve bool) {
 		t.Fatal(err)
 	}
 	err = lib.Library().Call("trust_record", map[string]any{
-		"path": filepath.Join(root, ".package-trust.json"), "scope": "cto.admission/v1", "id": "ext/cto", "digest": digest,
+		"path": filepath.Join(root, ".package-trust.json"), "scope": sandboxadmission.ContractName + "/" + sandboxadmission.ContractVersion, "id": "ext/cto", "digest": digest,
 	}, nil)
 	if err != nil {
 		t.Fatal(err)

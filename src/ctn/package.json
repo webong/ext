@@ -45,7 +45,7 @@
       ]
     },
     {
-      "name": "ctn.verify",
+      "name": "ext.content.verify",
       "version": "v1",
       "operations": [
         {
@@ -56,7 +56,7 @@
   ],
   "reverse": [
     {
-      "name": "cto.admission",
+      "name": "ext.sandbox.admission",
       "version": "v1",
       "operations": [
         {
@@ -68,7 +68,7 @@
   "requires": [
     {
       "contract": {
-        "name": "cto.admission",
+        "name": "ext.sandbox.admission",
         "version": "v1"
       },
       "operation": "run"

@@ -14,7 +14,7 @@ import (
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 )
 
-// control returns what reaches cto.admission/v1. When a host runs ctn as one of its packages
+// control returns what reaches ext.sandbox.admission/v1. When a host runs ctn as one of its packages
 // it routes the call: the host is ext or any other that honours the package plan, and ctn knows
 // nothing of which. With no host, ctn is the host: it asks the engine's execution graph to start
 // the installed, approved package that serves the contract and makes the call itself. Either way

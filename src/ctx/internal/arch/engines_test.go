@@ -11,7 +11,7 @@ import (
 
 // manifestValues reads an adapter's ext.json and returns the fields the
 // policy tests look at: the name, the operations of the ext.adapter contracts and
-// the ctx.adapter/v1 metadata, with lists joined by commas.
+// the ext.adapter/v1 metadata, with lists joined by commas.
 func manifestValues(t *testing.T, path string) map[string]string {
 	t.Helper()
 	data, err := os.ReadFile(path)
@@ -42,7 +42,7 @@ func manifestValues(t *testing.T, path string) map[string]string {
 		}
 		values[key] = strings.Join(names, ",")
 	}
-	for key, value := range document.Metadata["ctx.adapter/v1"] {
+	for key, value := range document.Metadata["ext.adapter/v1"] {
 		switch typed := value.(type) {
 		case string:
 			values[key] = typed

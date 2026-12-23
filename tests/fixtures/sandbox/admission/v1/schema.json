@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$comment": "cto.admission/v1. The validator in pkg/ext-go/engine/plugin/validate/jsonschema checks every fixture against it; sandbox.Policy.Validate and Report.Validate carry the rules a schema cannot state (canonical paths, class consistency).",
+  "$comment": "ext.sandbox.admission/v1. The validator in pkg/ext-go/engine/plugin/validate/jsonschema checks every fixture against it; sandbox.Policy.Validate and Report.Validate carry the rules a schema cannot state (canonical paths, class consistency).",
   "$defs": {
     "Boundary": {
       "type": "string",

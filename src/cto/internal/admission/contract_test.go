@@ -13,7 +13,7 @@ import (
 	"github.com/webong/ext/src/cto/sandbox"
 )
 
-// The language-neutral contract of cto.admission/v1 is tests/fixtures/cto/admission/v1: a JSON
+// The language-neutral contract of ext.sandbox.admission/v1 is tests/fixtures/sandbox/admission/v1: a JSON
 // Schema, the operations and error codes, and the cases. These tests hold this implementation
 // to it.
 
@@ -47,13 +47,13 @@ func contractDir(t *testing.T) string {
 		t.Fatal(err)
 	}
 	for {
-		candidate := filepath.Join(dir, "tests", "fixtures", "cto", "admission", "v1")
+		candidate := filepath.Join(dir, "tests", "fixtures", "sandbox", "admission", "v1")
 		if _, err := os.Stat(candidate); err == nil {
 			return candidate
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			t.Skip("cto.admission/v1 fixtures are only in the repository")
+			t.Skip("ext.sandbox.admission/v1 fixtures are only in the repository")
 		}
 		dir = parent
 	}
@@ -173,7 +173,7 @@ func TestSandboxCasesCarryTheSameWire(t *testing.T) {
 	readJSON(t, filepath.Join(dir, "..", "..", "..", "..", "..", "src", "cto", "sandbox", "testdata", "v1", "cases.json"), &legacy)
 	same := func(name string, a, b any) {
 		if !reflect.DeepEqual(a, b) {
-			t.Errorf("%s differ between tests/fixtures/cto/admission/v1 and src/cto/sandbox/testdata/v1", name)
+			t.Errorf("%s differ between tests/fixtures/sandbox/admission/v1 and src/cto/sandbox/testdata/v1", name)
 		}
 	}
 	decode := func(raw []json.RawMessage) []any {

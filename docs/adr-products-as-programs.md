@@ -17,14 +17,16 @@ second, and made the Go import path a second API next to the Ext contracts.
    `RunContext` or `Version`; the code is private (`internal/entry`, `internal/app`).
 2. **One binary, three ways in.** The command line is the default. When ext starts it as an installed
    package (`EXT_COMMAND_ADDR` or `EXT_COMMAND_TOKEN` set) it serves `ext.command/v1` and the
-   capability contracts it declares (`cto.admission/v1` for CTO) over `ext.io.pc/v1`. There is no
+   capability contracts it declares (`ext.sandbox.admission/v1` for CTO) over `ext.io.pc/v1`. There is no
    second server: **the ext plugin contracts are the API.**
 3. **Standalone binaries ship.** `ctx`, `ctn` and `cto` are built into the release next to `ext`,
    and `ext ctx`, `ext ctn`, `ext cto` and `ext sandbox` still dispatch through the package store.
-4. **Contracts are schemas, not Go packages** (direction). The contract of a capability is its JSON
-   schema and the fixtures in `tests/fixtures`; every language, Go included, generates its binding
-   from them (`ext bundle bind`). Product-owned Go packages are not imported from outside the
-   product.
+4. **Contracts are schemas owned by the engine, not product Go packages** (direction; see
+   [contract normalization](adr-contract-normalization.md)). The contract of a capability is
+   its JSON schema and fixtures in `tests/fixtures`, named by capability (`ext.<capability>/v1`)
+   rather than by product (`ctx.*`, `ctn.*`, `cto.*`); every language, Go included, generates
+   its binding from them (`ext bundle bind`). Product-owned Go packages are not imported from
+   outside the product.
 5. **Go stays the language** of the three programs.
 
 ## What changed in phase 1
@@ -58,7 +60,7 @@ Launchers are done too. A package declares them in the metadata key `ext.launche
 (`{"launchers":[{"name":"claude","artifact":"launcher"}]}`, with an optional `os` per entry), each naming a file
 artifact of the sealed package, so its digest is part of what the user trusts. `ext package trust` copies them
 beside `ext` (`EXT_BIN_DIR` overrides), `untrust` and `remove` take them away, and a file ext did not install is
-never replaced. The legacy `commands` metadata under `ctx.adapter/v1` is not read: an adapter that ships a
+never replaced. The legacy `commands` metadata under `ext.adapter/v1` is not read: an adapter that ships a
 launcher adds the `ext.launcher/v1` declaration, which is owned by ext and names no product.
 
 What stays in ctx is what is about contexts: `set`, `clear`, `profile`, `env`, `resolve`, `run`,
@@ -68,19 +70,19 @@ migration with its own tests, and until it lands `ext ctx ...` is the way to rea
 ## Not done yet
 
 **Phase 2: capability contracts as the product API.** CTX, CTN and CTO each serve only
-`ext.command/v1` (and `cto.admission/v1`, `ctn.verify/v1`). Their operations (inventory, sandbox
+`ext.command/v1` (and `ext.sandbox.admission/v1`, `ext.content.verify/v1`). Their operations (inventory, sandbox
 checks and the rest) are reached today by running a command and reading its output. Each needs a
 declared contract with a schema and fixtures, served by the same binary, so a program calls them
 through Ext rather than by scraping a command line.
 
-*First contract done, 2026-12-15:* `cto.admission/v1` is a contract in `tests/fixtures/cto/admission/v1`
-(`contract.json`, `schema.json`, `cases.json`; [the fixtures README](../tests/fixtures/cto/README.md)).
-CTO is held to it, and CTN's copy of the wire is now `src/ctn/internal/ctoadmission`, generated from the
+*First contract done, 2026-12-15:* `ext.sandbox.admission/v1` is a contract in `tests/fixtures/sandbox/admission/v1`
+(`contract.json`, `schema.json`, `cases.json`; [the fixtures README](../tests/fixtures/sandbox/README.md)).
+CTO is held to it, and CTN's copy of the wire is now `src/ctn/internal/sandboxadmission`, generated from the
 schema by `scripts/contractgen.py` and checked in CTN's CI job, so CTN carries no hand-written wire.
 The generator writes Go only so far and understands the subset of JSON Schema the engine's validator
 does; ctx and ctn operations follow the same pattern, one contract at a time.
 
-*Second contract done, 2026-12-15:* `ctn.verify/v1` (`tests/fixtures/ctn/verify/v1`, [README](../tests/fixtures/ctn/README.md))
+*Second contract done, 2026-12-15:* `ext.content.verify/v1` (`tests/fixtures/content/verify/v1`, [README](../tests/fixtures/content/README.md))
 is content verification as an operation: a request names the content, optionally the evaluator and
 selection, and a timeout; the result is the verdict, the content's digest and what confined it. `ctn verify`
 is a thin command line over the same `app.Verify` that the package serves, and `src/ctn/package.json` declares
@@ -88,14 +90,14 @@ the contract. Content that could not be checked is an `UNSUPPORTED` verdict, not
 also understands a free-form object (generated as `json.RawMessage`), which carries CTO's report.
 
 *Packaging, 2026-12-15:* each product declares its package (identity, contracts, the commands it serves, and
-for CTN the reverse call and requirement on `cto.admission/v1`) in `src/<product>/package.json`, a package
+for CTN the reverse call and requirement on `ext.sandbox.admission/v1`) in `src/<product>/package.json`, a package
 template whose `executable` is `<product>` on darwin and linux and `<product>.exe` on windows. The release
 bundle, the source installer and the acceptance scripts copy it beside the built program as `ext.json` and
 run `ext package seal <dir> --os <os> --arch <arch> --version <version>`, which seals it with lib/pledge's
 `package_seal` (2026-12-16; `scripts/package-product.py` did this in Python before). The Go `cmd/ext` that
 used to write these manifests is removed: the C++ `ext` is the only implementation, with no Go fallback.
 
-*Hosts, 2026-12-15:* a product does not assume ext hosts it. CTN calls `cto.admission/v1` through whatever
+*Hosts, 2026-12-15:* a product does not assume ext hosts it. CTN calls `ext.sandbox.admission/v1` through whatever
 host runs it, and when run alone it hosts the call itself over the engine's execution graph
 (`graphcall`), reaching the installed CTO package by the same plan and approval. No product knows ext.
 

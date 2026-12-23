@@ -108,7 +108,7 @@ m = {"apiVersion": "ext.io/v1", "kind": "package", "identity": {"id": "meta", "r
      "contracts": [{"name": "ext.adapter", "version": "2.0", "operations": [{"name": "list"}]}],
      "artifacts": [{"name": "main", "path": "bin", "sha256": "a" * 64}],
      "entrypoints": [{"name": "main", "runtime": "argv", "artifact": "main", "protocols": ["ext.adapter/2.0"]}],
-     "metadata": {"ctx.adapter/v1": {"dependencies_darwin": ["profile:zbase@2.0"], "dependencies_linux": ["profile:zbase@2.0"]}}}
+     "metadata": {"ext.adapter/v1": {"dependencies_darwin": ["profile:zbase@2.0"], "dependencies_linux": ["profile:zbase@2.0"]}}}
 json.dump({"apiVersion": "ext.bundle/v1", "target": target,
            "packages": [{"manifest": m, "archive": {"source": "x.zip", "sha256": "b" * 64}}]},
           open(dir + "/metadata.json", "w"))

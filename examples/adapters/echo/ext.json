@@ -18,7 +18,7 @@
     }
   ],
   "metadata": {
-    "ctx.adapter/v1": {
+    "ext.adapter/v1": {
       "description": "Reference adapter for ctx adapter API v1",
       "runtime": "computer",
       "surfaces": [

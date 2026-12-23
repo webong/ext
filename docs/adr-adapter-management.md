@@ -66,7 +66,7 @@ its hosts. CTX and CTN provide their own hooks and listen; they define no `CTX_`
 binding of their own. This is a hard cut: the former `CTX_` names are not read, so an
 adapter installed before the change must be reinstalled. CTX and CTN use the
 same home through Ext. `EXT_EXECUTABLE` names the Ext binary for adapter calls
-from the CTX package. `ctx.adapter/v1` metadata and `.ctxadapter`
+from the CTX package. `ext.adapter/v1` metadata and `.ctxadapter`
 suffixes are serialized names and are unchanged.
 
 ## Shared implementation

@@ -22,7 +22,7 @@ import (
 )
 
 var commandContract = pledge.Contract{ContractRef: pledge.ContractRef{Name: "ext.command", Version: "v1"}, Operations: []pledge.Operation{{Name: "run", Progress: true}}}
-var admissionContract = pledge.Contract{ContractRef: pledge.ContractRef{Name: "cto.admission", Version: "v1"}, Operations: []pledge.Operation{{Name: "run"}}}
+var admissionContract = pledge.Contract{ContractRef: pledge.ContractRef{Name: "ext.sandbox.admission", Version: "v1"}, Operations: []pledge.Operation{{Name: "run"}}}
 
 func cliFixture() int {
 	d := pledge.Descriptor{APIVersion: pledge.APIVersion, Identity: pledge.Identity{ID: os.Getenv("EXT_COMMAND_ID"), Revision: os.Getenv("EXT_COMMAND_REVISION"), Version: os.Getenv("EXT_COMMAND_VERSION")}, Contracts: []pledge.Contract{commandContract}, Reverse: []pledge.Contract{admissionContract}}

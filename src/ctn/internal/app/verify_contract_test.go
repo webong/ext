@@ -10,10 +10,10 @@ import (
 	"testing"
 
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/validate/jsonschema"
-	"github.com/webong/ext/src/ctn/internal/ctnverify"
+	"github.com/webong/ext/src/ctn/internal/contentverify"
 )
 
-// The language-neutral contract of ctn.verify/v1 is tests/fixtures/ctn/verify/v1: a JSON Schema,
+// The language-neutral contract of ext.content.verify/v1 is tests/fixtures/content/verify/v1: a JSON Schema,
 // the operations and error codes, and the cases. These tests hold this implementation to it.
 
 func verifyContractDir(t *testing.T) string {
@@ -23,13 +23,13 @@ func verifyContractDir(t *testing.T) string {
 		t.Fatal(err)
 	}
 	for {
-		candidate := filepath.Join(dir, "tests", "fixtures", "ctn", "verify", "v1")
+		candidate := filepath.Join(dir, "tests", "fixtures", "content", "verify", "v1")
 		if _, err := os.Stat(candidate); err == nil {
 			return candidate
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			t.Skip("ctn.verify/v1 fixtures are only in the repository")
+			t.Skip("ext.content.verify/v1 fixtures are only in the repository")
 		}
 		dir = parent
 	}
@@ -73,10 +73,10 @@ func TestVerifyContractDeclaration(t *testing.T) {
 	if err := json.Unmarshal(data, &contract); err != nil {
 		t.Fatal(err)
 	}
-	if contract.Contract != ctnverify.ContractName || contract.Version != ctnverify.ContractVersion {
+	if contract.Contract != contentverify.ContractName || contract.Version != contentverify.ContractVersion {
 		t.Fatalf("contract = %s/%s", contract.Contract, contract.Version)
 	}
-	if len(contract.Operations) != 1 || contract.Operations[0].Name != ctnverify.OperationRun {
+	if len(contract.Operations) != 1 || contract.Operations[0].Name != contentverify.OperationRun {
 		t.Fatalf("operations = %+v", contract.Operations)
 	}
 	for _, name := range []string{contract.Operations[0].Request, contract.Operations[0].Result} {
@@ -85,7 +85,7 @@ func TestVerifyContractDeclaration(t *testing.T) {
 	// The codes the implementation returns are the declared ones.
 	want := slices.Clone(contract.Errors)
 	slices.Sort(want)
-	got := []string{ctnverify.CodeInvalid, ctnverify.CodeUnavailable, ctnverify.CodeCanceled}
+	got := []string{contentverify.CodeInvalid, contentverify.CodeUnavailable, contentverify.CodeCanceled}
 	slices.Sort(got)
 	if !slices.Equal(got, want) {
 		t.Fatalf("codes = %v, contract declares %v", got, want)
@@ -118,7 +118,7 @@ func TestVerifyContractCases(t *testing.T) {
 	}
 	for _, c := range cases.Request {
 		schemaErr := request.Validate(c.Request)
-		var decoded ctnverify.Request
+		var decoded contentverify.Request
 		decoder := json.NewDecoder(bytes.NewReader(c.Request))
 		decoder.DisallowUnknownFields()
 		decodeErr := decoder.Decode(&decoded)
@@ -149,7 +149,7 @@ func TestVerifyContractCases(t *testing.T) {
 		if err := result.Validate(c.Result); err != nil {
 			t.Errorf("%s: %v", c.Name, err)
 		}
-		var decoded ctnverify.Result
+		var decoded contentverify.Result
 		decoder := json.NewDecoder(bytes.NewReader(c.Result))
 		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&decoded); err != nil {
@@ -171,21 +171,21 @@ func TestVerifyResultsAndFailuresFollowTheContract(t *testing.T) {
 	if err := os.WriteFile(file, []byte("payload"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, err := Verify(t.Context(), ctnverify.Request{File: file, TimeoutMs: 1000})
+	_, err := Verify(t.Context(), contentverify.Request{File: file, TimeoutMs: 1000})
 	var failure *VerifyError
-	if !errors.As(err, &failure) || failure.Code != ctnverify.CodeUnavailable {
+	if !errors.As(err, &failure) || failure.Code != contentverify.CodeUnavailable {
 		t.Fatalf("no evaluator: %v", err)
 	}
-	_, err = Verify(t.Context(), ctnverify.Request{File: filepath.Join(t.TempDir(), "missing.wasm"), TimeoutMs: 1000})
-	if !errors.As(err, &failure) || failure.Code != ctnverify.CodeInvalid {
+	_, err = Verify(t.Context(), contentverify.Request{File: filepath.Join(t.TempDir(), "missing.wasm"), TimeoutMs: 1000})
+	if !errors.As(err, &failure) || failure.Code != contentverify.CodeInvalid {
 		t.Fatalf("missing file: %v", err)
 	}
-	_, err = Verify(t.Context(), ctnverify.Request{File: "relative.wasm", TimeoutMs: 1000})
-	if !errors.As(err, &failure) || failure.Code != ctnverify.CodeInvalid {
+	_, err = Verify(t.Context(), contentverify.Request{File: "relative.wasm", TimeoutMs: 1000})
+	if !errors.As(err, &failure) || failure.Code != contentverify.CodeInvalid {
 		t.Fatalf("relative file: %v", err)
 	}
 	// A verdict the verify tests produce validates against the result definition.
-	sample, _ := json.Marshal(ctnverify.Result{Verdict: ctnverify.VerdictPASS, File: file, Sha256: "239f59ed55e7" + string(bytes.Repeat([]byte("0"), 52))})
+	sample, _ := json.Marshal(contentverify.Result{Verdict: contentverify.VerdictPASS, File: file, Sha256: "239f59ed55e7" + string(bytes.Repeat([]byte("0"), 52))})
 	if err := result.Validate(sample); err != nil {
 		t.Fatal(err)
 	}

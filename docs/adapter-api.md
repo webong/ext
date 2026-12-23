@@ -32,7 +32,7 @@ requires a compatible declared capability, the configured adapter home, package
 trust, and the consuming product's policy. Installation does not make every
 capability usable by every product, or authorize invocation.
 
-The protocol is `ext.adapter/2.0`. Existing `ctx.adapter/v1` metadata,
+The protocol is `ext.adapter/2.0`. Existing `ext.adapter/v1` metadata,
 `EXT_ADAPTER_*` invocation variables, and `.ctxadapter` archive/index suffixes
 remain compatibility spellings; they do not restrict an adapter to CTX.
 
@@ -105,7 +105,7 @@ other adapter.
     }
   ],
   "metadata": {
-    "ctx.adapter/v1": {
+    "ext.adapter/v1": {
       "display_name": "Example App",
       "description": "Example context adapter",
       "runtime": "computer",
@@ -161,13 +161,13 @@ Where each adapter field lives:
 | `executable_windows` | the artifact of the `main.windows` entrypoint; on Windows it is used when present, as before |
 | `package_files`, and any other file in the directory | artifacts (a directory is a `tree` artifact) |
 | `license` | `license` (an SPDX expression), optional |
-| everything else ctx interprets | the `ctx.adapter/v1` object of `metadata` |
+| everything else ctx interprets | the `ext.adapter/v1` object of `metadata` |
 
 The entrypoint runtime is `argv`: ctx invokes the executable once per operation
 with arguments and streams (the process protocol below), not as a JSON-line
 session, and the entrypoint's protocol is `ext.adapter/2.0`. ext validates the
 document, the contracts and the artifacts; it never interprets the metadata, and
-a metadata value never grants authority. The `ctx.adapter/v1` object belongs to
+a metadata value never grants authority. The `ext.adapter/v1` object belongs to
 ext ctx and is closed: an unknown key is an error, so a typo is not ignored. Its keys:
 
 | Key | Type | Meaning |
@@ -222,7 +222,7 @@ share space to that required provider with `share_dependencies`. For example:
   {"provider":"keychain","contract":{"name":"ext.adapter","version":"2.0"},"operation":"share","os":"darwin"},
   {"provider":"secret_service","contract":{"name":"ext.adapter","version":"2.0"},"operation":"share","os":"linux"}
 ],
-"metadata": {"ctx.adapter/v1": {
+"metadata": {"ext.adapter/v1": {
   "share_dependencies": ["credential:keychain", "credential:secret_service"]
 }}
 ```

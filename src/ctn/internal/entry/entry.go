@@ -1,8 +1,8 @@
 // Package entry is the ctn executable. Run on its own it is a command line. Started by ext as an
 // installed package (EXT_COMMAND_ADDR and EXT_COMMAND_TOKEN set) it serves ext.command/v1 over the
-// connection ext gives it, and ext routes its cto.admission/v1 calls to the package that serves
-// them. It also serves ctn.verify/v1, the contract behind `ctn verify`. Run on its own there is no
-// cto.admission/v1 route, so ctn verify reports content as unverified.
+// connection ext gives it, and ext routes its ext.sandbox.admission/v1 calls to the package that serves
+// them. It also serves ext.content.verify/v1, the contract behind `ctn verify`. Run on its own there is no
+// ext.sandbox.admission/v1 route, so ctn verify reports content as unverified.
 package entry
 
 import (
@@ -21,7 +21,7 @@ import (
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 	"github.com/webong/ext/src/ctn/internal/app"
-	"github.com/webong/ext/src/ctn/internal/ctnverify"
+	"github.com/webong/ext/src/ctn/internal/contentverify"
 )
 
 // Main runs ctn for args (without the program name) and returns the process exit code.
@@ -50,7 +50,7 @@ func serve() error {
 	}
 	d := descriptor()
 	guest, err := jsonline.NewFuncGuest(d, func(ctx context.Context, method string, payload json.RawMessage) (any, error) {
-		if method == ctnverify.ContractName+"."+ctnverify.OperationRun {
+		if method == contentverify.ContractName+"."+contentverify.OperationRun {
 			return verify(ctx, payload)
 		}
 		if method != "ext.command.run" {
@@ -85,7 +85,7 @@ func serve() error {
 }
 
 // descriptor is what the guest declares. The package manifest (src/ctn/package.json) declares the
-// same contracts and requires cto.admission/v1, which ext routes to the package that serves it.
+// same contracts and requires ext.sandbox.admission/v1, which ext routes to the package that serves it.
 func descriptor() pledge.Descriptor {
 	d := pledge.Descriptor{
 		APIVersion: pledge.APIVersion,
@@ -94,26 +94,26 @@ func descriptor() pledge.Descriptor {
 		},
 		Contracts: []pledge.Contract{
 			{ContractRef: pledge.ContractRef{Name: "ext.command", Version: "v1"}, Operations: []pledge.Operation{{Name: "run", Progress: true}}},
-			{ContractRef: pledge.ContractRef{Name: ctnverify.ContractName, Version: ctnverify.ContractVersion}, Operations: []pledge.Operation{{Name: ctnverify.OperationRun}}},
+			{ContractRef: pledge.ContractRef{Name: contentverify.ContractName, Version: contentverify.ContractVersion}, Operations: []pledge.Operation{{Name: contentverify.OperationRun}}},
 		},
-		Reverse: []pledge.Contract{{ContractRef: pledge.ContractRef{Name: "cto.admission", Version: "v1"}, Operations: []pledge.Operation{{Name: "run"}}}},
+		Reverse: []pledge.Contract{{ContractRef: pledge.ContractRef{Name: "ext.sandbox.admission", Version: "v1"}, Operations: []pledge.Operation{{Name: "run"}}}},
 	}
 	return d
 }
 
-// verify serves ctn.verify/v1 run. A failure is a RemoteError with the contract's stable code.
+// verify serves ext.content.verify/v1 run. A failure is a RemoteError with the contract's stable code.
 func verify(ctx context.Context, payload json.RawMessage) (any, error) {
-	var request ctnverify.Request
+	var request contentverify.Request
 	decoder := json.NewDecoder(bytes.NewReader(payload))
 	decoder.DisallowUnknownFields()
 	if err := decoder.Decode(&request); err != nil || decoder.More() {
-		return nil, &pledge.RemoteError{Code: ctnverify.CodeInvalid, Message: "malformed verify request"}
+		return nil, &pledge.RemoteError{Code: contentverify.CodeInvalid, Message: "malformed verify request"}
 	}
 	result, err := app.Verify(ctx, request)
 	if err != nil {
 		var failure *app.VerifyError
 		if !errors.As(err, &failure) {
-			failure = &app.VerifyError{Code: ctnverify.CodeUnavailable, Message: err.Error()}
+			failure = &app.VerifyError{Code: contentverify.CodeUnavailable, Message: err.Error()}
 		}
 		message := failure.Message
 		if len(message) > 4000 {

@@ -16,7 +16,7 @@ import (
 
 	"github.com/webong/ext/src/ctn/internal/adapter"
 	"github.com/webong/ext/src/ctn/internal/content"
-	"github.com/webong/ext/src/ctn/internal/ctnverify"
+	"github.com/webong/ext/src/ctn/internal/contentverify"
 )
 
 // Exit statuses of verify. They are separate so a script can tell content that
@@ -38,7 +38,7 @@ var kinds = map[string]struct{ kind, prefix string }{
 	".hex":  {"evm", "@"},
 }
 
-// verifyCommand is the command line of ctn.verify/v1: it parses its flags into the contract's
+// verifyCommand is the command line of ext.content.verify/v1: it parses its flags into the contract's
 // request, calls the same Verify the package serves, and renders the verdict.
 func verifyCommand(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	flags := flag.NewFlagSet("ctn verify", flag.ContinueOnError)
@@ -61,7 +61,7 @@ func verifyCommand(ctx context.Context, args []string, stdout, stderr io.Writer)
 		fmt.Fprintf(stderr, "ctn: %v\n", err)
 		return exitUsage
 	}
-	request := ctnverify.Request{File: absolute, Engine: *engineName, Selection: *selection, TimeoutMs: int(timeout.Milliseconds())}
+	request := contentverify.Request{File: absolute, Engine: *engineName, Selection: *selection, TimeoutMs: int(timeout.Milliseconds())}
 	if request.TimeoutMs < 1 {
 		request.TimeoutMs = 1
 	}
@@ -75,7 +75,7 @@ func verifyCommand(ctx context.Context, args []string, stdout, stderr io.Writer)
 	return resultToExitCode(result.Verdict)
 }
 
-// VerifyError is a failure of ctn.verify/v1 with the contract's stable code.
+// VerifyError is a failure of ext.content.verify/v1 with the contract's stable code.
 type VerifyError struct {
 	Code    string
 	Message string
@@ -84,7 +84,7 @@ type VerifyError struct {
 func (e *VerifyError) Error() string { return e.Message }
 
 func invalid(format string, args ...any) error {
-	return &VerifyError{Code: ctnverify.CodeInvalid, Message: fmt.Sprintf(format, args...)}
+	return &VerifyError{Code: contentverify.CodeInvalid, Message: fmt.Sprintf(format, args...)}
 }
 
 // absolute reports whether a path is absolute on any platform the contract serves: rooted, a UNC
@@ -98,7 +98,7 @@ func absolute(path string) bool {
 }
 
 // ValidateVerifyRequest checks the shape of a request: what the contract's schema states.
-func ValidateVerifyRequest(r ctnverify.Request) error {
+func ValidateVerifyRequest(r contentverify.Request) error {
 	switch {
 	case !absolute(r.File) || len(r.File) > 4096:
 		return invalid("file must be an absolute path")
@@ -111,20 +111,20 @@ func ValidateVerifyRequest(r ctnverify.Request) error {
 }
 
 // Verify runs content through a sandboxed evaluator and reports whether it ran cleanly: the
-// operation of ctn.verify/v1. The content is never run by an evaluator that does not confine it.
-func Verify(ctx context.Context, request ctnverify.Request) (ctnverify.Result, error) {
+// operation of ext.content.verify/v1. The content is never run by an evaluator that does not confine it.
+func Verify(ctx context.Context, request contentverify.Request) (contentverify.Result, error) {
 	if err := ValidateVerifyRequest(request); err != nil {
-		return ctnverify.Result{}, err
+		return contentverify.Result{}, err
 	}
 	file, timeout := request.File, time.Duration(request.TimeoutMs)*time.Millisecond
 
 	// Read the content and compute its digest.
 	data, err := os.ReadFile(file)
 	if err != nil {
-		return ctnverify.Result{}, invalid("%v", err)
+		return contentverify.Result{}, invalid("%v", err)
 	}
 	if int64(len(data)) > maxContentBytes {
-		return ctnverify.Result{}, invalid("%s is larger than %d bytes", file, maxContentBytes)
+		return contentverify.Result{}, invalid("%s is larger than %d bytes", file, maxContentBytes)
 	}
 	sum := sha256.Sum256(data)
 	sha256Hex := hex.EncodeToString(sum[:])
@@ -133,7 +133,7 @@ func Verify(ctx context.Context, request ctnverify.Request) (ctnverify.Result, e
 	store := adapter.Open()
 	chosen, prefix, err := chooseEvaluator(store, request.Engine, file)
 	if err != nil {
-		return ctnverify.Result{}, &VerifyError{Code: ctnverify.CodeUnavailable, Message: err.Error()}
+		return contentverify.Result{}, &VerifyError{Code: contentverify.CodeUnavailable, Message: err.Error()}
 	}
 
 	// Build the content backend and policy from the evaluator adapter.
@@ -145,14 +145,14 @@ func Verify(ctx context.Context, request ctnverify.Request) (ctnverify.Result, e
 	defer cancel()
 	result, err := content.Verify(ctx, file, request.Selection, backend, policy, content.Limits{}, timeout, nil)
 	if err != nil {
-		code := ctnverify.CodeUnavailable
+		code := contentverify.CodeUnavailable
 		if errors.Is(err, context.Canceled) {
-			code = ctnverify.CodeCanceled
+			code = contentverify.CodeCanceled
 		}
-		return ctnverify.Result{}, &VerifyError{Code: code, Message: err.Error()}
+		return contentverify.Result{}, &VerifyError{Code: code, Message: err.Error()}
 	}
-	return ctnverify.Result{
-		Verdict:   ctnverify.Verdict(result.Verdict),
+	return contentverify.Result{
+		Verdict:   contentverify.Verdict(result.Verdict),
 		File:      file,
 		Sha256:    sha256Hex,
 		Engine:    result.Backend,
@@ -166,20 +166,20 @@ func Verify(ctx context.Context, request ctnverify.Request) (ctnverify.Result, e
 	}, nil
 }
 
-func resultToExitCode(v ctnverify.Verdict) int {
+func resultToExitCode(v contentverify.Verdict) int {
 	switch v {
-	case ctnverify.VerdictPASS:
+	case contentverify.VerdictPASS:
 		return exitPass
-	case ctnverify.VerdictFAIL:
+	case contentverify.VerdictFAIL:
 		return exitFail
-	case ctnverify.VerdictTIMEOUT:
+	case contentverify.VerdictTIMEOUT:
 		return exitTimeout
 	default:
 		return exitUnverified
 	}
 }
 
-func printVerdict(w io.Writer, v ctnverify.Result, asJSON bool) {
+func printVerdict(w io.Writer, v contentverify.Result, asJSON bool) {
 	if asJSON {
 		data, _ := json.Marshal(v)
 		fmt.Fprintln(w, string(data))

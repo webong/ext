@@ -128,7 +128,7 @@ func AwaitAdmission(input io.Reader, output io.Writer, report Report) error {
 // consumer states what it accepts and gets back the outcome; it never reads the report itself
 // before execution. Products reach it only through Ext (docs/adr-sandboxing.md, section 9).
 const (
-	AdmissionContractName    = "cto.admission"
+	AdmissionContractName    = "ext.sandbox.admission"
 	AdmissionContractVersion = "v1"
 	// AdmissionRun runs one command under admission.
 	AdmissionRun = "run"

@@ -31,7 +31,7 @@
     }
   ],
   "metadata": {
-    "ctx.adapter/v1": {
+    "ext.adapter/v1": {
       "description": "Example Go adapter that echoes a selected context",
       "go_entry": ".",
       "runtime": "computer",

@@ -13,7 +13,7 @@ echo "VERSION=$version" >>"$GITHUB_ENV"
 ci_import_env
 
 # Tests: without EXT_HOST_LIBRARY and the guests the host tests check what they can and say so; the
-# host cases run against the engine in core.yml (host-cases).
+# host cases run against the engine in runtime.yml (host-cases).
 (
 dotnet run --project pkg/ext-dotnet/ExtIO.Tests/ExtIO.Tests.csproj -c Release
 dotnet run --project pkg/ext-dotnet/ExtIO.Host.Tests/ExtIO.Host.Tests.csproj -c Release

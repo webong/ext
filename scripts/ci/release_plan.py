@@ -26,7 +26,7 @@ import shlex
 import sys
 
 REGISTRIES = {"crates", "npm", "pypi", "nuget"}
-WORKFLOWS = {"base", "core", "engine", "runtime"}
+WORKFLOWS = {"base", "engine", "runtime"}
 DEFAULT_WORKFLOW = "base"
 
 

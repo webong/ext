@@ -28,7 +28,7 @@ only if a picked tool is among them (so tool:swift runs the Swift cells, not the
 Writes "cells=<json list of cells>", "macos_cells=<json list of the macOS cells>", "builds=<json
 list of build cells>" and "run=true|false" to $GITHUB_OUTPUT or stdout, and a summary table to $GITHUB_STEP_SUMMARY when it is set. Standard library only.
 
-The macOS cells are a matrix of their own, which ci.yml runs two at a time per workflow
+The macOS cells are a matrix of their own, which ci.yml runs three at a time per workflow
 (max-parallel), so fewer wait at once when GitHub is short of macOS runners and cancels a job no runner
 picked up; rerun.yml re-runs the ones that still miss.
 
@@ -42,7 +42,7 @@ lib/ledger itself instead of taking the shared build: a build holds the absolute
 directory it was made in, which differ between runner instances on one machine, and on Apple silicon
 the build takes about as long as uploading and downloading it.
 
-Usage: plan.py --event EVENT --workflow engine|core|base|runtime [--labels 'a,b'] [--changed FILE]
+Usage: plan.py --event EVENT --workflow engine|base|runtime [--labels 'a,b'] [--changed FILE]
                [--self-hosted 'self-hosted,label']
        plan.py --check   (scripts exist and are named for their cells, each area names a workflow, cells are runnable)
 
@@ -114,7 +114,7 @@ def scope_cell(cell, targets, selected):
 
 
 def check_of(cell):
-    """A cell's area and job, as its script under scripts/ci/jobs names them: core/go/sdk, core/rust."""
+    """A cell's area and job, as its script under scripts/ci/jobs names them: runtime/go/sdk, runtime/rust."""
     return cell["script"].removeprefix("scripts/ci/jobs/").removesuffix(".sh")
 
 
@@ -152,7 +152,7 @@ def share_lib(cells):
 
 
 def workflow_of(area_name):
-    """The workflow an area's name starts with: core/go runs in core.yml."""
+    """The workflow an area's name starts with: runtime/go runs in runtime.yml."""
     return area_name.partition("/")[0]
 
 
@@ -231,7 +231,7 @@ def check(table):
         for job_name, job in area["jobs"].items():
             # A cell's script under scripts/ci/jobs is <area>.sh when the area has one job, and
             # <area>/<job>.sh otherwise. Its check is named for the area, with the job, when there
-            # are several, first in the brackets: core/go (sdk, ubuntu-latest), core/rust (ubuntu-latest).
+            # are several, first in the brackets: runtime/go (sdk, ubuntu-latest), runtime/rust (ubuntu-latest).
             check_name = name if len(area["jobs"]) == 1 else f"{name}/{job_name}"
             name_prefix = f"{name} (" if len(area["jobs"]) == 1 else f"{name} ({job_name}, "
             job_tools = job.get("tools", area["tools"])
@@ -278,7 +278,7 @@ def split_macos(cells):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--event")
-    parser.add_argument("--workflow", help="plan only the areas of engine, core, base, or runtime")
+    parser.add_argument("--workflow", help="plan only the areas of engine, base, or runtime")
     parser.add_argument("--labels", default="")
     parser.add_argument("--changed", help="file listing changed paths, separated by NUL or newline")
     parser.add_argument("--areas", default=".github/ci/areas.json")

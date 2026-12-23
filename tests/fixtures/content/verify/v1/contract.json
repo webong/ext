@@ -1,5 +1,5 @@
 {
-  "contract": "cto.admission",
+  "contract": "ext.content.verify",
   "version": "v1",
   "schema": "schema.json",
   "operations": [
@@ -11,9 +11,7 @@
   ],
   "errors": [
     "invalid",
-    "denied",
     "unavailable",
-    "timeout",
     "canceled"
   ]
 }

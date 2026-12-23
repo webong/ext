@@ -104,4 +104,9 @@ if(EXT_AGENDA_TESTS)
   target_link_libraries(agenda_fixtures PRIVATE EXT::agenda_static)
   add_test(NAME agenda_fixtures COMMAND agenda_fixtures
     "${CMAKE_CURRENT_SOURCE_DIR}/testdata/v1" "${CMAKE_CURRENT_SOURCE_DIR}/interface.json")
+  add_executable(agenda_action_wire tests/action_wire.c)
+  agenda_private_parser(agenda_action_wire)
+  target_link_libraries(agenda_action_wire PRIVATE EXT::agenda_static)
+  add_test(NAME agenda_action_wire COMMAND agenda_action_wire
+    "${CMAKE_CURRENT_SOURCE_DIR}/../../tests/fixtures/system/action/v1/cases.json")
 endif()

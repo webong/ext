@@ -23,13 +23,13 @@ func verifyContractDir(t *testing.T) string {
 		t.Fatal(err)
 	}
 	for {
-		candidate := filepath.Join(dir, "tests", "fixtures", "ctn", "verify", "v1")
+		candidate := filepath.Join(dir, "tests", "fixtures", "content", "verify", "v1")
 		if _, err := os.Stat(candidate); err == nil {
 			return candidate
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			t.Skip("ctn.verify/v1 fixtures are only in the repository")
+			t.Skip("ext.content.verify/v1 fixtures are only in the repository")
 		}
 		dir = parent
 	}

@@ -21,10 +21,12 @@ second, and made the Go import path a second API next to the Ext contracts.
    second server: **the ext plugin contracts are the API.**
 3. **Standalone binaries ship.** `ctx`, `ctn` and `cto` are built into the release next to `ext`,
    and `ext ctx`, `ext ctn`, `ext cto` and `ext sandbox` still dispatch through the package store.
-4. **Contracts are schemas, not Go packages** (direction). The contract of a capability is its JSON
-   schema and the fixtures in `tests/fixtures`; every language, Go included, generates its binding
-   from them (`ext bundle bind`). Product-owned Go packages are not imported from outside the
-   product.
+4. **Contracts are schemas owned by the engine, not product Go packages** (direction; see
+   [contract normalization](adr-contract-normalization.md)). The contract of a capability is
+   its JSON schema and fixtures in `tests/fixtures`, named by capability (`ext.<capability>/v1`)
+   rather than by product (`ctx.*`, `ctn.*`, `cto.*`); every language, Go included, generates
+   its binding from them (`ext bundle bind`). Product-owned Go packages are not imported from
+   outside the product.
 5. **Go stays the language** of the three programs.
 
 ## What changed in phase 1

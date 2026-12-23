@@ -96,7 +96,7 @@ func descriptor() pledge.Descriptor {
 			{ContractRef: pledge.ContractRef{Name: "ext.command", Version: "v1"}, Operations: []pledge.Operation{{Name: "run", Progress: true}}},
 			{ContractRef: pledge.ContractRef{Name: ctnverify.ContractName, Version: ctnverify.ContractVersion}, Operations: []pledge.Operation{{Name: ctnverify.OperationRun}}},
 		},
-		Reverse: []pledge.Contract{{ContractRef: pledge.ContractRef{Name: "cto.admission", Version: "v1"}, Operations: []pledge.Operation{{Name: "run"}}}},
+		Reverse: []pledge.Contract{{ContractRef: pledge.ContractRef{Name: "ext.sandbox.admission", Version: "v1"}, Operations: []pledge.Operation{{Name: "run"}}}},
 	}
 	return d
 }

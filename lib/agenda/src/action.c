@@ -224,35 +224,53 @@ static int proposal_digest(yyjson_val *p, char digest[65]) {
   free(bytes);
   return 0;
 }
+static bool abs_path(yyjson_val *v) {
+  const char *path = yyjson_get_str(v);
+  size_t n = yyjson_get_len(v);
+  return text(v, false) && n <= 1024 &&
+         (path[0] == '/' || (n >= 2 && path[0] == '\\' && path[1] == '\\') ||
+          (n >= 3 && (path[0] | 32) >= 'a' && (path[0] | 32) <= 'z' &&
+           path[1] == ':' && (path[2] == '/' || path[2] == '\\')));
+}
+static bool has_only_fields(yyjson_val *v, const char *const *names, size_t n) {
+  if (!yyjson_is_obj(v))
+    return false;
+  size_t i, m;
+  yyjson_val *k, *val;
+  yyjson_obj_foreach(v, i, m, k, val) {
+    size_t j = 0;
+    for (; j < n; j++)
+      if (yyjson_equals_str(k, names[j]))
+        break;
+    if (j == n)
+      return false;
+  }
+  return true;
+}
+static bool source_valid(yyjson_val *src) {
+  static const char *const keys[] = {"path", "sha256"};
+  return has_only_fields(src, keys, 2) && abs_path(GET(src, "path")) &&
+         hex_string(GET(src, "sha256"), 64);
+}
+static bool intent_valid(yyjson_val *intent) {
+  static const char *const keys[] = {"action", "scope", "package", "version", "source"};
+  if (!has_only_fields(intent, keys, 5) || !EQ(intent, "action", "install") ||
+      !text(GET(intent, "scope"), false) || !text(GET(intent, "package"), false) ||
+      !text(GET(intent, "version"), false) || !source_valid(GET(intent, "source")))
+    return false;
+  return yyjson_get_len(GET(intent, "scope")) <= 1024 &&
+         yyjson_get_len(GET(intent, "package")) <= 1024 &&
+         yyjson_get_len(GET(intent, "version")) <= 1024;
+}
 static bool plan_valid(yyjson_val *plan) {
-  yyjson_val *intent = GET(plan, "intent"), *expected = GET(plan, "expected"),
-             *source = GET(intent, "source");
-  if (!EQ(plan, "apiVersion", API) || !EQ(intent, "action", "install") ||
-      !text(GET(intent, "scope"), false) ||
-      !text(GET(intent, "package"), false) ||
-      !text(GET(intent, "version"), false) ||
-      !text(GET(plan, "summary"), false) ||
-      !text(GET(plan, "precondition"), false) ||
-      !text(GET(expected, "id"), false) ||
-      !hex_string(GET(source, "sha256"), 64))
-    return false;
-  const char *names_bounded[] = {"summary", "precondition"};
-  for (size_t i = 0; i < 2; i++)
-    if (yyjson_get_len(GET(plan, names_bounded[i])) > 1024)
-      return false;
-  const char *intent_bounded[] = {"scope", "package", "version"};
-  for (size_t i = 0; i < 3; i++)
-    if (yyjson_get_len(GET(intent, intent_bounded[i])) > 1024)
-      return false;
-  if (yyjson_get_len(GET(expected, "id")) > 1024 ||
-      yyjson_get_len(GET(source, "path")) > 1024)
-    return false;
-  const char *path = yyjson_get_str(GET(source, "path"));
-  size_t n = yyjson_get_len(GET(source, "path"));
-  if (!path || !n ||
-      !(path[0] == '/' || (n >= 2 && path[0] == '\\' && path[1] == '\\') ||
-        (n >= 3 && (path[0] | 32) >= 'a' && (path[0] | 32) <= 'z' &&
-         path[1] == ':' && (path[2] == '/' || path[2] == '\\'))))
+  static const char *const pkeys[] = {"apiVersion", "intent", "summary", "precondition", "expected", "privilege"};
+  static const char *const ekeys[] = {"id", "scope", "package", "version"};
+  yyjson_val *intent = GET(plan, "intent"), *expected = GET(plan, "expected");
+  if (!has_only_fields(plan, pkeys, 6) || !EQ(plan, "apiVersion", API) ||
+      !intent_valid(intent) || !has_only_fields(expected, ekeys, 4) ||
+      !text(GET(plan, "summary"), false) || yyjson_get_len(GET(plan, "summary")) > 1024 ||
+      !text(GET(plan, "precondition"), false) || yyjson_get_len(GET(plan, "precondition")) > 1024 ||
+      !text(GET(expected, "id"), false) || yyjson_get_len(GET(expected, "id")) > 1024)
     return false;
   if (!EQ(plan, "privilege", "none") && !EQ(plan, "privilege", "elevated"))
     return false;
@@ -261,6 +279,63 @@ static bool plan_valid(yyjson_val *plan) {
     if (!yyjson_equals(GET(intent, names[i]), GET(expected, names[i])))
       return false;
   return true;
+}
+/* Validates any ext.action/v1 wire envelope (prepare, plan, invocation,
+ * execution, verification) against the language-neutral contract rules. */
+static int validate_envelope(yyjson_val *input) {
+  yyjson_val *kind = GET(input, "kind"), *msg = GET(input, "message");
+  if (!yyjson_is_str(kind) || !yyjson_is_obj(msg) || !EQ(msg, "apiVersion", API))
+    return EXT_AGENDA_INVALID;
+  if (yyjson_equals_str(kind, "prepare")) {
+    static const char *const keys[] = {"apiVersion", "intent"};
+    return has_only_fields(msg, keys, 2) && intent_valid(GET(msg, "intent"))
+               ? 0
+               : EXT_AGENDA_INVALID;
+  }
+  if (yyjson_equals_str(kind, "plan")) {
+    return plan_valid(msg) ? 0 : EXT_AGENDA_INVALID;
+  }
+  if (yyjson_equals_str(kind, "invocation")) {
+    static const char *const keys[] = {"apiVersion", "plan", "claim", "source"};
+    yyjson_val *pl = GET(msg, "plan"), *claim = GET(msg, "claim"), *src = GET(msg, "source");
+    if (!has_only_fields(msg, keys, 4) || !plan_valid(pl) ||
+        !text(claim, false) || yyjson_get_len(claim) > 1024)
+      return EXT_AGENDA_INVALID;
+    if (src && !yyjson_is_null(src)) {
+      if (!source_valid(src) ||
+          !yyjson_equals(GET(src, "sha256"), GET(GET(GET(pl, "intent"), "source"), "sha256")))
+        return EXT_AGENDA_INVALID;
+    }
+    return 0;
+  }
+  if (yyjson_equals_str(kind, "execution")) {
+    static const char *const keys[] = {"apiVersion", "outcome"};
+    if (!has_only_fields(msg, keys, 2))
+      return EXT_AGENDA_INVALID;
+    return (EQ(msg, "outcome", "applied") || EQ(msg, "outcome", "not_applied") ||
+            EQ(msg, "outcome", "unknown"))
+               ? 0
+               : EXT_AGENDA_INVALID;
+  }
+  if (yyjson_equals_str(kind, "verification")) {
+    static const char *const keys[] = {"apiVersion", "outcome", "inventory"};
+    if (!has_only_fields(msg, keys, 3))
+      return EXT_AGENDA_INVALID;
+    if (!EQ(msg, "outcome", "satisfied") && !EQ(msg, "outcome", "not_satisfied") &&
+        !EQ(msg, "outcome", "unknown"))
+      return EXT_AGENDA_INVALID;
+    yyjson_val *inv = GET(msg, "inventory");
+    if (inv && !yyjson_is_null(inv)) {
+      if (!yyjson_is_obj(inv) || !yyjson_is_uint(GET(inv, "version")) ||
+          yyjson_get_uint(GET(inv, "version")) != 1 ||
+          yyjson_is_true(GET(inv, "all_scopes")))
+        return EXT_AGENDA_INVALID;
+    } else if (EQ(msg, "outcome", "satisfied")) {
+      return EXT_AGENDA_INVALID;
+    }
+    return 0;
+  }
+  return EXT_AGENDA_INVALID;
 }
 static int proposal(yyjson_val *p, char digest[65]) {
   int rc = proposal_digest(p, digest);
@@ -312,6 +387,8 @@ int agenda_action(const char *op, yyjson_val *input, yyjson_mut_doc *doc,
                   yyjson_mut_val *out) {
   if (!strcmp(op, "claim_dispatch"))
     return claim_guard(input);
+  if (!strcmp(op, "action_validate"))
+    return validate_envelope(input);
   if (strcmp(op, "action_proposal") && strcmp(op, "action_approve") &&
       strcmp(op, "action_recheck") && strcmp(op, "action_admit") &&
       strcmp(op, "action_verify"))

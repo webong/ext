@@ -100,13 +100,13 @@ func contractCases(t *testing.T) string {
 		t.Fatal(err)
 	}
 	for {
-		candidate := filepath.Join(dir, "tests", "fixtures", "cto", "admission", "v1", "cases.json")
+		candidate := filepath.Join(dir, "tests", "fixtures", "sandbox", "admission", "v1", "cases.json")
 		if _, err := os.Stat(candidate); err == nil {
 			return candidate
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			t.Skip("cto.admission/v1 fixtures are only in the repository")
+			t.Skip("ext.sandbox.admission/v1 fixtures are only in the repository")
 		}
 		dir = parent
 	}

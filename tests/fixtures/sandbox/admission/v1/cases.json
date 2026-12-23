@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "Cases of cto.admission/v1, run by every implementation. A request case's code is null when the request is valid, else the code it fails with; a result case is a result the contract defines. Error text is never part of a case. The decision cases (admit) are the sandbox contract's, in src/cto/sandbox/testdata/v1.",
+  "about": "Cases of ext.sandbox.admission/v1, run by every implementation. A request case's code is null when the request is valid, else the code it fails with; a result case is a result the contract defines. Error text is never part of a case. The decision cases (admit) are the sandbox contract's, in src/cto/sandbox/testdata/v1.",
   "request": [
     {
       "name": "minimal",

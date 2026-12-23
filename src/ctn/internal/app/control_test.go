@@ -67,7 +67,7 @@ func installCTO(t *testing.T, approve bool) {
 		t.Fatal(err)
 	}
 	err = lib.Library().Call("trust_record", map[string]any{
-		"path": filepath.Join(root, ".package-trust.json"), "scope": "cto.admission/v1", "id": "ext/cto", "digest": digest,
+		"path": filepath.Join(root, ".package-trust.json"), "scope": ctoadmission.ContractName + "/" + ctoadmission.ContractVersion, "id": "ext/cto", "digest": digest,
 	}, nil)
 	if err != nil {
 		t.Fatal(err)

@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$comment": "ctn.verify/v1. The validator in pkg/ext-go/engine/plugin/validate/jsonschema checks every fixture against it. Which evaluator runs which kind of content, and what confinement it needs, stay the implementation's.",
+  "$comment": "ext.content.verify/v1. The validator in pkg/ext-go/engine/plugin/validate/jsonschema checks every fixture against it. Which evaluator runs which kind of content, and what confinement it needs, stay the implementation's.",
   "$defs": {
     "Verdict": {
       "type": "string",

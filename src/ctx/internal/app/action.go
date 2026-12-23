@@ -79,7 +79,7 @@ func actionCommand(args []string, stdout, stderr io.Writer) int {
 		if err != nil {
 			break
 		}
-		var input contract.Prepare
+		var input contract.Request
 		err = contract.Decode(data, &input)
 		if err == nil {
 			output, err = host.Plan(ctx, *installer, input)

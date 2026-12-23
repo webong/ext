@@ -52,7 +52,7 @@ type Host struct {
 	CheckGrant func(context.Context, Selection, string) error
 	// Elevate dispatches an approved elevated execution phase through the host's
 	// OS elevator (after recording ext.privilege intent and before recording outcome).
-	Elevate func(context.Context, Session, contract.Invocation) (contract.Execution, error)
+	Elevate func(context.Context, Session, contract.Request) (contract.Execution, error)
 	// Fetch downloads a pinned HTTPS network source into dest; the host verifies
 	// the exact SHA-256 and MaxSourceBytes bound before handing a private local
 	// snapshot to execute.
@@ -90,11 +90,26 @@ func (h Host) init(ctx context.Context) error {
 	}
 	return h.Store.Register(ctx, schema)
 }
-func (h Host) Plan(ctx context.Context, installer string, request contract.Prepare) (Planned, error) {
+
+// prepare asks the adapter to plan intent and builds the approved record.
+func (h Host) prepare(ctx context.Context, s Session, intent contract.Intent) (contract.Plan, error) {
+	var prepared contract.Prepared
+	if err := h.call(ctx, s, contract.VerbPrepare, contract.PrepareRequest(intent), &prepared); err != nil {
+		return contract.Plan{}, err
+	}
+	return prepared.Plan(intent)
+}
+
+// Plan takes an ext.io/v1 prepare request for the ext.action/v1 capability.
+func (h Host) Plan(ctx context.Context, installer string, request contract.Request) (Planned, error) {
 	fail := func(e error) (Planned, error) { return Planned{}, e }
 	if err := request.Validate(); err != nil {
 		return fail(err)
 	}
+	if request.Verb != contract.VerbPrepare {
+		return fail(fmt.Errorf("%w: planning takes a prepare request", contract.ErrInvalid))
+	}
+	intent := request.Data.Intent()
 	if err := h.init(ctx); err != nil {
 		return fail(err)
 	}
@@ -103,8 +118,8 @@ func (h Host) Plan(ctx context.Context, installer string, request contract.Prepa
 		return fail(err)
 	}
 	defer s.Close()
-	var plan contract.Plan
-	if err = h.call(ctx, s, "prepare", request, &plan); err != nil {
+	plan, err := h.prepare(ctx, s, intent)
+	if err != nil {
 		return fail(err)
 	}
 	if plan.Privilege != "none" {
@@ -134,7 +149,7 @@ func (h Host) Plan(ctx context.Context, installer string, request contract.Prepa
 	if p.Adapter.Installer != installer || p.Adapter.Identity.ID == "" || len(p.Adapter.Digests) == 0 {
 		return fail(errors.New("invalid adapter selection"))
 	}
-	decision, err := h.Agenda.Action("action_proposal", map[string]any{"proposal": p, "intent": request.Intent})
+	decision, err := h.Agenda.Action("action_proposal", map[string]any{"proposal": p, "intent": intent})
 	if err != nil {
 		return fail(err)
 	}
@@ -219,13 +234,13 @@ func (h Host) Execute(ctx context.Context, run string, resume bool) error {
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrBlocked, err)
 	}
-	invocation := contract.Invocation{APIVersion: contract.APIVersion, Plan: p.Plan, Claim: run + "-execute-1"}
+	claim := run + "-execute-1"
 	// reported is the adapter's execute response when this call received one.
 	var reported *contract.Execution
 	switch decision.Next {
 	case "prepare":
-		var fresh contract.Plan
-		if err = h.call(ctx, s, "prepare", contract.Prepare{APIVersion: contract.APIVersion, Intent: p.Plan.Intent}, &fresh); err != nil {
+		fresh, err := h.prepare(ctx, s, p.Plan.Intent)
+		if err != nil {
 			return err
 		}
 		if _, err = h.Agenda.Action("action_recheck", map[string]any{"proposal": p, "plan": fresh}); err != nil {
@@ -241,14 +256,16 @@ func (h Host) Execute(ctx context.Context, run string, resume bool) error {
 		}
 		// Only install and update carry an artifact; remove and run act on the
 		// exact installation the plan names.
+		var snapshot *contract.Source
 		if source := p.Plan.Intent.Source; source != nil {
 			copied, cleanup, err := h.snapshotSource(ctx, *source)
 			if err != nil {
 				return err
 			}
 			defer cleanup()
-			invocation.Source = &copied
+			snapshot = &copied
 		}
+		invocation := p.Plan.Request(contract.VerbExecute, claim, snapshot)
 		if err = h.claim(ctx, run, "execute"); err != nil {
 			return err
 		}
@@ -262,7 +279,7 @@ func (h Host) Execute(ctx context.Context, run string, resume bool) error {
 				invokeErr = result.Validate()
 			}
 		} else {
-			invokeErr = h.call(ctx, s, "execute", invocation, &result)
+			invokeErr = h.call(ctx, s, contract.VerbExecute, invocation, &result)
 		}
 		// The effect stays unknown until verification resolves it; the adapter's
 		// response (a run's exit code among it) is recorded with that resolution.
@@ -283,12 +300,14 @@ func (h Host) Execute(ctx context.Context, run string, resume bool) error {
 	default:
 		return fmt.Errorf("unsupported action decision %q", decision.Next)
 	}
-	invocation.Source = nil
 	var evidence contract.Verification
-	if err = h.call(ctx, s, "verify", invocation, &evidence); err != nil {
+	if err = h.call(ctx, s, contract.VerbVerify, p.Plan.Request(contract.VerbVerify, claim, nil), &evidence); err != nil {
 		return fmt.Errorf("%w: %v", ErrBlocked, err)
 	}
-	report, err := json.Marshal(evidence.Inventory)
+	if evidence.Evidence == nil {
+		return fmt.Errorf("%w: verification %s without an inventory report", ErrBlocked, evidence.Outcome)
+	}
+	report, err := json.Marshal(evidence.Evidence.Inventory)
 	if err != nil {
 		return err
 	}
@@ -324,7 +343,7 @@ func (h Host) Execute(ctx context.Context, run string, resume bool) error {
 			return fmt.Errorf("unexpected %s state", step)
 		}
 		if step == "inventory" {
-			if err = inventory.Publish(ctx, h.Store, p.Adapter.Installer, evidence.Inventory, time.Now().UTC()); err != nil {
+			if err = inventory.Publish(ctx, h.Store, p.Adapter.Installer, evidence.Evidence.Inventory, time.Now().UTC()); err != nil {
 				return err
 			}
 		}
@@ -411,7 +430,7 @@ func (h Host) apply(ctx context.Context, run, kind, id string, fields map[string
 }
 func (h Host) call(ctx context.Context, s Session, phase string, input any, output interface{ Validate() error }) error {
 	limit := contract.ReadTimeout
-	if phase == "execute" {
+	if phase == contract.VerbExecute {
 		limit = contract.ExecuteTimeout
 	}
 	ctx, cancel := context.WithTimeout(ctx, limit)

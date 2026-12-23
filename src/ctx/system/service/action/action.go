@@ -1,4 +1,6 @@
 // Package action defines the language-neutral ext.action/v1 adapter contract.
+// The adapter exchanges are ext.io/v1 envelopes naming the ext.action/v1
+// capability; the approved Plan record keeps apiVersion ext.action/v1.
 // It owns no installer policy or invocation mechanics.
 package action
 
@@ -19,7 +21,21 @@ import (
 	inventory "github.com/webong/ext/src/ctx/system/service/inventory"
 )
 
+// APIVersion is the capability the envelopes name and the Plan record's version.
 const APIVersion = "ext.action/v1"
+
+// Capability is the envelope's capability field.
+const Capability = APIVersion
+
+// EnvelopeVersion is the apiVersion of every adapter exchange.
+const EnvelopeVersion = "ext.io/v1"
+
+// The envelope verbs an action uses. observe is not one of them.
+const (
+	VerbPrepare = "prepare"
+	VerbExecute = "execute"
+	VerbVerify  = "verify"
+)
 const MaxBytes = 4 << 20
 const MaxSourceBytes = 64 << 20
 const ReadTimeout = 30 * time.Second
@@ -39,6 +55,10 @@ const MaxArgs = 256
 
 var ErrInvalid = errors.New("action: invalid")
 var ErrTooLarge = errors.New("action: too_large")
+
+// ErrUnsupported is an adapter's prepare outcome "unsupported": it does not
+// offer this action for this scope or package.
+var ErrUnsupported = errors.New("action: unsupported")
 
 type Source struct {
 	Path   string `json:"path,omitempty"`
@@ -62,16 +82,16 @@ func (i Intent) Sourced() bool { return i.Action == Install || i.Action == Updat
 // installation's absence rather than its presence.
 func (i Intent) Removes() bool { return i.Action == Remove }
 
-type Prepare struct {
-	APIVersion string `json:"apiVersion"`
-	Intent     Intent `json:"intent"`
-}
 type Expected struct {
 	ID      string `json:"id"`
 	Scope   string `json:"scope"`
 	Package string `json:"package"`
 	Version string `json:"version"`
 }
+
+// Plan is the approved record: what Agenda digests and the operator approves.
+// The host builds it from the request's intent and the adapter's prepare
+// response; it is not itself an adapter exchange.
 type Plan struct {
 	APIVersion   string   `json:"apiVersion"`
 	Intent       Intent   `json:"intent"`
@@ -80,23 +100,99 @@ type Plan struct {
 	Expected     Expected `json:"expected"`
 	Privilege    string   `json:"privilege"`
 }
-type Invocation struct {
-	APIVersion string  `json:"apiVersion"`
-	Plan       Plan    `json:"plan"`
-	Claim      string  `json:"claim"`
-	Source     *Source `json:"source,omitempty"`
+
+// Data is a request's capability data: the intent, and for execute and verify
+// the approved plan's precondition and expected installation.
+type Data struct {
+	Action       string    `json:"action"`
+	Scope        string    `json:"scope"`
+	Package      string    `json:"package"`
+	Version      string    `json:"version"`
+	Source       *Source   `json:"source,omitempty"`
+	Args         []string  `json:"args,omitempty"`
+	Precondition string    `json:"precondition,omitempty"`
+	Expected     *Expected `json:"expected,omitempty"`
 }
-type Execution struct {
+
+func (d Data) Intent() Intent {
+	return Intent{Action: d.Action, Scope: d.Scope, Package: d.Package, Version: d.Version, Source: d.Source, Args: d.Args}
+}
+
+// Request is an ext.io/v1 request for one action phase. prepare carries only
+// the intent; execute and verify carry the committed claim too, and execute's
+// source is the host's private local snapshot.
+type Request struct {
 	APIVersion string `json:"apiVersion"`
-	Outcome    string `json:"outcome"`
+	Kind       string `json:"kind"`
+	Verb       string `json:"verb"`
+	Capability string `json:"capability"`
+	Claim      string `json:"claim,omitempty"`
+	Data       Data   `json:"data"`
+}
+
+// PrepareRequest asks an adapter to plan the intent.
+func PrepareRequest(i Intent) Request {
+	return Request{APIVersion: EnvelopeVersion, Kind: "request", Verb: VerbPrepare, Capability: Capability,
+		Data: Data{Action: i.Action, Scope: i.Scope, Package: i.Package, Version: i.Version, Source: i.Source, Args: i.Args}}
+}
+
+// Request asks an adapter to execute or verify the approved plan under claim.
+// source replaces the approved source (execute's private snapshot); nil keeps it.
+func (p Plan) Request(verb, claim string, source *Source) Request {
+	r := PrepareRequest(p.Intent)
+	r.Verb, r.Claim = verb, claim
+	if source != nil {
+		r.Data.Source = source
+	}
+	expected := p.Expected
+	r.Data.Precondition, r.Data.Expected = p.Precondition, &expected
+	return r
+}
+
+// Prepared is an adapter's prepare response: ok with the plan's precondition,
+// expected installation, privilege (none when omitted) and data.summary, or
+// unsupported or unknown with nothing else.
+type Prepared struct {
+	APIVersion   string    `json:"apiVersion"`
+	Kind         string    `json:"kind"`
+	Verb         string    `json:"verb"`
+	Outcome      string    `json:"outcome"`
+	Precondition string    `json:"precondition,omitempty"`
+	Expected     *Expected `json:"expected,omitempty"`
+	Privilege    string    `json:"privilege,omitempty"`
+	Data         *Summary  `json:"data,omitempty"`
+}
+type Summary struct {
+	Summary string `json:"summary"`
+}
+
+// Execution is an adapter's execute response. Even applied does not finish a
+// run: only verification resolves it.
+type Execution struct {
+	APIVersion string         `json:"apiVersion"`
+	Kind       string         `json:"kind"`
+	Verb       string         `json:"verb"`
+	Outcome    string         `json:"outcome"`
+	Data       *ExecutionData `json:"data,omitempty"`
+}
+type ExecutionData struct {
 	// ExitCode is a run's exit status as the OS reports it. It is evidence of
 	// what the program returned, not of the action's verified effect.
 	ExitCode *int64 `json:"exit_code,omitempty"`
 }
+
+// Verification is an adapter's verify response, its inventory report as
+// evidence. The report's scopes carry coverage, so the envelope's coverage
+// field is not used.
 type Verification struct {
-	APIVersion string           `json:"apiVersion"`
-	Outcome    string           `json:"outcome"`
-	Inventory  inventory.Report `json:"inventory"`
+	APIVersion string    `json:"apiVersion"`
+	Kind       string    `json:"kind"`
+	Verb       string    `json:"verb"`
+	Outcome    string    `json:"outcome"`
+	Evidence   *Evidence `json:"evidence,omitempty"`
+}
+type Evidence struct {
+	Inventory inventory.Report `json:"inventory"`
 }
 
 func text(s string) bool {
@@ -174,65 +270,122 @@ func (i Intent) Validate() error {
 	}
 	return i.Source.Validate()
 }
-func (p Prepare) Validate() error {
-	if p.APIVersion != APIVersion {
-		return ErrInvalid
-	}
-	return p.Intent.Validate()
+func expectedFor(e Expected, i Intent) bool {
+	return text(e.ID) && e.Scope == i.Scope && e.Package == i.Package && e.Version == i.Version
 }
 func (p Plan) Validate() error {
-	if p.APIVersion != APIVersion || !text(p.Summary) || !text(p.Precondition) || !text(p.Expected.ID) || p.Expected.Scope != p.Intent.Scope || p.Expected.Package != p.Intent.Package || p.Expected.Version != p.Intent.Version || (p.Privilege != "none" && p.Privilege != "elevated") {
+	if p.APIVersion != APIVersion || !text(p.Summary) || !text(p.Precondition) || !expectedFor(p.Expected, p.Intent) || (p.Privilege != "none" && p.Privilege != "elevated") {
 		return ErrInvalid
 	}
 	return p.Intent.Validate()
 }
-func (i Invocation) Validate() error {
-	if i.APIVersion != APIVersion || !text(i.Claim) {
+func (r Request) Validate() error {
+	if r.APIVersion != EnvelopeVersion || r.Kind != "request" || r.Capability != Capability {
 		return ErrInvalid
 	}
-	if err := i.Plan.Validate(); err != nil {
+	intent := r.Data.Intent()
+	if err := intent.Validate(); err != nil {
 		return err
 	}
-	if i.Source != nil {
-		if err := i.Source.Validate(); err != nil {
-			return err
-		}
-		if i.Plan.Intent.Source == nil || i.Source.SHA256 != i.Plan.Intent.Source.SHA256 {
+	switch r.Verb {
+	case VerbPrepare:
+		if r.Claim != "" || r.Data.Precondition != "" || r.Data.Expected != nil {
 			return ErrInvalid
 		}
+		return nil
+	case VerbExecute, VerbVerify:
+	default:
+		return ErrInvalid
+	}
+	if !text(r.Claim) || !text(r.Data.Precondition) || r.Data.Expected == nil || !expectedFor(*r.Data.Expected, intent) {
+		return ErrInvalid
+	}
+	if r.Verb == VerbExecute && r.Data.Source != nil && r.Data.Source.Path == "" {
+		return ErrInvalid
 	}
 	return nil
 }
-func (e Execution) Validate() error {
-	if e.APIVersion != APIVersion || (e.Outcome != "applied" && e.Outcome != "not_applied" && e.Outcome != "unknown") {
+func response(version, kind, verb, want string) bool {
+	return version == EnvelopeVersion && kind == "response" && verb == want
+}
+func (p Prepared) Validate() error {
+	if !response(p.APIVersion, p.Kind, p.Verb, VerbPrepare) {
 		return ErrInvalid
 	}
-	if e.ExitCode != nil && (*e.ExitCode < math.MinInt32 || *e.ExitCode > math.MaxUint32) {
+	switch p.Outcome {
+	case "ok":
+	case "unsupported", "unknown":
+		if p.Precondition != "" || p.Expected != nil || p.Privilege != "" || p.Data != nil {
+			return ErrInvalid
+		}
+		return nil
+	default:
+		return ErrInvalid
+	}
+	if !text(p.Precondition) || p.Expected == nil || p.Data == nil || !text(p.Data.Summary) || (p.Privilege != "" && p.Privilege != "none" && p.Privilege != "elevated") {
+		return ErrInvalid
+	}
+	e := p.Expected
+	if !text(e.ID) || !text(e.Scope) || !text(e.Package) || !text(e.Version) {
+		return ErrInvalid
+	}
+	return nil
+}
+
+// Plan builds the approved record for intent from an ok response. The expected
+// installation must be the intent's: preparation may not retarget it.
+func (p Prepared) Plan(i Intent) (Plan, error) {
+	if err := p.Validate(); err != nil {
+		return Plan{}, err
+	}
+	switch p.Outcome {
+	case "ok":
+	case "unsupported":
+		return Plan{}, fmt.Errorf("%w: %s of %s in %s", ErrUnsupported, i.Action, i.Package, i.Scope)
+	default:
+		return Plan{}, errors.New("action: the adapter could not prepare the action")
+	}
+	privilege := p.Privilege
+	if privilege == "" {
+		privilege = "none"
+	}
+	plan := Plan{APIVersion: APIVersion, Intent: i, Summary: p.Data.Summary, Precondition: p.Precondition, Expected: *p.Expected, Privilege: privilege}
+	return plan, plan.Validate()
+}
+func (e Execution) Validate() error {
+	if !response(e.APIVersion, e.Kind, e.Verb, VerbExecute) || (e.Outcome != "applied" && e.Outcome != "not_applied" && e.Outcome != "unknown") {
+		return ErrInvalid
+	}
+	if e.Data != nil && e.Data.ExitCode != nil && (*e.Data.ExitCode < math.MinInt32 || *e.Data.ExitCode > math.MaxUint32) {
 		return ErrInvalid
 	}
 	return nil
 }
 func (v Verification) Validate() error {
-	if v.APIVersion != APIVersion || (v.Outcome != "satisfied" && v.Outcome != "not_satisfied" && v.Outcome != "unknown") || v.Inventory.AllScopes {
+	if !response(v.APIVersion, v.Kind, v.Verb, VerbVerify) || (v.Outcome != "satisfied" && v.Outcome != "not_satisfied" && v.Outcome != "unknown") {
 		return ErrInvalid
 	}
-	return v.Inventory.Validate()
+	if v.Evidence == nil {
+		if v.Outcome == "satisfied" {
+			return ErrInvalid
+		}
+		return nil
+	}
+	if v.Evidence.Inventory.AllScopes {
+		return ErrInvalid
+	}
+	return v.Evidence.Inventory.Validate()
 }
 func (v Verification) Satisfied(p Plan) bool {
-	if v.Validate() != nil || v.Outcome != "satisfied" || len(v.Inventory.Scopes) != 1 || v.Inventory.Scopes[0].ID != p.Expected.Scope {
+	if v.Validate() != nil || v.Outcome != "satisfied" {
 		return false
 	}
-	complete := false
-	for _, s := range v.Inventory.Scopes {
-		if s.ID == p.Expected.Scope && s.Coverage.State == "complete" {
-			complete = true
-		}
-	}
-	if !complete {
+	report := v.Evidence.Inventory
+	if len(report.Scopes) != 1 || report.Scopes[0].ID != p.Expected.Scope || report.Scopes[0].Coverage.State != "complete" {
 		return false
 	}
 	found := false
-	for _, i := range v.Inventory.Installations {
+	for _, i := range report.Installations {
 		if i.Scope == p.Expected.Scope && i.ID == p.Expected.ID && i.Package == p.Expected.Package && i.Version == p.Expected.Version {
 			found = true
 		}

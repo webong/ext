@@ -18,7 +18,7 @@
           "output": {"type": "object"}
         },
         "action_validate": {
-          "about": "Validate an ext.action/v1 wire envelope (prepare, plan, invocation, execution, or verification) against the language-neutral contract rules.",
+          "about": "Validate an ext.action/v1 message against the language-neutral contract rules: the approved plan record, or an ext.io/v1 prepare, execute or verify request or response.",
           "input": {
             "type": "object",
             "required": [
@@ -28,11 +28,13 @@
             "properties": {
               "kind": {
                 "enum": [
-                  "prepare",
                   "plan",
-                  "invocation",
-                  "execution",
-                  "verification"
+                  "prepare-request",
+                  "prepare-response",
+                  "execute-request",
+                  "execute-response",
+                  "verify-request",
+                  "verify-response"
                 ]
               },
               "message": {
@@ -171,7 +173,7 @@
           }
         },
         "action_verify": {
-          "about": "Check expected installation evidence after the host validates the inventory report. Return publish only for a matching complete target scope.",
+          "about": "Check an ext.io/v1 verify response's inventory evidence after the host validates the report. Return publish only for a complete target scope that holds the expected installation, or for remove does not.",
           "input": {
             "type": "object",
             "required": [

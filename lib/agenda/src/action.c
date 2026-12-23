@@ -12,6 +12,9 @@
 #define GET(v, k) yyjson_obj_get((v), (k))
 #define EQ(v, k, s) yyjson_equals_str(GET(v, k), (s))
 #define API "ext.action/v1"
+/* The adapter exchanges are ext.io/v1 envelopes naming the ext.action/v1
+ * capability; the approved plan record keeps apiVersion ext.action/v1. */
+#define ENVELOPE "ext.io/v1"
 
 typedef struct field {
   const char *name;
@@ -313,9 +316,8 @@ static bool args_valid(yyjson_val *args) {
  *   install, update: a pinned source (the exact artifact for the version);
  *   remove:          neither source nor args (the exact installed version);
  *   run:             optional args (the exact installed version to run). */
-static bool intent_valid(yyjson_val *intent) {
-  static const char *const keys[] = {"action", "scope", "package", "version", "source", "args"};
-  if (!has_only_fields(intent, keys, 6) || !text(GET(intent, "scope"), false) ||
+static bool intent_rules(yyjson_val *intent) {
+  if (!yyjson_is_obj(intent) || !text(GET(intent, "scope"), false) ||
       !text(GET(intent, "package"), false) || !text(GET(intent, "version"), false))
     return false;
   yyjson_val *source = GET(intent, "source"), *args = GET(intent, "args");
@@ -332,23 +334,84 @@ static bool intent_valid(yyjson_val *intent) {
          yyjson_get_len(GET(intent, "package")) <= 1024 &&
          yyjson_get_len(GET(intent, "version")) <= 1024;
 }
-static bool plan_valid(yyjson_val *plan) {
-  static const char *const pkeys[] = {"apiVersion", "intent", "summary", "precondition", "expected", "privilege"};
-  static const char *const ekeys[] = {"id", "scope", "package", "version"};
-  yyjson_val *intent = GET(plan, "intent"), *expected = GET(plan, "expected");
-  if (!has_only_fields(plan, pkeys, 6) || !EQ(plan, "apiVersion", API) ||
-      !intent_valid(intent) || !has_only_fields(expected, ekeys, 4) ||
-      !text(GET(plan, "summary"), false) || yyjson_get_len(GET(plan, "summary")) > 1024 ||
-      !text(GET(plan, "precondition"), false) || yyjson_get_len(GET(plan, "precondition")) > 1024 ||
-      !text(GET(expected, "id"), false) || yyjson_get_len(GET(expected, "id")) > 1024)
-    return false;
-  if (!EQ(plan, "privilege", "none") && !EQ(plan, "privilege", "elevated"))
+static bool intent_valid(yyjson_val *intent) {
+  static const char *const keys[] = {"action", "scope", "package", "version", "source", "args"};
+  return has_only_fields(intent, keys, 6) && intent_rules(intent);
+}
+/* An exact inventory identity whose scope, package and version are the
+ * intent's: what verification must find (or, for remove, not find). */
+static bool expected_valid(yyjson_val *expected, yyjson_val *intent) {
+  static const char *const keys[] = {"id", "scope", "package", "version"};
+  if (!has_only_fields(expected, keys, 4) || !text(GET(expected, "id"), false) ||
+      yyjson_get_len(GET(expected, "id")) > 1024)
     return false;
   const char *names[] = {"scope", "package", "version"};
   for (size_t i = 0; i < 3; i++)
     if (!yyjson_equals(GET(intent, names[i]), GET(expected, names[i])))
       return false;
   return true;
+}
+static bool bounded_text(yyjson_val *v) {
+  return text(v, false) && yyjson_get_len(v) <= 1024;
+}
+static bool plan_valid(yyjson_val *plan) {
+  static const char *const pkeys[] = {"apiVersion", "intent", "summary", "precondition", "expected", "privilege"};
+  yyjson_val *intent = GET(plan, "intent");
+  if (!has_only_fields(plan, pkeys, 6) || !EQ(plan, "apiVersion", API) ||
+      !intent_valid(intent) || !expected_valid(GET(plan, "expected"), intent) ||
+      !bounded_text(GET(plan, "summary")) || !bounded_text(GET(plan, "precondition")))
+    return false;
+  return EQ(plan, "privilege", "none") || EQ(plan, "privilege", "elevated");
+}
+/* An ext.action/v1 request: the intent as the envelope's capability data.
+ * prepare carries only the intent; execute and verify also carry the approved
+ * plan's precondition and expected installation and the committed claim.
+ * execute's source is the host's private local snapshot. */
+static bool request_valid(yyjson_val *msg, const char *verb) {
+  static const char *const keys[] = {"apiVersion", "kind", "verb", "capability", "claim", "data"};
+  static const char *const dkeys[] = {"action", "scope",   "package",      "version",
+                                      "source", "args",    "precondition", "expected"};
+  yyjson_val *data = GET(msg, "data"), *claim = GET(msg, "claim");
+  if (!has_only_fields(msg, keys, 6) || !EQ(msg, "apiVersion", ENVELOPE) ||
+      !EQ(msg, "kind", "request") || !EQ(msg, "verb", verb) ||
+      !EQ(msg, "capability", API) || !has_only_fields(data, dkeys, 8) ||
+      !intent_rules(data))
+    return false;
+  yyjson_val *pre = GET(data, "precondition"), *expected = GET(data, "expected");
+  if (!strcmp(verb, "prepare"))
+    return !present(claim) && !present(pre) && !present(expected);
+  if (!bounded_text(claim) || !bounded_text(pre) || !expected_valid(expected, data))
+    return false;
+  yyjson_val *source = GET(data, "source");
+  return strcmp(verb, "execute") || !present(source) || present(GET(source, "path"));
+}
+static bool response_head(yyjson_val *msg, const char *verb, const char *const *keys,
+                          size_t n) {
+  return has_only_fields(msg, keys, n) && EQ(msg, "apiVersion", ENVELOPE) &&
+         EQ(msg, "kind", "response") && EQ(msg, "verb", verb);
+}
+/* A prepare response is ok with the plan's precondition, expected
+ * installation, privilege (none when omitted) and data.summary, or
+ * unsupported or unknown with nothing else. */
+static bool prepared_valid(yyjson_val *msg) {
+  static const char *const keys[] = {"apiVersion",   "kind",     "verb", "outcome",
+                                     "precondition", "expected", "privilege", "data"};
+  static const char *const skeys[] = {"summary"};
+  if (!response_head(msg, "prepare", keys, 8))
+    return false;
+  yyjson_val *pre = GET(msg, "precondition"), *expected = GET(msg, "expected"),
+             *priv = GET(msg, "privilege"), *data = GET(msg, "data");
+  if (!EQ(msg, "outcome", "ok"))
+    return (EQ(msg, "outcome", "unsupported") || EQ(msg, "outcome", "unknown")) &&
+           !present(pre) && !present(expected) && !present(priv) && !present(data);
+  static const char *const ekeys[] = {"id", "scope", "package", "version"};
+  if (!bounded_text(pre) || !has_only_fields(expected, ekeys, 4) ||
+      !has_only_fields(data, skeys, 1) || !bounded_text(GET(data, "summary")))
+    return false;
+  for (size_t i = 0; i < 4; i++)
+    if (!bounded_text(GET(expected, ekeys[i])))
+      return false;
+  return !present(priv) || EQ(msg, "privilege", "none") || EQ(msg, "privilege", "elevated");
 }
 /* A run's exit status as the OS reports it: a signed 32-bit code (Windows
  * reports it unsigned, so the unsigned 32-bit range is accepted too). */
@@ -357,65 +420,60 @@ static bool exit_code_valid(yyjson_val *code) {
     return yyjson_get_uint(code) <= UINT32_MAX;
   return yyjson_is_sint(code) && yyjson_get_sint(code) >= INT32_MIN;
 }
-/* Validates any ext.action/v1 wire envelope (prepare, plan, invocation,
- * execution, verification) against the language-neutral contract rules. */
+static bool execution_valid(yyjson_val *msg) {
+  static const char *const keys[] = {"apiVersion", "kind", "verb", "outcome", "data"};
+  static const char *const dkeys[] = {"exit_code"};
+  yyjson_val *data = GET(msg, "data");
+  if (!response_head(msg, "execute", keys, 5) ||
+      (present(data) && (!has_only_fields(data, dkeys, 1) ||
+                         (present(GET(data, "exit_code")) &&
+                          !exit_code_valid(GET(data, "exit_code"))))))
+    return false;
+  return EQ(msg, "outcome", "applied") || EQ(msg, "outcome", "not_applied") ||
+         EQ(msg, "outcome", "unknown");
+}
+/* A verify response carries its inventory report as evidence; satisfied
+ * needs one. The report's own scopes carry coverage, so the envelope's
+ * coverage field is not used. */
+static bool verification_valid(yyjson_val *msg) {
+  static const char *const keys[] = {"apiVersion", "kind", "verb", "outcome", "evidence"};
+  static const char *const ekeys[] = {"inventory"};
+  if (!response_head(msg, "verify", keys, 5))
+    return false;
+  if (!EQ(msg, "outcome", "satisfied") && !EQ(msg, "outcome", "not_satisfied") &&
+      !EQ(msg, "outcome", "unknown"))
+    return false;
+  yyjson_val *ev = GET(msg, "evidence"), *inv = GET(ev, "inventory");
+  if (present(ev) && !has_only_fields(ev, ekeys, 1))
+    return false;
+  if (!present(inv))
+    return !EQ(msg, "outcome", "satisfied");
+  return yyjson_is_obj(inv) && yyjson_is_uint(GET(inv, "version")) &&
+         yyjson_get_uint(GET(inv, "version")) == 1 &&
+         !yyjson_is_true(GET(inv, "all_scopes"));
+}
+/* Validates an ext.action/v1 message: the approved plan record, or one of the
+ * ext.io/v1 adapter exchanges, named by verb and direction. */
 static int validate_envelope(yyjson_val *input) {
   yyjson_val *kind = GET(input, "kind"), *msg = GET(input, "message");
-  if (!yyjson_is_str(kind) || !yyjson_is_obj(msg) || !EQ(msg, "apiVersion", API))
+  bool ok = false;
+  if (!yyjson_is_str(kind) || !yyjson_is_obj(msg))
     return EXT_AGENDA_INVALID;
-  if (yyjson_equals_str(kind, "prepare")) {
-    static const char *const keys[] = {"apiVersion", "intent"};
-    return has_only_fields(msg, keys, 2) && intent_valid(GET(msg, "intent"))
-               ? 0
-               : EXT_AGENDA_INVALID;
-  }
-  if (yyjson_equals_str(kind, "plan")) {
-    return plan_valid(msg) ? 0 : EXT_AGENDA_INVALID;
-  }
-  if (yyjson_equals_str(kind, "invocation")) {
-    static const char *const keys[] = {"apiVersion", "plan", "claim", "source"};
-    yyjson_val *pl = GET(msg, "plan"), *claim = GET(msg, "claim"), *src = GET(msg, "source");
-    if (!has_only_fields(msg, keys, 4) || !plan_valid(pl) ||
-        !text(claim, false) || yyjson_get_len(claim) > 1024)
-      return EXT_AGENDA_INVALID;
-    if (present(src)) {
-      yyjson_val *planned = GET(GET(pl, "intent"), "source");
-      if (!present(planned) || !source_valid(src) ||
-          !yyjson_equals(GET(src, "sha256"), GET(planned, "sha256")))
-        return EXT_AGENDA_INVALID;
-    }
-    return 0;
-  }
-  if (yyjson_equals_str(kind, "execution")) {
-    static const char *const keys[] = {"apiVersion", "outcome", "exit_code"};
-    yyjson_val *code = GET(msg, "exit_code");
-    if (!has_only_fields(msg, keys, 3) ||
-        (present(code) && !exit_code_valid(code)))
-      return EXT_AGENDA_INVALID;
-    return (EQ(msg, "outcome", "applied") || EQ(msg, "outcome", "not_applied") ||
-            EQ(msg, "outcome", "unknown"))
-               ? 0
-               : EXT_AGENDA_INVALID;
-  }
-  if (yyjson_equals_str(kind, "verification")) {
-    static const char *const keys[] = {"apiVersion", "outcome", "inventory"};
-    if (!has_only_fields(msg, keys, 3))
-      return EXT_AGENDA_INVALID;
-    if (!EQ(msg, "outcome", "satisfied") && !EQ(msg, "outcome", "not_satisfied") &&
-        !EQ(msg, "outcome", "unknown"))
-      return EXT_AGENDA_INVALID;
-    yyjson_val *inv = GET(msg, "inventory");
-    if (inv && !yyjson_is_null(inv)) {
-      if (!yyjson_is_obj(inv) || !yyjson_is_uint(GET(inv, "version")) ||
-          yyjson_get_uint(GET(inv, "version")) != 1 ||
-          yyjson_is_true(GET(inv, "all_scopes")))
-        return EXT_AGENDA_INVALID;
-    } else if (EQ(msg, "outcome", "satisfied")) {
-      return EXT_AGENDA_INVALID;
-    }
-    return 0;
-  }
-  return EXT_AGENDA_INVALID;
+  if (yyjson_equals_str(kind, "plan"))
+    ok = plan_valid(msg);
+  else if (yyjson_equals_str(kind, "prepare-request"))
+    ok = request_valid(msg, "prepare");
+  else if (yyjson_equals_str(kind, "execute-request"))
+    ok = request_valid(msg, "execute");
+  else if (yyjson_equals_str(kind, "verify-request"))
+    ok = request_valid(msg, "verify");
+  else if (yyjson_equals_str(kind, "prepare-response"))
+    ok = prepared_valid(msg);
+  else if (yyjson_equals_str(kind, "execute-response"))
+    ok = execution_valid(msg);
+  else if (yyjson_equals_str(kind, "verify-response"))
+    ok = verification_valid(msg);
+  return ok ? 0 : EXT_AGENDA_INVALID;
 }
 static int proposal(yyjson_val *p, char digest[65]) {
   int rc = proposal_digest(p, digest);
@@ -523,9 +581,9 @@ int agenda_action(const char *op, yyjson_val *input, yyjson_mut_doc *doc,
                 true);
   }
   if (!strcmp(op, "action_verify")) {
-    yyjson_val *e = GET(input, "evidence"), *r = GET(e, "inventory"),
+    yyjson_val *e = GET(input, "evidence"), *r = GET(GET(e, "evidence"), "inventory"),
                *expected = GET(plan, "expected");
-    if (!EQ(e, "apiVersion", API) || !EQ(e, "outcome", "satisfied") ||
+    if (!verification_valid(e) || !EQ(e, "outcome", "satisfied") ||
         (!yyjson_is_uint(GET(r, "version")) ||
          yyjson_get_uint(GET(r, "version")) != 1) ||
         yyjson_is_true(GET(r, "all_scopes")) ||

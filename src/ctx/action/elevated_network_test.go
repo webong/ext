@@ -24,7 +24,7 @@ func TestElevatedActionRequiresGrantAndRunsThroughElevator(t *testing.T) {
 
 	// 2. When CheckGrant denies, planning is refused.
 	h.CheckGrant = func(context.Context, Selection, string) error { return errors.New("grant absent") }
-	h.Elevate = func(context.Context, Session, contract.Invocation) (contract.Execution, error) {
+	h.Elevate = func(context.Context, Session, contract.Request) (contract.Execution, error) {
 		t.Fatal("elevator must not be called when grant is absent")
 		return contract.Execution{}, nil
 	}
@@ -35,10 +35,10 @@ func TestElevatedActionRequiresGrantAndRunsThroughElevator(t *testing.T) {
 	// 3. With active grant + elevator, full Plan -> Approve -> Execute -> Verify succeeds.
 	elevatedCalls := 0
 	h.CheckGrant = func(context.Context, Selection, string) error { return nil }
-	h.Elevate = func(ctx context.Context, sess Session, inv contract.Invocation) (contract.Execution, error) {
+	h.Elevate = func(ctx context.Context, sess Session, inv contract.Request) (contract.Execution, error) {
 		elevatedCalls++
 		s.installed = true
-		return contract.Execution{APIVersion: contract.APIVersion, Outcome: "applied"}, nil
+		return executed("applied", nil), nil
 	}
 	planned, err := h.Plan(ctx, "test", req)
 	if err != nil {
@@ -73,7 +73,7 @@ func TestPinnedHTTPSNetworkSourceWorkflow(t *testing.T) {
 		Source:  &contract.Source{URL: "https://releases.example.com/demo-1.tar.gz", SHA256: hexSum},
 	}
 	s.plan.Intent = intent
-	req := contract.Prepare{APIVersion: contract.APIVersion, Intent: intent}
+	req := contract.PrepareRequest(intent)
 
 	// Mismatched bytes from Fetch are rejected before execute runs.
 	h.Fetch = func(ctx context.Context, url, want string, dest io.Writer) error {

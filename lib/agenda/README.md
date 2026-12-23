@@ -139,15 +139,16 @@ handle zero. It does not execute an installer or commit a transaction:
 | `action_approve` | `proposal`, approved `digest` | Reject a nonmatching digest |
 | `action_admit` | `proposal`, approval work attributes, current `selection`, execution `work` attributes, `resume` | `next`: prepare, recover or verify; `resolve_execution` indicates whether the original claim needs completion |
 | `action_recheck` | `proposal`, fresh `plan` | Reject a changed live plan |
-| `action_verify` | `proposal`, verification `evidence` | `next: publish` only for the expected installation in one completely observed target scope |
+| `action_verify` | `proposal`, the adapter's `ext.io/v1` verify response as `evidence` | `next: publish` only when one completely observed target scope holds the expected installation, or for remove does not |
+| `action_validate` | `kind` (`plan`, or `prepare`, `execute` or `verify` followed by `-request` or `-response`) and `message` | Reject a message outside the action profile |
 | `claim_dispatch` | Proposed `transaction`, durable `commit`, `work_id`, `claim_id`, `attempt` | Reject acknowledgments, replayed commits, stale revisions or mismatched claims |
 
 These operations evaluate host-supplied facts. The host must authenticate its
 approver, obtain the current trusted package selection, and pass the actual
 graph commit. Before `action_verify`, validate the full inventory report
 against the graph store's inventory schema; Agenda checks the expected effect,
-not the inventory schema. This keeps the libraries independent. The initial action profile admits
-only privilege `none`. An uncertain mutation can be verified on resume but is
+not the inventory schema. This keeps the libraries independent. The action profile admits privilege `elevated`
+only with `privilege_granted: true` from a host that checked the grant. An uncertain mutation can be verified on resume but is
 never dispatched again. Recovery assumes one controller and a stopped original
 executor; this is not a distributed lease or an exactly-once effect guarantee.
 

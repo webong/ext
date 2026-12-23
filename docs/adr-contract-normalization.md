@@ -96,8 +96,9 @@ stay outside `ext.*`.
    aliases and `tests/fixtures/cto` / `tests/fixtures/ctn` directories have been removed
    (2026-12-23).
 4. **Move validation into the C engine libraries.** `lib/agenda` now exposes `action_validate`
-   for `ext.action/v1` wire envelopes (`prepare`, `plan`, `invocation`, `execution`,
-   `verification`), held directly to `tests/fixtures/system/action/v1/cases.json` (2026-12-23).
+   for the `ext.action/v1` plan record and its `ext.io/v1` exchanges (prepare, execute and
+   verify requests and responses), held directly to `tests/fixtures/system/action/v1/cases.json`
+   (2026-12-23).
 5. **Generate bindings & retire product Go contract imports.** Replace remaining outside
    imports of `src/ctx/system`, `src/ctx/web`, `src/ctn/contract`, and `src/cto/sandbox`
    with generated bindings from `tests/fixtures/`, make the product packages private, and

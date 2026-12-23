@@ -1,6 +1,6 @@
 name: CI checks
 
-# Shared planner and matrix runner for Engine, Core, Base and Runtime: plan, build lib/pledge and
+# Shared planner and matrix runner for Engine, Base and Runtime: plan, build lib/pledge and
 # lib/ledger once per runner for the cells that share that build, then run the cells.
 on:
   workflow_call:
@@ -194,8 +194,10 @@ jobs:
           if-no-files-found: ${{ matrix.artifact.if_no_files_found }}
           retention-days: ${{ matrix.artifact.retention_days }}
 
-  # The macOS cells, two at a time: when GitHub is short of macOS arm64 runners it cancels a job no
-  # runner picked up, so fewer wait at once (rerun.yml re-runs those that still miss). Same steps as test.
+  # The hosted macOS cells, three at a time per workflow: when GitHub is short of macOS arm64 runners it
+  # cancels a job no runner picked up, so fewer wait at once (rerun.yml re-runs those that still miss).
+  # Runtime holds most of them; Engine and Base keep at most one or two, so a push asks GitHub for no
+  # more than its five macOS runners at once. Same steps as test.
   test-macos:
     needs: [plan, build]
     if: >-
@@ -204,7 +206,7 @@ jobs:
     name: ${{ matrix.name }}
     strategy:
       fail-fast: false
-      max-parallel: 2
+      max-parallel: 3
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.macos_cells) }}
     runs-on: ${{ matrix.runs_on || matrix.runner }}

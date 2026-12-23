@@ -1,12 +1,12 @@
 name: Re-run unacquired
 
 # GitHub cancels a job no hosted runner picked up, which happens to macOS arm64 cells when GitHub
-# is short of those runners. When that is all that went wrong in a run of Engine, Core, Base or
+# is short of those runners. When that is all that went wrong in a run of Engine, Base or
 # Runtime, re-run its failed and cancelled jobs once. Those cells never ran, so this costs no
 # more runner time than the run was meant to. See scripts/ci/rerun_unacquired.py and docs/ci.md.
 on:
   workflow_run:
-    workflows: [Engine, Core, Base, Runtime]
+    workflows: [Engine, Base, Runtime]
     types: [completed]
 
 permissions:

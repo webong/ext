@@ -1,29 +1,28 @@
 # CI
 
-Engine, Core, Base and Runtime run on every push to `main` and every pull request. Each runs its selected cells in parallel and reports one stable result check for the workflow.
+Engine, Base and Runtime run on every push to `main` and every pull request. Each runs its selected cells in parallel and reports one stable result check for the workflow.
 
 | Workflow | Asks | Areas |
 | --- | --- | --- |
 | Engine (`engine.yml`) | Do the C libraries in `lib/` work across toolchains and architectures? | `engine/*` |
-| Core (`core.yml`) | Does every language SDK work, Go among them? | `core/*` |
 | Base (`base.yml`) | Do the products built on them work: the `ext` command, ctx, ctn and cto? | `base/*` |
-| Runtime (`runtime.yml`) | Do the native platform packages and their integrations work? | `runtime/*` |
+| Runtime (`runtime.yml`) | Does every language and every machine run it: each language SDK, Go among them, and the native platform packages of each OS? | `runtime/*` |
 
-Each workflow calls `.github/workflows/ci.yml`, which has the same four jobs for all four:
+Each workflow calls `.github/workflows/ci.yml`, which has the same four jobs for all three:
 
 | Job | Does |
 | --- | --- |
 | `plan` | validates the tables and runs `scripts/ci/plan.py`, which picks the cells to run |
 | `build` | builds `lib/pledge` and `lib/ledger` once per runner for the cells that share that build (see below); skipped when none does |
-| `test` | the matrix: one check per cell, such as `core/go (sdk, ubuntu-latest)` |
-| `result` | the workflow's one stable check (`Engine result`, `Core result`, `Base result`, `Runtime result`), which passes when the jobs before it did |
+| `test` | the matrix: one check per cell, such as `runtime/go (sdk, ubuntu-latest)` |
+| `result` | the workflow's one stable check (`Engine result`, `Base result`, `Runtime result`), which passes when the jobs before it did |
 
 GitHub shows each matrix cell as a check with its own runner and logs. Branch rules can require the
-four stable result checks and use them across changes to the matrix.
+three stable result checks and use them across changes to the matrix.
 
 ## How a run is planned
 
-The four workflows call `.github/workflows/ci.yml`, which runs `scripts/ci/plan.py` for the caller
+The three workflows call `.github/workflows/ci.yml`, which runs `scripts/ci/plan.py` for the caller
 using `.github/ci/areas.json`. That table lists every **area**, the tools it tests, the paths that
 concern it, and its jobs, each with its **cells**. A cell is one run: its name, its runner, the
 toolchains it needs (`setup`), its values (`vars`) and its script. The plan picks the cells; its
@@ -37,14 +36,14 @@ An area is named `<workflow>/<name>`, and the workflow it names runs its jobs:
 | `engine/ledger` | `lib/ledger`, the C ledger, on every toolchain |
 | `engine/embed` | the static ledger, Agenda and pledge linked into one shared library that exports none of their API, loaded beside Ext's own shared libraries (`tests/embed`) |
 | `engine/c2go` | the ccgo translation of the C libraries to Go, on each platform |
-| `core/go` | the Go SDK modules (`pkg/ext-go`) and the Go examples with the race detector (`sdk`); the modules on each OS and the bindings' tests against the real lib/pledge and lib/ledger, `scripts/ext-go-native.sh` (`native`); the host cases on the Go host (`hosts`, `hosts-windows`); and the C ABI guests and host cases without cgo (`purego`) |
-| `core/rust` | the Rust SDK (`pkg/ext-rust`): its checks, its binding of the C engine, statically or dynamically linked, and the guest core in WASI |
-| `core/zig` | the Zig SDK (`pkg/ext-zig`): its checks and its binding of the C engine, statically or dynamically linked |
-| `core/es` | the ECMAScript SDK (`pkg/ext-ts`): its Node.js addon over the C engine, statically or dynamically linked (`engine`), and the TypeScript JSON-line SDK (`sdk`) |
-| `core/swift` | the Swift SDK (`pkg/ext-darwin`): its package tests and the Objective-C check, on macOS |
-| `core/java` | the Java SDK (`pkg/ext-android`) over JNI on the JVM |
-| `core/python`, `core/ruby`, `core/php`, `core/lua`, `core/dotnet` | each JSON-line SDK (`sdk`, and the Lua rock as `rock`) and the shared host cases on that language's host (`hosts`, `hosts-windows`) |
-| `core/interop` | every language against each other, statically or dynamically linked: the cross-language suite (`tests/crosslang`) on the Go engine (`go-engine`, once per OS), the C engine's sanitizer suites and benchmarks with the suite on the C engine (`c-engine`, each linkage on Linux and macOS) |
+| `runtime/go` | the Go SDK modules (`pkg/ext-go`) and the Go examples with the race detector (`sdk`); the modules on each OS and the bindings' tests against the real lib/pledge and lib/ledger, `scripts/ext-go-native.sh` (`native`); the host cases on the Go host (`hosts`, `hosts-windows`); and the C ABI guests and host cases without cgo (`purego`) |
+| `runtime/rust` | the Rust SDK (`pkg/ext-rust`): its checks, its binding of the C engine, statically or dynamically linked, and the guest core in WASI |
+| `runtime/zig` | the Zig SDK (`pkg/ext-zig`): its checks and its binding of the C engine, statically or dynamically linked |
+| `runtime/es` | the ECMAScript SDK (`pkg/ext-ts`): its Node.js addon over the C engine, statically or dynamically linked (`engine`), and the TypeScript JSON-line SDK (`sdk`) |
+| `runtime/swift` | the Swift SDK (`pkg/ext-darwin`): its package tests and the Objective-C check, on macOS |
+| `runtime/java` | the Java SDK (`pkg/ext-android`) over JNI on the JVM |
+| `runtime/python`, `runtime/ruby`, `runtime/php`, `runtime/lua`, `runtime/dotnet` | each JSON-line SDK (`sdk`, and the Lua rock as `rock`) and the shared host cases on that language's host (`hosts`, `hosts-windows`) |
+| `runtime/interop` | every language against each other, statically or dynamically linked: the cross-language suite (`tests/crosslang`) on the Go engine (`go-engine`, once per OS), the C engine's sanitizer suites and benchmarks with the suite on the C engine (`c-engine`, each linkage on Linux and macOS) |
 | `base/ext` | the `ext` command on each OS: package acceptance, the product package entrypoints, the Windows source installer on Windows, and the installer and native integration tests elsewhere |
 | `base/ctx` | the context manager (`src/ctx`, with its web, system and ledger contracts) and its examples, on each OS |
 | `base/ctn` | the content manager (`src/ctn`) and its intelligence contracts, with the race detector |
@@ -56,15 +55,15 @@ An area is named `<workflow>/<name>`, and the workflow it names runs its jobs:
 | `runtime/dotnet-windows` | the Windows .NET libraries of `pkg/ext-windows` |
 
 A cell's check is named for its area, and its script follows the area: an area with one job names
-its cells `<area> (...)`, as in `core/rust (ubuntu-latest)`, and runs `scripts/ci/jobs/<area>.sh`; an
+its cells `<area> (...)`, as in `runtime/rust (ubuntu-latest)`, and runs `scripts/ci/jobs/<area>.sh`; an
 area with several puts the job first in the brackets, `<area> (<job>, ...)`, as in
-`core/go (sdk, ubuntu-latest)`, and runs `scripts/ci/jobs/<area>/<job>.sh`. A PR that runs part of
-a suite adds the parts it chose: `core/go (hosts, ubuntu-latest) [python]`. `plan.py --check` enforces both,
+`runtime/go (sdk, ubuntu-latest)`, and runs `scripts/ci/jobs/<area>/<job>.sh`. A PR that runs part of
+a suite adds the parts it chose: `runtime/go (hosts, ubuntu-latest) [python]`. `plan.py --check` enforces both,
 and that an area's name starts with a workflow in `.github/workflows`. One matrix per workflow
 runs the selected cells of its areas and any requested release dry runs.
 
 Before the matrix, a **build stage** (`build` in `ci.yml`) builds `lib/pledge` and `lib/ledger` once
-per runner for the jobs marked `"lib": true`. These are the Core jobs that run the C libraries. Each
+per runner for the jobs marked `"lib": true`. These are the Runtime language jobs that run the C libraries. Each
 build is `scripts/ci/build-lib.sh`:
 
 - `plugin/` is lib/pledge's Release build with its shared library: the static and shared host
@@ -85,11 +84,11 @@ runner's handling of `$GITHUB_ENV` and `$GITHUB_PATH` between steps and helpers 
 PowerShell steps. A cell may also name an artifact to keep, the Android emulator to run a script
 in, or `autocrlf_off` (Git keeps Windows line endings off before checkout).
 
-On a Ruby-only PR, the planner runs `core/ruby`: the Ruby SDK matrix and the host cases on the Ruby host.
+On a Ruby-only PR, the planner runs `runtime/ruby`: the Ruby SDK matrix and the host cases on the Ruby host.
 Each language's jobs take `lib/pledge` from the build stage; `scripts/pledge-cengine.sh` and
 `scripts/plugin-crosslang.sh` take the bindings, hosts and checks to run from the environment, and
 run everything when none are given.
-Every `core/*` job lists `lib/ledger/**` in its paths, so a change to the C ledger runs the SDKs that
+Every language job in `runtime/*` lists `lib/ledger/**` in its paths, so a change to the C ledger runs the SDKs that
 bind it as well as the `engine/ledger` area.
 The PHP, Lua, Python, .NET, and TypeScript SDKs have their own path rules. Shared engine changes
 and conformance fixtures can select several suites. Jobs with `pr_platform_paths` can select their
@@ -121,12 +120,12 @@ When GitHub is short of hosted macOS arm64 runners, it cancels a job that no run
 job was not acquired by Runner of type hosted even after multiple attempts"); that job ran no steps.
 Two things keep this from turning `main` red:
 
-- The macOS cells run in a matrix of their own, `test-macos` in `ci.yml`, at most two at a time per
+- The macOS cells run in a matrix of their own, `test-macos` in `ci.yml`, at most three at a time per
   workflow (`max-parallel`), so fewer of them wait for a runner at once. Their check names are the same.
 - Cells marked `"self_hosted": true` run on a self-hosted macOS runner when the repository variable
   `CI_SELF_HOSTED_MACOS` holds its labels (`self-hosted,ext-mac`), on a push, a manual run or a pull
   request from a branch of this repository, never on a fork's. See below.
-- `rerun.yml` watches Engine, Core, Base and Runtime. When a run's first attempt fails only because
+- `rerun.yml` watches Engine, Base and Runtime. When a run's first attempt fails only because
   jobs were never picked up (`scripts/ci/rerun_unacquired.py` decides), it re-runs that run's failed
   and cancelled jobs once. A run with a real failure is left alone. Like every `workflow_run`
   workflow, it takes effect only from the default branch.
@@ -191,7 +190,7 @@ the `runtime/native` area, not its Go ones.
 Each language's own tests live in `scripts/lang/<language>.sh` (`test`, and commands such as `pack`
 or `typecheck`), which the job scripts call. The cross-runtime suites
 (`scripts/plugin-crosslang.sh`, `pledge-cengine.sh`, `plugin-wasi-core.sh`,
-`host-cases.sh`) test the languages against each other: they run in `core/interop` and in each
+`host-cases.sh`) test the languages against each other: they run in `runtime/interop` and in each
 language's `hosts` jobs.
 
 ## Adding to CI
@@ -236,7 +235,7 @@ See [module versioning](module-versioning.md) for tag and version rules.
 | Run | Packages | Publishes |
 | --- | --- | --- |
 | tag push | the package whose prefix the tag starts with (the longest prefix wins) | yes |
-| pull request with `release:<package>` | the labelled packages in Engine, Core, Base, or Runtime | no |
+| pull request with `release:<package>` | the labelled packages in Engine, Base, or Runtime | no |
 | `gh workflow run release.yml -f package=<name> [-f version=X.Y.Z]` | that package | no |
 | `gh workflow run release.yml -f package=<name> -f tag=<tag>` | that package, which must own the tag | yes, as the tag's push would |
 

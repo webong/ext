@@ -520,7 +520,7 @@
       "tag_prefixes": [
         "ext-ruby-v"
       ],
-      "workflow": "core",
+      "workflow": "runtime",
       "version_default": null,
       "publishes": "ext-io and ext-io-host gems (GitHub release)",
       "build": [
@@ -544,7 +544,7 @@
       "tag_prefixes": [
         "ext-php-v"
       ],
-      "workflow": "core",
+      "workflow": "runtime",
       "version_default": null,
       "publishes": "webong/ext-io Composer zip (GitHub release)",
       "build": [
@@ -570,7 +570,7 @@
       "tag_prefixes": [
         "ext-lua-v"
       ],
-      "workflow": "core",
+      "workflow": "runtime",
       "version_default": null,
       "publishes": "ext-io rock, rockspecs and host source (GitHub release)",
       "build": [

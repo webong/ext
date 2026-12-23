@@ -2,9 +2,10 @@
  * ext_ledger_backend the caller supplies. Records, namespace roots, the map of
  * namespaces, changes and commits are canonical JSON objects named by their
  * SHA-256; the head ref names the last commit, and a write is durable once the
- * head moves to it by compare-and-swap. Like every backend it keeps the whole
- * state in memory, and the Merkle maps beside it so a commit writes only the
- * nodes it changed. */
+ * head moves to it by compare-and-swap. Opening the store reads the commit
+ * chain and each namespace's root and schema; a namespace's maps and records
+ * are read the first time something needs them (ll_state_load, or a write to
+ * it) and kept, so a commit writes only the nodes it changed. */
 #include "ledger_internal.h"
 
 #include <stddef.h>
@@ -15,20 +16,24 @@
 #define HEAD "head"
 
 typedef struct {
-  ll_tree *vertices, *edges;
   char schema[65];
+  char vertices_root[65], edges_root[65]; /* the roots of its maps at the head */
+  ll_tree *vertices, *edges;              /* NULL until read: ns_maps */
 } obj_ns;
 
 typedef struct {
   ll_backend backend;
   ext_ledger_backend be;
   int has_head, has_token, stale, maps_current;
+  int missing;         /* get_object found an object absent */
   char head[65];       /* the last commit this handle saw */
   char head_graph[65]; /* that commit's map of namespaces */
   uint64_t token;
   ll_tree *graph;  /* namespace -> namespace root */
   ll_map spaces;   /* namespace -> obj_ns* */
 } obj_backend;
+
+static int ob_load(void *arg, ll_state *state, const ll_s *name);
 
 /* ---- hashes and objects ---- */
 
@@ -65,7 +70,10 @@ static int get_object(void *arg, const char hash[65], lj_value **out) {
   uint8_t *bytes = NULL;
   size_t len = 0;
   int rc = ob->be.get(ob->be.user, raw, &bytes, &len);
-  if (rc == EXT_LEDGER_NOT_FOUND) return EXT_LEDGER_IO; /* a reachable object is missing: the storage is corrupt */
+  if (rc == EXT_LEDGER_NOT_FOUND) { /* a reachable object is missing: the storage is corrupt, or it was collected (ob_load) */
+    ob->missing = 1;
+    return EXT_LEDGER_IO;
+  }
   if (rc) return rc;
   char check[65];
   ll_sha256_hex(bytes, len, check);
@@ -196,11 +204,18 @@ static void maps_free(obj_backend *ob) {
   ob->maps_current = 0;
 }
 
+/* Reads a namespace's maps when they have not been read since the head moved. */
+static int ns_maps(obj_backend *ob, obj_ns *ns) {
+  int rc = 0;
+  if (!ns->vertices) rc = ll_tree_read(ns->vertices_root, get_object, ob, &ns->vertices);
+  if (!rc && !ns->edges) rc = ll_tree_read(ns->edges_root, get_object, ob, &ns->edges);
+  return rc;
+}
+
 typedef struct {
   obj_backend *ob;
-  ll_state *state; /* NULL: the maps only */
+  ll_state *state; /* NULL: the namespace roots only */
   int edges;
-  int rc;
 } loader;
 
 static int load_record(void *arg, const ll_s *id, const char hash[65]) {
@@ -218,6 +233,8 @@ static int load_record(void *arg, const ll_s *id, const char hash[65]) {
   return rc;
 }
 
+/* Reads a namespace's root and, with a state, registers its schema and
+ * revision there and leaves its records in storage until they are needed. */
 static int load_namespace(void *arg, const ll_s *name, const char hash[65]) {
   loader *l = arg;
   obj_backend *ob = l->ob;
@@ -225,15 +242,12 @@ static int load_namespace(void *arg, const ll_s *name, const char hash[65]) {
   int rc = get_object(ob, hash, &root);
   if (rc) return rc;
   obj_ns *ns = calloc(1, sizeof *ns);
-  char vertices[65], edges[65];
   uint64_t revision = 0;
   if (!ns) rc = EXT_LEDGER_IO;
-  if (!rc && (hash_field(root, "schema", ns->schema) || hash_field(root, "vertices", vertices) || hash_field(root, "edges", edges) ||
-              uint_field(root, "revision", &revision)))
+  if (!rc && (hash_field(root, "schema", ns->schema) || hash_field(root, "vertices", ns->vertices_root) ||
+              hash_field(root, "edges", ns->edges_root) || uint_field(root, "revision", &revision)))
     rc = EXT_LEDGER_IO;
   lj_free(root);
-  if (!rc) rc = ll_tree_read(vertices, get_object, ob, &ns->vertices);
-  if (!rc) rc = ll_tree_read(edges, get_object, ob, &ns->edges);
   if (!rc && l->state) {
     lj_value *v;
     ll_schema schema;
@@ -243,7 +257,11 @@ static int load_namespace(void *arg, const ll_s *name, const char hash[65]) {
       if (!rc) { /* decoded: schema is ours to free */
         if (!ll_s_eq(&schema.ns, name)) rc = EXT_LEDGER_IO;
         if (!rc) rc = ll_state_set_schema(l->state, &schema);
-        if (!rc) ll_state_ns(l->state, LL_S(*name), name->n)->revision = revision;
+        if (!rc) {
+          ll_namespace *space = ll_state_ns(l->state, LL_S(*name), name->n);
+          space->revision = revision;
+          space->loaded = 0;
+        }
         ll_schema_free(&schema);
       }
     }
@@ -256,21 +274,13 @@ static int load_namespace(void *arg, const ll_s *name, const char hash[65]) {
   return 0;
 }
 
-/* Reads the maps of the commit whose map of namespaces is graph, and with a
- * state the schemas and records too. */
+/* Reads the map of namespaces graph and every namespace's root, and with a
+ * state the schemas too. Maps and records wait until they are needed. */
 static int load_maps(obj_backend *ob, const char graph[65], ll_state *state) {
   maps_free(ob);
   int rc = ll_tree_read(graph, get_object, ob, &ob->graph);
-  loader l = {ob, state, 0, 0};
+  loader l = {ob, state, 0};
   if (!rc) rc = ll_tree_each(ob->graph, load_namespace, &l);
-  /* Every namespace first, then their vertices, then their edges, which name vertices. */
-  for (int edges = 0; !rc && state && edges < 2; edges++) {
-    l.edges = edges;
-    LL_MAP_EACH(&ob->spaces, slot) {
-      obj_ns *ns = slot->value;
-      if ((rc = ll_tree_each(edges ? ns->edges : ns->vertices, load_record, &l))) break;
-    }
-  }
   if (rc) {
     maps_free(ob);
     return rc;
@@ -286,6 +296,39 @@ static int empty_maps(obj_backend *ob) {
   if (!ob->graph) return EXT_LEDGER_IO;
   ob->maps_current = 1;
   return 0;
+}
+
+static int current_maps(obj_backend *ob) {
+  if (ob->maps_current) return 0;
+  return ob->has_head ? load_maps(ob, ob->head_graph, NULL) : empty_maps(ob);
+}
+
+static int read_head(obj_backend *ob, char hash[65]);
+
+/* The state's loader: reads the records of name at the head this handle saw,
+ * which is the state's cursor. A failure leaves the handle to read the whole
+ * state again at the next refresh. An object missing after the head moved on
+ * was collected, since nothing reaches it any more: the answer is LL_RETRY, and
+ * the store reads again at the new head. */
+static int ob_load(void *arg, ll_state *state, const ll_s *name) {
+  obj_backend *ob = arg;
+  ob->missing = 0;
+  int rc = current_maps(ob);
+  obj_ns *ns = rc ? NULL : ll_map_get(&ob->spaces, LL_S(*name), name->n);
+  if (!rc && !ns) rc = EXT_LEDGER_IO; /* registered in the state but not at the head */
+  if (!rc) rc = ns_maps(ob, ns);
+  /* Its vertices, then its edges, which name them. */
+  loader l = {ob, state, 0};
+  if (!rc) rc = ll_tree_each(ns->vertices, load_record, &l);
+  l.edges = 1;
+  if (!rc) rc = ll_tree_each(ns->edges, load_record, &l);
+  if (rc) {
+    char head[65];
+    if (ob->missing && ob->has_head && read_head(ob, head) == 0 && memcmp(head, ob->head, 64) != 0) rc = LL_RETRY;
+    ob->stale = 1;
+    ob->maps_current = 0;
+  }
+  return rc;
 }
 
 /* ---- reading ---- */
@@ -404,6 +447,8 @@ static int reload(obj_backend *ob, ll_state *state) {
     if ((rc = empty_maps(ob))) return rc;
     ll_state_free(state);
     ll_state_init(state);
+    state->load = ob_load;
+    state->load_arg = ob;
     ob->has_head = 0;
     ob->has_token = has_token;
     ob->token = token;
@@ -415,6 +460,8 @@ static int reload(obj_backend *ob, ll_state *state) {
   if ((rc = read_commit(ob, head, &c))) return rc;
   ll_state fresh;
   ll_state_init(&fresh);
+  fresh.load = ob_load;
+  fresh.load_arg = ob;
   uint64_t cursor = c.cursor, floor = c.floor;
   char graph[65];
   memcpy(graph, c.graph, 65);
@@ -492,7 +539,7 @@ static int ob_begin_write(ll_backend *b, const ext_ledger_context *ctx, ll_state
   (void)ctx;
   obj_backend *ob = (obj_backend *)b;
   int rc = ob_refresh(b, state);
-  if (!rc && !ob->maps_current) rc = ob->has_head ? load_maps(ob, ob->head_graph, NULL) : empty_maps(ob);
+  if (!rc) rc = current_maps(ob);
   return rc;
 }
 
@@ -515,9 +562,15 @@ static obj_ns *namespace_of(obj_backend *ob, const ll_s *name, int create) {
 /* Writes a namespace's root and puts it in the map of namespaces. */
 static int write_root(obj_backend *ob, const ll_s *name, obj_ns *ns, uint64_t revision) {
   char vertices[65], edges[65], root[65];
-  int rc = ll_tree_write(ns->vertices, put_object, ob, vertices);
-  if (!rc) rc = ll_tree_write(ns->edges, put_object, ob, edges);
+  int rc = 0;
+  /* Maps not read since the head moved are unchanged: their roots stand. */
+  if (ns->vertices) rc = ll_tree_write(ns->vertices, put_object, ob, vertices);
+  else memcpy(vertices, ns->vertices_root, 65);
+  if (!rc && ns->edges) rc = ll_tree_write(ns->edges, put_object, ob, edges);
+  else if (!rc) memcpy(edges, ns->edges_root, 65);
   if (rc) return rc;
+  memcpy(ns->vertices_root, vertices, 65);
+  memcpy(ns->edges_root, edges, 65);
   lj_buf b = {0};
   lj_buf_putc(&b, '{');
   write_hash(&b, "edges", edges);
@@ -601,7 +654,7 @@ static int ob_write_commit(ll_backend *b, ll_state *state, const ll_retained *r,
   const ll_change *c = r->change;
   obj_ns *ns = namespace_of(ob, &c->ns, 0);
   if (!ns) return failed(ob, EXT_LEDGER_IO);
-  int rc = 0;
+  int rc = ns_maps(ob, ns);
   for (size_t i = 0; !rc && i < c->ndeleted_edges; i++) rc = ll_tree_del(ns->edges, &c->deleted_edges[i]);
   for (size_t i = 0; !rc && i < c->ndeleted_vertices; i++) rc = ll_tree_del(ns->vertices, &c->deleted_vertices[i]);
   if (!rc) rc = write_records(ob, ns->vertices, c->vertices, c->nvertices);

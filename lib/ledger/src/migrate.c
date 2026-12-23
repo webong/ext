@@ -118,14 +118,15 @@ static int preflight(const ll_namespace *source, const ll_schema *target, const 
   return 0;
 }
 
-static int find_references(const ll_state *state, const ll_s *from, const ext_ledger_context *ctx,
+static int find_references(ll_state *state, const ll_s *from, const ext_ledger_context *ctx,
                            const ll_namespace **owner, int *edges) {
   *owner = NULL;
   LL_MAP_EACH(&state->namespaces, slot) {
     int rc = ll_ctx_check(ctx);
     if (rc) return rc;
-    const ll_namespace *ns = slot->value;
+    ll_namespace *ns = slot->value;
     if (ll_s_eq(&ns->schema.ns, from) || (*owner && ll_s_cmp(&ns->schema.ns, &(*owner)->schema.ns) >= 0)) continue;
+    if ((rc = ll_state_load(state, ns))) return rc;
     const ll_map *maps[] = {&ns->vertices, &ns->edges};
     for (int i = 0; i < 2 && *owner != ns; i++) {
       LL_MAP_EACH(maps[i], record_slot) {
@@ -216,8 +217,10 @@ int ll_plan_namespace_migration(ll_state *state, const ll_s *from, const ll_sche
   if (rc) return rc;
   if (ll_check_name(LL_S(*from), from->n) || ll_s_eq(from, &target->ns) || ll_schema_validate(target))
     return EXT_LEDGER_INVALID;
-  const ll_namespace *source = ll_state_ns(state, LL_S(*from), from->n);
-  const ll_namespace *destination = ll_state_ns(state, LL_S(target->ns), target->ns.n);
+  ll_namespace *source, *destination;
+  if ((rc = ll_state_records(state, LL_S(*from), from->n, &source)) ||
+      (rc = ll_state_records(state, LL_S(target->ns), target->ns.n, &destination)))
+    return rc;
   int have_source = source && (source->vertices.len || source->edges.len);
   const ll_namespace *reference_owner = NULL;
   int reference_edges = 0;

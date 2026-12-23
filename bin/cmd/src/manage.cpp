@@ -8,6 +8,7 @@
 #include <ostream>
 
 #include "author.hpp"
+#include "govern.hpp"
 #include "graph.hpp"
 #include "index.hpp"
 #include "inventory.hpp"
@@ -43,6 +44,7 @@ const char* const kManageUsage =
     "       ext package inventory [scan] [--installer NAME] [--scope ID] [--json]\n"
     "       ext package claims [scan] [--adapter NAME] [--json]\n"
     "       ext package resolve [REQUIREMENT...] [--file PATH] [--pin ID] [--require-pin] [--prefer-installer NAME]... [--json | --exec -- COMMAND...]\n"
+    "       ext package govern <bind|unbind|bindings|drift|audit> [OPTIONS]\n"
     "       ext package index <output> <archive>...";
 
 namespace {
@@ -83,6 +85,7 @@ int Manager::run(const Args& args, Streams& io) {
   if (sub == "inventory") return run_package_inventory(store_, trust_, rest, io);
   if (sub == "claims") return run_package_claims(store_, trust_, rest, io);
   if (sub == "resolve") return run_package_resolve(store_, rest, io);
+  if (sub == "govern") return run_package_govern(store_, trust_, rest, io);
   if (sub == "serve") return run_package_serve(store_, trust_, rest, io);
   if (sub == "list" || sub == "ls") {
     if (!rest.empty()) {

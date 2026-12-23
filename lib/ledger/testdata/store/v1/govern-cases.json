@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "about": "Fixtures for the ext.govern ledger namespace: consumer binding validation and drift detection.",
+  "bindings": [
+    {
+      "name": "valid-jdk-binding",
+      "valid": true,
+      "binding": {
+        "consumer": "repo/app",
+        "capability": "jdk",
+        "constraint": ">=17,<22",
+        "claim_id": "java:openjdk17",
+        "installation": "openjdk@17",
+        "installer": "homebrew",
+        "version": "17.0.13",
+        "pinned": true,
+        "bound_at": "2026-12-23T12:00:00Z"
+      }
+    },
+    {
+      "name": "reject-missing-consumer",
+      "valid": false,
+      "binding": {
+        "capability": "jdk",
+        "claim_id": "java:openjdk17",
+        "installation": "openjdk@17",
+        "installer": "homebrew",
+        "version": "17.0.13",
+        "bound_at": "2026-12-23T12:00:00Z"
+      }
+    },
+    {
+      "name": "reject-bad-timestamp",
+      "valid": false,
+      "binding": {
+        "consumer": "repo/app",
+        "capability": "jdk",
+        "claim_id": "java:openjdk17",
+        "installation": "openjdk@17",
+        "installer": "homebrew",
+        "version": "17.0.13",
+        "bound_at": "not-a-time"
+      }
+    },
+    {
+      "name": "reject-unknown-field",
+      "valid": false,
+      "binding": {
+        "consumer": "repo/app",
+        "capability": "jdk",
+        "claim_id": "java:openjdk17",
+        "installation": "openjdk@17",
+        "installer": "homebrew",
+        "version": "17.0.13",
+        "bound_at": "2026-12-23T12:00:00Z",
+        "extra": 1
+      }
+    }
+  ]
+}

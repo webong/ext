@@ -55,6 +55,7 @@ add_library(ext_cli_core STATIC
   src/execution.cpp
   src/fetchlib.cpp
   src/fsutil.cpp
+  src/govern.cpp
   src/home.cpp
   src/graph.cpp
   src/index.cpp
@@ -130,7 +131,7 @@ endif()
 
 if(EXT_CLI_BUILD_TESTS)
   enable_testing()
-  foreach(t json registry config app package privilege support source)
+  foreach(t json registry config app package privilege govern support source)
     add_executable(ext_cli_${t}_test tests/${t}_test.cpp)
     target_compile_options(ext_cli_${t}_test PRIVATE ${EXT_CLI_WARN})
     target_link_libraries(ext_cli_${t}_test PRIVATE ext_cli_core)

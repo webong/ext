@@ -220,6 +220,8 @@ func (h Host) Execute(ctx context.Context, run string, resume bool) error {
 		return fmt.Errorf("%w: %w", ErrBlocked, err)
 	}
 	invocation := contract.Invocation{APIVersion: contract.APIVersion, Plan: p.Plan, Claim: run + "-execute-1"}
+	// reported is the adapter's execute response when this call received one.
+	var reported *contract.Execution
 	switch decision.Next {
 	case "prepare":
 		var fresh contract.Plan
@@ -237,12 +239,16 @@ func (h Host) Execute(ctx context.Context, run string, resume bool) error {
 				return fmt.Errorf("denied: %w", err)
 			}
 		}
-		copied, cleanup, err := h.snapshotSource(ctx, p.Plan.Intent.Source)
-		if err != nil {
-			return err
+		// Only install and update carry an artifact; remove and run act on the
+		// exact installation the plan names.
+		if source := p.Plan.Intent.Source; source != nil {
+			copied, cleanup, err := h.snapshotSource(ctx, *source)
+			if err != nil {
+				return err
+			}
+			defer cleanup()
+			invocation.Source = &copied
 		}
-		defer cleanup()
-		invocation.Source = &copied
 		if err = h.claim(ctx, run, "execute"); err != nil {
 			return err
 		}
@@ -257,6 +263,11 @@ func (h Host) Execute(ctx context.Context, run string, resume bool) error {
 			}
 		} else {
 			invokeErr = h.call(ctx, s, "execute", invocation, &result)
+		}
+		// The effect stays unknown until verification resolves it; the adapter's
+		// response (a run's exit code among it) is recorded with that resolution.
+		if invokeErr == nil {
+			reported = &result
 		}
 		if err = h.complete(ctx, run, "execute", "unknown", nil); err != nil {
 			return err
@@ -288,7 +299,11 @@ func (h Host) Execute(ctx context.Context, run string, resume bool) error {
 		return fmt.Errorf("%w: %w", ErrBlocked, err)
 	}
 	if decision.ResolveExecution {
-		if err = h.complete(ctx, run, "execute", "succeeded", evidence.Outcome); err != nil {
+		resolved := map[string]any{"verification": evidence.Outcome}
+		if reported != nil {
+			resolved["execution"] = reported
+		}
+		if err = h.complete(ctx, run, "execute", "succeeded", resolved); err != nil {
 			return err
 		}
 	}

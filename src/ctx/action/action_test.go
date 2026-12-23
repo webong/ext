@@ -115,7 +115,7 @@ func fixture(t *testing.T) (Host, *testAdapter, contract.Prepare) {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256([]byte("pinned source"))
-	intent := contract.Intent{Action: "install", Scope: "test", Package: "demo", Version: "1", Source: contract.Source{Path: source, SHA256: hex.EncodeToString(sum[:])}}
+	intent := contract.Intent{Action: "install", Scope: "test", Package: "demo", Version: "1", Source: &contract.Source{Path: source, SHA256: hex.EncodeToString(sum[:])}}
 	adapter := &testAdapter{storePath: storePath, plan: contract.Plan{APIVersion: contract.APIVersion, Intent: intent, Summary: "Install demo", Precondition: "absent", Expected: contract.Expected{ID: "demo", Scope: "test", Package: "demo", Version: "1"}, Privilege: "none"}, selection: Selection{Installer: "test", Identity: pledge.Identity{ID: "test", Revision: "1"}, Digests: map[string]string{"test": strings.Repeat("a", 64)}}}
 	return Host{Agenda: a, Store: store, Open: func(context.Context, string) (Session, error) { return adapter, nil }}, adapter, contract.Prepare{APIVersion: contract.APIVersion, Intent: intent}
 }
@@ -305,18 +305,31 @@ func TestActionCrashChild(t *testing.T) {
 // escaping, optional identity version, map ordering and exact uint64 values.
 func TestNativeProposalDigestCompatibility(t *testing.T) {
 	h, s, _ := fixture(t)
-	for _, value := range []string{"plain", "<>&\u2028\u2029é", "quote\" slash\\ tab\t\x1b"} {
-		for _, version := range []string{"", "1.2.3"} {
-			p := Proposal{Run: strings.Repeat("a", 32), Adapter: s.selection, InventoryRevision: ^uint64(0), Plan: s.plan}
-			p.Plan.Summary = value
-			p.Adapter.Identity.Version = version
-			p.Adapter.Digests = map[string]string{"z": strings.Repeat("b", 64), "a<é": strings.Repeat("a", 64)}
-			got, err := h.Agenda.Action("action_proposal", map[string]any{"proposal": p})
-			if err != nil {
-				t.Fatal(err)
-			}
-			if got.Digest != Digest(p) {
-				t.Fatalf("digest mismatch for %q / %q: C %s Go %s", value, version, got.Digest, Digest(p))
+	// Remove and run carry no source, run carries args, and update a source.
+	plans := []contract.Plan{s.plan}
+	for _, change := range []func(*contract.Intent){
+		func(i *contract.Intent) { i.Action, i.Source = contract.Remove, nil },
+		func(i *contract.Intent) { i.Action, i.Source, i.Args = contract.Run, nil, []string{"<a>", "b&c"} },
+		func(i *contract.Intent) { i.Action = contract.Update },
+	} {
+		plan := s.plan
+		change(&plan.Intent)
+		plans = append(plans, plan)
+	}
+	for _, plan := range plans {
+		for _, value := range []string{"plain", "<>&\u2028\u2029é", "quote\" slash\\ tab\t\x1b"} {
+			for _, version := range []string{"", "1.2.3"} {
+				p := Proposal{Run: strings.Repeat("a", 32), Adapter: s.selection, InventoryRevision: ^uint64(0), Plan: plan}
+				p.Plan.Summary = value
+				p.Adapter.Identity.Version = version
+				p.Adapter.Digests = map[string]string{"z": strings.Repeat("b", 64), "a<é": strings.Repeat("a", 64)}
+				got, err := h.Agenda.Action("action_proposal", map[string]any{"proposal": p})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got.Digest != Digest(p) {
+					t.Fatalf("digest mismatch for %s %q / %q: C %s Go %s", plan.Intent.Action, value, version, got.Digest, Digest(p))
+				}
 			}
 		}
 	}

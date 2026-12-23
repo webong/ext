@@ -58,7 +58,11 @@
           "action": "update",
           "scope": "homebrew/system",
           "package": "openjdk@17",
-          "version": "17.0.14"
+          "version": "17.0.14",
+          "source": {
+            "url": "https://releases.example.com/openjdk-17.0.14.tar.gz",
+            "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          }
         },
         "kind": "request"
       }

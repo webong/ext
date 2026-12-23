@@ -1539,6 +1539,726 @@
       "operation": "action_future",
       "input": {},
       "code": "unsupported"
+    },
+    {
+      "name": "remove proposal digest",
+      "operation": "action_proposal",
+      "input": {
+        "proposal": {
+          "run": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "adapter": {
+            "installer": "test",
+            "identity": {
+              "id": "test",
+              "revision": "1"
+            },
+            "digests": {
+              "test": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "inventory_revision": 9007199254740993,
+          "plan": {
+            "apiVersion": "ext.action/v1",
+            "intent": {
+              "action": "remove",
+              "scope": "test",
+              "package": "demo",
+              "version": "1"
+            },
+            "summary": "Remove demo",
+            "precondition": "absent",
+            "expected": {
+              "id": "demo",
+              "scope": "test",
+              "package": "demo",
+              "version": "1"
+            },
+            "privilege": "none"
+          }
+        }
+      },
+      "expect": {
+        "digest": "d0a186ccfa396649b153a640202765989b7ad8b649eedb64ba78405ca6eb2d31"
+      }
+    },
+    {
+      "name": "run proposal digest",
+      "operation": "action_proposal",
+      "input": {
+        "proposal": {
+          "run": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "adapter": {
+            "installer": "test",
+            "identity": {
+              "id": "test",
+              "revision": "1"
+            },
+            "digests": {
+              "test": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "inventory_revision": 9007199254740993,
+          "plan": {
+            "apiVersion": "ext.action/v1",
+            "intent": {
+              "action": "run",
+              "scope": "test",
+              "package": "demo",
+              "version": "1",
+              "args": [
+                "--version"
+              ]
+            },
+            "summary": "Run demo",
+            "precondition": "absent",
+            "expected": {
+              "id": "demo",
+              "scope": "test",
+              "package": "demo",
+              "version": "1"
+            },
+            "privilege": "none"
+          }
+        }
+      },
+      "expect": {
+        "digest": "249de9fc6c538ddb3fc1b9d7017eb6d7d3f73b820317e996bd1fbf559bee704b"
+      }
+    },
+    {
+      "name": "update proposal digest",
+      "operation": "action_proposal",
+      "input": {
+        "proposal": {
+          "run": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "adapter": {
+            "installer": "test",
+            "identity": {
+              "id": "test",
+              "revision": "1"
+            },
+            "digests": {
+              "test": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "inventory_revision": 9007199254740993,
+          "plan": {
+            "apiVersion": "ext.action/v1",
+            "intent": {
+              "action": "update",
+              "scope": "test",
+              "package": "demo",
+              "version": "2",
+              "source": {
+                "path": "/tmp/demo-2",
+                "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+              }
+            },
+            "summary": "Update demo",
+            "precondition": "absent",
+            "expected": {
+              "id": "demo",
+              "scope": "test",
+              "package": "demo",
+              "version": "2"
+            },
+            "privilege": "none"
+          }
+        }
+      },
+      "expect": {
+        "digest": "3dfe70cdb171653ca1de1362e0e470debaa4b31f5f449ddf6f194e485cb25051"
+      }
+    },
+    {
+      "name": "removal proven by absence",
+      "operation": "action_verify",
+      "input": {
+        "proposal": {
+          "run": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "adapter": {
+            "installer": "test",
+            "identity": {
+              "id": "test",
+              "revision": "1"
+            },
+            "digests": {
+              "test": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "inventory_revision": 9007199254740993,
+          "plan": {
+            "apiVersion": "ext.action/v1",
+            "intent": {
+              "action": "remove",
+              "scope": "test",
+              "package": "demo",
+              "version": "1"
+            },
+            "summary": "Remove demo",
+            "precondition": "absent",
+            "expected": {
+              "id": "demo",
+              "scope": "test",
+              "package": "demo",
+              "version": "1"
+            },
+            "privilege": "none"
+          }
+        },
+        "evidence": {
+          "apiVersion": "ext.action/v1",
+          "outcome": "satisfied",
+          "inventory": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "test",
+                "coverage": {
+                  "state": "complete"
+                }
+              }
+            ],
+            "installations": []
+          }
+        }
+      },
+      "expect": {
+        "next": "publish",
+        "resolve_execution": false
+      }
+    },
+    {
+      "name": "removal proven while another version remains",
+      "operation": "action_verify",
+      "input": {
+        "proposal": {
+          "run": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "adapter": {
+            "installer": "test",
+            "identity": {
+              "id": "test",
+              "revision": "1"
+            },
+            "digests": {
+              "test": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "inventory_revision": 9007199254740993,
+          "plan": {
+            "apiVersion": "ext.action/v1",
+            "intent": {
+              "action": "remove",
+              "scope": "test",
+              "package": "demo",
+              "version": "1"
+            },
+            "summary": "Remove demo",
+            "precondition": "absent",
+            "expected": {
+              "id": "demo",
+              "scope": "test",
+              "package": "demo",
+              "version": "1"
+            },
+            "privilege": "none"
+          }
+        },
+        "evidence": {
+          "apiVersion": "ext.action/v1",
+          "outcome": "satisfied",
+          "inventory": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "test",
+                "coverage": {
+                  "state": "complete"
+                }
+              }
+            ],
+            "installations": [
+              {
+                "id": "demo",
+                "scope": "test",
+                "package": "demo",
+                "version": "0.9"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "next": "publish",
+        "resolve_execution": false
+      }
+    },
+    {
+      "name": "removal not proven while the installation remains",
+      "operation": "action_verify",
+      "input": {
+        "proposal": {
+          "run": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "adapter": {
+            "installer": "test",
+            "identity": {
+              "id": "test",
+              "revision": "1"
+            },
+            "digests": {
+              "test": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "inventory_revision": 9007199254740993,
+          "plan": {
+            "apiVersion": "ext.action/v1",
+            "intent": {
+              "action": "remove",
+              "scope": "test",
+              "package": "demo",
+              "version": "1"
+            },
+            "summary": "Remove demo",
+            "precondition": "absent",
+            "expected": {
+              "id": "demo",
+              "scope": "test",
+              "package": "demo",
+              "version": "1"
+            },
+            "privilege": "none"
+          }
+        },
+        "evidence": {
+          "apiVersion": "ext.action/v1",
+          "outcome": "satisfied",
+          "inventory": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "test",
+                "coverage": {
+                  "state": "complete"
+                }
+              }
+            ],
+            "installations": [
+              {
+                "id": "demo",
+                "scope": "test",
+                "package": "demo",
+                "version": "1"
+              }
+            ]
+          }
+        }
+      },
+      "code": "busy"
+    },
+    {
+      "name": "partial evidence cannot prove a removal",
+      "operation": "action_verify",
+      "input": {
+        "proposal": {
+          "run": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "adapter": {
+            "installer": "test",
+            "identity": {
+              "id": "test",
+              "revision": "1"
+            },
+            "digests": {
+              "test": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "inventory_revision": 9007199254740993,
+          "plan": {
+            "apiVersion": "ext.action/v1",
+            "intent": {
+              "action": "remove",
+              "scope": "test",
+              "package": "demo",
+              "version": "1"
+            },
+            "summary": "Remove demo",
+            "precondition": "absent",
+            "expected": {
+              "id": "demo",
+              "scope": "test",
+              "package": "demo",
+              "version": "1"
+            },
+            "privilege": "none"
+          }
+        },
+        "evidence": {
+          "apiVersion": "ext.action/v1",
+          "outcome": "satisfied",
+          "inventory": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "test",
+                "coverage": {
+                  "state": "partial"
+                }
+              }
+            ],
+            "installations": []
+          }
+        }
+      },
+      "code": "busy"
+    },
+    {
+      "name": "run verified by the installation it ran",
+      "operation": "action_verify",
+      "input": {
+        "proposal": {
+          "run": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "adapter": {
+            "installer": "test",
+            "identity": {
+              "id": "test",
+              "revision": "1"
+            },
+            "digests": {
+              "test": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "inventory_revision": 9007199254740993,
+          "plan": {
+            "apiVersion": "ext.action/v1",
+            "intent": {
+              "action": "run",
+              "scope": "test",
+              "package": "demo",
+              "version": "1",
+              "args": [
+                "--version"
+              ]
+            },
+            "summary": "Run demo",
+            "precondition": "absent",
+            "expected": {
+              "id": "demo",
+              "scope": "test",
+              "package": "demo",
+              "version": "1"
+            },
+            "privilege": "none"
+          }
+        },
+        "evidence": {
+          "apiVersion": "ext.action/v1",
+          "outcome": "satisfied",
+          "inventory": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "test",
+                "coverage": {
+                  "state": "complete"
+                }
+              }
+            ],
+            "installations": [
+              {
+                "id": "demo",
+                "scope": "test",
+                "package": "demo",
+                "version": "1"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "next": "publish",
+        "resolve_execution": false
+      }
+    },
+    {
+      "name": "run not verified without its installation",
+      "operation": "action_verify",
+      "input": {
+        "proposal": {
+          "run": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "adapter": {
+            "installer": "test",
+            "identity": {
+              "id": "test",
+              "revision": "1"
+            },
+            "digests": {
+              "test": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "inventory_revision": 9007199254740993,
+          "plan": {
+            "apiVersion": "ext.action/v1",
+            "intent": {
+              "action": "run",
+              "scope": "test",
+              "package": "demo",
+              "version": "1",
+              "args": [
+                "--version"
+              ]
+            },
+            "summary": "Run demo",
+            "precondition": "absent",
+            "expected": {
+              "id": "demo",
+              "scope": "test",
+              "package": "demo",
+              "version": "1"
+            },
+            "privilege": "none"
+          }
+        },
+        "evidence": {
+          "apiVersion": "ext.action/v1",
+          "outcome": "satisfied",
+          "inventory": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "test",
+                "coverage": {
+                  "state": "complete"
+                }
+              }
+            ],
+            "installations": []
+          }
+        }
+      },
+      "code": "busy"
+    },
+    {
+      "name": "update verified at the target version",
+      "operation": "action_verify",
+      "input": {
+        "proposal": {
+          "run": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "adapter": {
+            "installer": "test",
+            "identity": {
+              "id": "test",
+              "revision": "1"
+            },
+            "digests": {
+              "test": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "inventory_revision": 9007199254740993,
+          "plan": {
+            "apiVersion": "ext.action/v1",
+            "intent": {
+              "action": "update",
+              "scope": "test",
+              "package": "demo",
+              "version": "2",
+              "source": {
+                "path": "/tmp/demo-2",
+                "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+              }
+            },
+            "summary": "Update demo",
+            "precondition": "absent",
+            "expected": {
+              "id": "demo",
+              "scope": "test",
+              "package": "demo",
+              "version": "2"
+            },
+            "privilege": "none"
+          }
+        },
+        "evidence": {
+          "apiVersion": "ext.action/v1",
+          "outcome": "satisfied",
+          "inventory": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "test",
+                "coverage": {
+                  "state": "complete"
+                }
+              }
+            ],
+            "installations": [
+              {
+                "id": "demo",
+                "scope": "test",
+                "package": "demo",
+                "version": "2"
+              }
+            ]
+          }
+        }
+      },
+      "expect": {
+        "next": "publish",
+        "resolve_execution": false
+      }
+    },
+    {
+      "name": "update not verified at the old version",
+      "operation": "action_verify",
+      "input": {
+        "proposal": {
+          "run": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "adapter": {
+            "installer": "test",
+            "identity": {
+              "id": "test",
+              "revision": "1"
+            },
+            "digests": {
+              "test": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "inventory_revision": 9007199254740993,
+          "plan": {
+            "apiVersion": "ext.action/v1",
+            "intent": {
+              "action": "update",
+              "scope": "test",
+              "package": "demo",
+              "version": "2",
+              "source": {
+                "path": "/tmp/demo-2",
+                "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+              }
+            },
+            "summary": "Update demo",
+            "precondition": "absent",
+            "expected": {
+              "id": "demo",
+              "scope": "test",
+              "package": "demo",
+              "version": "2"
+            },
+            "privilege": "none"
+          }
+        },
+        "evidence": {
+          "apiVersion": "ext.action/v1",
+          "outcome": "satisfied",
+          "inventory": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "test",
+                "coverage": {
+                  "state": "complete"
+                }
+              }
+            ],
+            "installations": [
+              {
+                "id": "demo",
+                "scope": "test",
+                "package": "demo",
+                "version": "1"
+              }
+            ]
+          }
+        }
+      },
+      "code": "busy"
+    },
+    {
+      "name": "remove proposal may not carry a source",
+      "operation": "action_proposal",
+      "input": {
+        "proposal": {
+          "run": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "adapter": {
+            "installer": "test",
+            "identity": {
+              "id": "test",
+              "revision": "1"
+            },
+            "digests": {
+              "test": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "inventory_revision": 9007199254740993,
+          "plan": {
+            "apiVersion": "ext.action/v1",
+            "intent": {
+              "action": "remove",
+              "scope": "test",
+              "package": "demo",
+              "version": "1",
+              "source": {
+                "path": "/tmp/demo",
+                "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              }
+            },
+            "summary": "Remove demo",
+            "precondition": "absent",
+            "expected": {
+              "id": "demo",
+              "scope": "test",
+              "package": "demo",
+              "version": "1"
+            },
+            "privilege": "none"
+          }
+        }
+      },
+      "code": "invalid"
+    },
+    {
+      "name": "install proposal may not carry args",
+      "operation": "action_proposal",
+      "input": {
+        "proposal": {
+          "run": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "adapter": {
+            "installer": "test",
+            "identity": {
+              "id": "test",
+              "revision": "1"
+            },
+            "digests": {
+              "test": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "inventory_revision": 9007199254740993,
+          "plan": {
+            "apiVersion": "ext.action/v1",
+            "intent": {
+              "action": "install",
+              "scope": "test",
+              "package": "demo",
+              "version": "1",
+              "source": {
+                "path": "/tmp/demo",
+                "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              },
+              "args": [
+                "-y"
+              ]
+            },
+            "summary": "Install demo",
+            "precondition": "absent",
+            "expected": {
+              "id": "demo",
+              "scope": "test",
+              "package": "demo",
+              "version": "1"
+            },
+            "privilege": "none"
+          }
+        }
+      },
+      "code": "invalid"
     }
   ]
 }

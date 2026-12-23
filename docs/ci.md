@@ -156,9 +156,11 @@ runner empties after every job: Ext finds its per-user roots, caches and trust f
 test must not touch those of the machine's owner.
 
 Only cells whose setup stays inside the runner's own directories are marked: Go, Node and Java come
-from the runner's tool cache, Lua and Zig are built or unpacked in the job. The cells that set up
-Rust (rustup changes the user's default toolchain), Python (its macOS builds install system-wide),
-Ruby (its prebuilt Rubies expect the hosted tool cache path), PHP (installed with Homebrew) or .NET
+from the runner's tool cache, and Zig is unpacked in the job. The cells that set up Lua
+(`leafo/gh-actions-lua` runs `brew install readline ncurses` on macOS, which also auto-updates
+Homebrew), Rust (rustup changes the user's default toolchain), Python (its macOS builds install
+system-wide), Ruby (its prebuilt Rubies expect the hosted tool cache path), PHP (installed with
+Homebrew) or .NET
 (installed in `~/.dotnet`) stay hosted, as do Swift (the runner may have only the Command Line Tools)
 and the Intel cells.
 

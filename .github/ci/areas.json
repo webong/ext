@@ -2382,7 +2382,6 @@
             {
               "name": "core/lua (sdk, 5.4.9, macos-latest)",
               "runner": "macos-latest",
-              "self_hosted": true,
               "script": "scripts/ci/jobs/core/lua/sdk.sh",
               "vars": {
                 "LUA": "5.4.9",
@@ -2399,7 +2398,6 @@
             {
               "name": "core/lua (sdk, luajit-2.1, macos-latest)",
               "runner": "macos-latest",
-              "self_hosted": true,
               "script": "scripts/ci/jobs/core/lua/sdk.sh",
               "vars": {
                 "LUA": "luajit-2.1",
@@ -2564,7 +2562,6 @@
             {
               "name": "core/lua (hosts, 5.5.1, macos-latest)",
               "runner": "macos-latest",
-              "self_hosted": true,
               "script": "scripts/ci/jobs/core/lua/hosts.sh",
               "vars": {
                 "LUA": "5.5.1",

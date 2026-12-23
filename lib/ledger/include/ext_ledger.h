@@ -151,6 +151,26 @@ EXT_LEDGER_API int ext_ledger_store_open_backend(const ext_ledger_context *ctx, 
  * {"kept":n,"reachable":n,"removed":n}, kept counting objects nothing needs
  * that the grace kept. UNSUPPORTED for other stores and version-1 backends. */
 EXT_LEDGER_API int ext_ledger_store_collect(ext_ledger_store *store, const ext_ledger_context *ctx, int64_t grace_ms, char **out, size_t *out_len);
+/* The head commit hash (64 lowercase hex digits) of a store opened over a
+ * backend. NOT_FOUND when the store has no commit yet; UNSUPPORTED for other
+ * stores. */
+EXT_LEDGER_API int ext_ledger_store_head(ext_ledger_store *store, const ext_ledger_context *ctx, char out[65]);
+/* The changes between two commits (64 lowercase hex digits) of a store opened
+ * over a backend, descending only into subtrees whose hashes differ. from may
+ * be NULL or "" for the empty graph; to may be NULL or "" for the current head;
+ * ns may be NULL or "" for every namespace. *out receives canonical JSON:
+ *   {"from":"<hash>","from_cursor":n,"namespaces":[...],"to":"<hash>","to_cursor":n}
+ * with "from" or "to" omitted when empty. UNSUPPORTED for other stores. */
+EXT_LEDGER_API int ext_ledger_store_diff(ext_ledger_store *store, const ext_ledger_context *ctx, const char *from, const char *to,
+                                         const char *ns, char **out, size_t *out_len);
+/* Fast-forwards a store opened over a backend to src's head by copying only the
+ * objects the destination lacks, verifying every received object against its
+ * hash, and advancing head with ref_cas. Refuses with CHANGED when the heads
+ * have diverged or the destination is not an ancestor of src. *out (may be
+ * NULL) receives {"commits":n,"copied":n,"head":"<hash>"} (head omitted when
+ * both are empty). UNSUPPORTED for other stores. */
+EXT_LEDGER_API int ext_ledger_store_sync(ext_ledger_store *store, const ext_ledger_context *ctx, const ext_ledger_backend *src,
+                                         char **out, size_t *out_len);
 /* A backend that keeps its objects and refs in this process's memory, shared
  * by every store opened on it. Release it with out->close(out->user). */
 EXT_LEDGER_API int ext_ledger_backend_memory(ext_ledger_backend *out);

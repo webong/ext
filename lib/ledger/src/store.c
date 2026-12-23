@@ -225,6 +225,69 @@ int ext_ledger_store_collect(ext_ledger_store *s, const ext_ledger_context *ctx,
   return finish(&b, out, out_len);
 }
 
+int ext_ledger_store_head(ext_ledger_store *s, const ext_ledger_context *ctx, char out[65]) {
+  if (!s || !out) return EXT_LEDGER_INVALID;
+  out[0] = '\0';
+  int rc = ll_ctx_check(ctx);
+  if (rc) return rc;
+  ll_mutex_lock(s->mu);
+  if (s->closed) rc = EXT_LEDGER_UNAVAILABLE;
+  else if (!s->backend || !s->backend->ops->head) rc = EXT_LEDGER_UNSUPPORTED;
+  else rc = s->backend->ops->head(s->backend, ctx, out);
+  ll_mutex_unlock(s->mu);
+  return rc;
+}
+
+int ext_ledger_store_diff(ext_ledger_store *s, const ext_ledger_context *ctx, const char *from, const char *to, const char *ns,
+                          char **out, size_t *out_len) {
+  if (out) *out = NULL;
+  if (!s || !out) return EXT_LEDGER_INVALID;
+  int rc = ll_ctx_check(ctx);
+  if (rc) return rc;
+  lj_buf b = {0};
+  ll_mutex_lock(s->mu);
+  if (s->closed) rc = EXT_LEDGER_UNAVAILABLE;
+  else if (!s->backend || !s->backend->ops->diff) rc = EXT_LEDGER_UNSUPPORTED;
+  else rc = s->backend->ops->diff(s->backend, ctx, from, to, ns, &b);
+  ll_mutex_unlock(s->mu);
+  if (rc) {
+    lj_buf_free(&b);
+    return rc;
+  }
+  return finish(&b, out, out_len);
+}
+
+int ext_ledger_store_sync(ext_ledger_store *s, const ext_ledger_context *ctx, const ext_ledger_backend *src, char **out, size_t *out_len) {
+  if (out) *out = NULL;
+  if (!s || !src) return EXT_LEDGER_INVALID;
+  int rc = ll_ctx_check(ctx);
+  if (rc) return rc;
+  uint64_t counts[2] = {0};
+  char head[65] = {0};
+  int has_head = 0;
+  ll_mutex_lock(s->mu);
+  if (s->closed) rc = EXT_LEDGER_UNAVAILABLE;
+  else if (!s->backend || !s->backend->ops->sync) rc = EXT_LEDGER_UNSUPPORTED;
+  else {
+    rc = s->backend->ops->sync(s->backend, ctx, src, &s->state, counts, head, &has_head);
+    if (!rc && counts[0] > 0) ll_cond_broadcast(s->cond);
+  }
+  ll_mutex_unlock(s->mu);
+  if (rc || !out) return rc;
+  lj_buf b = {0};
+  lj_buf_puts(&b, "{\"commits\":");
+  lj_write_uint(&b, counts[0]);
+  lj_buf_puts(&b, ",\"copied\":");
+  lj_write_uint(&b, counts[1]);
+  if (has_head) {
+    lj_buf_puts(&b, ",\"head\":\"");
+    lj_buf_put(&b, head, 64);
+    lj_buf_putc(&b, '"');
+  }
+  lj_buf_putc(&b, '}');
+  return finish(&b, out, out_len);
+}
+
 /* ---- writes ---- */
 
 /* After a write answered LL_RETRY because another writer committed first:

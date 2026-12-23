@@ -724,6 +724,42 @@ static void racing_collection(void) {
 }
 
 /* The vectors of objects.json, computed apart from this implementation. */
+typedef struct {
+  ext_ledger_backend *b;
+  int gets;
+} counted_tree_get;
+
+static int counted_get_from(void *arg, const char hash[65], lj_value **out) {
+  counted_tree_get *cg = arg;
+  cg->gets++;
+  return get_from(cg->b, hash, out);
+}
+
+typedef struct {
+  int added, changed, removed;
+} diff_counts;
+
+static int count_diff(void *arg, const ll_s *key, const char *from_hash, const char *to_hash) {
+  (void)key;
+  diff_counts *dc = arg;
+  if (!from_hash && to_hash) dc->added++;
+  else if (from_hash && !to_hash) dc->removed++;
+  else if (from_hash && to_hash) dc->changed++;
+  return 0;
+}
+
+static ll_tree *vector_map(int n) {
+  ll_tree *t = ll_tree_new();
+  for (int k = 0; k < n; k++) {
+    char key[32], v[65];
+    int kn = snprintf(key, sizeof key, "k%03d", k);
+    ll_sha256_hex(key, (size_t)kn, v);
+    ll_s ks = {key, (size_t)kn};
+    ll_tree_set(t, &ks, v);
+  }
+  return t;
+}
+
 static void vectors(const char *path) {
   size_t len;
   char *text = read_file(path, &len);
@@ -737,21 +773,351 @@ static void vectors(const char *path) {
     const lj_value *m = maps->u.array.items[i];
     int n = (int)lj_get(m, "entries")->u.number;
     const char *want = lj_get(m, "root")->u.string.ptr;
-    ll_tree *t = ll_tree_new();
-    for (int k = 0; k < n; k++) {
-      char key[32], v[65];
-      int kn = snprintf(key, sizeof key, "k%03d", k);
-      ll_sha256_hex(key, (size_t)kn, v);
-      ll_s ks = {key, (size_t)kn};
-      ll_tree_set(t, &ks, v);
-    }
+    ll_tree *t = vector_map(n);
     char got[65];
     tree_root(t, &b, got);
     CHECK(strcmp(want, got) == 0, "the map of %d entries:\n  got  %s\n  want %s", n, got, want);
     ll_tree_free(t);
   }
+
+  /* Diff vectors from objects.json. */
+  const lj_value *diffs = lj_get(lj_get(doc, "vectors"), "diffs");
+  CHECK(diffs && diffs->type == LJ_ARRAY && diffs->u.array.len > 0, "objects.json has diff vectors");
+  for (size_t i = 0; diffs && i < diffs->u.array.len; i++) {
+    const lj_value *d = diffs->u.array.items[i];
+    const char *name = lj_get(d, "name")->u.string.ptr;
+    int fn = (int)lj_get(d, "from_entries")->u.number;
+    int tn = (int)lj_get(d, "to_entries")->u.number;
+    int want_add = (int)lj_get(d, "added")->u.number;
+    int want_chg = (int)lj_get(d, "changed")->u.number;
+    int want_rem = (int)lj_get(d, "removed")->u.number;
+    ll_tree *ft = vector_map(fn);
+    ll_tree *tt = vector_map(tn);
+    const lj_value *rem = lj_get(d, "remove");
+    for (size_t j = 0; rem && rem->type == LJ_ARRAY && j < rem->u.array.len; j++) {
+      const lj_str *s = &rem->u.array.items[j]->u.string;
+      ll_s ks = {s->ptr, s->len};
+      ll_tree_del(tt, &ks);
+    }
+    const lj_value *chg = lj_get(d, "change");
+    for (size_t j = 0; chg && chg->type == LJ_ARRAY && j < chg->u.array.len; j++) {
+      const lj_str *s = &chg->u.array.items[j]->u.string;
+      char alt[65], buf[128];
+      int n = snprintf(buf, sizeof buf, "changed:%.*s", (int)s->len, s->ptr);
+      ll_sha256_hex(buf, (size_t)n, alt);
+      ll_s ks = {s->ptr, s->len};
+      ll_tree_set(tt, &ks, alt);
+    }
+    const lj_value *add = lj_get(d, "add");
+    for (size_t j = 0; add && add->type == LJ_ARRAY && j < add->u.array.len; j++) {
+      const lj_str *s = &add->u.array.items[j]->u.string;
+      char val[65];
+      ll_sha256_hex(s->ptr, s->len, val);
+      ll_s ks = {s->ptr, s->len};
+      ll_tree_set(tt, &ks, val);
+    }
+    char froot[65], troot[65];
+    tree_root(ft, &b, froot);
+    tree_root(tt, &b, troot);
+    counted_tree_get cg = {&b, 0};
+    diff_counts dc = {0};
+    int rc = ll_tree_diff(froot, troot, counted_get_from, &cg, count_diff, &dc);
+    CHECK(rc == 0, "diff vector %s: %s", name, ext_ledger_code_name(rc));
+    CHECK(dc.added == want_add && dc.changed == want_chg && dc.removed == want_rem,
+          "diff vector %s: got +%d ~%d -%d, want +%d ~%d -%d", name, dc.added, dc.changed, dc.removed, want_add, want_chg, want_rem);
+    if (strcmp(name, "equal_branch") == 0) CHECK(cg.gets == 0, "equal_branch read %d nodes, want 0", cg.gets);
+    if (strcmp(name, "branch_to_branch") == 0) CHECK(cg.gets < 25, "branch_to_branch read %d nodes for 3 changes in 3000 entries", cg.gets);
+    ll_tree_free(ft);
+    ll_tree_free(tt);
+  }
   b.close(b.user);
   lj_free(doc);
+}
+
+/* ---- store diff ---- */
+
+static void store_diff(void) {
+  counter c = {0};
+  CHECK(ext_ledger_backend_memory(&c.inner) == 0, "memory backend");
+  ext_ledger_backend b = {.version = 1,
+                          .user = &c,
+                          .get = counter_get,
+                          .release = counter_release,
+                          .put = counter_put,
+                          .ref_read = counter_ref_read,
+                          .ref_cas = counter_ref_cas,
+                          .changed = counter_changed};
+  ext_ledger_store *s = NULL;
+  CHECK(ext_ledger_store_open_backend(NULL, &b, NULL, &s) == 0, "open store");
+  if (!s) return;
+
+  /* Empty store: head is NOT_FOUND, diff(NULL, NULL) is empty. */
+  char h0[65], h1[65], h2[65], h3[65];
+  CHECK(ext_ledger_store_head(s, NULL, h0) == EXT_LEDGER_NOT_FOUND, "empty store has no head");
+  char *out = NULL;
+  size_t len = 0;
+  CHECK(ext_ledger_store_diff(s, NULL, NULL, NULL, NULL, &out, &len) == 0, "diff empty to empty");
+  CHECK(out && strcmp(out, "{\"from_cursor\":0,\"namespaces\":[],\"to_cursor\":0}") == 0, "empty diff: %s", out ? out : "");
+  ext_ledger_free(out);
+
+  /* Populate two namespaces, one large (500 records) and one small. */
+  reg_space(s, "diff.big", "1", 1);
+  fill_space(s, "diff.big", "v", 500);
+  reg_space(s, "diff.small", "1", 1);
+  fill_space(s, "diff.small", "s", 3);
+  CHECK(ext_ledger_store_head(s, NULL, h1) == 0 && ll_tree_is_hash(h1, 64), "head h1");
+
+  /* Equal commit diff reads 0 map nodes (only the 1 commit object). */
+  c.gets = 0;
+  CHECK(ext_ledger_store_diff(s, NULL, h1, h1, NULL, &out, &len) == 0, "diff h1 to h1");
+  CHECK(c.gets == 1, "diff h1..h1 read %d objects, want 1", c.gets);
+  CHECK(out && strstr(out, "\"namespaces\":[]"), "same commit diff has no namespaces: %s", out ? out : "");
+  ext_ledger_free(out);
+
+  /* Change 1 vertex in diff.big, delete 1 and add 1 + edge in diff.small. */
+  const char *tx_big = "{\"namespace\":\"diff.big\",\"vertices\":[{\"attributes\":{\"v\":2},\"id\":\"v42\",\"kind\":\"diff.big/item\"}]}";
+  CHECK(ext_ledger_store_apply(s, NULL, tx_big, strlen(tx_big), NULL, NULL) == 0, "update v42");
+  CHECK(ext_ledger_store_head(s, NULL, h2) == 0, "head h2");
+
+  /* Diff h1 -> h2: only 1 record changed in 500-record namespace, diff.small untouched. */
+  c.gets = 0;
+  CHECK(ext_ledger_store_diff(s, NULL, h1, h2, NULL, &out, &len) == 0, "diff h1..h2");
+  CHECK(c.gets < 20, "1-record diff in 500-record graph read %d objects", c.gets);
+  lj_value *dv = out ? lj_parse(out, len, NULL) : NULL;
+  const lj_value *nss = dv ? lj_get(dv, "namespaces") : NULL;
+  CHECK(nss && nss->type == LJ_ARRAY && nss->u.array.len == 1, "only 1 namespace changed: %s", out ? out : "");
+  if (nss && nss->u.array.len == 1) {
+    const lj_value *n0 = nss->u.array.items[0];
+    const lj_value *vs = lj_get(n0, "vertices");
+    CHECK(strcmp(lj_get(n0, "namespace")->u.string.ptr, "diff.big") == 0, "changed namespace is diff.big");
+    CHECK(vs && vs->type == LJ_ARRAY && vs->u.array.len == 1, "1 vertex changed");
+    CHECK(strcmp(lj_get(vs->u.array.items[0], "id")->u.string.ptr, "v42") == 0, "changed vertex is v42");
+    CHECK(lj_get(n0, "schema") == NULL, "unchanged schema omitted");
+  }
+  lj_free(dv);
+  ext_ledger_free(out);
+
+  /* Schema-only change + deletion + edge in diff.small. */
+  reg_space(s, "diff.small", "2", 2);
+  const char *tx_small =
+      "{\"namespace\":\"diff.small\",\"vertices\":[{\"id\":\"s3\",\"kind\":\"diff.small/other\"}],"
+      "\"edges\":[{\"from\":\"s0\",\"id\":\"e1\",\"to\":\"s3\",\"type\":\"diff.small/link\"}],"
+      "\"delete_vertices\":[{\"id\":\"s1\"}]}";
+  CHECK(ext_ledger_store_apply(s, NULL, tx_small, strlen(tx_small), NULL, NULL) == 0, "update diff.small");
+  CHECK(ext_ledger_store_head(s, NULL, h3) == 0, "head h3");
+
+  /* Single-namespace filter diff(h1, NULL, "diff.small") ignores diff.big. */
+  CHECK(ext_ledger_store_diff(s, NULL, h1, NULL, "diff.small", &out, &len) == 0, "filtered diff");
+  dv = out ? lj_parse(out, len, NULL) : NULL;
+  nss = dv ? lj_get(dv, "namespaces") : NULL;
+  CHECK(nss && nss->type == LJ_ARRAY && nss->u.array.len == 1, "filtered diff has 1 namespace");
+  if (nss && nss->u.array.len == 1) {
+    const lj_value *n0 = nss->u.array.items[0];
+    CHECK(strcmp(lj_get(n0, "namespace")->u.string.ptr, "diff.small") == 0, "filtered namespace");
+    CHECK(lj_get(n0, "schema") != NULL, "updated schema included");
+    CHECK(lj_get(n0, "vertices")->u.array.len == 1 && lj_get(n0, "edges")->u.array.len == 1, "added vertex and edge");
+    CHECK(lj_get(n0, "deleted_vertices")->u.array.len == 1 &&
+              strcmp(lj_get(n0, "deleted_vertices")->u.array.items[0]->u.string.ptr, "s1") == 0,
+          "deleted vertex s1");
+  }
+  lj_free(dv);
+  ext_ledger_free(out);
+
+  /* Reverse diff h3 -> h1 works (s3 and e1 appear as deleted, s1 appears as added). */
+  CHECK(ext_ledger_store_diff(s, NULL, h3, h1, "diff.small", &out, &len) == 0, "reverse diff");
+  CHECK(out && strstr(out, "\"deleted_edges\":[\"e1\"]") && strstr(out, "\"deleted_vertices\":[\"s3\"]"), "reverse diff: %s",
+        out ? out : "");
+  ext_ledger_free(out);
+
+  /* Error cases: invalid hash, unknown commit, memory store. */
+  CHECK(ext_ledger_store_diff(s, NULL, "not-a-hash", NULL, NULL, &out, &len) == EXT_LEDGER_INVALID, "invalid from hash");
+  CHECK(ext_ledger_store_diff(s, NULL, NULL, "not-a-hash", NULL, &out, &len) == EXT_LEDGER_INVALID, "invalid to hash");
+  const char *absent = "0000000000000000000000000000000000000000000000000000000000000000";
+  CHECK(ext_ledger_store_diff(s, NULL, absent, NULL, NULL, &out, &len) == EXT_LEDGER_NOT_FOUND, "missing commit is not_found");
+
+  ext_ledger_store *mem = NULL;
+  if (!ext_ledger_store_open_memory(NULL, &mem)) {
+    CHECK(ext_ledger_store_head(mem, NULL, h0) == EXT_LEDGER_UNSUPPORTED, "head unsupported on memory store");
+    CHECK(ext_ledger_store_diff(mem, NULL, NULL, NULL, NULL, &out, &len) == EXT_LEDGER_UNSUPPORTED, "diff unsupported on memory store");
+    ext_ledger_store_close(mem);
+  }
+  ext_ledger_store_close(s);
+  c.inner.close(c.inner.user);
+}
+
+/* ---- sync by hash ---- */
+
+static int do_sync(ext_ledger_store *dst, const ext_ledger_backend *src, uint64_t *commits, uint64_t *copied, char head[65]) {
+  char *out = NULL;
+  size_t n = 0;
+  int rc = ext_ledger_store_sync(dst, NULL, src, &out, &n);
+  if (commits) *commits = 0;
+  if (copied) *copied = 0;
+  if (head) head[0] = 0;
+  if (!rc && out) {
+    lj_value *v = lj_parse(out, n, NULL);
+    if (v) {
+      if (commits && lj_get(v, "commits")) *commits = (uint64_t)lj_get(v, "commits")->u.number;
+      if (copied && lj_get(v, "copied")) *copied = (uint64_t)lj_get(v, "copied")->u.number;
+      if (head && lj_get(v, "head")) {
+        memcpy(head, lj_get(v, "head")->u.string.ptr, 64);
+        head[64] = 0;
+      }
+      lj_free(v);
+    }
+  }
+  ext_ledger_free(out);
+  return rc;
+}
+
+static void store_sync(void) {
+  counter sc = {0};
+  ext_ledger_backend dst_be;
+  CHECK(ext_ledger_backend_memory(&sc.inner) == 0, "src memory backend");
+  CHECK(ext_ledger_backend_memory(&dst_be) == 0, "dst memory backend");
+  ext_ledger_backend src_be = {.version = 1,
+                               .user = &sc,
+                               .get = counter_get,
+                               .release = counter_release,
+                               .put = counter_put,
+                               .ref_read = counter_ref_read,
+                               .ref_cas = counter_ref_cas,
+                               .changed = counter_changed};
+  ext_ledger_store *src = NULL, *dst = NULL;
+  CHECK(ext_ledger_store_open_backend(NULL, &src_be, NULL, &src) == 0, "open src");
+  CHECK(ext_ledger_store_open_backend(NULL, &dst_be, NULL, &dst) == 0, "open dst");
+  if (!src || !dst) return;
+
+  /* 1. Sync both empty -> ok, 0 commits, 0 copied. */
+  uint64_t commits = 99, copied = 99;
+  char head[65], src_head[65], dst_head[65];
+  CHECK(do_sync(dst, &src_be, &commits, &copied, head) == 0 && commits == 0 && copied == 0 && head[0] == 0,
+        "empty sync: commits=%llu copied=%llu", (unsigned long long)commits, (unsigned long long)copied);
+
+  /* 2. Populate src (two namespaces, 500 records each) and sync into empty dst. */
+  reg_space(src, "sync.a", "1", 1);
+  fill_space(src, "sync.a", "a", 500);
+  reg_space(src, "sync.b", "1", 1);
+  fill_space(src, "sync.b", "b", 500);
+  CHECK(ext_ledger_store_head(src, NULL, src_head) == 0, "src head");
+
+  CHECK(do_sync(dst, &src_be, &commits, &copied, head) == 0, "initial sync");
+  CHECK(commits == 4 && copied > 1000 && strcmp(head, src_head) == 0, "initial sync: commits=%llu copied=%llu",
+        (unsigned long long)commits, (unsigned long long)copied);
+  CHECK(ext_ledger_store_head(dst, NULL, dst_head) == 0 && strcmp(dst_head, src_head) == 0, "dst head matches src");
+
+  char *sa = NULL, *da = NULL;
+  size_t sn, dn;
+  CHECK(ext_ledger_store_snapshot(src, NULL, "sync.a", &sa, &sn) == 0 && ext_ledger_store_snapshot(dst, NULL, "sync.a", &da, &dn) == 0,
+        "snapshots");
+  CHECK(sa && da && strcmp(sa, da) == 0, "dst sync.a snapshot matches src");
+  ext_ledger_free(sa);
+  ext_ledger_free(da);
+
+  /* 3. Sync again when already up to date -> 0 src->get calls, 0 commits, 0 copied. */
+  sc.gets = 0;
+  CHECK(do_sync(dst, &src_be, &commits, &copied, head) == 0 && commits == 0 && copied == 0 && sc.gets == 0,
+        "up-to-date sync: commits=%llu copied=%llu gets=%d", (unsigned long long)commits, (unsigned long long)copied, sc.gets);
+
+  /* 4. Incremental sync: 1 record updated in sync.a; sync.b untouched. */
+  const char *tx1 = "{\"namespace\":\"sync.a\",\"vertices\":[{\"attributes\":{\"n\":9},\"id\":\"a12\",\"kind\":\"sync.a/item\"}]}";
+  CHECK(ext_ledger_store_apply(src, NULL, tx1, strlen(tx1), NULL, NULL) == 0, "update a12");
+  sc.gets = 0;
+  CHECK(do_sync(dst, &src_be, &commits, &copied, head) == 0, "incremental sync");
+  CHECK(commits == 1 && copied < 20 && sc.gets < 25, "incremental sync copied=%llu gets=%d", (unsigned long long)copied, sc.gets);
+  CHECK(has_vertex(dst, "sync.a", "a12") == 0, "dst sees updated a12");
+
+  /* 5. Schema-only commit (same cursor, new head) fast-forwards cleanly. */
+  reg_space(src, "sync.a", "2", 2);
+  CHECK(do_sync(dst, &src_be, &commits, &copied, head) == 0 && commits == 1, "schema-only sync: commits=%llu",
+        (unsigned long long)commits);
+
+  /* 6. Corrupt object from src is rejected with IO and dst's head does not move. */
+  CHECK(ext_ledger_store_head(dst, NULL, dst_head) == 0, "dst head before corrupt");
+  const char *tx2 = "{\"namespace\":\"sync.a\",\"vertices\":[{\"id\":\"corrupt-test\",\"kind\":\"sync.a/other\"}]}";
+  CHECK(ext_ledger_store_apply(src, NULL, tx2, strlen(tx2), NULL, NULL) == 0, "src commit for corrupt test");
+  sc.corrupt = 1;
+  CHECK(do_sync(dst, &src_be, &commits, &copied, head) == EXT_LEDGER_IO, "corrupt object rejected with io");
+  sc.corrupt = 0;
+  char after_corrupt[65];
+  CHECK(ext_ledger_store_head(dst, NULL, after_corrupt) == 0 && strcmp(after_corrupt, dst_head) == 0, "dst head unchanged on corrupt");
+  /* Once src stops lying, sync succeeds. */
+  CHECK(do_sync(dst, &src_be, &commits, &copied, head) == 0 && has_vertex(dst, "sync.a", "corrupt-test") == 0, "sync recovers");
+
+  /* 7. Diverged heads: dst writes independently, src writes independently -> CHANGED. */
+  const char *tx_dst = "{\"namespace\":\"sync.a\",\"vertices\":[{\"id\":\"dst-only\",\"kind\":\"sync.a/item\"}]}";
+  const char *tx_src = "{\"namespace\":\"sync.a\",\"vertices\":[{\"id\":\"src-only\",\"kind\":\"sync.a/item\"}]}";
+  CHECK(ext_ledger_store_apply(dst, NULL, tx_dst, strlen(tx_dst), NULL, NULL) == 0, "dst diverge commit");
+  CHECK(ext_ledger_store_head(dst, NULL, dst_head) == 0, "dst diverged head");
+  /* Also: src is now behind dst -> CHANGED. */
+  CHECK(do_sync(dst, &src_be, NULL, NULL, NULL) == EXT_LEDGER_CHANGED, "src behind dst refused with changed");
+  CHECK(ext_ledger_store_apply(src, NULL, tx_src, strlen(tx_src), NULL, NULL) == 0, "src diverge commit");
+  CHECK(do_sync(dst, &src_be, NULL, NULL, NULL) == EXT_LEDGER_CHANGED, "diverged heads refused with changed");
+  CHECK(ext_ledger_store_head(dst, NULL, after_corrupt) == 0 && strcmp(after_corrupt, dst_head) == 0, "dst head untouched after refusal");
+
+  /* 8. Sync from a collected source with moved history floor. */
+  ext_ledger_backend csrc_be, cdst_be, stale_be;
+  CHECK(ext_ledger_backend_memory(&csrc_be) == 0 && ext_ledger_backend_memory(&cdst_be) == 0 && ext_ledger_backend_memory(&stale_be) == 0,
+        "collected sync backends");
+  ext_ledger_store_options opts = {.max_changes = 5};
+  ext_ledger_store *csrc = NULL, *cdst = NULL, *stale = NULL;
+  CHECK(ext_ledger_store_open_backend(NULL, &csrc_be, &opts, &csrc) == 0, "open csrc");
+  CHECK(ext_ledger_store_open_backend(NULL, &cdst_be, &opts, &cdst) == 0, "open cdst");
+  CHECK(ext_ledger_store_open_backend(NULL, &stale_be, &opts, &stale) == 0, "open stale");
+  reg(csrc);
+  CHECK(put_n(csrc, "v", 0, NULL) == 0, "csrc commit 1");
+  CHECK(do_sync(stale, &csrc_be, NULL, NULL, NULL) == 0, "stale synced at cursor 1");
+  for (int i = 1; i <= 20; i++) CHECK(put_n(csrc, "v", i, NULL) == 0, "csrc commit %d", i);
+  ll_sleep_ms(5);
+  uint64_t rem = 0, kept = 0;
+  CHECK(collect(csrc, 0, &rem, &kept) == 0 && rem > 0, "csrc collected old commits");
+  /* Empty cdst can sync from collected csrc (gets retained commits + current graph). */
+  CHECK(do_sync(cdst, &csrc_be, &commits, &copied, head) == 0 && commits > 0, "sync empty dst from collected src");
+  char *csnap = snapshot(csrc);
+  same(csnap, snapshot(cdst), "collected sync snapshot matches");
+  ext_ledger_free(csnap);
+  /* Stale dst whose head was below csrc's collected floor cannot prove ancestry -> CHANGED. */
+  CHECK(do_sync(stale, &csrc_be, NULL, NULL, NULL) == EXT_LEDGER_CHANGED, "stale dst below collected floor refused");
+
+  /* 9. Sync while dst collects concurrently within the grace period: nothing synced is lost. */
+  ext_ledger_store *collector = NULL;
+  CHECK(ext_ledger_store_open_backend(NULL, &cdst_be, &opts, &collector) == 0, "open collector on cdst");
+  if (collector) {
+    for (int round = 0; round < 5; round++) {
+      for (int i = 0; i < 4; i++) CHECK(put_n(csrc, "sync-race", round * 10 + i, NULL) == 0, "csrc race commit");
+      CHECK(collect(collector, GRACE_MS, &rem, &kept) == 0, "collect dst during sync");
+      CHECK(do_sync(cdst, &csrc_be, &commits, &copied, head) == 0 && commits > 0, "sync while collecting");
+      CHECK(collect(collector, GRACE_MS, &rem, &kept) == 0, "collect dst after sync");
+    }
+    ext_ledger_store *verify = NULL;
+    CHECK(ext_ledger_store_open_backend(NULL, &cdst_be, &opts, &verify) == 0, "reopen cdst after sync+collect");
+    if (verify) {
+      char *want = snapshot(csrc);
+      same(want, snapshot(verify), "every synced commit survived collection");
+      ext_ledger_free(want);
+      ext_ledger_store_close(verify);
+    }
+    ext_ledger_store_close(collector);
+  }
+
+  /* 10. Unsupported on memory store; invalid src. */
+  ext_ledger_store *mem = NULL;
+  if (!ext_ledger_store_open_memory(NULL, &mem)) {
+    CHECK(ext_ledger_store_sync(mem, NULL, &src_be, NULL, NULL) == EXT_LEDGER_UNSUPPORTED, "sync unsupported on memory store");
+    ext_ledger_store_close(mem);
+  }
+  CHECK(ext_ledger_store_sync(dst, NULL, NULL, NULL, NULL) == EXT_LEDGER_INVALID, "null src is invalid");
+
+  ext_ledger_store_close(stale);
+  ext_ledger_store_close(cdst);
+  ext_ledger_store_close(csrc);
+  stale_be.close(stale_be.user);
+  cdst_be.close(cdst_be.user);
+  csrc_be.close(csrc_be.user);
+  ext_ledger_store_close(dst);
+  ext_ledger_store_close(src);
+  dst_be.close(dst_be.user);
+  sc.inner.close(sc.inner.user);
 }
 
 int main(int argc, char **argv) {
@@ -767,10 +1133,12 @@ int main(int argc, char **argv) {
   stored_again();
   collection();
   racing_collection();
+  store_diff();
+  store_sync();
   if (failures) {
     fprintf(stderr, "%d failures\n", failures);
     return 1;
   }
-  printf("ok: map vectors, merkle maps, %d stores sharing a backend, checked objects, namespaces read on demand, collection, collection while writing\n", STORES);
+  printf("ok: map and diff vectors, merkle maps, %d stores sharing a backend, checked objects, namespaces read on demand, collection, collection while writing, diff, sync\n", STORES);
   return 0;
 }

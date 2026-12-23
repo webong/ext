@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# runtime/wamr/emulator: drafted from .github/workflows/plugin-wamr.yml (job emulator).
+# runtime/android/wamr-emulator: drafted from .github/workflows/plugin-wamr.yml (job emulator).
 . "$(dirname "$0")/../../lib.sh"
 
 # (action actions/checkout@v5)

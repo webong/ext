@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# runtime/native/dist-branch: drafted from .github/workflows/native.yml (job dist-branch).
+# runtime/publish/dist-branch: drafted from .github/workflows/native.yml (job dist-branch).
 . "$(dirname "$0")/../../lib.sh"
 
 # (action actions/checkout@v5)

@@ -14,7 +14,7 @@ LANGUAGES = ["go", "rust", "zig", "es", "swift", "java", "python", "ruby", "php"
 # The host-case language name of each JSON-line area.
 HOSTS = {"go": "go", "python": "python", "ruby": "ruby", "php": "php", "lua": "lua", "dotnet": "csharp"}
 # The Runtime jobs that use lib/pledge or lib/ledger builds: they take them from the build stage.
-NATIVE_AREAS = {"runtime/native", "runtime/wamr", "runtime/web-js", "runtime/dotnet-windows"}
+NATIVE_AREAS = {"runtime/darwin", "runtime/android", "runtime/windows", "runtime/linux", "runtime/web", "runtime/publish"}
 LIB_JOBS = {"runtime/go/sdk", "runtime/go/native", "runtime/go/hosts", "runtime/rust", "runtime/zig", "runtime/swift", "runtime/es/engine", "runtime/es/sdk",
             "runtime/interop/go-engine", "runtime/interop/c-engine"} | {f"runtime/{language}/hosts" for language in ("python", "ruby", "php", "lua", "dotnet")}
 
@@ -67,11 +67,11 @@ class CIPlanTests(unittest.TestCase):
             "pkg/ext-dotnet/ExtIO/Plugin.cs": {"runtime/dotnet/sdk", "runtime/dotnet/hosts"},
             "pkg/ext-python/ext_io/guest/guest.py": {"runtime/python/sdk", "runtime/python/hosts", "base/cmd"},
             "pkg/ext-ts/test.mjs": {"runtime/es/sdk"},
-            "pkg/ext-rust/src/lib.rs": {"runtime/rust", "runtime/interop/go-engine", "runtime/interop/c-engine", "runtime/wamr/jdk"},
+            "pkg/ext-rust/src/lib.rs": {"runtime/rust", "runtime/interop/go-engine", "runtime/interop/c-engine", "runtime/android/wamr-jdk"},
             "pkg/ext-zig/src/root.zig": {"runtime/zig", "runtime/interop/go-engine", "runtime/interop/c-engine"},
-            "pkg/ext-android/plugin/src/main/java/X.java": {"runtime/java", "runtime/interop/go-engine", "runtime/interop/c-engine", "runtime/wamr/jdk",
-                                                             "runtime/native/android-package"},
-            "pkg/ext-web/test.mjs": {"runtime/web-js"},
+            "pkg/ext-android/plugin/src/main/java/X.java": {"runtime/java", "runtime/interop/go-engine", "runtime/interop/c-engine", "runtime/android/wamr-jdk",
+                                                             "runtime/android/package"},
+            "pkg/ext-web/test.mjs": {"runtime/web"},
         }
         for path, expected in cases.items():
             with self.subTest(path=path):
@@ -183,11 +183,11 @@ class CIPlanTests(unittest.TestCase):
         for path, expected in cases.items():
             with self.subTest(path=path):
                 self.assertEqual(self.jobs([path], workflow="base"), expected)
-        # A product change runs no language SDK job (runtime/native keeps its own path rules).
+        # A product change runs no language SDK job (the platform areas keep their own path rules).
         self.assertFalse({job for job in self.jobs(["src/ctx/internal/app/app.go"], workflow="runtime")
                           if job.split("/")[1] in LANGUAGES + ["interop"]})
-        # The products' module tests left runtime/native/native, which keeps the ext-go modules.
-        native = Path("scripts/ci/jobs/runtime/native/native.sh").read_text()
+        # The products' module tests left the platform guests (runtime/linux/guests, runtime/windows/guests).
+        native = "\n".join(Path(f"scripts/ci/jobs/runtime/{os}/guests.sh").read_text() for os in ("linux", "windows"))
         for module in ("src/ctx", "src/ctn", "src/cto"):
             self.assertNotIn(f"cd {module}", native)
             self.assertNotIn(f" {module} ", native.partition("for module in")[2].partition(";")[0] + " ")
@@ -210,7 +210,7 @@ class CIPlanTests(unittest.TestCase):
                 self.assertIn("runtime/go/native", self.jobs([path], workflow="runtime"))
         script = Path("scripts/ext-go-native.sh").read_text()
         acceptance = Path("scripts/package-acceptance.sh").read_text()
-        native = Path("scripts/ci/jobs/runtime/native/native.sh").read_text()
+        native = "\n".join(Path(f"scripts/ci/jobs/runtime/{os}/guests.sh").read_text() for os in ("linux", "windows"))
         # Each required binding test runs in exactly one place: ext-go-native.sh, not package acceptance.
         for test in ("TestPuregoDriver/Engine/SessionErrorCauses", "TestLinkedDriver", "TestSharedLibrarySessionServesReverseCallsAndProgress", "TestRegistryCases",
                      "TestCommandScopeDescription", "TestNativeCommandScope", "TestCommandNodes", "TestDescribedPackageWriter",
@@ -219,13 +219,13 @@ class CIPlanTests(unittest.TestCase):
                 self.assertIn(test, script)
                 self.assertNotIn(test, acceptance)
         self.assertIn("scripts/ext-go-native.sh", Path(job["cells"][0]["script"]).read_text())
-        # runtime/native/native keeps only the platform guests: no ext-go modules, no ledger volume.
+        # The platform guests' jobs keep only the guests: no ext-go modules, no ledger volume.
         self.assertNotIn("pkg/ext-go/engine", native)
         self.assertNotIn("ledger_volume", native)
-        self.assertFalse(any(cell["runner"].startswith("macos")
-                             for cell in self.areas["areas"]["runtime/native"]["jobs"]["native"]["cells"]))
+        for os, runner in (("linux", "ubuntu-latest"), ("windows", "windows-latest")):
+            self.assertEqual([cell["runner"] for cell in self.areas["areas"][f"runtime/{os}"]["jobs"]["guests"]["cells"]], [runner])
         # ExtHost's tests run in runtime/swift with the whole pkg/ext-darwin package.
-        self.assertNotIn("ExtHostTests", Path("scripts/ci/jobs/runtime/native/swift.sh").read_text())
+        self.assertNotIn("ExtHostTests", Path("scripts/ci/jobs/runtime/darwin/swift.sh").read_text())
         self.assertIn("swift test --package-path pkg/ext-darwin --scratch-path", Path("scripts/plugin-crosslang.sh").read_text())
 
     def test_swift_runs_shared_peer_cases(self):
@@ -259,7 +259,7 @@ class CIPlanTests(unittest.TestCase):
                      "pkg/ext-darwin/act/capture/surface/Tests/ExtSystemTests/AppleEventTests.swift",
                      "tests/fixtures/system/appleevent/v1/values.json"):
             with self.subTest(path=path):
-                self.assertIn("runtime/native/swift", self.jobs([path], workflow="runtime"))
+                self.assertIn("runtime/darwin/swift", self.jobs([path], workflow="runtime"))
 
     def test_display_pointer_contracts_select_native_and_sdk_tests(self):
         for path in ("pkg/ext-darwin/Sources/ExtPointerPeer/DisplayPointerHost.swift",
@@ -271,28 +271,28 @@ class CIPlanTests(unittest.TestCase):
                      "pkg/ext-darwin/act/capture/surface/Tests/ExtSystemTests/DisplayPointerTests.swift",
                      "tests/fixtures/system/pointer/v1/cases.json", "scripts/pointer-provider.sh"):
             with self.subTest(path=path):
-                self.assertIn("runtime/native/swift", self.jobs([path], workflow="runtime"))
+                self.assertIn("runtime/darwin/swift", self.jobs([path], workflow="runtime"))
         for path in ("pkg/ext-windows/act/capture/surface/DisplayPointer.cs",
                      "pkg/ext-windows/act/capture/surface/Tests/DisplayPointerNativeFixture.cs",
                      "tests/fixtures/system/pointer/v1/cases.json", "scripts/pointer-provider.sh"):
             with self.subTest(path=path):
-                self.assertIn("runtime/native/dotnet", self.jobs([path], workflow="runtime"))
+                self.assertIn("runtime/windows/desktop", self.jobs([path], workflow="runtime"))
 
     def test_mobile_web_modules_run_in_their_platform_build(self):
         jobs = self.jobs(["pkg/ext-darwin/web/Sources/ExtWeb/Cookie.swift"])
-        self.assertIn("runtime/native/ios-package", jobs)
-        self.assertNotIn("runtime/native/android-package", jobs)
+        self.assertIn("runtime/darwin/package", jobs)
+        self.assertNotIn("runtime/android/package", jobs)
         jobs = self.jobs(["pkg/ext-android/web/src/main/java/X.java"])
-        self.assertIn("runtime/native/android-package", jobs)
-        self.assertNotIn("runtime/native/ios-package", jobs)
+        self.assertIn("runtime/android/package", jobs)
+        self.assertNotIn("runtime/darwin/package", jobs)
         # A change to the Go rules or the shared fixtures checks both ports.
         for path in ("src/ctx/web/manage/cookie/cookie.go", "tests/fixtures/web/cookie.json"):
             with self.subTest(path=path):
-                self.assertTrue({"runtime/native/ios-package", "runtime/native/android-package"} <= self.jobs([path]))
-        native = self.areas["areas"]["runtime/native"]["jobs"]
+                self.assertTrue({"runtime/darwin/package", "runtime/android/package"} <= self.jobs([path]))
+        areas = self.areas["areas"]
         self.assertIn("scripts/web-differential.sh android",
-                      Path(native["android-package"]["cells"][0]["script"]).read_text())
-        ios = Path(native["ios-package"]["cells"][0]["script"]).read_text()
+                      Path(areas["runtime/android"]["jobs"]["package"]["cells"][0]["script"]).read_text())
+        ios = Path(areas["runtime/darwin"]["jobs"]["package"]["cells"][0]["script"]).read_text()
         self.assertIn("scripts/web-differential.sh ios", ios)
         self.assertIn("scripts/web-workspace-ios.sh", ios)
 
@@ -329,9 +329,9 @@ class CIPlanTests(unittest.TestCase):
             lambda t: t["areas"]["runtime/go"]["jobs"]["sdk"].update(group="runtimes"),
             lambda t: t["areas"].update({"cores/go": t["areas"].pop("runtime/go")}),
             lambda t: t["areas"]["engine/ledger"]["jobs"]["posix"]["cells"][0].update(name="ledger/posix (x)"),
-            lambda t: t["areas"]["runtime/web-js"]["jobs"]["web-js"]["cells"][0].update(
+            lambda t: t["areas"]["runtime/web"]["jobs"]["web"]["cells"][0].update(
                 script="scripts/ci/jobs/runtime/rust.sh"),
-            lambda t: t["areas"].update({"native": t["areas"].pop("runtime/native")}),
+            lambda t: t["areas"].update({"darwin": t["areas"].pop("runtime/darwin")}),
         ]:
             table = copy.deepcopy(self.areas)
             mutate(table)
@@ -361,7 +361,7 @@ class CIPlanTests(unittest.TestCase):
             labels = [f"platform:{platform}" for platform in self.areas["platforms"]]
             expected = self.jobs(["lib/pledge/src/pledge_sha256.c", "lib/agenda/src/agenda.c"], labels, event)
             self.assertLessEqual({"engine/agenda/posix", "engine/pledge/posix", "engine/c2go/translate",
-                                  "runtime/rust", "runtime/zig", "base/ext", "runtime/wamr/jdk"}, expected)
+                                  "runtime/rust", "runtime/zig", "base/ext", "runtime/android/wamr-jdk"}, expected)
             for path in ("util/yyjson/yyjson.c", "util/sha256/sha256.c"):
                 with self.subTest(path=path, event=event):
                     self.assertEqual(self.jobs([path], labels, event), expected)

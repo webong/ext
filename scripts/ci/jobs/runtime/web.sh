@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# runtime/web-js: drafted from .github/workflows/web-js.yml (job extension-library).
+# runtime/web: drafted from .github/workflows/web-js.yml (job extension-library).
 . "$(dirname "$0")/../lib.sh"
 
 # (action actions/checkout@v5)

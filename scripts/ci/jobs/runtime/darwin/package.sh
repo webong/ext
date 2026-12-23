@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# runtime/native/ios-package: drafted from .github/workflows/native.yml (job ios-package).
+# runtime/darwin/package: drafted from .github/workflows/native.yml (job ios-package).
 . "$(dirname "$0")/../../lib.sh"
 
 # (action actions/checkout@v5)

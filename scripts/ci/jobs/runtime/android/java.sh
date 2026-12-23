@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# runtime/native/java: the portable and Android Java contracts of src/ctx/system and src/ctn/contract (system, network, ML) on the JVM.
-# (Split out of runtime/native/native; the steps are unchanged.)
+# runtime/android/java: the portable and Android Java contracts of src/ctx/system and src/ctn/contract (system, network, ML) on the JVM.
+# (Split out of what was runtime/native/native; the steps are unchanged.)
 . "$(dirname "$0")/../../lib.sh"
 
 # Validate portable Android system contracts

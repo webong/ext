@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# runtime/native/android-package: drafted from .github/workflows/native.yml (job android-package).
+# runtime/android/package: drafted from .github/workflows/native.yml (job android-package).
 . "$(dirname "$0")/../../lib.sh"
 
 # (action actions/checkout@v5)

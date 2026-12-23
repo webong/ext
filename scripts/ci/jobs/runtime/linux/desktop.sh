@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# runtime/native/linux-desktop: drafted from .github/workflows/native.yml (job linux-desktop).
+# runtime/linux/desktop: drafted from .github/workflows/native.yml (job linux-desktop).
 . "$(dirname "$0")/../../lib.sh"
 
 # (action actions/checkout@v5)

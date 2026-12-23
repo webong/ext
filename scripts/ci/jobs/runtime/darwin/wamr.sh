@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# runtime/wamr/apple: drafted from .github/workflows/plugin-wamr.yml (job apple).
+# runtime/darwin/wamr: drafted from .github/workflows/plugin-wamr.yml (job apple).
 . "$(dirname "$0")/../../lib.sh"
 
 # (action actions/checkout@v5)

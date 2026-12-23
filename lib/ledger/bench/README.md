@@ -29,7 +29,8 @@ process, so they measure what a layout costs, not how processes share one.
 
 Each run registers a namespace, loads the records in transactions of 1000, then times commits of
 one record each, alternately new records and updates of loaded ones, and finally reopens the store
-(for the directory backends, the storage too). Durable backends make 300 commits (`objects/loose`
+(for the directory backends, the storage too), and times the first read after it, when the
+object layout reads the namespace's records. Durable backends make 300 commits (`objects/loose`
 100) and the others 3000.
 
 Results are in `results/`, one Markdown report and the raw JSON lines per host.

@@ -41,10 +41,11 @@
   ],
   "read": [
     "read the head commit; an absent head is the empty store",
-    "read the map of namespaces, each namespace's root, schema and maps, and every record they name: that is the state at the head's cursor",
-    "follow parent from the head while the commit's cursor is above the floor: those changes, oldest first, are the retained history, and their idempotency keys are the live ones"
+    "read the map of namespaces, and each namespace's root and schema",
+    "follow parent from the head while the commit's cursor is above the floor: those changes, oldest first, are the retained history, and their idempotency keys are the live ones",
+    "read a namespace's maps and every record they name, at the same head, when a read or a write first needs them: with the rest, that is the state at the head's cursor"
   ],
-  "catch_up": "A reader that saw an earlier head follows parent from the new head back to it and applies those commits in order. When the chain does not lead back to it, or a commit on it was collected, the reader reads the whole state again.",
+  "catch_up": "A reader that saw an earlier head follows parent from the new head back to it and applies those commits in order: to the records of the namespaces it has read, and to the revision only of those it has not, whose records are read at the new head. When the chain does not lead back to it, or a commit on it was collected, the reader reads the state again from the head. So does a reader that finds an object of a namespace it had not read yet missing after the head moved on: a collection removed it, since nothing reaches it any more.",
   "collect": {
     "when": "only when a caller asks (ext_ledger_store_collect), with a grace in milliseconds; a backend of version 2",
     "reachable": [

@@ -245,6 +245,9 @@ nothing used it, and sandboxing has its own contracts ([the decision](../../docs
   and checks every object, so the graph rules hold in one place whatever the storage. Stores in one
   process or several may share a backend: a writer that loses the compare-and-swap catches up and
   writes again (`LL_RETRY` in `store.c`). `ext_ledger_backend_memory` is a backend in this process's memory.
+  Opening a store reads the commit chain and each namespace's root and schema; a namespace's records
+  are read the first time a call needs them and then kept, so a program that uses a few namespaces
+  of a large store reads only those.
   `ext_ledger_store_collect` removes what the head no longer needs, from a version-2 backend, when the
   caller asks; its grace keeps whatever a racing writer stored but has not yet committed.
 
@@ -266,7 +269,7 @@ nothing used it, and sandboxing has its own contracts ([the decision](../../docs
 | `tests/fixtures.c` | Runs `cases.json` and `fingerprints.json` on every built-in backend |
 | `tests/behaviour.c` | What the cases cannot hold: watches, concurrency, rewrites, torn writes, readers |
 | `bench/store.c` | The store benchmark, built with `EXT_LEDGER_BENCH`: the file backend against the object layout; results in `bench/results` |
-| `tests/objects.c` | The object layout: the map vectors of `objects.json`, the shape of maps, stores racing on one backend, checked hashes, collection alone and while stores write |
+| `tests/objects.c` | The object layout: the map vectors of `objects.json`, the shape of maps, stores racing on one backend, checked hashes, collection alone and while stores write, namespaces read on demand |
 | `tests/command.cmake` | Drives `ext-ledger` as a shell would |
 | `cmd/ext-ledger.c` | The command |
 | `src/recorder.c`, `src/record_*.c` | The `ext.system` recorder: its environment and helpers, and one file per kind of observation |

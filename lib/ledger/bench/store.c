@@ -482,7 +482,7 @@ static int dcmp(const void *a, const void *b) {
 }
 
 typedef struct {
-  double load_us_per_record, p50_us, p95_us, mean_us, reopen_ms;
+  double load_us_per_record, p50_us, p95_us, mean_us, reopen_ms, first_read_ms;
   double disk_bytes_per_commit, puts_per_commit, put_bytes_per_commit;
   uint64_t disk_total;
 } result;
@@ -530,7 +530,9 @@ static result run(kind k, const char *scratch, int preload, int commits, int rep
   out.puts_per_commit = (double)(r.count.puts - puts0) / commits;
   out.put_bytes_per_commit = (double)(r.count.put_bytes - bytes0) / commits;
 
-  /* Reopen: a new handle reads the whole state. Durable stores also reopen their storage. */
+  /* Reopen: a new handle reads the state (the object layout leaves each
+   * namespace's records in storage until they are needed). Durable stores also
+   * reopen their storage. */
   if (k != MEMORY) {
     ext_ledger_store_close(r.s);
     if (k == OBJECTS_LOOSE || k == OBJECTS_PACK) {
@@ -544,6 +546,14 @@ static result run(kind k, const char *scratch, int preload, int commits, int rep
       rig_open(&r);
       out.reopen_ms = (now_us() - a) / 1000;
     }
+    /* The first read after it: the object layout reads a namespace's records then. */
+    char *v = NULL;
+    size_t vlen;
+    double a = now_us();
+    rc = ext_ledger_store_get_vertex(r.s, NULL, NS, "v0000000", &v, &vlen);
+    out.first_read_ms = (now_us() - a) / 1000;
+    if (rc) die("first read", rc);
+    ext_ledger_free(v);
   }
   out.disk_total = durable[k] ? disk_bytes(r.dir) : 0;
   ext_ledger_store_close(r.s);
@@ -580,8 +590,8 @@ int main(int argc, char **argv) {
     }
   }
   ll_mkdir(scratch);
-  printf("| Backend | Records | Load µs/record | Commit p50 µs | p95 µs | Mean µs | Objects/commit | Stored bytes/commit | Disk bytes/commit | Reopen ms | Disk MiB |\n");
-  printf("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n");
+  printf("| Backend | Records | Load µs/record | Commit p50 µs | p95 µs | Mean µs | Objects/commit | Stored bytes/commit | Disk bytes/commit | Reopen ms | First read ms | Disk MiB |\n");
+  printf("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |\n");
   for (int si = 0; si < nsizes; si++) {
     for (int k = 0; k < KINDS; k++) {
       if (only) {
@@ -592,26 +602,26 @@ int main(int argc, char **argv) {
         if (!strstr(list, name)) continue;
       }
       int commits = k == OBJECTS_LOOSE ? 100 : durable[k] ? 300 : 3000;
-      double v[11][15];
+      double v[12][15];
       uint64_t disk = 0;
       for (int rep = 0; rep < reps; rep++) {
         result res = run((kind)k, scratch, sizes[si], commits, rep);
         double row[] = {res.load_us_per_record, res.p50_us, res.p95_us, res.mean_us, res.puts_per_commit, res.put_bytes_per_commit,
-                        res.disk_bytes_per_commit, res.reopen_ms};
-        for (int m = 0; m < 8; m++) v[m][rep] = row[m];
+                        res.disk_bytes_per_commit, res.reopen_ms, res.first_read_ms};
+        for (int m = 0; m < 9; m++) v[m][rep] = row[m];
         disk = res.disk_total;
         if (jsonl)
           fprintf(jsonl,
                   "{\"backend\":\"%s\",\"leaf_max\":%d,\"records\":%d,\"commits\":%d,\"rep\":%d,\"load_us_per_record\":%.3f,\"p50_us\":%.1f,\"p95_us\":%.1f,"
                   "\"mean_us\":%.1f,\"objects_per_commit\":%.2f,\"stored_bytes_per_commit\":%.0f,\"disk_bytes_per_commit\":%.0f,"
-                  "\"reopen_ms\":%.2f,\"disk_bytes\":%llu}\n",
+                  "\"reopen_ms\":%.2f,\"first_read_ms\":%.2f,\"disk_bytes\":%llu}\n",
                   kind_names[k], LL_TREE_LEAF_MAX, sizes[si], commits, rep, res.load_us_per_record, res.p50_us, res.p95_us, res.mean_us, res.puts_per_commit,
-                  res.put_bytes_per_commit, res.disk_bytes_per_commit, res.reopen_ms, (unsigned long long)res.disk_total);
+                  res.put_bytes_per_commit, res.disk_bytes_per_commit, res.reopen_ms, res.first_read_ms, (unsigned long long)res.disk_total);
       }
-      double m[8];
-      for (int i = 0; i < 8; i++) m[i] = median3(v[i], reps);
+      double m[9];
+      for (int i = 0; i < 9; i++) m[i] = median3(v[i], reps);
       int objects = k == OBJECTS_MEMORY || k == OBJECTS_LOOSE || k == OBJECTS_PACK;
-      char objs[32] = "–", stored[32] = "–", diskpc[32] = "–", reopen[32] = "–", total[32] = "–";
+      char objs[32] = "–", stored[32] = "–", diskpc[32] = "–", reopen[32] = "–", first[32] = "–", total[32] = "–";
       if (objects) {
         snprintf(objs, sizeof objs, "%.1f", m[4]);
         snprintf(stored, sizeof stored, "%.0f", m[5]);
@@ -620,9 +630,12 @@ int main(int argc, char **argv) {
         snprintf(diskpc, sizeof diskpc, "%.0f", m[6]);
         snprintf(total, sizeof total, "%.1f", (double)disk / (1 << 20));
       }
-      if (k != MEMORY) snprintf(reopen, sizeof reopen, "%.1f", m[7]);
-      printf("| %s | %d | %.1f | %.0f | %.0f | %.0f | %s | %s | %s | %s | %s |\n", kind_names[k], sizes[si], m[0], m[1], m[2], m[3], objs, stored,
-             diskpc, reopen, total);
+      if (k != MEMORY) {
+        snprintf(reopen, sizeof reopen, "%.1f", m[7]);
+        snprintf(first, sizeof first, "%.1f", m[8]);
+      }
+      printf("| %s | %d | %.1f | %.0f | %.0f | %.0f | %s | %s | %s | %s | %s | %s |\n", kind_names[k], sizes[si], m[0], m[1], m[2], m[3], objs,
+             stored, diskpc, reopen, first, total);
       fflush(stdout);
     }
   }

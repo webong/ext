@@ -7,13 +7,12 @@
 
 void ll_state_init(ll_state *s) { memset(s, 0, sizeof *s); }
 
+static void clear_records(ll_namespace *n);
+
 static void free_namespace(ll_namespace *n) {
   if (!n) return;
   ll_schema_free(&n->schema);
-  LL_MAP_EACH(&n->vertices, slot) ll_record_unref(slot->value);
-  LL_MAP_EACH(&n->edges, slot) ll_record_unref(slot->value);
-  ll_map_free(&n->vertices);
-  ll_map_free(&n->edges);
+  clear_records(n);
   free(n);
 }
 
@@ -24,6 +23,8 @@ static void free_retained(ll_retained *r) {
 }
 
 void ll_state_free(ll_state *s) {
+  ll_load_fn load = s->load;
+  void *load_arg = s->load_arg;
   LL_MAP_EACH(&s->namespaces, slot) free_namespace(slot->value);
   ll_map_free(&s->namespaces);
   for (size_t i = s->first; i < s->nchanges; i++) free_retained(&s->changes[i]);
@@ -31,9 +32,41 @@ void ll_state_free(ll_state *s) {
   LL_MAP_EACH(&s->idempotency, slot) free(slot->value);
   ll_map_free(&s->idempotency);
   memset(s, 0, sizeof *s);
+  s->load = load;
+  s->load_arg = load_arg;
 }
 
 ll_namespace *ll_state_ns(ll_state *s, const char *ns, size_t n) { return ll_map_get(&s->namespaces, ns, n); }
+
+static void clear_records(ll_namespace *n) {
+  LL_MAP_EACH(&n->vertices, slot) ll_record_unref(slot->value);
+  LL_MAP_EACH(&n->edges, slot) ll_record_unref(slot->value);
+  ll_map_free(&n->vertices);
+  ll_map_free(&n->edges);
+  memset(&n->vertices, 0, sizeof n->vertices);
+  memset(&n->edges, 0, sizeof n->edges);
+}
+
+int ll_state_load(ll_state *s, ll_namespace *ns) {
+  if (ns->loaded) return 0;
+  if (!s->load) return EXT_LEDGER_IO; /* only a backend that loads on demand leaves one unloaded */
+  /* ll_state_put fills the maps while loaded is still 0. */
+  int rc = s->load(s->load_arg, s, &ns->schema.ns);
+  if (rc) {
+    clear_records(ns);
+    return rc;
+  }
+  ns->loaded = 1;
+  return 0;
+}
+
+int ll_state_records(ll_state *s, const char *ns, size_t n, ll_namespace **out) {
+  *out = ll_state_ns(s, ns, n);
+  if (!*out) return 0;
+  int rc = ll_state_load(s, *out);
+  if (rc) *out = NULL;
+  return rc;
+}
 
 int ll_state_set_schema(ll_state *s, const ll_schema *schema) {
   ll_namespace *n = ll_state_ns(s, LL_S(schema->ns), schema->ns.n);
@@ -46,6 +79,7 @@ int ll_state_set_schema(ll_state *s, const ll_schema *schema) {
       ll_schema_free(&copy);
       return EXT_LEDGER_IO;
     }
+    n->loaded = 1; /* a new namespace holds no records; a backend that loads on demand clears it */
   } else {
     ll_schema_free(&n->schema);
   }
@@ -261,7 +295,9 @@ static int prepare(prep *p, const ext_ledger_context *ctx, const ll_tx *t, uint6
 
 int ll_state_prepare(ll_state *s, const ext_ledger_context *ctx, const ll_tx *t, ll_time now, ll_change **out) {
   *out = NULL;
-  ll_namespace *ns = ll_state_ns(s, LL_S(t->ns), t->ns.n);
+  ll_namespace *ns;
+  int rc = ll_state_records(s, LL_S(t->ns), t->ns.n, &ns);
+  if (rc) return rc;
   if (!ns) return EXT_LEDGER_NOT_FOUND;
   prep p;
   memset(&p, 0, sizeof p);
@@ -274,7 +310,7 @@ int ll_state_prepare(ll_state *s, const ext_ledger_context *ctx, const ll_tx *t,
     ll_change_unref(p.change);
     return EXT_LEDGER_IO;
   }
-  int rc = prepare(&p, ctx, t, p.change->revision, now);
+  rc = prepare(&p, ctx, t, p.change->revision, now);
   prep_free(&p);
   if (rc) {
     ll_change_unref(p.change);
@@ -345,6 +381,11 @@ int ll_state_apply(ll_state *s, ll_change *c, const ll_s *key, const ll_s *finge
   lj_buf_free(&k);
   s->change_bytes += r.size;
   if (!graph) return 0;
+  if (!ns->loaded) { /* its records are read from storage, where this change already is, when needed */
+    ns->revision = c->revision;
+    s->cursor = c->cursor;
+    return 0;
+  }
   for (size_t i = 0; i < c->ndeleted_edges; i++) ll_record_unref(ll_map_del(&ns->edges, LL_S(c->deleted_edges[i]), c->deleted_edges[i].n));
   for (size_t i = 0; i < c->ndeleted_vertices; i++)
     ll_record_unref(ll_map_del(&ns->vertices, LL_S(c->deleted_vertices[i]), c->deleted_vertices[i].n));

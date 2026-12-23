@@ -394,6 +394,44 @@ class CIPlanTests(unittest.TestCase):
         for workflow in ("engine", "runtime"):
             self.assertEqual(lib_builds(self.cells([".github/ci/areas.json"], [], "push", workflow), workflow), [])
 
+    def test_self_hosted_cells_route_only_when_a_runner_is_given(self):
+        labels = ("self-hosted", "ext-mac")
+        marked = {cell["name"] for area in self.areas["areas"].values() for job in area["jobs"].values()
+                  for cell in job["cells"] if cell.get("self_hosted")}
+        self.assertTrue(marked)
+        for workflow in ("engine", "core", "base"):
+            with self.subTest(workflow=workflow):
+                hosted = plan(self.areas, "push", [], [".github/ci/areas.json"], workflow)[0]
+                routed = plan(self.areas, "push", [], [".github/ci/areas.json"], workflow, labels)[0]
+                # Without a runner nothing changes: no cell carries the flag or other labels.
+                self.assertFalse(any("self_hosted" in cell or "runs_on" in cell for cell in hosted))
+                self.assertEqual([cell["name"] for cell in hosted], [cell["name"] for cell in routed])
+                for cell in routed:
+                    if cell["name"] in marked:
+                        self.assertEqual(cell["runs_on"], list(labels), cell["name"])
+                        self.assertTrue(cell["self_hosted"])
+                        # Its name and hosted runner stay, so its check keeps its name.
+                        self.assertTrue(cell["runner"].startswith("macos"))
+                    else:
+                        self.assertNotIn("runs_on", cell, cell["name"])
+                        self.assertNotIn("self_hosted", cell, cell["name"])
+                # The routed cells leave the capped macOS matrix; the hosted macOS cells stay in it.
+                others, macos = split_macos(routed)
+                self.assertFalse(any(cell.get("self_hosted") for cell in macos))
+                self.assertTrue(all(cell in others for cell in routed if cell.get("self_hosted")))
+                # A self-hosted cell builds the libraries itself: a build holds the absolute paths
+                # of the runner directory it was made in. The hosted cells keep the shared build.
+                self.assertFalse(any("lib" in cell or "LIB" in cell["vars"] for cell in routed if cell.get("self_hosted")))
+                self.assertFalse(any("runs_on" in build for build in lib_builds(routed, workflow)))
+        core = plan(self.areas, "push", [], [".github/ci/areas.json"], "core", labels)[0]
+        self.assertIn("ext-lib-macos-latest", {cell.get("lib") for cell in core if not cell.get("self_hosted")})
+        # Only a macOS cell may be marked.
+        table = copy.deepcopy(self.areas)
+        table["areas"]["core/go"]["jobs"]["hosts"]["cells"][0]["self_hosted"] = True
+        self.assertFalse(table["areas"]["core/go"]["jobs"]["hosts"]["cells"][0]["runner"].startswith("macos"))
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(check(table), 1)
+
     def test_check_rejects_a_lib_job_without_posix_cells(self):
         table = copy.deepcopy(self.areas)
         table["areas"]["core/go"]["jobs"]["hosts-windows"]["lib"] = True

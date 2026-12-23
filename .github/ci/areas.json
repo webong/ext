@@ -93,6 +93,7 @@
             {
               "name": "engine/pledge (posix, macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/engine/pledge/posix.sh",
               "vars": {
                 "OS": "macos-latest"
@@ -194,6 +195,7 @@
             {
               "name": "engine/ledger (posix, macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/engine/ledger/posix.sh",
               "vars": {
                 "OS": "macos-latest"
@@ -269,6 +271,7 @@
             {
               "name": "engine/agenda (posix, macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/engine/agenda/posix.sh",
               "vars": {
                 "OS": "macos-latest"
@@ -351,6 +354,7 @@
             {
               "name": "engine/embed (macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/engine/embed.sh",
               "vars": {
                 "OS": "macos-latest"
@@ -449,6 +453,7 @@
             {
               "name": "engine/c2go (translate, arm64, darwin, macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/engine/c2go/translate.sh",
               "vars": {
                 "GOARCH": "arm64",
@@ -616,6 +621,7 @@
             {
               "name": "core/go (native, macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/core/go/native.sh",
               "vars": {
                 "OS": "macos-latest"
@@ -728,6 +734,7 @@
             {
               "name": "core/go (hosts, macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/core/go/hosts.sh",
               "vars": {
                 "OS": "macos-latest",
@@ -887,6 +894,7 @@
             {
               "name": "core/go (purego, macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/core/go/purego.sh",
               "vars": {
                 "OS": "macos-latest"
@@ -1076,6 +1084,7 @@
             {
               "name": "core/zig (static, macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/core/zig.sh",
               "vars": {
                 "LINKAGE": "static",
@@ -1112,6 +1121,7 @@
             {
               "name": "core/zig (dynamic, macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/core/zig.sh",
               "vars": {
                 "LINKAGE": "dynamic",
@@ -1168,6 +1178,7 @@
             {
               "name": "core/es (engine, static, macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/core/es/engine.sh",
               "vars": {
                 "LINKAGE": "static",
@@ -1197,6 +1208,7 @@
             {
               "name": "core/es (engine, dynamic, macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/core/es/engine.sh",
               "vars": {
                 "LINKAGE": "dynamic",
@@ -1352,6 +1364,7 @@
             {
               "name": "core/java (macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/core/java.sh",
               "vars": {
                 "OS": "macos-latest"
@@ -3171,6 +3184,7 @@
             {
               "name": "base/ext (macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/base/ext.sh",
               "vars": {
                 "OS": "macos-latest"
@@ -3235,6 +3249,7 @@
             {
               "name": "base/ctx (macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/base/ctx.sh",
               "vars": {
                 "OS": "macos-latest"
@@ -3299,6 +3314,7 @@
             {
               "name": "base/ctn (macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/base/ctn.sh",
               "vars": {
                 "OS": "macos-latest"
@@ -3362,6 +3378,7 @@
             {
               "name": "base/cto (macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/base/cto.sh",
               "vars": {
                 "OS": "macos-latest"
@@ -3419,6 +3436,7 @@
             {
               "name": "base/cmd (macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/base/cmd.sh",
               "vars": {
                 "OS": "macos-latest"

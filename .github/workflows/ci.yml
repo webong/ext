@@ -59,9 +59,17 @@ jobs:
           PR_LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
           DISPATCH_LABELS: ${{ inputs.labels }}
           WORKFLOW: ${{ inputs.workflow }}
+          # The self-hosted macOS runner's labels (repository variable; unset keeps every cell hosted).
+          SELF_HOSTED_MACOS: ${{ vars.CI_SELF_HOSTED_MACOS }}
+          # Only a push, a manual run or a pull request from this repository's own branches may use it.
+          # This is routing, not the security boundary: a fork's pull request can edit this file, so
+          # the repository requires approval before any outside contributor's workflow runs.
+          TRUSTED: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
         run: |
+          self_hosted=
+          if [ "$TRUSTED" = true ]; then self_hosted=$SELF_HOSTED_MACOS; fi
           python3 -BEs scripts/ci/plan.py --event "$EVENT" --workflow "$WORKFLOW" --labels "${PR_LABELS}${DISPATCH_LABELS}" \
-            --changed changed.txt
+            --changed changed.txt --self-hosted "$self_hosted"
 
   # One build of lib/pledge and lib/ledger per runner, for every cell of that runner whose job
   # takes the shared build ("lib" in .github/ci/areas.json).
@@ -98,10 +106,17 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.cells) }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.runs_on || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout || 360 }}
     continue-on-error: ${{ matrix.continue_on_error == true }}
     steps: &cell-steps
+      # On the self-hosted runner a cell gets a home of its own under the job's temporary directory,
+      # which the runner empties after each job: Ext finds its per-user roots, caches and trust from
+      # $HOME, and a test must never touch those of the person whose machine it is.
+      - name: Give the cell its own home
+        if: matrix.self_hosted
+        shell: bash
+        run: mkdir -p "$RUNNER_TEMP/home" && echo "HOME=$RUNNER_TEMP/home" >>"$GITHUB_ENV"
       - name: Keep line endings as they are
         if: matrix.autocrlf_off
         run: git config --global core.autocrlf false
@@ -192,7 +207,7 @@ jobs:
       max-parallel: 2
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.macos_cells) }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.runs_on || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout || 360 }}
     continue-on-error: ${{ matrix.continue_on_error == true }}
     steps: *cell-steps

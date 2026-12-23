@@ -1,7 +1,7 @@
 # ADR: Product-agnostic contracts owned by the engine libraries
 
 Status: accepted (2026-12-23); `ext.sandbox.admission/v1`, `ext.content.verify/v1`,
-`ext.adapter/v1` metadata, `ext.envelope/v1`, and `lib/agenda` `action_validate`
+`ext.adapter/v1` metadata, `ext.io/v1`, and `lib/agenda` `action_validate`
 (`ext.action/v1`) are live and the legacy `cto.admission/v1`, `ctn.verify/v1`, and
 `ctx.adapter/v1` names and fixtures have been removed. Builds on
 [products as programs](adr-products-as-programs.md) and [contract names](contract-names.md).
@@ -54,10 +54,12 @@ knowing whether CTX, CTN, or CTO exists.
 4. **Products stay interchangeable.** Any installed, trusted addon that declares a
    capability contract satisfies a caller's requirement via the package plan, regardless
    of which product or third-party author built it.
-5. **One universal verb + envelope pattern (`ext.envelope/v1`).** While each capability
+5. **One universal verb + envelope pattern (`ext.io/v1`).** While each capability
    keeps its own contract name (`ext.<capability>/v1`) for exact `lib/pledge` routing,
    per-capability trust, and independent versioning, every capability conforms to one
    shared 4-verb (`observe`, `prepare`, `execute`, `verify`) request/response envelope
+   under the same `apiVersion` as package manifests, told apart by `kind` (`package`,
+   `request` or `response`)
    (`tests/fixtures/envelope/v1`, validated by `lib/pledge`'s `envelope.validate` service
    with optional capability `data` JSON Schema checking). This lets `lib/agenda`,
    `lib/ledger`, and `ext` handle approval, elevation, claim-guarded execution,

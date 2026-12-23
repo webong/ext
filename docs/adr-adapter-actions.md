@@ -1,6 +1,6 @@
 # Adapter actions and the CTX approval workflow
 
-Status: initial implementation, local-source installation profile.
+Status: implemented for local pinned sources, pinned HTTPS network sources, and granted elevated plans.
 
 CTX owns the `ext.action/v1` wire contract in `src/ctx/system/service/action`.
 Its language-neutral fixtures live in `tests/fixtures/system/action/v1`. An
@@ -10,13 +10,17 @@ one bounded JSON request on stdin and one JSON result on stdout. Native package
 formats, scope discovery, installation commands and verification belong to the
 adapter. CTX never chooses them by adapter name.
 
-## Initial profile
+## Source profiles
 
 An intent names `action: install`, an opaque manager-owned `scope`, a package and
-exact version, and a local source `{path, sha256}`. The path is absolute and the
-SHA-256 is lowercase hex. This profile is deliberately an offline, pinned-source
-install, not a universal package-manager command line. Network resolution,
-updates, removals and elevated actions require further contract decisions.
+exact version, and a pinned source:
+- **Local source:** `{path, sha256}` where `path` is absolute and `sha256` is lowercase 64-hex.
+- **Pinned HTTPS network source:** `{url, sha256}` where `url` starts with `https://` (plaintext
+  `http://` is rejected) and `sha256` is lowercase 64-hex. `path` and `url` are mutually exclusive.
+  The host downloads the URL via its configured fetcher into a private scratch file bounded by
+  64 MiB and verifies the exact SHA-256 before handing a local snapshot to `execute`.
+
+Updates and removals remain separate future contract decisions.
 
 Every message has `apiVersion: ext.action/v1`. Unknown envelope fields, duplicate
 JSON keys, trailing data, invalid UTF-8 and oversized messages are rejected.
@@ -26,6 +30,16 @@ budget. Phase failures exit nonzero and may write diagnostics to stderr. The hos
 not interpret diagnostic prose as verification evidence. A nonzero exit, malformed result or
 lost execute response is an uncertain outcome, never evidence of no effect.
 
+## Generic envelope (`ext.io/v1`) and Verb 4 (`update`, `remove`, `run`)
+
+Per [contract normalization](adr-contract-normalization.md), new and updated adapters carry
+`ext.action/v1` (`install`, `update`, `remove`, `run`) inside the universal 4-verb
+**`ext.io/v1`** (`observe`, `prepare`, `execute`, `verify`), with the capability `data`
+payload validated by `tests/fixtures/system/action/v1/data-schema.json` through `lib/pledge`'s
+`envelope.validate` service (pinned by `tests/fixtures/system/action/v1/envelope-cases.json`).
+This eliminates bespoke per-action wire envelopes: `install`, `update`, `remove`, and `run` all
+share the same claim-guarded `execute`, read-only `prepare`/`verify`, and `privilege` rules.
+
 ## Operations
 
 `prepare` receives `{apiVersion, intent}`. It is read-only and returns a plan:
@@ -33,8 +47,10 @@ lost execute response is an uncertain outcome, never evidence of no effect.
 is an opaque fingerprint owned by the adapter. `expected` contains the exact
 inventory installation identity (`id`, `scope`, `package`, `version`). CTX
 requires the returned intent to equal the requested intent and the expected
-scope/package/version to agree. `privilege` is `none` or `elevated`; CTX currently
-refuses elevated plans. Preparation must not install, resolve a different version
+scope/package/version to agree. `privilege` is `none` or `elevated`. Hosts without a configured grant checker and OS elevator
+refuse elevated plans; hosts with both verify the per-digest grant (`ext.grants/v1`), pass
+`privilege_granted: true` to Agenda's `action_admit`, and dispatch `execute` through the host's
+elevator with `ext.privilege` audit records. Preparation must not install, resolve a different version
 or silently widen the scope. Plans contain no credentials or executable shell
 recipes.
 

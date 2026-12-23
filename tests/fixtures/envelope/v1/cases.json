@@ -1,14 +1,17 @@
 {
-  "apiVersion": "ext.envelope/v1",
+  "apiVersion": "ext.io/v1",
   "cases": [
     {
       "name": "valid observe request",
       "kind": "request",
       "envelope": {
-        "apiVersion": "ext.envelope/v1",
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
         "verb": "observe",
         "capability": "ext.inventory/v1",
-        "data": {"scope": "user"}
+        "data": {
+          "scope": "user"
+        }
       },
       "valid": true
     },
@@ -16,18 +19,31 @@
       "name": "valid prepare request with data schema",
       "kind": "request",
       "envelope": {
-        "apiVersion": "ext.envelope/v1",
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
         "verb": "prepare",
         "capability": "ext.action/v1",
-        "data": {"package": "demo", "version": "1.0"}
+        "data": {
+          "package": "demo",
+          "version": "1.0"
+        }
       },
       "schema": {
         "type": "object",
-        "required": ["package", "version"],
+        "required": [
+          "package",
+          "version"
+        ],
         "additionalProperties": false,
         "properties": {
-          "package": {"type": "string", "minLength": 1},
-          "version": {"type": "string", "minLength": 1}
+          "package": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       },
       "valid": true
@@ -36,11 +52,14 @@
       "name": "valid execute request with claim",
       "kind": "request",
       "envelope": {
-        "apiVersion": "ext.envelope/v1",
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
         "verb": "execute",
         "capability": "ext.sandbox.admission/v1",
         "claim": "run-001/execute-1",
-        "data": {"path": "/usr/bin/wasm"}
+        "data": {
+          "path": "/usr/bin/wasm"
+        }
       },
       "valid": true
     },
@@ -48,11 +67,14 @@
       "name": "valid verify request with optional claim",
       "kind": "request",
       "envelope": {
-        "apiVersion": "ext.envelope/v1",
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
         "verb": "verify",
         "capability": "ext.content.verify/v1",
         "claim": "run-001/verify-1",
-        "data": {"file": "/tmp/sample.wasm"}
+        "data": {
+          "file": "/tmp/sample.wasm"
+        }
       },
       "valid": true
     },
@@ -60,10 +82,13 @@
       "name": "reject execute request missing claim",
       "kind": "request",
       "envelope": {
-        "apiVersion": "ext.envelope/v1",
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
         "verb": "execute",
         "capability": "ext.action/v1",
-        "data": {"package": "demo"}
+        "data": {
+          "package": "demo"
+        }
       },
       "valid": false
     },
@@ -71,7 +96,8 @@
       "name": "reject observe request carrying claim",
       "kind": "request",
       "envelope": {
-        "apiVersion": "ext.envelope/v1",
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
         "verb": "observe",
         "capability": "ext.inventory/v1",
         "claim": "should-not-be-here"
@@ -82,7 +108,8 @@
       "name": "reject request with wrong apiVersion",
       "kind": "request",
       "envelope": {
-        "apiVersion": "ext.envelope/v2",
+        "apiVersion": "ext.io/v2",
+        "kind": "request",
         "verb": "observe",
         "capability": "ext.inventory/v1"
       },
@@ -92,7 +119,8 @@
       "name": "reject request with malformed capability",
       "kind": "request",
       "envelope": {
-        "apiVersion": "ext.envelope/v1",
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
         "verb": "observe",
         "capability": "no-version-slash"
       },
@@ -102,18 +130,30 @@
       "name": "reject request failing capability data schema",
       "kind": "request",
       "envelope": {
-        "apiVersion": "ext.envelope/v1",
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
         "verb": "prepare",
         "capability": "ext.action/v1",
-        "data": {"package": "demo"}
+        "data": {
+          "package": "demo"
+        }
       },
       "schema": {
         "type": "object",
-        "required": ["package", "version"],
+        "required": [
+          "package",
+          "version"
+        ],
         "additionalProperties": false,
         "properties": {
-          "package": {"type": "string", "minLength": 1},
-          "version": {"type": "string", "minLength": 1}
+          "package": {
+            "type": "string",
+            "minLength": 1
+          },
+          "version": {
+            "type": "string",
+            "minLength": 1
+          }
         }
       },
       "valid": false
@@ -122,11 +162,16 @@
       "name": "valid observe response with coverage",
       "kind": "response",
       "envelope": {
-        "apiVersion": "ext.envelope/v1",
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
         "verb": "observe",
         "outcome": "ok",
-        "coverage": {"state": "complete"},
-        "data": {"count": 12}
+        "coverage": {
+          "state": "complete"
+        },
+        "data": {
+          "count": 12
+        }
       },
       "valid": true
     },
@@ -134,12 +179,16 @@
       "name": "valid prepare response with elevated privilege and precondition",
       "kind": "response",
       "envelope": {
-        "apiVersion": "ext.envelope/v1",
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
         "verb": "prepare",
         "outcome": "ok",
         "privilege": "elevated",
         "precondition": "absent",
-        "expected": {"package": "demo", "version": "1.0"}
+        "expected": {
+          "package": "demo",
+          "version": "1.0"
+        }
       },
       "valid": true
     },
@@ -147,10 +196,13 @@
       "name": "valid execute response applied",
       "kind": "response",
       "envelope": {
-        "apiVersion": "ext.envelope/v1",
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
         "verb": "execute",
         "outcome": "applied",
-        "evidence": {"exit_code": 0}
+        "evidence": {
+          "exit_code": 0
+        }
       },
       "valid": true
     },
@@ -158,11 +210,16 @@
       "name": "valid verify response pass with evidence",
       "kind": "response",
       "envelope": {
-        "apiVersion": "ext.envelope/v1",
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
         "verb": "verify",
         "outcome": "pass",
-        "evidence": {"boundary": "runtime"},
-        "data": {"sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+        "evidence": {
+          "boundary": "runtime"
+        },
+        "data": {
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
       },
       "valid": true
     },
@@ -170,7 +227,8 @@
       "name": "reject elevated privilege on observe response",
       "kind": "response",
       "envelope": {
-        "apiVersion": "ext.envelope/v1",
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
         "verb": "observe",
         "outcome": "ok",
         "privilege": "elevated"
@@ -181,7 +239,8 @@
       "name": "reject elevated privilege on verify response",
       "kind": "response",
       "envelope": {
-        "apiVersion": "ext.envelope/v1",
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
         "verb": "verify",
         "outcome": "satisfied",
         "privilege": "elevated"
@@ -192,7 +251,8 @@
       "name": "reject invalid outcome for verb",
       "kind": "response",
       "envelope": {
-        "apiVersion": "ext.envelope/v1",
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
         "verb": "observe",
         "outcome": "applied"
       },
@@ -202,10 +262,52 @@
       "name": "reject unknown field on response",
       "kind": "response",
       "envelope": {
-        "apiVersion": "ext.envelope/v1",
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
         "verb": "execute",
         "outcome": "applied",
         "extra": true
+      },
+      "valid": false
+    },
+    {
+      "name": "reject request missing kind",
+      "kind": "request",
+      "envelope": {
+        "apiVersion": "ext.io/v1",
+        "verb": "observe",
+        "capability": "ext.inventory/v1",
+        "data": {
+          "scope": "user"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "reject envelope whose kind differs from the declared kind",
+      "kind": "request",
+      "envelope": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "observe",
+        "capability": "ext.inventory/v1",
+        "data": {
+          "scope": "user"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "reject package kind as envelope",
+      "kind": "request",
+      "envelope": {
+        "apiVersion": "ext.io/v1",
+        "kind": "package",
+        "verb": "observe",
+        "capability": "ext.inventory/v1",
+        "data": {
+          "scope": "user"
+        }
       },
       "valid": false
     }

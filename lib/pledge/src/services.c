@@ -642,9 +642,9 @@ static ext_pledge_status resource_operation_pick(yyjson_val *v, yyjson_val **cho
   return EXT_PLEDGE_NOT_FOUND;
 }
 
-/* Universal capability envelope (ext.envelope/v1): validates the shared 4-verb
- * (observe, prepare, execute, verify) request/response envelope and, when a
- * capability JSON Schema is supplied, validates envelope.data against it. */
+/* Universal capability envelope (ext.io/v1, kind: "request" | "response"):
+ * validates the shared 4-verb (observe, prepare, execute, verify) envelope and,
+ * when a capability JSON Schema is supplied, validates envelope.data against it. */
 static int envelope_text(yyjson_val *v, size_t max_len) {
   if (!yyjson_is_str(v))
     return 0;
@@ -719,7 +719,8 @@ static ext_pledge_status envelope_validate_service(yyjson_val *v,
   yyjson_val *kind = get(v, "kind"), *env = get(v, "envelope"),
              *schema = get(v, "schema");
   if (!yyjson_is_str(kind) || !yyjson_is_obj(env) ||
-      !yyjson_equals_str(get(env, "apiVersion"), "ext.envelope/v1"))
+      !yyjson_equals_str(get(env, "apiVersion"), "ext.io/v1") ||
+      !yyjson_equals(get(env, "kind"), kind))
     return EXT_PLEDGE_INVALID;
   yyjson_val *verb = get(env, "verb");
   if (!yyjson_is_str(verb) ||
@@ -732,7 +733,7 @@ static ext_pledge_status envelope_validate_service(yyjson_val *v,
   if (data && !yyjson_is_null(data) && !yyjson_is_obj(data))
     return EXT_PLEDGE_INVALID;
   if (yyjson_equals_str(kind, "request")) {
-    if (!EXT_FIELDS(env, "apiVersion", "verb", "capability", "claim", "data") ||
+    if (!EXT_FIELDS(env, "apiVersion", "kind", "verb", "capability", "claim", "data") ||
         !envelope_capability(get(env, "capability")))
       return EXT_PLEDGE_INVALID;
     yyjson_val *claim = get(env, "claim");
@@ -748,7 +749,7 @@ static ext_pledge_status envelope_validate_service(yyjson_val *v,
       return EXT_PLEDGE_INVALID;
     }
   } else if (yyjson_equals_str(kind, "response")) {
-    if (!EXT_FIELDS(env, "apiVersion", "verb", "outcome", "privilege",
+    if (!EXT_FIELDS(env, "apiVersion", "kind", "verb", "outcome", "privilege",
                     "coverage", "precondition", "expected", "evidence",
                     "data") ||
         !envelope_outcome_for_verb(verb, get(env, "outcome")))

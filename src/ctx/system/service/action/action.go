@@ -28,7 +28,8 @@ var ErrInvalid = errors.New("action: invalid")
 var ErrTooLarge = errors.New("action: too_large")
 
 type Source struct {
-	Path   string `json:"path"`
+	Path   string `json:"path,omitempty"`
+	URL    string `json:"url,omitempty"`
 	SHA256 string `json:"sha256"`
 }
 type Intent struct {
@@ -82,9 +83,37 @@ var drivePath = regexp.MustCompile(`^[A-Za-z]:[\\/]`)
 func absolutePath(path string) bool {
 	return strings.HasPrefix(path, "/") || strings.HasPrefix(path, `\\`) || drivePath.MatchString(path)
 }
+func httpsURL(raw string) bool {
+	if len(raw) <= 8 || len(raw) > 2048 || !utf8.ValidString(raw) || !strings.HasPrefix(raw, "https://") {
+		return false
+	}
+	if raw[8] == '/' {
+		return false
+	}
+	for i := 0; i < len(raw); i++ {
+		if raw[i] <= 32 || raw[i] == 127 {
+			return false
+		}
+	}
+	return true
+}
 func (s Source) Validate() error {
 	b, e := hex.DecodeString(s.SHA256)
-	if !text(s.Path) || !absolutePath(s.Path) || e != nil || len(b) != 32 || strings.ToLower(s.SHA256) != s.SHA256 {
+	if e != nil || len(b) != 32 || strings.ToLower(s.SHA256) != s.SHA256 {
+		return ErrInvalid
+	}
+	hasPath := s.Path != ""
+	hasURL := s.URL != ""
+	if hasPath == hasURL {
+		return ErrInvalid
+	}
+	if hasPath {
+		if !text(s.Path) || !absolutePath(s.Path) {
+			return ErrInvalid
+		}
+		return nil
+	}
+	if !httpsURL(s.URL) {
 		return ErrInvalid
 	}
 	return nil

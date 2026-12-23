@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$comment": "ext.envelope/v1: universal 4-verb request/response envelope shared across capability contracts.",
+  "$comment": "ext.io/v1 capability envelope: universal 4-verb request/response envelope (kind: request | response) shared across capability contracts.",
   "$defs": {
     "Verb": {
       "type": "string",
@@ -28,10 +28,11 @@
     },
     "Request": {
       "type": "object",
-      "required": ["apiVersion", "verb", "capability"],
+      "required": ["apiVersion", "kind", "verb", "capability"],
       "additionalProperties": false,
       "properties": {
-        "apiVersion": { "const": "ext.envelope/v1" },
+        "apiVersion": { "const": "ext.io/v1" },
+        "kind": { "const": "request" },
         "verb": { "$ref": "#/$defs/Verb" },
         "capability": {
           "type": "string",
@@ -47,10 +48,11 @@
     },
     "Response": {
       "type": "object",
-      "required": ["apiVersion", "verb", "outcome"],
+      "required": ["apiVersion", "kind", "verb", "outcome"],
       "additionalProperties": false,
       "properties": {
-        "apiVersion": { "const": "ext.envelope/v1" },
+        "apiVersion": { "const": "ext.io/v1" },
+        "kind": { "const": "response" },
         "verb": { "$ref": "#/$defs/Verb" },
         "outcome": {
           "type": "string",

@@ -602,6 +602,12 @@ void print_resolution(std::ostream& out, const Json& item) {
       const std::int64_t n_tot = searched["total_claims"].is_number() ? searched["total_claims"].as_int() : 0;
       out << "  searched: " << n_inst << " installers, " << n_cl << " claimants, " << n_tot << " claims\n";
     }
+    const Json& fallback = item["install_fallback"];
+    if (fallback.is_array() && !fallback.as_array().empty()) {
+      out << "  install fallback (ext.action/v1):";
+      for (const Json& f : fallback.as_array()) out << ' ' << f["package"].str();
+      out << '\n';
+    }
   }
   if (item["alternatives"].is_array() && !item["alternatives"].as_array().empty()) {
     out << "  alternatives:\n";
@@ -807,8 +813,34 @@ int run_package_resolve(const PackageStore& store, const Args& args, Streams& io
       Json answer = ledger.call("resolve", in);
       answer.set("requirement", req);
       const std::string status = answer["status"].str();
-      if (status == "unsatisfied") any_unsatisfied = true;
-      else if (status == "ambiguous") any_ambiguous = true;
+      if (status == "unsatisfied") {
+        any_unsatisfied = true;
+        Json fallback = Json::array();
+        try {
+          Listing listing = store.list_unverified();
+          for (const Installed& pkg : listing.packages) {
+            bool has_action = false;
+            const Json& contracts = pkg.manifest["contracts"];
+            if (contracts.is_array()) {
+              for (const Json& c : contracts.as_array()) {
+                if (c["name"].str() != "ext.adapter" || c["version"].str() != "2.0") continue;
+                const Json& ops = c["operations"];
+                if (!ops.is_array()) continue;
+                for (const Json& op : ops.as_array()) {
+                  if (op["name"].str() == "action") has_action = true;
+                }
+              }
+            }
+            if (has_action) {
+              Json entry = Json::object();
+              entry.set("package", pkg.name()).set("contract", "ext.action/v1");
+              fallback.push(std::move(entry));
+            }
+          }
+        } catch (const std::exception&) {
+        }
+        if (!fallback.as_array().empty()) answer.set("install_fallback", std::move(fallback));
+      } else if (status == "ambiguous") any_ambiguous = true;
       results.push_back(std::move(answer));
     }
 

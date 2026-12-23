@@ -147,8 +147,8 @@ func (x *Library) EndpointValidate(in json.RawMessage) (json.RawMessage, error) 
 	return out, err
 }
 
-// EnvelopeValidate runs envelope.validate on the library. Validate a universal ext.envelope/v1
-// request or response envelope and, when schema is provided, check envelope.data against it.
+// EnvelopeValidate runs envelope.validate on the library. Validate a universal ext.io/v1 request
+// or response envelope and, when schema is provided, check envelope.data against it.
 func (x *Library) EnvelopeValidate(in LibraryEnvelopeValidateInput) (json.RawMessage, error) {
 	var out json.RawMessage
 	err := x.o.CallWith("envelope.validate", in, &out, nil)

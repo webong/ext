@@ -46,6 +46,17 @@ type Host struct {
 	Store   *ledger.NativeStore
 	Open    func(context.Context, string) (Session, error)
 	Scratch string
+	// CheckGrant verifies a separate per-digest elevation grant before planning
+	// or dispatching an operation whose plan declares privilege "elevated".
+	// Both CheckGrant and Elevate must be set for elevated plans to be admitted.
+	CheckGrant func(context.Context, Selection, string) error
+	// Elevate dispatches an approved elevated execution phase through the host's
+	// OS elevator (after recording ext.privilege intent and before recording outcome).
+	Elevate func(context.Context, Session, contract.Invocation) (contract.Execution, error)
+	// Fetch downloads a pinned HTTPS network source into dest; the host verifies
+	// the exact SHA-256 and MaxSourceBytes bound before handing a private local
+	// snapshot to execute.
+	Fetch func(ctx context.Context, url, expectedSHA256 string, dest io.Writer) error
 }
 type Proposal struct {
 	Run               string        `json:"run"`
@@ -97,7 +108,12 @@ func (h Host) Plan(ctx context.Context, installer string, request contract.Prepa
 		return fail(err)
 	}
 	if plan.Privilege != "none" {
-		return fail(errors.New("denied: elevated actions require a separate grant; this host supports none"))
+		if h.CheckGrant == nil || h.Elevate == nil {
+			return fail(errors.New("denied: elevated actions require a separate grant; this host supports none"))
+		}
+		if err = h.CheckGrant(ctx, s.Selection(), "execute"); err != nil {
+			return fail(fmt.Errorf("denied: %w", err))
+		}
 	}
 	namespace, schema, err := h.Store.InventoryNamespace(ctx, installer)
 	if err != nil {
@@ -195,7 +211,11 @@ func (h Host) Execute(ctx context.Context, run string, resume bool) error {
 	if err != nil {
 		return err
 	}
-	decision, err := h.Agenda.Action("action_admit", map[string]any{"proposal": p, "approval": approved.Attributes, "selection": s.Selection(), "work": work.Attributes, "resume": resume})
+	privGranted := false
+	if p.Plan.Privilege == "elevated" && h.CheckGrant != nil && h.Elevate != nil {
+		privGranted = h.CheckGrant(ctx, s.Selection(), "execute") == nil
+	}
+	decision, err := h.Agenda.Action("action_admit", map[string]any{"proposal": p, "approval": approved.Attributes, "selection": s.Selection(), "work": work.Attributes, "resume": resume, "privilege_granted": privGranted})
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrBlocked, err)
 	}
@@ -209,7 +229,15 @@ func (h Host) Execute(ctx context.Context, run string, resume bool) error {
 		if _, err = h.Agenda.Action("action_recheck", map[string]any{"proposal": p, "plan": fresh}); err != nil {
 			return err
 		}
-		copied, cleanup, err := snapshotSource(h.Scratch, p.Plan.Intent.Source)
+		if p.Plan.Privilege == "elevated" {
+			if h.CheckGrant == nil || h.Elevate == nil {
+				return errors.New("denied: elevated actions require a separate grant; this host supports none")
+			}
+			if err = h.CheckGrant(ctx, s.Selection(), "execute"); err != nil {
+				return fmt.Errorf("denied: %w", err)
+			}
+		}
+		copied, cleanup, err := h.snapshotSource(ctx, p.Plan.Intent.Source)
 		if err != nil {
 			return err
 		}
@@ -219,7 +247,17 @@ func (h Host) Execute(ctx context.Context, run string, resume bool) error {
 			return err
 		}
 		var result contract.Execution
-		invokeErr := h.call(ctx, s, "execute", invocation, &result)
+		var invokeErr error
+		if p.Plan.Privilege == "elevated" {
+			execCtx, cancel := context.WithTimeout(ctx, contract.ExecuteTimeout)
+			result, invokeErr = h.Elevate(execCtx, s, invocation)
+			cancel()
+			if invokeErr == nil {
+				invokeErr = result.Validate()
+			}
+		} else {
+			invokeErr = h.call(ctx, s, "execute", invocation, &result)
+		}
 		if err = h.complete(ctx, run, "execute", "unknown", nil); err != nil {
 			return err
 		}
@@ -373,16 +411,37 @@ func (h Host) call(ctx context.Context, s Session, phase string, input any, outp
 	}
 	return contract.Decode(data, output)
 }
-func snapshotSource(root string, source contract.Source) (contract.Source, func(), error) {
+func (h Host) snapshotSource(ctx context.Context, source contract.Source) (contract.Source, func(), error) {
 	if err := source.Validate(); err != nil {
 		return contract.Source{}, nil, err
 	}
-	dir, err := os.MkdirTemp(root, "ctx-action-input-")
+	dir, err := os.MkdirTemp(h.Scratch, "ctx-action-input-")
 	if err != nil {
 		return contract.Source{}, nil, err
 	}
 	cleanup := func() { _ = os.RemoveAll(dir) }
 	fail := func(e error) (contract.Source, func(), error) { cleanup(); return contract.Source{}, nil, e }
+	if source.URL != "" {
+		if h.Fetch == nil {
+			return fail(errors.New("network source requires a host fetcher"))
+		}
+		dest := filepath.Join(dir, "source.bin")
+		out, err := os.OpenFile(dest, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
+		if err != nil {
+			return fail(err)
+		}
+		hash := sha256.New()
+		bw := &boundedWriter{w: io.MultiWriter(out, hash), limit: contract.MaxSourceBytes}
+		fetchErr := h.Fetch(ctx, source.URL, source.SHA256, bw)
+		err = errors.Join(fetchErr, out.Close())
+		if err != nil {
+			return fail(err)
+		}
+		if hex.EncodeToString(hash.Sum(nil)) != source.SHA256 {
+			return fail(errors.New("changed: downloaded source content differs from pinned sha256"))
+		}
+		return contract.Source{Path: dest, SHA256: source.SHA256}, cleanup, nil
+	}
 	input, err := os.Open(source.Path)
 	if err != nil {
 		return fail(err)
@@ -413,4 +472,19 @@ func snapshotSource(root string, source contract.Source) (contract.Source, func(
 		return fail(errors.New("changed: source content differs from approval"))
 	}
 	return contract.Source{Path: dest, SHA256: source.SHA256}, cleanup, nil
+}
+
+type boundedWriter struct {
+	w     io.Writer
+	n     int64
+	limit int64
+}
+
+func (b *boundedWriter) Write(p []byte) (int, error) {
+	if b.n+int64(len(p)) > b.limit {
+		return 0, contract.ErrTooLarge
+	}
+	n, err := b.w.Write(p)
+	b.n += int64(n)
+	return n, err
 }

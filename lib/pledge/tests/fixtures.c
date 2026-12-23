@@ -292,6 +292,45 @@ static void test_envelope(const char *dir) {
   assert(!failures);
   yyjson_doc_free(doc);
   printf("%zu envelope/v1 cases\n", n);
+
+  /* Validate ext.action/v1 (install, update, remove, run) over ext.envelope/v1
+   * using tests/fixtures/system/action/v1/data-schema.json. */
+  snprintf(path, sizeof(path), "%s/../../../../tests/fixtures/system/action/v1/envelope-cases.json", dir);
+  f = fopen(path, "rb");
+  if (!f)
+    return;
+  fclose(f);
+  yyjson_doc *adoc = load(dir, "../../../../tests/fixtures/system/action/v1/envelope-cases.json");
+  yyjson_doc *sdoc = load(dir, "../../../../tests/fixtures/system/action/v1/data-schema.json");
+  yyjson_val *acases = yyjson_obj_get(yyjson_doc_get_root(adoc), "cases");
+  yyjson_val *data_schema = yyjson_doc_get_root(sdoc);
+  assert(yyjson_is_arr(acases) && yyjson_arr_size(acases) >= 5);
+  yyjson_arr_foreach(acases, i, n, c) {
+    yyjson_mut_doc *req = yyjson_mut_doc_new(NULL);
+    yyjson_mut_val *root = yyjson_mut_obj(req);
+    yyjson_mut_doc_set_root(req, root);
+    const char *kind = str(c, "kind");
+    yyjson_mut_obj_add_str(req, root, "kind", kind);
+    yyjson_mut_obj_add_val(req, root, "envelope",
+                           yyjson_val_mut_copy(req, yyjson_obj_get(c, "message")));
+    if (!strcmp(kind, "request"))
+      yyjson_mut_obj_add_val(req, root, "schema", yyjson_val_mut_copy(req, data_schema));
+    size_t len = 0;
+    char *input = yyjson_mut_write(req, 0, &len);
+    yyjson_mut_doc_free(req);
+    assert(input);
+    ext_pledge_buffer out = {0};
+    ext_pledge_status got = ext_pledge_services_call("envelope.validate", (const uint8_t *)input, len, &out);
+    int want = yyjson_get_bool(yyjson_obj_get(c, "valid"));
+    if ((got == EXT_PLEDGE_OK) != want)
+      mismatch("action/v1-envelope", c, want ? "should be accepted" : "should be refused");
+    free(input);
+    ext_pledge_buffer_free(&out);
+  }
+  assert(!failures);
+  yyjson_doc_free(adoc);
+  yyjson_doc_free(sdoc);
+  printf("%zu action/v1 envelope cases\n", n);
 }
 
 static void test_privilege(const char *dir) {

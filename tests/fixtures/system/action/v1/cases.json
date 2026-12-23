@@ -190,6 +190,61 @@
       "valid": false
     },
     {
+      "name": "valid pinned https network source",
+      "kind": "prepare",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "install",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "url": "https://releases.example.com/demo-1.0.tar.gz",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "reject plaintext http network source",
+      "kind": "prepare",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "install",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "url": "http://releases.example.com/demo-1.0.tar.gz",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "reject source with both path and url",
+      "kind": "prepare",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "install",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "path": "/fixtures/demo.pkg",
+            "url": "https://releases.example.com/demo-1.0.tar.gz",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      },
+      "valid": false
+    },
+    {
       "name": "retargeted plan",
       "kind": "plan",
       "input": {

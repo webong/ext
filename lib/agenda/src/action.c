@@ -18,7 +18,8 @@ typedef struct field {
   const struct field *children;
   bool optional;
 } field;
-static const field source_fields[] = {{"path", 's', NULL, false},
+static const field source_fields[] = {{"path", 's', NULL, true},
+                                      {"url", 's', NULL, true},
                                       {"sha256", 's', NULL, false},
                                       {NULL, 0, NULL, false}};
 static const field intent_fields[] = {
@@ -247,10 +248,32 @@ static bool has_only_fields(yyjson_val *v, const char *const *names, size_t n) {
   }
   return true;
 }
+static bool https_url(yyjson_val *v) {
+  if (!yyjson_is_str(v))
+    return false;
+  size_t n = yyjson_get_len(v);
+  const char *s = yyjson_get_str(v);
+  if (n <= 8 || n > 2048 || memcmp(s, "https://", 8) != 0)
+    return false;
+  if (s[8] == '/' || s[8] == ' ' || s[8] == '\t')
+    return false;
+  for (size_t i = 0; i < n; i++) {
+    unsigned char c = (unsigned char)s[i];
+    if (c <= 32 || c == 127)
+      return false;
+  }
+  return true;
+}
 static bool source_valid(yyjson_val *src) {
-  static const char *const keys[] = {"path", "sha256"};
-  return has_only_fields(src, keys, 2) && abs_path(GET(src, "path")) &&
-         hex_string(GET(src, "sha256"), 64);
+  static const char *const keys[] = {"path", "url", "sha256"};
+  if (!has_only_fields(src, keys, 3) || !hex_string(GET(src, "sha256"), 64))
+    return false;
+  yyjson_val *path = GET(src, "path"), *url = GET(src, "url");
+  bool has_path = path && !yyjson_is_null(path) && !(yyjson_is_str(path) && !yyjson_get_len(path));
+  bool has_url = url && !yyjson_is_null(url) && !(yyjson_is_str(url) && !yyjson_get_len(url));
+  if (has_path == has_url)
+    return false;
+  return has_path ? abs_path(path) : https_url(url);
 }
 static bool intent_valid(yyjson_val *intent) {
   static const char *const keys[] = {"action", "scope", "package", "version", "source"};
@@ -413,12 +436,13 @@ int agenda_action(const char *op, yyjson_val *input, yyjson_mut_doc *doc,
     return yyjson_equals(GET(input, "plan"), plan) ? 0 : EXT_AGENDA_CHANGED;
   if (!strcmp(op, "action_admit")) {
     yyjson_val *approval = GET(input, "approval"), *work = GET(input, "work"),
-               *resume = GET(input, "resume");
-    if (!yyjson_is_bool(resume))
+               *resume = GET(input, "resume"), *granted = GET(input, "privilege_granted");
+    if (!yyjson_is_bool(resume) || (granted && !yyjson_is_bool(granted)))
       return EXT_AGENDA_INVALID;
+    bool priv_ok = EQ(plan, "privilege", "none") ||
+                   (EQ(plan, "privilege", "elevated") && yyjson_is_true(granted));
     if (!EQ(approval, "state", "succeeded") ||
-        !yyjson_equals_str(GET(approval, "output"), digest) ||
-        !EQ(plan, "privilege", "none"))
+        !yyjson_equals_str(GET(approval, "output"), digest) || !priv_ok)
       return EXT_AGENDA_DENIED;
     if (!yyjson_equals(GET(input, "selection"), GET(p, "adapter")))
       return EXT_AGENDA_CHANGED;

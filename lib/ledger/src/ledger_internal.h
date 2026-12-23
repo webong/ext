@@ -322,6 +322,11 @@ typedef struct {
   void (*close)(ll_backend *b);
   /* Optional (NULL: unsupported): removes what nothing reachable needs, ext_ledger_store_collect. */
   int (*collect)(ll_backend *b, const ext_ledger_context *ctx, int64_t grace_ms, uint64_t counts[3]);
+  /* Optional (NULL: unsupported): object-layout head, diff and sync (objects.c). */
+  int (*head)(ll_backend *b, const ext_ledger_context *ctx, char out[65]);
+  int (*diff)(ll_backend *b, const ext_ledger_context *ctx, const char *from, const char *to, const char *ns, lj_buf *out);
+  int (*sync)(ll_backend *b, const ext_ledger_context *ctx, const ext_ledger_backend *src, ll_state *state, uint64_t counts[2],
+              char head[65], int *has_head);
 } ll_backend_ops;
 
 struct ll_backend {
@@ -355,6 +360,13 @@ int ll_tree_each(const ll_tree *t, int (*fn)(void *arg, const ll_s *key, const c
 int ll_tree_is_hash(const char *s, size_t n); /* 64 lowercase hex digits */
 /* The hash of every node of a map that was written or read, the root first. */
 int ll_tree_each_node(const ll_tree *t, int (*fn)(void *arg, const char hash[65]), void *arg);
+/* Looks up one key in a stored map without reading the rest of the map. */
+int ll_tree_lookup(const char root[65], const ll_s *key, ll_get_fn get, void *arg, char out[65], int *found);
+/* Diffs two stored maps, descending only into subtrees whose hashes differ.
+ * Either root may be NULL for an empty map; from_hash or to_hash is NULL when
+ * the key is absent on that side. */
+typedef int (*ll_diff_fn)(void *arg, const ll_s *key, const char *from_hash, const char *to_hash);
+int ll_tree_diff(const char *from_root, const char *to_root, ll_get_fn get, void *arg, ll_diff_fn fn, void *fn_arg);
 
 int ll_dir_open(const ext_ledger_context *ctx, const char *dir, int read_only, ll_state *state, ll_backend **out);
 int ll_objects_open(const ext_ledger_context *ctx, const ext_ledger_backend *backend, ll_state *state, ll_backend **out);

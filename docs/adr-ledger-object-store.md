@@ -1,6 +1,6 @@
 # The ledger object store: git's model, SQLite's guarantees, no SQLite in C
 
-Status: accepted on 2026-12-21. Steps 1, 2, 4 and 5 are done (step 5 on 2026-12-23). Revised the same day twice: after [the benchmark](../lib/ledger/bench/results/macos-arm64.md) the v1 file backend stays the default local store and step 3 is deferred, and SQLite is removed rather than moved to an addon (decision 7). The rest is the order in [Steps](#steps).
+Status: accepted on 2026-12-21. Steps 1, 2, 4, 5 and 6 are done (steps 5 and 6 on 2026-12-23). Revised the same day twice: after [the benchmark](../lib/ledger/bench/results/macos-arm64.md) the v1 file backend stays the default local store and step 3 is deferred, and SQLite is removed rather than moved to an addon (decision 7). The rest is the order in [Steps](#steps).
 
 ## Context
 
@@ -224,8 +224,17 @@ Ledger never includes or links `lib/pledge`, so the C libraries stay independent
    a store with one namespace does the same work as before, later, and a store with many does only
    the work for the namespaces a program uses. Records stay in memory once read; dropping a
    namespace nobody has used for a while is left until a store needs it.
-6. **Sync and diff.** Add the operations over two roots (`diff`, and fetching the objects missing
-   between two ledgers) to the store API once there is a consumer for them.
+6. **Sync and diff.** Built. `ext_ledger_store_head`, `ext_ledger_store_diff` and
+   `ext_ledger_store_sync` operate on commit hashes over an `ext_ledger_backend`. `diff` walks two
+   commits' Merkle maps and descends only into subtrees whose hashes differ (`ll_tree_diff`,
+   `ll_tree_lookup`), returning canonical JSON of changed namespaces, schemas, records and deleted
+   IDs. `sync` fast-forwards a destination store to a source backend's head by verifying linear
+   ancestry, copying only the objects the destination lacks (children first, every received object
+   checked against its SHA-256, already-present objects freshened for concurrent collection), and
+   advancing `head` with `ref_cas`; diverged or non-ancestor heads are refused with `changed`.
+   `objects.json` records both operations and the diff vectors, and `tests/objects.c` verifies
+   them. Step 3 (a file layout on objects) stays deferred until a local file store needs to take
+   part in sync.
 
 ## Alternatives considered
 

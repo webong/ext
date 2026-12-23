@@ -124,10 +124,9 @@ static void commit_free(commit *c) {
   c->v = NULL;
 }
 
-static int read_commit(obj_backend *ob, const char hash[65], commit *c) {
-  memset(c, 0, sizeof *c);
-  int rc = get_object(ob, hash, &c->v);
-  if (rc) return rc;
+static int parse_commit(lj_value *v, commit *c) {
+  c->v = v;
+  int rc = 0;
   ll_s layout = string_field(c->v, "layout");
   if (!ll_s_eqz(&layout, OBJECTS_LAYOUT)) rc = EXT_LEDGER_UNSUPPORTED;
   if (!rc && hash_field(c->v, "graph", c->graph)) rc = EXT_LEDGER_IO;
@@ -142,6 +141,35 @@ static int read_commit(obj_backend *ob, const char hash[65], commit *c) {
   if (!rc && (uint_field(c->v, "cursor", &c->cursor) || uint_field(c->v, "floor", &c->floor) || c->floor > c->cursor)) rc = EXT_LEDGER_IO;
   if (rc) commit_free(c);
   return rc;
+}
+
+static int read_commit(obj_backend *ob, const char hash[65], commit *c) {
+  memset(c, 0, sizeof *c);
+  lj_value *v;
+  int rc = get_object(ob, hash, &v);
+  if (rc) return rc;
+  return parse_commit(v, c);
+}
+
+/* Like read_commit, but preserves EXT_LEDGER_NOT_FOUND when the commit itself is absent. */
+static int read_commit_opt(obj_backend *ob, const char hash[65], commit *c) {
+  memset(c, 0, sizeof *c);
+  uint8_t raw[EXT_LEDGER_HASH_SIZE];
+  raw_of(hash, raw);
+  uint8_t *bytes = NULL;
+  size_t len = 0;
+  int rc = ob->be.get(ob->be.user, raw, &bytes, &len);
+  if (rc) return rc;
+  char check[65];
+  ll_sha256_hex(bytes, len, check);
+  int oom = 0;
+  lj_value *v = memcmp(check, hash, 64) == 0 ? lj_parse((const char *)bytes, len, &oom) : NULL;
+  ob->be.release(ob->be.user, bytes);
+  if (!v || v->type != LJ_OBJECT) {
+    lj_free(v);
+    return EXT_LEDGER_IO;
+  }
+  return parse_commit(v, c);
 }
 
 static void write_hash(lj_buf *b, const char *key, const char hash[65]) {
@@ -813,7 +841,637 @@ static int ob_collect(ll_backend *b, const ext_ledger_context *ctx, int64_t grac
   return rc;
 }
 
-static const ll_backend_ops object_ops = {ob_refresh, ob_begin_write, ob_end_write, ob_write_schema, ob_write_commit, ob_maintain, ob_close, ob_collect};
+/* ---- head, diff and sync ---- */
+
+static int ob_head(ll_backend *b, const ext_ledger_context *ctx, char out[65]) {
+  int rc = ll_ctx_check(ctx);
+  if (rc) return rc;
+  return read_head((obj_backend *)b, out);
+}
+
+typedef struct {
+  ll_s name;
+  int has_from, has_to;
+  char from_root[65], to_root[65];
+} ns_diff_entry;
+
+typedef struct {
+  ns_diff_entry *items;
+  size_t n, cap;
+} ns_diff_list;
+
+static void ns_diff_list_free(ns_diff_list *l) {
+  for (size_t i = 0; i < l->n; i++) ll_s_free(&l->items[i].name);
+  free(l->items);
+  memset(l, 0, sizeof *l);
+}
+
+static int ns_diff_add(void *arg, const ll_s *key, const char *from_hash, const char *to_hash) {
+  ns_diff_list *l = arg;
+  if (l->n == l->cap) {
+    size_t cap = l->cap ? l->cap * 2 : 8;
+    ns_diff_entry *grown = realloc(l->items, cap * sizeof *grown);
+    if (!grown) return EXT_LEDGER_IO;
+    l->items = grown;
+    l->cap = cap;
+  }
+  ns_diff_entry *e = &l->items[l->n];
+  memset(e, 0, sizeof *e);
+  if (ll_s_set(&e->name, LL_S(*key), key->n)) return EXT_LEDGER_IO;
+  if (from_hash) {
+    e->has_from = 1;
+    memcpy(e->from_root, from_hash, 65);
+  }
+  if (to_hash) {
+    e->has_to = 1;
+    memcpy(e->to_root, to_hash, 65);
+  }
+  l->n++;
+  return 0;
+}
+
+static int ns_diff_cmp(const void *a, const void *b) {
+  return ll_s_cmp(&((const ns_diff_entry *)a)->name, &((const ns_diff_entry *)b)->name);
+}
+
+static int ll_s_qsort_cmp(const void *a, const void *b) { return ll_s_cmp((const ll_s *)a, (const ll_s *)b); }
+
+typedef struct {
+  obj_backend *ob;
+  const ext_ledger_context *ctx;
+  int is_edge;
+  ll_record **records;
+  size_t nrec, caprec;
+  ll_s *deleted;
+  size_t ndel, capdel;
+} rec_diff_list;
+
+static void rec_diff_free(rec_diff_list *l) {
+  for (size_t i = 0; i < l->nrec; i++) ll_record_unref(l->records[i]);
+  free(l->records);
+  for (size_t i = 0; i < l->ndel; i++) ll_s_free(&l->deleted[i]);
+  free(l->deleted);
+  memset(l, 0, sizeof *l);
+}
+
+static int rec_diff_add(void *arg, const ll_s *key, const char *from_hash, const char *to_hash) {
+  (void)from_hash;
+  rec_diff_list *l = arg;
+  int rc = ll_ctx_check(l->ctx);
+  if (rc) return rc;
+  if (!to_hash) {
+    if (l->ndel == l->capdel) {
+      size_t cap = l->capdel ? l->capdel * 2 : 16;
+      ll_s *grown = realloc(l->deleted, cap * sizeof *grown);
+      if (!grown) return EXT_LEDGER_IO;
+      l->deleted = grown;
+      l->capdel = cap;
+    }
+    if (ll_s_set(&l->deleted[l->ndel], LL_S(*key), key->n)) return EXT_LEDGER_IO;
+    l->ndel++;
+    return 0;
+  }
+  lj_value *v;
+  if ((rc = get_object(l->ob, to_hash, &v))) return rc;
+  ll_record *r;
+  rc = ll_record_decode(v, l->is_edge, &r) ? EXT_LEDGER_IO : 0;
+  lj_free(v);
+  if (rc) return rc;
+  if (!ll_s_eq(&r->id, key)) {
+    ll_record_unref(r);
+    return EXT_LEDGER_IO;
+  }
+  if (l->nrec == l->caprec) {
+    size_t cap = l->caprec ? l->caprec * 2 : 16;
+    ll_record **grown = realloc(l->records, cap * sizeof *grown);
+    if (!grown) {
+      ll_record_unref(r);
+      return EXT_LEDGER_IO;
+    }
+    l->records = grown;
+    l->caprec = cap;
+  }
+  l->records[l->nrec++] = r;
+  return 0;
+}
+
+typedef struct {
+  char schema[65], vertices[65], edges[65];
+  uint64_t revision;
+} ns_root_info;
+
+static int read_ns_root(obj_backend *ob, const char hash[65], ns_root_info *out) {
+  memset(out, 0, sizeof *out);
+  lj_value *v;
+  int rc = get_object(ob, hash, &v);
+  if (rc) return rc;
+  if (hash_field(v, "schema", out->schema) || hash_field(v, "vertices", out->vertices) || hash_field(v, "edges", out->edges) ||
+      uint_field(v, "revision", &out->revision))
+    rc = EXT_LEDGER_IO;
+  lj_free(v);
+  return rc;
+}
+
+static int write_ns_diff(obj_backend *ob, const ext_ledger_context *ctx, const ns_diff_entry *e, lj_buf *out) {
+  ns_root_info fr = {0}, tr = {0};
+  int rc = 0;
+  if (e->has_from) rc = read_ns_root(ob, e->from_root, &fr);
+  if (!rc && e->has_to) rc = read_ns_root(ob, e->to_root, &tr);
+  rec_diff_list vd = {ob, ctx, 0, NULL, 0, 0, NULL, 0, 0};
+  rec_diff_list ed = {ob, ctx, 1, NULL, 0, 0, NULL, 0, 0};
+  if (!rc) rc = ll_tree_diff(e->has_from ? fr.vertices : NULL, e->has_to ? tr.vertices : NULL, get_object, ob, rec_diff_add, &vd);
+  if (!rc) rc = ll_tree_diff(e->has_from ? fr.edges : NULL, e->has_to ? tr.edges : NULL, get_object, ob, rec_diff_add, &ed);
+  int has_schema = 0;
+  ll_schema schema = {0};
+  if (!rc && e->has_to && (!e->has_from || memcmp(fr.schema, tr.schema, 64) != 0)) {
+    lj_value *sv;
+    if (!(rc = get_object(ob, tr.schema, &sv))) {
+      rc = ll_schema_decode(sv, &schema) ? EXT_LEDGER_IO : 0;
+      lj_free(sv);
+      if (!rc) has_schema = 1;
+    }
+  }
+  if (!rc) {
+    if (vd.nrec > 1) qsort(vd.records, vd.nrec, sizeof *vd.records, ll_record_id_cmp);
+    if (vd.ndel > 1) qsort(vd.deleted, vd.ndel, sizeof *vd.deleted, ll_s_qsort_cmp);
+    if (ed.nrec > 1) qsort(ed.records, ed.nrec, sizeof *ed.records, ll_record_id_cmp);
+    if (ed.ndel > 1) qsort(ed.deleted, ed.ndel, sizeof *ed.deleted, ll_s_qsort_cmp);
+    lj_buf_putc(out, '{');
+    int first = 1;
+    if (ed.ndel) {
+      lj_buf_puts(out, "\"deleted_edges\":[");
+      for (size_t i = 0; i < ed.ndel; i++) {
+        if (i) lj_buf_putc(out, ',');
+        lj_write_string(out, LL_S(ed.deleted[i]), ed.deleted[i].n);
+      }
+      lj_buf_putc(out, ']');
+      first = 0;
+    }
+    if (vd.ndel) {
+      if (!first) lj_buf_putc(out, ',');
+      lj_buf_puts(out, "\"deleted_vertices\":[");
+      for (size_t i = 0; i < vd.ndel; i++) {
+        if (i) lj_buf_putc(out, ',');
+        lj_write_string(out, LL_S(vd.deleted[i]), vd.deleted[i].n);
+      }
+      lj_buf_putc(out, ']');
+      first = 0;
+    }
+    if (ed.nrec) {
+      if (!first) lj_buf_putc(out, ',');
+      lj_buf_puts(out, "\"edges\":[");
+      for (size_t i = 0; i < ed.nrec; i++) {
+        if (i) lj_buf_putc(out, ',');
+        ll_record_write(out, ed.records[i]);
+      }
+      lj_buf_putc(out, ']');
+      first = 0;
+    }
+    if (!first) lj_buf_putc(out, ',');
+    lj_buf_puts(out, "\"from_revision\":");
+    lj_write_uint(out, fr.revision);
+    lj_buf_puts(out, ",\"namespace\":");
+    lj_write_string(out, LL_S(e->name), e->name.n);
+    if (has_schema) {
+      lj_buf_puts(out, ",\"schema\":");
+      ll_schema_write(out, &schema);
+    }
+    lj_buf_puts(out, ",\"to_revision\":");
+    lj_write_uint(out, tr.revision);
+    if (vd.nrec) {
+      lj_buf_puts(out, ",\"vertices\":[");
+      for (size_t i = 0; i < vd.nrec; i++) {
+        if (i) lj_buf_putc(out, ',');
+        ll_record_write(out, vd.records[i]);
+      }
+      lj_buf_putc(out, ']');
+    }
+    lj_buf_putc(out, '}');
+  }
+  if (has_schema) ll_schema_free(&schema);
+  rec_diff_free(&vd);
+  rec_diff_free(&ed);
+  return rc;
+}
+
+static int ob_diff(ll_backend *b, const ext_ledger_context *ctx, const char *from, const char *to, const char *ns, lj_buf *out) {
+  obj_backend *ob = (obj_backend *)b;
+  char from_hash[65] = {0}, to_hash[65] = {0};
+  int has_from = 0, has_to = 0;
+  if (from && *from) {
+    if (!ll_tree_is_hash(from, strlen(from))) return EXT_LEDGER_INVALID;
+    memcpy(from_hash, from, 65);
+    has_from = 1;
+  }
+  if (to && *to) {
+    if (!ll_tree_is_hash(to, strlen(to))) return EXT_LEDGER_INVALID;
+    memcpy(to_hash, to, 65);
+    has_to = 1;
+  } else {
+    int rc = read_head(ob, to_hash);
+    if (rc == 0) has_to = 1;
+    else if (rc != EXT_LEDGER_NOT_FOUND) return rc;
+  }
+  commit fc = {0}, tc = {0};
+  int rc = 0;
+  if (has_from) rc = read_commit_opt(ob, from_hash, &fc);
+  int same_commit = !rc && has_from && has_to && memcmp(from_hash, to_hash, 64) == 0;
+  if (!rc && has_to && !same_commit) rc = read_commit_opt(ob, to_hash, &tc);
+  ns_diff_list list = {0};
+  if (!rc && !same_commit) {
+    if (ns && *ns) {
+      ll_s name = {(char *)ns, strlen(ns)};
+      char froot[65] = {0}, troot[65] = {0};
+      int ffound = 0, tfound = 0;
+      if (has_from) rc = ll_tree_lookup(fc.graph, &name, get_object, ob, froot, &ffound);
+      if (!rc && has_to) rc = ll_tree_lookup(tc.graph, &name, get_object, ob, troot, &tfound);
+      if (!rc && (ffound != tfound || (ffound && memcmp(froot, troot, 64) != 0)))
+        rc = ns_diff_add(&list, &name, ffound ? froot : NULL, tfound ? troot : NULL);
+    } else {
+      rc = ll_tree_diff(has_from ? fc.graph : NULL, has_to ? tc.graph : NULL, get_object, ob, ns_diff_add, &list);
+      if (!rc && list.n > 1) qsort(list.items, list.n, sizeof *list.items, ns_diff_cmp);
+    }
+  }
+  if (!rc) {
+    uint64_t from_cursor = has_from ? fc.cursor : 0;
+    uint64_t to_cursor = has_to ? (same_commit ? fc.cursor : tc.cursor) : 0;
+    lj_buf_putc(out, '{');
+    if (has_from) {
+      write_hash(out, "from", from_hash);
+      lj_buf_putc(out, ',');
+    }
+    lj_buf_puts(out, "\"from_cursor\":");
+    lj_write_uint(out, from_cursor);
+    lj_buf_puts(out, ",\"namespaces\":[");
+    for (size_t i = 0; !rc && i < list.n; i++) {
+      if ((rc = ll_ctx_check(ctx))) break;
+      if (i) lj_buf_putc(out, ',');
+      rc = write_ns_diff(ob, ctx, &list.items[i], out);
+    }
+    lj_buf_putc(out, ']');
+    if (has_to) {
+      lj_buf_putc(out, ',');
+      write_hash(out, "to", to_hash);
+    }
+    lj_buf_puts(out, ",\"to_cursor\":");
+    lj_write_uint(out, to_cursor);
+    lj_buf_putc(out, '}');
+  }
+  ns_diff_list_free(&list);
+  commit_free(&fc);
+  commit_free(&tc);
+  return rc;
+}
+
+/* ---- sync by hash ---- */
+
+typedef struct {
+  obj_backend *dst;
+  obj_backend *src;
+  const ext_ledger_context *ctx;
+  uint64_t copied;
+} sync_ctx;
+
+/* Fetches hash from dst if already present (freshening later), otherwise from
+ * src. Always checks SHA-256 and parses as a JSON object. Caller releases bytes
+ * with store_verified or release_fetched. */
+static int fetch_verified(sync_ctx *sc, const char hash[65], uint8_t **bytes, size_t *len, int *from_src, lj_value **parsed) {
+  *bytes = NULL;
+  *len = 0;
+  *from_src = 0;
+  if (parsed) *parsed = NULL;
+  uint8_t raw[EXT_LEDGER_HASH_SIZE];
+  raw_of(hash, raw);
+  int rc = sc->dst->be.get(sc->dst->be.user, raw, bytes, len);
+  if (rc == EXT_LEDGER_NOT_FOUND) {
+    *from_src = 1;
+    rc = sc->src->be.get(sc->src->be.user, raw, bytes, len);
+    if (rc == EXT_LEDGER_NOT_FOUND) return EXT_LEDGER_IO;
+  }
+  if (rc) return rc;
+  char check[65];
+  ll_sha256_hex(*bytes, *len, check);
+  int oom = 0;
+  lj_value *v = memcmp(check, hash, 64) == 0 ? lj_parse((const char *)*bytes, *len, &oom) : NULL;
+  if (!v || v->type != LJ_OBJECT) {
+    lj_free(v);
+    if (*from_src) sc->src->be.release(sc->src->be.user, *bytes);
+    else sc->dst->be.release(sc->dst->be.user, *bytes);
+    *bytes = NULL;
+    return EXT_LEDGER_IO;
+  }
+  if (parsed) *parsed = v;
+  else lj_free(v);
+  return 0;
+}
+
+static void release_fetched(sync_ctx *sc, uint8_t *bytes, int from_src) {
+  if (!bytes) return;
+  if (from_src) sc->src->be.release(sc->src->be.user, bytes);
+  else sc->dst->be.release(sc->dst->be.user, bytes);
+}
+
+/* Stores (or freshens for collection) a verified object into dst and releases bytes. */
+static int store_verified(sync_ctx *sc, const char hash[65], uint8_t *bytes, size_t len, int from_src) {
+  uint8_t raw[EXT_LEDGER_HASH_SIZE];
+  raw_of(hash, raw);
+  int rc = sc->dst->be.put(sc->dst->be.user, raw, bytes, len);
+  release_fetched(sc, bytes, from_src);
+  if (!rc && from_src) sc->copied++;
+  return rc;
+}
+
+static int copy_leaf_object(sync_ctx *sc, const char hash[65]) {
+  uint8_t *bytes = NULL;
+  size_t len = 0;
+  int from_src = 0;
+  int rc = fetch_verified(sc, hash, &bytes, &len, &from_src, NULL);
+  if (rc) return rc;
+  return store_verified(sc, hash, bytes, len, from_src);
+}
+
+enum { SYNC_MAP_RECORDS = 0, SYNC_MAP_NAMESPACES = 1 };
+
+static int sync_map(sync_ctx *sc, const char *dst_root, const char src_root[65], int depth, int kind, const char *dst_graph);
+
+static int sync_namespace(sync_ctx *sc, const ll_s *name, const char src_ns_hash[65], const char *dst_graph) {
+  char dst_ns_hash[65] = {0};
+  int has_dst_ns = 0;
+  if (dst_graph) {
+    int rc = ll_tree_lookup(dst_graph, name, get_object, sc->dst, dst_ns_hash, &has_dst_ns);
+    if (rc) return rc;
+    if (has_dst_ns && memcmp(dst_ns_hash, src_ns_hash, 64) == 0) return 0; /* identical namespace: skip */
+  }
+  uint8_t *bytes = NULL;
+  size_t len = 0;
+  int from_src = 0;
+  lj_value *v = NULL;
+  int rc = fetch_verified(sc, src_ns_hash, &bytes, &len, &from_src, &v);
+  if (rc) return rc;
+  ns_root_info sr = {0}, dr = {0};
+  if (hash_field(v, "schema", sr.schema) || hash_field(v, "vertices", sr.vertices) || hash_field(v, "edges", sr.edges) ||
+      uint_field(v, "revision", &sr.revision))
+    rc = EXT_LEDGER_IO;
+  lj_free(v);
+  if (!rc && has_dst_ns) rc = read_ns_root(sc->dst, dst_ns_hash, &dr);
+  if (!rc && (!has_dst_ns || memcmp(dr.schema, sr.schema, 64) != 0)) rc = copy_leaf_object(sc, sr.schema);
+  if (!rc) rc = sync_map(sc, has_dst_ns ? dr.vertices : NULL, sr.vertices, 0, SYNC_MAP_RECORDS, NULL);
+  if (!rc) rc = sync_map(sc, has_dst_ns ? dr.edges : NULL, sr.edges, 0, SYNC_MAP_RECORDS, NULL);
+  if (rc) {
+    release_fetched(sc, bytes, from_src);
+    return rc;
+  }
+  return store_verified(sc, src_ns_hash, bytes, len, from_src);
+}
+
+static int sync_map(sync_ctx *sc, const char *dst_root, const char src_root[65], int depth, int kind, const char *dst_graph) {
+  if (dst_root && memcmp(dst_root, src_root, 64) == 0) return 0; /* identical subtree: 0 reads */
+  int rc = ll_ctx_check(sc->ctx);
+  if (rc) return rc;
+  uint8_t *bytes = NULL;
+  size_t len = 0;
+  int from_src = 0;
+  lj_value *sv = NULL;
+  if ((rc = fetch_verified(sc, src_root, &bytes, &len, &from_src, &sv))) return rc;
+  const lj_value *entries = lj_get(sv, "entries"), *children = lj_get(sv, "children");
+  if (entries && entries->type == LJ_ARRAY && !children) {
+    size_t n = entries->u.array.len;
+    if ((n > LL_TREE_LEAF_MAX && depth < 64) || (n == 0 && depth > 0)) rc = EXT_LEDGER_IO;
+    for (size_t i = 0; !rc && i < n; i++) {
+      if ((rc = ll_ctx_check(sc->ctx))) break;
+      const lj_value *e = entries->u.array.items[i];
+      if (e->type != LJ_ARRAY || e->u.array.len != 2 || e->u.array.items[0]->type != LJ_STRING || e->u.array.items[1]->type != LJ_STRING ||
+          !ll_tree_is_hash(e->u.array.items[1]->u.string.ptr, e->u.array.items[1]->u.string.len)) {
+        rc = EXT_LEDGER_IO;
+        break;
+      }
+      char h[65];
+      memcpy(h, e->u.array.items[1]->u.string.ptr, 64);
+      h[64] = 0;
+      if (kind == SYNC_MAP_NAMESPACES) {
+        ll_s name = {e->u.array.items[0]->u.string.ptr, e->u.array.items[0]->u.string.len};
+        rc = sync_namespace(sc, &name, h, dst_graph);
+      } else {
+        rc = copy_leaf_object(sc, h);
+      }
+    }
+  } else if (children && children->type == LJ_OBJECT && !entries && depth < 64) {
+    /* If dst_root is also a branch at this depth, read its child hashes to skip matching subtrees. */
+    char dst_child[16][65];
+    int has_dst_child[16] = {0};
+    if (dst_root) {
+      lj_value *dv = NULL;
+      if (get_object(sc->dst, dst_root, &dv) == 0) {
+        const lj_value *dc = lj_get(dv, "children");
+        if (dc && dc->type == LJ_OBJECT) {
+          for (size_t i = 0; i < dc->u.object.len; i++) {
+            const lj_member *m = &dc->u.object.members[i];
+            int d = m->key.len == 1 ? (m->key.ptr[0] >= '0' && m->key.ptr[0] <= '9' ? m->key.ptr[0] - '0' : m->key.ptr[0] >= 'a' && m->key.ptr[0] <= 'f' ? m->key.ptr[0] - 'a' + 10 : -1) : -1;
+            if (d >= 0 && m->value->type == LJ_STRING && ll_tree_is_hash(m->value->u.string.ptr, m->value->u.string.len)) {
+              memcpy(dst_child[d], m->value->u.string.ptr, 64);
+              dst_child[d][64] = 0;
+              has_dst_child[d] = 1;
+            }
+          }
+        }
+        lj_free(dv);
+      }
+    }
+    if (children->u.object.len == 0) rc = EXT_LEDGER_IO;
+    for (size_t i = 0; !rc && i < children->u.object.len; i++) {
+      const lj_member *m = &children->u.object.members[i];
+      int d = m->key.len == 1 ? (m->key.ptr[0] >= '0' && m->key.ptr[0] <= '9' ? m->key.ptr[0] - '0' : m->key.ptr[0] >= 'a' && m->key.ptr[0] <= 'f' ? m->key.ptr[0] - 'a' + 10 : -1) : -1;
+      if (d < 0 || m->value->type != LJ_STRING || !ll_tree_is_hash(m->value->u.string.ptr, m->value->u.string.len)) {
+        rc = EXT_LEDGER_IO;
+        break;
+      }
+      char h[65];
+      memcpy(h, m->value->u.string.ptr, 64);
+      h[64] = 0;
+      rc = sync_map(sc, has_dst_child[d] ? dst_child[d] : NULL, h, depth + 1, kind, dst_graph);
+    }
+  } else {
+    rc = EXT_LEDGER_IO;
+  }
+  lj_free(sv);
+  if (rc) {
+    release_fetched(sc, bytes, from_src);
+    return rc;
+  }
+  return store_verified(sc, src_root, bytes, len, from_src);
+}
+
+typedef struct {
+  char hash[65];
+  commit c;
+} sync_commit;
+
+static void sync_chain_free(sync_commit *chain, size_t n) {
+  for (size_t i = 0; i < n; i++) commit_free(&chain[i].c);
+  free(chain);
+}
+
+static int ob_sync(ll_backend *b, const ext_ledger_context *ctx, const ext_ledger_backend *src, ll_state *state, uint64_t counts[2],
+                   char out_head[65], int *out_has_head) {
+  obj_backend *ob = (obj_backend *)b;
+  counts[0] = 0;
+  counts[1] = 0;
+  out_head[0] = 0;
+  *out_has_head = 0;
+  if (!src || src->version < 1 || src->version > EXT_LEDGER_BACKEND_VERSION || !src->get || !src->release || !src->ref_read)
+    return EXT_LEDGER_INVALID;
+  obj_backend src_ob = {0};
+  memcpy(&src_ob.be, src, src->version >= 2 ? sizeof *src : offsetof(ext_ledger_backend, each));
+
+  uint8_t src_head_raw[EXT_LEDGER_HASH_SIZE];
+  int rc = src_ob.be.ref_read(src_ob.be.user, HEAD, src_head_raw);
+  if (rc == EXT_LEDGER_NOT_FOUND) {
+    char dst_head[65];
+    int drc = read_head(ob, dst_head);
+    if (drc == EXT_LEDGER_NOT_FOUND) return 0; /* both empty: already up to date */
+    if (drc == 0) return EXT_LEDGER_CHANGED;   /* dst is non-empty, src is empty */
+    return drc;
+  }
+  if (rc) return rc;
+  char src_head[65];
+  hex_of(src_head_raw, src_head);
+
+  uint64_t total_copied = 0;
+  for (int attempt = 0; attempt < LL_WRITE_ATTEMPTS; attempt++) {
+    if ((rc = ll_ctx_check(ctx))) return rc;
+    char dst_head[65] = {0};
+    int has_dst = 0;
+    rc = read_head(ob, dst_head);
+    if (rc == 0) has_dst = 1;
+    else if (rc != EXT_LEDGER_NOT_FOUND) return rc;
+
+    if (has_dst && memcmp(dst_head, src_head, 64) == 0) {
+      rc = ob_refresh(b, state);
+      if (!rc) {
+        counts[0] = 0;
+        counts[1] = total_copied;
+        memcpy(out_head, src_head, 65);
+        *out_has_head = 1;
+      }
+      return rc;
+    }
+
+    commit dst_c = {0}, src_c = {0};
+    if (has_dst && (rc = read_commit(ob, dst_head, &dst_c))) return rc;
+    src_ob.missing = 0;
+    if ((rc = read_commit(&src_ob, src_head, &src_c))) {
+      commit_free(&dst_c);
+      return rc;
+    }
+
+    /* Walk src's commit chain back to dst_head (or to src_c.floor when dst is
+     * empty), verifying linear ancestry and cursor monotonicity. */
+    uint64_t src_floor = src_c.floor;
+    char src_graph[65];
+    memcpy(src_graph, src_c.graph, 65);
+    sync_commit *chain = NULL;
+    size_t n = 0, cap = 0, copy_n = 0;
+    int hit_floor = 0, found_dst = !has_dst;
+    char cur_hash[65];
+    memcpy(cur_hash, src_head, 65);
+    commit cur = src_c;
+    src_c.v = NULL; /* chain owns cur */
+
+    for (;;) {
+      if ((rc = ll_ctx_check(ctx))) {
+        commit_free(&cur);
+        break;
+      }
+      if (n == cap) {
+        size_t ncap = cap ? cap * 2 : 16;
+        sync_commit *grown = realloc(chain, ncap * sizeof *grown);
+        if (!grown) {
+          commit_free(&cur);
+          rc = EXT_LEDGER_IO;
+          break;
+        }
+        chain = grown;
+        cap = ncap;
+      }
+      memcpy(chain[n].hash, cur_hash, 65);
+      chain[n].c = cur;
+      n++;
+      if (!hit_floor) {
+        copy_n = n;
+        if (cur.cursor <= src_floor) hit_floor = 1;
+      }
+      if (has_dst) {
+        if (cur.has_parent && memcmp(cur.parent, dst_head, 64) == 0) {
+          uint64_t want_cursor = cur.has_change ? dst_c.cursor + 1 : dst_c.cursor;
+          if (cur.cursor != want_cursor) rc = EXT_LEDGER_IO;
+          else found_dst = 1;
+          break;
+        }
+        if (cur.cursor < dst_c.cursor || !cur.has_parent) {
+          rc = EXT_LEDGER_CHANGED; /* diverged or src behind dst */
+          break;
+        }
+      } else {
+        if (hit_floor || !cur.has_parent) break;
+      }
+      char next_hash[65];
+      memcpy(next_hash, cur.parent, 65);
+      uint64_t prev_cursor = cur.cursor;
+      int prev_has_change = cur.has_change;
+      src_ob.missing = 0;
+      rc = read_commit(&src_ob, next_hash, &cur);
+      if (rc) {
+        /* If src already collected commits between src_floor and dst_head,
+         * ancestry cannot be proved: refuse with CHANGED. */
+        if (has_dst && hit_floor && src_ob.missing) rc = EXT_LEDGER_CHANGED;
+        break;
+      }
+      uint64_t want_prev = prev_has_change ? cur.cursor + 1 : cur.cursor;
+      if (prev_cursor != want_prev) {
+        commit_free(&cur);
+        rc = EXT_LEDGER_IO;
+        break;
+      }
+      memcpy(cur_hash, next_hash, 65);
+    }
+
+    if (!rc && !found_dst) rc = EXT_LEDGER_CHANGED;
+
+    sync_ctx sc = {ob, &src_ob, ctx, 0};
+    if (!rc) rc = sync_map(&sc, has_dst ? dst_c.graph : NULL, src_graph, 0, SYNC_MAP_NAMESPACES, has_dst ? dst_c.graph : NULL);
+    for (size_t i = copy_n; !rc && i-- > 0;) {
+      if ((rc = ll_ctx_check(ctx))) break;
+      if (chain[i].c.cursor > src_floor) rc = copy_leaf_object(&sc, chain[i].c.has_change ? chain[i].c.change : chain[i].c.schema);
+      if (!rc) rc = copy_leaf_object(&sc, chain[i].hash);
+    }
+    total_copied += sc.copied;
+    sync_chain_free(chain, n);
+    commit_free(&dst_c);
+    if (rc) return rc;
+
+    uint8_t dst_head_raw[EXT_LEDGER_HASH_SIZE];
+    if (has_dst) raw_of(dst_head, dst_head_raw);
+    rc = ob->be.ref_cas(ob->be.user, HEAD, has_dst ? dst_head_raw : NULL, src_head_raw);
+    if (rc == EXT_LEDGER_CHANGED) continue; /* concurrent writer on dst: re-check */
+    if (rc) return rc;
+
+    ob->stale = 1;
+    ob->maps_current = 0;
+    rc = ob_refresh(b, state);
+    if (!rc) {
+      counts[0] = (uint64_t)copy_n;
+      counts[1] = total_copied;
+      memcpy(out_head, src_head, 65);
+      *out_has_head = 1;
+    }
+    return rc;
+  }
+  return EXT_LEDGER_BUSY;
+}
+
+static const ll_backend_ops object_ops = {ob_refresh, ob_begin_write, ob_end_write, ob_write_schema, ob_write_commit,
+                                          ob_maintain, ob_close,      ob_collect,   ob_head,         ob_diff,
+                                          ob_sync};
 
 int ll_objects_open(const ext_ledger_context *ctx, const ext_ledger_backend *backend, ll_state *state, ll_backend **out) {
   (void)ctx;

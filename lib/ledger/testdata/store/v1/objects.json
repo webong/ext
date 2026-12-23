@@ -56,6 +56,17 @@
     "removed": "every object not reachable and last stored more than the grace before the collection began",
     "grace": "longer than any writer sharing the backend takes from storing its first object to moving the head: an object a writer stored, or stored again, within the grace is kept although no head names it yet. 0 only when no other writer runs."
   },
+  "diff": {
+    "about": "The changes between two commits (ext_ledger_store_diff), descending only into subtrees whose hashes differ, so cost grows with the size of the change rather than the graph.",
+    "from": "64-hex commit hash, or empty for the empty graph",
+    "to": "64-hex commit hash, or empty for the current head",
+    "result": {"from": "<hash, omitted when empty>", "from_cursor": "<uint64>", "namespaces": [{"deleted_edges": ["<id>"], "deleted_vertices": ["<id>"], "edges": ["<edge entity>"], "from_revision": "<uint64>", "namespace": "<name>", "schema": "<schema entity, when added or changed>", "to_revision": "<uint64>", "vertices": ["<vertex entity>"]}], "to": "<hash, omitted when empty>", "to_cursor": "<uint64>"}
+  },
+  "sync": {
+    "about": "Fast-forward a store to another backend's head (ext_ledger_store_sync) by copying only the objects the destination lacks, checking every received object against its hash, and advancing head with ref_cas.",
+    "linear": "Commits form one linear chain with no merges: when the destination head is not an ancestor of the source head (diverged, ahead of the source, or missing collected history between them), sync refuses with changed.",
+    "order": "Children are stored before any object that names them, and head moves last. Objects already present in the destination are freshened on put so concurrent collection within its grace keeps them."
+  },
   "refused": {
     "unsupported": "a commit names another layout",
     "io": "an object does not match its hash, a reachable object is missing, an object is malformed, a map is not in its canonical shape, or commit cursors do not increase by one"
@@ -70,6 +81,14 @@
       {"entries": 2000, "root": "de09a94d8ae99034b7184aae11dbba9cdc6ebd8df512e752460fdc7b80e21eea"},
       {"entries": 5000, "root": "727a1546c30405acbe14532b6ef077df2fd114feee970602773250063bce332e"},
       {"entries": 20000, "root": "8d8adb5f1c1e0bef80ff068a4262f199949beb8039333a661f25494ad26d1f5c"}
+    ],
+    "diffs": [
+      {"name": "equal_branch", "from_entries": 300, "to_entries": 300, "added": 0, "changed": 0, "removed": 0},
+      {"name": "leaf_to_leaf", "from_entries": 10, "to_entries": 10, "remove": ["k002"], "change": ["k005"], "add": ["k010"], "added": 1, "changed": 1, "removed": 1},
+      {"name": "leaf_to_branch", "from_entries": 20, "to_entries": 200, "added": 180, "changed": 0, "removed": 0},
+      {"name": "branch_to_leaf", "from_entries": 200, "to_entries": 20, "added": 0, "changed": 0, "removed": 180},
+      {"name": "branch_to_branch", "from_entries": 3000, "to_entries": 3000, "remove": ["k000"], "change": ["k1500"], "add": ["k3000"], "added": 1, "changed": 1, "removed": 1},
+      {"name": "empty_to_branch", "from_entries": 0, "to_entries": 300, "added": 300, "changed": 0, "removed": 0}
     ]
   }
 }

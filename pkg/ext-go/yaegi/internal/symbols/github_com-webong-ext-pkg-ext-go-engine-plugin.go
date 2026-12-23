@@ -58,6 +58,7 @@ func init() {
 		"NewLimiter":                 reflect.ValueOf(plugin.NewLimiter),
 		"ParseAdapterInvocation":     reflect.ValueOf(plugin.ParseAdapterInvocation),
 		"PortablePath":               reflect.ValueOf(plugin.PortablePath),
+		"PrivilegeElevated":          reflect.ValueOf(constant.MakeFromLiteral("\"elevated\"", token.STRING, 0)),
 		"ProgressFrom":               reflect.ValueOf(plugin.ProgressFrom),
 		"ProgressLimitsFrom":         reflect.ValueOf(plugin.ProgressLimitsFrom),
 		"ProgressSinkFrom":           reflect.ValueOf(plugin.ProgressSinkFrom),

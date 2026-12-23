@@ -50,6 +50,11 @@ type ContractRef struct {
 	Version string `json:"version"`
 }
 
+// PrivilegeElevated declares that a contract operation may run with OS
+// elevation. A declaration grants nothing; the host enforces a separate
+// per-digest, per-operation grant.
+const PrivilegeElevated = "elevated"
+
 // Operation names and surfaces belong to the consumer. Surface is an optional
 // admission classification; it has no built-in vocabulary or authority.
 type Operation struct {
@@ -58,6 +63,9 @@ type Operation struct {
 	// Progress declares that a call to this operation may emit progress and log
 	// frames before its response. Absent means it never does.
 	Progress bool `json:"progress,omitempty"`
+	// Privilege declares whether this operation may run elevated ("elevated").
+	// Absent means unprivileged.
+	Privilege string `json:"privilege,omitempty"`
 }
 
 type Contract struct {
@@ -110,6 +118,9 @@ func (d Descriptor) Validate() error {
 			if op.Progress {
 				return fmt.Errorf("%w: a reverse operation cannot declare progress", ErrInvalid)
 			}
+			if op.Privilege != "" {
+				return fmt.Errorf("%w: a reverse operation cannot declare privilege", ErrInvalid)
+			}
 		}
 	}
 	return validateContracts(d.Reverse)
@@ -129,6 +140,15 @@ func validateContracts(contracts []Contract) error {
 		for _, op := range c.Operations {
 			if !identifier.MatchString(op.Name) || op.Name == "session.hello" || ops[op.Name] || (op.Surface != "" && !identifier.MatchString(op.Surface)) {
 				return fmt.Errorf("%w: invalid, reserved, or duplicate operation", ErrInvalid)
+			}
+			if op.Privilege != "" {
+				if op.Privilege != PrivilegeElevated {
+					return fmt.Errorf("%w: unsupported privilege %q", ErrInvalid, op.Privilege)
+				}
+				switch op.Name {
+				case "inventory", "observe", "list", "programs":
+					return fmt.Errorf("%w: operation %q may not declare elevated privilege", ErrInvalid, op.Name)
+				}
 			}
 			ops[op.Name] = true
 		}

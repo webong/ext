@@ -358,6 +358,67 @@ static void store_workflow(void) {
   free(root);
   ext_ledger_close(store);
 }
+
+static void run_range_and_prerelease_tests(void) {
+  /* Pure resolve_select tests for extended ranges (>=, <, ^, ~) and SemVer prereleases. */
+  const char *claims =
+      "["
+      "{\"id\":\"c17\",\"installation\":\"i17\",\"installer\":\"homebrew\",\"scope_kind\":\"system\",\"capability\":\"jdk\",\"version\":\"17.0.13\",\"coverage\":\"complete\",\"installation_present\":true,\"paths_valid\":true,\"binding\":{},\"linked\":false},"
+      "{\"id\":\"c21\",\"installation\":\"i21\",\"installer\":\"homebrew\",\"scope_kind\":\"system\",\"capability\":\"jdk\",\"version\":\"21.0.4\",\"coverage\":\"complete\",\"installation_present\":true,\"paths_valid\":true,\"binding\":{},\"linked\":false},"
+      "{\"id\":\"c22a2\",\"installation\":\"i22a2\",\"installer\":\"homebrew\",\"scope_kind\":\"system\",\"capability\":\"jdk\",\"version\":\"22.0.0-alpha.2\",\"coverage\":\"complete\",\"installation_present\":true,\"paths_valid\":true,\"binding\":{},\"linked\":false},"
+      "{\"id\":\"c22a10\",\"installation\":\"i22a10\",\"installer\":\"homebrew\",\"scope_kind\":\"system\",\"capability\":\"jdk\",\"version\":\"22.0.0-alpha.10\",\"coverage\":\"complete\",\"installation_present\":true,\"paths_valid\":true,\"binding\":{},\"linked\":false},"
+      "{\"id\":\"c22rc1\",\"installation\":\"i22rc1\",\"installer\":\"homebrew\",\"scope_kind\":\"system\",\"capability\":\"jdk\",\"version\":\"22.0.0-rc.1\",\"coverage\":\"complete\",\"installation_present\":true,\"paths_valid\":true,\"binding\":{},\"linked\":false}"
+      "]";
+  char buf[4096];
+
+  /* >=17 excludes prereleases (picks 21.0.4, NOT 22.0.0-rc.1). */
+  snprintf(buf, sizeof buf,
+           "{\"requirement\":{\"capability\":\"jdk\",\"constraint\":\">=17\"},\"claims\":%s}",
+           claims);
+  lj_value *r = call_op(0, "resolve_select", lj_parse(buf, strlen(buf), NULL), "ok", "ge-excludes-pre");
+  check(r && !strcmp(rec_field(r, "chosen"), "c21"), "range", ">=17 excludes prereleases");
+  lj_free(r);
+
+  /* >=17,<21 picks 17.0.13. */
+  snprintf(buf, sizeof buf,
+           "{\"requirement\":{\"capability\":\"jdk\",\"constraint\":\">=17,<21\"},\"claims\":%s}",
+           claims);
+  r = call_op(0, "resolve_select", lj_parse(buf, strlen(buf), NULL), "ok", "bounded-range");
+  check(r && !strcmp(rec_field(r, "chosen"), "c17"), "range", ">=17,<21 picks 17.0.13");
+  lj_free(r);
+
+  /* ^17.0.0 matches 17.0.13 and excludes 21.0.4. */
+  snprintf(buf, sizeof buf,
+           "{\"requirement\":{\"capability\":\"jdk\",\"constraint\":\"^17.0.0\"},\"claims\":%s}",
+           claims);
+  r = call_op(0, "resolve_select", lj_parse(buf, strlen(buf), NULL), "ok", "caret-range");
+  check(r && !strcmp(rec_field(r, "chosen"), "c17"), "range", "^17.0.0 picks 17.0.13");
+  lj_free(r);
+
+  /* ~21.0.1 matches 21.0.4 and excludes 17.0.13. */
+  snprintf(buf, sizeof buf,
+           "{\"requirement\":{\"capability\":\"jdk\",\"constraint\":\"~21.0.1\"},\"claims\":%s}",
+           claims);
+  r = call_op(0, "resolve_select", lj_parse(buf, strlen(buf), NULL), "ok", "tilde-range");
+  check(r && !strcmp(rec_field(r, "chosen"), "c21"), "range", "~21.0.1 picks 21.0.4");
+  lj_free(r);
+
+  /* Explicit prerelease constraint >=22.0.0-alpha.1 picks highest prerelease (22.0.0-rc.1 > alpha.10 > alpha.2). */
+  snprintf(buf, sizeof buf,
+           "{\"requirement\":{\"capability\":\"jdk\",\"constraint\":\">=22.0.0-alpha.1\"},\"claims\":%s}",
+           claims);
+  r = call_op(0, "resolve_select", lj_parse(buf, strlen(buf), NULL), "ok", "prerelease-range");
+  check(r && !strcmp(rec_field(r, "chosen"), "c22rc1"), "range", ">=22.0.0-alpha.1 picks 22.0.0-rc.1");
+  lj_free(r);
+
+  /* Bounded prerelease range >=22.0.0-alpha.1,<22.0.0-rc.1 picks alpha.10 over alpha.2 (numeric compare). */
+  snprintf(buf, sizeof buf,
+           "{\"requirement\":{\"capability\":\"jdk\",\"constraint\":\">=22.0.0-alpha.1,<22.0.0-rc.1\"},\"claims\":%s}",
+           claims);
+  r = call_op(0, "resolve_select", lj_parse(buf, strlen(buf), NULL), "ok", "prerelease-numeric");
+  check(r && !strcmp(rec_field(r, "chosen"), "c22a10"), "range", "alpha.10 > alpha.2");
+  lj_free(r);
+}
 #endif
 
 int main(int argc, char **argv) {
@@ -395,6 +456,7 @@ int main(int argc, char **argv) {
 
 #if !defined(_WIN32) && !defined(EXT_LEDGER_PORTABLE)
   store_workflow();
+  run_range_and_prerelease_tests();
 #endif
 
   lj_free(fixtures);

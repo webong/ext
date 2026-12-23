@@ -25,6 +25,9 @@ class Manager {
   void install_archive(const std::string& archive, const std::string& sha256, const std::string& id,
                        const std::string& from_source, Streams& io);
   void trust_package(const std::string& id, Streams& io);
+  void grant_package(const std::string& id, const std::string& operation, Streams& io);
+  void revoke_package(const std::string& id, const std::string& operation, Streams& io);
+  void inspect_grants(const std::string& id, Streams& io);
   void remove(const std::string& id, bool force, Streams& io);
 
   PackageStore store_;

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../../../scripts/dotnet/Ext.Package.props" />
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Ext.Privilege.Windows</AssemblyName>
+    <RootNamespace>Webong.Ext.System.Windows</RootNamespace>
+    <PackageId>Ext.Privilege.Windows</PackageId>
+    <Description>Windows UAC elevator with a restricted named-pipe relay and Event Log audit intent, implementing docs/adr-privilege.md Decisions 3, 9 and 10.</Description>
+    <PackageTags>ext;windows;privilege;uac</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ext.Privilege.Windows.Tests" />
+    <Compile Remove="Tests/**/*.cs" />
+  </ItemGroup>
+</Project>

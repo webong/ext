@@ -147,10 +147,42 @@ func (x *Library) EndpointValidate(in json.RawMessage) (json.RawMessage, error) 
 	return out, err
 }
 
+// EnvelopeValidate runs envelope.validate on the library. Validate a universal ext.envelope/v1
+// request or response envelope and, when schema is provided, check envelope.data against it.
+func (x *Library) EnvelopeValidate(in LibraryEnvelopeValidateInput) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("envelope.validate", in, &out, nil)
+	return out, err
+}
+
 // FrameValidate runs frame.validate on the library. services.md
 func (x *Library) FrameValidate(in json.RawMessage) (json.RawMessage, error) {
 	var out json.RawMessage
 	err := x.o.CallWith("frame.validate", raw(in), &out, nil)
+	return out, err
+}
+
+// GrantList runs grant_list on the library.
+func (x *Library) GrantList(in LibraryGrantListInput) ([]json.RawMessage, error) {
+	var out []json.RawMessage
+	err := x.o.CallWith("grant_list", in, &out, nil)
+	return out, err
+}
+
+// GrantRecord runs grant_record on the library.
+func (x *Library) GrantRecord(in LibraryGrantRecordInput) error {
+	return x.o.CallWith("grant_record", in, nil, nil)
+}
+
+// GrantRevoke runs grant_revoke on the library.
+func (x *Library) GrantRevoke(in LibraryGrantRevokeInput) error {
+	return x.o.CallWith("grant_revoke", in, nil, nil)
+}
+
+// GrantState runs grant_state on the library.
+func (x *Library) GrantState(in LibraryGrantStateInput) (string, error) {
+	var out string
+	err := x.o.CallWith("grant_state", in, &out, nil)
 	return out, err
 }
 
@@ -1576,6 +1608,42 @@ type LibraryCodeNameInput struct {
 // LibraryDirectoryDigestInput is the JSON object the description gives for it.
 type LibraryDirectoryDigestInput struct {
 	Root string `json:"root"`
+}
+
+// LibraryEnvelopeValidateInput is the JSON object the description gives for it.
+type LibraryEnvelopeValidateInput struct {
+	Envelope json.RawMessage `json:"envelope"`
+	Kind     string          `json:"kind"`
+	Schema   json.RawMessage `json:"schema,omitempty"`
+}
+
+// LibraryGrantListInput is the JSON object the description gives for it.
+type LibraryGrantListInput struct {
+	ID   string `json:"id,omitempty"`
+	Path string `json:"path"`
+}
+
+// LibraryGrantRecordInput is the JSON object the description gives for it.
+type LibraryGrantRecordInput struct {
+	Digest    string `json:"digest"`
+	ID        string `json:"id"`
+	Operation string `json:"operation"`
+	Path      string `json:"path"`
+}
+
+// LibraryGrantRevokeInput is the JSON object the description gives for it.
+type LibraryGrantRevokeInput struct {
+	ID        string `json:"id"`
+	Operation string `json:"operation,omitempty"`
+	Path      string `json:"path"`
+}
+
+// LibraryGrantStateInput is the JSON object the description gives for it.
+type LibraryGrantStateInput struct {
+	Digest    string `json:"digest"`
+	ID        string `json:"id"`
+	Operation string `json:"operation"`
+	Path      string `json:"path"`
 }
 
 // LibraryPackageRunInputTrust is the JSON object the description gives for it.

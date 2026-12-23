@@ -58,6 +58,8 @@ knowing whether CTX, CTN, or CTO exists.
    keeps its own contract name (`ext.<capability>/v1`) for exact `lib/pledge` routing,
    per-capability trust, and independent versioning, every capability conforms to one
    shared 4-verb (`observe`, `prepare`, `execute`, `verify`) request/response envelope
+   under the same `apiVersion` as package manifests, told apart by `kind` (`package`,
+   `request` or `response`)
    (`tests/fixtures/envelope/v1`, validated by `lib/pledge`'s `envelope.validate` service
    with optional capability `data` JSON Schema checking). This lets `lib/agenda`,
    `lib/ledger`, and `ext` handle approval, elevation, claim-guarded execution,

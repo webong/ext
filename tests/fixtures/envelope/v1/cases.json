@@ -6,12 +6,12 @@
       "kind": "request",
       "envelope": {
         "apiVersion": "ext.io/v1",
+        "kind": "request",
         "verb": "observe",
         "capability": "ext.inventory/v1",
         "data": {
           "scope": "user"
-        },
-        "kind": "request"
+        }
       },
       "valid": true
     },
@@ -20,13 +20,13 @@
       "kind": "request",
       "envelope": {
         "apiVersion": "ext.io/v1",
+        "kind": "request",
         "verb": "prepare",
         "capability": "ext.action/v1",
         "data": {
           "package": "demo",
           "version": "1.0"
-        },
-        "kind": "request"
+        }
       },
       "schema": {
         "type": "object",
@@ -53,13 +53,13 @@
       "kind": "request",
       "envelope": {
         "apiVersion": "ext.io/v1",
+        "kind": "request",
         "verb": "execute",
         "capability": "ext.sandbox.admission/v1",
         "claim": "run-001/execute-1",
         "data": {
           "path": "/usr/bin/wasm"
-        },
-        "kind": "request"
+        }
       },
       "valid": true
     },
@@ -68,13 +68,13 @@
       "kind": "request",
       "envelope": {
         "apiVersion": "ext.io/v1",
+        "kind": "request",
         "verb": "verify",
         "capability": "ext.content.verify/v1",
         "claim": "run-001/verify-1",
         "data": {
           "file": "/tmp/sample.wasm"
-        },
-        "kind": "request"
+        }
       },
       "valid": true
     },
@@ -83,12 +83,12 @@
       "kind": "request",
       "envelope": {
         "apiVersion": "ext.io/v1",
+        "kind": "request",
         "verb": "execute",
         "capability": "ext.action/v1",
         "data": {
           "package": "demo"
-        },
-        "kind": "request"
+        }
       },
       "valid": false
     },
@@ -97,10 +97,10 @@
       "kind": "request",
       "envelope": {
         "apiVersion": "ext.io/v1",
+        "kind": "request",
         "verb": "observe",
         "capability": "ext.inventory/v1",
-        "claim": "should-not-be-here",
-        "kind": "request"
+        "claim": "should-not-be-here"
       },
       "valid": false
     },
@@ -109,9 +109,9 @@
       "kind": "request",
       "envelope": {
         "apiVersion": "ext.io/v2",
+        "kind": "request",
         "verb": "observe",
-        "capability": "ext.inventory/v1",
-        "kind": "request"
+        "capability": "ext.inventory/v1"
       },
       "valid": false
     },
@@ -120,9 +120,9 @@
       "kind": "request",
       "envelope": {
         "apiVersion": "ext.io/v1",
+        "kind": "request",
         "verb": "observe",
-        "capability": "no-version-slash",
-        "kind": "request"
+        "capability": "no-version-slash"
       },
       "valid": false
     },
@@ -131,12 +131,12 @@
       "kind": "request",
       "envelope": {
         "apiVersion": "ext.io/v1",
+        "kind": "request",
         "verb": "prepare",
         "capability": "ext.action/v1",
         "data": {
           "package": "demo"
-        },
-        "kind": "request"
+        }
       },
       "schema": {
         "type": "object",
@@ -163,6 +163,7 @@
       "kind": "response",
       "envelope": {
         "apiVersion": "ext.io/v1",
+        "kind": "response",
         "verb": "observe",
         "outcome": "ok",
         "coverage": {
@@ -170,8 +171,7 @@
         },
         "data": {
           "count": 12
-        },
-        "kind": "response"
+        }
       },
       "valid": true
     },
@@ -180,6 +180,7 @@
       "kind": "response",
       "envelope": {
         "apiVersion": "ext.io/v1",
+        "kind": "response",
         "verb": "prepare",
         "outcome": "ok",
         "privilege": "elevated",
@@ -187,8 +188,7 @@
         "expected": {
           "package": "demo",
           "version": "1.0"
-        },
-        "kind": "response"
+        }
       },
       "valid": true
     },
@@ -197,12 +197,12 @@
       "kind": "response",
       "envelope": {
         "apiVersion": "ext.io/v1",
+        "kind": "response",
         "verb": "execute",
         "outcome": "applied",
         "evidence": {
           "exit_code": 0
-        },
-        "kind": "response"
+        }
       },
       "valid": true
     },
@@ -211,6 +211,7 @@
       "kind": "response",
       "envelope": {
         "apiVersion": "ext.io/v1",
+        "kind": "response",
         "verb": "verify",
         "outcome": "pass",
         "evidence": {
@@ -218,8 +219,7 @@
         },
         "data": {
           "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-        },
-        "kind": "response"
+        }
       },
       "valid": true
     },
@@ -228,10 +228,10 @@
       "kind": "response",
       "envelope": {
         "apiVersion": "ext.io/v1",
+        "kind": "response",
         "verb": "observe",
         "outcome": "ok",
-        "privilege": "elevated",
-        "kind": "response"
+        "privilege": "elevated"
       },
       "valid": false
     },
@@ -240,10 +240,10 @@
       "kind": "response",
       "envelope": {
         "apiVersion": "ext.io/v1",
+        "kind": "response",
         "verb": "verify",
         "outcome": "satisfied",
-        "privilege": "elevated",
-        "kind": "response"
+        "privilege": "elevated"
       },
       "valid": false
     },
@@ -252,9 +252,9 @@
       "kind": "response",
       "envelope": {
         "apiVersion": "ext.io/v1",
+        "kind": "response",
         "verb": "observe",
-        "outcome": "applied",
-        "kind": "response"
+        "outcome": "applied"
       },
       "valid": false
     },
@@ -263,10 +263,51 @@
       "kind": "response",
       "envelope": {
         "apiVersion": "ext.io/v1",
+        "kind": "response",
         "verb": "execute",
         "outcome": "applied",
-        "extra": true,
-        "kind": "response"
+        "extra": true
+      },
+      "valid": false
+    },
+    {
+      "name": "reject request missing kind",
+      "kind": "request",
+      "envelope": {
+        "apiVersion": "ext.io/v1",
+        "verb": "observe",
+        "capability": "ext.inventory/v1",
+        "data": {
+          "scope": "user"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "reject envelope whose kind differs from the declared kind",
+      "kind": "request",
+      "envelope": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "observe",
+        "capability": "ext.inventory/v1",
+        "data": {
+          "scope": "user"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "reject package kind as envelope",
+      "kind": "request",
+      "envelope": {
+        "apiVersion": "ext.io/v1",
+        "kind": "package",
+        "verb": "observe",
+        "capability": "ext.inventory/v1",
+        "data": {
+          "scope": "user"
+        }
       },
       "valid": false
     }

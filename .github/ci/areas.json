@@ -3447,284 +3447,20 @@
         }
       }
     },
-    "runtime/native": {
+    "runtime/darwin": {
       "tools": [
-        "go",
         "swift",
-        "csharp",
-        "java"
+        "c",
+        "java",
+        "rust"
       ],
       "main_paths": null,
-      "pr_paths": [
-        "src/**",
-        "pkg/ext-go/**",
-        "examples/plugins/go/**",
-        "tests/fixtures/**",
-        "src/ctn/contract/model/linux/**",
-        "pkg/ext-windows/int/model/**",
-        "util/yyjson/**",
-        "util/sha256/**",
-        "lib/pledge/**",
-        "go.work*",
-        "scripts/ci/jobs/runtime/native/native.sh",
-        "scripts/adapters.sh",
-        "scripts/ci/jobs/lib.sh"
-      ],
       "jobs": {
-        "android-package": {
-          "platform": "android",
-          "tools": [
-            "java"
-          ],
-          "pr_paths": [
-            "util/yyjson/**",
-            "util/sha256/**",
-            "lib/pledge/**"
-          ],
-          "pr_platform_paths": [
-            "pkg/ext-android/**",
-            "scripts/ext-android-release.sh",
-            "scripts/release/ext-android/**",
-            "scripts/ci/jobs/runtime/native/android-package.sh",
-            "src/ctx/web/**",
-            "tests/fixtures/web/**",
-            "scripts/web-*.sh"
-          ],
-          "cells": [
-            {
-              "name": "runtime/native (android-package, ubuntu-latest)",
-              "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/runtime/native/android-package.sh",
-              "vars": {
-                "OS": "ubuntu-latest"
-              },
-              "setup": {
-                "go": "1.27.x",
-                "go_cache": "true",
-                "java": "17",
-                "android_packages": "platform-tools"
-              }
-            }
-          ]
-        },
-        "dist-branch": {
-          "tools": [
-            "go"
-          ],
-          "pr_paths": [
-            "scripts/dist-branch*.sh",
-            "scripts/release/*/distribute.sh",
-            "scripts/release-treehash.sh",
-            "scripts/ci/jobs/runtime/native/dist-branch.sh"
-          ],
-          "cells": [
-            {
-              "name": "runtime/native (dist-branch, ubuntu-latest)",
-              "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/runtime/native/dist-branch.sh",
-              "vars": {
-                "OS": "ubuntu-latest"
-              },
-              "setup": {}
-            }
-          ]
-        },
-        "dotnet": {
-          "tools": [
-            "csharp"
-          ],
-          "pr_paths": [],
-          "pr_platform_paths": [
-            "src/ctx/system/**/windows/**",
-            "pkg/ext-windows/int/model/**",
-            "pkg/ext-windows/web/**",
-            "scripts/dotnet/**",
-            "scripts/ci/jobs/runtime/native/dotnet.sh",
-            "pkg/ext-windows/act/capture/surface/**",
-            "tests/fixtures/system/pointer/**",
-            "tests/crosslang/pointer_provider_test.go",
-            "scripts/pointer-provider.sh"
-          ],
-          "cells": [
-            {
-              "name": "runtime/native (dotnet, windows-latest)",
-              "runner": "windows-latest",
-              "script": "scripts/ci/jobs/runtime/native/dotnet.sh",
-              "vars": {
-                "OS": "windows-latest"
-              },
-              "setup": {
-                "go": "1.27.x",
-                "go_cache": "true",
-                "dotnet": "8.0.x"
-              }
-            }
-          ]
-        },
-        "ios-package": {
-          "platform": "ios",
-          "tools": [
-            "swift"
-          ],
-          "pr_paths": [
-            "util/yyjson/**",
-            "util/sha256/**",
-            "lib/pledge/**"
-          ],
-          "pr_platform_paths": [
-            "pkg/ext-darwin/**",
-            "scripts/ext-darwin-release.sh",
-            "scripts/release/apple.sh",
-            "scripts/release/ext-ios/**",
-            "scripts/release/ext-macos/**",
-            "scripts/ci/jobs/runtime/native/ios-package.sh",
-            "src/ctx/web/**",
-            "tests/fixtures/web/**",
-            "scripts/web-*.sh"
-          ],
-          "cells": [
-            {
-              "name": "runtime/native (ios-package, macos-latest)",
-              "runner": "macos-latest",
-              "script": "scripts/ci/jobs/runtime/native/ios-package.sh",
-              "vars": {
-                "OS": "macos-latest"
-              },
-              "setup": {
-                "go": "1.27.x",
-                "go_cache": "true"
-              }
-            }
-          ]
-        },
-        "java": {
-          "tools": [
-            "java"
-          ],
-          "pr_paths": [
-            "src/ctx/system/**/android/**",
-            "pkg/ext-android/int/model/**",
-            "scripts/system-android.sh",
-            "scripts/network-android.sh",
-            "scripts/ml-android.sh",
-            "scripts/ci/jobs/runtime/native/java.sh"
-          ],
-          "cells": [
-            {
-              "name": "runtime/native (java, ubuntu-latest)",
-              "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/runtime/native/java.sh",
-              "vars": {
-                "OS": "ubuntu-latest"
-              },
-              "setup": {
-                "go": "1.27.x",
-                "go_cache": "true"
-              }
-            },
-            {
-              "name": "runtime/native (java, macos-latest)",
-              "runner": "macos-latest",
-              "script": "scripts/ci/jobs/runtime/native/java.sh",
-              "vars": {
-                "OS": "macos-latest"
-              },
-              "setup": {
-                "go": "1.27.x",
-                "go_cache": "true"
-              }
-            }
-          ]
-        },
-        "linux-desktop": {
-          "on_request": true,
-          "tools": [
-            "go"
-          ],
-          "pr_paths": [
-            "src/ctx/system/capture/**",
-            "scripts/verify-linux-desktop.sh",
-            "scripts/adapters.sh",
-            "scripts/ci/jobs/runtime/native/linux-desktop.sh"
-          ],
-          "cells": [
-            {
-              "name": "runtime/native (linux-desktop, ubuntu-latest)",
-              "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/runtime/native/linux-desktop.sh",
-              "vars": {
-                "OS": "ubuntu-latest"
-              },
-              "setup": {
-                "go": "1.27.x",
-                "go_cache": "true"
-              },
-              "timeout": 15
-            }
-          ]
-        },
-        "native": {
-          "tools": [
-            "go"
-          ],
-          "cells": [
-            {
-              "name": "runtime/native (native, ubuntu-latest)",
-              "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/runtime/native/native.sh",
-              "vars": {
-                "OS": "ubuntu-latest"
-              },
-              "setup": {
-                "go": "1.27.x",
-                "go_cache": "true",
-                "dotnet": "8.0.x"
-              }
-            },
-            {
-              "name": "runtime/native (native, windows-latest)",
-              "runner": "windows-latest",
-              "script": "scripts/ci/jobs/runtime/native/native.sh",
-              "vars": {
-                "OS": "windows-latest"
-              },
-              "setup": {
-                "go": "1.27.x",
-                "go_cache": "true",
-                "dotnet": "8.0.x"
-              }
-            }
-          ]
-        },
-        "standalone-modules": {
-          "push_only": true,
-          "tools": [
-            "go"
-          ],
-          "cells": [
-            {
-              "name": "runtime/native (standalone-modules, ubuntu-latest)",
-              "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/runtime/native/standalone-modules.sh",
-              "vars": {
-                "OS": "ubuntu-latest"
-              },
-              "setup": {
-                "go": "1.27.x",
-                "go_cache": "false"
-              }
-            }
-          ]
-        },
         "swift": {
-          "tools": [
-            "swift"
-          ],
-          "pr_paths": [],
           "pr_platform_paths": [
             "src/ctx/system/**/ios/**",
             "pkg/ext-darwin/int/model/**",
-            "scripts/ci/jobs/runtime/native/swift.sh",
+            "scripts/ci/jobs/runtime/darwin/swift.sh",
             "pkg/ext-darwin/act/capture/surface/Sources/ExtSystem/AppleEvent.swift",
             "pkg/ext-darwin/act/capture/surface/Tests/ExtSystemTests/AppleEventTests.swift",
             "tests/fixtures/system/appleevent/**",
@@ -3737,11 +3473,15 @@
             "scripts/pointer-provider.sh",
             "scripts/surface-click-darwin.sh"
           ],
+          "tools": [
+            "swift"
+          ],
+          "pr_paths": [],
           "cells": [
             {
-              "name": "runtime/native (swift, macos-latest)",
+              "name": "runtime/darwin (swift, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/runtime/native/swift.sh",
+              "script": "scripts/ci/jobs/runtime/darwin/swift.sh",
               "vars": {
                 "OS": "macos-latest"
               },
@@ -3751,60 +3491,52 @@
               }
             }
           ]
-        }
-      }
-    },
-    "runtime/wamr": {
-      "tools": [
-        "c",
-        "java",
-        "swift",
-        "rust"
-      ],
-      "main_paths": [
-        "examples/android-consumer/**",
-        "util/yyjson/**",
-        "util/sha256/**",
-        "lib/pledge/**",
-        "pkg/ext-android/**",
-        "pkg/ext-go/core/**",
-        "pkg/ext-go/cengine/**",
-        "examples/ledger/go/**",
-        "pkg/ext-darwin/**",
-        "pkg/ext-rust/**",
-        "pkg/ext-android/web/**",
-        "pkg/ext-darwin/web/**",
-        "scripts/ci/jobs/runtime/wamr/**",
-        "scripts/ext-*wamr*.sh",
-        "scripts/ext-android-consumer.sh",
-        "scripts/ext-android-release.sh",
-        "scripts/ext-darwin-xcframework.sh",
-        "scripts/plugin-*wamr*.sh"
-      ],
-      "pr_paths": [
-        "examples/android-consumer/**",
-        "util/yyjson/**",
-        "util/sha256/**",
-        "lib/pledge/**",
-        "pkg/ext-android/**",
-        "pkg/ext-go/core/**",
-        "pkg/ext-go/cengine/**",
-        "examples/ledger/go/**",
-        "pkg/ext-darwin/**",
-        "pkg/ext-rust/**",
-        "pkg/ext-android/web/**",
-        "pkg/ext-darwin/web/**",
-        "scripts/ci/jobs/runtime/wamr/**",
-        "scripts/ext-*wamr*.sh",
-        "scripts/ext-android-consumer.sh",
-        "scripts/ext-android-release.sh",
-        "scripts/ext-darwin-xcframework.sh",
-        "scripts/plugin-*wamr*.sh"
-      ],
-      "jobs": {
-        "apple": {
+        },
+        "package": {
+          "platform": "ios",
+          "pr_platform_paths": [
+            "pkg/ext-darwin/**",
+            "scripts/ext-darwin-release.sh",
+            "scripts/release/apple.sh",
+            "scripts/release/ext-ios/**",
+            "scripts/release/ext-macos/**",
+            "scripts/ci/jobs/runtime/darwin/package.sh",
+            "src/ctx/web/**",
+            "tests/fixtures/web/**",
+            "scripts/web-*.sh"
+          ],
+          "tools": [
+            "swift"
+          ],
+          "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/**"
+          ],
+          "cells": [
+            {
+              "name": "runtime/darwin (package, macos-latest)",
+              "runner": "macos-latest",
+              "script": "scripts/ci/jobs/runtime/darwin/package.sh",
+              "vars": {
+                "OS": "macos-latest"
+              },
+              "setup": {
+                "go": "1.27.x",
+                "go_cache": "true"
+              }
+            }
+          ]
+        },
+        "wamr": {
           "platform": "ios",
           "on_request": true,
+          "tools": [
+            "c",
+            "java",
+            "swift",
+            "rust"
+          ],
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
@@ -3818,13 +3550,33 @@
             "pkg/ext-darwin/web/**",
             "scripts/ext-darwin*wamr*.sh",
             "scripts/ext-darwin-xcframework.sh",
-            "scripts/ci/jobs/runtime/wamr/apple.sh"
+            "scripts/ci/jobs/runtime/darwin/wamr.sh"
+          ],
+          "main_paths": [
+            "examples/android-consumer/**",
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/**",
+            "pkg/ext-android/**",
+            "pkg/ext-go/core/**",
+            "pkg/ext-go/cengine/**",
+            "examples/ledger/go/**",
+            "pkg/ext-darwin/**",
+            "pkg/ext-rust/**",
+            "pkg/ext-android/web/**",
+            "pkg/ext-darwin/web/**",
+            "scripts/ci/jobs/runtime/*/wamr*.sh",
+            "scripts/ext-*wamr*.sh",
+            "scripts/ext-android-consumer.sh",
+            "scripts/ext-android-release.sh",
+            "scripts/ext-darwin-xcframework.sh",
+            "scripts/plugin-*wamr*.sh"
           ],
           "cells": [
             {
-              "name": "runtime/wamr (apple, macos-latest)",
+              "name": "runtime/darwin (wamr, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/runtime/wamr/apple.sh",
+              "script": "scripts/ci/jobs/runtime/darwin/wamr.sh",
               "vars": {
                 "OS": "macos-latest"
               },
@@ -3837,50 +3589,100 @@
               "wamr_cache": true
             }
           ]
-        },
-        "emulator": {
-          "platform": "android",
-          "on_request": true,
+        }
+      }
+    },
+    "runtime/android": {
+      "tools": [
+        "java",
+        "c",
+        "swift",
+        "rust"
+      ],
+      "main_paths": null,
+      "jobs": {
+        "java": {
+          "tools": [
+            "java"
+          ],
           "pr_paths": [
-            "util/yyjson/**",
-            "util/sha256/**",
-            "lib/pledge/**",
-            "pkg/ext-rust/**",
-            "pkg/ext-go/core/**",
-            "pkg/ext-go/cengine/**",
-            "examples/ledger/go/**",
-            "scripts/plugin-*wamr*.sh",
-            "pkg/ext-android/**",
-            "pkg/ext-android/web/**",
-            "examples/android-consumer/**",
-            "scripts/ext-android*wamr*.sh",
-            "scripts/ext-android-consumer.sh",
-            "scripts/ext-android-release.sh",
-            "scripts/ci/jobs/runtime/wamr/emulator.sh",
-            "scripts/ci/jobs/runtime/wamr/emulator-device.sh"
+            "src/ctx/system/**/android/**",
+            "pkg/ext-android/int/model/**",
+            "scripts/system-android.sh",
+            "scripts/network-android.sh",
+            "scripts/ml-android.sh",
+            "scripts/ci/jobs/runtime/android/java.sh"
           ],
           "cells": [
             {
-              "name": "runtime/wamr (emulator, ubuntu-latest)",
+              "name": "runtime/android (java, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/runtime/wamr/emulator.sh",
+              "script": "scripts/ci/jobs/runtime/android/java.sh",
               "vars": {
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "java": "17",
-                "rust": "1.98.1",
-                "rust_targets": "wasm32-wasip1",
-                "rust_components": "",
-                "gradle": "8.14.3"
+                "go": "1.27.x",
+                "go_cache": "true"
+              }
+            },
+            {
+              "name": "runtime/android (java, macos-latest)",
+              "runner": "macos-latest",
+              "script": "scripts/ci/jobs/runtime/android/java.sh",
+              "vars": {
+                "OS": "macos-latest"
               },
-              "timeout": 60,
-              "wamr_cache": true,
-              "android_emulator": "scripts/ci/jobs/runtime/wamr/emulator-device.sh"
+              "setup": {
+                "go": "1.27.x",
+                "go_cache": "true"
+              }
             }
           ]
         },
-        "jdk": {
+        "package": {
+          "platform": "android",
+          "pr_platform_paths": [
+            "pkg/ext-android/**",
+            "scripts/ext-android-release.sh",
+            "scripts/release/ext-android/**",
+            "scripts/ci/jobs/runtime/android/package.sh",
+            "src/ctx/web/**",
+            "tests/fixtures/web/**",
+            "scripts/web-*.sh"
+          ],
+          "tools": [
+            "java"
+          ],
+          "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/**"
+          ],
+          "cells": [
+            {
+              "name": "runtime/android (package, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/runtime/android/package.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {
+                "go": "1.27.x",
+                "go_cache": "true",
+                "java": "17",
+                "android_packages": "platform-tools"
+              }
+            }
+          ]
+        },
+        "wamr-jdk": {
+          "tools": [
+            "c",
+            "java",
+            "swift",
+            "rust"
+          ],
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
@@ -3896,13 +3698,33 @@
             "scripts/ext-android*wamr*.sh",
             "scripts/ext-android-consumer.sh",
             "scripts/ext-android-release.sh",
-            "scripts/ci/jobs/runtime/wamr/jdk.sh"
+            "scripts/ci/jobs/runtime/android/wamr-jdk.sh"
+          ],
+          "main_paths": [
+            "examples/android-consumer/**",
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/**",
+            "pkg/ext-android/**",
+            "pkg/ext-go/core/**",
+            "pkg/ext-go/cengine/**",
+            "examples/ledger/go/**",
+            "pkg/ext-darwin/**",
+            "pkg/ext-rust/**",
+            "pkg/ext-android/web/**",
+            "pkg/ext-darwin/web/**",
+            "scripts/ci/jobs/runtime/*/wamr*.sh",
+            "scripts/ext-*wamr*.sh",
+            "scripts/ext-android-consumer.sh",
+            "scripts/ext-android-release.sh",
+            "scripts/ext-darwin-xcframework.sh",
+            "scripts/plugin-*wamr*.sh"
           ],
           "cells": [
             {
-              "name": "runtime/wamr (jdk, ubuntu-latest)",
+              "name": "runtime/android (wamr-jdk, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/runtime/wamr/jdk.sh",
+              "script": "scripts/ci/jobs/runtime/android/wamr-jdk.sh",
               "vars": {
                 "OS": "ubuntu-latest"
               },
@@ -3916,26 +3738,274 @@
               "wamr_cache": true
             }
           ]
+        },
+        "wamr-emulator": {
+          "platform": "android",
+          "on_request": true,
+          "tools": [
+            "c",
+            "java",
+            "swift",
+            "rust"
+          ],
+          "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/**",
+            "pkg/ext-rust/**",
+            "pkg/ext-go/core/**",
+            "pkg/ext-go/cengine/**",
+            "examples/ledger/go/**",
+            "scripts/plugin-*wamr*.sh",
+            "pkg/ext-android/**",
+            "pkg/ext-android/web/**",
+            "examples/android-consumer/**",
+            "scripts/ext-android*wamr*.sh",
+            "scripts/ext-android-consumer.sh",
+            "scripts/ext-android-release.sh",
+            "scripts/ci/jobs/runtime/android/wamr-emulator.sh",
+            "scripts/ci/jobs/runtime/android/wamr-emulator-device.sh"
+          ],
+          "main_paths": [
+            "examples/android-consumer/**",
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/**",
+            "pkg/ext-android/**",
+            "pkg/ext-go/core/**",
+            "pkg/ext-go/cengine/**",
+            "examples/ledger/go/**",
+            "pkg/ext-darwin/**",
+            "pkg/ext-rust/**",
+            "pkg/ext-android/web/**",
+            "pkg/ext-darwin/web/**",
+            "scripts/ci/jobs/runtime/*/wamr*.sh",
+            "scripts/ext-*wamr*.sh",
+            "scripts/ext-android-consumer.sh",
+            "scripts/ext-android-release.sh",
+            "scripts/ext-darwin-xcframework.sh",
+            "scripts/plugin-*wamr*.sh"
+          ],
+          "cells": [
+            {
+              "name": "runtime/android (wamr-emulator, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/runtime/android/wamr-emulator.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {
+                "java": "17",
+                "rust": "1.98.1",
+                "rust_targets": "wasm32-wasip1",
+                "rust_components": "",
+                "gradle": "8.14.3"
+              },
+              "timeout": 60,
+              "wamr_cache": true,
+              "android_emulator": "scripts/ci/jobs/runtime/android/wamr-emulator-device.sh"
+            }
+          ]
         }
       }
     },
-    "runtime/web-js": {
+    "runtime/windows": {
+      "tools": [
+        "go",
+        "csharp"
+      ],
+      "main_paths": null,
+      "jobs": {
+        "guests": {
+          "tools": [
+            "go"
+          ],
+          "pr_paths": [
+            "src/**",
+            "pkg/ext-go/**",
+            "examples/plugins/go/**",
+            "tests/fixtures/**",
+            "src/ctn/contract/model/linux/**",
+            "pkg/ext-windows/int/model/**",
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/**",
+            "go.work*",
+            "scripts/ci/jobs/runtime/windows/guests.sh",
+            "scripts/adapters.sh",
+            "scripts/ci/jobs/lib.sh"
+          ],
+          "cells": [
+            {
+              "name": "runtime/windows (guests, windows-latest)",
+              "runner": "windows-latest",
+              "script": "scripts/ci/jobs/runtime/windows/guests.sh",
+              "vars": {
+                "OS": "windows-latest"
+              },
+              "setup": {
+                "go": "1.27.x",
+                "go_cache": "true",
+                "dotnet": "8.0.x"
+              }
+            }
+          ]
+        },
+        "desktop": {
+          "pr_platform_paths": [
+            "src/ctx/system/**/windows/**",
+            "pkg/ext-windows/int/model/**",
+            "pkg/ext-windows/web/**",
+            "scripts/dotnet/**",
+            "scripts/ci/jobs/runtime/windows/desktop.sh",
+            "pkg/ext-windows/act/capture/surface/**",
+            "tests/fixtures/system/pointer/**",
+            "tests/crosslang/pointer_provider_test.go",
+            "scripts/pointer-provider.sh"
+          ],
+          "tools": [
+            "csharp"
+          ],
+          "pr_paths": [],
+          "cells": [
+            {
+              "name": "runtime/windows (desktop, windows-latest)",
+              "runner": "windows-latest",
+              "script": "scripts/ci/jobs/runtime/windows/desktop.sh",
+              "vars": {
+                "OS": "windows-latest"
+              },
+              "setup": {
+                "go": "1.27.x",
+                "go_cache": "true",
+                "dotnet": "8.0.x"
+              }
+            }
+          ]
+        },
+        "libraries": {
+          "pr_platform_paths": [
+            "pkg/ext-windows/int/model/**",
+            "pkg/ext-windows/act/capture/audio/**",
+            "pkg/ext-windows/act/clipboard/**",
+            "pkg/ext-windows/act/capture/surface/**",
+            "pkg/ext-windows/web/**",
+            "scripts/ci/jobs/runtime/windows/libraries.sh",
+            "scripts/dotnet/**",
+            "scripts/lang/common.sh",
+            "scripts/lang/dotnet.sh"
+          ],
+          "tools": [
+            "csharp"
+          ],
+          "pr_paths": [],
+          "main_paths": [
+            "pkg/ext-windows/int/model/**",
+            "pkg/ext-windows/act/capture/audio/**",
+            "pkg/ext-windows/act/clipboard/**",
+            "pkg/ext-windows/act/capture/surface/**",
+            "pkg/ext-windows/web/**",
+            "scripts/ci/jobs/runtime/windows/libraries.sh",
+            "scripts/dotnet/**",
+            "scripts/lang/**"
+          ],
+          "cells": [
+            {
+              "name": "runtime/windows (libraries, windows-latest)",
+              "runner": "windows-latest",
+              "script": "scripts/ci/jobs/runtime/windows/libraries.sh",
+              "vars": {
+                "OS": "windows-latest"
+              },
+              "setup": {
+                "dotnet": "8.0.x"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "runtime/linux": {
+      "tools": [
+        "go"
+      ],
+      "main_paths": null,
+      "jobs": {
+        "guests": {
+          "pr_paths": [
+            "src/**",
+            "pkg/ext-go/**",
+            "examples/plugins/go/**",
+            "tests/fixtures/**",
+            "src/ctn/contract/model/linux/**",
+            "pkg/ext-windows/int/model/**",
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/**",
+            "go.work*",
+            "scripts/ci/jobs/runtime/linux/guests.sh",
+            "scripts/adapters.sh",
+            "scripts/ci/jobs/lib.sh"
+          ],
+          "cells": [
+            {
+              "name": "runtime/linux (guests, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/runtime/linux/guests.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {
+                "go": "1.27.x",
+                "go_cache": "true",
+                "dotnet": "8.0.x"
+              }
+            }
+          ]
+        },
+        "desktop": {
+          "on_request": true,
+          "pr_paths": [
+            "src/ctx/system/capture/**",
+            "scripts/verify-linux-desktop.sh",
+            "scripts/adapters.sh",
+            "scripts/ci/jobs/runtime/linux/desktop.sh"
+          ],
+          "cells": [
+            {
+              "name": "runtime/linux (desktop, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/runtime/linux/desktop.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {
+                "go": "1.27.x",
+                "go_cache": "true"
+              },
+              "timeout": 15
+            }
+          ]
+        }
+      }
+    },
+    "runtime/web": {
       "tools": [
         "es"
       ],
       "main_paths": null,
-      "pr_paths": [
-        "pkg/ext-web/**",
-        "examples/web/extensions/**",
-        "scripts/ci/jobs/runtime/web-js.sh"
-      ],
       "jobs": {
-        "web-js": {
+        "web": {
+          "pr_paths": [
+            "pkg/ext-web/**",
+            "examples/web/extensions/**",
+            "scripts/ci/jobs/runtime/web.sh"
+          ],
           "cells": [
             {
-              "name": "runtime/web-js (ubuntu-latest)",
+              "name": "runtime/web (ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/runtime/web-js.sh",
+              "script": "scripts/ci/jobs/runtime/web.sh",
               "vars": {
                 "OS": "ubuntu-latest"
               },
@@ -3949,55 +4019,59 @@
         }
       }
     },
-    "runtime/dotnet-windows": {
+    "runtime/publish": {
       "tools": [
-        "csharp"
+        "go"
       ],
-      "main_paths": [
-        "pkg/ext-windows/int/model/**",
-        "pkg/ext-windows/act/capture/audio/**",
-        "pkg/ext-windows/act/clipboard/**",
-        "pkg/ext-windows/act/capture/surface/**",
-        "pkg/ext-windows/web/**",
-        "scripts/ci/jobs/runtime/dotnet-windows.sh",
-        "scripts/dotnet/**",
-        "scripts/lang/**"
-      ],
-      "pr_paths": [
-        "pkg/ext-windows/int/model/**",
-        "pkg/ext-windows/act/capture/audio/**",
-        "pkg/ext-windows/act/clipboard/**",
-        "pkg/ext-windows/act/capture/surface/**",
-        "pkg/ext-windows/web/**",
-        "scripts/ci/jobs/runtime/dotnet-windows.sh",
-        "scripts/dotnet/**",
-        "scripts/lang/common.sh",
-        "scripts/lang/dotnet.sh"
-      ],
+      "main_paths": null,
       "jobs": {
-        "dotnet-windows": {
-          "pr_paths": [],
-          "pr_platform_paths": [
-            "pkg/ext-windows/int/model/**",
-            "pkg/ext-windows/act/capture/audio/**",
-            "pkg/ext-windows/act/clipboard/**",
-            "pkg/ext-windows/act/capture/surface/**",
-            "pkg/ext-windows/web/**",
-            "scripts/ci/jobs/runtime/dotnet-windows.sh",
-            "scripts/dotnet/**",
-            "scripts/lang/common.sh",
-            "scripts/lang/dotnet.sh"
+        "dist-branch": {
+          "pr_paths": [
+            "scripts/dist-branch*.sh",
+            "scripts/release/*/distribute.sh",
+            "scripts/release-treehash.sh",
+            "scripts/ci/jobs/runtime/publish/dist-branch.sh"
           ],
           "cells": [
             {
-              "name": "runtime/dotnet-windows (windows-latest)",
-              "runner": "windows-latest",
-              "script": "scripts/ci/jobs/runtime/dotnet-windows.sh",
+              "name": "runtime/publish (dist-branch, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/runtime/publish/dist-branch.sh",
               "vars": {
-                "OS": "windows-latest"
+                "OS": "ubuntu-latest"
+              },
+              "setup": {}
+            }
+          ]
+        },
+        "standalone-modules": {
+          "push_only": true,
+          "pr_paths": [
+            "src/**",
+            "pkg/ext-go/**",
+            "examples/plugins/go/**",
+            "tests/fixtures/**",
+            "src/ctn/contract/model/linux/**",
+            "pkg/ext-windows/int/model/**",
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/**",
+            "go.work*",
+            "scripts/ci/jobs/runtime/publish/standalone-modules.sh",
+            "scripts/adapters.sh",
+            "scripts/ci/jobs/lib.sh"
+          ],
+          "cells": [
+            {
+              "name": "runtime/publish (standalone-modules, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/runtime/publish/standalone-modules.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
               },
               "setup": {
-                "dotnet": "8.0.x"
+                "go": "1.27.x",
+                "go_cache": "false"
               }
             }
           ]

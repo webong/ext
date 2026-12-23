@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# runtime/dotnet-windows: drafted from .github/workflows/dotnet-windows.yml (job tests).
-. "$(dirname "$0")/../lib.sh"
+# runtime/windows/libraries: drafted from .github/workflows/dotnet-windows.yml (job tests).
+. "$(dirname "$0")/../../lib.sh"
 
 # (action actions/checkout@v5)
 

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# runtime/native/dotnet: the Windows .NET system and WebView2 libraries, and their NuGet packages.
-# (Split out of runtime/native/native; the steps are unchanged.)
+# runtime/windows/desktop: the Windows .NET system and WebView2 libraries, and their NuGet packages.
+# (Split out of what was runtime/native/native; the steps are unchanged.)
 . "$(dirname "$0")/../../lib.sh"
 
 # Validate Windows system and WebView2 libraries

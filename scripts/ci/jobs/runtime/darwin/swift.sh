@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# runtime/native/swift: the iOS builds and Swift tests of native libraries, and the CoreML adapter (from xallet/tab, when EXT_ADAPTERS is given) through CTN.
-# (Split out of runtime/native/native; the steps are unchanged.)
+# runtime/darwin/swift: the iOS builds and Swift tests of native libraries, and the CoreML adapter (from xallet/tab, when EXT_ADAPTERS is given) through CTN.
+# (Split out of what was runtime/native/native; the steps are unchanged.)
 . "$(dirname "$0")/../../lib.sh"
 
 # Generic iOS ExtSystem build

@@ -49,10 +49,12 @@ An area is named `<workflow>/<name>`, and the workflow it names runs its jobs:
 | `base/ctn` | the content manager (`src/ctn`) and its intelligence contracts, with the race detector |
 | `base/cmd` | the C++ `ext` command (`bin/cmd`): a CMake build against `lib/pledge` and `lib/ledger`, its unit tests and its end-to-end scripts on the real binary, on Linux (and on macOS with `ci:full`) |
 | `base/cto` | control (`src/cto`, with its sandbox contract `src/cto/sandbox`) |
-| `runtime/native` | the native platform guests on Linux and Windows: the Linux network library and guest, the Windows network and clipboard guests, the .NET ML library and the ONNX guests (`native`); the Swift, Java and .NET platform libraries, Android and iOS packaging with each platform's web module (`android-package`, `ios-package`: its port checked against Go's answers, and the WebKit workspace on iOS), the dist branches, the standalone modules and the real desktop session |
-| `runtime/wamr` | the WAMR hosts on the JDK, Apple platforms and the Android emulator |
-| `runtime/web-js` | `pkg/ext-web`, the browser extension library |
-| `runtime/dotnet-windows` | the Windows .NET libraries of `pkg/ext-windows` |
+| `runtime/darwin` | `pkg/ext-darwin` on Apple platforms: the iOS builds and Swift tests of the native libraries and the CoreML adapter through CTN (`swift`), the iOS and macOS packages with the web module, its port checked against Go's answers, and the WebKit workspace (`package`), and the WAMR host on Apple platforms (`wamr`) |
+| `runtime/android` | `pkg/ext-android`: the portable and Android Java contracts on the JVM (`java`), the Android package with the web module (`package`), and the WAMR host on the JDK (`wamr-jdk`) and in the Android emulator (`wamr-emulator`) |
+| `runtime/windows` | `pkg/ext-windows`: the network and clipboard guests and the ONNX guest through CTN (`guests`), the system and WebView2 libraries with the interactive pointer check (`desktop`), and every .NET library's tests and NuGet packages (`libraries`) |
+| `runtime/linux` | `pkg/ext-linux`: the network library and guest, the .NET ML library and the ONNX guest through CTN (`guests`), and the real desktop session (`desktop`) |
+| `runtime/web` | `pkg/ext-web`, the browser extension library |
+| `runtime/publish` | what publishing relies on: the `dist/` branches (`dist-branch`) and every module built on its own against published versions (`standalone-modules`, on a push to `main`) |
 
 A cell's check is named for its area, and its script follows the area: an area with one job names
 its cells `<area> (...)`, as in `runtime/rust (ubuntu-latest)`, and runs `scripts/ci/jobs/<area>.sh`; an
@@ -182,8 +184,8 @@ A tool may answer to other names, listed in `tool_aliases` in `areas.json`. An u
 For a manual PHP run on macOS, use
 `gh workflow run runtime.yml --ref <branch> -f labels=tool:php,platform:macos`.
 
-A job may list its own `tools`, narrower than its area's: `tool:swift` then runs the Swift cells of
-the `runtime/native` area, not its Go ones.
+A job may list its own `tools`, narrower than its area's: `tool:c` then runs the WAMR cells of
+the `runtime/android` area, not its Java ones.
 
 ## Languages
 

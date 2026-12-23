@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# runtime/wamr/jdk: drafted from .github/workflows/plugin-wamr.yml (job jdk).
+# runtime/android/wamr-jdk: drafted from .github/workflows/plugin-wamr.yml (job jdk).
 . "$(dirname "$0")/../../lib.sh"
 
 # (action actions/checkout@v5)

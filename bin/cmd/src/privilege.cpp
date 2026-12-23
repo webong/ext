@@ -76,7 +76,7 @@ std::string now_rfc3339() {
 #else
   gmtime_r(&t, &gm);
 #endif
-  char buf[32];
+  char buf[80];
   std::snprintf(buf, sizeof(buf), "%04d-%02d-%02dT%02d:%02d:%02dZ",
                 gm.tm_year + 1900, gm.tm_mon + 1, gm.tm_mday,
                 gm.tm_hour, gm.tm_min, gm.tm_sec);

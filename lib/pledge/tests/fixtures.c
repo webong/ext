@@ -293,7 +293,7 @@ static void test_envelope(const char *dir) {
   yyjson_doc_free(doc);
   printf("%zu envelope/v1 cases\n", n);
 
-  /* Validate ext.action/v1 (install, update, remove, run) over ext.envelope/v1
+  /* Validate ext.action/v1 (install, update, remove, run) over ext.io/v1
    * using tests/fixtures/system/action/v1/data-schema.json. */
   snprintf(path, sizeof(path), "%s/../../../../tests/fixtures/system/action/v1/envelope-cases.json", dir);
   f = fopen(path, "rb");

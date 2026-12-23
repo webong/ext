@@ -30,11 +30,11 @@ budget. Phase failures exit nonzero and may write diagnostics to stderr. The hos
 not interpret diagnostic prose as verification evidence. A nonzero exit, malformed result or
 lost execute response is an uncertain outcome, never evidence of no effect.
 
-## Generic envelope (`ext.envelope/v1`) and Verb 4 (`update`, `remove`, `run`)
+## Generic envelope (`ext.io/v1`) and Verb 4 (`update`, `remove`, `run`)
 
 Per [contract normalization](adr-contract-normalization.md), new and updated adapters carry
 `ext.action/v1` (`install`, `update`, `remove`, `run`) inside the universal 4-verb
-**`ext.envelope/v1`** (`observe`, `prepare`, `execute`, `verify`), with the capability `data`
+**`ext.io/v1`** (`observe`, `prepare`, `execute`, `verify`), with the capability `data`
 payload validated by `tests/fixtures/system/action/v1/data-schema.json` through `lib/pledge`'s
 `envelope.validate` service (pinned by `tests/fixtures/system/action/v1/envelope-cases.json`).
 This eliminates bespoke per-action wire envelopes: `install`, `update`, `remove`, and `run` all

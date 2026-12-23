@@ -1,6 +1,6 @@
-# Universal capability envelope (`ext.envelope/v1`)
+# Universal capability envelope (`ext.io/v1`)
 
-Language-neutral JSON Schema and fixture cases for `ext.envelope/v1`
+Language-neutral JSON Schema and fixture cases for `ext.io/v1`
 ([contract normalization](../../docs/adr-contract-normalization.md)).
 
 Every capability contract (`ext.<capability>/v1`) keeps its own contract name for exact

@@ -43,7 +43,7 @@
         "response.validate": {"about": "services.md", "input": {"type": "object", "required": ["response", "requestID"]}, "output": {"type": "object"}},
         "schema.validate": {"about": "services.md", "input": {"type": "object"}, "output": {"type": "object"}},
         "schema.check": {"about": "services.md", "input": {"type": "object", "required": ["schema", "value"]}, "output": {}},
-        "envelope.validate": {"about": "Validate a universal ext.envelope/v1 request or response envelope and, when schema is provided, check envelope.data against it.", "input": {"type": "object", "required": ["kind", "envelope"], "properties": {"kind": {"enum": ["request", "response"]}, "envelope": {"type": "object"}, "schema": {"type": "object"}}}, "output": {"type": "object"}},
+        "envelope.validate": {"about": "Validate a universal ext.io/v1 request or response envelope and, when schema is provided, check envelope.data against it.", "input": {"type": "object", "required": ["kind", "envelope"], "properties": {"kind": {"enum": ["request", "response"]}, "envelope": {"type": "object"}, "schema": {"type": "object"}}}, "output": {"type": "object"}},
         "route.resolve": {"about": "services.md", "input": {"type": "object", "required": ["hosts", "guests"]}, "output": {"type": "object"}},
         "package.validate": {"about": "services.md", "input": {"type": "object"}, "output": {"type": "object"}},
         "package.select": {"about": "services.md", "input": {"type": "object", "required": ["manifest", "name", "environment"]}, "output": {"type": "object"}},

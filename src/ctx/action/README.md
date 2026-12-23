@@ -12,12 +12,16 @@ and [wire fixtures](../../../tests/fixtures/system/action/v1/cases.json).
 ## Through the installed CTX product
 
 Start with `ext package inventory scan` and `ext package inventory --json` to inspect known scopes.
-Create an intent using the chosen installer's scope and package vocabulary:
+Write the `ext.io/v1` prepare request, its intent in the chosen installer's scope and package
+vocabulary. CTX forwards it to the adapter as given:
 
 ```json
 {
-  "apiVersion": "ext.action/v1",
-  "intent": {
+  "apiVersion": "ext.io/v1",
+  "kind": "request",
+  "verb": "prepare",
+  "capability": "ext.action/v1",
+  "data": {
     "action": "install",
     "scope": "<adapter-owned scope>",
     "package": "<exact package name>",
@@ -30,8 +34,8 @@ Create an intent using the chosen installer's scope and package vocabulary:
 The other actions use the same request with their own inputs, for example:
 
 ```json
-{"apiVersion": "ext.action/v1", "intent": {"action": "remove", "scope": "<scope>", "package": "<package>", "version": "<installed version>"}}
-{"apiVersion": "ext.action/v1", "intent": {"action": "run", "scope": "<scope>", "package": "<package>", "version": "<installed version>", "args": ["--version"]}}
+{"apiVersion": "ext.io/v1", "kind": "request", "verb": "prepare", "capability": "ext.action/v1", "data": {"action": "remove", "scope": "<scope>", "package": "<package>", "version": "<installed version>"}}
+{"apiVersion": "ext.io/v1", "kind": "request", "verb": "prepare", "capability": "ext.action/v1", "data": {"action": "run", "scope": "<scope>", "package": "<package>", "version": "<installed version>", "args": ["--version"]}}
 ```
 
 ```sh

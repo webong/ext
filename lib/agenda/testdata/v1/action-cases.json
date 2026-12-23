@@ -817,26 +817,30 @@
           }
         },
         "evidence": {
-          "apiVersion": "ext.action/v1",
+          "apiVersion": "ext.io/v1",
+          "kind": "response",
+          "verb": "verify",
           "outcome": "satisfied",
-          "inventory": {
-            "version": 1,
-            "scopes": [
-              {
-                "id": "test",
-                "coverage": {
-                  "state": "complete"
+          "evidence": {
+            "inventory": {
+              "version": 1,
+              "scopes": [
+                {
+                  "id": "test",
+                  "coverage": {
+                    "state": "complete"
+                  }
                 }
-              }
-            ],
-            "installations": [
-              {
-                "id": "demo",
-                "scope": "test",
-                "package": "demo",
-                "version": "1"
-              }
-            ]
+              ],
+              "installations": [
+                {
+                  "id": "demo",
+                  "scope": "test",
+                  "package": "demo",
+                  "version": "1"
+                }
+              ]
+            }
           }
         }
       },
@@ -886,26 +890,30 @@
           }
         },
         "evidence": {
-          "apiVersion": "ext.action/v1",
+          "apiVersion": "ext.io/v1",
+          "kind": "response",
+          "verb": "verify",
           "outcome": "satisfied",
-          "inventory": {
-            "version": 1,
-            "scopes": [
-              {
-                "id": "test",
-                "coverage": {
-                  "state": "partial"
+          "evidence": {
+            "inventory": {
+              "version": 1,
+              "scopes": [
+                {
+                  "id": "test",
+                  "coverage": {
+                    "state": "partial"
+                  }
                 }
-              }
-            ],
-            "installations": [
-              {
-                "id": "demo",
-                "scope": "test",
-                "package": "demo",
-                "version": "1"
-              }
-            ]
+              ],
+              "installations": [
+                {
+                  "id": "demo",
+                  "scope": "test",
+                  "package": "demo",
+                  "version": "1"
+                }
+              ]
+            }
           }
         }
       },
@@ -952,19 +960,23 @@
           }
         },
         "evidence": {
-          "apiVersion": "ext.action/v1",
+          "apiVersion": "ext.io/v1",
+          "kind": "response",
+          "verb": "verify",
           "outcome": "satisfied",
-          "inventory": {
-            "version": 1,
-            "scopes": [
-              {
-                "id": "test",
-                "coverage": {
-                  "state": "complete"
+          "evidence": {
+            "inventory": {
+              "version": 1,
+              "scopes": [
+                {
+                  "id": "test",
+                  "coverage": {
+                    "state": "complete"
+                  }
                 }
-              }
-            ],
-            "installations": []
+              ],
+              "installations": []
+            }
           }
         }
       },
@@ -1386,27 +1398,31 @@
           }
         },
         "evidence": {
-          "apiVersion": "ext.action/v1",
+          "apiVersion": "ext.io/v1",
+          "kind": "response",
+          "verb": "verify",
           "outcome": "satisfied",
-          "inventory": {
-            "version": 1,
-            "scopes": [
-              {
-                "id": "test",
-                "coverage": {
-                  "state": "complete"
+          "evidence": {
+            "inventory": {
+              "version": 1,
+              "scopes": [
+                {
+                  "id": "test",
+                  "coverage": {
+                    "state": "complete"
+                  }
                 }
-              }
-            ],
-            "installations": [
-              {
-                "id": "demo",
-                "scope": "test",
-                "package": "demo",
-                "version": "1"
-              }
-            ],
-            "all_scopes": true
+              ],
+              "installations": [
+                {
+                  "id": "demo",
+                  "scope": "test",
+                  "package": "demo",
+                  "version": "1"
+                }
+              ],
+              "all_scopes": true
+            }
           }
         }
       },
@@ -1453,26 +1469,30 @@
           }
         },
         "evidence": {
-          "apiVersion": "ext.action/v1",
+          "apiVersion": "ext.io/v1",
+          "kind": "response",
+          "verb": "verify",
           "outcome": "satisfied",
-          "inventory": {
-            "version": 1,
-            "scopes": [
-              {
-                "id": "other",
-                "coverage": {
-                  "state": "complete"
+          "evidence": {
+            "inventory": {
+              "version": 1,
+              "scopes": [
+                {
+                  "id": "other",
+                  "coverage": {
+                    "state": "complete"
+                  }
                 }
-              }
-            ],
-            "installations": [
-              {
-                "id": "demo",
-                "scope": "test",
-                "package": "demo",
-                "version": "1"
-              }
-            ]
+              ],
+              "installations": [
+                {
+                  "id": "demo",
+                  "scope": "test",
+                  "package": "demo",
+                  "version": "1"
+                }
+              ]
+            }
           }
         }
       },
@@ -1707,19 +1727,23 @@
           }
         },
         "evidence": {
-          "apiVersion": "ext.action/v1",
+          "apiVersion": "ext.io/v1",
+          "kind": "response",
+          "verb": "verify",
           "outcome": "satisfied",
-          "inventory": {
-            "version": 1,
-            "scopes": [
-              {
-                "id": "test",
-                "coverage": {
-                  "state": "complete"
+          "evidence": {
+            "inventory": {
+              "version": 1,
+              "scopes": [
+                {
+                  "id": "test",
+                  "coverage": {
+                    "state": "complete"
+                  }
                 }
-              }
-            ],
-            "installations": []
+              ],
+              "installations": []
+            }
           }
         }
       },
@@ -1765,26 +1789,30 @@
           }
         },
         "evidence": {
-          "apiVersion": "ext.action/v1",
+          "apiVersion": "ext.io/v1",
+          "kind": "response",
+          "verb": "verify",
           "outcome": "satisfied",
-          "inventory": {
-            "version": 1,
-            "scopes": [
-              {
-                "id": "test",
-                "coverage": {
-                  "state": "complete"
+          "evidence": {
+            "inventory": {
+              "version": 1,
+              "scopes": [
+                {
+                  "id": "test",
+                  "coverage": {
+                    "state": "complete"
+                  }
                 }
-              }
-            ],
-            "installations": [
-              {
-                "id": "demo",
-                "scope": "test",
-                "package": "demo",
-                "version": "0.9"
-              }
-            ]
+              ],
+              "installations": [
+                {
+                  "id": "demo",
+                  "scope": "test",
+                  "package": "demo",
+                  "version": "0.9"
+                }
+              ]
+            }
           }
         }
       },
@@ -1830,26 +1858,30 @@
           }
         },
         "evidence": {
-          "apiVersion": "ext.action/v1",
+          "apiVersion": "ext.io/v1",
+          "kind": "response",
+          "verb": "verify",
           "outcome": "satisfied",
-          "inventory": {
-            "version": 1,
-            "scopes": [
-              {
-                "id": "test",
-                "coverage": {
-                  "state": "complete"
+          "evidence": {
+            "inventory": {
+              "version": 1,
+              "scopes": [
+                {
+                  "id": "test",
+                  "coverage": {
+                    "state": "complete"
+                  }
                 }
-              }
-            ],
-            "installations": [
-              {
-                "id": "demo",
-                "scope": "test",
-                "package": "demo",
-                "version": "1"
-              }
-            ]
+              ],
+              "installations": [
+                {
+                  "id": "demo",
+                  "scope": "test",
+                  "package": "demo",
+                  "version": "1"
+                }
+              ]
+            }
           }
         }
       },
@@ -1892,19 +1924,23 @@
           }
         },
         "evidence": {
-          "apiVersion": "ext.action/v1",
+          "apiVersion": "ext.io/v1",
+          "kind": "response",
+          "verb": "verify",
           "outcome": "satisfied",
-          "inventory": {
-            "version": 1,
-            "scopes": [
-              {
-                "id": "test",
-                "coverage": {
-                  "state": "partial"
+          "evidence": {
+            "inventory": {
+              "version": 1,
+              "scopes": [
+                {
+                  "id": "test",
+                  "coverage": {
+                    "state": "partial"
+                  }
                 }
-              }
-            ],
-            "installations": []
+              ],
+              "installations": []
+            }
           }
         }
       },
@@ -1950,26 +1986,30 @@
           }
         },
         "evidence": {
-          "apiVersion": "ext.action/v1",
+          "apiVersion": "ext.io/v1",
+          "kind": "response",
+          "verb": "verify",
           "outcome": "satisfied",
-          "inventory": {
-            "version": 1,
-            "scopes": [
-              {
-                "id": "test",
-                "coverage": {
-                  "state": "complete"
+          "evidence": {
+            "inventory": {
+              "version": 1,
+              "scopes": [
+                {
+                  "id": "test",
+                  "coverage": {
+                    "state": "complete"
+                  }
                 }
-              }
-            ],
-            "installations": [
-              {
-                "id": "demo",
-                "scope": "test",
-                "package": "demo",
-                "version": "1"
-              }
-            ]
+              ],
+              "installations": [
+                {
+                  "id": "demo",
+                  "scope": "test",
+                  "package": "demo",
+                  "version": "1"
+                }
+              ]
+            }
           }
         }
       },
@@ -2018,19 +2058,23 @@
           }
         },
         "evidence": {
-          "apiVersion": "ext.action/v1",
+          "apiVersion": "ext.io/v1",
+          "kind": "response",
+          "verb": "verify",
           "outcome": "satisfied",
-          "inventory": {
-            "version": 1,
-            "scopes": [
-              {
-                "id": "test",
-                "coverage": {
-                  "state": "complete"
+          "evidence": {
+            "inventory": {
+              "version": 1,
+              "scopes": [
+                {
+                  "id": "test",
+                  "coverage": {
+                    "state": "complete"
+                  }
                 }
-              }
-            ],
-            "installations": []
+              ],
+              "installations": []
+            }
           }
         }
       },
@@ -2077,26 +2121,30 @@
           }
         },
         "evidence": {
-          "apiVersion": "ext.action/v1",
+          "apiVersion": "ext.io/v1",
+          "kind": "response",
+          "verb": "verify",
           "outcome": "satisfied",
-          "inventory": {
-            "version": 1,
-            "scopes": [
-              {
-                "id": "test",
-                "coverage": {
-                  "state": "complete"
+          "evidence": {
+            "inventory": {
+              "version": 1,
+              "scopes": [
+                {
+                  "id": "test",
+                  "coverage": {
+                    "state": "complete"
+                  }
                 }
-              }
-            ],
-            "installations": [
-              {
-                "id": "demo",
-                "scope": "test",
-                "package": "demo",
-                "version": "2"
-              }
-            ]
+              ],
+              "installations": [
+                {
+                  "id": "demo",
+                  "scope": "test",
+                  "package": "demo",
+                  "version": "2"
+                }
+              ]
+            }
           }
         }
       },
@@ -2146,26 +2194,30 @@
           }
         },
         "evidence": {
-          "apiVersion": "ext.action/v1",
+          "apiVersion": "ext.io/v1",
+          "kind": "response",
+          "verb": "verify",
           "outcome": "satisfied",
-          "inventory": {
-            "version": 1,
-            "scopes": [
-              {
-                "id": "test",
-                "coverage": {
-                  "state": "complete"
+          "evidence": {
+            "inventory": {
+              "version": 1,
+              "scopes": [
+                {
+                  "id": "test",
+                  "coverage": {
+                    "state": "complete"
+                  }
                 }
-              }
-            ],
-            "installations": [
-              {
-                "id": "demo",
-                "scope": "test",
-                "package": "demo",
-                "version": "1"
-              }
-            ]
+              ],
+              "installations": [
+                {
+                  "id": "demo",
+                  "scope": "test",
+                  "package": "demo",
+                  "version": "1"
+                }
+              ]
+            }
           }
         }
       },
@@ -2259,6 +2311,72 @@
         }
       },
       "code": "invalid"
+    },
+    {
+      "name": "former verification envelope is not evidence",
+      "operation": "action_verify",
+      "input": {
+        "proposal": {
+          "run": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "adapter": {
+            "installer": "test",
+            "identity": {
+              "id": "test",
+              "revision": "1"
+            },
+            "digests": {
+              "test": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "inventory_revision": 9007199254740993,
+          "plan": {
+            "apiVersion": "ext.action/v1",
+            "intent": {
+              "action": "install",
+              "scope": "test",
+              "package": "demo",
+              "version": "1",
+              "source": {
+                "path": "/tmp/demo",
+                "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              }
+            },
+            "summary": "Install demo",
+            "precondition": "absent",
+            "expected": {
+              "id": "demo",
+              "scope": "test",
+              "package": "demo",
+              "version": "1"
+            },
+            "privilege": "none"
+          }
+        },
+        "evidence": {
+          "apiVersion": "ext.action/v1",
+          "outcome": "satisfied",
+          "inventory": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "test",
+                "coverage": {
+                  "state": "complete"
+                }
+              }
+            ],
+            "installations": [
+              {
+                "id": "demo",
+                "scope": "test",
+                "package": "demo",
+                "version": "1"
+              }
+            ]
+          }
+        }
+      },
+      "code": "busy"
     }
   ]
 }

@@ -1,12 +1,118 @@
 {
   "apiVersion": "ext.action/v1",
+  "about": "ext.action/v1 over ext.io/v1: the approved plan record and each adapter exchange (prepare, execute and verify requests and responses), run by lib/agenda's action_validate and the Go contract.",
+  "plan": {
+    "apiVersion": "ext.action/v1",
+    "intent": {
+      "action": "install",
+      "scope": "env/demo",
+      "package": "demo",
+      "version": "1.0",
+      "source": {
+        "path": "/fixtures/demo.pkg",
+        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      }
+    },
+    "summary": "Install demo 1.0 into env/demo",
+    "precondition": "absent",
+    "expected": {
+      "id": "demo",
+      "scope": "env/demo",
+      "package": "demo",
+      "version": "1.0"
+    },
+    "privilege": "none"
+  },
+  "verification": {
+    "apiVersion": "ext.io/v1",
+    "kind": "response",
+    "verb": "verify",
+    "outcome": "satisfied",
+    "evidence": {
+      "inventory": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "env/demo",
+            "kind": "environment",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-08T00:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "demo",
+            "scope": "env/demo",
+            "kind": "distribution",
+            "package": "demo",
+            "version": "1.0"
+          }
+        ]
+      }
+    }
+  },
+  "remove": {
+    "plan": {
+      "apiVersion": "ext.action/v1",
+      "intent": {
+        "action": "remove",
+        "scope": "env/demo",
+        "package": "demo",
+        "version": "1.0"
+      },
+      "summary": "remove demo",
+      "precondition": "present:1.0",
+      "expected": {
+        "id": "demo",
+        "scope": "env/demo",
+        "package": "demo",
+        "version": "1.0"
+      },
+      "privilege": "none"
+    },
+    "verification": {
+      "apiVersion": "ext.io/v1",
+      "kind": "response",
+      "verb": "verify",
+      "outcome": "satisfied",
+      "evidence": {
+        "inventory": {
+          "version": 1,
+          "scopes": [
+            {
+              "id": "env/demo",
+              "kind": "environment",
+              "coverage": {
+                "state": "complete"
+              },
+              "observed_at": "2026-12-08T00:00:00Z"
+            }
+          ],
+          "installations": [
+            {
+              "id": "demo",
+              "scope": "env/demo",
+              "kind": "distribution",
+              "package": "demo",
+              "version": "2.0"
+            }
+          ]
+        }
+      }
+    }
+  },
   "cases": [
     {
       "name": "prepare",
-      "kind": "prepare",
+      "kind": "prepare-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "intent": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "prepare",
+        "capability": "ext.action/v1",
+        "data": {
           "action": "install",
           "scope": "env/demo",
           "package": "demo",
@@ -48,116 +154,117 @@
     },
     {
       "name": "execute",
-      "kind": "invocation",
+      "kind": "execute-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "plan": {
-          "apiVersion": "ext.action/v1",
-          "intent": {
-            "action": "install",
-            "scope": "env/demo",
-            "package": "demo",
-            "version": "1.0",
-            "source": {
-              "path": "/fixtures/demo.pkg",
-              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            }
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "execute",
+        "capability": "ext.action/v1",
+        "claim": "run/execute-1",
+        "data": {
+          "action": "install",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "path": "/fixtures/demo.pkg",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
           },
-          "summary": "Install demo 1.0 into env/demo",
           "precondition": "absent",
           "expected": {
             "id": "demo",
             "scope": "env/demo",
             "package": "demo",
             "version": "1.0"
-          },
-          "privilege": "none"
-        },
-        "claim": "run/execute-1",
-        "source": {
-          "path": "/fixtures/demo.pkg",
-          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
         }
       },
       "valid": true
     },
     {
       "name": "verify",
-      "kind": "invocation",
+      "kind": "verify-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "plan": {
-          "apiVersion": "ext.action/v1",
-          "intent": {
-            "action": "install",
-            "scope": "env/demo",
-            "package": "demo",
-            "version": "1.0",
-            "source": {
-              "path": "/fixtures/demo.pkg",
-              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            }
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "verify",
+        "capability": "ext.action/v1",
+        "claim": "run/execute-1",
+        "data": {
+          "action": "install",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "path": "/fixtures/demo.pkg",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
           },
-          "summary": "Install demo 1.0 into env/demo",
           "precondition": "absent",
           "expected": {
             "id": "demo",
             "scope": "env/demo",
             "package": "demo",
             "version": "1.0"
-          },
-          "privilege": "none"
-        },
-        "claim": "run/execute-1"
+          }
+        }
       },
       "valid": true
     },
     {
       "name": "applied is not verification",
-      "kind": "execution",
+      "kind": "execute-response",
       "input": {
-        "apiVersion": "ext.action/v1",
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "execute",
         "outcome": "applied"
       },
       "valid": true
     },
     {
       "name": "verification",
-      "kind": "verification",
+      "kind": "verify-response",
       "input": {
-        "apiVersion": "ext.action/v1",
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "verify",
         "outcome": "satisfied",
-        "inventory": {
-          "version": 1,
-          "scopes": [
-            {
-              "id": "env/demo",
-              "kind": "environment",
-              "coverage": {
-                "state": "complete"
-              },
-              "observed_at": "2026-12-08T00:00:00Z"
-            }
-          ],
-          "installations": [
-            {
-              "id": "demo",
-              "scope": "env/demo",
-              "kind": "distribution",
-              "package": "demo",
-              "version": "1.0"
-            }
-          ]
+        "evidence": {
+          "inventory": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "env/demo",
+                "kind": "environment",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-08T00:00:00Z"
+              }
+            ],
+            "installations": [
+              {
+                "id": "demo",
+                "scope": "env/demo",
+                "kind": "distribution",
+                "package": "demo",
+                "version": "1.0"
+              }
+            ]
+          }
         }
       },
       "valid": true
     },
     {
       "name": "wrong version",
-      "kind": "prepare",
+      "kind": "prepare-request",
       "input": {
-        "apiVersion": "ext.action/v2",
-        "intent": {
+        "apiVersion": "ext.io/v2",
+        "kind": "request",
+        "verb": "prepare",
+        "capability": "ext.action/v1",
+        "data": {
           "action": "install",
           "scope": "env/demo",
           "package": "demo",
@@ -172,10 +279,13 @@
     },
     {
       "name": "unknown field",
-      "kind": "prepare",
+      "kind": "prepare-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "intent": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "prepare",
+        "capability": "ext.action/v1",
+        "data": {
           "action": "install",
           "scope": "env/demo",
           "package": "demo",
@@ -191,10 +301,13 @@
     },
     {
       "name": "valid pinned https network source",
-      "kind": "prepare",
+      "kind": "prepare-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "intent": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "prepare",
+        "capability": "ext.action/v1",
+        "data": {
           "action": "install",
           "scope": "env/demo",
           "package": "demo",
@@ -209,10 +322,13 @@
     },
     {
       "name": "reject plaintext http network source",
-      "kind": "prepare",
+      "kind": "prepare-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "intent": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "prepare",
+        "capability": "ext.action/v1",
+        "data": {
           "action": "install",
           "scope": "env/demo",
           "package": "demo",
@@ -227,10 +343,13 @@
     },
     {
       "name": "reject source with both path and url",
-      "kind": "prepare",
+      "kind": "prepare-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "intent": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "prepare",
+        "capability": "ext.action/v1",
+        "data": {
           "action": "install",
           "scope": "env/demo",
           "package": "demo",
@@ -327,107 +446,106 @@
     },
     {
       "name": "missing receipt",
-      "kind": "invocation",
+      "kind": "execute-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "plan": {
-          "apiVersion": "ext.action/v1",
-          "intent": {
-            "action": "install",
-            "scope": "env/demo",
-            "package": "demo",
-            "version": "1.0",
-            "source": {
-              "path": "/fixtures/demo.pkg",
-              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            }
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "execute",
+        "capability": "ext.action/v1",
+        "data": {
+          "action": "install",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "path": "/fixtures/demo.pkg",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
           },
-          "summary": "Install demo 1.0 into env/demo",
           "precondition": "absent",
           "expected": {
             "id": "demo",
             "scope": "env/demo",
             "package": "demo",
             "version": "1.0"
-          },
-          "privilege": "none"
+          }
         }
       },
       "valid": false
     },
     {
-      "name": "changed source",
-      "kind": "invocation",
+      "name": "execute source is the host's local snapshot",
+      "kind": "execute-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "plan": {
-          "apiVersion": "ext.action/v1",
-          "intent": {
-            "action": "install",
-            "scope": "env/demo",
-            "package": "demo",
-            "version": "1.0",
-            "source": {
-              "path": "/fixtures/demo.pkg",
-              "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-            }
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "execute",
+        "capability": "ext.action/v1",
+        "claim": "c1",
+        "data": {
+          "action": "install",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "url": "https://example.com/demo.pkg",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
           },
-          "summary": "Install demo 1.0 into env/demo",
           "precondition": "absent",
           "expected": {
             "id": "demo",
             "scope": "env/demo",
             "package": "demo",
             "version": "1.0"
-          },
-          "privilege": "none"
-        },
-        "claim": "c1",
-        "source": {
-          "path": "/fixtures/demo.pkg",
-          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
         }
       },
       "valid": false
     },
     {
       "name": "verifier may not remove other scopes",
-      "kind": "verification",
+      "kind": "verify-response",
       "input": {
-        "apiVersion": "ext.action/v1",
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "verify",
         "outcome": "satisfied",
-        "inventory": {
-          "version": 1,
-          "scopes": [
-            {
-              "id": "env/demo",
-              "kind": "environment",
-              "coverage": {
-                "state": "complete"
-              },
-              "observed_at": "2026-12-08T00:00:00Z"
-            }
-          ],
-          "installations": [
-            {
-              "id": "demo",
-              "scope": "env/demo",
-              "kind": "distribution",
-              "package": "demo",
-              "version": "1.0"
-            }
-          ],
-          "all_scopes": true
+        "evidence": {
+          "inventory": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "env/demo",
+                "kind": "environment",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-08T00:00:00Z"
+              }
+            ],
+            "installations": [
+              {
+                "id": "demo",
+                "scope": "env/demo",
+                "kind": "distribution",
+                "package": "demo",
+                "version": "1.0"
+              }
+            ],
+            "all_scopes": true
+          }
         }
       },
       "valid": false
     },
     {
       "name": "update with a pinned source",
-      "kind": "prepare",
+      "kind": "prepare-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "intent": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "prepare",
+        "capability": "ext.action/v1",
+        "data": {
           "action": "update",
           "scope": "env/demo",
           "package": "demo",
@@ -442,10 +560,13 @@
     },
     {
       "name": "update needs a pinned source",
-      "kind": "prepare",
+      "kind": "prepare-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "intent": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "prepare",
+        "capability": "ext.action/v1",
+        "data": {
           "action": "update",
           "scope": "env/demo",
           "package": "demo",
@@ -456,10 +577,13 @@
     },
     {
       "name": "update with a pinned https source",
-      "kind": "prepare",
+      "kind": "prepare-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "intent": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "prepare",
+        "capability": "ext.action/v1",
+        "data": {
           "action": "update",
           "scope": "env/demo",
           "package": "demo",
@@ -474,10 +598,13 @@
     },
     {
       "name": "remove an exact installed version",
-      "kind": "prepare",
+      "kind": "prepare-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "intent": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "prepare",
+        "capability": "ext.action/v1",
+        "data": {
           "action": "remove",
           "scope": "env/demo",
           "package": "demo",
@@ -488,10 +615,13 @@
     },
     {
       "name": "remove carries no source",
-      "kind": "prepare",
+      "kind": "prepare-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "intent": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "prepare",
+        "capability": "ext.action/v1",
+        "data": {
           "action": "remove",
           "scope": "env/demo",
           "package": "demo",
@@ -506,10 +636,13 @@
     },
     {
       "name": "remove carries no args",
-      "kind": "prepare",
+      "kind": "prepare-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "intent": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "prepare",
+        "capability": "ext.action/v1",
+        "data": {
           "action": "remove",
           "scope": "env/demo",
           "package": "demo",
@@ -523,10 +656,13 @@
     },
     {
       "name": "remove needs the exact version",
-      "kind": "prepare",
+      "kind": "prepare-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "intent": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "prepare",
+        "capability": "ext.action/v1",
+        "data": {
           "action": "remove",
           "scope": "env/demo",
           "package": "demo"
@@ -536,10 +672,13 @@
     },
     {
       "name": "run with args",
-      "kind": "prepare",
+      "kind": "prepare-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "intent": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "prepare",
+        "capability": "ext.action/v1",
+        "data": {
           "action": "run",
           "scope": "env/demo",
           "package": "demo",
@@ -554,10 +693,13 @@
     },
     {
       "name": "run without args",
-      "kind": "prepare",
+      "kind": "prepare-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "intent": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "prepare",
+        "capability": "ext.action/v1",
+        "data": {
           "action": "run",
           "scope": "env/demo",
           "package": "demo",
@@ -568,10 +710,13 @@
     },
     {
       "name": "empty args are no args",
-      "kind": "prepare",
+      "kind": "prepare-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "intent": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "prepare",
+        "capability": "ext.action/v1",
+        "data": {
           "action": "remove",
           "scope": "env/demo",
           "package": "demo",
@@ -583,10 +728,13 @@
     },
     {
       "name": "run carries no source",
-      "kind": "prepare",
+      "kind": "prepare-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "intent": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "prepare",
+        "capability": "ext.action/v1",
+        "data": {
           "action": "run",
           "scope": "env/demo",
           "package": "demo",
@@ -601,10 +749,13 @@
     },
     {
       "name": "install carries no args",
-      "kind": "prepare",
+      "kind": "prepare-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "intent": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "prepare",
+        "capability": "ext.action/v1",
+        "data": {
           "action": "install",
           "scope": "env/demo",
           "package": "demo",
@@ -622,10 +773,13 @@
     },
     {
       "name": "run args are bounded",
-      "kind": "prepare",
+      "kind": "prepare-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "intent": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "prepare",
+        "capability": "ext.action/v1",
+        "data": {
           "action": "run",
           "scope": "env/demo",
           "package": "demo",
@@ -895,10 +1049,13 @@
     },
     {
       "name": "run args are single-line text",
-      "kind": "prepare",
+      "kind": "prepare-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "intent": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "prepare",
+        "capability": "ext.action/v1",
+        "data": {
           "action": "run",
           "scope": "env/demo",
           "package": "demo",
@@ -912,10 +1069,13 @@
     },
     {
       "name": "run args are strings",
-      "kind": "prepare",
+      "kind": "prepare-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "intent": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "prepare",
+        "capability": "ext.action/v1",
+        "data": {
           "action": "run",
           "scope": "env/demo",
           "package": "demo",
@@ -929,10 +1089,13 @@
     },
     {
       "name": "unknown action",
-      "kind": "prepare",
+      "kind": "prepare-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "intent": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "prepare",
+        "capability": "ext.action/v1",
+        "data": {
           "action": "shell",
           "scope": "env/demo",
           "package": "demo",
@@ -1043,250 +1206,787 @@
     },
     {
       "name": "remove invocation has no source",
-      "kind": "invocation",
+      "kind": "execute-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "plan": {
-          "apiVersion": "ext.action/v1",
-          "intent": {
-            "action": "remove",
-            "scope": "env/demo",
-            "package": "demo",
-            "version": "1.0"
-          },
-          "summary": "remove demo",
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "execute",
+        "capability": "ext.action/v1",
+        "claim": "run-execute-1",
+        "data": {
+          "action": "remove",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
           "precondition": "present:1.0",
           "expected": {
             "id": "demo",
             "scope": "env/demo",
             "package": "demo",
             "version": "1.0"
-          },
-          "privilege": "none"
-        },
-        "claim": "run-execute-1"
+          }
+        }
       },
       "valid": true
     },
     {
       "name": "remove invocation may not add a source",
-      "kind": "invocation",
+      "kind": "execute-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "plan": {
-          "apiVersion": "ext.action/v1",
-          "intent": {
-            "action": "remove",
-            "scope": "env/demo",
-            "package": "demo",
-            "version": "1.0"
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "execute",
+        "capability": "ext.action/v1",
+        "claim": "run-execute-1",
+        "data": {
+          "action": "remove",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "path": "/fixtures/demo-2.0.pkg",
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
           },
-          "summary": "remove demo",
           "precondition": "present:1.0",
           "expected": {
             "id": "demo",
             "scope": "env/demo",
             "package": "demo",
             "version": "1.0"
-          },
-          "privilege": "none"
-        },
-        "claim": "run-execute-1",
-        "source": {
-          "path": "/fixtures/demo-2.0.pkg",
-          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
         }
       },
       "valid": false
     },
     {
       "name": "update invocation carries its snapshot",
-      "kind": "invocation",
+      "kind": "execute-request",
       "input": {
-        "apiVersion": "ext.action/v1",
-        "plan": {
-          "apiVersion": "ext.action/v1",
-          "intent": {
-            "action": "update",
-            "scope": "env/demo",
-            "package": "demo",
-            "version": "2.0",
-            "source": {
-              "path": "/fixtures/demo-2.0.pkg",
-              "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
-            }
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "execute",
+        "capability": "ext.action/v1",
+        "claim": "run-execute-1",
+        "data": {
+          "action": "update",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "2.0",
+          "source": {
+            "path": "/private/scratch/demo-2.0.pkg",
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
           },
-          "summary": "update demo",
           "precondition": "present:1.0",
           "expected": {
             "id": "demo",
             "scope": "env/demo",
             "package": "demo",
             "version": "2.0"
-          },
-          "privilege": "none"
-        },
-        "claim": "run-execute-1",
-        "source": {
-          "path": "/private/scratch/demo-2.0.pkg",
-          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
         }
       },
       "valid": true
     },
     {
       "name": "run execution reports its exit code",
-      "kind": "execution",
+      "kind": "execute-response",
       "input": {
-        "apiVersion": "ext.action/v1",
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "execute",
         "outcome": "applied",
-        "exit_code": 3
+        "data": {
+          "exit_code": 3
+        }
       },
       "valid": true
     },
     {
       "name": "negative exit code",
-      "kind": "execution",
+      "kind": "execute-response",
       "input": {
-        "apiVersion": "ext.action/v1",
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "execute",
         "outcome": "applied",
-        "exit_code": -1
+        "data": {
+          "exit_code": -1
+        }
       },
       "valid": true
     },
     {
       "name": "unsigned windows exit code",
-      "kind": "execution",
+      "kind": "execute-response",
       "input": {
-        "apiVersion": "ext.action/v1",
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "execute",
         "outcome": "applied",
-        "exit_code": 4294967295
+        "data": {
+          "exit_code": 4294967295
+        }
       },
       "valid": true
     },
     {
       "name": "exit code out of range",
-      "kind": "execution",
+      "kind": "execute-response",
       "input": {
-        "apiVersion": "ext.action/v1",
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "execute",
         "outcome": "applied",
-        "exit_code": 4294967296
+        "data": {
+          "exit_code": 4294967296
+        }
       },
       "valid": false
     },
     {
       "name": "exit code is an integer",
-      "kind": "execution",
+      "kind": "execute-response",
       "input": {
-        "apiVersion": "ext.action/v1",
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "execute",
         "outcome": "applied",
-        "exit_code": "0"
+        "data": {
+          "exit_code": "0"
+        }
       },
       "valid": false
     },
     {
       "name": "exit code is not fractional",
-      "kind": "execution",
+      "kind": "execute-response",
       "input": {
-        "apiVersion": "ext.action/v1",
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "execute",
         "outcome": "applied",
-        "exit_code": 1.5
+        "data": {
+          "exit_code": 1.5
+        }
       },
       "valid": false
-    }
-  ],
-  "plan": {
-    "apiVersion": "ext.action/v1",
-    "intent": {
-      "action": "install",
-      "scope": "env/demo",
-      "package": "demo",
-      "version": "1.0",
-      "source": {
-        "path": "/fixtures/demo.pkg",
-        "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-      }
     },
-    "summary": "Install demo 1.0 into env/demo",
-    "precondition": "absent",
-    "expected": {
-      "id": "demo",
-      "scope": "env/demo",
-      "package": "demo",
-      "version": "1.0"
-    },
-    "privilege": "none"
-  },
-  "verification": {
-    "apiVersion": "ext.action/v1",
-    "outcome": "satisfied",
-    "inventory": {
-      "version": 1,
-      "scopes": [
-        {
-          "id": "env/demo",
-          "kind": "environment",
-          "coverage": {
-            "state": "complete"
-          },
-          "observed_at": "2026-12-08T00:00:00Z"
-        }
-      ],
-      "installations": [
-        {
+    {
+      "name": "prepare response",
+      "kind": "prepare-response",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "prepare",
+        "outcome": "ok",
+        "precondition": "absent",
+        "expected": {
           "id": "demo",
           "scope": "env/demo",
-          "kind": "distribution",
           "package": "demo",
           "version": "1.0"
+        },
+        "privilege": "none",
+        "data": {
+          "summary": "Install demo 1.0 into env/demo"
         }
-      ]
-    }
-  },
-  "remove": {
-    "plan": {
-      "apiVersion": "ext.action/v1",
-      "intent": {
-        "action": "remove",
-        "scope": "env/demo",
-        "package": "demo",
-        "version": "1.0"
       },
-      "summary": "remove demo",
-      "precondition": "present:1.0",
-      "expected": {
-        "id": "demo",
-        "scope": "env/demo",
-        "package": "demo",
-        "version": "1.0"
-      },
-      "privilege": "none"
+      "valid": true
     },
-    "verification": {
-      "apiVersion": "ext.action/v1",
-      "outcome": "satisfied",
-      "inventory": {
-        "version": 1,
-        "scopes": [
-          {
-            "id": "env/demo",
-            "kind": "environment",
-            "coverage": {
-              "state": "complete"
-            },
-            "observed_at": "2026-12-08T00:00:00Z"
+    {
+      "name": "privilege defaults to none",
+      "kind": "prepare-response",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "prepare",
+        "outcome": "ok",
+        "precondition": "absent",
+        "expected": {
+          "id": "demo",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0"
+        },
+        "data": {
+          "summary": "Install demo 1.0 into env/demo"
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "elevated prepare response",
+      "kind": "prepare-response",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "prepare",
+        "outcome": "ok",
+        "precondition": "absent",
+        "expected": {
+          "id": "demo",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0"
+        },
+        "privilege": "elevated",
+        "data": {
+          "summary": "Install demo 1.0 into env/demo"
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "prepare response needs a precondition",
+      "kind": "prepare-response",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "prepare",
+        "outcome": "ok",
+        "expected": {
+          "id": "demo",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0"
+        },
+        "privilege": "none",
+        "data": {
+          "summary": "Install demo 1.0 into env/demo"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "prepare response needs the expected installation",
+      "kind": "prepare-response",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "prepare",
+        "outcome": "ok",
+        "precondition": "absent",
+        "privilege": "none",
+        "data": {
+          "summary": "Install demo 1.0 into env/demo"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "prepare response needs a summary",
+      "kind": "prepare-response",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "prepare",
+        "outcome": "ok",
+        "precondition": "absent",
+        "expected": {
+          "id": "demo",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0"
+        },
+        "privilege": "none",
+        "data": {}
+      },
+      "valid": false
+    },
+    {
+      "name": "prepare response privilege spelling",
+      "kind": "prepare-response",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "prepare",
+        "outcome": "ok",
+        "precondition": "absent",
+        "expected": {
+          "id": "demo",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0"
+        },
+        "privilege": "root",
+        "data": {
+          "summary": "Install demo 1.0 into env/demo"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "prepare response carries no coverage",
+      "kind": "prepare-response",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "prepare",
+        "outcome": "ok",
+        "precondition": "absent",
+        "expected": {
+          "id": "demo",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0"
+        },
+        "privilege": "none",
+        "data": {
+          "summary": "Install demo 1.0 into env/demo"
+        },
+        "coverage": {
+          "state": "complete"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "unsupported action",
+      "kind": "prepare-response",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "prepare",
+        "outcome": "unsupported"
+      },
+      "valid": true
+    },
+    {
+      "name": "unsupported carries no plan",
+      "kind": "prepare-response",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "prepare",
+        "outcome": "unsupported",
+        "precondition": "absent"
+      },
+      "valid": false
+    },
+    {
+      "name": "prepare outcome applied",
+      "kind": "prepare-response",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "prepare",
+        "outcome": "applied"
+      },
+      "valid": false
+    },
+    {
+      "name": "prepare response verb",
+      "kind": "prepare-response",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "execute",
+        "outcome": "ok",
+        "precondition": "absent",
+        "expected": {
+          "id": "demo",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0"
+        },
+        "privilege": "none",
+        "data": {
+          "summary": "Install demo 1.0 into env/demo"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "response is not a request",
+      "kind": "prepare-response",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "prepare",
+        "outcome": "ok",
+        "precondition": "absent",
+        "expected": {
+          "id": "demo",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0"
+        },
+        "privilege": "none",
+        "data": {
+          "summary": "Install demo 1.0 into env/demo"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "former action envelope",
+      "kind": "prepare-request",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "install",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "path": "/fixtures/demo.pkg",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
           }
-        ],
-        "installations": [
-          {
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "prepare names the action capability",
+      "kind": "prepare-request",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "prepare",
+        "capability": "ext.inventory/v1",
+        "data": {
+          "action": "install",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "path": "/fixtures/demo.pkg",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "prepare carries no claim",
+      "kind": "prepare-request",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "prepare",
+        "capability": "ext.action/v1",
+        "claim": "c1",
+        "data": {
+          "action": "install",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "path": "/fixtures/demo.pkg",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "prepare carries no precondition",
+      "kind": "prepare-request",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "prepare",
+        "capability": "ext.action/v1",
+        "data": {
+          "action": "install",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "path": "/fixtures/demo.pkg",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "precondition": "absent"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "actions do not observe",
+      "kind": "prepare-request",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "observe",
+        "capability": "ext.action/v1",
+        "data": {
+          "action": "install",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "path": "/fixtures/demo.pkg",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "verify needs the claim",
+      "kind": "verify-request",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "verify",
+        "capability": "ext.action/v1",
+        "data": {
+          "action": "install",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "path": "/fixtures/demo.pkg",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "precondition": "absent",
+          "expected": {
             "id": "demo",
             "scope": "env/demo",
-            "kind": "distribution",
+            "package": "demo",
+            "version": "1.0"
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "verify needs the expected installation",
+      "kind": "verify-request",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "verify",
+        "capability": "ext.action/v1",
+        "claim": "c1",
+        "data": {
+          "action": "install",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "path": "/fixtures/demo.pkg",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "precondition": "absent"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "verify expected must be the intent's",
+      "kind": "verify-request",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "verify",
+        "capability": "ext.action/v1",
+        "claim": "c1",
+        "data": {
+          "action": "install",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "path": "/fixtures/demo.pkg",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "precondition": "absent",
+          "expected": {
+            "id": "demo",
+            "scope": "env/demo",
             "package": "demo",
             "version": "2.0"
           }
-        ]
-      }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "execute data has no other fields",
+      "kind": "execute-request",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "execute",
+        "capability": "ext.action/v1",
+        "claim": "c1",
+        "data": {
+          "action": "install",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "path": "/fixtures/demo.pkg",
+            "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "precondition": "absent",
+          "expected": {
+            "id": "demo",
+            "scope": "env/demo",
+            "package": "demo",
+            "version": "1.0"
+          },
+          "plan": "x"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "not satisfied may omit evidence",
+      "kind": "verify-response",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "verify",
+        "outcome": "not_satisfied"
+      },
+      "valid": true
+    },
+    {
+      "name": "satisfied needs evidence",
+      "kind": "verify-response",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "verify",
+        "outcome": "satisfied"
+      },
+      "valid": false
+    },
+    {
+      "name": "verify carries no coverage",
+      "kind": "verify-response",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "verify",
+        "outcome": "satisfied",
+        "evidence": {
+          "inventory": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "env/demo",
+                "kind": "environment",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-08T00:00:00Z"
+              }
+            ],
+            "installations": [
+              {
+                "id": "demo",
+                "scope": "env/demo",
+                "kind": "distribution",
+                "package": "demo",
+                "version": "1.0"
+              }
+            ]
+          }
+        },
+        "coverage": {
+          "state": "complete"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "evidence holds only the report",
+      "kind": "verify-response",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "verify",
+        "outcome": "satisfied",
+        "evidence": {
+          "inventory": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "env/demo",
+                "kind": "environment",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-08T00:00:00Z"
+              }
+            ],
+            "installations": [
+              {
+                "id": "demo",
+                "scope": "env/demo",
+                "kind": "distribution",
+                "package": "demo",
+                "version": "1.0"
+              }
+            ]
+          },
+          "log": "x"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "verify outcome pass",
+      "kind": "verify-response",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "verify",
+        "outcome": "pass",
+        "evidence": {
+          "inventory": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "env/demo",
+                "kind": "environment",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-08T00:00:00Z"
+              }
+            ],
+            "installations": [
+              {
+                "id": "demo",
+                "scope": "env/demo",
+                "kind": "distribution",
+                "package": "demo",
+                "version": "1.0"
+              }
+            ]
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "execute data holds only the exit code",
+      "kind": "execute-response",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "execute",
+        "outcome": "applied",
+        "data": {
+          "stdout": "x"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "execute outcome ok",
+      "kind": "execute-response",
+      "input": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "execute",
+        "outcome": "ok"
+      },
+      "valid": false
     }
-  }
+  ]
 }

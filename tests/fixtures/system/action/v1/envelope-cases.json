@@ -1,7 +1,7 @@
 {
   "apiVersion": "ext.io/v1",
   "capability": "ext.action/v1",
-  "about": "Fixtures proving install (Verb 2b) and update, remove, run (Verb 4) all run through the single generic ext.io/v1 validated by lib/pledge envelope.validate.",
+  "about": "ext.action/v1 (install, update, remove, run) over ext.io/v1: the requests and responses CTX and adapters exchange, checked by lib/pledge's envelope.validate against data-schema.json. lib/agenda's action rules are pinned by cases.json.",
   "cases": [
     {
       "name": "install-prepare-https",
@@ -9,6 +9,7 @@
       "valid": true,
       "message": {
         "apiVersion": "ext.io/v1",
+        "kind": "request",
         "verb": "prepare",
         "capability": "ext.action/v1",
         "data": {
@@ -20,8 +21,7 @@
             "url": "https://releases.example.com/openjdk-17.0.13.tar.gz",
             "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
           }
-        },
-        "kind": "request"
+        }
       }
     },
     {
@@ -30,6 +30,7 @@
       "valid": true,
       "message": {
         "apiVersion": "ext.io/v1",
+        "kind": "request",
         "verb": "execute",
         "capability": "ext.action/v1",
         "claim": "run-01-execute-1",
@@ -41,9 +42,15 @@
           "source": {
             "path": "/private/tmp/snapshot/openjdk-17.0.13.tar.gz",
             "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "precondition": "absent",
+          "expected": {
+            "id": "openjdk@17",
+            "scope": "homebrew/system",
+            "package": "openjdk@17",
+            "version": "17.0.13"
           }
-        },
-        "kind": "request"
+        }
       }
     },
     {
@@ -52,6 +59,7 @@
       "valid": true,
       "message": {
         "apiVersion": "ext.io/v1",
+        "kind": "request",
         "verb": "prepare",
         "capability": "ext.action/v1",
         "data": {
@@ -63,8 +71,7 @@
             "url": "https://releases.example.com/openjdk-17.0.14.tar.gz",
             "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
           }
-        },
-        "kind": "request"
+        }
       }
     },
     {
@@ -73,6 +80,7 @@
       "valid": true,
       "message": {
         "apiVersion": "ext.io/v1",
+        "kind": "request",
         "verb": "execute",
         "capability": "ext.action/v1",
         "claim": "run-02-execute-1",
@@ -80,9 +88,15 @@
           "action": "remove",
           "scope": "homebrew/system",
           "package": "openjdk@17",
-          "version": "17.0.13"
-        },
-        "kind": "request"
+          "version": "17.0.13",
+          "precondition": "present:17.0.13",
+          "expected": {
+            "id": "openjdk@17",
+            "scope": "homebrew/system",
+            "package": "openjdk@17",
+            "version": "17.0.13"
+          }
+        }
       }
     },
     {
@@ -91,6 +105,7 @@
       "valid": true,
       "message": {
         "apiVersion": "ext.io/v1",
+        "kind": "request",
         "verb": "execute",
         "capability": "ext.action/v1",
         "claim": "run-03-execute-1",
@@ -101,9 +116,15 @@
           "version": "17.0.13",
           "args": [
             "-version"
-          ]
-        },
-        "kind": "request"
+          ],
+          "precondition": "present:17.0.13",
+          "expected": {
+            "id": "openjdk@17",
+            "scope": "homebrew/system",
+            "package": "openjdk@17",
+            "version": "17.0.13"
+          }
+        }
       }
     },
     {
@@ -112,14 +133,14 @@
       "valid": false,
       "message": {
         "apiVersion": "ext.io/v1",
+        "kind": "request",
         "verb": "prepare",
         "capability": "ext.action/v1",
         "data": {
           "action": "shell",
           "scope": "homebrew/system",
           "package": "openjdk@17"
-        },
-        "kind": "request"
+        }
       }
     },
     {
@@ -128,14 +149,14 @@
       "valid": false,
       "message": {
         "apiVersion": "ext.io/v1",
+        "kind": "request",
         "verb": "execute",
         "capability": "ext.action/v1",
         "data": {
           "action": "remove",
           "scope": "homebrew/system",
           "package": "openjdk@17"
-        },
-        "kind": "request"
+        }
       }
     },
     {
@@ -144,6 +165,7 @@
       "valid": true,
       "message": {
         "apiVersion": "ext.io/v1",
+        "kind": "response",
         "verb": "prepare",
         "outcome": "ok",
         "privilege": "elevated",
@@ -153,8 +175,7 @@
           "scope": "homebrew/system",
           "package": "openjdk@17",
           "version": "17.0.13"
-        },
-        "kind": "response"
+        }
       }
     },
     {
@@ -163,10 +184,117 @@
       "valid": false,
       "message": {
         "apiVersion": "ext.io/v1",
+        "kind": "response",
         "verb": "verify",
         "outcome": "satisfied",
-        "privilege": "elevated",
-        "kind": "response"
+        "privilege": "elevated"
+      }
+    },
+    {
+      "name": "remove-verify-with-claim",
+      "kind": "request",
+      "valid": true,
+      "message": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "verify",
+        "capability": "ext.action/v1",
+        "claim": "run-02-execute-1",
+        "data": {
+          "action": "remove",
+          "scope": "homebrew/system",
+          "package": "openjdk@17",
+          "version": "17.0.13",
+          "precondition": "present:17.0.13",
+          "expected": {
+            "id": "openjdk@17",
+            "scope": "homebrew/system",
+            "package": "openjdk@17",
+            "version": "17.0.13"
+          }
+        }
+      }
+    },
+    {
+      "name": "prepare-response-ok",
+      "kind": "response",
+      "valid": true,
+      "message": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "prepare",
+        "outcome": "ok",
+        "privilege": "none",
+        "precondition": "present:17.0.13",
+        "expected": {
+          "id": "openjdk@17",
+          "scope": "homebrew/system",
+          "package": "openjdk@17",
+          "version": "17.0.13"
+        },
+        "data": {
+          "summary": "Remove openjdk@17 17.0.13"
+        }
+      }
+    },
+    {
+      "name": "run-execute-response-exit-code",
+      "kind": "response",
+      "valid": true,
+      "message": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "execute",
+        "outcome": "applied",
+        "data": {
+          "exit_code": 0
+        }
+      }
+    },
+    {
+      "name": "remove-verify-response-evidence",
+      "kind": "response",
+      "valid": true,
+      "message": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "verify",
+        "outcome": "satisfied",
+        "evidence": {
+          "inventory": {
+            "version": 1,
+            "scopes": [
+              {
+                "id": "homebrew/system",
+                "kind": "prefix",
+                "coverage": {
+                  "state": "complete"
+                },
+                "observed_at": "2026-12-23T00:00:00Z"
+              }
+            ],
+            "installations": []
+          }
+        }
+      }
+    },
+    {
+      "name": "reject-execute-data-unknown-field",
+      "kind": "request",
+      "valid": false,
+      "message": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "execute",
+        "capability": "ext.action/v1",
+        "claim": "run-02-execute-1",
+        "data": {
+          "action": "remove",
+          "scope": "homebrew/system",
+          "package": "openjdk@17",
+          "version": "17.0.13",
+          "plan": {}
+        }
       }
     }
   ]

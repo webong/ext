@@ -26,7 +26,7 @@ func TestInstalledActionAcceptance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var request contract.Prepare
+	var request contract.Request
 	if err = contract.Decode(data, &request); err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +57,7 @@ func TestInstalledActionAcceptance(t *testing.T) {
 	}
 	for _, scope := range view.Scopes {
 		for _, row := range scope.Installations {
-			if row.Package == request.Intent.Package && row.Version == request.Intent.Version && scope.ID == request.Intent.Scope {
+			if row.Package == request.Data.Package && row.Version == request.Data.Version && scope.ID == request.Data.Scope {
 				return
 			}
 		}

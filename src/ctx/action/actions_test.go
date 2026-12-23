@@ -24,6 +24,8 @@ type stateAdapter struct {
 	args      []string
 	exitCode  int64
 	noEffect  bool
+	// reply replaces the prepare response when set.
+	reply []byte
 }
 
 func (s *stateAdapter) Selection() Selection {
@@ -33,23 +35,26 @@ func (s *stateAdapter) Close() error { return nil }
 func (s *stateAdapter) Call(_ context.Context, phase string, data []byte) ([]byte, error) {
 	switch phase {
 	case "prepare":
-		return json.Marshal(s.plan)
+		if s.reply != nil {
+			return s.reply, nil
+		}
+		return json.Marshal(preparedFrom(s.plan))
 	case "execute":
-		var input contract.Invocation
+		var input contract.Request
 		if err := contract.Decode(data, &input); err != nil {
 			return nil, err
 		}
-		if input.Source != nil {
+		if input.Data.Source != nil {
 			return nil, errors.New("remove and run take no source")
 		}
 		s.calls++
-		result := contract.Execution{APIVersion: contract.APIVersion, Outcome: "applied"}
-		switch input.Plan.Intent.Action {
+		result := executed("applied", nil)
+		switch input.Data.Action {
 		case contract.Remove:
 			s.installed = s.noEffect
 		case contract.Run:
-			s.args = input.Plan.Intent.Args
-			result.ExitCode = &s.exitCode
+			s.args = input.Data.Args
+			result = executed("applied", &s.exitCode)
 		}
 		return json.Marshal(result)
 	case "verify":
@@ -62,7 +67,7 @@ func (s *stateAdapter) Call(_ context.Context, phase string, data []byte) ([]byt
 		if s.installed == (s.plan.Intent.Action == contract.Remove) {
 			outcome = "not_satisfied"
 		}
-		return json.Marshal(contract.Verification{APIVersion: contract.APIVersion, Outcome: outcome, Inventory: report})
+		return json.Marshal(verified(outcome, report))
 	}
 	return nil, errors.New("invalid phase")
 }
@@ -82,7 +87,7 @@ func stateFixture(t *testing.T, intent contract.Intent) (Host, *stateAdapter) {
 func approveAndExecute(t *testing.T, h Host, intent contract.Intent) string {
 	t.Helper()
 	ctx := context.Background()
-	p, err := h.Plan(ctx, "test", contract.Prepare{APIVersion: contract.APIVersion, Intent: intent})
+	p, err := h.Plan(ctx, "test", contract.PrepareRequest(intent))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -128,7 +133,7 @@ func TestRemoveNotProvenWhileInstalled(t *testing.T) {
 	intent := contract.Intent{Action: contract.Remove, Scope: "test", Package: "demo", Version: "1"}
 	h, s := stateFixture(t, intent)
 	ctx := context.Background()
-	p, err := h.Plan(ctx, "test", contract.Prepare{APIVersion: contract.APIVersion, Intent: intent})
+	p, err := h.Plan(ctx, "test", contract.PrepareRequest(intent))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -168,7 +173,7 @@ func TestApprovedRun(t *testing.T) {
 	if err = json.Unmarshal(data, &execute); err != nil {
 		t.Fatal(err)
 	}
-	if execute.Output.Verification != "satisfied" || execute.Output.Execution.ExitCode == nil || *execute.Output.Execution.ExitCode != 3 {
+	if execute.Output.Verification != "satisfied" || execute.Output.Execution.Data == nil || execute.Output.Execution.Data.ExitCode == nil || *execute.Output.Execution.Data.ExitCode != 3 {
 		t.Fatalf("execute step %s", data)
 	}
 	if installations(t, h) != 1 {
@@ -183,8 +188,42 @@ func TestPlanRefusesInputsTheActionDoesNotTake(t *testing.T) {
 		{Action: contract.Remove, Scope: "test", Package: "demo", Version: "1", Args: []string{"--force"}},
 		{Action: contract.Update, Scope: "test", Package: "demo", Version: "2"},
 	} {
-		if _, err := h.Plan(context.Background(), "test", contract.Prepare{APIVersion: contract.APIVersion, Intent: intent}); !errors.Is(err, contract.ErrInvalid) {
+		if _, err := h.Plan(context.Background(), "test", contract.PrepareRequest(intent)); !errors.Is(err, contract.ErrInvalid) {
 			t.Fatalf("%+v: %v", intent, err)
 		}
+	}
+}
+
+func TestPlanReportsAnUnsupportedAction(t *testing.T) {
+	intent := contract.Intent{Action: contract.Run, Scope: "test", Package: "demo", Version: "1"}
+	h, s := stateFixture(t, intent)
+	s.reply = []byte(`{"apiVersion":"ext.io/v1","kind":"response","verb":"prepare","outcome":"unsupported"}`)
+	if _, err := h.Plan(context.Background(), "test", contract.PrepareRequest(intent)); !errors.Is(err, contract.ErrUnsupported) {
+		t.Fatalf("want unsupported: %v", err)
+	}
+}
+
+func TestPlanRefusesTheFormerActionWire(t *testing.T) {
+	intent := contract.Intent{Action: contract.Remove, Scope: "test", Package: "demo", Version: "1"}
+	h, s := stateFixture(t, intent)
+	former, err := json.Marshal(s.plan) // an ext.action/v1 plan, as adapters returned before ext.io/v1
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.reply = former
+	if _, err = h.Plan(context.Background(), "test", contract.PrepareRequest(intent)); !errors.Is(err, contract.ErrInvalid) {
+		t.Fatalf("want invalid: %v", err)
+	}
+	if s.calls != 0 {
+		t.Fatal("executed")
+	}
+}
+
+func TestPlanRefusesARetargetedExpectation(t *testing.T) {
+	intent := contract.Intent{Action: contract.Remove, Scope: "test", Package: "demo", Version: "1"}
+	h, s := stateFixture(t, intent)
+	s.plan.Expected.Version = "2"
+	if _, err := h.Plan(context.Background(), "test", contract.PrepareRequest(intent)); !errors.Is(err, contract.ErrInvalid) {
+		t.Fatalf("want invalid: %v", err)
 	}
 }

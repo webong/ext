@@ -36,21 +36,21 @@ func (s *testAdapter) Close() error         { return nil }
 func (s *testAdapter) Call(ctx context.Context, phase string, data []byte) ([]byte, error) {
 	switch phase {
 	case "prepare":
-		return json.Marshal(s.plan)
+		return json.Marshal(preparedFrom(s.plan))
 	case "execute":
-		var input contract.Invocation
+		var input contract.Request
 		if err := contract.Decode(data, &input); err != nil {
 			return nil, err
 		}
-		if input.Source == nil {
+		if input.Data.Source == nil {
 			return nil, errors.New("missing pinned input")
 		}
-		b, err := os.ReadFile(input.Source.Path)
+		b, err := os.ReadFile(input.Data.Source.Path)
 		if err != nil {
 			return nil, err
 		}
 		sum := sha256.Sum256(b)
-		if hex.EncodeToString(sum[:]) != input.Source.SHA256 {
+		if hex.EncodeToString(sum[:]) != input.Data.Source.SHA256 {
 			return nil, errors.New("wrong input")
 		}
 		s.calls++
@@ -66,7 +66,7 @@ func (s *testAdapter) Call(ctx context.Context, phase string, data []byte) ([]by
 		if s.lost {
 			return nil, errors.New("connection interrupted after effect")
 		}
-		return json.Marshal(contract.Execution{APIVersion: contract.APIVersion, Outcome: "applied"})
+		return json.Marshal(executed("applied", nil))
 	case "verify":
 		if s.effect != "" {
 			_, err := os.Stat(s.effect)
@@ -82,11 +82,11 @@ func (s *testAdapter) Call(ctx context.Context, phase string, data []byte) ([]by
 			outcome = "satisfied"
 			report.Installations = []inv.Installation{{ID: s.plan.Expected.ID, Scope: s.plan.Intent.Scope, Kind: "package", Package: s.plan.Intent.Package, Version: s.plan.Intent.Version}}
 		}
-		return json.Marshal(contract.Verification{APIVersion: contract.APIVersion, Outcome: outcome, Inventory: report})
+		return json.Marshal(verified(outcome, report))
 	}
 	return nil, errors.New("invalid phase")
 }
-func fixture(t *testing.T) (Host, *testAdapter, contract.Prepare) {
+func fixture(t *testing.T) (Host, *testAdapter, contract.Request) {
 	t.Helper()
 	ap, lp := os.Getenv("EXT_AGENDA_LIBRARY"), os.Getenv("EXT_LEDGER_LIBRARY")
 	if ap == "" || lp == "" {
@@ -117,7 +117,7 @@ func fixture(t *testing.T) (Host, *testAdapter, contract.Prepare) {
 	sum := sha256.Sum256([]byte("pinned source"))
 	intent := contract.Intent{Action: "install", Scope: "test", Package: "demo", Version: "1", Source: &contract.Source{Path: source, SHA256: hex.EncodeToString(sum[:])}}
 	adapter := &testAdapter{storePath: storePath, plan: contract.Plan{APIVersion: contract.APIVersion, Intent: intent, Summary: "Install demo", Precondition: "absent", Expected: contract.Expected{ID: "demo", Scope: "test", Package: "demo", Version: "1"}, Privilege: "none"}, selection: Selection{Installer: "test", Identity: pledge.Identity{ID: "test", Revision: "1"}, Digests: map[string]string{"test": strings.Repeat("a", 64)}}}
-	return Host{Agenda: a, Store: store, Open: func(context.Context, string) (Session, error) { return adapter, nil }}, adapter, contract.Prepare{APIVersion: contract.APIVersion, Intent: intent}
+	return Host{Agenda: a, Store: store, Open: func(context.Context, string) (Session, error) { return adapter, nil }}, adapter, contract.PrepareRequest(intent)
 }
 func TestApprovedActionWorkflow(t *testing.T) {
 	for _, lost := range []bool{false, true} {
@@ -194,7 +194,7 @@ func TestApprovedActionRefusesChangedEvidence(t *testing.T) {
 			}
 			switch change {
 			case "source":
-				os.WriteFile(request.Intent.Source.Path, []byte("changed"), 0600)
+				os.WriteFile(request.Data.Source.Path, []byte("changed"), 0600)
 			case "closure":
 				s.selection.Digests = map[string]string{"test": strings.Repeat("b", 64)}
 			case "precondition":

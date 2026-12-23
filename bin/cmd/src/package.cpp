@@ -20,6 +20,19 @@ bool Installed::supports(const std::string& contract, const std::string& ver) co
   return false;
 }
 
+bool Installed::declares_elevated(const std::string& operation) const {
+  const Json& contracts = manifest["contracts"];
+  if (!contracts.is_array()) return false;
+  for (const Json& c : contracts.as_array()) {
+    const Json& ops = c["operations"];
+    if (!ops.is_array()) continue;
+    for (const Json& op : ops.as_array()) {
+      if (op["name"].str() == operation && op["privilege"].str() == "elevated") return true;
+    }
+  }
+  return false;
+}
+
 std::string Installed::contract_names() const {
   std::string out;
   const Json& contracts = manifest["contracts"];
@@ -217,6 +230,43 @@ std::string Trust::package_scope(const Installed& p) {
     }
   }
   return kCommandScope;
+}
+
+// ---- elevation grants ----
+
+Grants::Grants(const std::string& home) : path_(join_path(packages_root(home), kGrantsFile)) {}
+
+GrantState Grants::state(const PackageStore& store, const std::string& id, const std::string& operation) const {
+  Json in = Json::object();
+  in.set("path", path_).set("id", id).set("operation", operation).set("digest", store.digest(id));
+  std::string s = library_call("grant_state", in).str();
+  if (s == "granted") return GrantState::Granted;
+  if (s == "changed") return GrantState::Changed;
+  return GrantState::Absent;
+}
+
+bool Grants::granted(const PackageStore& store, const std::string& id, const std::string& operation) const {
+  return state(store, id, operation) == GrantState::Granted;
+}
+
+void Grants::grant(const PackageStore& store, const std::string& id, const std::string& operation) const {
+  Json in = Json::object();
+  in.set("path", path_).set("id", id).set("operation", operation).set("digest", store.digest(id));
+  library_call("grant_record", in);
+}
+
+void Grants::revoke(const std::string& id, const std::string& operation) const {
+  Json in = Json::object();
+  in.set("path", path_).set("id", id);
+  if (!operation.empty()) in.set("operation", operation);
+  library_call("grant_revoke", in);
+}
+
+Json Grants::list(const std::string& id) const {
+  Json in = Json::object();
+  in.set("path", path_);
+  if (!id.empty()) in.set("id", id);
+  return library_call("grant_list", in);
 }
 
 // ---- declarations ----

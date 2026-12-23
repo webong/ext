@@ -70,6 +70,7 @@ add_library(ext_cli_core STATIC
   src/package.cpp
   src/peer.cpp
   src/plan.cpp
+  src/privilege.cpp
   src/publication.cpp
   src/registry.cpp
   src/platform.cpp
@@ -129,7 +130,7 @@ endif()
 
 if(EXT_CLI_BUILD_TESTS)
   enable_testing()
-  foreach(t json registry config app package support source)
+  foreach(t json registry config app package privilege support source)
     add_executable(ext_cli_${t}_test tests/${t}_test.cpp)
     target_compile_options(ext_cli_${t}_test PRIVATE ${EXT_CLI_WARN})
     target_link_libraries(ext_cli_${t}_test PRIVATE ext_cli_core)

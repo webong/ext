@@ -11,8 +11,11 @@
 #include "command_graph.hpp"
 #include "engine.hpp"
 #include "home.hpp"
+#include "manage.hpp"
 #include "package.hpp"
 #include "plan.hpp"
+
+#include <sstream>
 
 using namespace ext;
 
@@ -93,6 +96,61 @@ int main() {
     CHECK_EQ(resolve_plan(store)["status"].str(), std::string("ok"));
     store.remove("demo/tool");
     CHECK(store.list_unverified().packages.empty());
+
+    // Elevation grants: require trust first, require declared "privilege": "elevated",
+    // inspect --grants lists them with state, revoke removes them.
+    std::string priv_dir = join_path(home, "src-priv");
+    ext::make_directory(priv_dir);
+    write(join_path(priv_dir, "bin"), "#!/bin/sh\nexit 0\n");
+    chmod(join_path(priv_dir, "bin").c_str(), 0700);
+    Json d_in = Json::object();
+    d_in.set("root", priv_dir).set("path", "bin").set("tree", false);
+    const std::string psha = library_call("artifact_digest", d_in).str();
+    write(join_path(priv_dir, "ext.json"),
+          R"({"apiVersion":"ext.io/v1","kind":"package",)"
+          R"("identity":{"id":"demo/elev","revision":"r1","version":"1.0.0"},)"
+          R"("artifacts":[{"name":"main","path":"bin","sha256":")" + psha + R"("}],)"
+          R"("entrypoints":[{"name":"main","runtime":"argv","artifact":"main","protocols":["ext.io.pc/v1"]}],)"
+          R"("contracts":[{"name":"ext.action","version":"v1","operations":[{"name":"install","privilege":"elevated"},{"name":"status"}]}]})");
+    Installed ep = store.install(priv_dir, false);
+    CHECK(ep.declares_elevated("install"));
+    CHECK(!ep.declares_elevated("status"));
+    auto run_mgr = [&](const Args& a, std::string* out_s, std::string* err_s) {
+      std::ostringstream out_ss, err_ss;
+      Streams io{out_ss, err_ss};
+      Manager mgr(PackageStore(packages_root(home)), Trust(home));
+      int rc = mgr.run(a, io);
+      if (out_s) *out_s = out_ss.str();
+      if (err_s) *err_s = err_ss.str();
+      return rc;
+    };
+    std::string out_s, err_s;
+    // Untrusted package cannot be granted.
+    CHECK_EQ(run_mgr({"grant", "demo/elev", "install"}, &out_s, &err_s), 1);
+    CHECK(err_s.find("must be trusted") != std::string::npos);
+    // Trust first.
+    CHECK_EQ(run_mgr({"trust", "demo/elev"}, &out_s, &err_s), 0);
+    // Non-elevated operation cannot be granted.
+    CHECK_EQ(run_mgr({"grant", "demo/elev", "status"}, &out_s, &err_s), 1);
+    CHECK(err_s.find("does not declare elevated privilege") != std::string::npos);
+    // Declared elevated operation succeeds.
+    CHECK_EQ(run_mgr({"grant", "demo/elev", "install"}, &out_s, &err_s), 0);
+    CHECK(Grants(home).granted(store, "demo/elev", "install"));
+    // inspect --grants shows granted.
+    CHECK_EQ(run_mgr({"inspect", "demo/elev", "--grants"}, &out_s, &err_s), 0);
+    Json listed = Json::parse(out_s);
+    CHECK_EQ(listed.as_array().size(), std::size_t(1));
+    CHECK_EQ(listed.as_array()[0]["operation"].str(), std::string("install"));
+    CHECK_EQ(listed.as_array()[0]["state"].str(), std::string("granted"));
+    // Revoke removes it.
+    CHECK_EQ(run_mgr({"revoke", "demo/elev", "install"}, &out_s, &err_s), 0);
+    CHECK(!Grants(home).granted(store, "demo/elev", "install"));
+    CHECK_EQ(run_mgr({"inspect", "demo/elev", "--grants"}, &out_s, &err_s), 0);
+    CHECK(Json::parse(out_s).as_array().empty());
+    // Re-grant and remove package -> grant is cleaned up too.
+    CHECK_EQ(run_mgr({"grant", "demo/elev", "install"}, &out_s, &err_s), 0);
+    CHECK_EQ(run_mgr({"remove", "demo/elev"}, &out_s, &err_s), 0);
+    CHECK(Grants(home).list("demo/elev").as_array().empty());
   } catch (const std::exception& e) {
     error = e.what();
   }

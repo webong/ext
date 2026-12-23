@@ -26,8 +26,8 @@
 namespace ext {
 
 const char* const kManageUsage =
-    "usage: ext package <install|upgrade> <dir-or-archive> [--sha256 digest] | trust <id> | untrust <id> | remove <id> "
-    "[--force] | list | inspect <id> | verify <id>\n"
+    "usage: ext package <install|upgrade> <dir-or-archive> [--sha256 digest] | trust <id> | untrust <id> | grant <id> "
+    "<operation> | revoke <id> [<operation>] | remove <id> [--force] | list | inspect <id> [--grants] | verify <id>\n"
     "       ext package install|upgrade <directory> --manifest <package-relative-path>\n"
     "       ext package plan [--without <id> | --with <sealed-package-dir>]\n"
     "       ext package install|upgrade --source <name>\n"
@@ -59,8 +59,8 @@ int Manager::run(const Args& args, Streams& io) {
   const std::string sub = args[0];
   const Args rest(args.begin() + 1, args.end());
   std::optional<PackageWriterLock> lock;
-  if (sub == "install" || sub == "upgrade" || sub == "trust" || sub == "untrust" || sub == "remove" || sub == "add" ||
-      sub == "refresh") {
+  if (sub == "install" || sub == "upgrade" || sub == "trust" || sub == "untrust" || sub == "grant" ||
+      sub == "revoke" || sub == "remove" || sub == "add" || sub == "refresh") {
     try {
       lock.emplace(store_.home());
     } catch (const std::exception& e) {
@@ -113,6 +113,26 @@ int Manager::run(const Args& args, Streams& io) {
     }
     if ((sub == "install" || sub == "upgrade") && rest.size() == 3 && rest[1] == "--sha256") {
       install_archive(rest[0], rest[2], "", "", io);
+      return 0;
+    }
+    if (sub == "grant") {
+      if (rest.size() != 2 || is_flag(rest[0]) || is_flag(rest[1])) {
+        io.err << kManageUsage << '\n';
+        return 2;
+      }
+      grant_package(rest[0], rest[1], io);
+      return 0;
+    }
+    if (sub == "revoke") {
+      if ((rest.size() != 1 && rest.size() != 2) || is_flag(rest[0]) || (rest.size() == 2 && is_flag(rest[1]))) {
+        io.err << kManageUsage << '\n';
+        return 2;
+      }
+      revoke_package(rest[0], rest.size() == 2 ? rest[1] : "", io);
+      return 0;
+    }
+    if (sub == "inspect" && rest.size() == 2 && !is_flag(rest[0]) && rest[1] == "--grants") {
+      inspect_grants(rest[0], io);
       return 0;
     }
     bool force = false;
@@ -273,10 +293,51 @@ void Manager::trust_package(const std::string& id, Streams& io) {
   }
 }
 
+void Manager::grant_package(const std::string& id, const std::string& operation, Streams& io) {
+  Installed p = store_.load(id);
+  if (!trust_.trusted(store_, p)) {
+    throw std::runtime_error("package " + id + " must be trusted before granting elevated privilege");
+  }
+  if (!p.declares_elevated(operation)) {
+    throw std::runtime_error("package " + id + " does not declare elevated privilege for operation \"" + operation + "\"");
+  }
+  Grants(store_.home()).grant(store_, id, operation);
+  io.out << "granted elevated privilege for " << id << ' ' << operation << '\n';
+}
+
+void Manager::revoke_package(const std::string& id, const std::string& operation, Streams& io) {
+  Grants(store_.home()).revoke(id, operation);
+  if (operation.empty()) {
+    io.out << "revoked elevated privilege grants for " << id << '\n';
+  } else {
+    io.out << "revoked elevated privilege for " << id << ' ' << operation << '\n';
+  }
+}
+
+void Manager::inspect_grants(const std::string& id, Streams& io) {
+  Installed p = store_.load(id);
+  const std::string current = store_.digest(id);
+  const Json records = Grants(store_.home()).list(id);
+  Json out = Json::array();
+  if (records.is_array()) {
+    for (const Json& r : records.as_array()) {
+      Json item = Json::object();
+      const std::string digest = r["digest"].str();
+      item.set("id", r["id"].str())
+          .set("operation", r["operation"].str())
+          .set("digest", digest)
+          .set("state", digest == current ? "granted" : "changed");
+      out.push(std::move(item));
+    }
+  }
+  io.out << out.dump() << '\n';
+}
+
 void Manager::remove(const std::string& id, bool force, Streams& io) {
   if (!force) check_removal(store_, id);
   store_.remove(id);
   trust_.revoke(id);
+  Grants(store_.home()).revoke(id);
   remove_launchers(store_.home(), id);
   io.out << "removed " << id << '\n';
 }

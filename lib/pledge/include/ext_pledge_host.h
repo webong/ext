@@ -576,6 +576,32 @@ EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_trust_record(const char *path, 
                                          const uint8_t reviewed[32]);
 EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_trust_revoke(const char *path, const char *scope,
                                          const char *id);
+
+/* Elevation grant records, stored beside trust in a host-owned JSON file
+ * ("apiVersion": "ext.grants/v1"). Each grant names one package id, one
+ * operation, and the exact 32-byte sealed package digest it was granted for.
+ * Changing the package digest invalidates the grant (EXT_PLEDGE_GRANT_CHANGED).
+ * A grant never constrains arguments and never substitutes for package trust. */
+typedef enum {
+  EXT_PLEDGE_GRANT_ABSENT = 0,
+  EXT_PLEDGE_GRANT_GRANTED = 1,
+  EXT_PLEDGE_GRANT_CHANGED = 2
+} ext_pledge_grant_state;
+EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_grant_state_of(const char *path, const char *id,
+                                          const char *operation,
+                                          const uint8_t current[32],
+                                          ext_pledge_grant_state *out);
+EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_grant_record(const char *path, const char *id,
+                                         const char *operation,
+                                         const uint8_t reviewed[32]);
+/* Revokes one (id, operation) grant, or every grant for id when operation is
+ * NULL or empty. */
+EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_grant_revoke(const char *path, const char *id,
+                                         const char *operation);
+/* Lists grants as a JSON array of {"id","operation","digest"} objects: for id
+ * when non-empty, or every grant in the file when id is NULL or empty. */
+EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_grant_list(const char *path, const char *id,
+                                       ext_pledge_buffer *out);
 /* Verify one installed ext.io/v1 directory below root. Its directory is
  * named by the package id with '/' encoded as "%2f". The manifest id must
  * agree with that name, every listed artifact must match, and no unlisted

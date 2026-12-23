@@ -11,6 +11,7 @@ on it.
 | [`act/capture/audio`](act/capture/audio/README.md) | `Ext.Audio.Windows` | WASAPI audio device observation and bounded PCM capture and playback |
 | [`act/capture/surface`](act/capture/surface/README.md) | `Ext.System.Windows` | Selected-window capture and scoped input |
 | [`act/clipboard`](act/clipboard/README.md) | `Ext.Clipboard.Windows` | The system clipboard, with bounded reads and change generations |
+| [`act/privilege`](act/privilege/Ext.Privilege.Windows.csproj) | `Ext.Privilege.Windows` | UAC elevation via `ShellExecute` (`runas`) with a restricted named-pipe relay and Event Log audit |
 | [`int/model`](int/model/README.md) | `Ext.ML.Windows` | The ONNX Runtime model backend |
 | [`net`](net/README.md) | `Ext.Network.Windows` | Local interface, address and resolver observation |
 | [`web`](web/README.md) | `Ext.Web.Windows` | WebView2 document scripts and profile extensions for an application-owned WebView2 |

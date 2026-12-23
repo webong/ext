@@ -167,11 +167,29 @@ yyjson_val *ext_lookup(yyjson_val *d, yyjson_val *r, yyjson_val *name) {
   }
   return NULL;
 }
+/* Operations that observe state may never declare "privilege": "elevated". */
+static int unprivileged_only_operation(yyjson_val *name) {
+  return yyjson_equals_str(name, "inventory") ||
+         yyjson_equals_str(name, "observe") ||
+         yyjson_equals_str(name, "list") ||
+         yyjson_equals_str(name, "programs");
+}
+static int privilege_valid(yyjson_val *priv, yyjson_val *op_name, int allow_elevated) {
+  if (!priv || yyjson_is_null(priv))
+    return 1;
+  if (!yyjson_is_str(priv))
+    return 0;
+  if (yyjson_equals_str(priv, ""))
+    return 1;
+  if (!yyjson_equals_str(priv, "elevated"))
+    return 0;
+  return allow_elevated && !unprivileged_only_operation(op_name);
+}
 /* A list of contracts, as in a descriptor's "contracts" and "reverse": distinct
  * name/version references, each with 1..256 operations of distinct names.
  * min and max bound the list length. progress says whether an operation may
- * carry the optional boolean "progress": a plugin declares it for operations it
- * serves, never for the host operations it calls. */
+ * carry the optional boolean "progress" or "privilege": "elevated": a plugin
+ * declares them for operations it serves, never for the host operations it calls. */
 static int contracts_valid(yyjson_val *cs, size_t min, size_t max,
                            int progress) {
   yyjson_val *c, *o;
@@ -193,17 +211,19 @@ static int contracts_valid(yyjson_val *cs, size_t min, size_t max,
       yyjson_val *flag = get(o, "progress");
       if (flag && yyjson_is_null(flag))
         flag = NULL; /* null decodes as false in Go */
-      if (!FIELDS(o, "name", "surface", "progress") ||
-          !ext_text(get(o, "name"), 0, 0) ||
-          yyjson_equals_str(get(o, "name"), "session.hello") ||
+      yyjson_val *name = get(o, "name");
+      if (!FIELDS(o, "name", "surface", "progress", "privilege") ||
+          !ext_text(name, 0, 0) ||
+          yyjson_equals_str(name, "session.hello") ||
           !ext_text(get(o, "surface"), 0, 1) ||
           (flag && !yyjson_is_bool(flag)) ||
-          (flag && yyjson_get_bool(flag) && !progress))
+          (flag && yyjson_get_bool(flag) && !progress) ||
+          !privilege_valid(get(o, "privilege"), name, progress))
         return 0;
       size_t x, y;
       yyjson_val *sibling;
       EXT_ARR_BEFORE(ops, j, x, y, sibling)
-      if (ext_same(get(o, "name"), get(sibling, "name"))) return 0;
+      if (ext_same(name, get(sibling, "name"))) return 0;
     }
   }
   return 1;
@@ -222,8 +242,13 @@ static int progress_of(yyjson_val *op) {
   yyjson_val *flag = get(op, "progress");
   return flag && yyjson_is_bool(flag) && yyjson_get_bool(flag);
 }
-/* The two lists declare the same contracts with the same operations, surfaces
- * and progress flags, in any order. Both are valid lists. */
+/* "privilege" absent, null, and "" are unprivileged; "elevated" is elevated. */
+static int privilege_of(yyjson_val *op) {
+  yyjson_val *priv = get(op, "privilege");
+  return priv && yyjson_is_str(priv) && yyjson_equals_str(priv, "elevated");
+}
+/* The two lists declare the same contracts with the same operations, surfaces,
+ * progress flags and privilege declarations, in any order. Both are valid lists. */
 static int contracts_match(yyjson_val *a, yyjson_val *b) {
   size_t i, n, j, m;
   yyjson_val *c, *o;
@@ -253,7 +278,8 @@ static int contracts_match(yyjson_val *a, yyjson_val *b) {
         break;
       }
       if (!other || !ext_same(get(o, "surface"), get(other, "surface")) ||
-          progress_of(o) != progress_of(other))
+          progress_of(o) != progress_of(other) ||
+          privilege_of(o) != privilege_of(other))
         return 0;
     }
   }

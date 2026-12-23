@@ -1,8 +1,11 @@
 # ADR: Privilege as a separate per-action grant
 
 Status: proposed and accepted on 2026-12-05. This turns decision 4 of the
-[product direction](adr-product-direction.md#decisions) into a contract. Nothing here is
-built yet. Installing under host approval (decision 5) depends on it.
+[product direction](adr-product-direction.md#decisions) into a contract. Steps 2–5 are
+implemented in `ext` (manifest `privilege` in C and Go, grant store and CLI commands,
+`ext.privilege` ledger namespace, and POSIX/macOS/Windows elevators with OS logging);
+Step 6 (first elevated operation in an external installer adapter) is tracked in
+`xallet/zip#8`.
 
 ## Context
 
@@ -108,10 +111,15 @@ None.
 
 1. Accept this ADR. Done on 2026-12-05.
 2. `privilege` in the `ext.io/v1` manifest, in C first and then in Go, with fixtures in
-   `lib/pledge/testdata`.
-3. The grant store and `ext package grant|revoke`.
-4. The `ext.privilege` ledger namespace and its fixtures.
-5. The elevators: `sudo` and `pkexec` first, then Authorization Services, then UAC with its
-   named-pipe relay. Each writes the OS log record (decision 9).
+   `lib/pledge/testdata/v1/privilege-cases.json`. Done (2026-12-23).
+3. The grant store (`ext.grants/v1` in `lib/pledge`) and `ext package grant|revoke` and
+   `ext package inspect --grants` (`bin/cmd`). Done (2026-12-23).
+4. The `ext.privilege` ledger namespace (`lib/ledger`) and its fixtures
+   (`lib/ledger/testdata/store/v1/privilege-cases.json`). Done (2026-12-23).
+5. The elevators: `sudo` and `pkexec` with OS logging (`os_log` on macOS, `syslog`/journald on
+   Linux) in `bin/cmd/src/privilege.cpp`, macOS Authorization Services in
+   `pkg/ext-darwin/act/privilege` (`ExtPrivilege`), and Windows UAC with its restricted
+   named-pipe relay and Event Log audit in `pkg/ext-windows/act/privilege`
+   (`Ext.Privilege.Windows`). Done (2026-12-23).
 6. The first elevated operation in a first-class installer, after install under approval
-   (decision 5) works unprivileged with Homebrew.
+   (decision 5) works unprivileged with Homebrew. Tracked in `xallet/zip#8`.

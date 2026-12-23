@@ -254,6 +254,9 @@ static void contracts_wire(text *t, yyjson_val *contracts) {
         key(&w, "progress");
         putz(t, "true");
       }
+      if (yyjson_equals_str(yyjson_obj_get(op, "privilege"), "elevated")) {
+        field_str(&w, "privilege", "elevated");
+      }
       close_object(&w);
     }
     putz(t, "]");

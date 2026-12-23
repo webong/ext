@@ -214,6 +214,16 @@ static void shared_wire(text *t, yyjson_val *s) {
   raw_array(&o, s, "versions");
   close_object(&o);
 }
+static void capability_req_wire(text *t, yyjson_val *r) {
+  object o = open_object(t);
+  field_str(&o, "capability", str_of(r, "capability"));
+  field_opt(&o, r, "constraint");
+  if (nonempty(yyjson_obj_get(r, "programs")))
+    raw_array(&o, r, "programs");
+  field_opt(&o, r, "os");
+  field_opt(&o, r, "arch");
+  close_object(&o);
+}
 static void payload_wire(text *t, yyjson_val *p) {
   object o = open_object(t);
   key(&o, "contract");
@@ -298,6 +308,7 @@ static void manifest_wire(text *t, yyjson_val *m) {
   list_wire(&o, m, "payloads", payload_wire, 0);
   list_wire(&o, m, "assets", asset_wire, 0);
   list_wire(&o, m, "sharedDependencies", shared_wire, 0);
+  list_wire(&o, m, "capabilityRequirements", capability_req_wire, 0);
   yyjson_val *metadata = yyjson_obj_get(m, "metadata");
   size_t count = yyjson_obj_size(metadata);
   if (yyjson_is_obj(metadata) && count) {

@@ -83,6 +83,16 @@ type SharedDependency struct {
 	Name     string   `json:"name"`
 	Versions []string `json:"versions"`
 }
+
+// CapabilityRequirement declares an external machine capability (e.g. "jdk",
+// "xcode", "android-ndk") that a host resolves via `ext package resolve`.
+type CapabilityRequirement struct {
+	Capability string   `json:"capability"`
+	Constraint string   `json:"constraint,omitempty"`
+	Programs   []string `json:"programs,omitempty"`
+	OS         string   `json:"os,omitempty"`
+	Arch       string   `json:"arch,omitempty"`
+}
 type PayloadSchema struct {
 	Contract  plugin.ContractRef `json:"contract"`
 	Operation string             `json:"operation"`
@@ -100,7 +110,8 @@ type Manifest struct {
 	Configuration      *schema.Schema     `json:"configuration,omitempty"`
 	Payloads           []PayloadSchema    `json:"payloads,omitempty"`
 	Assets             []Asset            `json:"assets,omitempty"`
-	SharedDependencies []SharedDependency `json:"sharedDependencies,omitempty"`
+	SharedDependencies     []SharedDependency      `json:"sharedDependencies,omitempty"`
+	CapabilityRequirements []CapabilityRequirement `json:"capabilityRequirements,omitempty"`
 	// Metadata carries data defined by a consumer, keyed by a namespaced,
 	// versioned name such as "kvlite.module/v1"; each value is a JSON object.
 	// ext validates only the key shape and the bounds. It never interprets a
@@ -246,6 +257,35 @@ func (m Manifest) Validate() error {
 				return plugin.ErrInvalid
 			}
 			seen[v] = true
+		}
+	}
+	if len(m.CapabilityRequirements) > 64 {
+		return plugin.ErrInvalid
+	}
+	capReqs := map[string]bool{}
+	for _, cr := range m.CapabilityRequirements {
+		if !namePattern.MatchString(cr.Capability) || len(cr.Constraint) > 256 || len(cr.Programs) > 64 {
+			return plugin.ErrInvalid
+		}
+		for i := 0; i < len(cr.Constraint); i++ {
+			if cr.Constraint[i] < 32 || cr.Constraint[i] == 127 {
+				return plugin.ErrInvalid
+			}
+		}
+		if (cr.OS != "" && !namePattern.MatchString(cr.OS)) || (cr.Arch != "" && !namePattern.MatchString(cr.Arch)) {
+			return plugin.ErrInvalid
+		}
+		key := cr.Capability + "\x00" + cr.OS + "\x00" + cr.Arch
+		if capReqs[key] {
+			return plugin.ErrInvalid
+		}
+		capReqs[key] = true
+		seenProg := map[string]bool{}
+		for _, prog := range cr.Programs {
+			if prog == "" || len(prog) > 256 || seenProg[prog] {
+				return plugin.ErrInvalid
+			}
+			seenProg[prog] = true
 		}
 	}
 	return nil

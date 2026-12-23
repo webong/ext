@@ -453,17 +453,18 @@ yyjson_mut_val *ext_manifest_descriptor(yyjson_mut_doc *d, yyjson_val *m) {
 ext_pledge_status ext_manifest_valid(yyjson_val *m) {
   if (!EXT_FIELDS(m, "apiVersion", "kind", "identity", "contracts", "reverse", "license", "artifacts",
                   "entrypoints", "requires", "configuration", "payloads",
-                  "assets", "sharedDependencies", "metadata") ||
+                  "assets", "sharedDependencies", "capabilityRequirements", "metadata") ||
       !license_valid(get(m, "license")) || !metadata_valid(get(m, "metadata")) ||
       !yyjson_equals_str(get(m, "apiVersion"), "ext.io/v1") ||
       !yyjson_equals_str(get(m,"kind"),"package") || !ext_descriptor_fields(m))
     return EXT_PLEDGE_INVALID;
   yyjson_val *a = get(m, "artifacts"), *e = get(m, "entrypoints"),
              *r = get(m, "requires"), *p = get(m, "payloads"),
-             *assets = get(m, "assets"), *shared = get(m, "sharedDependencies");
+             *assets = get(m, "assets"), *shared = get(m, "sharedDependencies"),
+             *cap_reqs = get(m, "capabilityRequirements");
   if (!array(a, 4096) ||
       !array(e, 64) || !array(r, 256) || !array(p, 1024) ||
-      !array(assets, 1024) || !array(shared, 256) ||
+      !array(assets, 1024) || !array(shared, 256) || !array(cap_reqs, 64) ||
       !schema(get(m, "configuration")))
     return EXT_PLEDGE_INVALID;
   size_t i, n, j, k;
@@ -536,6 +537,38 @@ ext_pledge_status ext_manifest_valid(yyjson_val *m) {
       EXT_ARR_BEFORE(versions, j, x, y, earlier)
       if (ext_same(w, earlier)) return EXT_PLEDGE_INVALID;
     }
+  }
+  yyjson_arr_foreach(cap_reqs, i, n, v) {
+    yyjson_val *constraint = get(v, "constraint");
+    yyjson_val *progs = get(v, "programs");
+    if (!EXT_FIELDS(v, "capability", "constraint", "programs", "os", "arch") ||
+        !ext_text(get(v, "capability"), 0, 0) ||
+        (!absent(constraint) && !string(constraint, 0, 256)) ||
+        (!absent(progs) && !array(progs, 64)) ||
+        !ext_text(get(v, "os"), 0, 1) || !ext_text(get(v, "arch"), 0, 1))
+      return EXT_PLEDGE_INVALID;
+    if (!absent(constraint) && yyjson_is_str(constraint)) {
+      const char *cs = yyjson_get_str(constraint);
+      size_t clen = yyjson_get_len(constraint);
+      for (size_t c = 0; c < clen; c++)
+        if ((unsigned char)cs[c] < 32 || cs[c] == 127)
+          return EXT_PLEDGE_INVALID;
+    }
+    if (yyjson_is_arr(progs)) {
+      yyjson_val *pr, *prev;
+      size_t x, y;
+      yyjson_arr_foreach(progs, j, k, pr) {
+        if (!string(pr, 1, 256))
+          return EXT_PLEDGE_INVALID;
+        EXT_ARR_BEFORE(progs, j, x, y, prev)
+        if (ext_same(pr, prev)) return EXT_PLEDGE_INVALID;
+      }
+    }
+    EXT_ARR_BEFORE(cap_reqs, i, j, k, w)
+    if (ext_same(get(v, "capability"), get(w, "capability")) &&
+        ext_same(get(v, "os"), get(w, "os")) &&
+        ext_same(get(v, "arch"), get(w, "arch")))
+      return EXT_PLEDGE_INVALID;
   }
   return EXT_PLEDGE_OK;
 }

@@ -385,6 +385,7 @@ struct ResolveOptions {
   bool exec = false;
   bool require_pin = false;
   std::string file;
+  std::string package_id;
   std::string pin;
   std::vector<std::string> prefer_installers;
   std::vector<std::string> raw_requirements;
@@ -415,6 +416,12 @@ bool parse_resolve_options(const Args& args, ResolveOptions* o, std::string* err
         return false;
       }
       o->file = args[++i];
+    } else if (arg == "--package") {
+      if (i + 1 >= args.size() || args[i + 1].empty()) {
+        *error = "--package requires an installed package id";
+        return false;
+      }
+      o->package_id = args[++i];
     } else if (arg == "--pin") {
       if (i + 1 >= args.size() || args[i + 1].empty()) {
         *error = "--pin requires a claim or installation ID";
@@ -483,14 +490,10 @@ bool parse_requirement_spec(const std::string& spec, Json* out, std::string* err
   }
   std::string capability = main_part;
   std::string constraint;
-  const std::size_t ge = main_part.find(">=");
-  const std::size_t eq = main_part.find('=');
-  if (ge != std::string::npos) {
-    capability = main_part.substr(0, ge);
-    constraint = main_part.substr(ge);
-  } else if (eq != std::string::npos) {
-    capability = main_part.substr(0, eq);
-    constraint = main_part.substr(eq);
+  const std::size_t op_pos = main_part.find_first_of("><=^~");
+  if (op_pos != std::string::npos) {
+    capability = main_part.substr(0, op_pos);
+    constraint = main_part.substr(op_pos);
   }
   if (capability.empty()) {
     *error = "missing capability name in requirement \"" + spec + "\"";
@@ -731,6 +734,37 @@ int run_package_resolve(const PackageStore& store, const Args& args, Streams& io
     if (!options.file.empty()) file_spec = load_requirements_file(options.file);
 
     std::vector<Json> requirements = file_spec.requirements;
+    if (!options.package_id.empty()) {
+      Installed pkg = store.load(options.package_id);
+      const Json& creqs = pkg.manifest["capabilityRequirements"];
+      if (creqs.is_array()) {
+#ifdef __APPLE__
+        const std::string host_os = "darwin";
+#elif defined(_WIN32)
+        const std::string host_os = "windows";
+#else
+        const std::string host_os = "linux";
+#endif
+#if defined(__aarch64__) || defined(_M_ARM64)
+        const std::string host_arch = "arm64";
+#else
+        const std::string host_arch = "amd64";
+#endif
+        for (const Json& cr : creqs.as_array()) {
+          const std::string req_os = cr["os"].str();
+          const std::string req_arch = cr["arch"].str();
+          if (!req_os.empty() && req_os != host_os) continue;
+          if (!req_arch.empty() && req_arch != host_arch) continue;
+          Json req = Json::object();
+          req.set("capability", cr["capability"].str());
+          if (!cr["constraint"].str().empty()) req.set("constraint", cr["constraint"].str());
+          if (cr["programs"].is_array() && !cr["programs"].as_array().empty()) {
+            req.set("programs", cr["programs"]);
+          }
+          requirements.push_back(std::move(req));
+        }
+      }
+    }
     for (const std::string& raw : options.raw_requirements) {
       Json req;
       if (!parse_requirement_spec(raw, &req, &error)) {

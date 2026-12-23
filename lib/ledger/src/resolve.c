@@ -178,93 +178,279 @@ static int program_name_valid(const char *k, size_t n) {
   return 1;
 }
 
-/* Numeric version: one or more unsigned decimal components separated by '.',
- * no leading zeroes except '0'. Arbitrary-precision digit comparison. */
+/* Version: 1..32 unsigned decimal components separated by '.', no leading
+ * zeroes except '0', optionally followed by '-' and 1..16 dot-separated
+ * SemVer prerelease identifiers ([0-9A-Za-z-]+). */
 typedef struct {
   const char *ptr;
   size_t len;
+  int numeric;
 } ver_part;
 
-static int parse_version(const char *v, ver_part parts[32], size_t *out_n) {
-  if (!v || !*v || strlen(v) > 256)
+typedef struct {
+  ver_part core[32];
+  size_t core_n;
+  ver_part pre[16];
+  size_t pre_n;
+} semver_t;
+
+static int parse_semver_n(const char *v, size_t vlen, semver_t *out) {
+  if (!v || !vlen || vlen > 256)
     return 0;
-  size_t n = 0;
-  const char *p = v;
+  memset(out, 0, sizeof(*out));
+  const char *p = v, *end = v + vlen;
   for (;;) {
-    if (n >= 32)
+    if (out->core_n >= 32)
       return 0;
     const char *start = p;
-    while (*p >= '0' && *p <= '9')
+    while (p < end && *p >= '0' && *p <= '9')
       p++;
     size_t len = (size_t)(p - start);
-    if (!len)
+    if (!len || (len > 1 && start[0] == '0'))
       return 0;
-    if (len > 1 && start[0] == '0')
-      return 0;
-    parts[n].ptr = start;
-    parts[n].len = len;
-    n++;
-    if (*p == '\0')
+    out->core[out->core_n++] = (ver_part){start, len, 1};
+    if (p == end || *p == '-')
       break;
     if (*p != '.')
       return 0;
     p++;
   }
+  if (p < end && *p == '-') {
+    p++;
+    if (p == end)
+      return 0;
+    for (;;) {
+      if (out->pre_n >= 16)
+        return 0;
+      const char *start = p;
+      int all_digits = 1;
+      while (p < end && *p != '.') {
+        unsigned char ch = (unsigned char)*p;
+        int is_digit = (ch >= '0' && ch <= '9');
+        int is_alpha = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || ch == '-';
+        if (!is_digit && !is_alpha)
+          return 0;
+        if (!is_digit)
+          all_digits = 0;
+        p++;
+      }
+      size_t len = (size_t)(p - start);
+      if (!len || (all_digits && len > 1 && start[0] == '0'))
+        return 0;
+      out->pre[out->pre_n++] = (ver_part){start, len, all_digits};
+      if (p == end)
+        break;
+      p++;
+    }
+  }
+  return p == end;
+}
+
+static int parse_semver(const char *v, semver_t *out) {
+  return v && parse_semver_n(v, strlen(v), out);
+}
+
+static int parse_version(const char *v, ver_part parts[32], size_t *out_n) {
+  semver_t sv;
+  if (!parse_semver(v, &sv))
+    return 0;
+  if (parts)
+    memcpy(parts, sv.core, sv.core_n * sizeof(ver_part));
   if (out_n)
-    *out_n = n;
+    *out_n = sv.core_n;
   return 1;
 }
+
 static int cmp_part(const ver_part *a, const ver_part *b) {
   if (a->len != b->len)
     return a->len < b->len ? -1 : 1;
   int d = memcmp(a->ptr, b->ptr, a->len);
   return d < 0 ? -1 : d > 0 ? 1 : 0;
 }
-static int cmp_version(const char *a, const char *b) {
-  ver_part pa[32], pb[32];
-  size_t na = 0, nb = 0;
-  if (!parse_version(a, pa, &na) || !parse_version(b, pb, &nb))
-    return strcmp(a ? a : "", b ? b : "");
-  static const ver_part zero = {"0", 1};
-  size_t n = na > nb ? na : nb;
+
+static int cmp_pre_part(const ver_part *a, const ver_part *b) {
+  if (a->numeric && b->numeric)
+    return cmp_part(a, b);
+  if (a->numeric != b->numeric)
+    return a->numeric ? -1 : 1; /* numeric < alphanumeric */
+  size_t m = a->len < b->len ? a->len : b->len;
+  int d = memcmp(a->ptr, b->ptr, m);
+  if (d)
+    return d < 0 ? -1 : 1;
+  return a->len < b->len ? -1 : a->len > b->len ? 1 : 0;
+}
+
+static int cmp_semver_core(const semver_t *a, const semver_t *b) {
+  static const ver_part zero = {"0", 1, 1};
+  size_t n = a->core_n > b->core_n ? a->core_n : b->core_n;
   for (size_t i = 0; i < n; i++) {
-    int d = cmp_part(i < na ? &pa[i] : &zero, i < nb ? &pb[i] : &zero);
+    int d = cmp_part(i < a->core_n ? &a->core[i] : &zero,
+                     i < b->core_n ? &b->core[i] : &zero);
     if (d)
       return d;
   }
   return 0;
 }
 
+static int cmp_semver(const semver_t *a, const semver_t *b) {
+  int d = cmp_semver_core(a, b);
+  if (d)
+    return d;
+  if (!a->pre_n && !b->pre_n)
+    return 0;
+  if (!a->pre_n)
+    return 1; /* release > prerelease */
+  if (!b->pre_n)
+    return -1;
+  size_t n = a->pre_n < b->pre_n ? a->pre_n : b->pre_n;
+  for (size_t i = 0; i < n; i++) {
+    d = cmp_pre_part(&a->pre[i], &b->pre[i]);
+    if (d)
+      return d;
+  }
+  return a->pre_n < b->pre_n ? -1 : a->pre_n > b->pre_n ? 1 : 0;
+}
+
+static int cmp_version(const char *a, const char *b) {
+  semver_t sa, sb;
+  if (!parse_semver(a, &sa) || !parse_semver(b, &sb))
+    return strcmp(a ? a : "", b ? b : "");
+  return cmp_semver(&sa, &sb);
+}
+
+/* Comparator operators:
+ *   1: '='   2: '>='   3: '>'   4: '<='   5: '<'   6: '^'   7: '~' */
 typedef struct {
-  int kind; /* 0 = any, 1 = '=', 2 = '>=' */
-  const char *version;
+  int op;
+  semver_t ver;
+} comparator_t;
+
+typedef struct {
+  comparator_t items[8];
+  size_t count;
+  int allow_prerelease;
 } constraint_t;
 
 static int parse_constraint(const char *c, constraint_t *out) {
-  out->kind = 0;
-  out->version = NULL;
+  memset(out, 0, sizeof(*out));
   if (!c || !*c)
     return 1;
-  if (c[0] == '>' && c[1] == '=') {
-    out->kind = 2;
-    out->version = c + 2;
-  } else if (c[0] == '=') {
-    out->kind = 1;
-    out->version = c + 1;
-  } else {
-    return 0;
+  const char *p = c;
+  for (;;) {
+    if (out->count >= 8)
+      return 0;
+    while (*p == ' ')
+      p++;
+    int op = 0;
+    if (p[0] == '>' && p[1] == '=') { op = 2; p += 2; }
+    else if (p[0] == '<' && p[1] == '=') { op = 4; p += 2; }
+    else if (p[0] == '>') { op = 3; p += 1; }
+    else if (p[0] == '<') { op = 5; p += 1; }
+    else if (p[0] == '=') { op = 1; p += 1; }
+    else if (p[0] == '^') { op = 6; p += 1; }
+    else if (p[0] == '~') { op = 7; p += 1; }
+    else return 0;
+    const char *vstart = p;
+    while (*p && *p != ',' && *p != ' ')
+      p++;
+    size_t vlen = (size_t)(p - vstart);
+    comparator_t *comp = &out->items[out->count];
+    comp->op = op;
+    if (!parse_semver_n(vstart, vlen, &comp->ver))
+      return 0;
+    if (comp->ver.pre_n > 0)
+      out->allow_prerelease = 1;
+    out->count++;
+    while (*p == ' ')
+      p++;
+    if (!*p)
+      break;
+    if (*p != ',')
+      return 0;
+    p++;
   }
-  ver_part parts[32];
-  return parse_version(out->version, parts, NULL);
+  return out->count > 0;
 }
-static int version_satisfies(const char *version, const constraint_t *c) {
-  ver_part parts[32];
-  if (!parse_version(version, parts, NULL))
+
+static int part_is_zero(const ver_part *p) {
+  return p->len == 1 && p->ptr[0] == '0';
+}
+
+/* Returns 1 if cand < upper where upper is base with component `bump_idx` incremented by 1
+ * and all subsequent components zeroed (ignoring prerelease, so < upper excludes upper-alpha). */
+static int below_bumped(const semver_t *cand, const semver_t *base, size_t bump_idx) {
+  static const ver_part zero = {"0", 1, 1};
+  for (size_t i = 0; i < bump_idx; i++) {
+    int d = cmp_part(i < cand->core_n ? &cand->core[i] : &zero,
+                     i < base->core_n ? &base->core[i] : &zero);
+    if (d != 0)
+      return d < 0;
+  }
+  /* Compare cand[bump_idx] against base[bump_idx] + 1 using unsigned 64-bit when it fits. */
+  const ver_part *cp = bump_idx < cand->core_n ? &cand->core[bump_idx] : &zero;
+  const ver_part *bp = bump_idx < base->core_n ? &base->core[bump_idx] : &zero;
+  char bumped[260];
+  if (bp->len >= sizeof(bumped) - 2)
     return 0;
-  if (c->kind == 0)
-    return 1;
-  int d = cmp_version(version, c->version);
-  return c->kind == 1 ? d == 0 : d >= 0;
+  memcpy(bumped + 1, bp->ptr, bp->len);
+  size_t blen = bp->len;
+  int carry = 1;
+  for (size_t i = blen; i > 0 && carry; i--) {
+    if (bumped[i] < '9') {
+      bumped[i]++;
+      carry = 0;
+    } else {
+      bumped[i] = '0';
+    }
+  }
+  const char *bptr = carry ? (bumped[0] = '1', bumped) : (bumped + 1);
+  if (carry)
+    blen++;
+  ver_part upper = {bptr, blen, 1};
+  return cmp_part(cp, &upper) < 0;
+}
+
+static int comparator_satisfies(const semver_t *cand, const comparator_t *comp) {
+  int d = cmp_semver(cand, &comp->ver);
+  switch (comp->op) {
+  case 1: return d == 0;
+  case 2: return d >= 0;
+  case 3: return d > 0;
+  case 4: return d <= 0;
+  case 5: return d < 0;
+  case 6: { /* ^: >= base and < next breaking version */
+    if (d < 0)
+      return 0;
+    size_t bump = 0;
+    if (comp->ver.core_n >= 1 && part_is_zero(&comp->ver.core[0])) {
+      if (comp->ver.core_n >= 2 && part_is_zero(&comp->ver.core[1]))
+        bump = comp->ver.core_n >= 3 ? 2 : 1;
+      else if (comp->ver.core_n >= 2)
+        bump = 1;
+    }
+    return below_bumped(cand, &comp->ver, bump);
+  }
+  case 7: { /* ~: >= base and < next minor (or next major if only major given) */
+    if (d < 0)
+      return 0;
+    size_t bump = comp->ver.core_n >= 2 ? 1 : 0;
+    return below_bumped(cand, &comp->ver, bump);
+  }
+  default: return 0;
+  }
+}
+
+static int version_satisfies(const char *version, const constraint_t *c) {
+  semver_t cand;
+  if (!parse_semver(version, &cand))
+    return 0;
+  if (cand.pre_n > 0 && !c->allow_prerelease)
+    return 0;
+  for (size_t i = 0; i < c->count; i++) {
+    if (!comparator_satisfies(&cand, &c->items[i]))
+      return 0;
+  }
+  return 1;
 }
 
 static int binding_valid(const lj_value *b, int allow_template) {

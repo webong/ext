@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "ext.envelope/v1: universal 4-verb request/response envelope shared across capability contracts.",
+  "$defs": {
+    "Verb": {
+      "type": "string",
+      "enum": ["observe", "prepare", "execute", "verify"]
+    },
+    "Privilege": {
+      "type": "string",
+      "enum": ["none", "elevated"]
+    },
+    "Coverage": {
+      "type": "object",
+      "required": ["state"],
+      "additionalProperties": false,
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": ["complete", "partial", "permission-denied", "unsupported", "unavailable"]
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        }
+      }
+    },
+    "Request": {
+      "type": "object",
+      "required": ["apiVersion", "verb", "capability"],
+      "additionalProperties": false,
+      "properties": {
+        "apiVersion": { "const": "ext.envelope/v1" },
+        "verb": { "$ref": "#/$defs/Verb" },
+        "capability": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,127}/[A-Za-z0-9][A-Za-z0-9._:+/-]{0,63}$"
+        },
+        "claim": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "data": { "type": "object" }
+      }
+    },
+    "Response": {
+      "type": "object",
+      "required": ["apiVersion", "verb", "outcome"],
+      "additionalProperties": false,
+      "properties": {
+        "apiVersion": { "const": "ext.envelope/v1" },
+        "verb": { "$ref": "#/$defs/Verb" },
+        "outcome": {
+          "type": "string",
+          "enum": [
+            "ok",
+            "partial",
+            "applied",
+            "not_applied",
+            "failed",
+            "satisfied",
+            "not_satisfied",
+            "pass",
+            "fail",
+            "unsupported",
+            "unavailable",
+            "unknown"
+          ]
+        },
+        "privilege": { "$ref": "#/$defs/Privilege" },
+        "coverage": { "$ref": "#/$defs/Coverage" },
+        "precondition": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1024
+        },
+        "expected": { "type": "object" },
+        "evidence": { "type": "object" },
+        "data": { "type": "object" }
+      }
+    }
+  }
+}

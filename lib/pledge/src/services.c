@@ -642,6 +642,163 @@ static ext_pledge_status resource_operation_pick(yyjson_val *v, yyjson_val **cho
   return EXT_PLEDGE_NOT_FOUND;
 }
 
+/* Universal capability envelope (ext.envelope/v1): validates the shared 4-verb
+ * (observe, prepare, execute, verify) request/response envelope and, when a
+ * capability JSON Schema is supplied, validates envelope.data against it. */
+static int envelope_text(yyjson_val *v, size_t max_len) {
+  if (!yyjson_is_str(v))
+    return 0;
+  size_t n = yyjson_get_len(v);
+  const unsigned char *s = (const unsigned char *)yyjson_get_str(v);
+  if (!n || n > max_len)
+    return 0;
+  for (size_t i = 0; i < n; i++)
+    if (s[i] < 32 || s[i] == 127)
+      return 0;
+  return 1;
+}
+static int envelope_capability(yyjson_val *v) {
+  if (!envelope_text(v, 192))
+    return 0;
+  const char *s = yyjson_get_str(v);
+  size_t n = yyjson_get_len(v);
+  const char *slash = memchr(s, '/', n);
+  if (!slash || slash == s || slash == s + n - 1)
+    return 0;
+  size_t name_len = (size_t)(slash - s), ver_len = n - name_len - 1;
+  if (name_len > 128 || ver_len > 64)
+    return 0;
+  for (size_t i = 0; i < name_len; i++) {
+    unsigned char c = (unsigned char)s[i];
+    int alnum = (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+    if (!alnum && !(i && (c == '.' || c == '_' || c == '-')))
+      return 0;
+  }
+  for (size_t i = 0; i < ver_len; i++) {
+    unsigned char c = (unsigned char)slash[1 + i];
+    int alnum = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+                (c >= '0' && c <= '9');
+    if (!alnum && !(i && (c == '.' || c == '_' || c == ':' || c == '+' ||
+                          c == '/' || c == '-')))
+      return 0;
+  }
+  return 1;
+}
+static int envelope_outcome_for_verb(yyjson_val *verb, yyjson_val *outcome) {
+  if (!yyjson_is_str(outcome))
+    return 0;
+  if (yyjson_equals_str(verb, "observe"))
+    return yyjson_equals_str(outcome, "ok") ||
+           yyjson_equals_str(outcome, "partial") ||
+           yyjson_equals_str(outcome, "unsupported") ||
+           yyjson_equals_str(outcome, "unavailable") ||
+           yyjson_equals_str(outcome, "unknown");
+  if (yyjson_equals_str(verb, "prepare"))
+    return yyjson_equals_str(outcome, "ok") ||
+           yyjson_equals_str(outcome, "unsupported") ||
+           yyjson_equals_str(outcome, "unknown");
+  if (yyjson_equals_str(verb, "execute"))
+    return yyjson_equals_str(outcome, "ok") ||
+           yyjson_equals_str(outcome, "applied") ||
+           yyjson_equals_str(outcome, "not_applied") ||
+           yyjson_equals_str(outcome, "failed") ||
+           yyjson_equals_str(outcome, "unknown");
+  if (yyjson_equals_str(verb, "verify"))
+    return yyjson_equals_str(outcome, "satisfied") ||
+           yyjson_equals_str(outcome, "not_satisfied") ||
+           yyjson_equals_str(outcome, "pass") ||
+           yyjson_equals_str(outcome, "fail") ||
+           yyjson_equals_str(outcome, "unsupported") ||
+           yyjson_equals_str(outcome, "unknown");
+  return 0;
+}
+static ext_pledge_status envelope_validate_service(yyjson_val *v,
+                                                   yyjson_val **result) {
+  if (!EXT_FIELDS(v, "kind", "envelope", "schema"))
+    return EXT_PLEDGE_INVALID;
+  yyjson_val *kind = get(v, "kind"), *env = get(v, "envelope"),
+             *schema = get(v, "schema");
+  if (!yyjson_is_str(kind) || !yyjson_is_obj(env) ||
+      !yyjson_equals_str(get(env, "apiVersion"), "ext.envelope/v1"))
+    return EXT_PLEDGE_INVALID;
+  yyjson_val *verb = get(env, "verb");
+  if (!yyjson_is_str(verb) ||
+      (!yyjson_equals_str(verb, "observe") &&
+       !yyjson_equals_str(verb, "prepare") &&
+       !yyjson_equals_str(verb, "execute") &&
+       !yyjson_equals_str(verb, "verify")))
+    return EXT_PLEDGE_INVALID;
+  yyjson_val *data = get(env, "data");
+  if (data && !yyjson_is_null(data) && !yyjson_is_obj(data))
+    return EXT_PLEDGE_INVALID;
+  if (yyjson_equals_str(kind, "request")) {
+    if (!EXT_FIELDS(env, "apiVersion", "verb", "capability", "claim", "data") ||
+        !envelope_capability(get(env, "capability")))
+      return EXT_PLEDGE_INVALID;
+    yyjson_val *claim = get(env, "claim");
+    int has_claim = claim && !yyjson_is_null(claim);
+    if (yyjson_equals_str(verb, "execute")) {
+      if (!has_claim || !envelope_text(claim, 1024))
+        return EXT_PLEDGE_INVALID;
+    } else if (yyjson_equals_str(verb, "observe") ||
+               yyjson_equals_str(verb, "prepare")) {
+      if (has_claim)
+        return EXT_PLEDGE_INVALID;
+    } else if (has_claim && !envelope_text(claim, 1024)) {
+      return EXT_PLEDGE_INVALID;
+    }
+  } else if (yyjson_equals_str(kind, "response")) {
+    if (!EXT_FIELDS(env, "apiVersion", "verb", "outcome", "privilege",
+                    "coverage", "precondition", "expected", "evidence",
+                    "data") ||
+        !envelope_outcome_for_verb(verb, get(env, "outcome")))
+      return EXT_PLEDGE_INVALID;
+    yyjson_val *priv = get(env, "privilege");
+    if (priv && !yyjson_is_null(priv)) {
+      if (!yyjson_is_str(priv) ||
+          (!yyjson_equals_str(priv, "none") &&
+           !yyjson_equals_str(priv, "elevated")))
+        return EXT_PLEDGE_INVALID;
+      if (yyjson_equals_str(priv, "elevated") &&
+          (yyjson_equals_str(verb, "observe") ||
+           yyjson_equals_str(verb, "verify")))
+        return EXT_PLEDGE_INVALID;
+    }
+    yyjson_val *cov = get(env, "coverage");
+    if (cov && !yyjson_is_null(cov)) {
+      if (!EXT_FIELDS(cov, "state", "reason") || !yyjson_is_str(get(cov, "state")) ||
+          (!yyjson_equals_str(get(cov, "state"), "complete") &&
+           !yyjson_equals_str(get(cov, "state"), "partial") &&
+           !yyjson_equals_str(get(cov, "state"), "permission-denied") &&
+           !yyjson_equals_str(get(cov, "state"), "unsupported") &&
+           !yyjson_equals_str(get(cov, "state"), "unavailable")))
+        return EXT_PLEDGE_INVALID;
+      yyjson_val *reason = get(cov, "reason");
+      if (reason && !yyjson_is_null(reason) && !envelope_text(reason, 256))
+        return EXT_PLEDGE_INVALID;
+    }
+    yyjson_val *pre = get(env, "precondition");
+    if (pre && !yyjson_is_null(pre) && !envelope_text(pre, 1024))
+      return EXT_PLEDGE_INVALID;
+    yyjson_val *exp = get(env, "expected");
+    if (exp && !yyjson_is_null(exp) && !yyjson_is_obj(exp))
+      return EXT_PLEDGE_INVALID;
+    yyjson_val *ev = get(env, "evidence");
+    if (ev && !yyjson_is_null(ev) && !yyjson_is_obj(ev))
+      return EXT_PLEDGE_INVALID;
+  } else {
+    return EXT_PLEDGE_INVALID;
+  }
+  if (schema && !yyjson_is_null(schema)) {
+    unsigned budget = 1024;
+    if (!data || !yyjson_is_obj(data) || !ext_schema_valid(schema, 0, &budget) ||
+        !ext_schema_check(schema, data))
+      return EXT_PLEDGE_INVALID;
+  }
+  *result = env;
+  return EXT_PLEDGE_OK;
+}
+
 static ext_pledge_status dispatch(const char *op, yyjson_val *v, ext_pledge_buffer *out) {
   yyjson_val *result = NULL;
   if (!strncmp(op, "package.", 8) || !strncmp(op, "bundle.", 7))
@@ -791,6 +948,10 @@ static ext_pledge_status dispatch(const char *op, yyjson_val *v, ext_pledge_buff
     if (!ext_schema_valid(get(v, "schema"), 0, &budget) ||
         !ext_schema_check(get(v, "schema"), get(v, "value")))
       return EXT_PLEDGE_INVALID;
+  } else if (!strcmp(op, "envelope.validate")) {
+    ext_pledge_status s = envelope_validate_service(v, &result);
+    if (s)
+      return s;
   } else
     return EXT_PLEDGE_UNSUPPORTED;
   return output(result, out);

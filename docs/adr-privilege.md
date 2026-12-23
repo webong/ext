@@ -37,7 +37,7 @@ declaration of elevation.
    checked by both the C engine and Go, and the trust digest covers it. A declaration only
    says the operation *may* run elevated. It grants nothing. An operation that does not declare
    it is never elevated, and `inventory`, `observe`, `list` and `programs` may not declare it.
-   This is not product metadata (`ctx.adapter/v1`), because CTN and CTO packages need the same
+   This is not product metadata (`ext.adapter/v1`), because CTN and CTO packages need the same
    rule and ext enforces it, not a product.
 
 2. **The grant is its own record, per package digest and operation.** `ext package grant

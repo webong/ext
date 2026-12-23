@@ -28,7 +28,7 @@ so a caller asks the descriptor which operations an adapter has. The launchers a
 artifacts and `argv` entrypoints named `main` and `main.windows`. Everything ctx
 interprets (runtime, surfaces, selection keys, share spaces, dependencies per
 operating system, hook setup, browser query preferences, `go_entry`) is one
-metadata object, `ctx.adapter/v1`, whose schema belongs to ctx and is closed.
+metadata object, `ext.adapter/v1`, whose schema belongs to ctx and is closed.
 ext.io/v1 did not need to grow: per-OS dependencies, the one thing it cannot
 express, live in the metadata.
 

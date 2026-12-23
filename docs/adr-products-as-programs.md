@@ -60,7 +60,7 @@ Launchers are done too. A package declares them in the metadata key `ext.launche
 (`{"launchers":[{"name":"claude","artifact":"launcher"}]}`, with an optional `os` per entry), each naming a file
 artifact of the sealed package, so its digest is part of what the user trusts. `ext package trust` copies them
 beside `ext` (`EXT_BIN_DIR` overrides), `untrust` and `remove` take them away, and a file ext did not install is
-never replaced. The legacy `commands` metadata under `ctx.adapter/v1` is not read: an adapter that ships a
+never replaced. The legacy `commands` metadata under `ext.adapter/v1` is not read: an adapter that ships a
 launcher adds the `ext.launcher/v1` declaration, which is owned by ext and names no product.
 
 What stays in ctx is what is about contexts: `set`, `clear`, `profile`, `env`, `resolve`, `run`,

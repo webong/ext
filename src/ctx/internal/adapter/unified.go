@@ -35,7 +35,7 @@ const (
 	ManifestFileName = storelayout.ExtManifest
 
 	// MetadataKey retains the published name of the adapter metadata object.
-	MetadataKey = "ctx.adapter/v1"
+	MetadataKey = "ext.adapter/v1"
 
 	// BrowserShareContract and BrowserManagementContract carry the browser
 	// operations an adapter declares; BrowserContractVersion is their version.
@@ -69,7 +69,7 @@ const (
 	kindNumber
 )
 
-// metadataKinds lists the keys of the ctx.adapter/v1 object and how each is
+// metadataKinds lists the keys of the ext.adapter/v1 object and how each is
 // typed in JSON. The names are the keys of the compact key = "value" notation
 // earlier versions used, so one name means one thing.
 var metadataKinds = map[string]valueKind{
@@ -236,7 +236,7 @@ func valuesFromPackage(pm packagekit.Manifest) (map[string]string, error) {
 	return values, nil
 }
 
-// metadataValues reads the ctx.adapter/v1 object into the key/value form.
+// metadataValues reads the ext.adapter/v1 object into the key/value form.
 func metadataValues(raw json.RawMessage, values map[string]string) error {
 	var object map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &object); err != nil {

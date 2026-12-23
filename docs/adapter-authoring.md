@@ -24,7 +24,7 @@ every contract below.
 
 | Piece | What an author supplies |
 | --- | --- |
-| `ext.json` | The ext package manifest: unique name, the `ext.adapter` contract with the capabilities you implement, the executable as an artifact, and a `ctx.adapter/v1` metadata object with runtime, surfaces and the rest (see [the manifest](adapter-api.md#manifest)). |
+| `ext.json` | The ext package manifest: unique name, the `ext.adapter` contract with the capabilities you implement, the executable as an artifact, and a `ext.adapter/v1` metadata object with runtime, surfaces and the rest (see [the manifest](adapter-api.md#manifest)). |
 | Executable | Handlers for `validate`, `doctor`, and at least one of `run`, `open`, or `share`. Add `list` to discover selections. |
 | Native integration | Product-specific discovery, selection validation, command routing, protocols, paths, and diagnostics. |
 | Runtime dependencies | A native tool, script interpreter, or runtime assets where required. Document these requirements and diagnose missing dependencies; installation does not provision them. |
@@ -96,7 +96,7 @@ selectable Go CLI adapter can start with:
     }
   ],
   "metadata": {
-    "ctx.adapter/v1": {
+    "ext.adapter/v1": {
       "description": "Route my tool through a project-selected context",
       "runtime": "computer",
       "surfaces": [
@@ -141,7 +141,7 @@ This is a **template**: leave `sha256` and `revision` empty. The adapter managem
 when it installs, builds or packs the adapter (it seals the manifest), lists the
 other files in the directory too, and records the platform on the launcher.
 [The manifest reference](adapter-api.md#manifest) maps every adapter field to its
-place in the document, and lists the `ctx.adapter/v1` keys; an unknown key is an
+place in the document, and lists the `ext.adapter/v1` keys; an unknown key is an
 error.
 
 Use a unique lowercase name containing letters, numbers, or underscores; CTX

@@ -1,8 +1,9 @@
 # ADR: Product-agnostic contracts owned by the engine libraries
 
 Status: accepted (2026-12-23); `ext.sandbox.admission/v1`, `ext.content.verify/v1`,
-and `lib/agenda` `action_validate` (`ext.action/v1`) are live and the legacy
-`cto.admission/v1` / `ctn.verify/v1` aliases and fixtures have been removed. Builds on
+`ext.adapter/v1` metadata, `ext.envelope/v1`, and `lib/agenda` `action_validate`
+(`ext.action/v1`) are live and the legacy `cto.admission/v1`, `ctn.verify/v1`, and
+`ctx.adapter/v1` names and fixtures have been removed. Builds on
 [products as programs](adr-products-as-programs.md) and [contract names](contract-names.md).
 
 ## Context
@@ -69,7 +70,7 @@ knowing whether CTX, CTN, or CTO exists.
 | --- | --- | --- | --- | --- |
 | `cto.admission/v1` (`tests/fixtures/cto/admission/v1`) | `ext.sandbox.admission/v1` | `lib/pledge` (schema/route) | `tests/fixtures/sandbox/admission/v1` | CTO, or any sandbox addon |
 | `ctn.verify/v1` (`tests/fixtures/ctn/verify/v1`) | `ext.content.verify/v1` | `lib/pledge` (schema/route) | `tests/fixtures/content/verify/v1` | CTN, or any verifier addon |
-| `ctx.adapter/v1` (legacy metadata) | Retired (`ext.adapter/2.0`, `ext.launcher/v1`, `ext.io/v1`) | `lib/pledge` | `lib/pledge/testdata/v1` | All adapters |
+| `ctx.adapter/v1` (legacy metadata) | `ext.adapter/v1` (plus `ext.adapter/2.0`, `ext.launcher/v1`, `ext.io/v1`) | `lib/pledge` | `lib/pledge/testdata/v1` | All adapters |
 | `ext.action/v1` (`src/ctx/system/service/action`) | `ext.action/v1` (unchanged name) | `lib/agenda` + `lib/ledger` | `tests/fixtures/system/action/v1` | Installer adapters; driven by any host |
 | `src/ctx/system`, `src/ctx/web` | `ext.system.*`, `ext.web.*` | `lib/pledge` + `lib/ledger` | `tests/fixtures/system/`, `tests/fixtures/web/` | Platform packages & addons |
 | `src/ctn/contract/*` (`inference.provider`, `model.tensor`, `intelligence.perception`, `intelligence.realtime`) | `ext.intelligence.*` (or keep agnostic names with fixtures outside `src/ctn`) | `lib/pledge` (schema/route) | `tests/fixtures/intelligence/` | Model/inference adapters |

@@ -21,7 +21,7 @@ import (
 type Package struct {
 	Name         string
 	Capabilities []string       // the ext.adapter operations it serves
-	Metadata     map[string]any // the ctx.adapter/v1 object
+	Metadata     map[string]any // the ext.adapter/v1 object
 	Script       string         // the executable
 	Trust        bool
 }
@@ -51,7 +51,7 @@ func Install(t testing.TB, s *adapter.Store, p Package) string {
 		"entrypoints": []any{map[string]any{"name": "main", "runtime": "argv", "artifact": "main", "protocols": []string{"ext.adapter/2.0"}}},
 	}
 	if p.Metadata != nil {
-		manifest["metadata"] = map[string]any{"ctx.adapter/v1": p.Metadata}
+		manifest["metadata"] = map[string]any{"ext.adapter/v1": p.Metadata}
 	}
 	raw, err := json.Marshal(manifest)
 	if err != nil {

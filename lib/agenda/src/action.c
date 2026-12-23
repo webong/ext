@@ -4,6 +4,7 @@
 #include "action.h"
 #include "ext_agenda.h"
 #include "sha256.h"
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,10 +23,13 @@ static const field source_fields[] = {{"path", 's', NULL, true},
                                       {"url", 's', NULL, true},
                                       {"sha256", 's', NULL, false},
                                       {NULL, 0, NULL, false}};
+/* source and args are omitted when absent (or args is empty), as the Go
+ * Proposal wire type omits them, so an install's digest is unchanged. */
 static const field intent_fields[] = {
-    {"action", 's', NULL, false},          {"scope", 's', NULL, false},
-    {"package", 's', NULL, false},         {"version", 's', NULL, false},
-    {"source", 'o', source_fields, false}, {NULL, 0, NULL, false}};
+    {"action", 's', NULL, false},         {"scope", 's', NULL, false},
+    {"package", 's', NULL, false},        {"version", 's', NULL, false},
+    {"source", 'o', source_fields, true}, {"args", 'a', NULL, true},
+    {NULL, 0, NULL, false}};
 static const field expected_fields[] = {{"id", 's', NULL, false},
                                         {"scope", 's', NULL, false},
                                         {"package", 's', NULL, false},
@@ -104,12 +108,26 @@ static yyjson_mut_val *ordered(yyjson_mut_doc *doc, yyjson_val *value,
   for (size_t j = 0; fields[j].name; j++) {
     const field *f = &fields[j];
     v = GET(value, f->name);
-    if (f->optional && (!v || yyjson_equals_str(v, "")))
+    if (f->optional && (!v || yyjson_is_null(v) || yyjson_equals_str(v, "") ||
+                        (f->kind == 'a' && yyjson_is_arr(v) && !yyjson_arr_size(v))))
       continue;
     yyjson_mut_val *child = NULL;
     if (f->kind == 'o')
       child = ordered(doc, v, f->children, rc);
-    else if (f->kind == 's') {
+    else if (f->kind == 'a') {
+      size_t q, count;
+      yyjson_val *item;
+      if (!yyjson_is_arr(v))
+        *rc = EXT_AGENDA_INVALID;
+      else {
+        yyjson_arr_foreach(v, q, count, item) {
+          if (!text(item, true))
+            *rc = EXT_AGENDA_INVALID;
+        }
+      }
+      if (!*rc)
+        child = yyjson_val_mut_copy(doc, v);
+    } else if (f->kind == 's') {
       if (!text(v, true))
         *rc = EXT_AGENDA_INVALID;
       else
@@ -275,11 +293,40 @@ static bool source_valid(yyjson_val *src) {
     return false;
   return has_path ? abs_path(path) : https_url(url);
 }
+static bool present(yyjson_val *v) {
+  return v && !yyjson_is_null(v);
+}
+/* Run arguments are passed to the installed program as given, never through a
+ * shell: at most 256 strings of at most 1024 bytes, without NUL or newlines. */
+static bool args_valid(yyjson_val *args) {
+  if (!yyjson_is_arr(args) || yyjson_arr_size(args) > 256)
+    return false;
+  size_t i, n;
+  yyjson_val *a;
+  yyjson_arr_foreach(args, i, n, a) {
+    if (!text(a, true) || yyjson_get_len(a) > 1024)
+      return false;
+  }
+  return true;
+}
+/* The action decides which inputs an intent carries:
+ *   install, update: a pinned source (the exact artifact for the version);
+ *   remove:          neither source nor args (the exact installed version);
+ *   run:             optional args (the exact installed version to run). */
 static bool intent_valid(yyjson_val *intent) {
-  static const char *const keys[] = {"action", "scope", "package", "version", "source"};
-  if (!has_only_fields(intent, keys, 5) || !EQ(intent, "action", "install") ||
-      !text(GET(intent, "scope"), false) || !text(GET(intent, "package"), false) ||
-      !text(GET(intent, "version"), false) || !source_valid(GET(intent, "source")))
+  static const char *const keys[] = {"action", "scope", "package", "version", "source", "args"};
+  if (!has_only_fields(intent, keys, 6) || !text(GET(intent, "scope"), false) ||
+      !text(GET(intent, "package"), false) || !text(GET(intent, "version"), false))
+    return false;
+  yyjson_val *source = GET(intent, "source"), *args = GET(intent, "args");
+  bool sourced = EQ(intent, "action", "install") || EQ(intent, "action", "update");
+  if (!sourced && !EQ(intent, "action", "remove") && !EQ(intent, "action", "run"))
+    return false;
+  if (sourced ? !source_valid(source) : present(source))
+    return false;
+  /* An empty args array means no args, as in the Go wire type. */
+  if (present(args) && (!args_valid(args) ||
+                        (yyjson_arr_size(args) && !EQ(intent, "action", "run"))))
     return false;
   return yyjson_get_len(GET(intent, "scope")) <= 1024 &&
          yyjson_get_len(GET(intent, "package")) <= 1024 &&
@@ -303,6 +350,13 @@ static bool plan_valid(yyjson_val *plan) {
       return false;
   return true;
 }
+/* A run's exit status as the OS reports it: a signed 32-bit code (Windows
+ * reports it unsigned, so the unsigned 32-bit range is accepted too). */
+static bool exit_code_valid(yyjson_val *code) {
+  if (yyjson_is_uint(code))
+    return yyjson_get_uint(code) <= UINT32_MAX;
+  return yyjson_is_sint(code) && yyjson_get_sint(code) >= INT32_MIN;
+}
 /* Validates any ext.action/v1 wire envelope (prepare, plan, invocation,
  * execution, verification) against the language-neutral contract rules. */
 static int validate_envelope(yyjson_val *input) {
@@ -324,16 +378,19 @@ static int validate_envelope(yyjson_val *input) {
     if (!has_only_fields(msg, keys, 4) || !plan_valid(pl) ||
         !text(claim, false) || yyjson_get_len(claim) > 1024)
       return EXT_AGENDA_INVALID;
-    if (src && !yyjson_is_null(src)) {
-      if (!source_valid(src) ||
-          !yyjson_equals(GET(src, "sha256"), GET(GET(GET(pl, "intent"), "source"), "sha256")))
+    if (present(src)) {
+      yyjson_val *planned = GET(GET(pl, "intent"), "source");
+      if (!present(planned) || !source_valid(src) ||
+          !yyjson_equals(GET(src, "sha256"), GET(planned, "sha256")))
         return EXT_AGENDA_INVALID;
     }
     return 0;
   }
   if (yyjson_equals_str(kind, "execution")) {
-    static const char *const keys[] = {"apiVersion", "outcome"};
-    if (!has_only_fields(msg, keys, 2))
+    static const char *const keys[] = {"apiVersion", "outcome", "exit_code"};
+    yyjson_val *code = GET(msg, "exit_code");
+    if (!has_only_fields(msg, keys, 3) ||
+        (present(code) && !exit_code_valid(code)))
       return EXT_AGENDA_INVALID;
     return (EQ(msg, "outcome", "applied") || EQ(msg, "outcome", "not_applied") ||
             EQ(msg, "outcome", "unknown"))
@@ -479,6 +536,10 @@ int agenda_action(const char *op, yyjson_val *input, yyjson_mut_doc *doc,
     if (!yyjson_equals(GET(scope, "id"), GET(expected, "scope")) ||
         !EQ(GET(scope, "coverage"), "state", "complete"))
       return EXT_AGENDA_BUSY;
+    /* A removal is proven by the expected installation's absence from a
+     * complete scope; every other action by its presence. */
+    bool want_present = !EQ(GET(plan, "intent"), "action", "remove");
+    bool found = false;
     size_t i, n;
     yyjson_val *v;
     yyjson_arr_foreach(GET(r, "installations"), i, n, v) {
@@ -486,9 +547,9 @@ int agenda_action(const char *op, yyjson_val *input, yyjson_mut_doc *doc,
           yyjson_equals(GET(v, "scope"), GET(expected, "scope")) &&
           yyjson_equals(GET(v, "package"), GET(expected, "package")) &&
           yyjson_equals(GET(v, "version"), GET(expected, "version")))
-        return next(doc, out, "publish", false);
+        found = true;
     }
-    return EXT_AGENDA_BUSY;
+    return found == want_present ? next(doc, out, "publish", false) : EXT_AGENDA_BUSY;
   }
   return EXT_AGENDA_UNSUPPORTED;
 }

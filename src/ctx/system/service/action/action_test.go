@@ -32,6 +32,10 @@ func TestFixtures(t *testing.T) {
 		}
 		Plan         Plan
 		Verification Verification
+		Remove       struct {
+			Plan         Plan
+			Verification Verification
+		}
 	}
 	if err = json.Unmarshal(data, &fixtures); err != nil {
 		t.Fatal(err)
@@ -69,6 +73,24 @@ func TestFixtures(t *testing.T) {
 	fixtures.Verification.Inventory.Installations[0].Version = "wrong"
 	if fixtures.Verification.Satisfied(fixtures.Plan) {
 		t.Fatal("wrong version accepted")
+	}
+
+	// A removal is proven by the exact installation's absence from a complete scope.
+	removed, plan := fixtures.Remove.Verification, fixtures.Remove.Plan
+	if err := plan.Validate(); err != nil {
+		t.Fatal(err)
+	}
+	if !removed.Satisfied(plan) {
+		t.Fatal("complete evidence without the removed version refused")
+	}
+	removed.Inventory.Scopes[0].Coverage.State = "partial"
+	if removed.Satisfied(plan) {
+		t.Fatal("partial evidence cannot prove a removal")
+	}
+	removed.Inventory.Scopes[0].Coverage.State = "complete"
+	removed.Inventory.Installations[0].Version = plan.Expected.Version
+	if removed.Satisfied(plan) {
+		t.Fatal("a removal was accepted while the installation remains")
 	}
 }
 func TestAmbiguousJSON(t *testing.T) {

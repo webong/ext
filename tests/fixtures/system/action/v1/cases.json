@@ -421,6 +421,778 @@
         }
       },
       "valid": false
+    },
+    {
+      "name": "update with a pinned source",
+      "kind": "prepare",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "update",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "2.0",
+          "source": {
+            "path": "/fixtures/demo-2.0.pkg",
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "update needs a pinned source",
+      "kind": "prepare",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "update",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "2.0"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "update with a pinned https source",
+      "kind": "prepare",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "update",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "2.0",
+          "source": {
+            "url": "https://example.com/demo-2.0.pkg",
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "remove an exact installed version",
+      "kind": "prepare",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "remove",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0"
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "remove carries no source",
+      "kind": "prepare",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "remove",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "path": "/fixtures/demo-2.0.pkg",
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "remove carries no args",
+      "kind": "prepare",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "remove",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "args": [
+            "--force"
+          ]
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "remove needs the exact version",
+      "kind": "prepare",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "remove",
+          "scope": "env/demo",
+          "package": "demo"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "run with args",
+      "kind": "prepare",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "run",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "args": [
+            "--version",
+            "a b; c"
+          ]
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "run without args",
+      "kind": "prepare",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "run",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0"
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "empty args are no args",
+      "kind": "prepare",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "remove",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "args": []
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "run carries no source",
+      "kind": "prepare",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "run",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "path": "/fixtures/demo-2.0.pkg",
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "install carries no args",
+      "kind": "prepare",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "install",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "source": {
+            "path": "/fixtures/demo-2.0.pkg",
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          },
+          "args": [
+            "-y"
+          ]
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "run args are bounded",
+      "kind": "prepare",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "run",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "args": [
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x",
+            "x"
+          ]
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "run args are single-line text",
+      "kind": "prepare",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "run",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "args": [
+            "a\nb"
+          ]
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "run args are strings",
+      "kind": "prepare",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "run",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0",
+          "args": [
+            1
+          ]
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "unknown action",
+      "kind": "prepare",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "shell",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "remove plan expects the exact installation",
+      "kind": "plan",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "remove",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0"
+        },
+        "summary": "remove demo",
+        "precondition": "present:1.0",
+        "expected": {
+          "id": "demo",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0"
+        },
+        "privilege": "none"
+      },
+      "valid": true
+    },
+    {
+      "name": "update plan expects the target version",
+      "kind": "plan",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "update",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "2.0",
+          "source": {
+            "path": "/fixtures/demo-2.0.pkg",
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        },
+        "summary": "update demo",
+        "precondition": "present:1.0",
+        "expected": {
+          "id": "demo",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "2.0"
+        },
+        "privilege": "none"
+      },
+      "valid": true
+    },
+    {
+      "name": "update plan may not expect the old version",
+      "kind": "plan",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "update",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "2.0",
+          "source": {
+            "path": "/fixtures/demo-2.0.pkg",
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        },
+        "summary": "update demo",
+        "precondition": "present:1.0",
+        "expected": {
+          "id": "demo",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0"
+        },
+        "privilege": "none"
+      },
+      "valid": false
+    },
+    {
+      "name": "elevated remove plan",
+      "kind": "plan",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "intent": {
+          "action": "remove",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0"
+        },
+        "summary": "remove demo",
+        "precondition": "present:1.0",
+        "expected": {
+          "id": "demo",
+          "scope": "env/demo",
+          "package": "demo",
+          "version": "1.0"
+        },
+        "privilege": "elevated"
+      },
+      "valid": true
+    },
+    {
+      "name": "remove invocation has no source",
+      "kind": "invocation",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "plan": {
+          "apiVersion": "ext.action/v1",
+          "intent": {
+            "action": "remove",
+            "scope": "env/demo",
+            "package": "demo",
+            "version": "1.0"
+          },
+          "summary": "remove demo",
+          "precondition": "present:1.0",
+          "expected": {
+            "id": "demo",
+            "scope": "env/demo",
+            "package": "demo",
+            "version": "1.0"
+          },
+          "privilege": "none"
+        },
+        "claim": "run-execute-1"
+      },
+      "valid": true
+    },
+    {
+      "name": "remove invocation may not add a source",
+      "kind": "invocation",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "plan": {
+          "apiVersion": "ext.action/v1",
+          "intent": {
+            "action": "remove",
+            "scope": "env/demo",
+            "package": "demo",
+            "version": "1.0"
+          },
+          "summary": "remove demo",
+          "precondition": "present:1.0",
+          "expected": {
+            "id": "demo",
+            "scope": "env/demo",
+            "package": "demo",
+            "version": "1.0"
+          },
+          "privilege": "none"
+        },
+        "claim": "run-execute-1",
+        "source": {
+          "path": "/fixtures/demo-2.0.pkg",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "update invocation carries its snapshot",
+      "kind": "invocation",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "plan": {
+          "apiVersion": "ext.action/v1",
+          "intent": {
+            "action": "update",
+            "scope": "env/demo",
+            "package": "demo",
+            "version": "2.0",
+            "source": {
+              "path": "/fixtures/demo-2.0.pkg",
+              "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "summary": "update demo",
+          "precondition": "present:1.0",
+          "expected": {
+            "id": "demo",
+            "scope": "env/demo",
+            "package": "demo",
+            "version": "2.0"
+          },
+          "privilege": "none"
+        },
+        "claim": "run-execute-1",
+        "source": {
+          "path": "/private/scratch/demo-2.0.pkg",
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "run execution reports its exit code",
+      "kind": "execution",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "outcome": "applied",
+        "exit_code": 3
+      },
+      "valid": true
+    },
+    {
+      "name": "negative exit code",
+      "kind": "execution",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "outcome": "applied",
+        "exit_code": -1
+      },
+      "valid": true
+    },
+    {
+      "name": "unsigned windows exit code",
+      "kind": "execution",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "outcome": "applied",
+        "exit_code": 4294967295
+      },
+      "valid": true
+    },
+    {
+      "name": "exit code out of range",
+      "kind": "execution",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "outcome": "applied",
+        "exit_code": 4294967296
+      },
+      "valid": false
+    },
+    {
+      "name": "exit code is an integer",
+      "kind": "execution",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "outcome": "applied",
+        "exit_code": "0"
+      },
+      "valid": false
+    },
+    {
+      "name": "exit code is not fractional",
+      "kind": "execution",
+      "input": {
+        "apiVersion": "ext.action/v1",
+        "outcome": "applied",
+        "exit_code": 1.5
+      },
+      "valid": false
     }
   ],
   "plan": {
@@ -469,6 +1241,52 @@
           "version": "1.0"
         }
       ]
+    }
+  },
+  "remove": {
+    "plan": {
+      "apiVersion": "ext.action/v1",
+      "intent": {
+        "action": "remove",
+        "scope": "env/demo",
+        "package": "demo",
+        "version": "1.0"
+      },
+      "summary": "remove demo",
+      "precondition": "present:1.0",
+      "expected": {
+        "id": "demo",
+        "scope": "env/demo",
+        "package": "demo",
+        "version": "1.0"
+      },
+      "privilege": "none"
+    },
+    "verification": {
+      "apiVersion": "ext.action/v1",
+      "outcome": "satisfied",
+      "inventory": {
+        "version": 1,
+        "scopes": [
+          {
+            "id": "env/demo",
+            "kind": "environment",
+            "coverage": {
+              "state": "complete"
+            },
+            "observed_at": "2026-12-08T00:00:00Z"
+          }
+        ],
+        "installations": [
+          {
+            "id": "demo",
+            "scope": "env/demo",
+            "kind": "distribution",
+            "package": "demo",
+            "version": "2.0"
+          }
+        ]
+      }
     }
   }
 }

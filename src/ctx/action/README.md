@@ -4,8 +4,9 @@
 and Ledger. Installer adapters own native preparation, installation and evidence;
 CTX owns approval, trust checks, durable claims and publication.
 
-The initial `ext.action/v1` profile installs an exact version from a hashed local
-file into an explicit adapter-owned scope. See the [contract ADR](../../../docs/adr-adapter-actions.md)
+The `ext.action/v1` profile installs, updates, removes or runs an exact version in an
+explicit adapter-owned scope. Install and update take a hashed local or pinned HTTPS
+source; remove takes nothing more; run may take `args`. See the [contract ADR](../../../docs/adr-adapter-actions.md)
 and [wire fixtures](../../../tests/fixtures/system/action/v1/cases.json).
 
 ## Through the installed CTX product
@@ -26,6 +27,13 @@ Create an intent using the chosen installer's scope and package vocabulary:
 }
 ```
 
+The other actions use the same request with their own inputs, for example:
+
+```json
+{"apiVersion": "ext.action/v1", "intent": {"action": "remove", "scope": "<scope>", "package": "<package>", "version": "<installed version>"}}
+{"apiVersion": "ext.action/v1", "intent": {"action": "run", "scope": "<scope>", "package": "<package>", "version": "<installed version>", "args": ["--version"]}}
+```
+
 ```sh
 ctx action plan --installer NAME --request intent.json
 # Review the returned proposal, then supply its run and exact approval_digest:
@@ -42,8 +50,8 @@ The only public executable is `ext`; hosts route product commands dynamically.
 These are not new Ext built-ins. Planning is read-only at the installer; it
 persists a proposal in the ledger. Execution requires the exact approved plan,
 unchanged adapter closure, a matching live precondition and pinned input bytes.
-Verification must establish the expected installation in a complete scope before
-inventory is published. A partial or failed verifier leaves existing inventory
+Verification must establish the expected installation in a complete scope (or, for a
+removal, its absence from one) before inventory is published. A partial or failed verifier leaves existing inventory
 untouched. Other scopes are retained.
 
 ## Embedded hosts

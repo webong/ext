@@ -273,10 +273,11 @@ An embedded host calls the same ledger operations and gets the same answer.
 3. **Extended constraint syntax.** Done (2026-12-23): comma-separated ranges (`=`, `>=`, `>`,
    `<=`, `<`, `^`, `~`) and SemVer prereleases (prereleases excluded unless requested by the
    constraint) in `lib/ledger/src/resolve.c` and `bin/cmd/src/resolve.cpp`.
-4. **Recording consumer bindings.** Deferred to verb 3 (govern); v1 resolve is strictly
-   read-only.
-5. **Network installs.** Deferred until [adapter actions](adr-adapter-actions.md) decides
-   network resolution.
+4. **Recording consumer bindings.** Done in verb 3 (govern, #354): `ext package govern bind`
+   records them in the `ext.govern` namespace; resolve itself stays read-only.
+5. **Network installs.** Decided for pinned sources: [adapter actions](adr-adapter-actions.md)
+   accepts a pinned HTTPS `{url, sha256}`; resolving an unpinned version over the network
+   remains out of scope.
 
 ## Steps
 
@@ -289,4 +290,6 @@ An embedded host calls the same ledger operations and gets the same answer.
 4. Claims from the `android` and `xcode` installers and from a `java` runtime adapter, in
    `xallet/zip`, held to conformance tests against the real tools. Done (xallet/zip#6), released
    as `android-v0.2.0`, `xcode-v0.2.0` and `jvm-v0.1.0`.
-5. The install fallback, once the actions ADR decides network installs.
+5. The install fallback: `ext package resolve` reports the installed adapters that offer
+   `action` under `install_fallback` for an unsatisfied requirement (#356). Installing from it
+   stays an explicit, approved `ctx action` run.

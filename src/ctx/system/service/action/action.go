@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"reflect"
 	"regexp"
 	"strings"
@@ -24,6 +25,18 @@ const MaxSourceBytes = 64 << 20
 const ReadTimeout = 30 * time.Second
 const ExecuteTimeout = 5 * time.Minute
 
+// The actions an intent may name. Install and update carry a pinned source;
+// remove carries neither source nor args; run may carry args.
+const (
+	Install = "install"
+	Update  = "update"
+	Remove  = "remove"
+	Run     = "run"
+)
+
+// MaxArgs bounds a run's arguments; each is a text field.
+const MaxArgs = 256
+
 var ErrInvalid = errors.New("action: invalid")
 var ErrTooLarge = errors.New("action: too_large")
 
@@ -33,12 +46,22 @@ type Source struct {
 	SHA256 string `json:"sha256"`
 }
 type Intent struct {
-	Action  string `json:"action"`
-	Scope   string `json:"scope"`
-	Package string `json:"package"`
-	Version string `json:"version"`
-	Source  Source `json:"source"`
+	Action  string   `json:"action"`
+	Scope   string   `json:"scope"`
+	Package string   `json:"package"`
+	Version string   `json:"version"`
+	Source  *Source  `json:"source,omitempty"`
+	Args    []string `json:"args,omitempty"`
 }
+
+// Sourced reports whether the action installs an artifact and so carries a
+// pinned source.
+func (i Intent) Sourced() bool { return i.Action == Install || i.Action == Update }
+
+// Removes reports whether the action's verified effect is the expected
+// installation's absence rather than its presence.
+func (i Intent) Removes() bool { return i.Action == Remove }
+
 type Prepare struct {
 	APIVersion string `json:"apiVersion"`
 	Intent     Intent `json:"intent"`
@@ -66,6 +89,9 @@ type Invocation struct {
 type Execution struct {
 	APIVersion string `json:"apiVersion"`
 	Outcome    string `json:"outcome"`
+	// ExitCode is a run's exit status as the OS reports it. It is evidence of
+	// what the program returned, not of the action's verified effect.
+	ExitCode *int64 `json:"exit_code,omitempty"`
 }
 type Verification struct {
 	APIVersion string           `json:"apiVersion"`
@@ -119,7 +145,31 @@ func (s Source) Validate() error {
 	return nil
 }
 func (i Intent) Validate() error {
-	if i.Action != "install" || !text(i.Scope) || !text(i.Package) || !text(i.Version) {
+	if !text(i.Scope) || !text(i.Package) || !text(i.Version) {
+		return ErrInvalid
+	}
+	switch i.Action {
+	case Install, Update, Remove, Run:
+	default:
+		return ErrInvalid
+	}
+	if len(i.Args) > 0 {
+		if i.Action != Run || len(i.Args) > MaxArgs {
+			return ErrInvalid
+		}
+		for _, a := range i.Args {
+			if len(a) > 1024 || !utf8.ValidString(a) || strings.ContainsAny(a, "\x00\r\n") {
+				return ErrInvalid
+			}
+		}
+	}
+	if !i.Sourced() {
+		if i.Source != nil {
+			return ErrInvalid
+		}
+		return nil
+	}
+	if i.Source == nil {
 		return ErrInvalid
 	}
 	return i.Source.Validate()
@@ -147,7 +197,7 @@ func (i Invocation) Validate() error {
 		if err := i.Source.Validate(); err != nil {
 			return err
 		}
-		if i.Source.SHA256 != i.Plan.Intent.Source.SHA256 {
+		if i.Plan.Intent.Source == nil || i.Source.SHA256 != i.Plan.Intent.Source.SHA256 {
 			return ErrInvalid
 		}
 	}
@@ -155,6 +205,9 @@ func (i Invocation) Validate() error {
 }
 func (e Execution) Validate() error {
 	if e.APIVersion != APIVersion || (e.Outcome != "applied" && e.Outcome != "not_applied" && e.Outcome != "unknown") {
+		return ErrInvalid
+	}
+	if e.ExitCode != nil && (*e.ExitCode < math.MinInt32 || *e.ExitCode > math.MaxUint32) {
 		return ErrInvalid
 	}
 	return nil
@@ -178,12 +231,15 @@ func (v Verification) Satisfied(p Plan) bool {
 	if !complete {
 		return false
 	}
+	found := false
 	for _, i := range v.Inventory.Installations {
 		if i.Scope == p.Expected.Scope && i.ID == p.Expected.ID && i.Package == p.Expected.Package && i.Version == p.Expected.Version {
-			return true
+			found = true
 		}
 	}
-	return false
+	// A removal is proven by absence from the complete scope, every other
+	// action by presence.
+	return found != p.Intent.Removes()
 }
 
 // Decode rejects ambiguity before decoding into a typed contract value.

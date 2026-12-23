@@ -70,7 +70,7 @@ func TestPinnedHTTPSNetworkSourceWorkflow(t *testing.T) {
 		Scope:   "test",
 		Package: "demo",
 		Version: "1",
-		Source:  contract.Source{URL: "https://releases.example.com/demo-1.tar.gz", SHA256: hexSum},
+		Source:  &contract.Source{URL: "https://releases.example.com/demo-1.tar.gz", SHA256: hexSum},
 	}
 	s.plan.Intent = intent
 	req := contract.Prepare{APIVersion: contract.APIVersion, Intent: intent}

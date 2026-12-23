@@ -1,6 +1,6 @@
 # The ledger object store: git's model, SQLite's guarantees, no SQLite in C
 
-Status: accepted on 2026-12-21. Steps 1, 2 and 4 are done. Revised the same day twice: after [the benchmark](../lib/ledger/bench/results/macos-arm64.md) the v1 file backend stays the default local store and step 3 is deferred, and SQLite is removed rather than moved to an addon (decision 7). The rest is the order in [Steps](#steps).
+Status: accepted on 2026-12-21. Steps 1, 2, 4 and 5 are done (step 5 on 2026-12-23). Revised the same day twice: after [the benchmark](../lib/ledger/bench/results/macos-arm64.md) the v1 file backend stays the default local store and step 3 is deferred, and SQLite is removed rather than moved to an addon (decision 7). The rest is the order in [Steps](#steps).
 
 ## Context
 
@@ -135,7 +135,10 @@ the point: storage the embedding program supplies, a backend several processes s
 of a file lock, objects checked against their hash, and later snapshots, diffs and sync. None of
 those is needed by a local store today. A file layout on objects comes back only when a feature
 needs objects locally, such as syncing two ledgers (step 6), or on-demand loading (step 5) is
-measured to make it open faster than v1. One file per object (git's loose objects) was measured
+measured to make it open faster than v1. It was measured on 2026-12-23 and does not: over the pack
+prototype at 20,000 records a reopen fell from about 138 ms to 64 ms, against 58 ms for v1, and the
+first read of the namespace then takes about 80 ms, so only a feature that needs local objects
+brings the file layout back. One file per object (git's loose objects) was measured
 as well and is ruled out in any case: it syncs every new object and made a durable commit ten
 times slower.
 
@@ -172,7 +175,8 @@ Ledger never includes or links `lib/pledge`, so the C libraries stay independent
   costs a hash, and each commit writes the path to the root of the namespace it changes. Measured
   against the v1 file backend ([the benchmark](../lib/ledger/bench/results/macos-arm64.md)):
   a durable commit costs the same (about 3 ms, the one sync), the layout adds 25 to 35 µs of CPU,
-  a reopen takes about twice as long, and a one-record commit stores 4 to 6.5 KB where the log
+  a reopen took about twice as long before step 5 and now about as long, with the namespace's
+  records read at its first use, and a one-record commit stores 4 to 6.5 KB where the log
   appends 341 bytes. Collection reclaims the difference, so a durable object store collects
   regularly. The map leaf size is 64, not the 256 first chosen: in the size ranges where 256 lets
   leaves grow large (16,000 to 65,000 and 262,000 to 1,000,000 records) it stored two to three
@@ -205,9 +209,21 @@ Ledger never includes or links `lib/pledge`, so the C libraries stay independent
 4. **SQLite out.** Done. The C SQLite source, its build option, `ext_ledger_store_open_sqlite`,
    `ext-ledger --sqlite`, the `tables.json` fixtures and the `engine/ledger` SQLite CI job were
    removed (decision 7). Ledger and its default v1 file backend link nothing beyond the C library.
-5. **On-demand loading.** Load namespace trees lazily and cache them, replacing "every backend
-   keeps the whole state in memory". This is the largest change to `store.c` and is independent of
-   the other steps.
+5. **On-demand loading.** Built. Opening a store on the object layout reads the commit chain and
+   each namespace's root and schema; a namespace's maps and records are read the first time a read
+   or a write needs them (`ll_state_load`, reached through `ll_state_records`) and then kept. A
+   commit from another handle is applied to the records of the namespaces this handle has read and
+   moves only the revision of the others, whose records are read at the new head. A namespace whose
+   objects were collected after the head moved on answers `LL_RETRY` inside the library, and the
+   read or write catches up and looks again; a missing object at an unchanged head is still `io`.
+   The memory and file backends keep every namespace read. `tests/objects.c` counts the objects a
+   reader reads: opening reads only commits and roots, a namespace's records are read once, and
+   registering again or catching up reads none of another namespace's records. In
+   [the benchmark](../lib/ledger/bench/results/macos-arm64.md) a reopen of 20,000 records over the
+   pack prototype fell from about 138 ms to 64 ms (v1: 58 ms) and the first read takes about 80 ms:
+   a store with one namespace does the same work as before, later, and a store with many does only
+   the work for the namespaces a program uses. Records stay in memory once read; dropping a
+   namespace nobody has used for a while is left until a store needs it.
 6. **Sync and diff.** Add the operations over two roots (`diff`, and fetching the objects missing
    between two ledgers) to the store API once there is a consumer for them.
 

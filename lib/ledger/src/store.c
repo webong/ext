@@ -190,6 +190,18 @@ static int begin_read(ext_ledger_store *s, const ext_ledger_context *ctx) {
   return 0;
 }
 
+/* ll_state_records for a read, under the mutex begin_read took: when the
+ * storage moved on under a namespace not read yet, catches up and looks again. */
+static int read_records(ext_ledger_store *s, const char *ns, size_t n, ll_namespace **out) {
+  int rc = 0;
+  for (int attempt = 0; attempt < LL_WRITE_ATTEMPTS; attempt++) {
+    if ((rc = ll_state_records(&s->state, ns, n, out)) != LL_RETRY) return rc;
+    if ((rc = s->backend->ops->refresh(s->backend, &s->state))) return rc;
+  }
+  *out = NULL;
+  return EXT_LEDGER_BUSY;
+}
+
 int ext_ledger_store_collect(ext_ledger_store *s, const ext_ledger_context *ctx, int64_t grace_ms, char **out, size_t *out_len) {
   if (out) *out = NULL;
   if (!s || grace_ms < 0) return EXT_LEDGER_INVALID;
@@ -489,10 +501,11 @@ int ext_ledger_store_reconcile(ext_ledger_store *s, const ext_ledger_context *ct
       free(t.delete_edges);
       t.delete_vertices = t.delete_edges = NULL;
       t.ndelete_vertices = t.ndelete_edges = 0;
-      ll_namespace *ns = ll_state_ns(&s->state, LL_S(t.ns), t.ns.n);
-      if (!ns) rc = EXT_LEDGER_NOT_FOUND;
-      else if (ns->revision != t.expected) rc = EXT_LEDGER_CHANGED;
-      else if (ns->vertices.len + ns->edges.len > (size_t)s->options.max_snapshot_records) rc = EXT_LEDGER_TOO_LARGE;
+      ll_namespace *ns;
+      rc = ll_state_records(&s->state, LL_S(t.ns), t.ns.n, &ns);
+      if (!rc && !ns) rc = EXT_LEDGER_NOT_FOUND;
+      if (!rc && ns->revision != t.expected) rc = EXT_LEDGER_CHANGED;
+      if (!rc && ns->vertices.len + ns->edges.len > (size_t)s->options.max_snapshot_records) rc = EXT_LEDGER_TOO_LARGE;
       if (!rc) rc = reconcile_deletions(&ns->vertices,t.vertices,t.nvertices,&t.delete_vertices,&t.ndelete_vertices);
       if (!rc) rc = reconcile_deletions(&ns->edges,t.edges,t.nedges,&t.delete_edges,&t.ndelete_edges);
       char fp[65];
@@ -532,11 +545,12 @@ static int get_record(ext_ledger_store *s, const ext_ledger_context *ctx, const 
   if (!s || !ns || !id || !out) return EXT_LEDGER_INVALID;
   int rc = begin_read(s, ctx);
   if (rc) return rc;
-  ll_namespace *n = ll_state_ns(&s->state, ns, strlen(ns));
+  ll_namespace *n;
+  rc = read_records(s, ns, strlen(ns), &n);
   ll_record *r = n ? ll_map_get(edge ? &n->edges : &n->vertices, id, strlen(id)) : NULL;
   if (!r) {
     ll_mutex_unlock(s->mu);
-    return EXT_LEDGER_NOT_FOUND;
+    return rc ? rc : EXT_LEDGER_NOT_FOUND;
   }
   lj_buf b = {0};
   ll_record_write(&b, r);
@@ -626,7 +640,8 @@ static int query_records(ext_ledger_store *s, const ext_ledger_context *ctx, con
     return rc;
   }
   lj_buf b = {0};
-  ll_namespace *n = ll_state_ns(&s->state, LL_S(q.ns), q.ns.n);
+  ll_namespace *n;
+  rc = read_records(s, LL_S(q.ns), q.ns.n, &n);
   ll_record **records = NULL;
   size_t count = 0;
   if (n) rc = collect(edges ? &n->edges : &n->vertices, edges ? keep_edge : keep_vertex, &q, &records, &count);
@@ -668,7 +683,11 @@ static int peer_active(const ll_record *r, int64_t now) {
 int ll_peer_list(ext_ledger_store *s, const ext_ledger_context *ctx, char **out, size_t *out_len) {
   int rc = begin_read(s, ctx);
   if (rc) return rc;
-  ll_namespace *ns = ll_state_ns(&s->state, PEER_NAMESPACE, sizeof PEER_NAMESPACE - 1);
+  ll_namespace *ns;
+  if ((rc = read_records(s, PEER_NAMESPACE, sizeof PEER_NAMESPACE - 1, &ns))) {
+    ll_mutex_unlock(s->mu);
+    return rc;
+  }
   ll_record *records[PEER_CAPACITY];
   size_t count = 0;
   int64_t now = ll_now_unix_ms();
@@ -696,8 +715,9 @@ static int update_peer_locked(ext_ledger_store *s, const ext_ledger_context *ctx
     int rc = register_locked(s, &schema);
     if (rc) return rc;
   }
-  ll_namespace *ns = ll_state_ns(&s->state, LL_S(schema.ns), schema.ns.n);
-  if (!ns) return 0;
+  ll_namespace *ns;
+  int rc = ll_state_records(&s->state, LL_S(schema.ns), schema.ns.n, &ns);
+  if (rc || !ns) return rc;
   const ll_record *existing = ll_map_get(&ns->vertices, LL_S(id), id.n);
   if (existing && !ll_s_eqz(&existing->kind, PEER_KIND)) return EXT_LEDGER_CHANGED;
 
@@ -733,7 +753,7 @@ static int update_peer_locked(ext_ledger_store *s, const ext_ledger_context *ctx
   lj_write(&canonical, registration);
   char digest[65];
   if (!canonical.oom) ll_sha256_hex(canonical.ptr, canonical.len, digest);
-  int rc = EXT_LEDGER_IO;
+  rc = EXT_LEDGER_IO;
   if (!canonical.oom && !lj_object_set(entry.attrs, "registration", 12, lj_clone(registration)) &&
       !lj_object_set(entry.attrs, "expires_at_ms", 13, lj_new_number((double)(now + ttl))) &&
       !lj_object_set(entry.attrs, "binding_digest", 14, lj_new_string(digest, 64))) {
@@ -865,7 +885,9 @@ int ext_ledger_store_traverse(ext_ledger_store *s, const ext_ledger_context *ctx
   int rc = ll_check_limit(max_vertices, &s->options);
   if (rc || (rc = begin_read(s, ctx))) return rc;
   lj_buf b = {0};
-  rc = traverse(s, ctx, ll_state_ns(&s->state, ns, strlen(ns)), start, max_depth, max_vertices, &b);
+  ll_namespace *n;
+  rc = read_records(s, ns, strlen(ns), &n);
+  if (!rc) rc = traverse(s, ctx, n, start, max_depth, max_vertices, &b);
   ll_mutex_unlock(s->mu);
   if (rc) {
     lj_buf_free(&b);
@@ -880,10 +902,11 @@ int ext_ledger_store_snapshot(ext_ledger_store *s, const ext_ledger_context *ctx
   int rc = begin_read(s, ctx);
   if (rc) return rc;
   size_t nslen = strlen(ns);
-  ll_namespace *n = ll_state_ns(&s->state, ns, nslen);
+  ll_namespace *n;
+  rc = read_records(s, ns, nslen, &n);
   ll_record **vertices = NULL, **edges = NULL;
   size_t nv = 0, ne = 0;
-  if (n && ((int64_t)(n->vertices.len + n->edges.len) > s->options.max_snapshot_records)) rc = EXT_LEDGER_TOO_LARGE;
+  if (!rc && n && ((int64_t)(n->vertices.len + n->edges.len) > s->options.max_snapshot_records)) rc = EXT_LEDGER_TOO_LARGE;
   if (!rc && n) rc = collect(&n->vertices, NULL, NULL, &vertices, &nv);
   if (!rc && n) rc = collect(&n->edges, NULL, NULL, &edges, &ne);
   lj_buf b = {0};

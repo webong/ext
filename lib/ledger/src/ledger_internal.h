@@ -158,10 +158,12 @@ void *ll_map_del(ll_map *m, const char *k, size_t n);             /* returns the
 void ll_map_free(ll_map *m);
 #define LL_MAP_EACH(m, slot) for (ll_slot *slot = (m)->slots; slot && slot < (m)->slots + (m)->cap; slot++) if (slot->used == 1)
 
-/* ---- the graph state every backend keeps in memory ---- */
+/* ---- the graph state every backend keeps in memory (the object backend
+ * leaves a namespace's records in storage until they are needed) ---- */
 typedef struct {
   ll_schema schema;
   uint64_t revision;
+  int loaded;      /* 0: its records are still in storage, and vertices and edges are empty: ll_state_load */
   ll_map vertices; /* id -> ll_record* */
   ll_map edges;    /* id -> ll_record* */
 } ll_namespace;
@@ -178,18 +180,34 @@ typedef struct {
   ll_time committed;
 } ll_idem;
 
-typedef struct {
+typedef struct ll_state ll_state;
+/* Reads the records of the namespace name into s with ll_state_put. */
+typedef int (*ll_load_fn)(void *arg, ll_state *s, const ll_s *name);
+
+struct ll_state {
   uint64_t cursor, floor;
   ll_map namespaces; /* name -> ll_namespace* */
   ll_retained *changes; /* changes[first..nchanges) are retained, in cursor order */
   size_t first, nchanges, capchanges;
   size_t change_bytes;
   ll_map idempotency; /* ns \0 key -> ll_idem* */
-} ll_state;
+  /* Set by a backend that leaves a namespace's records in storage until they
+   * are needed (loaded 0); survives ll_state_free. */
+  ll_load_fn load;
+  void *load_arg;
+};
 
 void ll_state_init(ll_state *s);
 void ll_state_free(ll_state *s);
+/* The namespace registered as ns, or NULL; its schema and revision are always
+ * there, its records only once loaded. */
 ll_namespace *ll_state_ns(ll_state *s, const char *ns, size_t n);
+/* Reads a namespace's records when they are still in storage. LL_RETRY: the
+ * storage moved on and no longer holds them at the state's cursor; refresh,
+ * which drops every namespace pointer, and look the namespace up again. */
+int ll_state_load(ll_state *s, ll_namespace *ns);
+/* ll_state_ns with its records: *out is NULL when ns is not registered. */
+int ll_state_records(ll_state *s, const char *ns, size_t n, ll_namespace **out);
 /* Sets a namespace's schema as a replayed or accepted registration does. */
 int ll_state_set_schema(ll_state *s, const ll_schema *schema);
 /* The check Register makes against the stored schema: OK to store, EXT_LEDGER_EXISTS on a mismatch.
@@ -286,8 +304,9 @@ int ll_remove(const char *path);                 /* absent is not an error */
 int ll_sync_dir(const char *dir);
 
 /* ---- backends ----
- * Every backend keeps the whole state in memory and persists registrations and
- * commits. A durable backend also catches up with what other handles wrote. */
+ * Every backend keeps the state in memory and persists registrations and
+ * commits; the object backend reads a namespace's records when first needed
+ * (ll_state.load). A durable backend also catches up with what other handles wrote. */
 typedef struct ll_backend ll_backend;
 typedef struct {
   /* Brings state up to date with the storage. */

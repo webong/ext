@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Decides whether a finished Engine, Core, Base or Runtime run should be re-run once.
+"""Decides whether a finished Engine, Base or Runtime run should be re-run once.
 
 GitHub cancels a job that no hosted runner picked up ("The job was not acquired by Runner of type
 hosted even after multiple attempts"), which happens to macOS arm64 cells when GitHub is short of

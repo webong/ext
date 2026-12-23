@@ -75,7 +75,29 @@ An earlier single run at 1,000 and 20,000 records also tried 32 and 128: 32 stor
 than 64 (4,056 and 5,062 bytes a commit), because below 64 the cost is the branch nodes, sixteen
 hashes of 64 hex digits or about 1.2 KB each, one per level.
 
+## On-demand loading
+
+Measured on 2026-12-23 after step 5 of the ADR, which leaves a namespace's records in storage
+until a call needs them. The same build of `store.c` was run against `main` before the change and
+against the change, alternately, twice each, three runs a time; the table gives the medians of the
+six. The machine was also running CI jobs, so the absolute times are noisier than the tables above;
+the file backend, which the change does not touch, is the control. Their raw runs are the lines of `macos-arm64.jsonl` with a `build` of `before-step-5` or `step-5`. "First read" is the first
+`get_vertex` after the reopen.
+
+| Backend | Records | Reopen ms before | Reopen ms after | First read ms after |
+| --- | ---: | ---: | ---: | ---: |
+| file | 1000 | 4.6 | 4.5 | 0.0 |
+| objects/pack | 1000 | 13.0 | 6.2 | 4.2 |
+| file | 20000 | 58.5 | 59.3 | 0.0 |
+| objects/pack | 20000 | 138.0 | 64.0 | 81.2 |
+
+A reopen now reads the commits since the floor and each namespace's root and schema, and costs
+about what the file backend's does. The records are read at the first call that needs them, so a
+store with one namespace does the same work as before, later (64 + 81 ms against 138 ms), and a
+store with many does only the work for the namespaces a program uses. A reopen followed by a read
+is still not faster than the file backend, so the file layout on objects stays deferred.
+
 ## Not measured
 
 Several processes sharing a store, the cost of collection and of rewriting a pack, memory use,
-stores beyond 400,000 records, and Linux and Windows.
+stores beyond 400,000 records, stores with many namespaces, and Linux and Windows.

@@ -1,8 +1,9 @@
 /* The object layout (testdata/store/v1/objects.json) beyond the store cases:
  * the shape of a Merkle map depends only on its entries, stores that share a
  * backend lose no commit when they race, every object read is checked against
- * its hash, and a backend that breaks the contract is refused. The store cases
- * themselves run on this backend in fixtures.c. */
+ * its hash, a backend that breaks the contract is refused, and a namespace's
+ * records are read only when something needs them. The store cases themselves
+ * run on this backend in fixtures.c. */
 #include "ext_ledger.h"
 #include "ledger_internal.h"
 #include "testutil.h"
@@ -355,6 +356,161 @@ static void checked(void) {
   l.inner.close(l.inner.user);
 }
 
+/* ---- reading namespaces on demand ---- */
+
+typedef struct {
+  ext_ledger_backend inner;
+  int gets, corrupt;
+} counter;
+
+static int counter_get(void *user, const uint8_t hash[EXT_LEDGER_HASH_SIZE], uint8_t **bytes, size_t *len) {
+  counter *c = user;
+  c->gets++;
+  int rc = c->inner.get(c->inner.user, hash, bytes, len);
+  if (!rc && c->corrupt && *len > 2) (*bytes)[*len - 2] ^= 1;
+  return rc;
+}
+static void counter_release(void *user, uint8_t *bytes) { ((counter *)user)->inner.release(((counter *)user)->inner.user, bytes); }
+static int counter_put(void *user, const uint8_t hash[EXT_LEDGER_HASH_SIZE], const uint8_t *bytes, size_t len) {
+  counter *c = user;
+  return c->inner.put(c->inner.user, hash, bytes, len);
+}
+static int counter_ref_read(void *user, const char *name, uint8_t out[EXT_LEDGER_HASH_SIZE]) {
+  counter *c = user;
+  return c->inner.ref_read(c->inner.user, name, out);
+}
+static int counter_ref_cas(void *user, const char *name, const uint8_t *expected, const uint8_t desired[EXT_LEDGER_HASH_SIZE]) {
+  counter *c = user;
+  return c->inner.ref_cas(c->inner.user, name, expected, desired);
+}
+static int counter_changed(void *user, uint64_t *token) {
+  counter *c = user;
+  return c->inner.changed(c->inner.user, token);
+}
+
+#define SPACE_RECORDS 300
+
+static void reg_space(ext_ledger_store *s, const char *ns, const char *version, int kinds) {
+  char schema[512];
+  if (kinds > 1)
+    snprintf(schema, sizeof schema, "{\"kinds\":[\"%s/item\",\"%s/other\"],\"namespace\":\"%s\",\"version\":\"%s\"}", ns, ns, ns,
+             version);
+  else
+    snprintf(schema, sizeof schema, "{\"kinds\":[\"%s/item\"],\"namespace\":\"%s\",\"version\":\"%s\"}", ns, ns, version);
+  int rc = ext_ledger_store_register(s, NULL, schema, strlen(schema));
+  CHECK(rc == 0, "register %s: %s", ns, ext_ledger_code_name(rc));
+}
+
+/* One commit putting ids prefix0 .. prefix(n-1) into ns. */
+static void fill_space(ext_ledger_store *s, const char *ns, const char *prefix, int n) {
+  lj_buf b = {0};
+  lj_buf_puts(&b, "{\"namespace\":\"");
+  lj_buf_puts(&b, ns);
+  lj_buf_puts(&b, "\",\"vertices\":[");
+  for (int i = 0; i < n; i++) {
+    char v[256];
+    snprintf(v, sizeof v, "%s{\"id\":\"%s%d\",\"kind\":\"%s/item\"}", i ? "," : "", prefix, i, ns);
+    lj_buf_puts(&b, v);
+  }
+  lj_buf_puts(&b, "]}");
+  char *out = NULL;
+  size_t len;
+  int rc = ext_ledger_store_apply(s, NULL, b.ptr, b.len, &out, &len);
+  CHECK(rc == 0, "fill %s: %s", ns, ext_ledger_code_name(rc));
+  ext_ledger_free(out);
+  lj_buf_free(&b);
+}
+
+static int has_vertex(ext_ledger_store *s, const char *ns, const char *id) {
+  char *out = NULL;
+  size_t n;
+  int rc = ext_ledger_store_get_vertex(s, NULL, ns, id, &out, &n);
+  ext_ledger_free(out);
+  return rc;
+}
+
+static void on_demand(void) {
+  counter c = {0};
+  CHECK(ext_ledger_backend_memory(&c.inner) == 0, "memory backend");
+  ext_ledger_backend b = {.version = 1,
+                          .user = &c,
+                          .get = counter_get,
+                          .release = counter_release,
+                          .put = counter_put,
+                          .ref_read = counter_ref_read,
+                          .ref_cas = counter_ref_cas,
+                          .changed = counter_changed};
+  static const char *spaces[] = {"lazy.a", "lazy.b", "lazy.c"};
+  ext_ledger_store *w = NULL, *r = NULL, *r2 = NULL;
+  int rc = ext_ledger_store_open_backend(NULL, &b, NULL, &w);
+  CHECK(rc == 0, "open the writer: %s", ext_ledger_code_name(rc));
+  if (rc) return;
+  for (int i = 0; i < 3; i++) {
+    reg_space(w, spaces[i], "1", 1);
+    fill_space(w, spaces[i], "v", SPACE_RECORDS);
+  }
+
+  /* Opening reads the commits, the namespace roots and their schemas, not the records. */
+  c.gets = 0;
+  rc = ext_ledger_store_open_backend(NULL, &b, NULL, &r);
+  CHECK(rc == 0, "open a reader: %s", ext_ledger_code_name(rc));
+  if (rc) goto done;
+  int opened = c.gets;
+  CHECK(opened < 40, "opening read %d objects, more than the commits and roots", opened);
+
+  /* The first read of a namespace reads its records, and only its. */
+  c.gets = 0;
+  CHECK(has_vertex(r, "lazy.a", "v7") == 0, "a vertex of a namespace read on demand");
+  int first = c.gets;
+  CHECK(first >= SPACE_RECORDS && first < 2 * SPACE_RECORDS, "reading lazy.a read %d objects", first);
+  c.gets = 0;
+  CHECK(has_vertex(r, "lazy.a", "v8") == 0 && has_vertex(r, "lazy.a", "absent") == EXT_LEDGER_NOT_FOUND, "lazy.a again");
+  CHECK(c.gets == 0, "a namespace read once is kept: %d objects read again", c.gets);
+
+  /* Another handle writes to a namespace this one has read and to one it has not. */
+  fill_space(w, "lazy.a", "w", 2);
+  fill_space(w, "lazy.c", "w", 2);
+  c.gets = 0;
+  CHECK(has_vertex(r, "lazy.a", "w1") == 0, "a write to a namespace read already is replayed");
+  CHECK(c.gets < 20, "catching up read %d objects", c.gets);
+  CHECK(has_vertex(r, "lazy.c", "w1") == 0 && has_vertex(r, "lazy.c", "v299") == 0, "a namespace read after others wrote to it");
+  char *snap = NULL;
+  size_t n;
+  rc = ext_ledger_store_snapshot(r, NULL, "lazy.c", &snap, &n);
+  CHECK(rc == 0 && vertices_in(snap) == SPACE_RECORDS + 2, "lazy.c holds every record: %s", ext_ledger_code_name(rc));
+  ext_ledger_free(snap);
+
+  /* Registering again, and writing to a namespace not read yet, from a handle that has read none. */
+  rc = ext_ledger_store_open_backend(NULL, &b, NULL, &r2);
+  CHECK(rc == 0, "open a second reader: %s", ext_ledger_code_name(rc));
+  if (rc) goto done;
+  c.gets = 0;
+  reg_space(r2, "lazy.b", "2", 2);
+  CHECK(c.gets < 20, "registering again read %d objects", c.gets);
+  fill_space(r2, "lazy.b", "r", 1);
+  CHECK(has_vertex(w, "lazy.b", "r0") == 0 && has_vertex(w, "lazy.b", "v0") == 0, "the writer sees the second reader's write");
+  CHECK(has_vertex(r2, "lazy.b", "v299") == 0, "the second reader kept lazy.b's records");
+  CHECK(has_vertex(r, "lazy.b", "r0") == 0, "the first reader reads lazy.b after it changed");
+
+  /* A namespace that cannot be read fails alone, and the next read starts over. */
+  ext_ledger_store_close(r2);
+  r2 = NULL;
+  rc = ext_ledger_store_open_backend(NULL, &b, NULL, &r2);
+  CHECK(rc == 0, "open a third reader: %s", ext_ledger_code_name(rc));
+  if (rc) goto done;
+  c.corrupt = 1;
+  rc = has_vertex(r2, "lazy.c", "v0");
+  CHECK(rc == EXT_LEDGER_IO, "a corrupt record is io: %s", ext_ledger_code_name(rc));
+  c.corrupt = 0;
+  CHECK(has_vertex(r2, "lazy.c", "v0") == 0 && has_vertex(r2, "lazy.a", "w0") == 0, "reads work again once the storage does");
+
+done:
+  ext_ledger_store_close(r2);
+  ext_ledger_store_close(r);
+  ext_ledger_store_close(w);
+  c.inner.close(c.inner.user);
+}
+
 /* ---- collection ---- */
 
 /* Writes vertex id with attribute n, so its earlier versions become garbage. */
@@ -607,6 +763,7 @@ int main(int argc, char **argv) {
   merkle_maps();
   sharing();
   checked();
+  on_demand();
   stored_again();
   collection();
   racing_collection();
@@ -614,6 +771,6 @@ int main(int argc, char **argv) {
     fprintf(stderr, "%d failures\n", failures);
     return 1;
   }
-  printf("ok: map vectors, merkle maps, %d stores sharing a backend, checked objects, collection, collection while writing\n", STORES);
+  printf("ok: map vectors, merkle maps, %d stores sharing a backend, checked objects, namespaces read on demand, collection, collection while writing\n", STORES);
   return 0;
 }

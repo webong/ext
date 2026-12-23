@@ -1,5 +1,5 @@
 {
-  "about": "CI areas and cells. Each area is named <workflow>/<name> for the workflow that runs it: engine/* for the C libraries in lib/, core/* for every language SDK, base/* for the products built on them (ext, ctx, ctn, cto), runtime/* for the native platform packages. A cell is named <area> (...) and runs scripts/ci/jobs/<area>.sh in a one-job area; otherwise it is named <area> (<job>, ...) and runs scripts/ci/jobs/<area>/<job>.sh. Engine, Core, Base and Runtime share a matrix runner. A job marked lib takes lib/pledge and lib/ledger from the run's build stage (scripts/ci/build-lib.sh), one build per runner, on Linux and macOS. PRs select jobs by changed paths or tool labels. Shared CI paths select all relevant jobs. Jobs can use their own paths and target parts of a suite. Main and ci:full use the full suites.",
+  "about": "CI areas and cells. Each area is named <workflow>/<name> for the workflow that runs it: engine/* for the C libraries in lib/, runtime/* for every language SDK and the native platform packages, base/* for the products built on them (ext, ctx, ctn, cto). A cell is named <area> (...) and runs scripts/ci/jobs/<area>.sh in a one-job area; otherwise it is named <area> (<job>, ...) and runs scripts/ci/jobs/<area>/<job>.sh. Engine, Base and Runtime share a matrix runner. A job marked lib takes lib/pledge and lib/ledger from the run's build stage (scripts/ci/build-lib.sh), one build per runner, on Linux and macOS. PRs select jobs by changed paths or tool labels. Shared CI paths select all relevant jobs. Jobs can use their own paths and target parts of a suite. Main and ci:full use the full suites.",
   "platforms": [
     "linux",
     "macos",
@@ -31,7 +31,6 @@
     ".github/ci/areas.json",
     ".github/workflows/ci.yml",
     ".github/workflows/base.yml",
-    ".github/workflows/core.yml",
     ".github/workflows/engine.yml",
     ".github/workflows/runtime.yml",
     "scripts/ci/jobs/lib.sh",
@@ -93,6 +92,7 @@
             {
               "name": "engine/pledge (posix, macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/engine/pledge/posix.sh",
               "vars": {
                 "OS": "macos-latest"
@@ -194,6 +194,7 @@
             {
               "name": "engine/ledger (posix, macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/engine/ledger/posix.sh",
               "vars": {
                 "OS": "macos-latest"
@@ -269,6 +270,7 @@
             {
               "name": "engine/agenda (posix, macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/engine/agenda/posix.sh",
               "vars": {
                 "OS": "macos-latest"
@@ -351,6 +353,7 @@
             {
               "name": "engine/embed (macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/engine/embed.sh",
               "vars": {
                 "OS": "macos-latest"
@@ -449,6 +452,7 @@
             {
               "name": "engine/c2go (translate, arm64, darwin, macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/engine/c2go/translate.sh",
               "vars": {
                 "GOARCH": "arm64",
@@ -549,7 +553,7 @@
         }
       }
     },
-    "core/go": {
+    "runtime/go": {
       "tools": [
         "go",
         "c"
@@ -564,7 +568,7 @@
             "lib/pledge/**",
             "go.work*",
             "tests/crosslang/**",
-            "scripts/ci/jobs/core/go/sdk.sh",
+            "scripts/ci/jobs/runtime/go/sdk.sh",
             "pkg/ext-go/**",
             "examples/plugins/go/**",
             "examples/ledger/go/**",
@@ -572,9 +576,9 @@
           ],
           "cells": [
             {
-              "name": "core/go (sdk, ubuntu-latest)",
+              "name": "runtime/go (sdk, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/go/sdk.sh",
+              "script": "scripts/ci/jobs/runtime/go/sdk.sh",
               "vars": {
                 "OS": "ubuntu-latest"
               },
@@ -597,14 +601,14 @@
             "tests/fixtures/**",
             "scripts/ext-go-native.sh",
             "scripts/check-go-test-results.py",
-            "scripts/ci/jobs/core/go/native.sh",
+            "scripts/ci/jobs/runtime/go/native.sh",
             "scripts/ci/jobs/lib.sh"
           ],
           "cells": [
             {
-              "name": "core/go (native, ubuntu-latest)",
+              "name": "runtime/go (native, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/go/native.sh",
+              "script": "scripts/ci/jobs/runtime/go/native.sh",
               "vars": {
                 "OS": "ubuntu-latest"
               },
@@ -614,9 +618,10 @@
               }
             },
             {
-              "name": "core/go (native, macos-latest)",
+              "name": "runtime/go (native, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/go/native.sh",
+              "self_hosted": true,
+              "script": "scripts/ci/jobs/runtime/go/native.sh",
               "vars": {
                 "OS": "macos-latest"
               },
@@ -626,9 +631,9 @@
               }
             },
             {
-              "name": "core/go (native, windows-latest)",
+              "name": "runtime/go (native, windows-latest)",
               "runner": "windows-latest",
-              "script": "scripts/ci/jobs/core/go/native.sh",
+              "script": "scripts/ci/jobs/runtime/go/native.sh",
               "vars": {
                 "OS": "windows-latest"
               },
@@ -663,8 +668,8 @@
             "scripts/ext-ruby-host.sh",
             "scripts/host-cases.sh",
             "tests/crosslang/**",
-            "scripts/ci/jobs/core/go/hosts.sh",
-            "scripts/ci/jobs/core/go/hosts-windows.sh",
+            "scripts/ci/jobs/runtime/go/hosts.sh",
+            "scripts/ci/jobs/runtime/go/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh"
           ],
           "pr_paths": [
@@ -680,16 +685,16 @@
             "scripts/host-cases.sh",
             "tests/crosslang/**",
             "go.work*",
-            "scripts/ci/jobs/core/go/hosts.sh",
-            "scripts/ci/jobs/core/go/hosts-windows.sh",
+            "scripts/ci/jobs/runtime/go/hosts.sh",
+            "scripts/ci/jobs/runtime/go/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh",
             "lib/ledger/**"
           ],
           "cells": [
             {
-              "name": "core/go (hosts, ubuntu-22.04)",
+              "name": "runtime/go (hosts, ubuntu-22.04)",
               "runner": "ubuntu-22.04",
-              "script": "scripts/ci/jobs/core/go/hosts.sh",
+              "script": "scripts/ci/jobs/runtime/go/hosts.sh",
               "vars": {
                 "OS": "ubuntu-22.04",
                 "TARGETS": "go"
@@ -700,9 +705,9 @@
               }
             },
             {
-              "name": "core/go (hosts, ubuntu-latest)",
+              "name": "runtime/go (hosts, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/go/hosts.sh",
+              "script": "scripts/ci/jobs/runtime/go/hosts.sh",
               "vars": {
                 "OS": "ubuntu-latest",
                 "TARGETS": "go"
@@ -713,9 +718,9 @@
               }
             },
             {
-              "name": "core/go (hosts, ubuntu-24.04-arm)",
+              "name": "runtime/go (hosts, ubuntu-24.04-arm)",
               "runner": "ubuntu-24.04-arm",
-              "script": "scripts/ci/jobs/core/go/hosts.sh",
+              "script": "scripts/ci/jobs/runtime/go/hosts.sh",
               "vars": {
                 "OS": "ubuntu-24.04-arm",
                 "TARGETS": "go"
@@ -726,9 +731,10 @@
               }
             },
             {
-              "name": "core/go (hosts, macos-latest)",
+              "name": "runtime/go (hosts, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/go/hosts.sh",
+              "self_hosted": true,
+              "script": "scripts/ci/jobs/runtime/go/hosts.sh",
               "vars": {
                 "OS": "macos-latest",
                 "TARGETS": "go"
@@ -763,8 +769,8 @@
             "scripts/ext-ruby-host.sh",
             "scripts/host-cases.sh",
             "tests/crosslang/**",
-            "scripts/ci/jobs/core/go/hosts.sh",
-            "scripts/ci/jobs/core/go/hosts-windows.sh",
+            "scripts/ci/jobs/runtime/go/hosts.sh",
+            "scripts/ci/jobs/runtime/go/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh"
           ],
           "pr_paths": [
@@ -780,16 +786,16 @@
             "scripts/host-cases.sh",
             "tests/crosslang/**",
             "go.work*",
-            "scripts/ci/jobs/core/go/hosts.sh",
-            "scripts/ci/jobs/core/go/hosts-windows.sh",
+            "scripts/ci/jobs/runtime/go/hosts.sh",
+            "scripts/ci/jobs/runtime/go/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh",
             "lib/ledger/**"
           ],
           "cells": [
             {
-              "name": "core/go (hosts-windows, mingw)",
+              "name": "runtime/go (hosts-windows, mingw)",
               "runner": "windows-latest",
-              "script": "scripts/ci/jobs/core/go/hosts-windows.sh",
+              "script": "scripts/ci/jobs/runtime/go/hosts-windows.sh",
               "vars": {
                 "TOOLCHAIN": "mingw",
                 "TARGETS": "go"
@@ -802,9 +808,9 @@
               }
             },
             {
-              "name": "core/go (hosts-windows, msvc)",
+              "name": "runtime/go (hosts-windows, msvc)",
               "runner": "windows-latest",
-              "script": "scripts/ci/jobs/core/go/hosts-windows.sh",
+              "script": "scripts/ci/jobs/runtime/go/hosts-windows.sh",
               "vars": {
                 "TOOLCHAIN": "msvc",
                 "TARGETS": "go"
@@ -841,7 +847,7 @@
             "scripts/ext-ruby-host.sh",
             "scripts/host-cases.sh",
             "tests/crosslang/**",
-            "scripts/ci/jobs/core/go/purego.sh"
+            "scripts/ci/jobs/runtime/go/purego.sh"
           ],
           "pr_paths": [
             "util/yyjson/**",
@@ -856,14 +862,14 @@
             "scripts/host-cases.sh",
             "tests/crosslang/**",
             "go.work*",
-            "scripts/ci/jobs/core/go/purego.sh",
+            "scripts/ci/jobs/runtime/go/purego.sh",
             "lib/ledger/**"
           ],
           "cells": [
             {
-              "name": "core/go (purego, ubuntu-latest)",
+              "name": "runtime/go (purego, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/go/purego.sh",
+              "script": "scripts/ci/jobs/runtime/go/purego.sh",
               "vars": {
                 "OS": "ubuntu-latest"
               },
@@ -873,9 +879,9 @@
               }
             },
             {
-              "name": "core/go (purego, ubuntu-24.04-arm)",
+              "name": "runtime/go (purego, ubuntu-24.04-arm)",
               "runner": "ubuntu-24.04-arm",
-              "script": "scripts/ci/jobs/core/go/purego.sh",
+              "script": "scripts/ci/jobs/runtime/go/purego.sh",
               "vars": {
                 "OS": "ubuntu-24.04-arm"
               },
@@ -885,9 +891,10 @@
               }
             },
             {
-              "name": "core/go (purego, macos-latest)",
+              "name": "runtime/go (purego, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/go/purego.sh",
+              "self_hosted": true,
+              "script": "scripts/ci/jobs/runtime/go/purego.sh",
               "vars": {
                 "OS": "macos-latest"
               },
@@ -897,9 +904,9 @@
               }
             },
             {
-              "name": "core/go (purego, macos-15-intel)",
+              "name": "runtime/go (purego, macos-15-intel)",
               "runner": "macos-15-intel",
-              "script": "scripts/ci/jobs/core/go/purego.sh",
+              "script": "scripts/ci/jobs/runtime/go/purego.sh",
               "vars": {
                 "OS": "macos-15-intel"
               },
@@ -909,9 +916,9 @@
               }
             },
             {
-              "name": "core/go (purego, windows-latest)",
+              "name": "runtime/go (purego, windows-latest)",
               "runner": "windows-latest",
-              "script": "scripts/ci/jobs/core/go/purego.sh",
+              "script": "scripts/ci/jobs/runtime/go/purego.sh",
               "vars": {
                 "OS": "windows-latest"
               },
@@ -923,9 +930,9 @@
               }
             },
             {
-              "name": "core/go (purego, windows-11-arm)",
+              "name": "runtime/go (purego, windows-11-arm)",
               "runner": "windows-11-arm",
-              "script": "scripts/ci/jobs/core/go/purego.sh",
+              "script": "scripts/ci/jobs/runtime/go/purego.sh",
               "vars": {
                 "OS": "windows-11-arm"
               },
@@ -940,7 +947,7 @@
         }
       }
     },
-    "core/rust": {
+    "runtime/rust": {
       "tools": [
         "rust",
         "c"
@@ -962,14 +969,14 @@
             "pkg/ext-rust/**",
             "scripts/plugin-wasi-core.sh",
             "pkg/ext-go/wasm/runtime/**",
-            "scripts/ci/jobs/core/rust.sh",
+            "scripts/ci/jobs/runtime/rust.sh",
             "lib/ledger/**"
           ],
           "cells": [
             {
-              "name": "core/rust (static, ubuntu-latest)",
+              "name": "runtime/rust (static, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/rust.sh",
+              "script": "scripts/ci/jobs/runtime/rust.sh",
               "vars": {
                 "LINKAGE": "static",
                 "OS": "ubuntu-latest"
@@ -983,9 +990,9 @@
               }
             },
             {
-              "name": "core/rust (static, macos-latest)",
+              "name": "runtime/rust (static, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/rust.sh",
+              "script": "scripts/ci/jobs/runtime/rust.sh",
               "vars": {
                 "LINKAGE": "static",
                 "OS": "macos-latest"
@@ -1000,9 +1007,9 @@
               "on_request": true
             },
             {
-              "name": "core/rust (dynamic, ubuntu-latest)",
+              "name": "runtime/rust (dynamic, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/rust.sh",
+              "script": "scripts/ci/jobs/runtime/rust.sh",
               "vars": {
                 "LINKAGE": "dynamic",
                 "OS": "ubuntu-latest"
@@ -1016,9 +1023,9 @@
               }
             },
             {
-              "name": "core/rust (dynamic, macos-latest)",
+              "name": "runtime/rust (dynamic, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/rust.sh",
+              "script": "scripts/ci/jobs/runtime/rust.sh",
               "vars": {
                 "LINKAGE": "dynamic",
                 "OS": "macos-latest"
@@ -1035,7 +1042,7 @@
         }
       }
     },
-    "core/zig": {
+    "runtime/zig": {
       "tools": [
         "zig",
         "c"
@@ -1056,14 +1063,14 @@
             "scripts/ci/jobs/lib.sh",
             "pkg/ext-zig/**",
             "scripts/ext-zig-sync.sh",
-            "scripts/ci/jobs/core/zig.sh",
+            "scripts/ci/jobs/runtime/zig.sh",
             "lib/ledger/**"
           ],
           "cells": [
             {
-              "name": "core/zig (static, ubuntu-latest)",
+              "name": "runtime/zig (static, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/zig.sh",
+              "script": "scripts/ci/jobs/runtime/zig.sh",
               "vars": {
                 "LINKAGE": "static",
                 "OS": "ubuntu-latest"
@@ -1074,9 +1081,10 @@
               }
             },
             {
-              "name": "core/zig (static, macos-latest)",
+              "name": "runtime/zig (static, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/zig.sh",
+              "self_hosted": true,
+              "script": "scripts/ci/jobs/runtime/zig.sh",
               "vars": {
                 "LINKAGE": "static",
                 "OS": "macos-latest"
@@ -1088,9 +1096,9 @@
               "on_request": true
             },
             {
-              "name": "core/zig (dynamic, ubuntu-latest)",
+              "name": "runtime/zig (dynamic, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/zig.sh",
+              "script": "scripts/ci/jobs/runtime/zig.sh",
               "vars": {
                 "LINKAGE": "dynamic",
                 "OS": "ubuntu-latest"
@@ -1101,18 +1109,19 @@
               }
             },
             {
-              "name": "core/zig (windows-latest)",
+              "name": "runtime/zig (windows-latest)",
               "runner": "windows-latest",
-              "script": "scripts/ci/jobs/core/zig.sh",
+              "script": "scripts/ci/jobs/runtime/zig.sh",
               "vars": {
                 "OS": "windows-latest"
               },
               "setup": {}
             },
             {
-              "name": "core/zig (dynamic, macos-latest)",
+              "name": "runtime/zig (dynamic, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/zig.sh",
+              "self_hosted": true,
+              "script": "scripts/ci/jobs/runtime/zig.sh",
               "vars": {
                 "LINKAGE": "dynamic",
                 "OS": "macos-latest"
@@ -1126,7 +1135,7 @@
         }
       }
     },
-    "core/es": {
+    "runtime/es": {
       "tools": [
         "es",
         "c"
@@ -1147,14 +1156,14 @@
             "scripts/ci/jobs/lib.sh",
             "pkg/ext-ts/engine/**",
             "pkg/ext-ts/examples/**",
-            "scripts/ci/jobs/core/es/engine.sh",
+            "scripts/ci/jobs/runtime/es/engine.sh",
             "lib/ledger/**"
           ],
           "cells": [
             {
-              "name": "core/es (engine, static, ubuntu-latest)",
+              "name": "runtime/es (engine, static, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/es/engine.sh",
+              "script": "scripts/ci/jobs/runtime/es/engine.sh",
               "vars": {
                 "LINKAGE": "static",
                 "OS": "ubuntu-latest"
@@ -1166,9 +1175,10 @@
               }
             },
             {
-              "name": "core/es (engine, static, macos-latest)",
+              "name": "runtime/es (engine, static, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/es/engine.sh",
+              "self_hosted": true,
+              "script": "scripts/ci/jobs/runtime/es/engine.sh",
               "vars": {
                 "LINKAGE": "static",
                 "OS": "macos-latest"
@@ -1181,9 +1191,9 @@
               "on_request": true
             },
             {
-              "name": "core/es (engine, dynamic, ubuntu-latest)",
+              "name": "runtime/es (engine, dynamic, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/es/engine.sh",
+              "script": "scripts/ci/jobs/runtime/es/engine.sh",
               "vars": {
                 "LINKAGE": "dynamic",
                 "OS": "ubuntu-latest"
@@ -1195,9 +1205,10 @@
               }
             },
             {
-              "name": "core/es (engine, dynamic, macos-latest)",
+              "name": "runtime/es (engine, dynamic, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/es/engine.sh",
+              "self_hosted": true,
+              "script": "scripts/ci/jobs/runtime/es/engine.sh",
               "vars": {
                 "LINKAGE": "dynamic",
                 "OS": "macos-latest"
@@ -1227,14 +1238,14 @@
             "examples/plugins/go/plugin-typescript/**",
             "pkg/ext-go/cgoengine/**",
             "pkg/ext-go/engine/**",
-            "scripts/ci/jobs/core/es/sdk.sh",
+            "scripts/ci/jobs/runtime/es/sdk.sh",
             "lib/ledger/**"
           ],
           "cells": [
             {
-              "name": "core/es (sdk, ubuntu-latest)",
+              "name": "runtime/es (sdk, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/es/sdk.sh",
+              "script": "scripts/ci/jobs/runtime/es/sdk.sh",
               "vars": {
                 "OS": "ubuntu-latest"
               },
@@ -1248,7 +1259,7 @@
         }
       }
     },
-    "core/swift": {
+    "runtime/swift": {
       "tools": [
         "swift"
       ],
@@ -1272,7 +1283,7 @@
             "pkg/ext-darwin/**",
             "scripts/ext-darwin-*.sh",
             "scripts/plugin-mobile-assets.sh",
-            "scripts/ci/jobs/core/swift.sh",
+            "scripts/ci/jobs/runtime/swift.sh",
             "lib/ledger/**"
           ],
           "pr_platform_paths": [
@@ -1297,9 +1308,9 @@
           ],
           "cells": [
             {
-              "name": "core/swift (macos-latest)",
+              "name": "runtime/swift (macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/swift.sh",
+              "script": "scripts/ci/jobs/runtime/swift.sh",
               "vars": {
                 "OS": "macos-latest"
               },
@@ -1312,7 +1323,7 @@
         }
       }
     },
-    "core/java": {
+    "runtime/java": {
       "tools": [
         "java"
       ],
@@ -1332,14 +1343,14 @@
             "pkg/ext-android/**",
             "scripts/ext-android.sh",
             "scripts/plugin-mobile-assets.sh",
-            "scripts/ci/jobs/core/java.sh",
+            "scripts/ci/jobs/runtime/java.sh",
             "lib/ledger/**"
           ],
           "cells": [
             {
-              "name": "core/java (ubuntu-latest)",
+              "name": "runtime/java (ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/java.sh",
+              "script": "scripts/ci/jobs/runtime/java.sh",
               "vars": {
                 "OS": "ubuntu-latest"
               },
@@ -1350,9 +1361,10 @@
               }
             },
             {
-              "name": "core/java (macos-latest)",
+              "name": "runtime/java (macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/java.sh",
+              "self_hosted": true,
+              "script": "scripts/ci/jobs/runtime/java.sh",
               "vars": {
                 "OS": "macos-latest"
               },
@@ -1367,7 +1379,7 @@
         }
       }
     },
-    "core/python": {
+    "runtime/python": {
       "tools": [
         "python",
         "go",
@@ -1388,14 +1400,14 @@
             "scripts/lang/common.sh",
             "pkg/ext-python/**",
             "scripts/lang/python.sh",
-            "scripts/ci/jobs/core/python/sdk.sh",
+            "scripts/ci/jobs/runtime/python/sdk.sh",
             "lib/ledger/**"
           ],
           "cells": [
             {
-              "name": "core/python (sdk, ubuntu-latest)",
+              "name": "runtime/python (sdk, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/python/sdk.sh",
+              "script": "scripts/ci/jobs/runtime/python/sdk.sh",
               "vars": {
                 "OS": "ubuntu-latest"
               },
@@ -1430,8 +1442,8 @@
             "scripts/ext-ruby-host.sh",
             "scripts/host-cases.sh",
             "tests/crosslang/**",
-            "scripts/ci/jobs/core/python/hosts.sh",
-            "scripts/ci/jobs/core/python/hosts-windows.sh",
+            "scripts/ci/jobs/runtime/python/hosts.sh",
+            "scripts/ci/jobs/runtime/python/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh"
           ],
           "tools": [
@@ -1451,17 +1463,17 @@
             "scripts/host-cases.sh",
             "tests/crosslang/**",
             "go.work*",
-            "scripts/ci/jobs/core/python/hosts.sh",
-            "scripts/ci/jobs/core/python/hosts-windows.sh",
+            "scripts/ci/jobs/runtime/python/hosts.sh",
+            "scripts/ci/jobs/runtime/python/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh",
             "pkg/ext-python/**",
             "lib/ledger/**"
           ],
           "cells": [
             {
-              "name": "core/python (hosts, 3.8, ubuntu-22.04)",
+              "name": "runtime/python (hosts, 3.8, ubuntu-22.04)",
               "runner": "ubuntu-22.04",
-              "script": "scripts/ci/jobs/core/python/hosts.sh",
+              "script": "scripts/ci/jobs/runtime/python/hosts.sh",
               "vars": {
                 "PYTHON": "3.8",
                 "OS": "ubuntu-22.04",
@@ -1474,9 +1486,9 @@
               }
             },
             {
-              "name": "core/python (hosts, 3.13, ubuntu-latest)",
+              "name": "runtime/python (hosts, 3.13, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/python/hosts.sh",
+              "script": "scripts/ci/jobs/runtime/python/hosts.sh",
               "vars": {
                 "PYTHON": "3.13",
                 "OS": "ubuntu-latest",
@@ -1489,9 +1501,9 @@
               }
             },
             {
-              "name": "core/python (hosts, 3.13, ubuntu-24.04-arm)",
+              "name": "runtime/python (hosts, 3.13, ubuntu-24.04-arm)",
               "runner": "ubuntu-24.04-arm",
-              "script": "scripts/ci/jobs/core/python/hosts.sh",
+              "script": "scripts/ci/jobs/runtime/python/hosts.sh",
               "vars": {
                 "PYTHON": "3.13",
                 "OS": "ubuntu-24.04-arm",
@@ -1504,9 +1516,9 @@
               }
             },
             {
-              "name": "core/python (hosts, 3.13, macos-latest)",
+              "name": "runtime/python (hosts, 3.13, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/python/hosts.sh",
+              "script": "scripts/ci/jobs/runtime/python/hosts.sh",
               "vars": {
                 "PYTHON": "3.13",
                 "OS": "macos-latest",
@@ -1543,8 +1555,8 @@
             "scripts/ext-ruby-host.sh",
             "scripts/host-cases.sh",
             "tests/crosslang/**",
-            "scripts/ci/jobs/core/python/hosts.sh",
-            "scripts/ci/jobs/core/python/hosts-windows.sh",
+            "scripts/ci/jobs/runtime/python/hosts.sh",
+            "scripts/ci/jobs/runtime/python/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh"
           ],
           "tools": [
@@ -1564,17 +1576,17 @@
             "scripts/host-cases.sh",
             "tests/crosslang/**",
             "go.work*",
-            "scripts/ci/jobs/core/python/hosts.sh",
-            "scripts/ci/jobs/core/python/hosts-windows.sh",
+            "scripts/ci/jobs/runtime/python/hosts.sh",
+            "scripts/ci/jobs/runtime/python/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh",
             "pkg/ext-python/**",
             "lib/ledger/**"
           ],
           "cells": [
             {
-              "name": "core/python (hosts-windows, mingw)",
+              "name": "runtime/python (hosts-windows, mingw)",
               "runner": "windows-latest",
-              "script": "scripts/ci/jobs/core/python/hosts-windows.sh",
+              "script": "scripts/ci/jobs/runtime/python/hosts-windows.sh",
               "vars": {
                 "TOOLCHAIN": "mingw",
                 "TARGETS": "python"
@@ -1588,9 +1600,9 @@
               }
             },
             {
-              "name": "core/python (hosts-windows, msvc)",
+              "name": "runtime/python (hosts-windows, msvc)",
               "runner": "windows-latest",
-              "script": "scripts/ci/jobs/core/python/hosts-windows.sh",
+              "script": "scripts/ci/jobs/runtime/python/hosts-windows.sh",
               "vars": {
                 "TOOLCHAIN": "msvc",
                 "TARGETS": "python"
@@ -1607,7 +1619,7 @@
         }
       }
     },
-    "core/ruby": {
+    "runtime/ruby": {
       "tools": [
         "ruby",
         "go",
@@ -1624,7 +1636,7 @@
             "pkg/ext-go/engine/**",
             "pkg/ext-ruby/**",
             "examples/plugins/ruby/**",
-            "scripts/ci/jobs/core/ruby/sdk.sh",
+            "scripts/ci/jobs/runtime/ruby/sdk.sh",
             "scripts/lang/**",
             "tests/crosslang/**"
           ],
@@ -1633,7 +1645,7 @@
             "pkg/ext-go/engine/**",
             "pkg/ext-ruby/**",
             "examples/plugins/ruby/**",
-            "scripts/ci/jobs/core/ruby/sdk.sh",
+            "scripts/ci/jobs/runtime/ruby/sdk.sh",
             "tests/crosslang/**",
             "scripts/lang/common.sh",
             "scripts/lang/ruby.sh",
@@ -1642,9 +1654,9 @@
           ],
           "cells": [
             {
-              "name": "core/ruby (sdk, ubuntu-latest, 3.1)",
+              "name": "runtime/ruby (sdk, ubuntu-latest, 3.1)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/ruby/sdk.sh",
+              "script": "scripts/ci/jobs/runtime/ruby/sdk.sh",
               "vars": {
                 "OS": "ubuntu-latest",
                 "RUBY": "3.1"
@@ -1656,9 +1668,9 @@
               }
             },
             {
-              "name": "core/ruby (sdk, ubuntu-latest, 3.2)",
+              "name": "runtime/ruby (sdk, ubuntu-latest, 3.2)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/ruby/sdk.sh",
+              "script": "scripts/ci/jobs/runtime/ruby/sdk.sh",
               "vars": {
                 "OS": "ubuntu-latest",
                 "RUBY": "3.2"
@@ -1670,9 +1682,9 @@
               }
             },
             {
-              "name": "core/ruby (sdk, ubuntu-latest, 3.3)",
+              "name": "runtime/ruby (sdk, ubuntu-latest, 3.3)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/ruby/sdk.sh",
+              "script": "scripts/ci/jobs/runtime/ruby/sdk.sh",
               "vars": {
                 "OS": "ubuntu-latest",
                 "RUBY": "3.3"
@@ -1684,9 +1696,9 @@
               }
             },
             {
-              "name": "core/ruby (sdk, ubuntu-latest, 3.4)",
+              "name": "runtime/ruby (sdk, ubuntu-latest, 3.4)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/ruby/sdk.sh",
+              "script": "scripts/ci/jobs/runtime/ruby/sdk.sh",
               "vars": {
                 "OS": "ubuntu-latest",
                 "RUBY": "3.4"
@@ -1698,9 +1710,9 @@
               }
             },
             {
-              "name": "core/ruby (sdk, ubuntu-latest, 4.0)",
+              "name": "runtime/ruby (sdk, ubuntu-latest, 4.0)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/ruby/sdk.sh",
+              "script": "scripts/ci/jobs/runtime/ruby/sdk.sh",
               "vars": {
                 "OS": "ubuntu-latest",
                 "RUBY": "4.0"
@@ -1712,9 +1724,9 @@
               }
             },
             {
-              "name": "core/ruby (sdk, macos-latest, 3.4)",
+              "name": "runtime/ruby (sdk, macos-latest, 3.4)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/ruby/sdk.sh",
+              "script": "scripts/ci/jobs/runtime/ruby/sdk.sh",
               "vars": {
                 "OS": "macos-latest",
                 "RUBY": "3.4"
@@ -1752,8 +1764,8 @@
             "scripts/ext-ruby-host.sh",
             "scripts/host-cases.sh",
             "tests/crosslang/**",
-            "scripts/ci/jobs/core/ruby/hosts.sh",
-            "scripts/ci/jobs/core/ruby/hosts-windows.sh",
+            "scripts/ci/jobs/runtime/ruby/hosts.sh",
+            "scripts/ci/jobs/runtime/ruby/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh"
           ],
           "tools": [
@@ -1773,8 +1785,8 @@
             "scripts/host-cases.sh",
             "tests/crosslang/**",
             "go.work*",
-            "scripts/ci/jobs/core/ruby/hosts.sh",
-            "scripts/ci/jobs/core/ruby/hosts-windows.sh",
+            "scripts/ci/jobs/runtime/ruby/hosts.sh",
+            "scripts/ci/jobs/runtime/ruby/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh",
             "pkg/ext-ruby/**",
             "examples/plugins/ruby/**",
@@ -1783,9 +1795,9 @@
           ],
           "cells": [
             {
-              "name": "core/ruby (hosts, 3.1, ubuntu-22.04)",
+              "name": "runtime/ruby (hosts, 3.1, ubuntu-22.04)",
               "runner": "ubuntu-22.04",
-              "script": "scripts/ci/jobs/core/ruby/hosts.sh",
+              "script": "scripts/ci/jobs/runtime/ruby/hosts.sh",
               "vars": {
                 "RUBY": "3.1",
                 "OS": "ubuntu-22.04",
@@ -1798,9 +1810,9 @@
               }
             },
             {
-              "name": "core/ruby (hosts, 3.4, ubuntu-latest)",
+              "name": "runtime/ruby (hosts, 3.4, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/ruby/hosts.sh",
+              "script": "scripts/ci/jobs/runtime/ruby/hosts.sh",
               "vars": {
                 "RUBY": "3.4",
                 "OS": "ubuntu-latest",
@@ -1813,9 +1825,9 @@
               }
             },
             {
-              "name": "core/ruby (hosts, 4.0, ubuntu-24.04-arm)",
+              "name": "runtime/ruby (hosts, 4.0, ubuntu-24.04-arm)",
               "runner": "ubuntu-24.04-arm",
-              "script": "scripts/ci/jobs/core/ruby/hosts.sh",
+              "script": "scripts/ci/jobs/runtime/ruby/hosts.sh",
               "vars": {
                 "RUBY": "4.0",
                 "OS": "ubuntu-24.04-arm",
@@ -1828,9 +1840,9 @@
               }
             },
             {
-              "name": "core/ruby (hosts, 3.4, macos-latest)",
+              "name": "runtime/ruby (hosts, 3.4, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/ruby/hosts.sh",
+              "script": "scripts/ci/jobs/runtime/ruby/hosts.sh",
               "vars": {
                 "RUBY": "3.4",
                 "OS": "macos-latest",
@@ -1867,8 +1879,8 @@
             "scripts/ext-ruby-host.sh",
             "scripts/host-cases.sh",
             "tests/crosslang/**",
-            "scripts/ci/jobs/core/ruby/hosts.sh",
-            "scripts/ci/jobs/core/ruby/hosts-windows.sh",
+            "scripts/ci/jobs/runtime/ruby/hosts.sh",
+            "scripts/ci/jobs/runtime/ruby/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh"
           ],
           "tools": [
@@ -1888,8 +1900,8 @@
             "scripts/host-cases.sh",
             "tests/crosslang/**",
             "go.work*",
-            "scripts/ci/jobs/core/ruby/hosts.sh",
-            "scripts/ci/jobs/core/ruby/hosts-windows.sh",
+            "scripts/ci/jobs/runtime/ruby/hosts.sh",
+            "scripts/ci/jobs/runtime/ruby/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh",
             "pkg/ext-ruby/**",
             "examples/plugins/ruby/**",
@@ -1898,9 +1910,9 @@
           ],
           "cells": [
             {
-              "name": "core/ruby (hosts-windows, mingw)",
+              "name": "runtime/ruby (hosts-windows, mingw)",
               "runner": "windows-latest",
-              "script": "scripts/ci/jobs/core/ruby/hosts-windows.sh",
+              "script": "scripts/ci/jobs/runtime/ruby/hosts-windows.sh",
               "vars": {
                 "TOOLCHAIN": "mingw",
                 "TARGETS": "ruby"
@@ -1913,9 +1925,9 @@
               }
             },
             {
-              "name": "core/ruby (hosts-windows, msvc)",
+              "name": "runtime/ruby (hosts-windows, msvc)",
               "runner": "windows-latest",
-              "script": "scripts/ci/jobs/core/ruby/hosts-windows.sh",
+              "script": "scripts/ci/jobs/runtime/ruby/hosts-windows.sh",
               "vars": {
                 "TOOLCHAIN": "msvc",
                 "TARGETS": "ruby"
@@ -1932,7 +1944,7 @@
         }
       }
     },
-    "core/php": {
+    "runtime/php": {
       "tools": [
         "php",
         "go",
@@ -1950,7 +1962,7 @@
             "pkg/ext-go/engine/**",
             "pkg/ext-php/**",
             "examples/plugins/php/**",
-            "scripts/ci/jobs/core/php/sdk.sh",
+            "scripts/ci/jobs/runtime/php/sdk.sh",
             "tests/crosslang/**",
             "scripts/lang/common.sh",
             "scripts/lang/php.sh",
@@ -1958,9 +1970,9 @@
           ],
           "cells": [
             {
-              "name": "core/php (sdk, ubuntu-latest, 8.1)",
+              "name": "runtime/php (sdk, ubuntu-latest, 8.1)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/php/sdk.sh",
+              "script": "scripts/ci/jobs/runtime/php/sdk.sh",
               "vars": {
                 "OS": "ubuntu-latest",
                 "PHP": "8.1"
@@ -1974,9 +1986,9 @@
               }
             },
             {
-              "name": "core/php (sdk, ubuntu-latest, 8.4)",
+              "name": "runtime/php (sdk, ubuntu-latest, 8.4)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/php/sdk.sh",
+              "script": "scripts/ci/jobs/runtime/php/sdk.sh",
               "vars": {
                 "OS": "ubuntu-latest",
                 "PHP": "8.4"
@@ -1990,9 +2002,9 @@
               }
             },
             {
-              "name": "core/php (sdk, macos-latest, 8.4)",
+              "name": "runtime/php (sdk, macos-latest, 8.4)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/php/sdk.sh",
+              "script": "scripts/ci/jobs/runtime/php/sdk.sh",
               "vars": {
                 "OS": "macos-latest",
                 "PHP": "8.4"
@@ -2007,9 +2019,9 @@
               "on_request": true
             },
             {
-              "name": "core/php (sdk, windows-latest, 8.4)",
+              "name": "runtime/php (sdk, windows-latest, 8.4)",
               "runner": "windows-latest",
-              "script": "scripts/ci/jobs/core/php/sdk.sh",
+              "script": "scripts/ci/jobs/runtime/php/sdk.sh",
               "vars": {
                 "OS": "windows-latest",
                 "PHP": "8.4"
@@ -2048,8 +2060,8 @@
             "scripts/ext-ruby-host.sh",
             "scripts/host-cases.sh",
             "tests/crosslang/**",
-            "scripts/ci/jobs/core/php/hosts.sh",
-            "scripts/ci/jobs/core/php/hosts-windows.sh",
+            "scripts/ci/jobs/runtime/php/hosts.sh",
+            "scripts/ci/jobs/runtime/php/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh"
           ],
           "tools": [
@@ -2069,8 +2081,8 @@
             "scripts/host-cases.sh",
             "tests/crosslang/**",
             "go.work*",
-            "scripts/ci/jobs/core/php/hosts.sh",
-            "scripts/ci/jobs/core/php/hosts-windows.sh",
+            "scripts/ci/jobs/runtime/php/hosts.sh",
+            "scripts/ci/jobs/runtime/php/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh",
             "pkg/ext-php/**",
             "examples/plugins/php/**",
@@ -2078,9 +2090,9 @@
           ],
           "cells": [
             {
-              "name": "core/php (hosts, 8.1, ubuntu-22.04)",
+              "name": "runtime/php (hosts, 8.1, ubuntu-22.04)",
               "runner": "ubuntu-22.04",
-              "script": "scripts/ci/jobs/core/php/hosts.sh",
+              "script": "scripts/ci/jobs/runtime/php/hosts.sh",
               "vars": {
                 "PHP": "8.1",
                 "OS": "ubuntu-22.04",
@@ -2095,9 +2107,9 @@
               }
             },
             {
-              "name": "core/php (hosts, 8.4, ubuntu-latest)",
+              "name": "runtime/php (hosts, 8.4, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/php/hosts.sh",
+              "script": "scripts/ci/jobs/runtime/php/hosts.sh",
               "vars": {
                 "PHP": "8.4",
                 "OS": "ubuntu-latest",
@@ -2112,9 +2124,9 @@
               }
             },
             {
-              "name": "core/php (hosts, 8.4, ubuntu-24.04-arm)",
+              "name": "runtime/php (hosts, 8.4, ubuntu-24.04-arm)",
               "runner": "ubuntu-24.04-arm",
-              "script": "scripts/ci/jobs/core/php/hosts.sh",
+              "script": "scripts/ci/jobs/runtime/php/hosts.sh",
               "vars": {
                 "PHP": "8.4",
                 "OS": "ubuntu-24.04-arm",
@@ -2129,9 +2141,9 @@
               }
             },
             {
-              "name": "core/php (hosts, 8.4, macos-latest)",
+              "name": "runtime/php (hosts, 8.4, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/php/hosts.sh",
+              "script": "scripts/ci/jobs/runtime/php/hosts.sh",
               "vars": {
                 "PHP": "8.4",
                 "OS": "macos-latest",
@@ -2170,8 +2182,8 @@
             "scripts/ext-ruby-host.sh",
             "scripts/host-cases.sh",
             "tests/crosslang/**",
-            "scripts/ci/jobs/core/php/hosts.sh",
-            "scripts/ci/jobs/core/php/hosts-windows.sh",
+            "scripts/ci/jobs/runtime/php/hosts.sh",
+            "scripts/ci/jobs/runtime/php/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh"
           ],
           "tools": [
@@ -2191,8 +2203,8 @@
             "scripts/host-cases.sh",
             "tests/crosslang/**",
             "go.work*",
-            "scripts/ci/jobs/core/php/hosts.sh",
-            "scripts/ci/jobs/core/php/hosts-windows.sh",
+            "scripts/ci/jobs/runtime/php/hosts.sh",
+            "scripts/ci/jobs/runtime/php/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh",
             "pkg/ext-php/**",
             "examples/plugins/php/**",
@@ -2200,9 +2212,9 @@
           ],
           "cells": [
             {
-              "name": "core/php (hosts-windows, mingw)",
+              "name": "runtime/php (hosts-windows, mingw)",
               "runner": "windows-latest",
-              "script": "scripts/ci/jobs/core/php/hosts-windows.sh",
+              "script": "scripts/ci/jobs/runtime/php/hosts-windows.sh",
               "vars": {
                 "TOOLCHAIN": "mingw",
                 "TARGETS": "php"
@@ -2218,9 +2230,9 @@
               }
             },
             {
-              "name": "core/php (hosts-windows, msvc)",
+              "name": "runtime/php (hosts-windows, msvc)",
               "runner": "windows-latest",
-              "script": "scripts/ci/jobs/core/php/hosts-windows.sh",
+              "script": "scripts/ci/jobs/runtime/php/hosts-windows.sh",
               "vars": {
                 "TOOLCHAIN": "msvc",
                 "TARGETS": "php"
@@ -2239,7 +2251,7 @@
         }
       }
     },
-    "core/lua": {
+    "runtime/lua": {
       "tools": [
         "lua",
         "go",
@@ -2256,8 +2268,8 @@
             "pkg/ext-go/engine/**",
             "pkg/ext-lua/**",
             "examples/plugins/lua/**",
-            "scripts/ci/jobs/core/lua/rock.sh",
-            "scripts/ci/jobs/core/lua/sdk.sh",
+            "scripts/ci/jobs/runtime/lua/rock.sh",
+            "scripts/ci/jobs/runtime/lua/sdk.sh",
             "scripts/ext-lua.sh",
             "scripts/lang/**",
             "tests/crosslang/**"
@@ -2267,8 +2279,8 @@
             "pkg/ext-go/engine/**",
             "pkg/ext-lua/**",
             "examples/plugins/lua/**",
-            "scripts/ci/jobs/core/lua/rock.sh",
-            "scripts/ci/jobs/core/lua/sdk.sh",
+            "scripts/ci/jobs/runtime/lua/rock.sh",
+            "scripts/ci/jobs/runtime/lua/sdk.sh",
             "scripts/ext-lua.sh",
             "tests/crosslang/**",
             "scripts/lang/common.sh",
@@ -2277,9 +2289,9 @@
           ],
           "cells": [
             {
-              "name": "core/lua (sdk, 5.1.5, ubuntu-latest)",
+              "name": "runtime/lua (sdk, 5.1.5, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/lua/sdk.sh",
+              "script": "scripts/ci/jobs/runtime/lua/sdk.sh",
               "vars": {
                 "LUA": "5.1.5",
                 "OS": "ubuntu-latest"
@@ -2292,9 +2304,9 @@
               }
             },
             {
-              "name": "core/lua (sdk, 5.2.4, ubuntu-latest)",
+              "name": "runtime/lua (sdk, 5.2.4, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/lua/sdk.sh",
+              "script": "scripts/ci/jobs/runtime/lua/sdk.sh",
               "vars": {
                 "LUA": "5.2.4",
                 "OS": "ubuntu-latest"
@@ -2307,9 +2319,9 @@
               }
             },
             {
-              "name": "core/lua (sdk, 5.3.6, ubuntu-latest)",
+              "name": "runtime/lua (sdk, 5.3.6, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/lua/sdk.sh",
+              "script": "scripts/ci/jobs/runtime/lua/sdk.sh",
               "vars": {
                 "LUA": "5.3.6",
                 "OS": "ubuntu-latest"
@@ -2322,9 +2334,9 @@
               }
             },
             {
-              "name": "core/lua (sdk, 5.4.9, ubuntu-latest)",
+              "name": "runtime/lua (sdk, 5.4.9, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/lua/sdk.sh",
+              "script": "scripts/ci/jobs/runtime/lua/sdk.sh",
               "vars": {
                 "LUA": "5.4.9",
                 "OS": "ubuntu-latest"
@@ -2337,9 +2349,9 @@
               }
             },
             {
-              "name": "core/lua (sdk, 5.5.1, ubuntu-latest)",
+              "name": "runtime/lua (sdk, 5.5.1, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/lua/sdk.sh",
+              "script": "scripts/ci/jobs/runtime/lua/sdk.sh",
               "vars": {
                 "LUA": "5.5.1",
                 "OS": "ubuntu-latest"
@@ -2352,9 +2364,9 @@
               }
             },
             {
-              "name": "core/lua (sdk, luajit-2.1, ubuntu-latest)",
+              "name": "runtime/lua (sdk, luajit-2.1, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/lua/sdk.sh",
+              "script": "scripts/ci/jobs/runtime/lua/sdk.sh",
               "vars": {
                 "LUA": "luajit-2.1",
                 "OS": "ubuntu-latest"
@@ -2367,9 +2379,9 @@
               }
             },
             {
-              "name": "core/lua (sdk, 5.4.9, macos-latest)",
+              "name": "runtime/lua (sdk, 5.4.9, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/lua/sdk.sh",
+              "script": "scripts/ci/jobs/runtime/lua/sdk.sh",
               "vars": {
                 "LUA": "5.4.9",
                 "OS": "macos-latest"
@@ -2383,9 +2395,9 @@
               "on_request": true
             },
             {
-              "name": "core/lua (sdk, luajit-2.1, macos-latest)",
+              "name": "runtime/lua (sdk, luajit-2.1, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/lua/sdk.sh",
+              "script": "scripts/ci/jobs/runtime/lua/sdk.sh",
               "vars": {
                 "LUA": "luajit-2.1",
                 "OS": "macos-latest"
@@ -2409,8 +2421,8 @@
             "pkg/ext-go/engine/**",
             "pkg/ext-lua/**",
             "examples/plugins/lua/**",
-            "scripts/ci/jobs/core/lua/rock.sh",
-            "scripts/ci/jobs/core/lua/sdk.sh",
+            "scripts/ci/jobs/runtime/lua/rock.sh",
+            "scripts/ci/jobs/runtime/lua/sdk.sh",
             "scripts/ext-lua.sh",
             "scripts/lang/**",
             "tests/crosslang/**"
@@ -2420,8 +2432,8 @@
             "pkg/ext-go/engine/**",
             "pkg/ext-lua/**",
             "examples/plugins/lua/**",
-            "scripts/ci/jobs/core/lua/rock.sh",
-            "scripts/ci/jobs/core/lua/sdk.sh",
+            "scripts/ci/jobs/runtime/lua/rock.sh",
+            "scripts/ci/jobs/runtime/lua/sdk.sh",
             "scripts/ext-lua.sh",
             "tests/crosslang/**",
             "scripts/lang/common.sh",
@@ -2430,9 +2442,9 @@
           ],
           "cells": [
             {
-              "name": "core/lua (rock, ubuntu-latest)",
+              "name": "runtime/lua (rock, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/lua/rock.sh",
+              "script": "scripts/ci/jobs/runtime/lua/rock.sh",
               "vars": {
                 "OS": "ubuntu-latest"
               },
@@ -2468,8 +2480,8 @@
             "scripts/ext-ruby-host.sh",
             "scripts/host-cases.sh",
             "tests/crosslang/**",
-            "scripts/ci/jobs/core/lua/hosts.sh",
-            "scripts/ci/jobs/core/lua/hosts-windows.sh",
+            "scripts/ci/jobs/runtime/lua/hosts.sh",
+            "scripts/ci/jobs/runtime/lua/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh"
           ],
           "tools": [
@@ -2489,8 +2501,8 @@
             "scripts/host-cases.sh",
             "tests/crosslang/**",
             "go.work*",
-            "scripts/ci/jobs/core/lua/hosts.sh",
-            "scripts/ci/jobs/core/lua/hosts-windows.sh",
+            "scripts/ci/jobs/runtime/lua/hosts.sh",
+            "scripts/ci/jobs/runtime/lua/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh",
             "pkg/ext-lua/**",
             "examples/plugins/lua/**",
@@ -2499,9 +2511,9 @@
           ],
           "cells": [
             {
-              "name": "core/lua (hosts, 5.1.5, ubuntu-22.04)",
+              "name": "runtime/lua (hosts, 5.1.5, ubuntu-22.04)",
               "runner": "ubuntu-22.04",
-              "script": "scripts/ci/jobs/core/lua/hosts.sh",
+              "script": "scripts/ci/jobs/runtime/lua/hosts.sh",
               "vars": {
                 "LUA": "5.1.5",
                 "OS": "ubuntu-22.04",
@@ -2515,9 +2527,9 @@
               }
             },
             {
-              "name": "core/lua (hosts, 5.4.9, ubuntu-latest)",
+              "name": "runtime/lua (hosts, 5.4.9, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/lua/hosts.sh",
+              "script": "scripts/ci/jobs/runtime/lua/hosts.sh",
               "vars": {
                 "LUA": "5.4.9",
                 "OS": "ubuntu-latest",
@@ -2531,9 +2543,9 @@
               }
             },
             {
-              "name": "core/lua (hosts, luajit-2.1, ubuntu-24.04-arm)",
+              "name": "runtime/lua (hosts, luajit-2.1, ubuntu-24.04-arm)",
               "runner": "ubuntu-24.04-arm",
-              "script": "scripts/ci/jobs/core/lua/hosts.sh",
+              "script": "scripts/ci/jobs/runtime/lua/hosts.sh",
               "vars": {
                 "LUA": "luajit-2.1",
                 "OS": "ubuntu-24.04-arm",
@@ -2547,9 +2559,9 @@
               }
             },
             {
-              "name": "core/lua (hosts, 5.5.1, macos-latest)",
+              "name": "runtime/lua (hosts, 5.5.1, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/lua/hosts.sh",
+              "script": "scripts/ci/jobs/runtime/lua/hosts.sh",
               "vars": {
                 "LUA": "5.5.1",
                 "OS": "macos-latest",
@@ -2587,8 +2599,8 @@
             "scripts/ext-ruby-host.sh",
             "scripts/host-cases.sh",
             "tests/crosslang/**",
-            "scripts/ci/jobs/core/lua/hosts.sh",
-            "scripts/ci/jobs/core/lua/hosts-windows.sh",
+            "scripts/ci/jobs/runtime/lua/hosts.sh",
+            "scripts/ci/jobs/runtime/lua/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh"
           ],
           "tools": [
@@ -2608,8 +2620,8 @@
             "scripts/host-cases.sh",
             "tests/crosslang/**",
             "go.work*",
-            "scripts/ci/jobs/core/lua/hosts.sh",
-            "scripts/ci/jobs/core/lua/hosts-windows.sh",
+            "scripts/ci/jobs/runtime/lua/hosts.sh",
+            "scripts/ci/jobs/runtime/lua/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh",
             "pkg/ext-lua/**",
             "examples/plugins/lua/**",
@@ -2618,9 +2630,9 @@
           ],
           "cells": [
             {
-              "name": "core/lua (hosts-windows, mingw)",
+              "name": "runtime/lua (hosts-windows, mingw)",
               "runner": "windows-latest",
-              "script": "scripts/ci/jobs/core/lua/hosts-windows.sh",
+              "script": "scripts/ci/jobs/runtime/lua/hosts-windows.sh",
               "vars": {
                 "TOOLCHAIN": "mingw",
                 "TARGETS": "lua"
@@ -2633,9 +2645,9 @@
               }
             },
             {
-              "name": "core/lua (hosts-windows, msvc)",
+              "name": "runtime/lua (hosts-windows, msvc)",
               "runner": "windows-latest",
-              "script": "scripts/ci/jobs/core/lua/hosts-windows.sh",
+              "script": "scripts/ci/jobs/runtime/lua/hosts-windows.sh",
               "vars": {
                 "TOOLCHAIN": "msvc",
                 "TARGETS": "lua"
@@ -2653,7 +2665,7 @@
         }
       }
     },
-    "core/dotnet": {
+    "runtime/dotnet": {
       "tools": [
         "csharp",
         "go",
@@ -2669,7 +2681,7 @@
             "lib/pledge/testdata/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/engine/**",
-            "scripts/ci/jobs/core/dotnet/sdk.sh",
+            "scripts/ci/jobs/runtime/dotnet/sdk.sh",
             "scripts/lang/**",
             "tests/crosslang/**"
           ],
@@ -2677,7 +2689,7 @@
             "lib/pledge/testdata/**",
             "pkg/ext-dotnet/**",
             "pkg/ext-go/engine/**",
-            "scripts/ci/jobs/core/dotnet/sdk.sh",
+            "scripts/ci/jobs/runtime/dotnet/sdk.sh",
             "tests/crosslang/**",
             "scripts/lang/common.sh",
             "scripts/lang/csharp.sh",
@@ -2685,9 +2697,9 @@
           ],
           "cells": [
             {
-              "name": "core/dotnet (sdk, ubuntu-latest)",
+              "name": "runtime/dotnet (sdk, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/dotnet/sdk.sh",
+              "script": "scripts/ci/jobs/runtime/dotnet/sdk.sh",
               "vars": {
                 "OS": "ubuntu-latest"
               },
@@ -2698,9 +2710,9 @@
               }
             },
             {
-              "name": "core/dotnet (sdk, macos-latest)",
+              "name": "runtime/dotnet (sdk, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/dotnet/sdk.sh",
+              "script": "scripts/ci/jobs/runtime/dotnet/sdk.sh",
               "vars": {
                 "OS": "macos-latest"
               },
@@ -2737,8 +2749,8 @@
             "scripts/ext-ruby-host.sh",
             "scripts/host-cases.sh",
             "tests/crosslang/**",
-            "scripts/ci/jobs/core/dotnet/hosts.sh",
-            "scripts/ci/jobs/core/dotnet/hosts-windows.sh",
+            "scripts/ci/jobs/runtime/dotnet/hosts.sh",
+            "scripts/ci/jobs/runtime/dotnet/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh"
           ],
           "tools": [
@@ -2758,17 +2770,17 @@
             "scripts/host-cases.sh",
             "tests/crosslang/**",
             "go.work*",
-            "scripts/ci/jobs/core/dotnet/hosts.sh",
-            "scripts/ci/jobs/core/dotnet/hosts-windows.sh",
+            "scripts/ci/jobs/runtime/dotnet/hosts.sh",
+            "scripts/ci/jobs/runtime/dotnet/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh",
             "pkg/ext-dotnet/**",
             "lib/ledger/**"
           ],
           "cells": [
             {
-              "name": "core/dotnet (hosts, ubuntu-22.04)",
+              "name": "runtime/dotnet (hosts, ubuntu-22.04)",
               "runner": "ubuntu-22.04",
-              "script": "scripts/ci/jobs/core/dotnet/hosts.sh",
+              "script": "scripts/ci/jobs/runtime/dotnet/hosts.sh",
               "vars": {
                 "OS": "ubuntu-22.04",
                 "TARGETS": "csharp"
@@ -2780,9 +2792,9 @@
               }
             },
             {
-              "name": "core/dotnet (hosts, ubuntu-latest)",
+              "name": "runtime/dotnet (hosts, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/dotnet/hosts.sh",
+              "script": "scripts/ci/jobs/runtime/dotnet/hosts.sh",
               "vars": {
                 "OS": "ubuntu-latest",
                 "TARGETS": "csharp"
@@ -2794,9 +2806,9 @@
               }
             },
             {
-              "name": "core/dotnet (hosts, ubuntu-24.04-arm)",
+              "name": "runtime/dotnet (hosts, ubuntu-24.04-arm)",
               "runner": "ubuntu-24.04-arm",
-              "script": "scripts/ci/jobs/core/dotnet/hosts.sh",
+              "script": "scripts/ci/jobs/runtime/dotnet/hosts.sh",
               "vars": {
                 "OS": "ubuntu-24.04-arm",
                 "TARGETS": "csharp"
@@ -2808,9 +2820,9 @@
               }
             },
             {
-              "name": "core/dotnet (hosts, macos-latest)",
+              "name": "runtime/dotnet (hosts, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/dotnet/hosts.sh",
+              "script": "scripts/ci/jobs/runtime/dotnet/hosts.sh",
               "vars": {
                 "OS": "macos-latest",
                 "TARGETS": "csharp"
@@ -2846,8 +2858,8 @@
             "scripts/ext-ruby-host.sh",
             "scripts/host-cases.sh",
             "tests/crosslang/**",
-            "scripts/ci/jobs/core/dotnet/hosts.sh",
-            "scripts/ci/jobs/core/dotnet/hosts-windows.sh",
+            "scripts/ci/jobs/runtime/dotnet/hosts.sh",
+            "scripts/ci/jobs/runtime/dotnet/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh"
           ],
           "tools": [
@@ -2867,17 +2879,17 @@
             "scripts/host-cases.sh",
             "tests/crosslang/**",
             "go.work*",
-            "scripts/ci/jobs/core/dotnet/hosts.sh",
-            "scripts/ci/jobs/core/dotnet/hosts-windows.sh",
+            "scripts/ci/jobs/runtime/dotnet/hosts.sh",
+            "scripts/ci/jobs/runtime/dotnet/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh",
             "pkg/ext-dotnet/**",
             "lib/ledger/**"
           ],
           "cells": [
             {
-              "name": "core/dotnet (hosts-windows, mingw)",
+              "name": "runtime/dotnet (hosts-windows, mingw)",
               "runner": "windows-latest",
-              "script": "scripts/ci/jobs/core/dotnet/hosts-windows.sh",
+              "script": "scripts/ci/jobs/runtime/dotnet/hosts-windows.sh",
               "vars": {
                 "TOOLCHAIN": "mingw",
                 "TARGETS": "csharp"
@@ -2891,9 +2903,9 @@
               }
             },
             {
-              "name": "core/dotnet (hosts-windows, msvc)",
+              "name": "runtime/dotnet (hosts-windows, msvc)",
               "runner": "windows-latest",
-              "script": "scripts/ci/jobs/core/dotnet/hosts-windows.sh",
+              "script": "scripts/ci/jobs/runtime/dotnet/hosts-windows.sh",
               "vars": {
                 "TOOLCHAIN": "msvc",
                 "TARGETS": "csharp"
@@ -2910,7 +2922,7 @@
         }
       }
     },
-    "core/interop": {
+    "runtime/interop": {
       "tools": [
         "go",
         "c",
@@ -2945,13 +2957,13 @@
             "scripts/plugin-mobile-assets.sh",
             "scripts/ext-zig-sync.sh",
             "lib/ledger/**",
-            "scripts/ci/jobs/core/interop/go-engine.sh"
+            "scripts/ci/jobs/runtime/interop/go-engine.sh"
           ],
           "cells": [
             {
-              "name": "core/interop (go-engine, ubuntu-latest)",
+              "name": "runtime/interop (go-engine, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/interop/go-engine.sh",
+              "script": "scripts/ci/jobs/runtime/interop/go-engine.sh",
               "vars": {
                 "OS": "ubuntu-latest"
               },
@@ -2966,9 +2978,9 @@
               }
             },
             {
-              "name": "core/interop (go-engine, macos-latest)",
+              "name": "runtime/interop (go-engine, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/interop/go-engine.sh",
+              "script": "scripts/ci/jobs/runtime/interop/go-engine.sh",
               "vars": {
                 "OS": "macos-latest"
               },
@@ -3008,13 +3020,13 @@
             "scripts/plugin-mobile-assets.sh",
             "scripts/ext-zig-sync.sh",
             "lib/ledger/**",
-            "scripts/ci/jobs/core/interop/c-engine.sh"
+            "scripts/ci/jobs/runtime/interop/c-engine.sh"
           ],
           "cells": [
             {
-              "name": "core/interop (c-engine, static, ubuntu-latest)",
+              "name": "runtime/interop (c-engine, static, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/interop/c-engine.sh",
+              "script": "scripts/ci/jobs/runtime/interop/c-engine.sh",
               "vars": {
                 "LINKAGE": "static",
                 "OS": "ubuntu-latest"
@@ -3037,9 +3049,9 @@
               }
             },
             {
-              "name": "core/interop (c-engine, static, macos-latest)",
+              "name": "runtime/interop (c-engine, static, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/interop/c-engine.sh",
+              "script": "scripts/ci/jobs/runtime/interop/c-engine.sh",
               "vars": {
                 "LINKAGE": "static",
                 "OS": "macos-latest"
@@ -3063,9 +3075,9 @@
               "on_request": true
             },
             {
-              "name": "core/interop (c-engine, dynamic, ubuntu-latest)",
+              "name": "runtime/interop (c-engine, dynamic, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/core/interop/c-engine.sh",
+              "script": "scripts/ci/jobs/runtime/interop/c-engine.sh",
               "vars": {
                 "LINKAGE": "dynamic",
                 "OS": "ubuntu-latest"
@@ -3088,9 +3100,9 @@
               }
             },
             {
-              "name": "core/interop (c-engine, dynamic, macos-latest)",
+              "name": "runtime/interop (c-engine, dynamic, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/core/interop/c-engine.sh",
+              "script": "scripts/ci/jobs/runtime/interop/c-engine.sh",
               "vars": {
                 "LINKAGE": "dynamic",
                 "OS": "macos-latest"
@@ -3171,6 +3183,7 @@
             {
               "name": "base/ext (macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/base/ext.sh",
               "vars": {
                 "OS": "macos-latest"
@@ -3235,6 +3248,7 @@
             {
               "name": "base/ctx (macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/base/ctx.sh",
               "vars": {
                 "OS": "macos-latest"
@@ -3299,6 +3313,7 @@
             {
               "name": "base/ctn (macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/base/ctn.sh",
               "vars": {
                 "OS": "macos-latest"
@@ -3362,6 +3377,7 @@
             {
               "name": "base/cto (macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/base/cto.sh",
               "vars": {
                 "OS": "macos-latest"
@@ -3419,6 +3435,7 @@
             {
               "name": "base/cmd (macos-latest)",
               "runner": "macos-latest",
+              "self_hosted": true,
               "script": "scripts/ci/jobs/base/cmd.sh",
               "vars": {
                 "OS": "macos-latest"
@@ -3430,284 +3447,20 @@
         }
       }
     },
-    "runtime/native": {
+    "runtime/darwin": {
       "tools": [
-        "go",
         "swift",
-        "csharp",
-        "java"
+        "c",
+        "java",
+        "rust"
       ],
       "main_paths": null,
-      "pr_paths": [
-        "src/**",
-        "pkg/ext-go/**",
-        "examples/plugins/go/**",
-        "tests/fixtures/**",
-        "src/ctn/contract/model/linux/**",
-        "pkg/ext-windows/int/model/**",
-        "util/yyjson/**",
-        "util/sha256/**",
-        "lib/pledge/**",
-        "go.work*",
-        "scripts/ci/jobs/runtime/native/native.sh",
-        "scripts/adapters.sh",
-        "scripts/ci/jobs/lib.sh"
-      ],
       "jobs": {
-        "android-package": {
-          "platform": "android",
-          "tools": [
-            "java"
-          ],
-          "pr_paths": [
-            "util/yyjson/**",
-            "util/sha256/**",
-            "lib/pledge/**"
-          ],
-          "pr_platform_paths": [
-            "pkg/ext-android/**",
-            "scripts/ext-android-release.sh",
-            "scripts/release/ext-android/**",
-            "scripts/ci/jobs/runtime/native/android-package.sh",
-            "src/ctx/web/**",
-            "tests/fixtures/web/**",
-            "scripts/web-*.sh"
-          ],
-          "cells": [
-            {
-              "name": "runtime/native (android-package, ubuntu-latest)",
-              "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/runtime/native/android-package.sh",
-              "vars": {
-                "OS": "ubuntu-latest"
-              },
-              "setup": {
-                "go": "1.27.x",
-                "go_cache": "true",
-                "java": "17",
-                "android_packages": "platform-tools"
-              }
-            }
-          ]
-        },
-        "dist-branch": {
-          "tools": [
-            "go"
-          ],
-          "pr_paths": [
-            "scripts/dist-branch*.sh",
-            "scripts/release/*/distribute.sh",
-            "scripts/release-treehash.sh",
-            "scripts/ci/jobs/runtime/native/dist-branch.sh"
-          ],
-          "cells": [
-            {
-              "name": "runtime/native (dist-branch, ubuntu-latest)",
-              "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/runtime/native/dist-branch.sh",
-              "vars": {
-                "OS": "ubuntu-latest"
-              },
-              "setup": {}
-            }
-          ]
-        },
-        "dotnet": {
-          "tools": [
-            "csharp"
-          ],
-          "pr_paths": [],
-          "pr_platform_paths": [
-            "src/ctx/system/**/windows/**",
-            "pkg/ext-windows/int/model/**",
-            "pkg/ext-windows/web/**",
-            "scripts/dotnet/**",
-            "scripts/ci/jobs/runtime/native/dotnet.sh",
-            "pkg/ext-windows/act/capture/surface/**",
-            "tests/fixtures/system/pointer/**",
-            "tests/crosslang/pointer_provider_test.go",
-            "scripts/pointer-provider.sh"
-          ],
-          "cells": [
-            {
-              "name": "runtime/native (dotnet, windows-latest)",
-              "runner": "windows-latest",
-              "script": "scripts/ci/jobs/runtime/native/dotnet.sh",
-              "vars": {
-                "OS": "windows-latest"
-              },
-              "setup": {
-                "go": "1.27.x",
-                "go_cache": "true",
-                "dotnet": "8.0.x"
-              }
-            }
-          ]
-        },
-        "ios-package": {
-          "platform": "ios",
-          "tools": [
-            "swift"
-          ],
-          "pr_paths": [
-            "util/yyjson/**",
-            "util/sha256/**",
-            "lib/pledge/**"
-          ],
-          "pr_platform_paths": [
-            "pkg/ext-darwin/**",
-            "scripts/ext-darwin-release.sh",
-            "scripts/release/apple.sh",
-            "scripts/release/ext-ios/**",
-            "scripts/release/ext-macos/**",
-            "scripts/ci/jobs/runtime/native/ios-package.sh",
-            "src/ctx/web/**",
-            "tests/fixtures/web/**",
-            "scripts/web-*.sh"
-          ],
-          "cells": [
-            {
-              "name": "runtime/native (ios-package, macos-latest)",
-              "runner": "macos-latest",
-              "script": "scripts/ci/jobs/runtime/native/ios-package.sh",
-              "vars": {
-                "OS": "macos-latest"
-              },
-              "setup": {
-                "go": "1.27.x",
-                "go_cache": "true"
-              }
-            }
-          ]
-        },
-        "java": {
-          "tools": [
-            "java"
-          ],
-          "pr_paths": [
-            "src/ctx/system/**/android/**",
-            "pkg/ext-android/int/model/**",
-            "scripts/system-android.sh",
-            "scripts/network-android.sh",
-            "scripts/ml-android.sh",
-            "scripts/ci/jobs/runtime/native/java.sh"
-          ],
-          "cells": [
-            {
-              "name": "runtime/native (java, ubuntu-latest)",
-              "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/runtime/native/java.sh",
-              "vars": {
-                "OS": "ubuntu-latest"
-              },
-              "setup": {
-                "go": "1.27.x",
-                "go_cache": "true"
-              }
-            },
-            {
-              "name": "runtime/native (java, macos-latest)",
-              "runner": "macos-latest",
-              "script": "scripts/ci/jobs/runtime/native/java.sh",
-              "vars": {
-                "OS": "macos-latest"
-              },
-              "setup": {
-                "go": "1.27.x",
-                "go_cache": "true"
-              }
-            }
-          ]
-        },
-        "linux-desktop": {
-          "on_request": true,
-          "tools": [
-            "go"
-          ],
-          "pr_paths": [
-            "src/ctx/system/capture/**",
-            "scripts/verify-linux-desktop.sh",
-            "scripts/adapters.sh",
-            "scripts/ci/jobs/runtime/native/linux-desktop.sh"
-          ],
-          "cells": [
-            {
-              "name": "runtime/native (linux-desktop, ubuntu-latest)",
-              "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/runtime/native/linux-desktop.sh",
-              "vars": {
-                "OS": "ubuntu-latest"
-              },
-              "setup": {
-                "go": "1.27.x",
-                "go_cache": "true"
-              },
-              "timeout": 15
-            }
-          ]
-        },
-        "native": {
-          "tools": [
-            "go"
-          ],
-          "cells": [
-            {
-              "name": "runtime/native (native, ubuntu-latest)",
-              "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/runtime/native/native.sh",
-              "vars": {
-                "OS": "ubuntu-latest"
-              },
-              "setup": {
-                "go": "1.27.x",
-                "go_cache": "true",
-                "dotnet": "8.0.x"
-              }
-            },
-            {
-              "name": "runtime/native (native, windows-latest)",
-              "runner": "windows-latest",
-              "script": "scripts/ci/jobs/runtime/native/native.sh",
-              "vars": {
-                "OS": "windows-latest"
-              },
-              "setup": {
-                "go": "1.27.x",
-                "go_cache": "true",
-                "dotnet": "8.0.x"
-              }
-            }
-          ]
-        },
-        "standalone-modules": {
-          "push_only": true,
-          "tools": [
-            "go"
-          ],
-          "cells": [
-            {
-              "name": "runtime/native (standalone-modules, ubuntu-latest)",
-              "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/runtime/native/standalone-modules.sh",
-              "vars": {
-                "OS": "ubuntu-latest"
-              },
-              "setup": {
-                "go": "1.27.x",
-                "go_cache": "false"
-              }
-            }
-          ]
-        },
         "swift": {
-          "tools": [
-            "swift"
-          ],
-          "pr_paths": [],
           "pr_platform_paths": [
             "src/ctx/system/**/ios/**",
             "pkg/ext-darwin/int/model/**",
-            "scripts/ci/jobs/runtime/native/swift.sh",
+            "scripts/ci/jobs/runtime/darwin/swift.sh",
             "pkg/ext-darwin/act/capture/surface/Sources/ExtSystem/AppleEvent.swift",
             "pkg/ext-darwin/act/capture/surface/Tests/ExtSystemTests/AppleEventTests.swift",
             "tests/fixtures/system/appleevent/**",
@@ -3720,11 +3473,15 @@
             "scripts/pointer-provider.sh",
             "scripts/surface-click-darwin.sh"
           ],
+          "tools": [
+            "swift"
+          ],
+          "pr_paths": [],
           "cells": [
             {
-              "name": "runtime/native (swift, macos-latest)",
+              "name": "runtime/darwin (swift, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/runtime/native/swift.sh",
+              "script": "scripts/ci/jobs/runtime/darwin/swift.sh",
               "vars": {
                 "OS": "macos-latest"
               },
@@ -3734,60 +3491,52 @@
               }
             }
           ]
-        }
-      }
-    },
-    "runtime/wamr": {
-      "tools": [
-        "c",
-        "java",
-        "swift",
-        "rust"
-      ],
-      "main_paths": [
-        "examples/android-consumer/**",
-        "util/yyjson/**",
-        "util/sha256/**",
-        "lib/pledge/**",
-        "pkg/ext-android/**",
-        "pkg/ext-go/core/**",
-        "pkg/ext-go/cengine/**",
-        "examples/ledger/go/**",
-        "pkg/ext-darwin/**",
-        "pkg/ext-rust/**",
-        "pkg/ext-android/web/**",
-        "pkg/ext-darwin/web/**",
-        "scripts/ci/jobs/runtime/wamr/**",
-        "scripts/ext-*wamr*.sh",
-        "scripts/ext-android-consumer.sh",
-        "scripts/ext-android-release.sh",
-        "scripts/ext-darwin-xcframework.sh",
-        "scripts/plugin-*wamr*.sh"
-      ],
-      "pr_paths": [
-        "examples/android-consumer/**",
-        "util/yyjson/**",
-        "util/sha256/**",
-        "lib/pledge/**",
-        "pkg/ext-android/**",
-        "pkg/ext-go/core/**",
-        "pkg/ext-go/cengine/**",
-        "examples/ledger/go/**",
-        "pkg/ext-darwin/**",
-        "pkg/ext-rust/**",
-        "pkg/ext-android/web/**",
-        "pkg/ext-darwin/web/**",
-        "scripts/ci/jobs/runtime/wamr/**",
-        "scripts/ext-*wamr*.sh",
-        "scripts/ext-android-consumer.sh",
-        "scripts/ext-android-release.sh",
-        "scripts/ext-darwin-xcframework.sh",
-        "scripts/plugin-*wamr*.sh"
-      ],
-      "jobs": {
-        "apple": {
+        },
+        "package": {
+          "platform": "ios",
+          "pr_platform_paths": [
+            "pkg/ext-darwin/**",
+            "scripts/ext-darwin-release.sh",
+            "scripts/release/apple.sh",
+            "scripts/release/ext-ios/**",
+            "scripts/release/ext-macos/**",
+            "scripts/ci/jobs/runtime/darwin/package.sh",
+            "src/ctx/web/**",
+            "tests/fixtures/web/**",
+            "scripts/web-*.sh"
+          ],
+          "tools": [
+            "swift"
+          ],
+          "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/**"
+          ],
+          "cells": [
+            {
+              "name": "runtime/darwin (package, macos-latest)",
+              "runner": "macos-latest",
+              "script": "scripts/ci/jobs/runtime/darwin/package.sh",
+              "vars": {
+                "OS": "macos-latest"
+              },
+              "setup": {
+                "go": "1.27.x",
+                "go_cache": "true"
+              }
+            }
+          ]
+        },
+        "wamr": {
           "platform": "ios",
           "on_request": true,
+          "tools": [
+            "c",
+            "java",
+            "swift",
+            "rust"
+          ],
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
@@ -3801,13 +3550,33 @@
             "pkg/ext-darwin/web/**",
             "scripts/ext-darwin*wamr*.sh",
             "scripts/ext-darwin-xcframework.sh",
-            "scripts/ci/jobs/runtime/wamr/apple.sh"
+            "scripts/ci/jobs/runtime/darwin/wamr.sh"
+          ],
+          "main_paths": [
+            "examples/android-consumer/**",
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/**",
+            "pkg/ext-android/**",
+            "pkg/ext-go/core/**",
+            "pkg/ext-go/cengine/**",
+            "examples/ledger/go/**",
+            "pkg/ext-darwin/**",
+            "pkg/ext-rust/**",
+            "pkg/ext-android/web/**",
+            "pkg/ext-darwin/web/**",
+            "scripts/ci/jobs/runtime/*/wamr*.sh",
+            "scripts/ext-*wamr*.sh",
+            "scripts/ext-android-consumer.sh",
+            "scripts/ext-android-release.sh",
+            "scripts/ext-darwin-xcframework.sh",
+            "scripts/plugin-*wamr*.sh"
           ],
           "cells": [
             {
-              "name": "runtime/wamr (apple, macos-latest)",
+              "name": "runtime/darwin (wamr, macos-latest)",
               "runner": "macos-latest",
-              "script": "scripts/ci/jobs/runtime/wamr/apple.sh",
+              "script": "scripts/ci/jobs/runtime/darwin/wamr.sh",
               "vars": {
                 "OS": "macos-latest"
               },
@@ -3820,50 +3589,100 @@
               "wamr_cache": true
             }
           ]
-        },
-        "emulator": {
-          "platform": "android",
-          "on_request": true,
+        }
+      }
+    },
+    "runtime/android": {
+      "tools": [
+        "java",
+        "c",
+        "swift",
+        "rust"
+      ],
+      "main_paths": null,
+      "jobs": {
+        "java": {
+          "tools": [
+            "java"
+          ],
           "pr_paths": [
-            "util/yyjson/**",
-            "util/sha256/**",
-            "lib/pledge/**",
-            "pkg/ext-rust/**",
-            "pkg/ext-go/core/**",
-            "pkg/ext-go/cengine/**",
-            "examples/ledger/go/**",
-            "scripts/plugin-*wamr*.sh",
-            "pkg/ext-android/**",
-            "pkg/ext-android/web/**",
-            "examples/android-consumer/**",
-            "scripts/ext-android*wamr*.sh",
-            "scripts/ext-android-consumer.sh",
-            "scripts/ext-android-release.sh",
-            "scripts/ci/jobs/runtime/wamr/emulator.sh",
-            "scripts/ci/jobs/runtime/wamr/emulator-device.sh"
+            "src/ctx/system/**/android/**",
+            "pkg/ext-android/int/model/**",
+            "scripts/system-android.sh",
+            "scripts/network-android.sh",
+            "scripts/ml-android.sh",
+            "scripts/ci/jobs/runtime/android/java.sh"
           ],
           "cells": [
             {
-              "name": "runtime/wamr (emulator, ubuntu-latest)",
+              "name": "runtime/android (java, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/runtime/wamr/emulator.sh",
+              "script": "scripts/ci/jobs/runtime/android/java.sh",
               "vars": {
                 "OS": "ubuntu-latest"
               },
               "setup": {
-                "java": "17",
-                "rust": "1.98.1",
-                "rust_targets": "wasm32-wasip1",
-                "rust_components": "",
-                "gradle": "8.14.3"
+                "go": "1.27.x",
+                "go_cache": "true"
+              }
+            },
+            {
+              "name": "runtime/android (java, macos-latest)",
+              "runner": "macos-latest",
+              "script": "scripts/ci/jobs/runtime/android/java.sh",
+              "vars": {
+                "OS": "macos-latest"
               },
-              "timeout": 60,
-              "wamr_cache": true,
-              "android_emulator": "scripts/ci/jobs/runtime/wamr/emulator-device.sh"
+              "setup": {
+                "go": "1.27.x",
+                "go_cache": "true"
+              }
             }
           ]
         },
-        "jdk": {
+        "package": {
+          "platform": "android",
+          "pr_platform_paths": [
+            "pkg/ext-android/**",
+            "scripts/ext-android-release.sh",
+            "scripts/release/ext-android/**",
+            "scripts/ci/jobs/runtime/android/package.sh",
+            "src/ctx/web/**",
+            "tests/fixtures/web/**",
+            "scripts/web-*.sh"
+          ],
+          "tools": [
+            "java"
+          ],
+          "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/**"
+          ],
+          "cells": [
+            {
+              "name": "runtime/android (package, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/runtime/android/package.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {
+                "go": "1.27.x",
+                "go_cache": "true",
+                "java": "17",
+                "android_packages": "platform-tools"
+              }
+            }
+          ]
+        },
+        "wamr-jdk": {
+          "tools": [
+            "c",
+            "java",
+            "swift",
+            "rust"
+          ],
           "pr_paths": [
             "util/yyjson/**",
             "util/sha256/**",
@@ -3879,13 +3698,33 @@
             "scripts/ext-android*wamr*.sh",
             "scripts/ext-android-consumer.sh",
             "scripts/ext-android-release.sh",
-            "scripts/ci/jobs/runtime/wamr/jdk.sh"
+            "scripts/ci/jobs/runtime/android/wamr-jdk.sh"
+          ],
+          "main_paths": [
+            "examples/android-consumer/**",
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/**",
+            "pkg/ext-android/**",
+            "pkg/ext-go/core/**",
+            "pkg/ext-go/cengine/**",
+            "examples/ledger/go/**",
+            "pkg/ext-darwin/**",
+            "pkg/ext-rust/**",
+            "pkg/ext-android/web/**",
+            "pkg/ext-darwin/web/**",
+            "scripts/ci/jobs/runtime/*/wamr*.sh",
+            "scripts/ext-*wamr*.sh",
+            "scripts/ext-android-consumer.sh",
+            "scripts/ext-android-release.sh",
+            "scripts/ext-darwin-xcframework.sh",
+            "scripts/plugin-*wamr*.sh"
           ],
           "cells": [
             {
-              "name": "runtime/wamr (jdk, ubuntu-latest)",
+              "name": "runtime/android (wamr-jdk, ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/runtime/wamr/jdk.sh",
+              "script": "scripts/ci/jobs/runtime/android/wamr-jdk.sh",
               "vars": {
                 "OS": "ubuntu-latest"
               },
@@ -3899,26 +3738,274 @@
               "wamr_cache": true
             }
           ]
+        },
+        "wamr-emulator": {
+          "platform": "android",
+          "on_request": true,
+          "tools": [
+            "c",
+            "java",
+            "swift",
+            "rust"
+          ],
+          "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/**",
+            "pkg/ext-rust/**",
+            "pkg/ext-go/core/**",
+            "pkg/ext-go/cengine/**",
+            "examples/ledger/go/**",
+            "scripts/plugin-*wamr*.sh",
+            "pkg/ext-android/**",
+            "pkg/ext-android/web/**",
+            "examples/android-consumer/**",
+            "scripts/ext-android*wamr*.sh",
+            "scripts/ext-android-consumer.sh",
+            "scripts/ext-android-release.sh",
+            "scripts/ci/jobs/runtime/android/wamr-emulator.sh",
+            "scripts/ci/jobs/runtime/android/wamr-emulator-device.sh"
+          ],
+          "main_paths": [
+            "examples/android-consumer/**",
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/**",
+            "pkg/ext-android/**",
+            "pkg/ext-go/core/**",
+            "pkg/ext-go/cengine/**",
+            "examples/ledger/go/**",
+            "pkg/ext-darwin/**",
+            "pkg/ext-rust/**",
+            "pkg/ext-android/web/**",
+            "pkg/ext-darwin/web/**",
+            "scripts/ci/jobs/runtime/*/wamr*.sh",
+            "scripts/ext-*wamr*.sh",
+            "scripts/ext-android-consumer.sh",
+            "scripts/ext-android-release.sh",
+            "scripts/ext-darwin-xcframework.sh",
+            "scripts/plugin-*wamr*.sh"
+          ],
+          "cells": [
+            {
+              "name": "runtime/android (wamr-emulator, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/runtime/android/wamr-emulator.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {
+                "java": "17",
+                "rust": "1.98.1",
+                "rust_targets": "wasm32-wasip1",
+                "rust_components": "",
+                "gradle": "8.14.3"
+              },
+              "timeout": 60,
+              "wamr_cache": true,
+              "android_emulator": "scripts/ci/jobs/runtime/android/wamr-emulator-device.sh"
+            }
+          ]
         }
       }
     },
-    "runtime/web-js": {
+    "runtime/windows": {
+      "tools": [
+        "go",
+        "csharp"
+      ],
+      "main_paths": null,
+      "jobs": {
+        "guests": {
+          "tools": [
+            "go"
+          ],
+          "pr_paths": [
+            "src/**",
+            "pkg/ext-go/**",
+            "examples/plugins/go/**",
+            "tests/fixtures/**",
+            "src/ctn/contract/model/linux/**",
+            "pkg/ext-windows/int/model/**",
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/**",
+            "go.work*",
+            "scripts/ci/jobs/runtime/windows/guests.sh",
+            "scripts/adapters.sh",
+            "scripts/ci/jobs/lib.sh"
+          ],
+          "cells": [
+            {
+              "name": "runtime/windows (guests, windows-latest)",
+              "runner": "windows-latest",
+              "script": "scripts/ci/jobs/runtime/windows/guests.sh",
+              "vars": {
+                "OS": "windows-latest"
+              },
+              "setup": {
+                "go": "1.27.x",
+                "go_cache": "true",
+                "dotnet": "8.0.x"
+              }
+            }
+          ]
+        },
+        "desktop": {
+          "pr_platform_paths": [
+            "src/ctx/system/**/windows/**",
+            "pkg/ext-windows/int/model/**",
+            "pkg/ext-windows/web/**",
+            "scripts/dotnet/**",
+            "scripts/ci/jobs/runtime/windows/desktop.sh",
+            "pkg/ext-windows/act/capture/surface/**",
+            "tests/fixtures/system/pointer/**",
+            "tests/crosslang/pointer_provider_test.go",
+            "scripts/pointer-provider.sh"
+          ],
+          "tools": [
+            "csharp"
+          ],
+          "pr_paths": [],
+          "cells": [
+            {
+              "name": "runtime/windows (desktop, windows-latest)",
+              "runner": "windows-latest",
+              "script": "scripts/ci/jobs/runtime/windows/desktop.sh",
+              "vars": {
+                "OS": "windows-latest"
+              },
+              "setup": {
+                "go": "1.27.x",
+                "go_cache": "true",
+                "dotnet": "8.0.x"
+              }
+            }
+          ]
+        },
+        "libraries": {
+          "pr_platform_paths": [
+            "pkg/ext-windows/int/model/**",
+            "pkg/ext-windows/act/capture/audio/**",
+            "pkg/ext-windows/act/clipboard/**",
+            "pkg/ext-windows/act/capture/surface/**",
+            "pkg/ext-windows/web/**",
+            "scripts/ci/jobs/runtime/windows/libraries.sh",
+            "scripts/dotnet/**",
+            "scripts/lang/common.sh",
+            "scripts/lang/dotnet.sh"
+          ],
+          "tools": [
+            "csharp"
+          ],
+          "pr_paths": [],
+          "main_paths": [
+            "pkg/ext-windows/int/model/**",
+            "pkg/ext-windows/act/capture/audio/**",
+            "pkg/ext-windows/act/clipboard/**",
+            "pkg/ext-windows/act/capture/surface/**",
+            "pkg/ext-windows/web/**",
+            "scripts/ci/jobs/runtime/windows/libraries.sh",
+            "scripts/dotnet/**",
+            "scripts/lang/**"
+          ],
+          "cells": [
+            {
+              "name": "runtime/windows (libraries, windows-latest)",
+              "runner": "windows-latest",
+              "script": "scripts/ci/jobs/runtime/windows/libraries.sh",
+              "vars": {
+                "OS": "windows-latest"
+              },
+              "setup": {
+                "dotnet": "8.0.x"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "runtime/linux": {
+      "tools": [
+        "go"
+      ],
+      "main_paths": null,
+      "jobs": {
+        "guests": {
+          "pr_paths": [
+            "src/**",
+            "pkg/ext-go/**",
+            "examples/plugins/go/**",
+            "tests/fixtures/**",
+            "src/ctn/contract/model/linux/**",
+            "pkg/ext-windows/int/model/**",
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/**",
+            "go.work*",
+            "scripts/ci/jobs/runtime/linux/guests.sh",
+            "scripts/adapters.sh",
+            "scripts/ci/jobs/lib.sh"
+          ],
+          "cells": [
+            {
+              "name": "runtime/linux (guests, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/runtime/linux/guests.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {
+                "go": "1.27.x",
+                "go_cache": "true",
+                "dotnet": "8.0.x"
+              }
+            }
+          ]
+        },
+        "desktop": {
+          "on_request": true,
+          "pr_paths": [
+            "src/ctx/system/capture/**",
+            "scripts/verify-linux-desktop.sh",
+            "scripts/adapters.sh",
+            "scripts/ci/jobs/runtime/linux/desktop.sh"
+          ],
+          "cells": [
+            {
+              "name": "runtime/linux (desktop, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/runtime/linux/desktop.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {
+                "go": "1.27.x",
+                "go_cache": "true"
+              },
+              "timeout": 15
+            }
+          ]
+        }
+      }
+    },
+    "runtime/web": {
       "tools": [
         "es"
       ],
       "main_paths": null,
-      "pr_paths": [
-        "pkg/ext-web/**",
-        "examples/web/extensions/**",
-        "scripts/ci/jobs/runtime/web-js.sh"
-      ],
       "jobs": {
-        "web-js": {
+        "web": {
+          "pr_paths": [
+            "pkg/ext-web/**",
+            "examples/web/extensions/**",
+            "scripts/ci/jobs/runtime/web.sh"
+          ],
           "cells": [
             {
-              "name": "runtime/web-js (ubuntu-latest)",
+              "name": "runtime/web (ubuntu-latest)",
               "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/runtime/web-js.sh",
+              "script": "scripts/ci/jobs/runtime/web.sh",
               "vars": {
                 "OS": "ubuntu-latest"
               },
@@ -3932,55 +4019,59 @@
         }
       }
     },
-    "runtime/dotnet-windows": {
+    "runtime/publish": {
       "tools": [
-        "csharp"
+        "go"
       ],
-      "main_paths": [
-        "pkg/ext-windows/int/model/**",
-        "pkg/ext-windows/act/capture/audio/**",
-        "pkg/ext-windows/act/clipboard/**",
-        "pkg/ext-windows/act/capture/surface/**",
-        "pkg/ext-windows/web/**",
-        "scripts/ci/jobs/runtime/dotnet-windows.sh",
-        "scripts/dotnet/**",
-        "scripts/lang/**"
-      ],
-      "pr_paths": [
-        "pkg/ext-windows/int/model/**",
-        "pkg/ext-windows/act/capture/audio/**",
-        "pkg/ext-windows/act/clipboard/**",
-        "pkg/ext-windows/act/capture/surface/**",
-        "pkg/ext-windows/web/**",
-        "scripts/ci/jobs/runtime/dotnet-windows.sh",
-        "scripts/dotnet/**",
-        "scripts/lang/common.sh",
-        "scripts/lang/dotnet.sh"
-      ],
+      "main_paths": null,
       "jobs": {
-        "dotnet-windows": {
-          "pr_paths": [],
-          "pr_platform_paths": [
-            "pkg/ext-windows/int/model/**",
-            "pkg/ext-windows/act/capture/audio/**",
-            "pkg/ext-windows/act/clipboard/**",
-            "pkg/ext-windows/act/capture/surface/**",
-            "pkg/ext-windows/web/**",
-            "scripts/ci/jobs/runtime/dotnet-windows.sh",
-            "scripts/dotnet/**",
-            "scripts/lang/common.sh",
-            "scripts/lang/dotnet.sh"
+        "dist-branch": {
+          "pr_paths": [
+            "scripts/dist-branch*.sh",
+            "scripts/release/*/distribute.sh",
+            "scripts/release-treehash.sh",
+            "scripts/ci/jobs/runtime/publish/dist-branch.sh"
           ],
           "cells": [
             {
-              "name": "runtime/dotnet-windows (windows-latest)",
-              "runner": "windows-latest",
-              "script": "scripts/ci/jobs/runtime/dotnet-windows.sh",
+              "name": "runtime/publish (dist-branch, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/runtime/publish/dist-branch.sh",
               "vars": {
-                "OS": "windows-latest"
+                "OS": "ubuntu-latest"
+              },
+              "setup": {}
+            }
+          ]
+        },
+        "standalone-modules": {
+          "push_only": true,
+          "pr_paths": [
+            "src/**",
+            "pkg/ext-go/**",
+            "examples/plugins/go/**",
+            "tests/fixtures/**",
+            "src/ctn/contract/model/linux/**",
+            "pkg/ext-windows/int/model/**",
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/**",
+            "go.work*",
+            "scripts/ci/jobs/runtime/publish/standalone-modules.sh",
+            "scripts/adapters.sh",
+            "scripts/ci/jobs/lib.sh"
+          ],
+          "cells": [
+            {
+              "name": "runtime/publish (standalone-modules, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/runtime/publish/standalone-modules.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
               },
               "setup": {
-                "dotnet": "8.0.x"
+                "go": "1.27.x",
+                "go_cache": "false"
               }
             }
           ]

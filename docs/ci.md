@@ -133,7 +133,10 @@ Two things keep this from turning `main` red:
   tag=ext-windows-vX.Y.Z`), and on a pull request only when that check itself changes.
 
 Adding or removing a label re-plans a pull request's run, and a newer run of the same pull request or
-branch cancels the older one. Pull request tests use Linux by default. Platform labels, `ci:full`,
+branch cancels the older one. The cancelled run's `<Workflow> result` check is skipped rather than
+failed, since the newer run reports its own; a skipped check counts as passing for a branch rule, so
+a run cancelled by hand with no newer run behind it should be re-run before merging. Pull request
+tests use Linux by default. Platform labels, `ci:full`,
 and release dry runs can schedule other runners. Main tests cover every platform.
 
 ## Labels

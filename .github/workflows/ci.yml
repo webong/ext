@@ -200,7 +200,11 @@ jobs:
   result:
     name: ${{ github.workflow }} result
     needs: [plan, build, test, test-macos]
-    if: always()
+    # Not when the run itself was cancelled, as a newer run of the same pull request or branch
+    # does (adding a label re-plans): that run reports its own result, and this one would only
+    # show a red check for work that never failed. A job GitHub cancels because no runner took it
+    # does not cancel the run, so that still fails here and rerun.yml still sees it.
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Check the plan and matrix result

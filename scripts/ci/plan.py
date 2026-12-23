@@ -36,9 +36,11 @@ A cell marked "self_hosted" may run on a self-hosted macOS runner instead of its
 when --self-hosted gives that runner's labels, which ci.yml passes only for a trusted run (a push, a
 manual run, or a pull request from a branch of this repository) and only while the repository
 variable CI_SELF_HOSTED_MACOS holds them. Such a cell keeps its name and runner, gains "runs_on" (the
-labels) and "self_hosted": true, and joins the uncapped matrix: the runner takes one job at a time,
-so the cap would only hold back the hosted macOS cells queued beside it. Its shared lib build is
-that runner's own, since a build holds the absolute paths of the machine it was made on.
+labels) and "self_hosted": true, and joins the uncapped matrix: each runner takes one job at a time,
+so the cap would only hold back the hosted macOS cells queued beside it. It builds lib/pledge and
+lib/ledger itself instead of taking the shared build: a build holds the absolute paths of the runner
+directory it was made in, which differ between runner instances on one machine, and on Apple silicon
+the build takes about as long as uploading and downloading it.
 
 Usage: plan.py --event EVENT --workflow engine|core|base|runtime [--labels 'a,b'] [--changed FILE]
                [--self-hosted 'self-hosted,label']
@@ -124,11 +126,6 @@ def lib_key(runner):
     return f"ext-lib-{runner}"
 
 
-def host_of(cell):
-    """Where a cell runs: its self-hosted runner's labels, else its hosted runner."""
-    return "-".join(cell["runs_on"]) if cell.get("runs_on") else cell["runner"]
-
-
 def route(cell, self_hosted):
     """Sends a cell marked self_hosted to the self-hosted runner when one is given."""
     if self_hosted and cell.get("self_hosted"):
@@ -165,17 +162,11 @@ def workflows(table):
 
 def lib_builds(cells, workflow):
     """The build stage's cells: one per runner that a selected cell takes the shared build on."""
-    hosts = {}
-    for cell in cells:
-        if cell.get("lib"):
-            hosts.setdefault(host_of(cell), cell)
-    builds = []
-    for host, cell in sorted(hosts.items()):
-        build = {"name": f"{workflow}/lib ({host})", "runner": cell["runner"], "lib": lib_key(host)}
-        if cell.get("runs_on"):
-            build["runs_on"] = cell["runs_on"]
-        builds.append(build)
-    return builds
+    runners = sorted({cell["runner"] for cell in cells if cell.get("lib")})
+    return [
+        {"name": f"{workflow}/lib ({runner})", "runner": runner, "lib": lib_key(runner)}
+        for runner in runners
+    ]
 
 
 def plan(table, event, labels, changed, workflow, self_hosted=()):
@@ -218,9 +209,8 @@ def plan(table, event, labels, changed, workflow, self_hosted=()):
             for cell in cells:
                 cell = {key: value for key, value in cell.items() if key != "on_request"}
                 cell = route(scope_cell(cell, job_targets(area, job), selected), self_hosted)
-                if job.get("lib") and platform_of(job, cell) in LIB_PLATFORMS:
-                    key = lib_key(host_of(cell))
-                    cell = dict(cell, lib=key, vars=dict(cell["vars"], LIB=key))
+                if job.get("lib") and platform_of(job, cell) in LIB_PLATFORMS and not cell.get("self_hosted"):
+                    cell = dict(cell, lib=lib_key(cell["runner"]), vars=dict(cell["vars"], LIB=lib_key(cell["runner"])))
                 planned.append(dict(cell, exports=export_vars(cell)))
                 count += 1
         areas[name] = count
@@ -338,7 +328,7 @@ def main():
             f.write("| Area | Cells |\n| --- | --- |\n")
             for name, count in areas.items():
                 f.write(f"| {name} | {count} |\n")
-            f.write(f"\nShared lib builds: {', '.join(host_of(b) for b in builds) or 'none'}.\n")
+            f.write(f"\nShared lib builds: {', '.join(b['runner'] for b in builds) or 'none'}.\n")
             routed = sum(bool(cell.get("self_hosted")) for cell in cells)
             f.write(f"\nOn the self-hosted macOS runner ({', '.join(self_hosted) or 'none configured'}): {routed} cells.\n")
             f.write(f"\nRelease dry runs: {', '.join(packages) or 'none'} ({len(release_cells)} cells).\n")

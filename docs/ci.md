@@ -147,9 +147,11 @@ passes the repository variable `CI_SELF_HOSTED_MACOS` (comma-separated, such as 
 for a push, a manual run or a pull request from a branch of this repository, and nothing for a pull
 request from a fork. A routed cell keeps its name and `runner`, so its check keeps its name; it gains
 `runs_on` (the labels, which `ci.yml` runs it on) and `self_hosted`. It runs in the uncapped matrix,
-since the runner takes one job at a time, and its shared lib build is the runner's own
-(`<workflow>/lib (self-hosted-ext-mac)`), because a build holds the absolute paths of the machine it
-was made on. On that runner each cell first sets `HOME` to a directory under `$RUNNER_TEMP`, which the
+since each runner instance takes one job at a time. It builds `lib/pledge` and `lib/ledger` itself
+rather than taking the shared build: a build holds the absolute paths of the runner directory it was
+made in, which differ between the instances on one machine, and on Apple silicon it takes about 15
+seconds, no longer than the upload and download it replaces. Several instances can serve the same
+labels. On that runner each cell first sets `HOME` to a directory under `$RUNNER_TEMP`, which the
 runner empties after every job: Ext finds its per-user roots, caches and trust from `$HOME`, and a
 test must not touch those of the machine's owner.
 

@@ -419,17 +419,12 @@ class CIPlanTests(unittest.TestCase):
                 others, macos = split_macos(routed)
                 self.assertFalse(any(cell.get("self_hosted") for cell in macos))
                 self.assertTrue(all(cell in others for cell in routed if cell.get("self_hosted")))
-                # A lib build is made where its cells run: the self-hosted cells share their own,
-                # and the hosted macOS cells keep the hosted one.
-                builds = {build["lib"]: build for build in lib_builds(routed, workflow)}
-                for cell in routed:
-                    if cell.get("lib"):
-                        self.assertEqual(builds[cell["lib"]].get("runs_on"), cell.get("runs_on"), cell["name"])
+                # A self-hosted cell builds the libraries itself: a build holds the absolute paths
+                # of the runner directory it was made in. The hosted cells keep the shared build.
+                self.assertFalse(any("lib" in cell or "LIB" in cell["vars"] for cell in routed if cell.get("self_hosted")))
+                self.assertFalse(any("runs_on" in build for build in lib_builds(routed, workflow)))
         core = plan(self.areas, "push", [], [".github/ci/areas.json"], "core", labels)[0]
-        keys = {(cell["lib"], bool(cell.get("self_hosted"))) for cell in core
-                if cell.get("lib") and cell["runner"] == "macos-latest"}
-        self.assertEqual({key for key, _ in keys}, {"ext-lib-macos-latest", "ext-lib-self-hosted-ext-mac"})
-        self.assertEqual(len(keys), 2)
+        self.assertIn("ext-lib-macos-latest", {cell.get("lib") for cell in core if not cell.get("self_hosted")})
         # Only a macOS cell may be marked.
         table = copy.deepcopy(self.areas)
         table["areas"]["core/go"]["jobs"]["hosts"]["cells"][0]["self_hosted"] = True

@@ -160,7 +160,7 @@ esac
 
 go test ./src/ctx/internal/adapterenv -count=1 -json | python3 scripts/check-go-test-results.py TestDeclaredDependenciesReplaceInheritedHints TestHostDispatcherReplacesInheritedHints
 if [[ "$(go env GOOS)" != windows ]]; then
-  go test ./src/ctx/system/service/credential/client -count=1 -json | python3 scripts/check-go-test-results.py TestGetDeclaredUsesHostProtocol TestGetDeclaredUsesProductPrefix
+  go test ./src/ctx/system/service/credential/client -count=1 -json | python3 scripts/check-go-test-results.py TestGetDeclaredUsesHostProtocol TestGetDeclaredIgnoresAProductPrefix
 fi
 # Browser fixtures execute POSIX shell guests; require every selected case there.
 if [[ "$(go env GOOS)" != windows ]]; then

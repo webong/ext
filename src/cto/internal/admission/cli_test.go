@@ -68,6 +68,7 @@ func TestAdmissionCLI(t *testing.T) {
 	home, outside := t.TempDir(), t.TempDir()
 	env := append(os.Environ(), "EXT_HOME="+home)
 	command := func(args ...string) *exec.Cmd { c := exec.Command(cli, args...); c.Dir, c.Env = outside, env; return c }
+	program := func(args ...string) *exec.Cmd { c := exec.Command(cto, args...); c.Dir, c.Env = outside, env; return c }
 	run := func(args ...string) {
 		t.Helper()
 		if out, err := command(args...).CombinedOutput(); err != nil {
@@ -210,7 +211,8 @@ func TestAdmissionCLI(t *testing.T) {
 				t.Fatal(err)
 			}
 			wr.Close()
-			c := command("sandbox", "exec", "--launch-fd", "3")
+			// cto is a program, not an ext command: its launch descriptor reaches it directly.
+			c := program("exec", "--launch-fd", "3")
 			c.ExtraFiles = []*os.File{rd}
 			out, err := c.CombinedOutput()
 			if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 2 || !strings.Contains(string(out), "not valid JSON") {
@@ -219,8 +221,8 @@ func TestAdmissionCLI(t *testing.T) {
 		})
 	}
 
-	// The command wrapper must preserve the confinement frontend's exit code.
-	out, err := command("sandbox", "exec").CombinedOutput()
+	// The program must report the confinement frontend's usage exit code.
+	out, err := program("exec").CombinedOutput()
 	if exit, ok := err.(*exec.ExitError); !ok || exit.ExitCode() != 2 {
 		t.Fatalf("wrapper: %v: %s", err, out)
 	}

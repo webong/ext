@@ -29,26 +29,21 @@ export EXT_AGENDA_LIBRARY=$(find_library ext_agenda "$build/agenda")
 suffix=; [[ $(go env GOOS) != windows ]] || suffix=.exe
 cli="$build/ext$suffix"
 cp "$(bash scripts/build-ext-cli.sh "$build/cli")" "$cli"
-mkdir -p "$build/ctx-package"
-go build -o "$build/ctx-package/ctx$suffix" ./src/ctx
-cp src/ctx/package.json "$build/ctx-package/ext.json"
-"$cli" package seal "$build/ctx-package" --version acceptance >/dev/null
+# ctx is a program, not an ext command: the action workflow runs ctx itself.
+ctx="$build/ctx$suffix"
+go build -o "$ctx" ./src/ctx
 # Fresh fixture even if builds are reused.
 fixture_parent=$(mktemp -d "$build/run.XXXXXX")
 python3 "$adapters/python/agenda_acceptance.py" --ext "$cli" --root "$fixture_parent/fixture" --action-contract > "$fixture_parent/fixture.json"
 export EXT_HOME="$fixture_parent/fixture/ext-home"
 export EXT_LEDGER_PATH="$fixture_parent/ledger"
-"$cli" package pack "$build/ctx-package" --output "$fixture_parent/ctx.zip"
-digest=$(python3 -c 'import hashlib,sys; print(hashlib.sha256(open(sys.argv[1],"rb").read()).hexdigest())' "$fixture_parent/ctx.zip")
-"$cli" package install "$fixture_parent/ctx.zip" --sha256 "$digest"
-"$cli" package trust ext/ctx
-"$cli" ctx action plan --installer python --request "$fixture_parent/fixture/request.json" > "$fixture_parent/plan.json"
+"$ctx" action plan --installer python --request "$fixture_parent/fixture/request.json" > "$fixture_parent/plan.json"
 run=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["proposal"]["run"])' "$fixture_parent/plan.json")
 approval=$(python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["approval_digest"])' "$fixture_parent/plan.json")
-if "$cli" ctx action execute "$run"; then echo 'Unapproved action executed' >&2; exit 1; fi
-if "$cli" ctx action approve "$run" wrong; then echo 'Wrong digest approved' >&2; exit 1; fi
-"$cli" ctx action approve "$run" "$approval" > "$fixture_parent/approved.json"
-"$cli" ctx action execute "$run" > "$fixture_parent/completed.json"
+if "$ctx" action execute "$run"; then echo 'Unapproved action executed' >&2; exit 1; fi
+if "$ctx" action approve "$run" wrong; then echo 'Wrong digest approved' >&2; exit 1; fi
+"$ctx" action approve "$run" "$approval" > "$fixture_parent/approved.json"
+"$ctx" action execute "$run" > "$fixture_parent/completed.json"
 "$cli" package inventory --installer python --json > "$fixture_parent/inventory.json"
 python3 - "$fixture_parent" <<'PY'
 import json,sys
@@ -61,8 +56,8 @@ assert any(r['package']=='ext-agenda-acceptance' and r['version']=='1.0.0' for r
 f=Path(json.loads((p/'fixture.json').read_text())['effect']);s=f.stat()
 (p/'effect.json').write_text(json.dumps([s.st_ino,s.st_mtime_ns]))
 PY
-"$cli" ctx action resume "$run" > "$fixture_parent/resumed.json"
-"$cli" ctx action resume "$run" > "$fixture_parent/resumed-twice.json"
+"$ctx" action resume "$run" > "$fixture_parent/resumed.json"
+"$ctx" action resume "$run" > "$fixture_parent/resumed-twice.json"
 python3 - "$fixture_parent" <<'PY'
 import json,sys
 from pathlib import Path
@@ -73,7 +68,7 @@ go test ./src/ctx/action ./src/ctx/system/service/action -count=1 -json |
  python3 scripts/check-go-test-results.py TestApprovedActionWorkflow TestApprovedActionRefusesChangedEvidence TestApprovedActionProcessRecovery
 # A second, independent environment exercises the public embedded-host API.
 python3 "$adapters/python/agenda_acceptance.py" --ext "$cli" --root "$fixture_parent/embedded" --action-contract > "$fixture_parent/embedded.json"
-EXT_HOME="$fixture_parent/embedded/ext-home" EXT_HOST_EXECUTABLE="$cli" \
+EXT_HOME="$fixture_parent/embedded/ext-home" \
  EXT_ACTION_REQUEST="$fixture_parent/embedded/request.json" EXT_ACTION_INSTALLER=python \
  go test ./src/ctx/action -run '^TestInstalledActionAcceptance$' -count=1 -timeout=5m -json | \
  python3 scripts/check-go-test-results.py TestInstalledActionAcceptance

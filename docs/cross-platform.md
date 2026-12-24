@@ -1,6 +1,6 @@
 # Cross-platform support
 
-ext ctx uses a native Go core on macOS, Linux, and Windows. Tool-specific behavior
+ctx uses a native Go core on macOS, Linux, and Windows. Tool-specific behavior
 lives in adapter packages, with POSIX implementations for macOS and Linux and
 PowerShell implementations where Windows needs them.
 
@@ -39,7 +39,7 @@ Build and install Ext with its CTX package locally:
 
 ~~~sh
 ./install.sh
-ext ctx version
+ctx version
 ~~~
 
 On Windows, from a source checkout:

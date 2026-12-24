@@ -1,4 +1,4 @@
-// cto is a program: a command line on its own, an ext.command/v1 guest when ext starts it.
+// cto is a program: a command line on its own, and the guest of its installed package when a host starts it on the command socket.
 package main
 
 import (

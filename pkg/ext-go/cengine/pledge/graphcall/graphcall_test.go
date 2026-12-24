@@ -109,8 +109,15 @@ func newFixture(t *testing.T) fixture {
 	return f
 }
 
-// install seals the test binary as a package id that serves example.value/v1.
-func (f fixture) install(t *testing.T, id, mode string, command bool) {
+// The ways a provider asks to be started on the command socket.
+const (
+	stdio            = ""
+	socketCommand    = "command"    // a socket command in its ext.command/v1 metadata
+	socketEntrypoint = "entrypoint" // the socket transport on its entrypoint
+)
+
+// install seals the test binary as a package id that serves example.value/v1, started as socket says.
+func (f fixture) install(t *testing.T, id, mode string, socket string) {
 	t.Helper()
 	self, err := os.Executable()
 	if err != nil {
@@ -130,10 +137,10 @@ func (f fixture) install(t *testing.T, id, mode string, command bool) {
 		Descriptor: plugin.Descriptor{APIVersion: plugin.APIVersion, Identity: plugin.Identity{ID: id, Version: "1.0.0"},
 			Contracts: []plugin.Contract{{ContractRef: value, Operations: []plugin.Operation{{Name: "read"}, {Name: "refuse"}}}}},
 		Artifacts:   []packagekit.Artifact{{Name: "executable", Path: "provider"}},
-		Entrypoints: []packagekit.Entrypoint{{Name: "main", Runtime: packagekit.ExecutableRuntime, Artifact: "executable", Protocols: []string{plugin.APIVersion}}},
+		Entrypoints: []packagekit.Entrypoint{{Name: "main", Runtime: packagekit.ExecutableRuntime, Artifact: "executable", Protocols: []string{plugin.APIVersion}, Transport: transport(socket)}},
 	}, source)
 	manifest.Descriptor.Identity.Revision = "test-v1"
-	if command {
+	if socket == socketCommand {
 		manifest.Metadata = map[string]json.RawMessage{CommandMetadataKey: json.RawMessage(`{"commands":[{"name":"provider","transport":"socket"}]}`)}
 	}
 	encoded, err := json.MarshalIndent(manifest, "", "  ")
@@ -183,7 +190,7 @@ func call(t *testing.T, f fixture, operation string) (json.RawMessage, error) {
 func TestCallsAnApprovedProviderOverStandardStreams(t *testing.T) {
 	f := newFixture(t)
 	f.options.Environment = append(f.options.Environment, "EXT_GRAPHCALL_PROVIDER=process", "EXT_GRAPHCALL_ID=example/value")
-	f.install(t, "example/value", "process", false)
+	f.install(t, "example/value", "process", stdio)
 	f.trust("example/value")
 	got, err := call(t, f, "read")
 	if err != nil {
@@ -197,7 +204,7 @@ func TestCallsAnApprovedProviderOverStandardStreams(t *testing.T) {
 func TestCallsAProviderStartedAsACommand(t *testing.T) {
 	f := newFixture(t)
 	f.options.Environment = append(f.options.Environment, "EXT_GRAPHCALL_PROVIDER=command")
-	f.install(t, "example/command", "command", true)
+	f.install(t, "example/command", "command", socketCommand)
 	f.trust("example/command")
 	got, err := call(t, f, "read")
 	if err != nil {
@@ -208,10 +215,31 @@ func TestCallsAProviderStartedAsACommand(t *testing.T) {
 	}
 }
 
+func TestCallsAProviderWhoseEntrypointTakesTheSocket(t *testing.T) {
+	f := newFixture(t)
+	f.options.Environment = append(f.options.Environment, "EXT_GRAPHCALL_PROVIDER=command")
+	f.install(t, "example/command", "command", socketEntrypoint)
+	f.trust("example/command")
+	got, err := call(t, f, "read")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != `{"value":"from command"}` {
+		t.Fatalf("result = %s", got)
+	}
+}
+
+func transport(socket string) string {
+	if socket == socketEntrypoint {
+		return packagekit.TransportSocket
+	}
+	return ""
+}
+
 func TestProviderRefusalIsARemoteError(t *testing.T) {
 	f := newFixture(t)
 	f.options.Environment = append(f.options.Environment, "EXT_GRAPHCALL_PROVIDER=process", "EXT_GRAPHCALL_ID=example/value")
-	f.install(t, "example/value", "process", false)
+	f.install(t, "example/value", "process", stdio)
 	f.trust("example/value")
 	_, err := call(t, f, "refuse")
 	var remote *plugin.RemoteError
@@ -225,12 +253,12 @@ func TestRefusesWhatIsNotApprovedOrNotThere(t *testing.T) {
 	if _, err := call(t, f, "read"); !errors.Is(err, ErrNoProvider) {
 		t.Fatalf("empty store: %v", err)
 	}
-	f.install(t, "example/value", "process", false)
+	f.install(t, "example/value", "process", stdio)
 	if _, err := call(t, f, "read"); !errors.Is(err, ErrNotApproved) {
 		t.Fatalf("untrusted: %v", err)
 	}
 	f.trust("example/value")
-	f.install(t, "example/other", "process", false)
+	f.install(t, "example/other", "process", stdio)
 	f.trust("example/other")
 	if _, err := call(t, f, "read"); !errors.Is(err, ErrAmbiguous) {
 		t.Fatalf("two approved: %v", err)
@@ -240,7 +268,7 @@ func TestRefusesWhatIsNotApprovedOrNotThere(t *testing.T) {
 func TestApprovalIsForTheBytesReviewed(t *testing.T) {
 	f := newFixture(t)
 	f.options.Environment = append(f.options.Environment, "EXT_GRAPHCALL_PROVIDER=process", "EXT_GRAPHCALL_ID=example/value")
-	f.install(t, "example/value", "process", false)
+	f.install(t, "example/value", "process", stdio)
 	f.trust("example/value")
 	// A changed artifact no longer matches the approval.
 	if err := os.WriteFile(filepath.Join(f.options.Root, "example", "value", "provider"), []byte("changed"), 0o700); err != nil {

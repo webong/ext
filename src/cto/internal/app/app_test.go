@@ -14,7 +14,7 @@ import (
 
 func runCommand(args ...string) (int, string, string) {
 	var stdout, stderr bytes.Buffer
-	code := Run("ext sandbox", args, &stdout, &stderr)
+	code := Run("cto", args, &stdout, &stderr)
 	return code, stdout.String(), stderr.String()
 }
 
@@ -31,7 +31,7 @@ func TestUsage(t *testing.T) {
 			t.Errorf("%q: exit %d, want %d", args, code, ExitUsage)
 		}
 	}
-	if code, out, _ := runCommand("help"); code != 0 || !strings.Contains(out, "sandbox exec") {
+	if code, out, _ := runCommand("help"); code != 0 || !strings.Contains(out, "cto exec") {
 		t.Errorf("help: %d %q", code, out)
 	}
 }
@@ -57,7 +57,7 @@ func TestRefusedLaunchExits125(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, _, stderr := runCommand("exec", "--grant", path, "--accept", "lifecycle.fresh", "--", "/bin/true")
-	if code != ExitRefused || !strings.Contains(stderr, "sandbox exec:") {
+	if code != ExitRefused || !strings.Contains(stderr, "cto exec:") {
 		t.Errorf("exit %d, stderr %q", code, stderr)
 	}
 }

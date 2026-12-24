@@ -1,6 +1,6 @@
 // Package app is the control product's command. It is the launch step of
 // docs/adr-sandboxing.md: a runner (the
-// plugin engine, workload's local driver, a person) starts `ext sandbox exec` with a grant, and
+// plugin engine, workload's local driver, a person) starts `cto exec` with a grant, and
 // the command confines its own process with src/cto/internal/confine and becomes the guest.
 //
 //	cto exec --grant FILE [--driver NAME] [--accept CLASS,...] [--runner CLASS,...]
@@ -43,8 +43,7 @@ const (
 // MaxLaunchBytes bounds a launch read from a descriptor.
 const MaxLaunchBytes = 4 << 20
 
-// Run runs the control command. name is the command prefix used in messages,
-// either "cto" or "ext sandbox".
+// Run runs the control command. name is the command prefix used in messages.
 func Run(name string, args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprintf(stderr, "usage: %s exec|check\n", name)

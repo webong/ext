@@ -91,21 +91,25 @@ func TestAdmissionCLI(t *testing.T) {
 		if err = os.WriteFile(path, data, 0700); err != nil {
 			t.Fatal(err)
 		}
-		contracts := []pledge.Contract{commandContract}
-		if id == "test/cto" {
-			contracts = append(contracts, admissionContract)
+		// CTO is no command: it serves admission from an entrypoint that takes the command
+		// socket. The consumer is an ordinary addon command that requires admission.
+		contracts := []pledge.Contract{admissionContract}
+		if id == "test/admission" {
+			contracts = []pledge.Contract{commandContract}
 		}
 		m, err := packages.ExecutableManifest(id, "1.0.0", contracts, path)
 		if err != nil {
 			t.Fatal(err)
 		}
-		name := "sandbox"
-		if id == "test/admission" {
-			name = "admission-fixture"
+		if id == "test/cto" {
+			for i := range m.Entrypoints {
+				m.Entrypoints[i].Transport = packagekit.TransportSocket
+			}
+		} else {
 			m.Descriptor.Reverse = []pledge.Contract{admissionContract}
 			m.Requires = []packagekit.Dependency{{Contract: admissionContract.ContractRef, Operation: "run", Provider: "test/cto"}}
+			m.Metadata = map[string]json.RawMessage{"ext.command/v1": json.RawMessage(`{"commands":[{"name":"admission-fixture","transport":"socket"}]}`)}
 		}
-		m.Metadata = map[string]json.RawMessage{"ext.command/v1": json.RawMessage(fmt.Sprintf(`{"commands":[{"name":%q,"transport":"socket","fdFlags":["--launch-fd","--status-fd"]}]}`, name))}
 		if err = store.WriteManifest(dir, m); err != nil {
 			t.Fatal(err)
 		}

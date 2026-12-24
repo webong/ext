@@ -245,8 +245,8 @@ engine's limits, including that it is not a complete sandbox, are in
 its content. It needs an evaluator adapter installed and trusted through `ctx`.
 
 ```sh
-ext ctn verify module.wasm
-ext ctn verify --timeout 5s --json contract.hex
+ctn verify module.wasm
+ctn verify --timeout 5s --json contract.hex
 ```
 
 See [ctn verify](ctn-verify.md) for the rules, verdicts and exit statuses.

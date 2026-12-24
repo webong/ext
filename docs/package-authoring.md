@@ -50,8 +50,8 @@ ext package seal ./out --os linux --arch amd64 --version 1.4.0
 
 `seal` replaces the template with the sealed manifest and leaves every other
 file where it is. `--version` (also accepted by `pack`, `build` and `test`)
-records the identity's version, which a template cannot know. The release
-bundle seals ctx, ctn and cto this way, from `src/<product>/package.json`.
+records the identity's version, which a template cannot know. `scripts/install-product.sh`
+seals ctn and cto this way, from `src/<product>/package.json`.
 
 ## Builds in any language
 
@@ -110,6 +110,17 @@ executable package also declares artifacts and entrypoints. Source templates can
 leave hashes and revisions for packing to fill; sealed local packages must pass
 integrity validation. `requires`, metadata, assets and configuration schemas keep
 their existing roles. Installation never grants trust.
+
+A process entrypoint may declare its transport. `"stdio"`, the default, speaks the
+protocol on the standard streams. `"socket"` has the host connect over the command
+socket instead (`EXT_COMMAND_ADDR` and `EXT_COMMAND_TOKEN`), so a program that is also a
+command line keeps its own standard streams; CTN and CTO declare it. Only a process
+entrypoint has a transport, and the sealed manifest keeps it:
+
+```json
+{"name": "main", "runtime": "process", "artifact": "executable",
+ "protocols": ["ext.io.pc/v1"], "transport": "socket"}
+```
 
 Runtime descriptors are derived from identity, contracts and reverse contracts.
 They use `ext.io.pc/v1` and the handshake operation `session.hello`. They do not

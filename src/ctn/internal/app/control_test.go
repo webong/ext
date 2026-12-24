@@ -1,7 +1,6 @@
 package app
 
 import (
-	"encoding/json"
 	sealer "github.com/webong/ext/pkg/ext-go/cengine/pledge/packages"
 	"os"
 	"os/exec"
@@ -13,6 +12,7 @@ import (
 	"github.com/webong/ext/pkg/ext-go/cengine/pledge/home"
 	"github.com/webong/ext/pkg/ext-go/cengine/pledge/host/store"
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
+	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"github.com/webong/ext/src/ctn/internal/sandboxadmission"
 )
 
@@ -34,15 +34,17 @@ func installCTO(t *testing.T, approve bool) {
 		t.Skipf("CTO cannot be built here (the module is outside the workspace): %v\n%s", err, output)
 	}
 	contracts := []pledge.Contract{
-		{ContractRef: pledge.ContractRef{Name: "ext.command", Version: "v1"}, Operations: []pledge.Operation{{Name: "run", Progress: true}}},
 		{ContractRef: pledge.ContractRef{Name: sandboxadmission.ContractName, Version: sandboxadmission.ContractVersion}, Operations: []pledge.Operation{{Name: sandboxadmission.OperationRun}}},
 	}
 	manifest, err := sealer.ExecutableManifest("ext/cto", "dev", contracts, executable)
 	if err != nil {
 		t.Fatal(err)
 	}
-	manifest.Descriptor.Identity.Revision = "command-v1"
-	manifest.Metadata = map[string]json.RawMessage{"ext.command/v1": json.RawMessage(`{"commands":[{"name":"cto","transport":"socket"}]}`)}
+	// As src/cto/package.json declares it: CTO's entrypoint takes the command socket.
+	manifest.Descriptor.Identity.Revision = "socket-v1"
+	for i := range manifest.Entrypoints {
+		manifest.Entrypoints[i].Transport = packagekit.TransportSocket
+	}
 	if err := store.WriteManifest(source, manifest); err != nil {
 		t.Fatal(err)
 	}

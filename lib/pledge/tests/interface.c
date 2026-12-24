@@ -763,6 +763,27 @@ int main(int argc, char **argv) {
   ext_pledge_free(call(0,"package.validate","{\"apiVersion\":\"ext.io/v1\",\"kind\":\"other\",\"identity\":{\"id\":\"example/provider\",\"revision\":\"r1\"},\"contracts\":[{\"name\":\"example\",\"version\":\"v1\",\"operations\":[{\"name\":\"read\"}]}]}",EXT_PLEDGE_INVALID));
   ext_pledge_free(call(0,"package.validate","{\"apiVersion\":\"ext.io/v1\",\"kind\":\"package\",\"identity\":{\"id\":\"example/provider\",\"revision\":\"r1\"},\"contracts\":[{\"name\":\"example\",\"version\":\"v1\",\"operations\":[{\"name\":\"read\"}]}],\"descriptor\":{}}",EXT_PLEDGE_INVALID));
   ext_pledge_free(call(0,"descriptor.validate","{\"apiVersion\":\"ext.plugin/v1\",\"identity\":{\"id\":\"example/provider\",\"revision\":\"r1\"},\"contracts\":[{\"name\":\"example\",\"version\":\"v1\",\"operations\":[{\"name\":\"read\"}]}]}",EXT_PLEDGE_INVALID));
+  /* An entrypoint's transport: stdio or socket, and only for a process. */
+  {
+    static const char *const head =
+        "{\"apiVersion\":\"ext.io/v1\",\"kind\":\"package\",\"identity\":{\"id\":\"example/provider\",\"revision\":\"r1\"},"
+        "\"contracts\":[{\"name\":\"example\",\"version\":\"v1\",\"operations\":[{\"name\":\"read\"}]}],"
+        "\"artifacts\":[{\"name\":\"executable\",\"path\":\"bin/provider\",\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\"}],"
+        "\"entrypoints\":[{\"name\":\"main\",\"artifact\":\"executable\",\"protocols\":[\"ext.io.pc/v1\"],";
+    static const struct { const char *tail; ext_pledge_status want; } cases[] = {
+        {"\"runtime\":\"process\"}]}", EXT_PLEDGE_OK},
+        {"\"runtime\":\"process\",\"transport\":\"stdio\"}]}", EXT_PLEDGE_OK},
+        {"\"runtime\":\"process\",\"transport\":\"socket\"}]}", EXT_PLEDGE_OK},
+        {"\"runtime\":\"process\",\"transport\":\"pipe\"}]}", EXT_PLEDGE_INVALID},
+        {"\"runtime\":\"process\",\"transport\":1}]}", EXT_PLEDGE_INVALID},
+        {"\"runtime\":\"wasm\",\"transport\":\"socket\"}]}", EXT_PLEDGE_INVALID},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+      char manifest[2048];
+      snprintf(manifest, sizeof manifest, "%s%s", head, cases[i].tail);
+      ext_pledge_free(call(0, "package.validate", manifest, cases[i].want));
+    }
+  }
   /* describe serves interface.json as it is. */
   FILE *f = fopen(EXT_INTERFACE_JSON, "rb");
   CHECK(f != NULL, "open %s", EXT_INTERFACE_JSON);

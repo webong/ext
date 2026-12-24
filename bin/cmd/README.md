@@ -127,8 +127,9 @@ descriptors beyond the flag parsing (which is unit-tested), the environment gues
 (`EXT_PLEDGE_LIBRARY`, `EXT_LEDGER_LIBRARY`, `EXT_COMMAND_*`, `EXT_HOST_EXECUTABLE`), the exit code
 141 of a closed pipe, and dependency checks at launch for packages with `requires`.
 
-`tests/e2e_products.sh` builds ctx, ctn and cto, seals them with `ext package seal` and checks that
-`ext` discovers and dispatches to them and refuses a changed executable.
+`tests/e2e_products.sh` builds ctx, ctn and cto and checks that none is an ext command: `ext` lists and
+dispatches to none of them, each runs as its own program, ctn and cto seal (`ext package seal`), install and
+trust as packages with no `ext.command`, and a changed executable is refused.
 
 ## What the host does not know
 

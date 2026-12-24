@@ -68,7 +68,7 @@ the transport requirements but not the boundaries is skipped, and when every suc
 route was skipped for its boundary the error is `plugin.ErrDenied`. So a consumer
 that refuses to run an untrusted package in its own process asks for
 `{runtime, confined, kernel}`. Nothing reports `confined` yet: a process launch
-confined through `ext sandbox exec` will.
+confined through `cto exec` will.
 
 ## Generic relay
 

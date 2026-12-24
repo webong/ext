@@ -1,4 +1,4 @@
-// ctx is a program: a command line on its own, an ext.command/v1 guest when ext starts it.
+// ctx is a program: a command line. It is not an Ext package; it uses Ext through its libraries.
 package main
 
 import (

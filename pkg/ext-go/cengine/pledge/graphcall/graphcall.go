@@ -39,8 +39,9 @@ var (
 )
 
 // CommandMetadataKey declares the commands of a package that the host starts as command guests
-// (ext.command/v1). A provider that declares a socket command is started as one; any other is
-// started as a plain process that speaks the plugin protocol on its standard streams.
+// (ext.command/v1). A provider is started on the command socket when an entrypoint declares the
+// socket transport or it declares a socket command; any other is started as a plain process that
+// speaks the plugin protocol on its standard streams.
 const CommandMetadataKey = "ext.command/v1"
 
 // TrustFile is the name of the trust ledger inside a package store's root.
@@ -316,8 +317,14 @@ func names(manifests []packagekit.Manifest) string {
 	return strings.Join(out, ", ")
 }
 
-// hostsAsCommand reports whether the package declares a command served over a socket.
+// hostsAsCommand reports whether the package is started on the command socket: an entrypoint
+// declares the socket transport, or the package declares a command served over a socket.
 func hostsAsCommand(m packagekit.Manifest) bool {
+	for _, e := range m.Entrypoints {
+		if e.Socket() {
+			return true
+		}
+	}
 	raw, ok := m.Metadata[CommandMetadataKey]
 	if !ok {
 		return false

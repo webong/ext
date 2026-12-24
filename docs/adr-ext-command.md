@@ -1,39 +1,36 @@
-# One public `ext` command with product packages
+# One public `ext` command; addon packages extend it
 
-Status: implemented in the source, release builder and installers. No release has
-been published from this change yet.
+Status: implemented in the source, release builder and installers. Amended 2026-12-24: the
+products are not ext commands.
 
-`ext` is the main installer and combined entry point. CTX, CTN and CTO are programs
+`ext` is the main installer and the engine's command. CTX, CTN and CTO are programs
 under `src/`: each module root is `package main` and builds one executable (`ctx`,
-`ctn`, `cto`) that is its own command line and, when ext starts it as an installed
-package, the `ext.command/v1` guest. They export no Go library API
-([products as programs](adr-products-as-programs.md)). A product does not import
+`ctn`, `cto`) that is its own command line. None is an ext command: ext's command line names
+no product ([products as programs](adr-products-as-programs.md)). A product does not import
 another product, and `ext` does not link them into its binary.
 
 ## Dispatch
 
-`ext ctx`, `ext ctn`, `ext cto` and `ext sandbox` resolve through the same package
-registry as any other command. Each package declares its commands in the
-`ext.command/v1` manifest metadata, serves `ext.command.run` and is verified
-before launch. `ext commands` and `ext which` show the package source and version.
-The product binaries are the package artifacts ext installs, and they also run on their own.
+An addon package extends ext's command line by declaring commands in the `ext.command/v1`
+manifest metadata and serving `ext.command.run`; it is verified before launch, and `ext commands`
+and `ext which` show its source and version. No product does this (until 2026-12-24 `ext ctx`,
+`ext ctn`, `ext cto` and `ext sandbox` resolved this way).
 
-The first-party package directories ship beside `bin/ext` under
-`bin/ext-packages/`. They are part of the same release trust boundary as `ext`;
-external packages installed under `EXT_HOME/packages` still need explicit
-`ext package trust` approval tied to their content digest. A package from a
-different source cannot silently replace a first-party command with the same
-name.
+Packages laid out beside `bin/ext` under `bin/ext-packages/` are bundled: they are part of the
+same trust boundary as that `ext`. The release archive carries none. Packages installed under
+`EXT_HOME/packages` still need explicit `ext package trust` approval tied to their content
+digest. A package from a different source cannot silently replace a bundled command with the
+same name.
 
-Commands that need normal standard streams declare `transport: "socket"`.
+Commands that need normal standard streams declare `transport: "socket"`, and a package
+that serves contracts from a program with its own standard streams declares it on its entrypoint.
 Ext starts their guest with inherited stdin and connected stdout/stderr, and
 carries plugin frames on a local loopback connection authenticated by a random
-per-launch token. This preserves CTX's piped input and CTN's command output.
+per-launch token. This preserves a command's piped input and output.
 The ordinary JSON-line stdio package transport remains available to other
 packages. Descriptor flags in the trusted declaration permit explicit numeric
-file descriptors to reach a product that needs them, such as CTO's launch and
-status descriptors. Ext's host dispatch lives in `bin/cmd`;
-each product owns its guest entry in `src/<product>/internal/entry`.
+file descriptors to reach a command that needs them. Ext's host dispatch lives in `bin/cmd`;
+each product owns its entry (command line or package guest) in `src/<product>/internal/entry`.
 
 The plugin engine has reverse calls and a route registry for guest-to-guest
 communication. Product-to-product calls use declared plugin capabilities and
@@ -67,12 +64,11 @@ provider processes. A C++ host is not part of this migration.
 
 ## Releases
 
-`ext-vX.Y.Z` builds the public `ext` binary and the three verified package
-artifacts for each supported platform. The archive has one public executable.
-CTX, CTN and CTO keep their own Go module APIs and version labels inside their
-package manifests. Publish module path tags for the product libraries and their
-new dependencies before external `go get`; those tags are independent of the
-`ext-v*` binary tag. New standalone `ctx-v*` and `ctn-v*` binary releases stop.
+`ext-vX.Y.Z` builds the public `ext` binary and the engine's libraries (`ext-lib/`) for each
+supported platform, and nothing else: since 2026-12-24 the archive carries no product package.
+The products are installed from source with `scripts/install-product.sh`; a release of their own
+is still to be decided. Publish module path tags for the product libraries and their new
+dependencies before external `go get`; those tags are independent of the `ext-v*` binary tag.
 
 ## Packages without commands
 

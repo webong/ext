@@ -44,7 +44,7 @@ An area is named `<workflow>/<name>`, and the workflow it names runs its jobs:
 | `runtime/java` | the Java SDK (`pkg/ext-android`) over JNI on the JVM |
 | `runtime/python`, `runtime/ruby`, `runtime/php`, `runtime/lua`, `runtime/dotnet` | each JSON-line SDK (`sdk`, and the Lua rock as `rock`) and the shared host cases on that language's host (`hosts`, `hosts-windows`) |
 | `runtime/interop` | every language against each other, statically or dynamically linked: the cross-language suite (`tests/crosslang`) on the Go engine (`go-engine`, once per OS), the C engine's sanitizer suites and benchmarks with the suite on the C engine (`c-engine`, each linkage on Linux and macOS) |
-| `base/ext` | the `ext` command on each OS: package acceptance, the product package entrypoints, the Windows source installer on Windows, and the installer and native integration tests elsewhere |
+| `base/ext` | the `ext` command on each OS: package acceptance, the product programs, the Windows source installer on Windows, and the installer and native integration tests elsewhere |
 | `base/ctx` | the context manager (`src/ctx`, with its web, system and ledger contracts) and its examples, on each OS |
 | `base/ctn` | the content manager (`src/ctn`) and its intelligence contracts, with the race detector |
 | `base/cmd` | the C++ `ext` command (`bin/cmd`): a CMake build against `lib/pledge` and `lib/ledger`, its unit tests and its end-to-end scripts on the real binary, on Linux (and on macOS with `ci:full`) |

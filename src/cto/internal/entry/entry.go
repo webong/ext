@@ -1,6 +1,8 @@
-// Package entry is the cto executable. Run on its own it is a command line. Started by ext as an
-// installed package (EXT_COMMAND_ADDR and EXT_COMMAND_TOKEN set) it serves ext.command/v1 and
-// ext.sandbox.admission/v1 over the connection ext gives it, so one binary is the CLI and the plugin.
+// Package entry is the cto executable. Run on its own it is a command line (`cto exec|check`).
+// Started by a host as the installed package (its entrypoint takes the command socket, so
+// EXT_COMMAND_ADDR and EXT_COMMAND_TOKEN are set) it serves ext.sandbox.admission/v1 over the
+// connection the host gives it, so one binary is the program and the addon. cto is not an ext
+// command: a person or a runner starts the program.
 package entry
 
 import (
@@ -43,7 +45,7 @@ func Main(args []string, stdout, stderr io.Writer) int {
 	return run(ctx, "cto", args, stdout, stderr)
 }
 
-// hosted reports whether ext started this process as the guest of an installed package.
+// hosted reports whether a host started this process as the guest of the installed package.
 func hosted() bool {
 	return os.Getenv("EXT_COMMAND_ADDR") != "" || os.Getenv("EXT_COMMAND_TOKEN") != ""
 }
@@ -51,7 +53,7 @@ func hosted() bool {
 func serve() error {
 	address, token := os.Getenv("EXT_COMMAND_ADDR"), os.Getenv("EXT_COMMAND_TOKEN")
 	if address == "" || len(token) != 64 {
-		return fmt.Errorf("command guest requires an ext connection")
+		return fmt.Errorf("the package guest requires a host connection")
 	}
 	d := pledge.Descriptor{
 		APIVersion: pledge.APIVersion,
@@ -60,7 +62,6 @@ func serve() error {
 		},
 		// The package manifest declares the same contracts (src/cto/package.json).
 		Contracts: []pledge.Contract{
-			{ContractRef: pledge.ContractRef{Name: "ext.command", Version: "v1"}, Operations: []pledge.Operation{{Name: "run", Progress: true}}},
 			{ContractRef: pledge.ContractRef{Name: sandbox.AdmissionContractName, Version: sandbox.AdmissionContractVersion}, Operations: []pledge.Operation{{Name: sandbox.AdmissionRun}}},
 		},
 	}
@@ -68,26 +69,7 @@ func serve() error {
 		if method == sandbox.AdmissionContractName+"."+sandbox.AdmissionRun {
 			return admit(ctx, payload)
 		}
-		if method != "ext.command.run" {
-			return nil, fmt.Errorf("unknown command method")
-		}
-		var request struct {
-			Command string   `json:"command"`
-			Args    []string `json:"args"`
-		}
-		if err := json.Unmarshal(payload, &request); err != nil {
-			return nil, err
-		}
-		if request.Command != "cto" && request.Command != "sandbox" {
-			return nil, fmt.Errorf("command %q is not served by CTO", request.Command)
-		}
-		name := "cto"
-		if request.Command == "sandbox" {
-			name = "ext sandbox"
-		}
-		return struct {
-			Exit int `json:"exit"`
-		}{run(ctx, name, request.Args, os.Stdout, os.Stderr)}, nil
+		return nil, fmt.Errorf("unknown method %q", method)
 	}, jsonline.FuncOptions{MaxCallDuration: time.Duration(sandbox.MaxAdmissionTimeoutMs) * time.Millisecond})
 	if err != nil {
 		return err

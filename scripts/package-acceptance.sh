@@ -94,13 +94,12 @@ EXT_CTO_TEST_CLI="$command_cli" EXT_CTO_TEST_GUEST="$cto_guest" go test ./src/ct
 # Ordinary adapter commands and bridge workers use the native graph too.
 # These fixtures use POSIX shells and the bridge's existing POSIX liveness pipe.
 if [[ "$(go env GOOS)" != windows ]]; then
-  ctx_package="$build_dir/process-ctx"
-  mkdir -p "$ctx_package" "$build_dir/ext-lib"
-  cp "$library_path" "$build_dir/ext-lib/"
-  CGO_ENABLED=0 go build -o "$ctx_package/ctx" ./src/ctx
-  cp src/ctx/package.json "$ctx_package/ext.json"
-  "$command_cli" package seal "$ctx_package" --version acceptance >/dev/null
-  EXT_COMMAND_TEST_CLI="$command_cli" EXT_CTX_TEST_PACKAGE="$ctx_package" \
+  # ctx is a program, run itself with the engine beside it (ext-lib), not an ext command.
+  ctx_program="$build_dir/process-ctx/ctx"
+  mkdir -p "$build_dir/process-ctx/ext-lib"
+  cp "$library_path" "$build_dir/process-ctx/ext-lib/"
+  CGO_ENABLED=0 go build -o "$ctx_program" ./src/ctx
+  EXT_CTX_TEST_PROGRAM="$ctx_program" \
     go test ./src/ctx/internal/app -run '^(TestAdapterExecutionCLI|TestCTXCommandExecutionCLI)$' -count=1 -timeout=3m -json | \
     python3 scripts/check-go-test-results.py TestAdapterExecutionCLI/binary TestAdapterExecutionCLI/nested TestAdapterExecutionCLI/exit TestAdapterExecutionCLI/cancellation TestAdapterExecutionCLI/revoked-provider TestCTXCommandExecutionCLI/binary TestCTXCommandExecutionCLI/shell-exit TestCTXCommandExecutionCLI/cancellation TestCTXCommandExecutionCLI/terminal
 fi

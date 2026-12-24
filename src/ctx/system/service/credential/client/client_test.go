@@ -33,10 +33,12 @@ func TestGetDeclaredUsesHostProtocol(t *testing.T) {
 	}
 }
 
-func TestGetDeclaredUsesProductPrefix(t *testing.T) {
-	host := filepath.Join(t.TempDir(), "ext")
+// EXT_PRODUCT_PREFIX was how a nested call reached ctx through ext; ctx is no ext command now, so
+// the client runs EXT_EXECUTABLE with the credential arguments alone, whatever the environment says.
+func TestGetDeclaredIgnoresAProductPrefix(t *testing.T) {
+	host := filepath.Join(t.TempDir(), "ctx")
 	script := `#!/bin/sh
-[ "$#" = 5 ] && [ "$1" = ctx ] && [ "$2" = credential ] && [ "$3" = get ] && [ "$4" = fixture:alpha ] && [ "$5" = --stdout ] || exit 2
+[ "$#" = 4 ] && [ "$1" = credential ] && [ "$2" = get ] && [ "$3" = fixture:alpha ] && [ "$4" = --stdout ] || exit 2
 printf synthetic-secret
 `
 	if err := os.WriteFile(host, []byte(script), 0700); err != nil {
@@ -47,13 +49,6 @@ printf synthetic-secret
 	t.Setenv("EXT_DEPENDENCY_CREDENTIAL", "fixture")
 	value, err := GetDeclared(context.Background(), "credential", "alpha")
 	if err != nil || string(value) != "synthetic-secret" {
-		t.Fatalf("prefixed call: %q %v", value, err)
-	}
-	if _, err := GetDeclaredWithEnv(context.Background(), "credential", "alpha", map[string]string{"EXT_PRODUCT_PREFIX": "other"}); err == nil {
-		t.Fatal("native selector settings changed host prefix")
-	}
-	t.Setenv("EXT_PRODUCT_PREFIX", "ctx --other")
-	if _, err := GetDeclared(context.Background(), "credential", "alpha"); err == nil || !strings.Contains(err.Error(), "prefix") {
-		t.Fatalf("invalid prefix: %v", err)
+		t.Fatalf("call: %q %v", value, err)
 	}
 }

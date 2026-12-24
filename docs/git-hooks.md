@@ -7,10 +7,10 @@ the hook file as usual. Install and trust it with `ext package install` and `ext
 From a non-bare Git repository:
 
 ```sh
-ext ctx run git hooks status
-ext ctx run git hooks install pre-commit -- ./scripts/check.sh
-ext ctx run git hooks status pre-commit
-ext ctx run git hooks remove pre-commit
+ctx run git hooks status
+ctx run git hooks install pre-commit -- ./scripts/check.sh
+ctx run git hooks status pre-commit
+ctx run git hooks remove pre-commit
 ```
 
 `install` creates an executable hook or inserts a marked CTX block into an
@@ -27,8 +27,8 @@ For example, Husky keeps editable hook scripts in `.husky` and configures Git
 to run wrappers from `.husky/_`. Target the editable script explicitly:
 
 ```sh
-ext ctx run git hooks install --directory .husky pre-commit -- ./scripts/check.sh
-ext ctx run git hooks remove --directory .husky pre-commit
+ctx run git hooks install --directory .husky pre-commit -- ./scripts/check.sh
+ctx run git hooks remove --directory .husky pre-commit
 ```
 
 This preserves Husky's wrapper and `core.hooksPath`. Check your project's

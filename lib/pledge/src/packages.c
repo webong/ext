@@ -483,14 +483,21 @@ ext_pledge_status ext_manifest_valid(yyjson_val *m) {
   if (distinct)
     return distinct;
   /* An entrypoint may name a tree except under the process runtime, which
-   * starts a single executable file. */
+   * starts a single executable file. Its transport says how a host reaches a
+   * process: "stdio" (the default) speaks the protocol on the standard
+   * streams, "socket" over the command socket, so the program keeps its own
+   * standard streams. Only a process has either. */
   yyjson_arr_foreach(e, i, n, v) {
     yyjson_val *target = named(a, get(v, "artifact"));
-    if (!EXT_FIELDS(v, "name", "runtime", "artifact", "protocols") ||
+    yyjson_val *transport = get(v, "transport");
+    if (!EXT_FIELDS(v, "name", "runtime", "artifact", "protocols", "transport") ||
         !ext_text(get(v, "name"), 0, 0) || !ext_text(get(v, "runtime"), 0, 0) ||
         !target ||
         (tree_artifact(target) && yyjson_equals_str(get(v, "runtime"), "process")) ||
-        !ext_protocols(get(v, "protocols")))
+        !ext_protocols(get(v, "protocols")) ||
+        (!absent(transport) &&
+         (!(yyjson_equals_str(transport, "stdio") || yyjson_equals_str(transport, "socket")) ||
+          !yyjson_equals_str(get(v, "runtime"), "process"))))
       return EXT_PLEDGE_INVALID;
     EXT_ARR_BEFORE(e, i, j, k, w)
     if (ext_same(get(v, "name"), get(w, "name"))) return EXT_PLEDGE_INVALID;

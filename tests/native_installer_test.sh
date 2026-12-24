@@ -29,14 +29,22 @@ if "$EXT_BIN_DIR/ext" commands | grep -Eq '^(ctx|ctn|cto)[[:space:]]'; then
   printf 'the installer installed a product\n' >&2
   exit 1
 fi
-# A product is installed on its own, as an Ext package that is also a program.
+# A product is installed on its own: a program beside ext, never an ext command. ctn and cto also
+# serve contracts, so each is installed into the package store too.
 "$ROOT/scripts/install-product.sh" ctx ctn cto >/dev/null
-"$EXT_BIN_DIR/ext" commands | grep -Eq '^ctx[[:space:]]+package'
-"$EXT_BIN_DIR/ext" commands | grep -Eq '^ctn[[:space:]]+package'
-"$EXT_BIN_DIR/ext" commands | grep -Eq '^cto[[:space:]]+package'
-"$EXT_BIN_DIR/ext" ctx version | grep -Eq '^ctx '
-"$EXT_BIN_DIR/ext" ctn version | grep -Eq '^ctn '
-"$EXT_BIN_DIR/ext-packages/ext%2fctx/ctx" --version | grep -Eq '^ctx '
+"$EXT_BIN_DIR/ctx" --version | grep -Eq '^ctx '
+"$EXT_BIN_DIR/ctn" version | grep -Eq '^ctn '
+"$EXT_BIN_DIR/cto" help | grep -Eq '^usage: cto '
+if "$EXT_BIN_DIR/ext" commands | grep -Eq '^(ctx|ctn|cto|sandbox)[[:space:]]'; then
+  printf 'a product is an ext command\n' >&2
+  exit 1
+fi
+"$EXT_BIN_DIR/ext" package list | grep -Eq '^ext/ctn[[:space:]]'
+"$EXT_BIN_DIR/ext" package list | grep -Eq '^ext/cto[[:space:]]'
+if "$EXT_BIN_DIR/ext" package list | grep -Eq '^ext/ctx[[:space:]]'; then
+  printf 'ctx serves no contract and has no package\n' >&2
+  exit 1
+fi
 cmp "$TEST_ROOT/config.before" "$EXT_HOME/config.toml"
 grep -Fxq 'profile = "client-a"' "$TEST_ROOT/project/.ctx"
 

@@ -85,6 +85,18 @@ std::string shared_engine_path() {
   return path.value_or("");
 }
 
+// A package whose entrypoint declares the socket transport is started on the command socket, so
+// the program keeps its own standard streams; any other speaks the protocol on them.
+bool entrypoint_takes_socket(const Json& manifest) {
+  const Json* entrypoints = manifest.find("entrypoints");
+  if (!entrypoints || !entrypoints->is_array()) return false;
+  for (const Json& e : entrypoints->as_array()) {
+    const Json* transport = e.find("transport");
+    if (transport && transport->str() == "socket") return true;
+  }
+  return false;
+}
+
 std::string ledger_library_path(const std::string&) {
   std::string why;
   std::optional<std::string> path = resolve_native_library(kLedgerLib, &why);
@@ -219,10 +231,10 @@ int run_package_command(const CommandContext& ctx, const Installed& installed, c
       Installed p;
       p.manifest = listed["manifest"];
       std::vector<Declared> declarations = declare(p);
-      bool socket = false;
+      bool socket = entrypoint_takes_socket(p.manifest);
       for (const Declared& d : declarations) socket = socket || d.transport == "socket";
       const bool is_root = p.name() == installed.name();
-      if (is_root) socket = declared.transport == "socket";
+      if (is_root) socket = declared.transport == "socket" || entrypoint_takes_socket(p.manifest);
       Json launch = Json::object();
       launch.set("kind", "process").set("working_directory", cwd);
       if (socket) {

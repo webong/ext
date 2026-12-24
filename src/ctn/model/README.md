@@ -46,9 +46,9 @@ CTN operates on installed and explicitly trusted provider packages:
 ext package pack --descriptor /path/to/descriptor.json --protocol model.tensor/v1 \
   --binary /path/to/provider --output /path/to/package
 ext install /path/to/package
-ext ctn model provider list
+ctn model provider list
 ext package trust onnxruntime
-ext ctn model run --provider onnxruntime /absolute/model-store \
+ctn model run --provider onnxruntime /absolute/model-store \
   onnxruntime/model@v1 /path/to/tensors.json
 ext package untrust onnxruntime
 ```

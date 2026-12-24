@@ -1,5 +1,5 @@
 // Package confine restricts one local process to a sandbox grant (docs/adr-sandboxing.md,
-// section 4) and then becomes the guest. It is the mechanism behind `ext sandbox exec`: a runner
+// section 4) and then becomes the guest. It is the mechanism behind `cto exec`: a runner
 // (the plugin engine, workload's local driver, a product) starts that command with a grant, and
 // the command calls Exec, which confines its own process with an OS driver, reports what it
 // enforced, and replaces itself with the guest.

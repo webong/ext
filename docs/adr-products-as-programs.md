@@ -1,6 +1,7 @@
 # ADR: CTX, CTN and CTO are programs, not Go libraries
 
 Status: accepted 2026-12-15. Phase 1 is done in the source; phases 2 and 3 are the direction.
+Amended 2026-12-24: products are not ext commands (decisions 2 and 3, and the section below).
 
 ## Context
 
@@ -15,12 +16,16 @@ second, and made the Go import path a second API next to the Ext contracts.
 1. **Each product is a program.** The module root of `src/ctx`, `src/ctn` and `src/cto` is
    `package main`. `go build ./src/<product>` builds the executable. No product exports `Run`,
    `RunContext` or `Version`; the code is private (`internal/entry`, `internal/app`).
-2. **One binary, three ways in.** The command line is the default. When ext starts it as an installed
-   package (`EXT_COMMAND_ADDR` or `EXT_COMMAND_TOKEN` set) it serves `ext.command/v1` and the
-   capability contracts it declares (`ext.sandbox.admission/v1` for CTO) over `ext.io.pc/v1`. There is no
-   second server: **the ext plugin contracts are the API.**
-3. **Standalone binaries ship.** `ctx`, `ctn` and `cto` are built into the release next to `ext`,
-   and `ext ctx`, `ext ctn`, `ext cto` and `ext sandbox` still dispatch through the package store.
+2. **One binary, two ways in.** The command line is the default. When a host starts it as the
+   installed package it serves the capability contracts it declares (`ext.content.verify/v1` for CTN,
+   `ext.sandbox.admission/v1` for CTO) over `ext.io.pc/v1`. The package's entrypoint declares
+   `"transport": "socket"`, so the host connects over the command socket (`EXT_COMMAND_ADDR` and
+   `EXT_COMMAND_TOKEN`) and the program keeps its own standard streams. There is no second server:
+   **the ext plugin contracts are the API**, and `ext.command/v1` is not one of them. CTX serves no
+   contract and is no package.
+3. **Products are not ext commands** (2026-12-24; it was "`ext ctx`, `ext ctn`, `ext cto` and
+   `ext sandbox` still dispatch through the package store"). A person runs `ctx`, `ctn` or `cto`
+   itself; ext's command line names no product and ext's release archive carries none.
 4. **Contracts are schemas owned by the engine, not product Go packages** (direction; see
    [contract normalization](adr-contract-normalization.md)). The contract of a capability is
    its JSON schema and fixtures in `tests/fixtures`, named by capability (`ext.<capability>/v1`)
@@ -65,7 +70,26 @@ launcher adds the `ext.launcher/v1` declaration, which is owned by ext and names
 
 What stays in ctx is what is about contexts: `set`, `clear`, `profile`, `env`, `resolve`, `run`,
 managers, browser and credential sharing, clipboard and actions. The split is not done: each row is a
-migration with its own tests, and until it lands `ext ctx ...` is the way to reach those commands.
+migration with its own tests, and until it lands those commands are reached as `ctx ...`.
+
+## Products are not ext commands (decided 2026-12-24)
+
+ext is the engine's command and knows no product, so its command line carries none:
+
+- No product declares `ext.command/v1` or serves `ext.command.run`. `ext ctx`, `ext ctn`, `ext cto`
+  and the `ext sandbox` alias are gone; `ctx`, `ctn` and `cto exec|check` are the commands.
+- A package entrypoint may declare `"transport": "socket"` (lib/pledge's manifest, `packagekit.Entrypoint`),
+  and a host (ext's command graph, `graphcall`) starts such a package on the command socket. Before,
+  only a socket command in `ext.command/v1` did that, which is what tied the products to ext's command
+  line. CTN and CTO declare it; their manifests no longer have `commands` metadata.
+- `src/ctx/package.json` is removed: CTX serves nothing. It reaches adapters, the engine, the ledger and
+  Agenda through Ext's libraries, and an adapter's nested call (`EXT_EXECUTABLE`) runs ctx itself, never
+  `ext ctx` (`EXT_PRODUCT_PREFIX` is no longer set or read).
+- The ext release archive holds `ext` and `ext-lib/` only. `scripts/install-product.sh` (and `.ps1`)
+  puts the programs beside `ext` and installs CTN and CTO into the package store; their trust stays a
+  person's decision (`ext package trust`), CTO first, since CTN requires its admission.
+- CTN run as a program is the host of its admission call (`graphcall`), which starts the installed,
+  trusted CTO on its socket entrypoint.
 
 ## Not done yet
 
@@ -89,10 +113,11 @@ is a thin command line over the same `app.Verify` that the package serves, and `
 the contract. Content that could not be checked is an `UNSUPPORTED` verdict, not an error. The generator now
 also understands a free-form object (generated as `json.RawMessage`), which carries CTO's report.
 
-*Packaging, 2026-12-15:* each product declares its package (identity, contracts, the commands it serves, and
+*Packaging, 2026-12-15:* each product that serves a contract declares its package (identity, contracts, and
 for CTN the reverse call and requirement on `ext.sandbox.admission/v1`) in `src/<product>/package.json`, a package
-template whose `executable` is `<product>` on darwin and linux and `<product>.exe` on windows. The release
-bundle, the source installer and the acceptance scripts copy it beside the built program as `ext.json` and
+template whose `executable` is `<product>` on darwin and linux and `<product>.exe` on windows. (Until
+2026-12-24 it also declared the product's commands, and CTX had one.) The source installer and the
+acceptance scripts copy it beside the built program as `ext.json` and
 run `ext package seal <dir> --os <os> --arch <arch> --version <version>`, which seals it with lib/pledge's
 `package_seal` (2026-12-16; `scripts/package-product.py` did this in Python before). The Go `cmd/ext` that
 used to write these manifests is removed: the C++ `ext` is the only implementation, with no Go fallback.

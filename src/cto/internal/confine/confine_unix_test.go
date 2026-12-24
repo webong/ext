@@ -18,7 +18,7 @@ import (
 )
 
 // The test binary plays three parts, chosen by EXT_CONFINE_ROLE: the test itself; the launcher,
-// which reads a Launch from EXT_CONFINE_LAUNCH and calls Exec (as `ext sandbox exec` does); and
+// which reads a Launch from EXT_CONFINE_LAUNCH and calls Exec (as `cto exec` does); and
 // the guest, which the launcher becomes and which tries one operation and prints how it went.
 func TestMain(m *testing.M) {
 	switch os.Getenv("EXT_CONFINE_ROLE") {

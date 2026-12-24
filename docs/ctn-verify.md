@@ -1,19 +1,19 @@
 # ctn verify
 
-`ext ctn verify FILE` runs content through a sandboxed [evaluator](evaluator-adapters.md) and says
+`ctn verify FILE` runs content through a sandboxed [evaluator](evaluator-adapters.md) and says
 whether it ran cleanly. It is the first consumer of the evaluator contract: it uses an
 evaluator's reported `isolation` to decide whether the content may run at all.
 
 ```sh
-ext ctn verify module.wasm
-ext ctn verify --timeout 5s --json contract.hex
-ext ctn verify --engine wasm --selection wasmtime component.wasm
+ctn verify module.wasm
+ctn verify --timeout 5s --json contract.hex
+ctn verify --engine wasm --selection wasmtime component.wasm
 ```
 
-CTN consumes evaluator capabilities from ext adapters. `ext ctn verify` and
+CTN consumes evaluator capabilities from ext adapters. `ctn verify` and
 the `ctn.Run` Go library use the same implementation and configured adapter home;
 CTX does not need to be running. `ext` is the main installation entry point,
-currently through `ext package install`. `ext ctn adapter ls` lists installed
+currently through `ext package install`. `ctn adapter ls` lists installed
 adapters; CTN still applies its own capability and isolation checks before use.
 
 ## Rules

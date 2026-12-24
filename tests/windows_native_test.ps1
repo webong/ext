@@ -50,8 +50,11 @@ try {
     if (Test-Path (Join-Path $extBin 'ext-packages')) { throw 'the installer installed a product' }
     & (Join-Path $root 'scripts\install-product.ps1') -BinDir $extBin ctx
     Assert-Success 'ctx product installation'
-    $ctxViaExt = (& (Join-Path $extBin 'ext.exe') ctx version | Select-Object -First 1)
-    if ($ctxViaExt -notmatch '^ctx ') { throw "ext ctx version printed: $ctxViaExt" }
+    # ctx is a program beside ext, never an ext command.
+    $ctxVersion = (& (Join-Path $extBin 'ctx.exe') version | Select-Object -First 1)
+    if ($ctxVersion -notmatch '^ctx ') { throw "ctx version printed: $ctxVersion" }
+    $listed = (& (Join-Path $extBin 'ext.exe') commands) | Where-Object { $_ -match '^(ctx|ctn|cto|sandbox)\s' }
+    if ($listed) { throw "a product is an ext command: $listed" }
 
     # The adapters live in their own repositories (xallet/tab, zip, vat and tip), which ext's own CI
     # never fetches. As tests/native_test.sh does, the adapter installation and routing checks run
@@ -83,7 +86,7 @@ try {
         & (Join-Path $bin 'ext.exe') package trust $_.Name | Out-Null
         Assert-Success "trust adapter $($_.Name)"
     }
-    & (Join-Path $bin 'ext.exe') ctx completion powershell | Set-Content -Encoding UTF8 (Join-Path $config 'ctx-completion.ps1')
+    & (Join-Path $bin 'ctx.exe') completion powershell | Set-Content -Encoding UTF8 (Join-Path $config 'ctx-completion.ps1')
     Assert-Success 'completion generation'
     $completionTokens = $null; $completionErrors = $null
     [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $config 'ctx-completion.ps1'), [ref]$completionTokens, [ref]$completionErrors) | Out-Null
@@ -159,7 +162,7 @@ echo %*
     Push-Location $project
     try {
         $ctx = Join-Path $bin 'ctx-test.cmd'
-        "@echo off`r`n`"$bin\ext.exe`" ctx %*`r`n" | Set-Content -Encoding ASCII $ctx
+        "@echo off`r`n`"$bin\ctx.exe`" %*`r`n" | Set-Content -Encoding ASCII $ctx
         $completion = @(& $ctx completion powershell) -join "`n"
         Assert-Success 'PowerShell completion generation'
         if ($completion -notmatch 'Register-ArgumentCompleter') { throw 'PowerShell completion output is incomplete' }

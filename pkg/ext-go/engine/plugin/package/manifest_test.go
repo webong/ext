@@ -196,3 +196,29 @@ func TestUnifiedManifestWire(t *testing.T) {
 		}
 	}
 }
+
+// An entrypoint's transport is stdio or socket, and only a process has one. The C engine holds
+// the same rule (lib/pledge/tests/interface.c).
+func TestEntrypointTransport(t *testing.T) {
+	for _, c := range []struct {
+		runtime, transport string
+		ok                 bool
+	}{
+		{"jsonline", "", true},
+		{packagekit.ExecutableRuntime, "", true},
+		{packagekit.ExecutableRuntime, packagekit.TransportStdio, true},
+		{packagekit.ExecutableRuntime, packagekit.TransportSocket, true},
+		{packagekit.ExecutableRuntime, "pipe", false},
+		{"jsonline", packagekit.TransportSocket, false},
+	} {
+		m := manifest("example/a")
+		m.Entrypoints[0].Runtime, m.Entrypoints[0].Transport = c.runtime, c.transport
+		if err := m.Validate(); (err == nil) != c.ok {
+			t.Fatalf("%s/%q: %v", c.runtime, c.transport, err)
+		}
+		raw, _ := json.Marshal(m)
+		if strings.Contains(string(raw), "transport") != (c.transport != "") {
+			t.Fatalf("%s/%q wrote %s", c.runtime, c.transport, raw)
+		}
+	}
+}

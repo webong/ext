@@ -9,7 +9,7 @@ the `ext.adapter/2.0` tool contract; a provider such as `xallet.app/tab/coreml` 
 
 Use `ext` as the main installation entry point. The commands below use
 `ext package`. CTX and CTN consume installed adapters and do not manage them;
-CTN can consume installed adapters without running CTX; `ext ctn adapter ls` is read-only.
+CTN can consume installed adapters without running CTX; `ctn adapter ls` is read-only.
 
 Adapters belong to Ext, not to the interface that invokes them. CTX and CTN
 consume the declared capabilities they understand and permit, provided the
@@ -275,8 +275,8 @@ ext package install ./my_tool.zip --sha256 <reviewed-archive-digest>
 ext package inspect my_tool
 # Review the installed manifest, executable, and runtime files.
 ext package trust my_tool
-ext ctx ls my_tool
-ext ctx set my_tool local
+ctx ls my_tool
+ctx set my_tool local
 ext package doctor my_tool
 ```
 

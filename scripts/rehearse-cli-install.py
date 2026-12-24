@@ -88,13 +88,13 @@ def main():
         run("sh", installer, cwd=outside, env=runtime)
         executable = binaries / "ext"
         run(executable, "package", "plan", cwd=outside, env=runtime)
+        # ext knows no product: the archive carries none and ext lists none as a command.
         commands = run(executable, "commands", cwd=outside, env=runtime).stdout
-        for product in ("ctx", "ctn", "cto"):
-            if product not in commands:
-                raise RuntimeError(f"installed product command missing: {product}")
-            run(executable, product, "help", cwd=outside, env=runtime)
-        run(executable, "ctx", "graph", "status", cwd=outside, env=runtime)
-        run(executable, "ctx", "graph", "vertices", "shell-session", cwd=outside, env=runtime)
+        for line in commands.splitlines():
+            if line.split()[:1] and line.split()[0] in ("ctx", "ctn", "cto", "sandbox"):
+                raise RuntimeError(f"a product is an ext command: {line}")
+        if (binaries / "ext-packages").exists():
+            raise RuntimeError("the installer installed bundled packages")
         before = snapshot(binaries, home)
         checksums.write_text(f"{'0' * 64}  {archive.name}\n")
         failed = run("sh", installer, cwd=outside, env=runtime, success=False)

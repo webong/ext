@@ -1,8 +1,8 @@
 #!/bin/sh
-# End to end for the first-party products as Ext packages: ctx, ctn and cto are built as
-# standalone programs, sealed by ext package seal from their src/<product>/package.json template,
-# and laid out beside ext the way a release bundle does. ext discovers them as bundled packages,
-# dispatches to them over the plugin system, and each runs on its own as well.
+# End to end for the first-party products beside ext. ctx, ctn and cto are programs, not ext
+# commands: ext lists none of them and dispatches to none of them. ctn and cto serve capability
+# contracts, so each is also sealed by ext package seal from its src/<product>/package.json
+# template and installed as an Ext package; ctx serves none and has no package.
 #
 #   tests/e2e_products.sh <ext-binary> <repository-root>
 set -eu
@@ -14,24 +14,8 @@ command -v go >/dev/null 2>&1 || { echo "e2e_products: go is required to build t
 work=$(mktemp -d "${TMPDIR:-/tmp}/ext-e2e-products.XXXXXX")
 trap 'rm -rf "$work"' EXIT INT TERM
 fails=0
-bundle="$work/bundle"
-mkdir -p "$bundle/ext-packages"
-cp "$EXT" "$bundle/ext"
 goos=$(go env GOOS)
 goarch=$(go env GOARCH)
-
-for product in ctx ctn cto; do
-  dir="$bundle/ext-packages/ext%2f$product"
-  mkdir -p "$dir"
-  if ! (cd "$ROOT" && CGO_ENABLED=0 go build -o "$dir/$product" "./src/$product") 2>"$work/build.log"; then
-    echo "e2e_products: cannot build $product here" >&2
-    cat "$work/build.log" >&2
-    exit 77
-  fi
-  cp "$ROOT/src/$product/package.json" "$dir/ext.json"
-  "$EXT" package seal "$dir" --os "$goos" --arch "$goarch" --version 0.0.0-test </dev/null >/dev/null
-done
-
 export EXT_HOME="$work/home"
 export EXT_LEDGER_PATH="$work/ledger"
 
@@ -39,21 +23,54 @@ check() { # <label> <condition>
   if [ "$2" = ok ]; then echo "ok   $1"; else echo "FAIL $1" >&2; fails=$((fails + 1)); fi
 }
 
-commands=$("$bundle/ext" commands </dev/null 2>&1) || true
+mkdir -p "$work/bin"
+for product in ctx ctn cto; do
+  if ! (cd "$ROOT" && CGO_ENABLED=0 go build -o "$work/bin/$product" "./src/$product") 2>"$work/build.log"; then
+    echo "e2e_products: cannot build $product here" >&2
+    cat "$work/build.log" >&2
+    exit 77
+  fi
+done
+
+[ ! -e "$ROOT/src/ctx/package.json" ] && check "ctx has no package manifest" ok || check "ctx has no package manifest" no
+
+for product in cto ctn; do  # cto first: ctn requires the admission it serves
+  dir="$work/package-$product"
+  mkdir -p "$dir"
+  cp "$work/bin/$product" "$dir/$product"
+  cp "$ROOT/src/$product/package.json" "$dir/ext.json"
+  "$EXT" package seal "$dir" --os "$goos" --arch "$goarch" --version 0.0.0-test </dev/null >/dev/null
+  if "$EXT" package install "$dir" </dev/null >/dev/null 2>&1 && "$EXT" package trust "ext/$product" </dev/null >/dev/null 2>&1; then
+    check "ext/$product installs and is trusted as a package" ok
+  else
+    check "ext/$product installs and is trusted as a package" no
+  fi
+  manifest=$("$EXT" package inspect "ext/$product" </dev/null 2>&1) || manifest=""
+  case $manifest in *ext.command*) check "ext/$product declares no ext.command" no ;; *) check "ext/$product declares no ext.command" ok ;; esac
+done
+
+commands=$("$EXT" commands </dev/null 2>&1) || true
 for name in ctx ctn cto sandbox; do
-  case $commands in *"$name"*package*) check "ext lists $name as a package command" ok ;; *) check "ext lists $name as a package command" no ;; esac
+  if printf '%s\n' "$commands" | awk '{print $1}' | grep -qx "$name"; then check "ext lists no $name command" no
+  else check "ext lists no $name command" ok; fi
+  if "$EXT" "$name" version </dev/null >/dev/null 2>&1; then check "ext $name is not a command" no
+  else check "ext $name is not a command" ok; fi
 done
 
 for product in ctx ctn cto; do
-  routed=$("$bundle/ext" "$product" version </dev/null 2>&1) || routed="failed: $routed"
-  alone=$("$bundle/ext-packages/ext%2f$product/$product" version </dev/null 2>&1) || alone="failed: $alone"
-  if [ "$routed" = "$alone" ] && [ -n "$routed" ]; then check "ext $product version matches the program" ok
-  else echo "  routed: $routed / alone: $alone" >&2; check "ext $product version matches the program" no; fi
+  case $product in cto) args=help ;; *) args=version ;; esac
+  if "$work/bin/$product" $args </dev/null >/dev/null 2>&1; then check "$product runs as its own program" ok
+  else check "$product runs as its own program" no; fi
 done
 
 # A tampered executable is refused: the manifest pins its digest.
-printf 'x' >>"$bundle/ext-packages/ext%2fctn/ctn"
-if "$bundle/ext" ctn version </dev/null >/dev/null 2>&1; then check "a changed executable is refused" no; else check "a changed executable is refused" ok; fi
+installed=$(find "$EXT_HOME" -type f -name ctn -perm -u+x 2>/dev/null | head -n 1)
+if [ -n "$installed" ]; then
+  printf 'x' >>"$installed"
+  if "$EXT" package verify ext/ctn </dev/null >/dev/null 2>&1; then check "a changed executable is refused" no; else check "a changed executable is refused" ok; fi
+else
+  check "the installed ctn executable is found" no
+fi
 
 [ "$fails" -eq 0 ] || { echo "e2e_products: $fails check(s) failed" >&2; exit 1; }
 echo "e2e_products: all checks passed"

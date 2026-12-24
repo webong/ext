@@ -50,7 +50,7 @@ GOCACHE=${GOCACHE:-/tmp/ctx-go-build-cache} GOMODCACHE=${GOMODCACHE:-/tmp/ctx-go
   "$ROOT/install.sh" >/dev/null
 GOCACHE=${GOCACHE:-/tmp/ctx-go-build-cache} GOMODCACHE=${GOMODCACHE:-/tmp/ctx-go-mod-cache} \
   "$ROOT/scripts/install-product.sh" ctx >/dev/null
-ctx() { "$EXT_BIN_DIR/ext" ctx "$@"; }
+ctx() { "$EXT_BIN_DIR/ctx" "$@"; }
 ext() { "$EXT_BIN_DIR/ext" "$@"; }
 # Adapters are Ext packages: ext installs and trusts them, ctx only consumes them.
 # An adapter source directory is unsealed: pack it, then install the archive under its digest.

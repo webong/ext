@@ -18,9 +18,9 @@ will run, then create and install a sealed package. From a checkout of
 
 ```sh
 go build -o /tmp/ext-openai ./openai
-ext ctn inference package openai 1.0.0 /tmp/ext-openai /tmp/openai-package
-ext ctn inference install /tmp/openai-package
-ext ctn inference providers
+ctn inference package openai 1.0.0 /tmp/ext-openai /tmp/openai-package
+ctn inference install /tmp/openai-package
+ctn inference providers
 ```
 
 `package` refuses to replace an existing output directory. `install` refuses
@@ -30,13 +30,13 @@ store is `<EXT_HOME>/packages` (or the shared Ext config home); set
 execution authority. After reviewing the package, record its exact digest:
 
 ```sh
-ext ctn inference trust openai
+ctn inference trust openai
 export EXT_ADAPTER_VALUE_endpoint=https://api.openai.com/v1
 export EXT_ADAPTER_VALUE_api_key=<provider-key>
-ext ctn inference capabilities --provider openai
+ctn inference capabilities --provider openai
 ```
 
-`ext ctn inference untrust openai` revokes the stored grant. Existing deployments
+`ctn inference untrust openai` revokes the stored grant. Existing deployments
 can still use `EXT_INFERENCE_TRUST_<ID>` with uppercase ID and `/`, `.`, and `-`
 replaced by `_`; its value must equal the current package digest. CTN rechecks
 the package, trust record, and executable digest immediately before launching

@@ -81,12 +81,12 @@ err = host.Execute(ctx, planned.Proposal.Run, true)
 
 Handle every returned error in application code. `OpenInstalled` snapshots the
 trusted dependency closure using the C plugin library (`EXT_PLEDGE_LIBRARY` or a
-provided library). Shell adapters that make nested Ext calls also need the host's
-Ext executable (`EXT_HOST_EXECUTABLE`). A custom `Session` must provide equivalent
+provided library). A shell adapter's nested call runs ctx itself (`EXT_EXECUTABLE`), since ctx is
+a program and not an ext command. A custom `Session` must provide equivalent
 trust/snapshot guarantees and respect cancellation and output bounds.
 
 The CLI locates Agenda through `EXT_AGENDA_LIBRARY`, a registered provided library,
-or `ext-lib` beside its guest executable. Ledger uses CTX's existing location
+or `ext-lib` beside the ctx executable. Ledger uses CTX's existing location
 policy (`EXT_LEDGER_LIBRARY`, `EXT_LEDGER_PATH`). Embedded hosts supply both
 library handles explicitly.
 

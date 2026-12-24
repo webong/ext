@@ -19,11 +19,11 @@ import (
 	"time"
 )
 
-// Runs the real Go CLI and installed CTX product, not an in-process substitute.
+// Runs the real ctx program, not an in-process substitute. ctx is no ext command: it is run itself.
 func TestAdapterExecutionCLI(t *testing.T) {
-	cli, product := os.Getenv("EXT_COMMAND_TEST_CLI"), os.Getenv("EXT_CTX_TEST_PACKAGE")
-	if cli == "" || product == "" {
-		t.Skip("requires staged Go CLI and CTX package")
+	cli := os.Getenv("EXT_CTX_TEST_PROGRAM")
+	if cli == "" {
+		t.Skip("requires a built ctx program")
 	}
 	root := t.TempDir()
 	home := filepath.Join(root, "home")
@@ -39,17 +39,6 @@ func TestAdapterExecutionCLI(t *testing.T) {
 	t.Setenv("EXT_TEST_PROCESS_RECORD", records)
 	t.Setenv("TMPDIR", temporary)
 	t.Setenv("EXT_LEDGER_PATH", filepath.Join(root, "ledger"))
-	run := func(args ...string) []byte {
-		t.Helper()
-		c := exec.Command(cli, args...)
-		b, e := c.CombinedOutput()
-		if e != nil {
-			t.Fatalf("%v: %v %s", args, e, b)
-		}
-		return b
-	}
-	run("package", "install", product)
-	run("package", "trust", "ext/ctx")
 	store := adapter.NewStore(adapter.Home())
 	for _, name := range []string{"vault", "caller"} {
 		source := filepath.Join(root, name)
@@ -69,7 +58,7 @@ if [ "$1" = doctor ]; then printf diagnostic; exit 0; fi
 printf '%s\n%s\n' "$$" "$0" > "$EXT_TEST_PROCESS_RECORD/$EXT_ADAPTER_NAME"
 case "$6" in
  binary) cat "$EXT_TEST_PROCESS_RECORD/data" ;;
- nested) "$EXT_EXECUTABLE" ctx credential get vault:binary --stdout ;;
+ nested) "$EXT_EXECUTABLE" credential get vault:binary --stdout ;;
  fail) exit 17 ;;
  wait) sleep 60 & child=$!; echo "$child" > "$EXT_TEST_PROCESS_RECORD/child"; wait "$child" ;;
  *) exit 2 ;;
@@ -103,7 +92,7 @@ esac
 		}
 	}
 	get := func(key string) *exec.Cmd {
-		c := exec.Command(cli, "ctx", "credential", "get", key, "--stdout")
+		c := exec.Command(cli, "credential", "get", key, "--stdout")
 		c.Stdout = io.Discard
 		return c
 	}
@@ -190,20 +179,15 @@ esac
 }
 
 func TestCTXCommandExecutionCLI(t *testing.T) {
-	cli, product := os.Getenv("EXT_COMMAND_TEST_CLI"), os.Getenv("EXT_CTX_TEST_PACKAGE")
-	if cli == "" || product == "" {
-		t.Skip("requires staged Go CLI and CTX package")
+	cli := os.Getenv("EXT_CTX_TEST_PROGRAM")
+	if cli == "" {
+		t.Skip("requires a built ctx program")
 	}
 	t.Setenv("EXT_HOME", t.TempDir())
 	t.Setenv("EXT_LEDGER_PATH", filepath.Join(t.TempDir(), "ledger"))
-	for _, args := range [][]string{{"package", "install", product}, {"package", "trust", "ext/ctx"}} {
-		if out, err := exec.Command(cli, args...).CombinedOutput(); err != nil {
-			t.Fatalf("%v: %v %s", args, err, out)
-		}
-	}
 	t.Run("binary", func(t *testing.T) {
 		data := bytes.Repeat([]byte{0, 1, 255, 10}, 32768)
-		c := exec.Command(cli, "ctx", "run", "--", "/bin/cat")
+		c := exec.Command(cli, "run", "--", "/bin/cat")
 		c.Stdin = bytes.NewReader(data)
 		out, err := c.Output()
 		if err != nil || !bytes.Equal(out, data) {
@@ -211,7 +195,7 @@ func TestCTXCommandExecutionCLI(t *testing.T) {
 		}
 	})
 	t.Run("shell-exit", func(t *testing.T) {
-		c := exec.Command(cli, "ctx", "shell", "--", "/bin/sh", "-c", "exit 17")
+		c := exec.Command(cli, "shell", "--", "/bin/sh", "-c", "exit 17")
 		var exit *exec.ExitError
 		if err := c.Run(); !errors.As(err, &exit) || exit.ExitCode() != 17 {
 			t.Fatalf("exit: %v", err)
@@ -219,7 +203,7 @@ func TestCTXCommandExecutionCLI(t *testing.T) {
 	})
 	t.Run("cancellation", func(t *testing.T) {
 		pidfile := filepath.Join(t.TempDir(), "pid")
-		c := exec.Command(cli, "ctx", "run", "--", "/bin/sh", "-c", `sleep 60 & child=$!; echo "$child" > "$1"; wait "$child"`, "fixture", pidfile)
+		c := exec.Command(cli, "run", "--", "/bin/sh", "-c", `sleep 60 & child=$!; echo "$child" > "$1"; wait "$child"`, "fixture", pidfile)
 		if err := c.Start(); err != nil {
 			t.Fatal(err)
 		}
@@ -257,12 +241,12 @@ func TestCTXCommandExecutionCLI(t *testing.T) {
 		t.Fatal("command descendant survived")
 	})
 	t.Run("terminal", func(t *testing.T) {
-		// Python creates a controlling PTY. Two nested C graphs must hand it down
+		// Python creates a controlling PTY. ctx's C graph must hand it down
 		// to cat and restore the outer host's foreground group after completion.
 		script := `import os,pty,select,subprocess,sys,time
 pid,fd=pty.fork()
 if pid==0:
- status=subprocess.call([sys.argv[1],"ctx","shell","--","/bin/cat"])
+ status=subprocess.call([sys.argv[1],"shell","--","/bin/cat"])
  if os.tcgetpgrp(0)!=os.getpgrp(): os._exit(92)
  os._exit(status)
 os.write(fd,b"terminal-roundtrip\\n".replace(b"\\n",b"\n"))

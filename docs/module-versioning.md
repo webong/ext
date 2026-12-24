@@ -49,7 +49,7 @@ by a new version. Tag a version only after a dry run of it has passed on `main`.
 
 | Package | Tag | Sources | Ships | Registry | Version must equal |
 | --- | --- | --- | --- | --- | --- |
-| `ext` | `ext-vX.Y.Z` | `bin/cmd` and the products | the `ext` binary with the CTX, CTN and CTO packages installed, and the sealed Linux network resource guests | none | the tag |
+| `ext` | `ext-vX.Y.Z` | `bin/cmd` | the `ext` binary and the engine's libraries (no product: CTX, CTN and CTO are installed on their own), and the sealed Linux network resource guests | none | the tag |
 | `ext-pledge` | `ext-pledge-vX.Y.Z` | `lib/pledge` | the C plugin engine for Linux, macOS and Windows (shared and static libraries, headers, CMake package) and the ccgo translation, with the citation `ext bundle fetch` reads | none | `project()` `VERSION` in `lib/pledge/CMakeLists.txt` |
 | `ext-ledger` | `ext-ledger-vX.Y.Z` | `lib/ledger` | the C ledger for Linux, macOS and Windows, with its interface description and citation | none | `project()` `VERSION` in `lib/ledger/CMakeLists.txt` |
 | `ext-agenda` | `ext-agenda-vX.Y.Z` | `lib/agenda` | the C workflow library for Linux, macOS and Windows, with shared and static libraries, headers, a CMake package, an interface description, and a citation | none | `project()` `VERSION` in `lib/agenda/CMakeLists.txt` |

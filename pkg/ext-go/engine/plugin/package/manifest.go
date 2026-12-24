@@ -60,7 +60,21 @@ type Entrypoint struct {
 	Runtime   string   `json:"runtime"`
 	Artifact  string   `json:"artifact"`
 	Protocols []string `json:"protocols"`
+	// Transport says how a host reaches a process entrypoint: TransportStdio (the default when
+	// empty) speaks the protocol on the standard streams, TransportSocket over the command
+	// socket (EXT_COMMAND_ADDR and EXT_COMMAND_TOKEN), so the program keeps its own streams.
+	Transport string `json:"transport,omitempty"`
 }
+
+// The transports of a process entrypoint.
+const (
+	TransportStdio  = "stdio"
+	TransportSocket = "socket"
+)
+
+// Socket reports whether a host starts the entrypoint on the command socket.
+func (e Entrypoint) Socket() bool { return e.Transport == TransportSocket }
+
 type Dependency struct {
 	// OS and Arch condition this requirement on an explicit host target. Empty matches any.
 	OS   string `json:"os,omitempty"`
@@ -103,13 +117,13 @@ type Manifest struct {
 	APIVersion string            `json:"apiVersion"`
 	Descriptor plugin.Descriptor `json:"-"`
 	// License is an optional SPDX license expression. It is descriptive only.
-	License            string             `json:"license,omitempty"`
-	Artifacts          []Artifact         `json:"artifacts"`
-	Entrypoints        []Entrypoint       `json:"entrypoints,omitempty"`
-	Requires           []Dependency       `json:"requires,omitempty"`
-	Configuration      *schema.Schema     `json:"configuration,omitempty"`
-	Payloads           []PayloadSchema    `json:"payloads,omitempty"`
-	Assets             []Asset            `json:"assets,omitempty"`
+	License                string                  `json:"license,omitempty"`
+	Artifacts              []Artifact              `json:"artifacts"`
+	Entrypoints            []Entrypoint            `json:"entrypoints,omitempty"`
+	Requires               []Dependency            `json:"requires,omitempty"`
+	Configuration          *schema.Schema          `json:"configuration,omitempty"`
+	Payloads               []PayloadSchema         `json:"payloads,omitempty"`
+	Assets                 []Asset                 `json:"assets,omitempty"`
 	SharedDependencies     []SharedDependency      `json:"sharedDependencies,omitempty"`
 	CapabilityRequirements []CapabilityRequirement `json:"capabilityRequirements,omitempty"`
 	// Metadata carries data defined by a consumer, keyed by a namespaced,
@@ -184,6 +198,9 @@ func (m Manifest) Validate() error {
 	entries := map[string]bool{}
 	for _, e := range m.Entrypoints {
 		if !namePattern.MatchString(e.Name) || entries[e.Name] || !namePattern.MatchString(e.Runtime) || !names[e.Artifact] || (e.Runtime == ExecutableRuntime && m.treeArtifact(e.Artifact)) {
+			return plugin.ErrInvalid
+		}
+		if e.Transport != "" && (e.Runtime != ExecutableRuntime || (e.Transport != TransportStdio && e.Transport != TransportSocket)) {
 			return plugin.ErrInvalid
 		}
 		entries[e.Name] = true

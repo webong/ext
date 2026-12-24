@@ -208,11 +208,11 @@ The library never picks one by name, and a launch that names no driver fails wit
 Linux and Windows have one driver each today (`landlock` and `appcontainer`). The same
 seam takes another driver later without changing the contract.
 
-**One launch step, `ext sandbox exec`.** Go's `os/exec` cannot run code between fork and
+**One launch step, `cto exec`.** Go's `os/exec` cannot run code between fork and
 exec, the C engine launches processes as well, and workload's supervisor launches its own.
 So none of them confines a process directly. Each runs a launch step in a separate
 process:
-- A runner starts `ext sandbox exec` with the grant on a file descriptor or handle,
+- A runner starts `cto exec` with the grant on a file descriptor or handle,
   followed by the guest's command.
 - The command applies the grant to its own process and writes the report to a status pipe.
 - Then it execs the guest. On Windows, where there is no exec, it creates the guest in the
@@ -220,16 +220,15 @@ process:
 
 `src/cto/internal/confine` exposes `confine.Exec` to CTO's command implementation;
 it does the three steps above in the calling process.
-`src/cto/internal/app` owns the command dispatch, and the installed CTO package
-provides `ext cto exec|check` and its `ext sandbox` alias. Other runners call the
-installed Ext command as a launch helper or implement the public CTO sandbox contract
-in their own drivers.
+`src/cto/internal/app` owns the command, and the cto program provides `cto exec|check`
+(there is no `cto`: products are not ext commands). Other runners run the cto program
+as a launch helper or implement the public CTO sandbox contract in their own drivers.
 
 Some classes cannot be enforced by a process that confines itself and then becomes the guest:
 a wall-time bound, and a fresh, workspace or snapshot lifecycle, need something that outlives
 the guest. The runner that starts the launch step enforces those and names them in the
 launch (`confine.Launch.Runner`); they are reported as enforced on its word. A plain
-`ext sandbox exec` from a shell has no such runner, so a person running one either accepts
+`cto exec` from a shell has no such runner, so a person running one either accepts
 `lifecycle.fresh` unenforced (`--accept`) or is refused.
 
 A runner only needs a command line for the launch step and the report format, which is a
@@ -243,7 +242,7 @@ fixture:
 The `app-sandbox` driver is the exception: `ext` cannot sign itself into App Sandbox
 without confining the whole `ext`. A consumer that chooses it builds a small helper that
 calls `confine.Exec`, signs it with its entitlements, and configures that helper's path in
-place of `ext sandbox exec`.
+place of `cto exec`.
 
 ### 5. The plugin engine (C first, then Go)
 
@@ -252,7 +251,7 @@ with fixtures in `lib/pledge/testdata/v1`, then reach `cgoengine`, a regenerated
 `c2goengine` and the pure-Go `engine`:
 
 - `BackendProfile` gains `boundary`. The value is fixed per backend, except that a process
-  launch reports `confined` when it went through `ext sandbox exec`.
+  launch reports `confined` when it went through `cto exec`.
 - The process launch takes an optional grant and the command line of the launch step. With
   a grant, it runs that step.
 - Selection (`interop.Resolve` and its C counterpart) accepts a set of acceptable
@@ -327,7 +326,7 @@ there.
   capabilities in those words, as the Go `src/cto/sandbox` package does, rather than
   importing Go.
 - **`local`**: becomes `confined` when given a grant, by starting the worker through
-  `ext sandbox exec` under ledger's supervisor. One-time runs are direct launches too and
+  `cto exec` under ledger's supervisor. One-time runs are direct launches too and
   take the same grant; a run is a plain process group with no lease or recovery, stopped
   TERM then KILL at its deadline.
 - **Container and Kubernetes drivers are adapters** that speak `workload.driver/v1`, such
@@ -413,7 +412,7 @@ Taken by the user on 2026-11-19.
    in `src/cto/sandbox/testdata` instead of importing Go; its Go reference may still import
    the package.
 2. **The launch step is CTO code.** `src/cto/internal/confine`
-   exports `confine.Exec` within CTO, and the installed CTO package serves `ext sandbox exec`.
+   exports `confine.Exec` within CTO, and the installed CTO package serves `cto exec`.
    Linux and Windows need no cgo; macOS calls `sandbox_init` through purego or cgo. A
    separate `ext-confine` executable in `src/ctx/system` was rejected because the capability contracts hold no
    commands, and C in `lib/` because it would have had no Go reference.
@@ -443,7 +442,7 @@ Taken by the user on 2026-11-19.
    - No behaviour changes, but every launch becomes honest about what it is, and workload
      can start reporting in the same words.
 2. **Confinement.**
-   - `src/cto/internal/confine` and `ext sandbox exec` on Linux,
+   - `src/cto/internal/confine` and `cto exec` on Linux,
      macOS and Windows.
    - Filesystem, process and resources first; network as `none` only.
    - The engines' process launch takes a grant.

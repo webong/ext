@@ -185,6 +185,7 @@ static void entrypoint_wire(text *t, yyjson_val *e) {
   field_str(&o, "runtime", str_of(e, "runtime"));
   field_str(&o, "artifact", str_of(e, "artifact"));
   raw_array(&o, e, "protocols");
+  field_opt(&o, e, "transport");
   close_object(&o);
 }
 static void dependency_wire(text *t, yyjson_val *d) {

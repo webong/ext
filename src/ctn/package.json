@@ -3,7 +3,7 @@
   "kind": "package",
   "identity": {
     "id": "ext/ctn",
-    "revision": "command-v1",
+    "revision": "socket-v1",
     "version": "dev"
   },
   "artifacts": [
@@ -30,20 +30,11 @@
       "artifact": "executable",
       "protocols": [
         "ext.io.pc/v1"
-      ]
+      ],
+      "transport": "socket"
     }
   ],
   "contracts": [
-    {
-      "name": "ext.command",
-      "version": "v1",
-      "operations": [
-        {
-          "name": "run",
-          "progress": true
-        }
-      ]
-    },
     {
       "name": "ext.content.verify",
       "version": "v1",
@@ -73,15 +64,5 @@
       },
       "operation": "run"
     }
-  ],
-  "metadata": {
-    "ext.command/v1": {
-      "commands": [
-        {
-          "name": "ctn",
-          "transport": "socket"
-        }
-      ]
-    }
-  }
+  ]
 }

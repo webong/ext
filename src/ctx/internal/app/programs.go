@@ -139,10 +139,7 @@ func installerPrograms(resolver *config.Resolver, installer *modpkg.Adapter, nam
 // pathWithoutShims is PATH without the directory CTX itself lives in, where
 // command shims point back at CTX and are not programs.
 func pathWithoutShims() string {
-	self := os.Getenv("EXT_HOST_EXECUTABLE")
-	if self == "" {
-		self, _ = os.Executable()
-	}
+	self, _ := os.Executable()
 	selfDir := filepath.Dir(self)
 	var kept []string
 	for _, dir := range filepath.SplitList(os.Getenv("PATH")) {

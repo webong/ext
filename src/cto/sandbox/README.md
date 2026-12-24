@@ -10,7 +10,7 @@ nothing, and it uses only the standard library and nothing else in ext. It also 
 `ext.sandbox.admission/v1` (`AdmissionRequest`, `AdmissionResult`, `Admit`; the language-neutral contract is
 `tests/fixtures/sandbox/admission/v1`), which the CTO package
 serves so that products that must not import CTO (CTN) can have a runner admitted over Ext. Mechanisms live elsewhere:
-- `src/cto/internal/confine` confines one local process, through `ext sandbox exec`;
+- `src/cto/internal/confine` confines one local process, through `cto exec`;
 - workload's drivers run containers and VMs.
 
 ```go

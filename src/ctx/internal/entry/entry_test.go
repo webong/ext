@@ -6,8 +6,6 @@ import (
 )
 
 func TestMainIsTheCommand(t *testing.T) {
-	t.Setenv("EXT_COMMAND_ADDR", "")
-	t.Setenv("EXT_COMMAND_TOKEN", "")
 	var out, errOut bytes.Buffer
 	if code := Main([]string{"--version"}, &out, &errOut); code != 0 {
 		t.Fatalf("exit code %d, stderr %q", code, errOut.String())
@@ -17,14 +15,12 @@ func TestMainIsTheCommand(t *testing.T) {
 	}
 }
 
-func TestHostedNeedsAConnection(t *testing.T) {
+// ext's command socket means nothing to ctx: it is a program, never a package ext starts.
+func TestTheCommandSocketIsNotAMode(t *testing.T) {
 	t.Setenv("EXT_COMMAND_ADDR", "127.0.0.1:1")
 	t.Setenv("EXT_COMMAND_TOKEN", "")
 	var out, errOut bytes.Buffer
-	if code := Main([]string{"--version"}, &out, &errOut); code != 1 {
-		t.Fatalf("a guest without a token exited %d, want 1", code)
-	}
-	if out.Len() != 0 {
-		t.Fatalf("a guest wrote to stdout: %q", out.String())
+	if code := Main([]string{"--version"}, &out, &errOut); code != 0 || out.Len() == 0 {
+		t.Fatalf("exit code %d, stdout %q, stderr %q", code, out.String(), errOut.String())
 	}
 }

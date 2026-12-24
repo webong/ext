@@ -39,7 +39,7 @@ the same thing.
    not widen it. The host calls it, checks it and publishes the result. The contract's Go package is `src/ctx/system/service/inventory`, and
    its fixtures are `tests/fixtures/system/inventory/v1`.
 2. **The shell view is a read-only `ext package inventory`** (decided 2026-12-03 as
-   `ext ctx inventory`; moved by decision 7). It reads what
+   `ctx inventory`; moved by decision 7). It reads what
    the ledger holds and never scans on its own. For each installer and scope it shows the
    coverage and the time of the last scan. It has a `--json` form for scripts and agents.
    Program discovery's rule "there is no command that lists programs" stays true for
@@ -248,7 +248,7 @@ None. The three questions raised on 2026-12-03 were decided on 2026-12-05 (decis
 2. `inventory` in the scan and the ledger publication, with the fixtures run end to end
    on memory and file stores. Done: `src/ctx/inventory` publishes, and its tests run the
    publication fixtures on the C ledger.
-3. The shell view. Done as `ext ctx inventory`, and moved to `ext package inventory` (decision 7).
+3. The shell view. Done as `ctx inventory`, and moved to `ext package inventory` (decision 7).
 4. The six installers in their repositories, each with conformance tests against the real tool.
    Done: xallet/zip#1 (`homebrew`, `nvm`, `python`, `xcode`, `android`) and xallet/vat#1
    (`docker`, `podman`), merged on 2026-12-04. They declare `stability = "stable"`; the other

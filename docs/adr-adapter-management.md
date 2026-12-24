@@ -24,9 +24,9 @@ exposed directly through the `adapter` builtin:
 | --- | --- |
 | `ext package install <source>` | Install an ext adapter |
 | `ext package build`, `pack`, `inspect`, `trust`, `verify`, `remove` | Build, package, review, and manage ext adapters |
-| `ext ctx …` | Consume capabilities for project contexts |
-| `ext ctn …` | Consume capabilities for content workflows |
-| `ext ctn adapter ls` | List installed adapters and their trust state; read-only |
+| `ctx …` (the ctx program) | Consume capabilities for project contexts |
+| `ctn …` (the ctn program) | Consume capabilities for content workflows |
+| `ctn adapter ls` | List installed adapters and their trust state; read-only |
 | `ext package install <source>` | Install command packages in the command store, not the adapter store |
 
 For example, with a ready-to-run evaluator package:
@@ -36,8 +36,8 @@ ext package install ./my-evaluator
 ext package inspect my_evaluator
 # Review the installed files before trusting the package.
 ext package trust my_evaluator
-ext ctn adapter ls
-ext ctn verify --engine my_evaluator example.wasm
+ctn adapter ls
+ctn verify --engine my_evaluator example.wasm
 ```
 
 The evaluator must expose the capabilities and sandbox isolation CTN requires.
@@ -88,8 +88,8 @@ read the shared store and apply its evaluator and isolation policy.
 `ext package` is the host's package-management command. There is no `USED BY` column: capability
 compatibility is not evidence of actual usage.
 
-The acceptance tests are `bin/cmd/tests/e2e_products.sh` (the products sealed as packages, dispatched
-through Ext, and a changed executable refused), `bin/cmd/tests/e2e.sh` (install, trust and removal) and
+The acceptance tests are `bin/cmd/tests/e2e_products.sh` (the products run as programs, none an ext
+command, CTN and CTO sealed and trusted as packages, and a changed executable refused), `bin/cmd/tests/e2e.sh` (install, trust and removal) and
 `src/ctn/internal/app/control_test.go` (content verified through CTN and CTO).
 
 ## Related

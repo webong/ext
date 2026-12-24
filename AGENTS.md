@@ -8,13 +8,18 @@ profile discovery conventions, storage formats, signing tools, store URLs,
 settings paths, and diagnostics.
 
 Ext libraries own generic adapter contracts, validation, package trust, and
-invocation. CTX, CTN and CTO are products built on Ext and installed as Ext packages; each
-product owns its own selection and command dispatch. Adapters are ext adapters,
-not owned by the interface invoking them. `ext` is the main installer and combined
-entry point and the only public executable; the products consume declared capabilities
-through it. Adapter management is `ext package` and `ext source`; no product has an adapter command of its own, and
-CTX and CTN only consume the adapters installed. `ext ctn adapter ls` is read-only. See
-[adapter management](docs/adr-adapter-management.md).
+invocation. CTX, CTN and CTO are products built on Ext: each is a program of its own with its
+own command line (`ctx`, `ctn`, `cto`), never an ext command, and owns its own selection. ext's
+command line carries no product (decided 2026-12-24): there is no `ext ctx`, `ext ctn`, `ext cto`
+or `ext sandbox`, and no product serves `ext.command/v1`. A product that serves a capability
+contract (CTN `ext.content.verify/v1`, CTO `ext.sandbox.admission/v1`) is also installed as an Ext
+package for it; CTX serves none and is no package. Adapters are ext adapters,
+not owned by the interface invoking them. `ext` is the main installer
+and the engine's command; the products consume declared capabilities
+through Ext's libraries. Adapter management is `ext package` and `ext source`; no product has an adapter command of its own, and
+CTX and CTN only consume the adapters installed. `ctn adapter ls` is read-only. See
+[adapter management](docs/adr-adapter-management.md) and
+[products as programs](docs/adr-products-as-programs.md).
 
 Adapters may use any language that implements their Ext contract. Release them
 as sealed Ext packages through the package registry. Adapter Go modules are
@@ -81,12 +86,13 @@ from it (`scripts/contractgen.py`), as CTN's `ext.sandbox.admission/v1` wire is.
 `src/ctx` (with its private code in `src/ctx/internal`), the content manager is
 `src/ctn`, and control is `src/cto`. Each product is a program, not a Go library:
 the module root is `package main` and builds the executable `ctx`, `ctn` or `cto`
-(`go build ./src/ctx`). That one binary is its own command line, and when ext
-starts it as an installed package (`EXT_COMMAND_ADDR` and `EXT_COMMAND_TOKEN` set) it serves
-`ext.command/v1` and its capability contracts over `ext.io.pc/v1`; the ext plugin contracts
-are the product's API. The code behind both is private (`internal/entry` and `internal/app`),
-and no product exports `Run`. `ext` is the main installer and combined entry point; the
-product binaries also ship in the release. Its `ext bridge --config` command owns the
+(`go build ./src/ctx`). That one binary is its own command line, and when a host starts it
+as the installed package (its entrypoint declares `"transport": "socket"`, so `EXT_COMMAND_ADDR` and
+`EXT_COMMAND_TOKEN` are set) it serves the capability contracts it declares over `ext.io.pc/v1`; the
+ext plugin contracts are the product's API, and `ext.command/v1` is not one of them. The code behind
+both is private (`internal/entry` and `internal/app`), and no product exports `Run`. `ext` is the
+main installer and its release archive carries ext and the engine's libraries only;
+`scripts/install-product.sh` installs the products beside it. Its `ext bridge --config` command owns the
 JSON-line transport bridge in `bin/cmd`; it serves JSON lines only, and ext ships no HashiCorp bridge executable
 (a HashiCorp host launches its plugin itself, with no ext command in the path). ext-go
 retains only the reusable transport libraries. A product
@@ -415,8 +421,9 @@ PipeWire and PulseAudio are separate adapters; no library selects between them
 by name. `src/ctx/system/capture/surface.DesktopDriver` is the portable seam those adapters
 implement, and the shared library never selects a driver by name.
 `src/cto/internal/confine` confines one local process to a `src/cto/sandbox` grant and then becomes the guest; its drivers (Seatbelt on macOS and Landlock with seccomp on Linux now, AppContainer and a job object on Windows next) are CTO platform implementations, not adapters. It never chooses a policy. `src/ctx/system` has no CTO dependency.
-`src/cto/internal/app` owns `ext cto exec|check` and its `ext sandbox` alias, dispatched
-through the installed CTO package. Each product's private `plugin/` entrypoint serves its command through the Ext guest SDK; Ext's host dispatch lives in `bin/cmd`. Product dispatch is not part of `pkg/ext-go`.
+`src/cto/internal/app` owns `cto exec|check`, run as the cto program; there is no `ext sandbox`.
+Each product's private `internal/entry` chooses its command line or, for CTN and CTO, the guest of its
+package; Ext's host dispatch of addon commands lives in `bin/cmd` and names no product.
 `src/ctx/system` may also perform bounded local shell mechanisms such as capture,
 media playback/capture and portable media framing, native input, and volume snapshot/restore; process
 supervision is `pkg/ext-go/cengine/ledger/supervisor` (and `ext_ledger_supervisor_*` in `lib/ledger`). Remote clients, service discovery, routing services, authorization,

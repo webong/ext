@@ -94,10 +94,8 @@ the browserhost path's previous reliance on inherited dependency overrides; it
 does not pin all nested calls to one package revision.
 
 
-Nested credential calls use the executable and optional command prefix supplied
-by the host. Both CTX invocation paths prepare those values consistently; when
-CTX is an Ext product, the credential client calls `ext ctx credential ...`.
-The client validates the prefix as one bounded command name and prevents native
-selector settings from overriding it. The nested acceptance fixture uses the
+Nested credential calls use the executable CTX supplies, which is ctx itself: ctx is
+a program, not an ext command, so the credential client calls `ctx credential ...` and no
+command prefix is set or read (2026-12-24). The nested acceptance fixture uses the
 actual Go credential client for both ordinary and browser adapters, and checks
 private-copy cleanup after the dependency returns.

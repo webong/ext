@@ -35,7 +35,7 @@ Result resolve(const NativeLib& lib, const DownloadOptions& downloads) {
   auto look = [&](const std::string& path) {
     looked += (looked.empty() ? "" : " or ") + path;
   };
-  if (std::string(lib.name) == kLedgerLib.name) {
+  if (std::string(lib.name) != kPluginLib.name) {
     if (std::string plugin = env_or_empty(kPluginLib.env); !plugin.empty()) {
       const std::string beside = join_path(dir_name(plugin), file);
       if (is_regular_file(beside)) return {beside, ""};

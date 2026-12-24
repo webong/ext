@@ -48,6 +48,15 @@ try {
             if (-not $ledgerDLL) { throw 'C ledger DLL missing.' }
             Copy-Item $ledgerDLL (Join-Path $engineDir 'ext_ledger.dll')
             Copy-Item (Join-Path $root 'lib/ledger/interface.json') (Join-Path $engineDir 'ledger-interface.json')
+            $agendaBuild = Join-Path $temporary 'agenda'
+            & cmake -S (Join-Path $root 'lib/agenda') -B $agendaBuild -DEXT_AGENDA_SHARED=ON -DCMAKE_BUILD_TYPE=Release
+            if ($LASTEXITCODE -ne 0) { throw 'Configuring Agenda failed.' }
+            & cmake --build $agendaBuild --target ext_agenda_shared --config Release -j 4
+            if ($LASTEXITCODE -ne 0) { throw 'Building Agenda failed.' }
+            $agendaDLL = @('ext_agenda.dll', 'Release/ext_agenda.dll', 'libext_agenda.dll') | ForEach-Object { Join-Path $agendaBuild $_ } | Where-Object { Test-Path $_ } | Select-Object -First 1
+            if (-not $agendaDLL) { throw 'Agenda DLL missing.' }
+            Copy-Item $agendaDLL (Join-Path $engineDir 'ext_agenda.dll')
+            Copy-Item (Join-Path $root 'lib/agenda/interface.json') (Join-Path $engineDir 'agenda-interface.json')
         } finally { Pop-Location }
     } else {
         $releases = Invoke-RestMethod 'https://api.github.com/repos/webong/ext/releases?per_page=100'

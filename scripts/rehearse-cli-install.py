@@ -39,7 +39,7 @@ def snapshot(*roots):
 
 def main():
     build_env = {key: value for key, value in os.environ.items() if not key.startswith("EXT_")}
-    for key in ("GOOS", "GOARCH", "GOWORK", "EXT_PLEDGE_LIBRARY", "EXT_LEDGER_LIBRARY"):
+    for key in ("GOOS", "GOARCH", "GOWORK", "EXT_PLEDGE_LIBRARY", "EXT_LEDGER_LIBRARY", "EXT_AGENDA_LIBRARY"):
         build_env.pop(key, None)
     target = json.loads(run("go", "env", "-json", "GOHOSTOS", "GOHOSTARCH", env=build_env).stdout)
     system, arch = target["GOHOSTOS"], target["GOHOSTARCH"]
@@ -56,8 +56,20 @@ def main():
         ledger_library = "libext_ledger.dylib" if system == "darwin" else "libext_ledger.so"
         run("cmake", "-S", ROOT / "lib/ledger", "-B", ledger_build, "-DEXT_LEDGER_SHARED=ON", "-DEXT_LEDGER_TESTS=OFF", env=build_env)
         run("cmake", "--build", ledger_build, "--target", "ext_ledger_shared", "-j", "4", env=build_env)
+        agenda_build = work / "agenda"
+        agenda_library = "libext_agenda.dylib" if system == "darwin" else "libext_agenda.so"
+        run("cmake", "-S", ROOT / "lib/agenda", "-B", agenda_build, "-DEXT_AGENDA_SHARED=ON", env=build_env)
+        run("cmake", "--build", agenda_build, "--target", "ext_agenda_shared", "-j", "4", env=build_env)
         run(sys.executable, ROOT / "scripts/stage-cli-engine.py", "stage", engine / library,
-            f"{system}/{arch}", native / system / arch, "--ledger", ledger_build / ledger_library, env=build_env)
+            f"{system}/{arch}", native / system / arch, "--ledger", ledger_build / ledger_library,
+            "--agenda", agenda_build / agenda_library, env=build_env)
+        # The ext command itself, which the release's native job builds beside the engine.
+        cli_build = work / "cli"
+        run("cmake", "-S", ROOT / "bin/cmd", "-B", cli_build, "-DCMAKE_BUILD_TYPE=Release", "-DEXT_CLI_BUILD_TESTS=OFF",
+            "-DEXT_VERSION=0.0.0-acceptance", env=build_env)
+        run("cmake", "--build", cli_build, "--target", "ext", "-j", "4", env=build_env)
+        shutil.copyfile(cli_build / "ext", native / system / arch / "ext")
+        (native / system / arch / "ext").chmod(0o755)
         release_env = dict(build_env, EXT_RELEASE_NATIVE_DIR=str(native), EXT_RELEASE_TARGETS=f"{system}/{arch}")
         run("sh", ROOT / "scripts/build-release-ext.sh", "0.0.0-acceptance", archives, env=release_env)
         archive = archives / f"ext-{system}-{arch}.tar.gz"

@@ -24,9 +24,19 @@ case "$platform" in
   linux-*) ledger="$ledger_stage/lib/libext_ledger.so.0" ;;
   windows-*) ledger="$ledger_stage/bin/ext_ledger.dll" ;;
 esac
+# Agenda, for the products that run workflows (CTX's approved actions); ext hands it to them as
+# EXT_AGENDA_LIBRARY.
+agenda_version=$(sed -n 's/^project(ext_agenda VERSION \([0-9.]*\) .*/\1/p' lib/agenda/CMakeLists.txt)
+bash scripts/ext-agenda-release.sh "$agenda_version" "$platform" "$build/agenda-release"
+agenda_stage="$build/agenda-release/stage/ext-agenda-$agenda_version-$platform"
+case "$platform" in
+  macos-universal) agenda="$agenda_stage/lib/libext_agenda.1.dylib" ;;
+  linux-*) agenda="$agenda_stage/lib/libext_agenda.so.1" ;;
+  windows-*) agenda="$agenda_stage/bin/ext_agenda.dll" ;;
+esac
 python=$(command -v python3 || command -v python)
 for target in $targets; do
-  "$python" scripts/stage-cli-engine.py stage "$library" "$target" "release-out/native/$target" --ledger "$ledger"
+  "$python" scripts/stage-cli-engine.py stage "$library" "$target" "release-out/native/$target" --ledger "$ledger" --agenda "$agenda"
 done
 # The ext command itself, built natively for this platform from this commit (ext is C++; there is no
 # cross-compilation). A macOS build is one universal binary that serves both darwin targets.

@@ -94,6 +94,12 @@ std::string ledger_library_path(const std::string&) {
   return path.value_or("");
 }
 
+// Agenda is optional: only a program that runs workflows (CTX's approved actions) opens it, so a
+// missing copy is not reported here; the program reports it when it needs one.
+std::string agenda_library_path() {
+  return resolve_native_library(kAgendaLib).value_or("");
+}
+
 Json command_environment(const Installed& p, const std::string& engine_path, const std::string& ledger_path) {
   std::map<std::string, std::string> env;
   for (char** e = environment_strings(); e && *e; ++e) {
@@ -106,6 +112,9 @@ Json command_environment(const Installed& p, const std::string& engine_path, con
   }
   if (!engine_path.empty()) env["EXT_PLEDGE_LIBRARY"] = engine_path;
   if (env["EXT_LEDGER_LIBRARY"].empty() && !ledger_path.empty()) env["EXT_LEDGER_LIBRARY"] = ledger_path;
+  if (env["EXT_AGENDA_LIBRARY"].empty()) {
+    if (const std::string agenda = agenda_library_path(); !agenda.empty()) env["EXT_AGENDA_LIBRARY"] = agenda;
+  }
   env["EXT_COMMAND_ID"] = p.name();
   env["EXT_COMMAND_REVISION"] = p.revision();
   env["EXT_COMMAND_VERSION"] = p.version();

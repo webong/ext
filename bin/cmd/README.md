@@ -117,14 +117,14 @@ need it.
 - Discovery of installed (trusted) and bundled (`ext-packages/` beside the executable) packages.
 - Running a command: review and trust of the reachable packages under the writer lock, private
   snapshots, progress output, exit codes, the caller's working directory and interrupt.
-- Finding the libraries programs load: `EXT_PLEDGE_LIBRARY` / `EXT_LEDGER_LIBRARY`, else `ext-lib/`
+- Finding the libraries programs load: `EXT_PLEDGE_LIBRARY` / `EXT_LEDGER_LIBRARY` / `EXT_AGENDA_LIBRARY`, else `ext-lib/`
   beside the executable, else the release pinned by the citations in `citations/` (embedded when
   ext is configured), downloaded once into the user cache unless `EXT_OFFLINE` is set.
 
 Implemented but **not yet exercised by any test**, because they need a guest that speaks the
 command-socket handshake: `transport: "socket"` commands with inherited standard streams, `fdFlags`
 descriptors beyond the flag parsing (which is unit-tested), the environment guests receive
-(`EXT_PLEDGE_LIBRARY`, `EXT_LEDGER_LIBRARY`, `EXT_COMMAND_*`, `EXT_HOST_EXECUTABLE`), the exit code
+(`EXT_PLEDGE_LIBRARY`, `EXT_LEDGER_LIBRARY`, `EXT_AGENDA_LIBRARY`, `EXT_COMMAND_*`, `EXT_HOST_EXECUTABLE`), the exit code
 141 of a closed pipe, and dependency checks at launch for packages with `requires`.
 
 `tests/e2e_products.sh` builds ctx, ctn and cto, seals them with `ext package seal` and checks that

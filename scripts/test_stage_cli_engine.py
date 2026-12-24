@@ -19,7 +19,7 @@ class CLIEngineStageTests(unittest.TestCase):
         self.library = self.root / "input.dylib"
         self.library.write_bytes(b"test engine bytes")
         self.staged = self.root / "native/darwin/arm64"
-        self.call("stage", self.library, "darwin/arm64", self.staged, "--ledger", self.library)
+        self.call("stage", self.library, "darwin/arm64", self.staged, "--ledger", self.library, "--agenda", self.library)
 
     def call(self, *args, ok=True):
         result = subprocess.run([sys.executable, str(SCRIPT), *map(str, args)], capture_output=True, text=True)
@@ -47,6 +47,20 @@ class CLIEngineStageTests(unittest.TestCase):
         ledger.unlink()
         self.call("verify", self.staged, "darwin/arm64", self.root / "missing-ledger", ok=False)
 
+    def test_missing_or_changed_agenda(self):
+        agenda = self.staged / "libext_agenda.dylib"
+        agenda.write_bytes(b"changed")
+        self.call("verify", self.staged, "darwin/arm64", self.root / "changed-agenda", ok=False)
+        agenda.unlink()
+        self.call("verify", self.staged, "darwin/arm64", self.root / "missing-agenda", ok=False)
+
+    def test_stale_agenda_description(self):
+        (self.staged / "agenda-interface.json").write_text("{}")
+        self.call("verify", self.staged, "darwin/arm64", self.root / "stale-agenda", ok=False)
+
+    def test_staging_requires_agenda(self):
+        self.call("stage", self.library, "darwin/arm64", self.root / "no-agenda", "--ledger", self.library, ok=False)
+
     def test_default_release_requires_every_platform(self):
         env = {key: value for key, value in os.environ.items() if key != "EXT_RELEASE_TARGETS"}
         env["EXT_RELEASE_NATIVE_DIR"] = str(self.root / "native")
@@ -63,7 +77,7 @@ class CLIEngineStageTests(unittest.TestCase):
         target = f"{host_os}/{host_arch}"
         native_root = self.root / "release-native"
         staged = native_root / host_os / host_arch
-        self.call("stage", self.library, target, staged, "--ledger", self.library)
+        self.call("stage", self.library, target, staged, "--ledger", self.library, "--agenda", self.library)
         stub_ext = staged / "ext"
         stub_ext.write_text("#!/bin/sh\nexit 0\n")
         os.chmod(stub_ext, 0o644)

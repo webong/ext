@@ -1,7 +1,10 @@
 # Canonical engine in CLI distributions
 
-Every CLI archive carries `bin/ext-lib/` with its canonical C plugin library,
-`interface.json` and an `engine.json` record. Ext loads this copy through the
+Every CLI archive carries `bin/ext-lib/` with the engine's three C libraries built from the
+same commit: the plugin library with `interface.json`, the ledger with `ledger-interface.json` and
+Agenda with `agenda-interface.json`, and an `engine.json` record of all three. `ext` hands the
+ledger and Agenda to the programs it starts as `EXT_LEDGER_LIBRARY` and `EXT_AGENDA_LIBRARY`
+(CTX runs its approved actions on Agenda). Ext loads this copy through the
 public described library interface. No C compiler or environment override is
 needed to use source catalogs and dependency planning from an installed release.
 

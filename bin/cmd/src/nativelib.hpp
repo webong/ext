@@ -1,7 +1,8 @@
-// Finding the C libraries ext hands to the programs it starts (lib/pledge and lib/ledger),
-// and bringing them in when they are missing. A library is resolved, in order, from:
-//  1. its environment variable (EXT_PLEDGE_LIBRARY, EXT_LEDGER_LIBRARY), which is final;
-//  2. for the ledger, the directory of EXT_PLEDGE_LIBRARY;
+// Finding the C libraries ext hands to the programs it starts (lib/pledge, lib/ledger and
+// lib/agenda), and bringing them in when they are missing. A library is resolved, in order, from:
+//  1. its environment variable (EXT_PLEDGE_LIBRARY, EXT_LEDGER_LIBRARY, EXT_AGENDA_LIBRARY),
+//     which is final;
+//  2. for the ledger and Agenda, the directory of EXT_PLEDGE_LIBRARY;
 //  3. ext-lib beside the executable, as the release bundle lays it out;
 //  4. the release its citation pins (embedded when ext was configured): a verified copy in the
 //     user cache, else a download, unless EXT_OFFLINE is set.
@@ -23,6 +24,7 @@ struct NativeLib {
 
 inline constexpr NativeLib kPluginLib{"ext_pledge", "EXT_PLEDGE_LIBRARY", "ext_pledge_host"};
 inline constexpr NativeLib kLedgerLib{"ext_ledger", "EXT_LEDGER_LIBRARY", "ext_ledger"};
+inline constexpr NativeLib kAgendaLib{"ext_agenda", "EXT_AGENDA_LIBRARY", "ext_agenda"};
 
 // The library's file name on os ("darwin", "linux", "windows"), as ext-lib holds it.
 std::string native_library_file(const NativeLib& lib, const std::string& os);

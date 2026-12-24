@@ -38,6 +38,11 @@ if [ -f "$ROOT/bin/cmd/CMakeLists.txt" ] && [ "${EXT_INSTALL_SOURCE:-1}" = 1 ]; 
   case "$OS" in darwin) LEDGER=libext_ledger.dylib;; linux) LEDGER=libext_ledger.so;; esac
   cp -L "$TMP/ledger/$LEDGER" "$BUNDLE/bin/ext-lib/$LEDGER"
   cp "$ROOT/lib/ledger/interface.json" "$BUNDLE/bin/ext-lib/ledger-interface.json"
+  cmake -S "$ROOT/lib/agenda" -B "$TMP/agenda" -DCMAKE_BUILD_TYPE=Release -DEXT_AGENDA_SHARED=ON
+  cmake --build "$TMP/agenda" --target ext_agenda_shared -j 4
+  case "$OS" in darwin) AGENDA=libext_agenda.dylib;; linux) AGENDA=libext_agenda.so;; esac
+  cp -L "$TMP/agenda/$AGENDA" "$BUNDLE/bin/ext-lib/$AGENDA"
+  cp "$ROOT/lib/agenda/interface.json" "$BUNDLE/bin/ext-lib/agenda-interface.json"
 else
   command -v curl >/dev/null 2>&1 || { printf 'ext: curl is required for remote installation\n' >&2; exit 1; }
   OS=$(uname -s | tr '[:upper:]' '[:lower:]')

@@ -205,7 +205,7 @@ jobs:
           retention-days: ${{ matrix.artifact.retention_days }}
 
   # The hosted macOS cells, three at a time per workflow: when GitHub is short of macOS arm64 runners it
-  # cancels a job no runner picked up, so fewer wait at once (rerun.yml re-runs those that still miss).
+  # cancels a job no runner picked up, so fewer wait at once. Re-run by hand those that still miss.
   # Runtime holds most of them; Engine and Base keep at most one or two, so a push asks GitHub for no
   # more than its five macOS runners at once. Same steps as test.
   test-macos:
@@ -230,7 +230,7 @@ jobs:
     # Not when the run itself was cancelled, as a newer run of the same pull request or branch
     # does (adding a label re-plans): that run reports its own result, and this one would only
     # show a red check for work that never failed. A job GitHub cancels because no runner took it
-    # does not cancel the run, so that still fails here and rerun.yml still sees it.
+    # does not cancel the run, so that still fails here.
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:

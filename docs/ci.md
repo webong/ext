@@ -121,26 +121,26 @@ Starting 36 at once had left some cells waiting long enough for GitHub to cancel
 with `ci:full`, and a job must keep at least one cell that is not on request (`plan.py --check`).
 
 When GitHub is short of hosted macOS arm64 runners, it cancels a job that no runner picked up ("The
-job was not acquired by Runner of type hosted even after multiple attempts"); that job ran no steps.
-Two things keep this from turning `main` red:
+job was not acquired by Runner of type hosted even after multiple attempts"); that job ran no steps,
+and its run fails. Two things make this rarer:
 
 - The macOS cells run in a matrix of their own, `test-macos`, at most three at a time per
   workflow (`max-parallel`), so fewer of them wait for a runner at once. Their check names are the same.
 - Cells marked `"self_hosted": true` run on a self-hosted macOS runner when the repository variable
   `CI_SELF_HOSTED_MACOS` holds its labels (`self-hosted,ext-mac`), on a push, a manual run or a pull
   request from a branch of this repository, never on a fork's. See below.
-- `rerun.yml` watches Engine, Base, Runtime and Release. When a run's first attempt fails only because
-  jobs were never picked up (`scripts/ci/rerun_unacquired.py` decides), it re-runs that run's failed
-  and cancelled jobs once, and with them the jobs that were skipped behind them, such as a release's
-  publish. A run with a real failure is left alone. Like every `workflow_run`
-  workflow, it takes effect only from the default branch.
-- Release checks a published `ext-windows` release on a Windows desktop once it is out (job
-  `windows-consumer`, "Published consumer (Windows)"): the released packages in a clean consumer
-  (`scripts/published-consumer.sh`) and the surface fixture from the tag's source with
-  `--require-interactive`. To check an existing release again, publish its tag by hand (`gh workflow
-  run release.yml -f package=ext-windows -f tag=ext-windows-vX.Y.Z`). The Windows peers themselves are
-  the `runtime/windows (peer, windows-latest)` cell, which builds the sealed surface and WebView2 guests,
-  drives them through ext and keeps the candidate packages as the artifact `windows-peer-candidates`.
+
+When it still happens, re-run the run's failed jobs by hand (`gh run rerun <run> --failed`, or "Re-run
+failed jobs" on the run's page) once it has finished. For a release, that also runs the publish jobs
+that were skipped behind the build cell. No workflow re-runs anything on its own.
+
+Release checks a published `ext-windows` release on a Windows desktop once it is out (job
+`windows-consumer`, "Published consumer (Windows)"): the released packages in a clean consumer
+(`scripts/published-consumer.sh`) and the surface fixture from the tag's source with
+`--require-interactive`. To check an existing release again, publish its tag by hand (`gh workflow
+run release.yml -f package=ext-windows -f tag=ext-windows-vX.Y.Z`). The Windows peers themselves are
+the `runtime/windows (peer, windows-latest)` cell, which builds the sealed surface and WebView2 guests,
+drives them through ext and keeps the candidate packages as the artifact `windows-peer-candidates`.
 
 Adding or removing a label re-plans a pull request's run, and a newer run of the same pull request or
 branch cancels the older one. The cancelled run's `<Workflow> result` check is skipped rather than

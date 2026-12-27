@@ -30,7 +30,7 @@ list of build cells>" and "run=true|false" to $GITHUB_OUTPUT or stdout, and a su
 
 The macOS cells are a matrix of their own, which the workflow runs three at a time
 (max-parallel), so fewer wait at once when GitHub is short of macOS runners and cancels a job no runner
-picked up; rerun.yml re-runs the ones that still miss.
+picked up; the ones that still miss are re-run by hand.
 
 A cell marked "self_hosted" may run on a self-hosted macOS runner instead of its hosted one. It does
 when --self-hosted gives that runner's labels, which the workflow passes only for a trusted run (a push, a

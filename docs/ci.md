@@ -115,8 +115,11 @@ standalone-module check, which needs published sibling versions) runs only on a 
 A cell can be marked `"on_request": true` too. These are macOS cells that repeat what another macOS
 cell already checks: the static linkage where the dynamic one runs (Rust, Zig, ES, interop
 `c-engine`), the JSON-line SDKs where their hosts run (Ruby, PHP, Lua, .NET), plain-JVM Java, the
-Go-engine interop suite, and the `ext` command's own tests (`base/cmd`), whose binary `base/ext`
-builds and drives on macOS while `base/cmd` runs the tests on Linux. A push to `main` then asks GitHub for 25 macOS runners instead of 36.
+Go-engine interop suite, the `ext` command's own tests (`base/cmd`), whose binary `base/ext`
+builds and drives on macOS while `base/cmd` runs the tests on Linux, and the PHP, Lua and .NET hosts,
+which load the engine's shared library on macOS as the Python host does (ctypes) while the Ruby host
+covers a native extension built against it. A push to `main` then runs 22 macOS cells instead of 36,
+18 of them on the self-hosted runner when it is set, so it asks GitHub for 10 hosted macOS runners.
 Starting 36 at once had left some cells waiting long enough for GitHub to cancel them. They run
 with `ci:full`, and a job must keep at least one cell that is not on request (`plan.py --check`).
 

@@ -29,12 +29,13 @@
   "shared_paths": [
     ".github/actions/setup/**",
     ".github/ci/areas.json",
-    ".github/workflows/ci.yml",
+    ".github/ci/workflow.yml",
     ".github/workflows/base.yml",
     ".github/workflows/engine.yml",
     ".github/workflows/runtime.yml",
     "scripts/ci/jobs/lib.sh",
     "scripts/ci/plan.py",
+    "scripts/ci/workflows.py",
     "scripts/ci/build-lib.sh"
   ],
   "areas": {
@@ -2155,7 +2156,8 @@
                 "php": "8.4",
                 "php_extensions": "ffi, json",
                 "php_tools": ""
-              }
+              },
+              "on_request": true
             }
           ]
         },
@@ -2572,7 +2574,8 @@
                 "go_cache": "true",
                 "lua": "5.5.1",
                 "lua_build_cache": "false"
-              }
+              },
+              "on_request": true
             }
           ]
         },
@@ -2831,7 +2834,8 @@
                 "go": "1.27.x",
                 "go_cache": "true",
                 "dotnet": "8.0.x"
-              }
+              },
+              "on_request": true
             }
           ]
         },
@@ -3919,6 +3923,57 @@
               },
               "setup": {
                 "dotnet": "8.0.x"
+              }
+            }
+          ]
+        },
+        "peer": {
+          "pr_platform_paths": [
+            "bin/cmd/**",
+            "pkg/ext-go/cengine/pledge/peer/**",
+            "pkg/ext-dotnet/ExtIO.Host/**",
+            "pkg/ext-windows/act/capture/surface/**",
+            "pkg/ext-windows/web/**",
+            "scripts/windows-peer-acceptance.ps1",
+            "scripts/ci/jobs/runtime/windows/peer.sh"
+          ],
+          "tools": [
+            "csharp"
+          ],
+          "pr_paths": [],
+          "main_paths": [
+            "lib/pledge/**",
+            "lib/ledger/**",
+            "util/yyjson/**",
+            "util/sha256/**",
+            "bin/cmd/**",
+            "pkg/ext-go/cengine/pledge/peer/**",
+            "pkg/ext-dotnet/ExtIO.Host/**",
+            "pkg/ext-windows/act/capture/surface/**",
+            "pkg/ext-windows/web/**",
+            "scripts/windows-peer-acceptance.ps1",
+            "scripts/ci/jobs/runtime/windows/peer.sh"
+          ],
+          "cells": [
+            {
+              "name": "runtime/windows (peer, windows-latest)",
+              "runner": "windows-latest",
+              "script": "scripts/ci/jobs/runtime/windows/peer.sh",
+              "timeout": 25,
+              "vars": {
+                "OS": "windows-latest"
+              },
+              "setup": {
+                "go": "1.27.x",
+                "go_cache": "true",
+                "dotnet": "8.0.x",
+                "python": "3.x"
+              },
+              "artifact": {
+                "name": "windows-peer-candidates",
+                "path": "ci-out/windows-peer/packages/system.surface.windows.zip\nci-out/windows-peer/packages/*.nupkg",
+                "if_no_files_found": "error",
+                "retention_days": 14
               }
             }
           ]

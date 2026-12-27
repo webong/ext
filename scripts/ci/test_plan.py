@@ -160,7 +160,7 @@ class CIPlanTests(unittest.TestCase):
             self.assertEqual(check(table), 1)
 
     def test_macos_cells_run_in_their_own_matrix(self):
-        # ci.yml caps the macOS matrix, so its cells must all be macOS and the other matrix none.
+        # The workflow caps the macOS matrix, so its cells must all be macOS and the other matrix none.
         full = self.cells([".github/ci/areas.json"], ["ci:full"])
         others, macos = split_macos(full)
         self.assertTrue(macos)

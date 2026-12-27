@@ -99,6 +99,13 @@ starts no run for a push of more than three tags, so push release tags one per `
 started no run is published with `gh workflow run release.yml -f package=<package> -f tag=<tag>`. See
 [CI](ci.md#releases).
 
+**Tagging.** `scripts/release-tag.sh [--push] <package> X.Y.Z [revision]` tags a release and pushes that one
+tag. It refuses a tag that exists, a revision that is not on `main`, and a package with no passed dry run at
+that revision, and it waits while an Engine, Base or Runtime run on `main` or another Release run is queued or
+in progress: those all ask GitHub for hosted macOS runners, and when too many wait at once GitHub cancels the
+jobs no runner picked up. Without `--push` it only checks. If a release run still loses a job that way, re-run
+its failed jobs by hand once it has finished (`gh run rerun <run> --failed`); that also publishes.
+
 ### Go modules
 
 Go modules have no GitHub release: a module version is its tag, and the go command resolves it from the

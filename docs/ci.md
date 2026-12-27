@@ -241,7 +241,8 @@ its output with a dry-run version. For a manual Zig rehearsal, use
 
 Actual publishing runs through `.github/workflows/release.yml` on version tags or manual tag
 recovery. Keeping the workflow at that path preserves the registry trusted-publisher identity.
-See [module versioning](module-versioning.md) for tag and version rules.
+See [module versioning](module-versioning.md) for tag and version rules. Push a release tag with
+`scripts/release-tag.sh`, which waits until no other run is asking for the same macOS runners.
 
 | Run | Packages | Publishes |
 | --- | --- | --- |
@@ -258,6 +259,7 @@ The jobs, the same for every package:
 | `publish` | downloads the build into `dist/`, runs `prepare.sh` (verify the checksums, or for `ctx`, `ctn` and `ext` build and test), attests `dist/*`, and runs `release.sh` (the GitHub release) |
 | `crates`, `npm`, `pypi`, `nuget` | the registry a package names, in that registry's environment |
 | `distribute` | `distribute.sh`, which pushes the package's `dist/` branch (`ext-ios`, `ext-macos`, `ext-zig`) |
+| `windows-consumer` | for `ext-windows`, the published release in a clean consumer and the interactive surface fixture, on a Windows desktop |
 
 `publish` and `distribute` require a tag with the package's own prefix, pushed or named by a
 manual publish. Each registry job also checks its package's literal tag prefix and runs only when

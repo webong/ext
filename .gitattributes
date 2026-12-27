@@ -15,5 +15,4 @@ tests/crosslang/internal/pledgebind/** text eol=lf
 
 # The library descriptions are staged with ext's release and verified by SHA-256 against the
 # publishing runner's checkout, so a Windows checkout must hash the same bytes.
-lib/pledge/interface.json text eol=lf
-lib/ledger/interface.json text eol=lf
+lib/*/interface.json text eol=lf

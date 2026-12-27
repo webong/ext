@@ -129,9 +129,10 @@ Two things keep this from turning `main` red:
 - Cells marked `"self_hosted": true` run on a self-hosted macOS runner when the repository variable
   `CI_SELF_HOSTED_MACOS` holds its labels (`self-hosted,ext-mac`), on a push, a manual run or a pull
   request from a branch of this repository, never on a fork's. See below.
-- `rerun.yml` watches Engine, Base and Runtime. When a run's first attempt fails only because
+- `rerun.yml` watches Engine, Base, Runtime and Release. When a run's first attempt fails only because
   jobs were never picked up (`scripts/ci/rerun_unacquired.py` decides), it re-runs that run's failed
-  and cancelled jobs once. A run with a real failure is left alone. Like every `workflow_run`
+  and cancelled jobs once, and with them the jobs that were skipped behind them, such as a release's
+  publish. A run with a real failure is left alone. Like every `workflow_run`
   workflow, it takes effect only from the default branch.
 - Release checks a published `ext-windows` release on a Windows desktop once it is out (job
   `windows-consumer`, "Published consumer (Windows)"): the released packages in a clean consumer

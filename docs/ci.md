@@ -8,7 +8,10 @@ Engine, Base and Runtime run on every push to `main` and every pull request. Eac
 | Base (`base.yml`) | Do the products built on them work: the `ext` command, ctx, ctn and cto? | `base/*` |
 | Runtime (`runtime.yml`) | Does every language and every machine run it: each language SDK, Go among them, and the native platform packages of each OS? | `runtime/*` |
 
-Each workflow calls `.github/workflows/ci.yml`, which has the same four jobs for all three:
+The three run the same jobs, kept once in `.github/ci/workflow.yml`; `scripts/ci/workflows.py` writes
+`engine.yml`, `base.yml` and `runtime.yml` from it, and each workflow's `plan` job fails when one of them
+differs (`workflows.py --check`). Edit the template and run the script, never the generated files. The
+template sits outside `.github/workflows` because GitHub lists every file there as a workflow. The jobs:
 
 | Job | Does |
 | --- | --- |
@@ -22,8 +25,7 @@ three stable result checks and use them across changes to the matrix.
 
 ## How a run is planned
 
-The three workflows call `.github/workflows/ci.yml`, which runs `scripts/ci/plan.py` for the caller
-using `.github/ci/areas.json`. That table lists every **area**, the tools it tests, the paths that
+Each of the three runs `scripts/ci/plan.py` for itself using `.github/ci/areas.json`. That table lists every **area**, the tools it tests, the paths that
 concern it, and its jobs, each with its **cells**. A cell is one run: its name, its runner, the
 toolchains it needs (`setup`), its values (`vars`) and its script. The plan picks the cells; its
 summary on the run page says how many per area.
@@ -51,7 +53,7 @@ An area is named `<workflow>/<name>`, and the workflow it names runs its jobs:
 | `base/cto` | control (`src/cto`, with its sandbox contract `src/cto/sandbox`) |
 | `runtime/darwin` | `pkg/ext-darwin` on Apple platforms: the iOS builds and Swift tests of the native libraries and the CoreML adapter through CTN (`swift`), the iOS and macOS packages with the web module, its port checked against Go's answers, and the WebKit workspace (`package`), and the WAMR host on Apple platforms (`wamr`) |
 | `runtime/android` | `pkg/ext-android`: the portable and Android Java contracts on the JVM (`java`), the Android package with the web module (`package`), and the WAMR host on the JDK (`wamr-jdk`) and in the Android emulator (`wamr-emulator`) |
-| `runtime/windows` | `pkg/ext-windows`: the network and clipboard guests and the ONNX guest through CTN (`guests`), the system and WebView2 libraries with the interactive pointer check (`desktop`), and every .NET library's tests and NuGet packages (`libraries`) |
+| `runtime/windows` | `pkg/ext-windows`: the network and clipboard guests and the ONNX guest through CTN (`guests`), the system and WebView2 libraries with the interactive pointer check (`desktop`), every .NET library's tests and NuGet packages (`libraries`), and the sealed surface and WebView2 peer guests driven through ext on a desktop (`peer`) |
 | `runtime/linux` | `pkg/ext-linux`: the network library and guest, the .NET ML library and the ONNX guest through CTN (`guests`), and the real desktop session (`desktop`) |
 | `runtime/web` | `pkg/ext-web`, the browser extension library |
 | `runtime/publish` | what publishing relies on: the `dist/` branches (`dist-branch`) and every module built on its own against published versions (`standalone-modules`, on a push to `main`) |
@@ -64,7 +66,7 @@ a suite adds the parts it chose: `runtime/go (hosts, ubuntu-latest) [python]`. `
 and that an area's name starts with a workflow in `.github/workflows`. One matrix per workflow
 runs the selected cells of its areas and any requested release dry runs.
 
-Before the matrix, a **build stage** (`build` in `ci.yml`) builds `lib/pledge` and `lib/ledger` once
+Before the matrix, a **build stage** (`build` in `.github/ci/workflow.yml`) builds `lib/pledge` and `lib/ledger` once
 per runner for the jobs marked `"lib": true`. These are the Runtime language jobs that run the C libraries. Each
 build is `scripts/ci/build-lib.sh`:
 
@@ -122,7 +124,7 @@ When GitHub is short of hosted macOS arm64 runners, it cancels a job that no run
 job was not acquired by Runner of type hosted even after multiple attempts"); that job ran no steps.
 Two things keep this from turning `main` red:
 
-- The macOS cells run in a matrix of their own, `test-macos` in `ci.yml`, at most three at a time per
+- The macOS cells run in a matrix of their own, `test-macos`, at most three at a time per
   workflow (`max-parallel`), so fewer of them wait for a runner at once. Their check names are the same.
 - Cells marked `"self_hosted": true` run on a self-hosted macOS runner when the repository variable
   `CI_SELF_HOSTED_MACOS` holds its labels (`self-hosted,ext-mac`), on a push, a manual run or a pull
@@ -131,10 +133,13 @@ Two things keep this from turning `main` red:
   jobs were never picked up (`scripts/ci/rerun_unacquired.py` decides), it re-runs that run's failed
   and cancelled jobs once. A run with a real failure is left alone. Like every `workflow_run`
   workflow, it takes effect only from the default branch.
-- `published-windows.yml` checks a published `ext-windows` release on a Windows desktop: the released
-  packages in a clean consumer (`scripts/published-consumer.sh`) and the surface fixture from the tag's
-  source with `--require-interactive`. It is run by hand (`gh workflow run published-windows.yml -f
-  tag=ext-windows-vX.Y.Z`), and on a pull request only when that check itself changes.
+- Release checks a published `ext-windows` release on a Windows desktop once it is out (job
+  `windows-consumer`, "Published consumer (Windows)"): the released packages in a clean consumer
+  (`scripts/published-consumer.sh`) and the surface fixture from the tag's source with
+  `--require-interactive`. To check an existing release again, publish its tag by hand (`gh workflow
+  run release.yml -f package=ext-windows -f tag=ext-windows-vX.Y.Z`). The Windows peers themselves are
+  the `runtime/windows (peer, windows-latest)` cell, which builds the sealed surface and WebView2 guests,
+  drives them through ext and keeps the candidate packages as the artifact `windows-peer-candidates`.
 
 Adding or removing a label re-plans a pull request's run, and a newer run of the same pull request or
 branch cancels the older one. The cancelled run's `<Workflow> result` check is skipped rather than
@@ -146,11 +151,11 @@ and release dry runs can schedule other runners. Main tests cover every platform
 ### The self-hosted macOS runner
 
 A macOS cell marked `"self_hosted": true` in `areas.json` may run on a self-hosted Apple silicon runner
-instead of a hosted one. The planner sends it there when it is given that runner's labels: `ci.yml`
+instead of a hosted one. The planner sends it there when it is given that runner's labels: the `plan` job
 passes the repository variable `CI_SELF_HOSTED_MACOS` (comma-separated, such as `self-hosted,ext-mac`)
 for a push, a manual run or a pull request from a branch of this repository, and nothing for a pull
 request from a fork. A routed cell keeps its name and `runner`, so its check keeps its name; it gains
-`runs_on` (the labels, which `ci.yml` runs it on) and `self_hosted`. It runs in the uncapped matrix,
+`runs_on` (the labels, which the workflow runs it on) and `self_hosted`. It runs in the uncapped matrix,
 since each runner instance takes one job at a time. It builds `lib/pledge` and `lib/ledger` itself
 rather than taking the shared build: a build holds the absolute paths of the runner directory it was
 made in, which differ between the instances on one machine, and on Apple silicon it takes about 15
@@ -168,7 +173,7 @@ Homebrew) or .NET
 (installed in `~/.dotnet`) stay hosted, as do Swift (the runner may have only the Command Line Tools)
 and the Intel cells.
 
-The routing is not the security boundary: a fork's pull request can edit `ci.yml` itself. The
+The routing is not the security boundary: a fork's pull request can edit the workflows themselves. The
 repository therefore requires approval before a workflow from any outside contributor runs. To send
 every cell back to hosted runners, for instance while the runner's machine is away, clear the
 variable: `gh variable delete CI_SELF_HOSTED_MACOS`. A job sent to an offline self-hosted runner

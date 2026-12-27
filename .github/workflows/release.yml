@@ -13,7 +13,8 @@ name: Release
 # build runs the package's build cells (scripts/release/<package>/build.sh, one cell per platform
 # where it has several) and uploads release-out/. publish downloads that into dist/, runs prepare.sh,
 # attests dist/*, and runs release.sh (the GitHub release). The registry jobs (crates, npm, pypi,
-# nuget) and distribute (the dist/ branches) follow for the packages that name them. Every publish,
+# nuget) and distribute (the dist/ branches) follow for the packages that name them, and an ext-windows
+# release is then checked as a consumer gets it (windows-consumer). Every publish,
 # registry and distribute job runs only for a tag with its package's own prefix, pushed or named by a
 # manual publish; each registry job keeps its environment and its literal tag check.
 # PR dry runs live in Engine, Base and Runtime. Keep this path for registry trusted publishing.
@@ -280,6 +281,34 @@ jobs:
         run: |
           export GITHUB_REF="refs/tags/$TAG" GITHUB_REF_NAME="$TAG" GITHUB_REF_TYPE=tag
           bash "scripts/release/$PACKAGE/release.sh"
+
+  # A published ext-windows release the way a consumer gets it, on a Windows desktop: the released
+  # .nupkg files, verified against checksums.txt, in a clean consumer (scripts/published-consumer.sh),
+  # and the surface fixture from the tag's source with --require-interactive (fails without a desktop).
+  windows-consumer:
+    name: Published consumer (Windows)
+    needs: [route, publish]
+    if: always() && needs.publish.result == 'success' && startsWith(needs.route.outputs.tag, 'ext-windows-v')
+    runs-on: windows-latest
+    timeout-minutes: 30
+    env:
+      TAG: ${{ needs.route.outputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.route.outputs.tag }}
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - name: Published consumer
+        shell: bash
+        run: scripts/published-consumer.sh "$TAG"
+      - name: Interactive fixture from the release's source
+        shell: pwsh
+        run: |
+          dotnet run --project pkg/ext-windows/act/capture/surface/Tests/Ext.System.Windows.Tests.csproj -- --require-interactive
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   crates:
     needs: [route, build, publish]

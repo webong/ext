@@ -1,5 +1,5 @@
 # Sourced by every scripts/ci/jobs/<area>/<job>.sh. Each of those scripts is the body of one CI job:
-# ci.yml checks out the repository, runs .github/actions/setup for the job's toolchains, exports the
+# The workflow checks out the repository, runs .github/actions/setup for the job's toolchains, exports the
 # job's matrix cell as MATRIX_<KEY> variables, and runs the script with bash. A script is a list of
 # steps, each in a subshell, in the order the job used to run them.
 #
@@ -33,7 +33,7 @@ fi
 export RUNNER_TEMP RUNNER_OS GITHUB_ENV GITHUB_PATH GITHUB_WORKSPACE
 
 # A cell whose job takes the shared lib build (MATRIX_LIB, set by the planner) finds lib/pledge and
-# lib/ledger where ci.yml unpacked the build stage's archive (scripts/ci/build-lib.sh). The scripts
+# lib/ledger where the workflow unpacked the build stage's archive (scripts/ci/build-lib.sh). The scripts
 # that build them use these instead, and build their own when they are unset.
 if [ -n "${MATRIX_LIB:-}" ]; then
   export EXT_PLEDGE_BUILD_DIR="$RUNNER_TEMP/ext-lib/pledge" EXT_LEDGER_BUILD_DIR="$RUNNER_TEMP/ext-lib/ledger"

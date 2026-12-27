@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The build stage of a CI run (.github/workflows/ci.yml, job build): builds lib/pledge and
+# The build stage of a CI run (.github/ci/workflow.yml, job build): builds lib/pledge and
 # lib/ledger once for one runner, for every runtime/* or base/* cell of that runner that asks for it ("lib" in
 # .github/ci/areas.json), and packs both into one archive the cells download.
 #

@@ -28,12 +28,12 @@ only if a picked tool is among them (so tool:swift runs the Swift cells, not the
 Writes "cells=<json list of cells>", "macos_cells=<json list of the macOS cells>", "builds=<json
 list of build cells>" and "run=true|false" to $GITHUB_OUTPUT or stdout, and a summary table to $GITHUB_STEP_SUMMARY when it is set. Standard library only.
 
-The macOS cells are a matrix of their own, which ci.yml runs three at a time per workflow
+The macOS cells are a matrix of their own, which the workflow runs three at a time
 (max-parallel), so fewer wait at once when GitHub is short of macOS runners and cancels a job no runner
 picked up; rerun.yml re-runs the ones that still miss.
 
 A cell marked "self_hosted" may run on a self-hosted macOS runner instead of its hosted one. It does
-when --self-hosted gives that runner's labels, which ci.yml passes only for a trusted run (a push, a
+when --self-hosted gives that runner's labels, which the workflow passes only for a trusted run (a push, a
 manual run, or a pull request from a branch of this repository) and only while the repository
 variable CI_SELF_HOSTED_MACOS holds them. Such a cell keeps its name and runner, gains "runs_on" (the
 labels) and "self_hosted": true, and joins the uncapped matrix: each runner takes one job at a time,
@@ -269,7 +269,7 @@ def check(table):
 
 
 def split_macos(cells):
-    """Splits the cells into the ones on other runners and the hosted macOS ones, which ci.yml caps."""
+    """Splits the cells into the ones on other runners and the hosted macOS ones, which the workflow caps."""
     capped = [cell["runner"].startswith("macos") and not cell.get("self_hosted") for cell in cells]
     return ([cell for cell, cap in zip(cells, capped) if not cap],
             [cell for cell, cap in zip(cells, capped) if cap])

@@ -156,14 +156,13 @@ installer that found it. Reuse a program-discovery `supports` family when its me
 matches; do not mechanically copy `supports`, `engine` or `role`. In particular,
 `jvm` does not imply `jdk`: the latter promises both `java` and `javac`.
 
-The v1 shared vocabulary is recorded in
-[`capabilities.json`](../tests/fixtures/system/resolve/v1/capabilities.json).
-Family owners define the meaning and adapter conformance cases; this shared catalog records
-agreement, not native detection code. New names remain open to extension. Core treats names
-as opaque, case-sensitive identifiers and never infers aliases or capabilities from an
-adapter name. Standard names use lowercase ASCII letters, digits and hyphens, beginning
-with a letter. Private extensions use a reverse-domain prefix followed by `/` and that
-same local-name grammar; promotion to a shared name is an explicit contract change.
+Ext keeps no list of capability names. Core treats names as opaque, case-sensitive
+identifiers, never infers aliases or capabilities from an adapter name, and never refuses a
+name. What a name promises (for `jdk`, that `java` and `javac` are present and that
+`JAVA_HOME` binds it) is agreed by the adapters that claim it and held by their conformance
+tests, not recorded in Ext. Unprefixed names use lowercase ASCII letters, digits and hyphens,
+beginning with a letter. An owner's own names use a reverse-domain prefix followed by `/` and
+that same local-name grammar.
 
 In v1, adapters supply a separate numeric `version` with one or more unsigned decimal
 components separated by dots (no leading zeroes except `0`). Comparison uses arbitrary-length
@@ -268,17 +267,15 @@ An embedded host calls the same ledger operations and gets the same answer.
 
 1. **Manifest requirement field.** Done (2026-12-23): `capabilityRequirements` in `ext.io/v1`
    manifests (C and Go) and `ext package resolve --package <id>` in `bin/cmd`.
-2. **Capability vocabulary governance.** Decided (2026-12-28): a name with a reverse-domain prefix
-   (`app.xallet.zip/ndk-sysroot`) is its owner's, and an adapter uses one without asking anyone. A
-   shared name, one without a prefix that adapters of different owners are meant to claim alike
-   (`jdk`, `xcode`, `android-ndk`), exists only once it is in
-   [`capabilities.json`](../tests/fixtures/system/resolve/v1/capabilities.json), added by a pull request
-   to ext that ext's maintainers approve, with its meaning and, from its family owner, conformance
-   cases. A shared name's meaning only widens compatibly; an incompatible change is a new name, and the
-   old one stays in the catalog marked as replaced, since claims and bindings recorded under it stay
-   valid. `ext package claims` and `ext package resolve` will report a claim under a name that is
-   neither prefixed nor in the catalog as unregistered; core still treats names as opaque and does not
-   refuse them.
+2. **Capability vocabulary governance.** Decided (2026-12-28, revised the same day): Ext keeps no
+   catalog of names and approves none. A name with a reverse-domain prefix
+   (`app.xallet.zip/ndk-sysroot`) is its owner's. An unprefixed name (`jdk`, `xcode`,
+   `android-ndk`, `node`) means what the adapters that claim it agree it means, and their
+   conformance tests hold each adapter to it; an incompatible change is a new name, since claims
+   and bindings recorded under the old one stay valid. A shared catalog was first decided, as
+   `capabilities.json` among the resolve fixtures, but nothing read it and Ext had no way to hold
+   adapters to it, and a list of approved names would have Ext judge names it otherwise treats as
+   opaque, so it was removed. `ext package claims` and `ext package resolve` do not flag names.
 3. **Extended constraint syntax.** Done (2026-12-23): comma-separated ranges (`=`, `>=`, `>`,
    `<=`, `<`, `^`, `~`) and SemVer prereleases (prereleases excluded unless requested by the
    constraint) in `lib/ledger/src/resolve.c` and `bin/cmd/src/resolve.cpp`.

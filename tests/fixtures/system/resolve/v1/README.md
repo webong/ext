@@ -2,8 +2,8 @@
 
 These are the language-neutral contract fixtures for [the resolve ADR](../../../../../docs/adr-resolve.md).
 `lib/ledger` (`ledger_resolve`) and `pkg/ext-go/cengine/ledger` run them directly.
-`capabilities.json` records shared meanings; `cases.json` records selection inputs and expected
-outcomes. Adapter-native detection remains outside Ext.
+`cases.json` records selection inputs and expected outcomes. The capability names in it are
+opaque to Ext; adapter-native detection and what a name promises remain outside Ext.
 
 Each case is independent. Installation IDs are symbolic, not ledger-generated IDs.
 `installation_present`, `paths_valid` and `coverage` model inventory and current path-check

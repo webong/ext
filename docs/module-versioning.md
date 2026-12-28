@@ -66,7 +66,7 @@ by a new version. Tag a version only after a dry run of it has passed on `main`.
 | `ext-ruby` | `ext-ruby-vX.Y.Z` | `pkg/ext-ruby` | the gems `ext-io` and `ext-io-host` | none yet | `VERSION` in `lib/ext_io/guest/version.rb` |
 | `ext-php` | `ext-php-vX.Y.Z` | `pkg/ext-php` | a Composer zip of `webong/ext-io`, with the version set, for an `artifact` repository | none yet | the tag (`composer.json` names no version) |
 | `ext-lua` | `ext-lua-vX.Y.Z` | `pkg/ext-lua` | the pure-Lua `ext-io` rock, both rockspecs, and a source archive the `ext-io-host` rock builds from | none yet | the rockspecs' version and `source.tag` |
-| Go modules | `<module dir>/vX.Y.Z` | `pkg/ext-go/*`, `src/ctn`, `src/cto` | module versions the go command resolves; no GitHub release | the Go module proxy | the tag |
+| Go modules | `<module dir>/vX.Y.Z` | `pkg/ext-go/*` | module versions the go command resolves; no GitHub release | the Go module proxy | the tag |
 
 Every language SDK, and `ext-ios`, `ext-macos` and `ext-zig`, also has a
 [distribution branch](#distribution-branches).
@@ -124,11 +124,18 @@ module proxy.
 | `pkg/ext-go/hashicorp` | the go-plugin (gRPC) backend | `engine`; go-plugin, gRPC |
 | `pkg/ext-go/yaegi` | the Go source backend, interpreted by yaegi | `engine`; yaegi |
 | `pkg/ext-go` | the umbrella: requires `engine` and `cgoengine` at matching versions, and holds benchmarks that need several modules; no root package | `engine`, `cgoengine` |
-| `src/ctn`, `src/cto` | the CTN and CTO product libraries, with their contracts as packages (`src/ctn/contract`, `src/cto/sandbox`) | ext-go modules |
-| `src/ctx` | the CTX product library, with `src/ctx/system` and `src/ctx/web`; not tagged yet, so `go.work` resolves it from the tree | ext-go modules |
 
 Never tagged: `bin/cmd` (a C++ program, not a Go module; its binary is the `ext` release package), the example modules under `examples/`
 and the test modules under `tests/`. The repository root is the workspace (`go.work`) and holds no module.
+
+**The products are programs, not libraries** (decided 2026-12-28). `src/ctx`, `src/ctn` and `src/cto` are Go
+modules so that they build, but they are not published and get no new tags: a product ships as its binary,
+and CTN and CTO also as the Ext package each seals, installed by `scripts/install-product.sh`. A round raises
+their requirements like any other workspace module's, and `scripts/check-standalone-modules.sh` still builds
+them on their own. `src/ctn/v0.1.0`, `src/ctn/v0.2.0`, `src/cto/v0.1.0` and `src/cto/v0.2.0` stay for the
+consumers that require them: outside Go code that imports a contract package (`src/ctn/contract`,
+`src/ctn/inference`, `src/cto/sandbox`) stays on those tags until it moves to the bindings generated from
+`tests/fixtures`.
 
 Retired paths keep their tags for consumers that still require them: `res/system`, `res/int`, `res/web/host`
 and `pkg/ext-go/inference`. Nothing new is tagged under them, and a published path is never reused by a

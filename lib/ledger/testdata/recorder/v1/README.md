@@ -24,7 +24,7 @@ input, so the projection is a function of the case:
 | `parent_pid` | The shell session: `shell/<parent_pid>` is the shell that started the recorder |
 | `working_directory` | The directory a shell observation without one, or with a relative one, is in |
 | `variables` | Environment variables: `SHELL` (or `ComSpec`), `TERM_PROGRAM`, `PATH`, `LD_LIBRARY_PATH` |
-| `paths` | The paths that exist. A project is the nearest directory, from the working directory up, that holds `.git`, `.ctx`, `go.mod` or `package.json`; without one it is the directory itself |
+| `paths` | The paths that exist. A project is the nearest directory, from the working directory up, that holds `.git`, `go.mod` or `package.json`; without one it is the directory itself |
 | `host_environment` | The opaque digest that `src/ctx/system` computes for the host (`host.Environment`), which marks inventory collected in another environment as stale |
 
 Every v1 case uses POSIX paths.

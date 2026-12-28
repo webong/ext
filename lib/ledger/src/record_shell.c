@@ -9,7 +9,7 @@
 
 /* The nearest directory from cwd up that holds a project marker, else cwd. */
 static char *project_root(const rec *r, const char *cwd) {
-  static const char *const markers[] = {".git", ".ctx", "go.mod", "package.json"};
+  static const char *const markers[] = {".git", "go.mod", "package.json"};
   char *dir = rec_clean(cwd);
   while (dir) {
     for (size_t i = 0; i < sizeof markers / sizeof *markers; i++) {

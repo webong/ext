@@ -315,7 +315,7 @@ static void sends_the_handshake(void) {
 #else
   gmtime_r(&now, &t);
 #endif
-  char year[24];
+  char year[48];
   snprintf(year, sizeof(year), "{\"deadline\":\"%04d-", t.tm_year + 1900);
   size_t n = strlen(seen.request);
   assert(!strncmp(seen.request, year, strlen(year)) && n == 39 && !strcmp(seen.request + n - 3, "Z\"}"));

@@ -1,4 +1,4 @@
-import ExtPluginGuest
+import ExtGuest
 import Foundation
 
 // The frames conformance guest (lib/pledge/testdata/v1/frames-descriptor.json,

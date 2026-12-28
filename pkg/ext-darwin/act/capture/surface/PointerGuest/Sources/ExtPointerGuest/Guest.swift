@@ -1,7 +1,7 @@
 import CryptoKit
 import ExtPointerPeer
-import ExtPluginGuest
-import ExtPluginPeer
+import ExtGuest
+import ExtPeer
 import Foundation
 
 private final class ResultBox: @unchecked Sendable {

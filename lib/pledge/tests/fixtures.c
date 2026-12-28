@@ -384,6 +384,7 @@ int main(int argc, char **argv) {
   test_services(argv[1], "routing-cases.json");
   test_services(argv[1], "graph-cases.json");
   test_services(argv[1], "execution-cases.json");
+  test_services(argv[1], "mobile-peer-cases.json");
   puts("fixture checks passed");
   return 0;
 }

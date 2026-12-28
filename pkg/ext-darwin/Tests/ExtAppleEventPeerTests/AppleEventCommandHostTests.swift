@@ -1,7 +1,7 @@
 #if os(macOS)
-import ExtPluginGuest
-import ExtPluginPeer
-import ExtSystem
+import ExtGuest
+import ExtPeer
+import ExtSurface
 import XCTest
 @testable import ExtAppleEventPeer
 

@@ -1,13 +1,13 @@
 # Apple system library
 
-`ExtSystem` observes display geometry, visible windows, native UI structure, and
+`ExtSurface` observes display geometry, visible windows, native UI structure, and
 permission state. On macOS it uses Core Graphics and the Accessibility API to
 observe the local desktop and the focused or explicitly selected application. On iOS it reports only the
 screens, windows, and views visible to the calling application. Accessibility
 text is opt-in.
 
 On iOS,
-`ExtSystem` exposes ReplayKit app capture and a Broadcast Upload Extension base class;
+`ExtSurface` exposes ReplayKit app capture and a Broadcast Upload Extension base class;
 the application supplies the sink and owns the capture consent flow. On macOS
 it provides ScreenCaptureKit display capture, microphone and system-audio
 capture, window screenshots, pointer input addressed to a revalidated opaque
@@ -19,7 +19,7 @@ share and keyboard extension helpers (`ShareExtensionLoader`,
 `AppGroupAttachmentSink`, `KeyboardEditor`) live in `ExtShare`
 ([`../../share`](../../share)).
 
-`ExtSystem` does not open settings, present approval UI, or provide remote
+`ExtSurface` does not open settings, present approval UI, or provide remote
 access.
 
 `SystemSurfaceController.windows(pid:limit:)` discovers on-screen windows for a

@@ -1,8 +1,8 @@
 #if os(macOS)
 import CoreGraphics
-import ExtPluginGuest
-import ExtPluginPeer
-import ExtSystem
+import ExtGuest
+import ExtPeer
+import ExtSurface
 import ExtPointerPeer
 import XCTest
 

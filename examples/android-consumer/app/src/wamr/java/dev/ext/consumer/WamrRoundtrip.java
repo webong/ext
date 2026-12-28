@@ -1,7 +1,7 @@
 package dev.ext.consumer;
 
 import android.content.Context;
-import io.ext.plugin.WamrPluginHost;
+import io.ext.wasm.wamr.WamrPluginHost;
 import java.nio.charset.StandardCharsets;
 
 /** Hosts the Wasm ABI guest in-process on WAMR and echoes through it. */

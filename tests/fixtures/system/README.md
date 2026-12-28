@@ -19,7 +19,7 @@ current version.
 | Language | Where | How |
 | --- | --- | --- |
 | Go | `fixtures_test.go` of each package, helper in `internal/fixtures` | `go test ./src/ctx/system/...` finds `tests/fixtures/system` by walking up |
-| Swift | `Tests/*/FixtureTests.swift` under `pkg/ext-darwin/{act/clipboard,act/share,act/capture/surface,act/capture/audio,net}` (and `pkg/ext-darwin/Tests/ExtHostTests`) | `swift test --package-path pkg/ext-darwin/<path>` (macOS) |
+| Swift | `Tests/*/FixtureTests.swift` under `pkg/ext-darwin/{act/clipboard,act/share,act/capture/surface,act/capture/audio,net}` (and `pkg/ext-darwin/Tests/ExtHostResourcesTests`) | `swift test --package-path pkg/ext-darwin/<path>` (macOS) |
 | Java | `src/test/java/...` under `pkg/ext-android`, helper in `pkg/ext-android/fixtures/java` | `scripts/system-android.sh`, from the repository root |
 | C# | `Tests/Fixtures.cs` of each `Ext.<Area>.Windows` library (`pkg/ext-windows/act/clipboard`, `pkg/ext-windows/act/capture/audio`) | Run the library's Windows test project; the same file lookup |
 
@@ -42,7 +42,7 @@ case.
 | `action` | v1 | Go (`src/ctx/system/service/action`, `src/ctx/action`) |
 | `appleevent` | v1 | Go (`src/ctx/system/service/appleevent`), Swift (`pkg/ext-darwin`) |
 | `audio` | v1 | Go (all sections); Swift, Java and C# (the playback packet rule) |
-| `capability` | v1 | Go (`surface`, `inventory`, `audio`), Swift (`ExtNetwork`, `ExtHost`, `ExtSystem`), Java (`io.ext.network`, `io.ext.system`), C# (`ClipboardStatus`, `AudioStatus`) |
+| `capability` | v1 | Go (`surface`, `inventory`, `audio`), Swift (`ExtNetwork`, `ExtHostResources`, `ExtSurface`), Java (`io.ext.network`, `io.ext.resources`, `io.ext.surface`), C# (`ClipboardStatus`, `AudioStatus`) |
 | `clipboard` | v1 | Go, Swift, Java, C# |
 | `host` | v1 | Swift, Java |
 | `inventory` | v1 | Go (`src/ctx/system/service/inventory`) |

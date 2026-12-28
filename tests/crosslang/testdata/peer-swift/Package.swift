@@ -8,7 +8,7 @@ let package = Package(
     targets: [
         .executableTarget(
             name: "PeerDriver",
-            dependencies: [.product(name: "ExtPluginPeer", package: "Ext")]
+            dependencies: [.product(name: "ExtPeer", package: "Ext")]
         ),
     ]
 )

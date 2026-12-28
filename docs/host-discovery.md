@@ -176,7 +176,7 @@ Windows, and dynamically loaded X11 (`dlopen`, never linked) on Linux. X11 repor
 root geometry and visible windows; its display collection is partial because
 the root does not describe monitor partitions. A Wayland-only session or a
 platform without a supported windowing collector returns an explicit `unsupported`
-status rather than an empty-success claim. `ExtSystem` in the
+status rather than an empty-success claim. `ExtSurface` in the
 Apple SDK provides the same observation directly on macOS and app-visible
 screens and windows on iOS. The Android binding reports `DisplayManager`
 displays and an optional calling-app `Activity` window; Android public APIs do

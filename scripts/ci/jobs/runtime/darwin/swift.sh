@@ -3,16 +3,16 @@
 # (Split out of what was runtime/native/native; the steps are unchanged.)
 . "$(dirname "$0")/../../lib.sh"
 
-# Generic iOS ExtSystem build
+# Generic iOS ExtSurface build
 if [ "$RUNNER_OS" = macOS ]; then
 (
 cd pkg/ext-darwin/act/capture/surface
-xcodebuild -scheme ExtSystem -destination 'generic/platform=iOS' -sdk iphoneos CODE_SIGNING_ALLOWED=NO build
+xcodebuild -scheme ExtSurface -destination 'generic/platform=iOS' -sdk iphoneos CODE_SIGNING_ALLOWED=NO build
 )
 ci_import_env
 fi
 
-# Generic iOS ExtHost, ExtShare and ExtAudio builds
+# Generic iOS ExtHostResources, ExtShare and ExtAudio builds
 if [ "$RUNNER_OS" = macOS ]; then
 (
 scripts/ext-darwin-xcframework.sh --platform all
@@ -34,7 +34,7 @@ xcodebuild -scheme ExtNetwork -destination 'generic/platform=iOS' -sdk iphoneos 
 ci_import_env
 fi
 
-# Swift tests (ExtSystem)
+# Swift tests (ExtSurface)
 if [ "$RUNNER_OS" = macOS ]; then
 (
 cd pkg/ext-darwin/act/capture/surface
@@ -43,7 +43,7 @@ swift test
 ci_import_env
 fi
 
-# Swift tests (ExtShare, ExtAudio and the clipboard; runtime/swift runs the whole pkg/ext-darwin package, ExtHost included)
+# Swift tests (ExtShare, ExtAudio and the clipboard; runtime/swift runs the whole pkg/ext-darwin package, ExtHostResources included)
 if [ "$RUNNER_OS" = macOS ]; then
 (
 for package in act/share act/capture/audio; do

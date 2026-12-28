@@ -37,7 +37,7 @@ for group in macos ios iossim; do
 done
 # The headers sit in a directory named for the module: Xcode copies every binary target's
 # headers into one include directory, so two module maps at its top would collide with
-# CExtEngine's, and Clang finds include/CExtLedger/module.modulemap by the module's name.
+# CExtPledge's, and Clang finds include/CExtLedger/module.modulemap by the module's name.
 mkdir -p "$work/headers/CExtLedger"
 cp lib/ledger/include/ext_ledger.h "$work/headers/CExtLedger/"
 cat >"$work/headers/CExtLedger/module.modulemap" <<'MODULE'

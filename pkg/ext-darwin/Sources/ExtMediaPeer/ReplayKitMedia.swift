@@ -2,8 +2,8 @@
 import AVFoundation
 import CoreImage
 import CoreMedia
-import ExtPluginGuest
-import ExtSystem
+import ExtGuest
+import ExtSurface
 import Foundation
 import ImageIO
 import ReplayKit

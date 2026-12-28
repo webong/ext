@@ -12,8 +12,8 @@ import android.os.SystemClock;
 import android.util.Base64;
 import android.util.Log;
 import android.widget.TextView;
-import io.ext.plugin.Identity;
-import io.ext.system.android.SystemMediaGuest;
+import io.ext.guest.Identity;
+import io.ext.surface.android.SystemMediaGuest;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import org.json.JSONObject;
@@ -165,7 +165,7 @@ public final class MediaActivity extends Activity {
         try {
             invoke(MEDIA, "endpoints", "{}");
             throw new AssertionError("closed guest accepted a host invocation");
-        } catch (io.ext.plugin.GuestException closed) {
+        } catch (io.ext.guest.GuestException closed) {
             require(closed.status() == 5, "wrong closed guest status");
         }
         Log.i(TAG, "PASS disconnected guest refused new calls");

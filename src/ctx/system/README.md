@@ -22,7 +22,7 @@ guests.
 | Package | What it is |
 | --- | --- |
 | `service/action` | Language-neutral `ext.action/v1` installer action contract (`ext.io/v1` envelopes and approved `Plan` records); owns no installer policy or invocation mechanics |
-| `service/appleevent` | Portable `system.apple-event/v1` wire records and validation; native dispatch stays in `ExtSystem` (`pkg/ext-darwin/act/capture/surface`) |
+| `service/appleevent` | Portable `system.apple-event/v1` wire records and validation; native dispatch stays in `ExtSurface` (`pkg/ext-darwin/act/capture/surface`) |
 | `service/credential` | Portable credential-store adapter framing (`adapterkit`) and the local CTX credential client (`client`); native stores remain product adapters |
 | `service/inventory` | Installer adapter `inventory` contract, graph keys, and scan reconciliation rules (`tests/fixtures/system/inventory/v1`) |
 | `service/user` | Go manager contract and OS manager integrations. Rendering and safe publication execute in `lib/ledger` through the injected `Definitions` interface |
@@ -64,12 +64,12 @@ implementations live in `pkg/ext-darwin/act/share` and `pkg/ext-android/act/shar
 
 | Path | What it is |
 | --- | --- |
-| `pkg/ext-darwin/act/capture/surface` (`ExtSystem`) | Apple surface/accessibility/permission APIs, macOS capture and input, Accessibility actions, typed Apple Events, ScreenCaptureKit and ReplayKit capture |
-| `pkg/ext-darwin/Sources/ExtHost` | Swift binding to C ledger host-resource observation |
+| `pkg/ext-darwin/act/capture/surface` (`ExtSurface`) | Apple surface/accessibility/permission APIs, macOS capture and input, Accessibility actions, typed Apple Events, ScreenCaptureKit and ReplayKit capture |
+| `pkg/ext-darwin/Sources/ExtHostResources` | Swift binding to C ledger host-resource observation |
 | `pkg/ext-darwin/act/share` (`ExtShare`) | Apple share-extension normalization and keyboard-extension editing helpers |
 | `pkg/ext-darwin/act/capture/audio` (`ExtAudio`) | Bounded PCM playback |
 | `pkg/ext-darwin/act/clipboard`, `pkg/ext-darwin/net` | `ExtClipboard`, `ExtNetwork` |
-| Android implementations beside those libraries | App-visible share-intent and `InputMethodService` helpers, surface/accessibility/permission/resource APIs, MediaProjection capture, bounded PCM playback, clipboard and network observation. Java packages stay `io.ext.system.*`, `...clipboard`, `...network` |
+| Android implementations beside those libraries | App-visible share-intent and `InputMethodService` helpers, surface/accessibility/permission/resource APIs, MediaProjection capture, bounded PCM playback, clipboard and network observation. Java packages are `io.ext.surface`, `io.ext.resources`, `io.ext.audio`, `io.ext.share`, `io.ext.keyboard`, `io.ext.clipboard`, `io.ext.network` |
 | `pkg/ext-windows/act/capture/audio` (`Ext.Audio.Windows`) | Windows WASAPI endpoint discovery, system or microphone capture and bounded PCM playback for .NET consumers (NAudio) |
 | `pkg/ext-windows/act/clipboard` (`Ext.Clipboard.Windows`) | Generation-checked Win32 clipboard access for .NET consumers, with no package dependencies |
 
@@ -87,7 +87,7 @@ remain with CTX, Cymonkey or another consumer.
 `lib/ledger` owns window observation; native surface capture and input live in
 the platform libraries and Ext resource guests (`pkg/ext-darwin/act/capture/surface`
 and `pkg/ext-windows/act/capture/surface`). Apple clients should prefer
-`ExtSystem`'s ScreenCaptureKit implementation on macOS 14 and newer.
+`ExtSurface`'s ScreenCaptureKit implementation on macOS 14 and newer.
 
 Product-specific provider discovery belongs in the owning adapter, outside ext
 (see [adapter repositories](../../../docs/adapter-repositories.md)). Calling Core Graphics, ScreenCaptureKit, AVFoundation,
@@ -96,7 +96,7 @@ implementation, not a product adapter.
 
 ### Streaming Apple capture audio
 
-`ExtSystem.Float32WAVStream` accepts borrowed `CMSampleBuffer` and
+`ExtSurface.Float32WAVStream` accepts borrowed `CMSampleBuffer` and
 `AVAudioPCMBuffer` values directly from capture callbacks. Append each buffer
 while it is valid and send the returned bytes to the destination in order. For
 example, a `SystemMediaSink` can feed system audio and microphone buffers to

@@ -20,9 +20,9 @@ trap cleanup EXIT
 export CLANG_MODULE_CACHE_PATH="$work/clang"
 export SWIFTPM_MODULECACHE_OVERRIDE="$work/clang"
 mkdir -p "$work/clang"
-for name in CExtEngine CExtLedger; do
+for name in CExtPledge CExtLedger; do
   [[ -d "pkg/ext-darwin/Frameworks/$name.xcframework/macos-arm64_x86_64" ]] || {
-    if [[ "$name" == CExtEngine ]]; then scripts/ext-darwin-xcframework.sh --platform macos >/dev/null
+    if [[ "$name" == CExtPledge ]]; then scripts/ext-darwin-xcframework.sh --platform macos >/dev/null
     else scripts/ext-darwin-ledger-xcframework.sh --platform macos >/dev/null; fi
   }
 done

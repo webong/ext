@@ -404,8 +404,8 @@ and links the C mechanism from `pkg/ext-linux/net`.
 keyboard extensions: its Swift target ships through `pkg/ext-darwin` as `ExtShare`, and its Java source sets compile into the `pkg/ext-android` AAR.
 The Android share and keyboard binding classes live in
 `pkg/ext-android/act/share/src/android`, beside the portable model.
-`act/capture/surface` (`ExtSystem`) and `act/capture/audio` (`ExtAudio`) follow the same
-model. The mobile `ExtHost` binding belongs to `pkg/ext-darwin`; C owns its resource collection.
+`act/capture/surface` (`ExtSurface`) and `act/capture/audio` (`ExtAudio`) follow the same
+model. The mobile `ExtHostResources` binding belongs to `pkg/ext-darwin`; C owns its resource collection.
 The C ledger owns host inventory, exact filesystem and access checks, named
 executable checks, and per-user service definition rendering and safe
 publication. CTX binds these through `pkg/ext-go/cengine/ledger` and keeps

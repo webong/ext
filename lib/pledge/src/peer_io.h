@@ -24,6 +24,10 @@ typedef struct {
 } ext_peer_message;
 int ext_peer_endpoint_valid(const char *endpoint);
 ext_pledge_status ext_peer_listen(ext_peer_listener **);
+/* Like ext_peer_listen, but places the socket directory under dir using a
+ * compact name so constrained paths (such as iOS App Groups) stay within the
+ * platform sun_path bound. NULL behaves like ext_peer_listen. */
+ext_pledge_status ext_peer_listen_in(const char *dir, ext_peer_listener **);
 const char *ext_peer_endpoint(ext_peer_listener *);
 void ext_peer_unlisten(ext_peer_listener *);
 ext_pledge_status ext_peer_accept(ext_peer_listener *, ext_peer_handle *);

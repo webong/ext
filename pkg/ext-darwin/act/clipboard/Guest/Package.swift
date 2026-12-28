@@ -7,7 +7,7 @@ let package = Package(
     dependencies: [.package(path: "../../..")],
     targets: [
         .executableTarget(name: "ExtClipboardGuest", dependencies: [
-            .product(name: "ExtPluginGuest", package: "ext-darwin"),
+            .product(name: "ExtGuest", package: "ext-darwin"),
             .product(name: "ExtClipboard", package: "ext-darwin"),
         ]),
     ]

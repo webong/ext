@@ -13,7 +13,7 @@
 #define EXT_JNI_PEERS 1
 #endif
 
-#define CLASS "io/ext/plugin/"
+#define CLASS "io/ext/guest/"
 
 typedef struct {
   JavaVM *vm;
@@ -89,7 +89,7 @@ typedef struct {
   binding b;
 } session;
 
-JNIEXPORT jlong JNICALL Java_io_ext_plugin_NativeEngine_create(
+JNIEXPORT jlong JNICALL Java_io_ext_guest_NativeEngine_create(
     JNIEnv *env, jclass cls, jbyteArray descriptor, jint max_call_ms, jobject guest) {
   (void)cls;
   jsize n = (*env)->GetArrayLength(env, descriptor);
@@ -126,7 +126,7 @@ JNIEXPORT jlong JNICALL Java_io_ext_plugin_NativeEngine_create(
 
 static ext_pledge_guest *guest_of(jlong handle) { return ((session *)(intptr_t)handle)->guest; }
 
-JNIEXPORT jbyteArray JNICALL Java_io_ext_plugin_NativeEngine_descriptor(
+JNIEXPORT jbyteArray JNICALL Java_io_ext_guest_NativeEngine_descriptor(
     JNIEnv *env, jclass cls, jlong handle) {
   (void)cls;
   ext_pledge_buffer out = {0};
@@ -141,7 +141,7 @@ JNIEXPORT jbyteArray JNICALL Java_io_ext_plugin_NativeEngine_descriptor(
   return result;
 }
 
-JNIEXPORT jbyteArray JNICALL Java_io_ext_plugin_NativeEngine_invoke(
+JNIEXPORT jbyteArray JNICALL Java_io_ext_guest_NativeEngine_invoke(
     JNIEnv *env, jclass cls, jlong handle, jbyteArray request, jint timeout_ms, jobject state) {
   (void)cls;
   jsize n = (*env)->GetArrayLength(env, request);
@@ -168,7 +168,7 @@ JNIEXPORT jbyteArray JNICALL Java_io_ext_plugin_NativeEngine_invoke(
   return result;
 }
 
-JNIEXPORT jint JNICALL Java_io_ext_plugin_NativeEngine_validateJson(
+JNIEXPORT jint JNICALL Java_io_ext_guest_NativeEngine_validateJson(
     JNIEnv *env, jclass cls, jbyteArray data) {
   (void)cls;
   jsize n = (*env)->GetArrayLength(env, data);
@@ -180,7 +180,7 @@ JNIEXPORT jint JNICALL Java_io_ext_plugin_NativeEngine_validateJson(
   return status;
 }
 
-JNIEXPORT jint JNICALL Java_io_ext_plugin_NativeEngine_endpoint(
+JNIEXPORT jint JNICALL Java_io_ext_guest_NativeEngine_endpoint(
     JNIEnv *env, jclass cls, jstring operation, jbyteArray data) {
   (void)cls;
   const char *op = (*env)->GetStringUTFChars(env, operation, NULL);
@@ -200,7 +200,45 @@ JNIEXPORT jint JNICALL Java_io_ext_plugin_NativeEngine_endpoint(
   return status;
 }
 
-JNIEXPORT void JNICALL Java_io_ext_plugin_NativeEngine_destroy(
+JNIEXPORT jbyteArray JNICALL Java_io_ext_guest_NativeEngine_service(
+    JNIEnv *env, jclass cls, jstring operation, jbyteArray data) {
+  (void)cls;
+  const char *op = (*env)->GetStringUTFChars(env, operation, NULL);
+  if (!op) {
+    throw_status(env, EXT_PLEDGE_NOMEM);
+    return NULL;
+  }
+  jsize n = (*env)->GetArrayLength(env, data);
+  uint8_t *in = malloc(n ? (size_t)n : 1);
+  if (!in) {
+    (*env)->ReleaseStringUTFChars(env, operation, op);
+    throw_status(env, EXT_PLEDGE_NOMEM);
+    return NULL;
+  }
+  (*env)->GetByteArrayRegion(env, data, 0, n, (jbyte *)in);
+  ext_pledge_buffer out = {0};
+  ext_pledge_status status = ext_pledge_services_call(op, in, (size_t)n, &out);
+  free(in);
+  (*env)->ReleaseStringUTFChars(env, operation, op);
+  if (status != EXT_PLEDGE_OK) {
+    ext_pledge_buffer_free(&out);
+    throw_status(env, status);
+    return NULL;
+  }
+  jbyteArray result = NULL;
+  if (out.len <= INT_MAX) {
+    result = (*env)->NewByteArray(env, (jsize)out.len);
+    if (result && out.len) {
+      (*env)->SetByteArrayRegion(env, result, 0, (jsize)out.len, (const jbyte *)out.data);
+    }
+  } else {
+    throw_status(env, EXT_PLEDGE_NOMEM);
+  }
+  ext_pledge_buffer_free(&out);
+  return result;
+}
+
+JNIEXPORT void JNICALL Java_io_ext_guest_NativeEngine_destroy(
     JNIEnv *env, jclass cls, jlong handle) {
   (void)cls;
   session *s = (session *)(intptr_t)handle;
@@ -227,7 +265,7 @@ static char *peer_input(JNIEnv *env, jbyteArray input, jsize *size) {
 }
 #endif
 
-JNIEXPORT jlong JNICALL Java_io_ext_plugin_NativeEngine_peerOpen(
+JNIEXPORT jlong JNICALL Java_io_ext_guest_NativeEngine_peerOpen(
     JNIEnv *env, jclass cls, jbyteArray configuration) {
   (void)cls;
 #ifdef EXT_JNI_PEERS
@@ -246,7 +284,7 @@ JNIEXPORT jlong JNICALL Java_io_ext_plugin_NativeEngine_peerOpen(
 #endif
 }
 
-JNIEXPORT jbyteArray JNICALL Java_io_ext_plugin_NativeEngine_peerCall(
+JNIEXPORT jbyteArray JNICALL Java_io_ext_guest_NativeEngine_peerCall(
     JNIEnv *env, jclass cls, jlong handle, jstring operation, jbyteArray args) {
   (void)cls;
 #ifdef EXT_JNI_PEERS
@@ -283,7 +321,7 @@ JNIEXPORT jbyteArray JNICALL Java_io_ext_plugin_NativeEngine_peerCall(
 #endif
 }
 
-JNIEXPORT void JNICALL Java_io_ext_plugin_NativeEngine_peerClose(
+JNIEXPORT void JNICALL Java_io_ext_guest_NativeEngine_peerClose(
     JNIEnv *env, jclass cls, jlong handle) {
   (void)cls;
 #ifdef EXT_JNI_PEERS

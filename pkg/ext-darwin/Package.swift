@@ -15,97 +15,103 @@ let package = Package(
     name: "Ext",
     platforms: [.macOS(.v12), .iOS(.v13)],
     products: [
-        // Author a plugin: Guest, Descriptor, Call, RemoteError.
-        .library(name: "ExtPluginGuest", targets: ["ExtPluginGuest"]),
+        // Core engine (lib/pledge, lib/ledger)
+        .library(name: "ExtGuest", targets: ["ExtGuest"]),
         // Export the four ext_pledge_guest_* C symbols so any ext-go/cengine/cguest/backend host can
-        // load the plugin. Needs one ext_pledge_guest_factory definition.
-        .library(name: "ExtPluginExports", targets: ["ExtPluginExports"]),
+        // load the guest. Needs one ext_pledge_guest_factory definition.
+        .library(name: "ExtGuestABI", targets: ["ExtGuestABI"]),
         // The engine's package store: install, upgrade, replace, remove and load reviewed
         // ext.io/v1 packages under a root the app supplies, and read several roots as one.
-        // Host side, but it spawns nothing, so it ships in CExtEngine.
-        .library(name: "ExtPluginStore", targets: ["ExtPluginStore"]),
-        .library(name: "ExtPluginPeer", targets: ["ExtPluginPeer"]),
-        // Host a Wasm ABI guest in a hidden web view (docs/wasm-abi.md).
-        .library(name: "ExtPluginWebView", targets: ["ExtPluginWebView"]),
-        // Test fixture for the cross-language conformance suite.
-        .library(name: "ExtConformancePlugin", type: .dynamic, targets: ["ExtConformancePlugin"]),
-        // The frames conformance guest: a JSON-line process the Go cross-language suite drives.
-        .executable(name: "ExtFramesGuest", targets: ["ExtFramesGuest"]),
-        // The portable web rules of src/ctx/web: cookies, userscripts and bookmarklets. It has no
-        // dependency on the plugin code or the engine. Sources/ExtWeb is a link to pkg/ext-darwin/web,
-        // where the code and its tests live.
+        .library(name: "ExtPackageStore", targets: ["ExtPackageStore"]),
+        .library(name: "ExtPeer", targets: ["ExtPeer"]),
+        // Mobile app-to-app peer transports: Universal Link handoff, App Group ledger/socket,
+        // mutual-auth paired loopback sessions, and policy-driven peer selection.
+        .library(name: "ExtPeerMobile", targets: ["ExtPeerMobile"]),
+
+        // Wasm addon hosts
+        .library(name: "ExtWasmWebView", targets: ["ExtWasmWebView"]),
+
+        // Web / browser (cookies, userscripts, bookmarklets, WKWebView workspace)
         .library(name: "ExtWeb", targets: ["ExtWeb"]),
         .library(name: "ExtWebKit", targets: ["ExtWebKit"]),
-        .library(name: "ExtWebViewPeer", targets: ["ExtWebViewPeer"]),
+        .library(name: "ExtWebWorkspacePeer", targets: ["ExtWebWorkspacePeer"]),
+
+        // OS mechanisms & capability peers
+        .library(name: "ExtHostResources", targets: ["ExtHostResources"]),
+        .library(name: "ExtSurface", targets: ["ExtSurface"]),
         .library(name: "ExtClipboard", targets: ["ExtClipboard"]),
-        .library(name: "ExtSystem", targets: ["ExtSystem"]),
-        .library(name: "ExtAppleEventPeer", targets: ["ExtAppleEventPeer"]),
-        .library(name: "ExtPointerPeer", targets: ["ExtPointerPeer"]),
-        .library(name: "ExtHost", targets: ["ExtHost"]),
         .library(name: "ExtShare", targets: ["ExtShare"]),
         .library(name: "ExtPrivilege", targets: ["ExtPrivilege"]),
         .library(name: "ExtAudio", targets: ["ExtAudio"]),
         .library(name: "ExtAudioPeer", targets: ["ExtAudioPeer"]),
         .library(name: "ExtMediaPeer", targets: ["ExtMediaPeer"]),
+        .library(name: "ExtAppleEventPeer", targets: ["ExtAppleEventPeer"]),
+        .library(name: "ExtPointerPeer", targets: ["ExtPointerPeer"]),
         .library(name: "ExtML", targets: ["ExtML"]),
         .library(name: "ExtNetwork", targets: ["ExtNetwork"]),
+
+        // Conformance fixtures
+        .library(name: "ExtConformanceFixture", type: .dynamic, targets: ["ExtConformanceFixture"]),
+        .executable(name: "ExtFramesGuest", targets: ["ExtFramesGuest"]),
     ],
     targets: [
-        .binaryTarget(name: "CExtEngine", path: "Frameworks/CExtEngine.xcframework"),
+        .binaryTarget(name: "CExtPledge", path: "Frameworks/CExtPledge.xcframework"),
         .binaryTarget(name: "CExtLedger", path: "Frameworks/CExtLedger.xcframework"),
-        .target(name: "ExtPluginGuest", dependencies: ["CExtEngine"]),
-        .target(name: "CExtPluginShim", dependencies: ["CExtEngine"]),
-        .target(name: "ExtPluginExports", dependencies: ["ExtPluginGuest", "CExtPluginShim", "CExtEngine"]),
-        .target(name: "ExtConformancePlugin", dependencies: ["ExtPluginGuest", "ExtPluginExports"]),
-        .executableTarget(name: "ExtFramesGuest", dependencies: ["ExtPluginGuest"]),
-        .target(name: "ExtPluginStore", dependencies: ["CExtEngine"]),
-        .target(name: "ExtPluginPeer", dependencies: ["CExtEngine", "CExtLedger", "ExtPluginGuest"], linkerSettings: [
+        .target(name: "ExtGuest", dependencies: ["CExtPledge"]),
+        .target(name: "CExtGuestShim", dependencies: ["CExtPledge"]),
+        .target(name: "ExtGuestABI", dependencies: ["ExtGuest", "CExtGuestShim", "CExtPledge"]),
+        .target(name: "ExtConformanceFixture", dependencies: ["ExtGuest", "ExtGuestABI"]),
+        .executableTarget(name: "ExtFramesGuest", dependencies: ["ExtGuest"]),
+        .target(name: "ExtPackageStore", dependencies: ["CExtPledge"]),
+        .target(name: "ExtPeer", dependencies: ["CExtPledge", "CExtLedger", "ExtGuest"], linkerSettings: [
             .linkedFramework("CoreFoundation"),
             .linkedFramework("ApplicationServices", .when(platforms: [.macOS])),
             .linkedFramework("UIKit", .when(platforms: [.iOS])),
         ]),
-        .testTarget(name: "ExtPluginPeerTests", dependencies: ["ExtPluginPeer", "ExtPluginGuest"]),
-        .testTarget(name: "ExtPluginStoreTests", dependencies: ["ExtPluginStore", "CExtEngine"]),
-        .target(name: "ExtPluginWebView"),
-        .testTarget(name: "ExtPluginWebViewTests", dependencies: ["ExtPluginWebView"]),
+        .testTarget(name: "ExtPeerTests", dependencies: ["ExtPeer", "ExtGuest"]),
+        .testTarget(name: "ExtPackageStoreTests", dependencies: ["ExtPackageStore", "CExtPledge"]),
+        .target(name: "ExtPeerMobile", dependencies: ["CExtPledge", "CExtLedger", "ExtGuest", "ExtPeer"]),
+        .testTarget(name: "ExtPeerMobileTests", dependencies: ["ExtPeerMobile", "ExtGuest", "ExtPeer"]),
+        .target(name: "ExtWasmWebView"),
+        .testTarget(name: "ExtWasmWebViewTests", dependencies: ["ExtWasmWebView"]),
         .target(name: "ExtWeb"),
         .target(name: "ExtWebKit", dependencies: ["ExtWeb"]),
-        .target(name: "ExtWebViewPeer", dependencies: ["ExtPluginGuest", "ExtPluginPeer", "ExtWeb", "ExtWebKit"]),
-        .testTarget(name: "ExtWebViewPeerTests", dependencies: ["ExtPluginGuest", "ExtPluginPeer", "ExtWeb", "ExtWebViewPeer"]),
+        .target(name: "ExtWebWorkspacePeer", dependencies: ["ExtGuest", "ExtPeer", "ExtWeb", "ExtWebKit"]),
+        .testTarget(name: "ExtWebWorkspacePeerTests", dependencies: ["ExtGuest", "ExtPeer", "ExtWeb", "ExtWebWorkspacePeer"]),
         .target(name: "ExtClipboard"),
-        .target(name: "ExtSystem"),
-        .target(name: "ExtAppleEventPeer", dependencies: ["ExtSystem", "ExtPluginGuest", "ExtPluginPeer"]),
-        .testTarget(name: "ExtAppleEventPeerTests", dependencies: ["ExtAppleEventPeer", "ExtSystem", "ExtPluginGuest"]),
-        .target(name: "ExtPointerPeer", dependencies: ["ExtSystem", "ExtPluginGuest", "ExtPluginPeer"]),
-        .testTarget(name: "ExtPointerPeerTests", dependencies: ["ExtPointerPeer", "ExtSystem", "ExtPluginGuest"]),
-        .target(name: "ExtHost", dependencies: ["CExtLedger"], linkerSettings: [
+        .target(name: "ExtSurface"),
+        .target(name: "ExtAppleEventPeer", dependencies: ["ExtSurface", "ExtGuest", "ExtPeer"]),
+        .testTarget(name: "ExtAppleEventPeerTests", dependencies: ["ExtAppleEventPeer", "ExtSurface", "ExtGuest"]),
+        .target(name: "ExtPointerPeer", dependencies: ["ExtSurface", "ExtGuest", "ExtPeer"]),
+        .testTarget(name: "ExtPointerPeerTests", dependencies: ["ExtPointerPeer", "ExtSurface", "ExtGuest"]),
+        .target(name: "ExtHostResources", dependencies: ["CExtLedger"], linkerSettings: [
             .linkedFramework("CoreFoundation"),
             .linkedFramework("ApplicationServices", .when(platforms: [.macOS])),
             .linkedFramework("UIKit", .when(platforms: [.iOS])),
         ]),
-        .testTarget(name: "ExtHostTests", dependencies: ["ExtHost"]),
+        .testTarget(name: "ExtHostResourcesTests", dependencies: ["ExtHostResources"]),
         .target(name: "ExtShare"),
         .target(name: "ExtPrivilege", linkerSettings: [
             .linkedFramework("Security", .when(platforms: [.macOS])),
         ]),
         .target(name: "ExtAudio"),
-        .target(name: "ExtAudioPeer", dependencies: ["ExtAudio", "ExtSystem", "ExtPluginGuest", "ExtPluginPeer"]),
-        .target(name: "ExtMediaPeer", dependencies: ["ExtAudio", "ExtAudioPeer", "ExtSystem", "ExtPluginGuest", "ExtPluginPeer"]),
-        .testTarget(name: "ExtMediaPeerTests", dependencies: ["ExtMediaPeer", "ExtSystem", "ExtPluginGuest", "ExtPluginPeer"]),
-        .testTarget(name: "ExtAudioPeerTests", dependencies: ["ExtAudioPeer", "ExtPluginGuest", "ExtPluginPeer"]),
+        .target(name: "ExtAudioPeer", dependencies: ["ExtAudio", "ExtSurface", "ExtGuest", "ExtPeer"]),
+        .target(name: "ExtMediaPeer", dependencies: ["ExtAudio", "ExtAudioPeer", "ExtSurface", "ExtGuest", "ExtPeer"]),
+        .testTarget(name: "ExtMediaPeerTests", dependencies: ["ExtMediaPeer", "ExtSurface", "ExtGuest", "ExtPeer"]),
+        .testTarget(name: "ExtAudioPeerTests", dependencies: ["ExtAudioPeer", "ExtGuest", "ExtPeer"]),
         .target(name: "ExtML"),
         .target(name: "ExtNetwork"),
-        .testTarget(name: "ExtPluginGuestTests", dependencies: ["ExtPluginGuest", "ExtPluginExports", "CExtEngine"]),
+        .testTarget(name: "ExtGuestTests", dependencies: ["ExtGuest", "ExtGuestABI", "CExtPledge"]),
     ],
     swiftLanguageVersions: [.v5]
 )
 
 if withWamr {
-    package.products.append(.library(name: "ExtPluginWamr", targets: ["ExtPluginWamr"]))
+    package.products.append(.library(name: "ExtWasmWamr", targets: ["ExtWasmWamr"]))
     package.targets.append(contentsOf: [
         .binaryTarget(name: "CExtWamr", path: "Frameworks/CExtWamr.xcframework"),
-        // CExtEngine supplies the engine core that CExtWamr's host objects use.
-        .target(name: "ExtPluginWamr", dependencies: ["CExtWamr", "CExtEngine"]),
-        .testTarget(name: "ExtPluginWamrTests", dependencies: ["ExtPluginWamr"]),
+        // CExtPledge supplies the engine core that CExtWamr's host objects use.
+        .target(name: "ExtWasmWamr", dependencies: ["CExtWamr", "CExtPledge"]),
+        .testTarget(name: "ExtWasmWamrTests", dependencies: ["ExtWasmWamr"]),
     ])
 }

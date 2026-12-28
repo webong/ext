@@ -1,5 +1,5 @@
 import ExtAudioPeer
-import ExtPluginGuest
+import ExtGuest
 import Foundation
 import XCTest
 

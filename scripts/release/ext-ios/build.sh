@@ -40,7 +40,7 @@ ci_import_env
 (
 set -euo pipefail
 device="$(apple_simulator)"
-for package in act/capture/surface:ExtSystem act/share:ExtShare act/capture/audio:ExtAudio; do
+for package in act/capture/surface:ExtSurface act/share:ExtShare act/capture/audio:ExtAudio; do
   (cd "pkg/ext-darwin/${package%%:*}" && xcodebuild test -scheme "${package##*:}" -destination "platform=iOS Simulator,id=$device")
 done
 )

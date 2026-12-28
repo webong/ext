@@ -224,8 +224,8 @@ class CIPlanTests(unittest.TestCase):
         self.assertNotIn("ledger_volume", native)
         for os, runner in (("linux", "ubuntu-latest"), ("windows", "windows-latest")):
             self.assertEqual([cell["runner"] for cell in self.areas["areas"][f"runtime/{os}"]["jobs"]["guests"]["cells"]], [runner])
-        # ExtHost's tests run in runtime/swift with the whole pkg/ext-darwin package.
-        self.assertNotIn("ExtHostTests", Path("scripts/ci/jobs/runtime/darwin/swift.sh").read_text())
+        # ExtHostResources's tests run in runtime/swift with the whole pkg/ext-darwin package.
+        self.assertNotIn("ExtHostResourcesTests", Path("scripts/ci/jobs/runtime/darwin/swift.sh").read_text())
         self.assertIn("swift test --package-path pkg/ext-darwin --scratch-path", Path("scripts/plugin-crosslang.sh").read_text())
 
     def test_swift_runs_shared_peer_cases(self):
@@ -239,7 +239,7 @@ class CIPlanTests(unittest.TestCase):
     def test_app_owned_webview_changes_select_macos_swift(self):
         for path in ("examples/plugins/go/plugin-peer/main.go",
                      "examples/web/swift/peer-webview/Package.swift",
-                     "pkg/ext-darwin/Sources/ExtWebViewPeer/AppWebViewHost.swift",
+                     "pkg/ext-darwin/Sources/ExtWebWorkspacePeer/AppWebViewHost.swift",
                      "pkg/ext-darwin/web/Sources/ExtWebKit/AttachedWebView.swift",
                      "scripts/webview-peer-macos.sh", "src/ctx/web/contract/webview_peer.go",
                      "tests/crosslang/webview_peer_test.go", "tests/fixtures/web/app-view/v1/wire.json"):
@@ -255,8 +255,8 @@ class CIPlanTests(unittest.TestCase):
                      "tests/fixtures/system/appleevent/v1/values.json"):
             with self.subTest(path=path):
                 self.assertIn("runtime/swift", self.jobs([path], workflow="runtime"))
-        for path in ("pkg/ext-darwin/act/capture/surface/Sources/ExtSystem/AppleEvent.swift",
-                     "pkg/ext-darwin/act/capture/surface/Tests/ExtSystemTests/AppleEventTests.swift",
+        for path in ("pkg/ext-darwin/act/capture/surface/Sources/ExtSurface/AppleEvent.swift",
+                     "pkg/ext-darwin/act/capture/surface/Tests/ExtSurfaceTests/AppleEventTests.swift",
                      "tests/fixtures/system/appleevent/v1/values.json"):
             with self.subTest(path=path):
                 self.assertIn("runtime/darwin/swift", self.jobs([path], workflow="runtime"))
@@ -267,8 +267,8 @@ class CIPlanTests(unittest.TestCase):
                      "tests/fixtures/system/pointer/v1/cases.json"):
             with self.subTest(path=path):
                 self.assertIn("runtime/swift", self.jobs([path], workflow="runtime"))
-        for path in ("pkg/ext-darwin/act/capture/surface/Sources/ExtSystem/DisplayPointer.swift",
-                     "pkg/ext-darwin/act/capture/surface/Tests/ExtSystemTests/DisplayPointerTests.swift",
+        for path in ("pkg/ext-darwin/act/capture/surface/Sources/ExtSurface/DisplayPointer.swift",
+                     "pkg/ext-darwin/act/capture/surface/Tests/ExtSurfaceTests/DisplayPointerTests.swift",
                      "tests/fixtures/system/pointer/v1/cases.json", "scripts/pointer-provider.sh"):
             with self.subTest(path=path):
                 self.assertIn("runtime/darwin/swift", self.jobs([path], workflow="runtime"))

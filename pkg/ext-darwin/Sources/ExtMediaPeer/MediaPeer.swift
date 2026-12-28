@@ -1,5 +1,5 @@
-import ExtPluginGuest
-import ExtPluginPeer
+import ExtGuest
+import ExtPeer
 import Foundation
 
 public enum MediaKind: String, Codable, CaseIterable, Sendable {

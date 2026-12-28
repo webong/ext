@@ -32,13 +32,13 @@ func TestClipboardSDKSourceOwnership(t *testing.T) {
 
 func TestSystemSDKSourceOwnership(t *testing.T) {
 	root := repoRoot(t)
-	got, err := filepath.EvalSymlinks(filepath.Join(root, "pkg", "ext-darwin", "Sources", "ExtSystem"))
+	got, err := filepath.EvalSymlinks(filepath.Join(root, "pkg", "ext-darwin", "Sources", "ExtSurface"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := filepath.Join(root, "pkg", "ext-darwin", "act", "capture", "surface", "Sources", "ExtSystem")
+	want := filepath.Join(root, "pkg", "ext-darwin", "act", "capture", "surface", "Sources", "ExtSurface")
 	if got != want {
-		t.Fatalf("ExtSystem source = %s, want %s", got, want)
+		t.Fatalf("ExtSurface source = %s, want %s", got, want)
 	}
 }
 
@@ -56,13 +56,13 @@ func TestNetworkSDKSourceOwnership(t *testing.T) {
 
 func TestHostSDKSourceOwnership(t *testing.T) {
 	root := repoRoot(t)
-	got, err := filepath.EvalSymlinks(filepath.Join(root, "pkg", "ext-darwin", "Sources", "ExtHost"))
+	got, err := filepath.EvalSymlinks(filepath.Join(root, "pkg", "ext-darwin", "Sources", "ExtHostResources"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := filepath.Join(root, "pkg", "ext-darwin", "Sources", "ExtHost")
+	want := filepath.Join(root, "pkg", "ext-darwin", "Sources", "ExtHostResources")
 	if got != want {
-		t.Fatalf("ExtHost source = %s, want %s", got, want)
+		t.Fatalf("ExtHostResources source = %s, want %s", got, want)
 	}
 }
 

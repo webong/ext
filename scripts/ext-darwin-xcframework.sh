@@ -11,7 +11,7 @@
 # --platform macos only the macOS slice (ext-macos); the default, all, builds every slice for
 # development and CI.
 # Usage: scripts/ext-darwin-xcframework.sh [--platform ios|macos|all]
-# Output: pkg/ext-darwin/Frameworks/CExtEngine.xcframework, yyjson-LICENSE, miniz-LICENSE
+# Output: pkg/ext-darwin/Frameworks/CExtPledge.xcframework, yyjson-LICENSE, miniz-LICENSE
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ "$(uname -s)" == Darwin ]] || { echo "ext-darwin-xcframework.sh needs macOS and Xcode" >&2; exit 1; }
@@ -34,7 +34,8 @@ trap 'rm -rf "$work"' EXIT
 # Its archive also provides the guest and store. Keep the existing library name
 # for SwiftPM and consumers that link the xcframework's archive directly.
 if [[ "$platform" == ios ]]; then
-  cmake -S "$engine" -B "$work/gen" -DEXT_BUILD_HOST=OFF >/dev/null
+  cmake -S "$engine" -B "$work/gen" -DEXT_BUILD_HOST=OFF \
+    -DCMAKE_OSX_SYSROOT="$(xcrun --sdk macosx --show-sdk-path)" >/dev/null
 else
   cmake -S "$engine" -B "$work/gen" -G 'Unix Makefiles' -DEXT_BUILD_HOST=ON \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
@@ -85,7 +86,7 @@ headers="$work/Headers"
 mkdir -p "$headers"
 cp "$engine/include/ext_pledge_host.h" "$engine/include/ext_pledge_author.h" "$engine/include/ext_pledge_guest.h" "$engine/wamr/ext_wamr.h" "$headers/"
 cat >"$headers/module.modulemap" <<'MODULE'
-module CExtEngine {
+module CExtPledge {
   header "ext_pledge_host.h"
   header "ext_pledge_author.h"
   header "ext_pledge_guest.h"
@@ -100,10 +101,10 @@ module CExtWamr {
 }
 MODULE
 
-rm -rf "$out/CExtEngine.xcframework"
+rm -rf "$out/CExtPledge.xcframework"
 mkdir -p "$out"
 xcodebuild -create-xcframework "${libraries[@]}" \
-  -output "$out/CExtEngine.xcframework" >/dev/null
+  -output "$out/CExtPledge.xcframework" >/dev/null
 cp "$util/yyjson/LICENSE" "$out/yyjson-LICENSE"
 cp "$engine/vendor/miniz/LICENSE" "$out/miniz-LICENSE"
-echo "wrote $out/CExtEngine.xcframework"
+echo "wrote $out/CExtPledge.xcframework"

@@ -1,6 +1,6 @@
 import ExtMediaPeer
-import ExtPluginGuest
-import ExtPluginPeer
+import ExtGuest
+import ExtPeer
 import Foundation
 import XCTest
 

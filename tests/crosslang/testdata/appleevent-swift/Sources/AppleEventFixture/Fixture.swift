@@ -1,8 +1,8 @@
 import AppKit
 import ExtAppleEventPeer
-import ExtPluginGuest
-import ExtPluginPeer
-import ExtSystem
+import ExtGuest
+import ExtPeer
+import ExtSurface
 import Foundation
 
 private func report(_ value: [String: Any]) throws {

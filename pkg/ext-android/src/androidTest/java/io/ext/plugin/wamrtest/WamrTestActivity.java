@@ -3,7 +3,7 @@ package io.ext.plugin.wamrtest;
 import android.app.Activity;
 import android.os.Bundle;
 import android.util.Log;
-import io.ext.plugin.WamrPluginHostTests;
+import io.ext.wasm.wamr.WamrPluginHostTests;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 

@@ -1,7 +1,7 @@
 import CryptoKit
-import ExtHost
-import ExtPluginGuest
-import ExtSystem
+import ExtHostResources
+import ExtGuest
+import ExtSurface
 import Foundation
 
 #if os(macOS)

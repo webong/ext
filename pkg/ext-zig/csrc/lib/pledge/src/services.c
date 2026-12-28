@@ -800,6 +800,702 @@ static ext_pledge_status envelope_validate_service(yyjson_val *v,
   return EXT_PLEDGE_OK;
 }
 
+/* ---- Mobile handoff envelopes, durable peer bindings, and selection ---- */
+
+#define EXT_HANDOFF_DEFAULT_MAX_BYTES 32768
+#define EXT_HANDOFF_MIN_MAX_BYTES 256
+#define EXT_HANDOFF_DEFAULT_LIFETIME_MS 60000
+#define EXT_HANDOFF_MAX_LIFETIME_MS 300000
+
+static int mp_b64url_val(unsigned char c) {
+  if (c >= 'A' && c <= 'Z')
+    return c - 'A';
+  if (c >= 'a' && c <= 'z')
+    return c - 'a' + 26;
+  if (c >= '0' && c <= '9')
+    return c - '0' + 52;
+  if (c == '-')
+    return 62;
+  if (c == '_')
+    return 63;
+  return -1;
+}
+
+static int mp_b64url_str(yyjson_val *v, size_t min_len, size_t max_len) {
+  if (!yyjson_is_str(v))
+    return 0;
+  size_t n = yyjson_get_len(v);
+  if (n < min_len || n > max_len)
+    return 0;
+  const unsigned char *s = (const unsigned char *)yyjson_get_str(v);
+  for (size_t i = 0; i < n; i++)
+    if (mp_b64url_val(s[i]) < 0)
+      return 0;
+  return 1;
+}
+
+/* Uncompressed SEC1 P-256 point (65 bytes starting with 0x04) in unpadded
+ * base64url is always 87 chars; first two chars encode 0x04 ('B', 'A'..'P'),
+ * and the final char has zero padding bits. */
+static int mp_p256_pubkey(yyjson_val *v) {
+  if (!mp_b64url_str(v, 87, 87))
+    return 0;
+  const unsigned char *s = (const unsigned char *)yyjson_get_str(v);
+  return s[0] == 'B' && s[1] >= 'A' && s[1] <= 'P' &&
+         (mp_b64url_val(s[86]) & 3) == 0;
+}
+
+static int mp_token(yyjson_val *v, size_t min_len, size_t max_len) {
+  if (!yyjson_is_str(v))
+    return 0;
+  size_t n = yyjson_get_len(v);
+  if (n < min_len || n > max_len)
+    return 0;
+  const unsigned char *s = (const unsigned char *)yyjson_get_str(v);
+  for (size_t i = 0; i < n; i++)
+    if (s[i] <= 0x20 || s[i] >= 0x7f)
+      return 0;
+  return 1;
+}
+
+static int mp_nonce(yyjson_val *v) {
+  return mp_b64url_str(v, 16, 128);
+}
+
+static int mp_hex64(yyjson_val *v) {
+  if (!yyjson_is_str(v) || yyjson_get_len(v) != 64)
+    return 0;
+  const char *s = yyjson_get_str(v);
+  for (size_t i = 0; i < 64; i++)
+    if (!((s[i] >= '0' && s[i] <= '9') || (s[i] >= 'a' && s[i] <= 'f')))
+      return 0;
+  return 1;
+}
+
+/* Strict HTTPS URL for Universal Links / App Links and callbacks: no userinfo,
+ * query, fragment, backslash, whitespace or control bytes. Non-HTTPS schemes
+ * return EXT_PLEDGE_DENIED; malformed URLs return EXT_PLEDGE_INVALID. */
+static ext_pledge_status mp_https_url(yyjson_val *v) {
+  if (!yyjson_is_str(v))
+    return EXT_PLEDGE_INVALID;
+  size_t n = yyjson_get_len(v);
+  if (!n || n > 1024)
+    return EXT_PLEDGE_INVALID;
+  const char *s = yyjson_get_str(v);
+  for (size_t i = 0; i < n; i++)
+    if ((unsigned char)s[i] <= 0x20 || (unsigned char)s[i] >= 0x7f || s[i] == '\\')
+      return EXT_PLEDGE_INVALID;
+  const char *sep = NULL;
+  for (size_t i = 0; i + 2 < n; i++) {
+    if (s[i] == ':' && s[i + 1] == '/' && s[i + 2] == '/') {
+      sep = s + i;
+      break;
+    }
+  }
+  if (!sep || sep == s)
+    return EXT_PLEDGE_INVALID;
+  size_t scheme_len = (size_t)(sep - s);
+  for (size_t i = 0; i < scheme_len; i++) {
+    char c = s[i];
+    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+          (i && ((c >= '0' && c <= '9') || c == '+' || c == '-' || c == '.'))))
+      return EXT_PLEDGE_INVALID;
+  }
+  if (scheme_len != 5 || memcmp(s, "https", 5) != 0)
+    return EXT_PLEDGE_DENIED;
+  const char *auth = sep + 3;
+  size_t rem = n - (size_t)(auth - s);
+  size_t auth_len = 0;
+  while (auth_len < rem && auth[auth_len] != '/' && auth[auth_len] != '?' &&
+         auth[auth_len] != '#')
+    auth_len++;
+  if (!auth_len)
+    return EXT_PLEDGE_INVALID;
+  for (size_t i = 0; i < auth_len; i++)
+    if (auth[i] == '@')
+      return EXT_PLEDGE_INVALID;
+  for (size_t i = 0; i < rem; i++)
+    if (auth[i] == '?' || auth[i] == '#')
+      return EXT_PLEDGE_INVALID;
+  /* Validate host and optional port. */
+  if (auth[0] == '[') {
+    size_t close = 1;
+    while (close < auth_len && auth[close] != ']')
+      close++;
+    if (close <= 1 || close >= auth_len)
+      return EXT_PLEDGE_INVALID;
+    if (close + 1 < auth_len) {
+      if (auth[close + 1] != ':' || close + 2 >= auth_len)
+        return EXT_PLEDGE_INVALID;
+      const char *p = auth + close + 2;
+      size_t pn = auth_len - close - 2;
+      if (pn > 5 || p[0] == '0')
+        return EXT_PLEDGE_INVALID;
+      uint32_t port = 0;
+      for (size_t i = 0; i < pn; i++) {
+        if (p[i] < '0' || p[i] > '9')
+          return EXT_PLEDGE_INVALID;
+        port = port * 10 + (uint32_t)(p[i] - '0');
+      }
+      if (port == 0 || port > 65535)
+        return EXT_PLEDGE_INVALID;
+    }
+  } else {
+    size_t colon = auth_len;
+    for (size_t i = 0; i < auth_len; i++) {
+      if (auth[i] == ':') {
+        if (colon != auth_len)
+          return EXT_PLEDGE_INVALID;
+        colon = i;
+      }
+    }
+    if (colon == 0)
+      return EXT_PLEDGE_INVALID;
+    if (colon < auth_len) {
+      const char *p = auth + colon + 1;
+      size_t pn = auth_len - colon - 1;
+      if (!pn || pn > 5 || p[0] == '0')
+        return EXT_PLEDGE_INVALID;
+      uint32_t port = 0;
+      for (size_t i = 0; i < pn; i++) {
+        if (p[i] < '0' || p[i] > '9')
+          return EXT_PLEDGE_INVALID;
+        port = port * 10 + (uint32_t)(p[i] - '0');
+      }
+      if (port == 0 || port > 65535)
+        return EXT_PLEDGE_INVALID;
+    }
+  }
+  return EXT_PLEDGE_OK;
+}
+
+typedef struct {
+  int64_t max_bytes;
+  int64_t lifetime_ms;
+  int64_t now_seconds;
+  int32_t now_nanoseconds;
+  int has_now;
+} mp_policy;
+
+static int mp_policy_parse(yyjson_val *v, int allow_max_bytes, mp_policy *out) {
+  *out = (mp_policy){0};
+  out->max_bytes = EXT_HANDOFF_DEFAULT_MAX_BYTES;
+  out->lifetime_ms = EXT_HANDOFF_DEFAULT_LIFETIME_MS;
+  if (absent(v))
+    return 1;
+  if (allow_max_bytes) {
+    if (!EXT_FIELDS(v, "maxBytes", "maxLifetimeMilliseconds", "now"))
+      return 0;
+    yyjson_val *mb = get(v, "maxBytes");
+    if (!absent(mb)) {
+      if (!ext_int64(mb, &out->max_bytes) ||
+          out->max_bytes < EXT_HANDOFF_MIN_MAX_BYTES ||
+          out->max_bytes > EXT_HANDOFF_DEFAULT_MAX_BYTES)
+        return 0;
+    }
+  } else {
+    if (!EXT_FIELDS(v, "maxLifetimeMilliseconds", "now"))
+      return 0;
+  }
+  yyjson_val *lt = get(v, "maxLifetimeMilliseconds");
+  if (!absent(lt)) {
+    if (!ext_int64(lt, &out->lifetime_ms) || out->lifetime_ms <= 0 ||
+        out->lifetime_ms > EXT_HANDOFF_MAX_LIFETIME_MS)
+      return 0;
+  }
+  yyjson_val *now = get(v, "now");
+  if (!absent(now)) {
+    if (!ext_instant(now, &out->now_seconds, &out->now_nanoseconds))
+      return 0;
+    out->has_now = 1;
+  }
+  return 1;
+}
+
+static ext_pledge_status mp_check_expiry(yyjson_val *exp_val, const mp_policy *policy) {
+  int64_t exp_s = 0;
+  int32_t exp_ns = 0;
+  if (!ext_instant(exp_val, &exp_s, &exp_ns) || ext_instant_is_zero(exp_s, exp_ns))
+    return EXT_PLEDGE_INVALID;
+  int64_t now_s = policy->now_seconds;
+  int32_t now_ns = policy->now_nanoseconds;
+  if (!policy->has_now)
+    ext_wall_clock(&now_s, &now_ns);
+  if (exp_s < now_s || (exp_s == now_s && exp_ns <= now_ns))
+    return EXT_PLEDGE_EXPIRED;
+  int64_t limit_s = now_s + policy->lifetime_ms / 1000;
+  int32_t limit_ns = now_ns + (int32_t)(policy->lifetime_ms % 1000) * 1000000;
+  if (limit_ns >= 1000000000) {
+    limit_s++;
+    limit_ns -= 1000000000;
+  }
+  if (exp_s > limit_s || (exp_s == limit_s && exp_ns > limit_ns))
+    return EXT_PLEDGE_INVALID;
+  return EXT_PLEDGE_OK;
+}
+
+static ext_pledge_status mp_handoff_outer_validate(yyjson_val *v,
+                                                   ext_pledge_buffer *out) {
+  if (!EXT_FIELDS(v, "envelope", "policy"))
+    return EXT_PLEDGE_INVALID;
+  mp_policy policy;
+  if (!mp_policy_parse(get(v, "policy"), 1, &policy))
+    return EXT_PLEDGE_INVALID;
+  yyjson_val *env = get(v, "envelope");
+  if (!EXT_FIELDS(env, "v", "kind", "id", "nonce", "expiresAt", "callback",
+                  "senderPub", "epk", "ciphertext", "sig"))
+    return EXT_PLEDGE_INVALID;
+  int64_t version = 0;
+  yyjson_val *kind = get(env, "kind");
+  if (!ext_int64(get(env, "v"), &version) || version != 1 ||
+      !yyjson_is_str(kind) ||
+      (!eq(kind, "request") && !eq(kind, "response") && !eq(kind, "pair")) ||
+      !mp_token(get(env, "id"), 1, 128) || !mp_nonce(get(env, "nonce")) ||
+      !mp_p256_pubkey(get(env, "senderPub")) ||
+      !mp_p256_pubkey(get(env, "epk")) ||
+      !mp_b64url_str(get(env, "ciphertext"), 24, 24576) ||
+      !mp_b64url_str(get(env, "sig"), 80, 128))
+    return EXT_PLEDGE_INVALID;
+  yyjson_val *cb = get(env, "callback");
+  if (eq(kind, "request") || eq(kind, "pair")) {
+    if (absent(cb))
+      return EXT_PLEDGE_INVALID;
+    ext_pledge_status s = mp_https_url(cb);
+    if (s)
+      return s;
+  } else if (!absent(cb)) {
+    ext_pledge_status s = mp_https_url(cb);
+    if (s)
+      return s;
+  }
+  size_t encoded_len = 0;
+  char *encoded = yyjson_val_write(env, 0, &encoded_len);
+  if (!encoded)
+    return EXT_PLEDGE_NOMEM;
+  free(encoded);
+  if ((int64_t)encoded_len > policy.max_bytes)
+    return EXT_PLEDGE_INVALID;
+  ext_pledge_status s = mp_check_expiry(get(env, "expiresAt"), &policy);
+  if (s)
+    return s;
+  return output(env, out);
+}
+
+static int mp_bare_request_valid(yyjson_val *req) {
+  if (!EXT_FIELDS(req, "apiVersion", "id", "plugin", "contract", "operation",
+                  "surface", "deadline", "payload", "progress"))
+    return 0;
+  if (!eq(get(req, "apiVersion"), "ext.io.pc/v1") ||
+      !mp_token(get(req, "id"), 1, 128) || !ext_identity(get(req, "plugin")) ||
+      !EXT_FIELDS(get(req, "contract"), "name", "version") ||
+      !ext_ref(get(req, "contract")) || !ext_text(get(req, "operation"), 0, 0) ||
+      eq(get(req, "operation"), "session.hello") ||
+      !ext_text(get(req, "surface"), 0, 1) ||
+      ext_deadline_ms(get(req, "deadline")) <= 0)
+    return 0;
+  yyjson_val *progress = get(req, "progress");
+  if (!absent(progress)) {
+    int64_t ev = 0, by = 0;
+    if (!EXT_FIELDS(progress, "eventsPerSecond", "bytesPerSecond"))
+      return 0;
+    if (!absent(get(progress, "eventsPerSecond")) &&
+        (!ext_int64(get(progress, "eventsPerSecond"), &ev) || ev < 0))
+      return 0;
+    if (!absent(get(progress, "bytesPerSecond")) &&
+        (!ext_int64(get(progress, "bytesPerSecond"), &by) || by < 0))
+      return 0;
+  }
+  return 1;
+}
+
+static ext_pledge_status mp_handoff_request_validate(yyjson_val *v,
+                                                     ext_pledge_buffer *out) {
+  if (!EXT_FIELDS(v, "descriptor", "request", "policy"))
+    return EXT_PLEDGE_INVALID;
+  mp_policy policy;
+  if (!mp_policy_parse(get(v, "policy"), 0, &policy))
+    return EXT_PLEDGE_INVALID;
+  yyjson_val *desc = get(v, "descriptor");
+  if (!absent(desc) && !ext_descriptor(desc))
+    return EXT_PLEDGE_INVALID;
+  yyjson_val *req = get(v, "request");
+  if (!EXT_FIELDS(req, "version", "id", "nonce", "expiresAt", "caller",
+                  "target", "payload"))
+    return EXT_PLEDGE_INVALID;
+  int64_t version = 0;
+  if (!ext_int64(get(req, "version"), &version) || version != 1 ||
+      !mp_token(get(req, "id"), 1, 128) || !mp_nonce(get(req, "nonce")))
+    return EXT_PLEDGE_INVALID;
+  yyjson_val *caller = get(req, "caller"), *target = get(req, "target"),
+             *payload = get(req, "payload");
+  if (!EXT_FIELDS(caller, "callback", "publicKey") ||
+      !mp_p256_pubkey(get(caller, "publicKey")))
+    return EXT_PLEDGE_INVALID;
+  ext_pledge_status s = mp_https_url(get(caller, "callback"));
+  if (s)
+    return s;
+  if (!EXT_FIELDS(target, "identity", "contract", "operation",
+                  "descriptorDigest") ||
+      !ext_identity(get(target, "identity")) ||
+      !EXT_FIELDS(get(target, "contract"), "name", "version") ||
+      !ext_ref(get(target, "contract")) ||
+      !ext_text(get(target, "operation"), 0, 0) ||
+      (!absent(get(target, "descriptorDigest")) &&
+       !mp_hex64(get(target, "descriptorDigest"))))
+    return EXT_PLEDGE_INVALID;
+  if (!absent(desc)) {
+    int64_t deadline = 0;
+    s = ext_request(desc, payload, &deadline);
+    if (s)
+      return s;
+  } else if (!mp_bare_request_valid(payload)) {
+    return EXT_PLEDGE_INVALID;
+  }
+  if (!ext_same(get(payload, "id"), get(req, "id")) ||
+      !ext_same_identity(get(payload, "plugin"), get(target, "identity")) ||
+      !ext_same_ref(get(payload, "contract"), get(target, "contract")) ||
+      !ext_same(get(payload, "operation"), get(target, "operation")))
+    return EXT_PLEDGE_MISMATCH;
+  s = mp_check_expiry(get(req, "expiresAt"), &policy);
+  if (s)
+    return s;
+  return output(req, out);
+}
+
+static ext_pledge_status mp_handoff_response_validate(yyjson_val *v,
+                                                      ext_pledge_buffer *out) {
+  if (!EXT_FIELDS(v, "response", "requestID", "nonce",
+                  "expectedDescriptorDigest", "policy"))
+    return EXT_PLEDGE_INVALID;
+  mp_policy policy;
+  if (!mp_policy_parse(get(v, "policy"), 0, &policy))
+    return EXT_PLEDGE_INVALID;
+  yyjson_val *req_id = get(v, "requestID"), *nonce = get(v, "nonce"),
+             *expected_digest = get(v, "expectedDescriptorDigest");
+  if (!mp_token(req_id, 1, 128) || !mp_nonce(nonce) ||
+      (!absent(expected_digest) && !mp_hex64(expected_digest)))
+    return EXT_PLEDGE_INVALID;
+  yyjson_val *resp = get(v, "response");
+  if (!EXT_FIELDS(resp, "version", "id", "nonce", "expiresAt", "provider",
+                  "payload"))
+    return EXT_PLEDGE_INVALID;
+  int64_t version = 0;
+  if (!ext_int64(get(resp, "version"), &version) || version != 1 ||
+      !mp_token(get(resp, "id"), 1, 128) || !mp_nonce(get(resp, "nonce")))
+    return EXT_PLEDGE_INVALID;
+  yyjson_val *provider = get(resp, "provider");
+  if (!EXT_FIELDS(provider, "identity", "descriptorDigest") ||
+      !ext_identity(get(provider, "identity")) ||
+      !mp_hex64(get(provider, "descriptorDigest")))
+    return EXT_PLEDGE_INVALID;
+  ext_pledge_status s = ext_response(get(resp, "payload"), yyjson_get_str(req_id));
+  if (s)
+    return s;
+  if (!ext_same(get(resp, "id"), req_id) ||
+      !ext_same(get(resp, "nonce"), nonce) ||
+      (!absent(expected_digest) &&
+       !ext_same(get(provider, "descriptorDigest"), expected_digest)))
+    return EXT_PLEDGE_MISMATCH;
+  s = mp_check_expiry(get(resp, "expiresAt"), &policy);
+  if (s)
+    return s;
+  return output(resp, out);
+}
+
+static int mp_java_name(yyjson_val *v) {
+  if (!yyjson_is_str(v))
+    return 0;
+  size_t n = yyjson_get_len(v);
+  if (!n || n > 256)
+    return 0;
+  const char *s = yyjson_get_str(v);
+  if (s[0] == '.' || s[n - 1] == '.')
+    return 0;
+  for (size_t i = 0; i < n; i++) {
+    char c = s[i];
+    if (c == '.' && i > 0 && s[i - 1] == '.')
+      return 0;
+    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+          (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '$'))
+      return 0;
+  }
+  return 1;
+}
+
+static int mp_group_id(yyjson_val *v) {
+  if (!yyjson_is_str(v))
+    return 0;
+  size_t n = yyjson_get_len(v);
+  if (!n || n > 128)
+    return 0;
+  const char *s = yyjson_get_str(v);
+  if (s[0] == '.' || s[n - 1] == '.')
+    return 0;
+  for (size_t i = 0; i < n; i++) {
+    char c = s[i];
+    if (c == '.' && i > 0 && s[i - 1] == '.')
+      return 0;
+    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+          (c >= '0' && c <= '9') || c == '.' || c == '-'))
+      return 0;
+  }
+  return 1;
+}
+
+static int mp_socket_rel_dir(yyjson_val *v) {
+  if (!yyjson_is_str(v))
+    return 0;
+  size_t n = yyjson_get_len(v);
+  if (!n || n > 8)
+    return 0;
+  const char *s = yyjson_get_str(v);
+  if ((n == 1 && s[0] == '.') || (n == 2 && s[0] == '.' && s[1] == '.'))
+    return 0;
+  for (size_t i = 0; i < n; i++) {
+    char c = s[i];
+    if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') ||
+          (c >= '0' && c <= '9') || c == '.' || c == '_' || c == '-'))
+      return 0;
+  }
+  return 1;
+}
+
+static int mp_rel_path(yyjson_val *v, size_t max_len) {
+  if (!yyjson_is_str(v))
+    return 0;
+  size_t n = yyjson_get_len(v);
+  if (!n || n > max_len)
+    return 0;
+  const char *s = yyjson_get_str(v);
+  if (s[0] == '/' || s[n - 1] == '/')
+    return 0;
+  size_t start = 0;
+  for (size_t i = 0; i <= n; i++) {
+    if (i == n || s[i] == '/') {
+      size_t seg = i - start;
+      if (!seg || (seg == 1 && s[start] == '.') ||
+          (seg == 2 && s[start] == '.' && s[start + 1] == '.'))
+        return 0;
+      start = i + 1;
+    } else if ((unsigned char)s[i] <= 0x20 || (unsigned char)s[i] >= 0x7f ||
+               s[i] == '\\' || s[i] == ':') {
+      return 0;
+    }
+  }
+  return 1;
+}
+
+static int mp_binding_contracts_valid(yyjson_val *cs) {
+  if (!list(cs, 1, 32))
+    return 0;
+  size_t i, n, j, m, k, z;
+  yyjson_val *c, *earlier, *o, *sibling;
+  yyjson_arr_foreach(cs, i, n, c) {
+    if (!EXT_FIELDS(c, "name", "version", "operations") || !ext_ref(c))
+      return 0;
+    EXT_ARR_BEFORE(cs, i, k, z, earlier)
+    if (ext_same_ref(c, earlier)) return 0;
+    yyjson_val *ops = get(c, "operations");
+    if (!list(ops, 1, 64))
+      return 0;
+    yyjson_arr_foreach(ops, j, m, o) {
+      yyjson_val *name = get(o, "name"), *flag = get(o, "progress"),
+                 *priv = get(o, "privilege");
+      if (!EXT_FIELDS(o, "name", "surface", "progress", "privilege") ||
+          !ext_text(name, 0, 0) || eq(name, "session.hello") ||
+          !ext_text(get(o, "surface"), 0, 1) ||
+          (!absent(flag) && !yyjson_is_bool(flag)) ||
+          (!absent(priv) &&
+           (!yyjson_is_str(priv) || (!eq(priv, "") && !eq(priv, "elevated")))))
+        return 0;
+      EXT_ARR_BEFORE(ops, j, k, z, sibling)
+      if (ext_same(name, get(sibling, "name"))) return 0;
+    }
+  }
+  return 1;
+}
+
+static ext_pledge_status mp_binding_check(yyjson_val *b) {
+  if (!EXT_FIELDS(b, "version", "identity", "descriptorDigest", "contracts",
+                  "transport", "introducedBy"))
+    return EXT_PLEDGE_INVALID;
+  int64_t version = 0;
+  if (!ext_int64(get(b, "version"), &version) || version != 1 ||
+      !ext_identity(get(b, "identity")) ||
+      !mp_hex64(get(b, "descriptorDigest")) ||
+      !mp_binding_contracts_valid(get(b, "contracts")) ||
+      (!absent(get(b, "introducedBy")) && !ext_identity(get(b, "introducedBy"))))
+    return EXT_PLEDGE_INVALID;
+  yyjson_val *t = get(b, "transport");
+  if (!yyjson_is_obj(t))
+    return EXT_PLEDGE_INVALID;
+  yyjson_val *kind = get(t, "kind");
+  if (!yyjson_is_str(kind))
+    return EXT_PLEDGE_INVALID;
+  if (eq(kind, "android_binder")) {
+    yyjson_val *certs = get(t, "signingCertSha256"), *cert;
+    if (!EXT_FIELDS(t, "kind", "packageName", "serviceClass",
+                    "signingCertSha256", "supportsFd") ||
+        !mp_java_name(get(t, "packageName")) ||
+        !mp_java_name(get(t, "serviceClass")) || !list(certs, 1, 8) ||
+        !optional_bool(get(t, "supportsFd")))
+      return EXT_PLEDGE_INVALID;
+    size_t i, n;
+    yyjson_arr_foreach(certs, i, n, cert) if (!mp_hex64(cert)) return EXT_PLEDGE_INVALID;
+    return EXT_PLEDGE_OK;
+  }
+  if (eq(kind, "universal_link")) {
+    if (!EXT_FIELDS(t, "kind", "url", "publicKey") ||
+        !mp_p256_pubkey(get(t, "publicKey")))
+      return EXT_PLEDGE_INVALID;
+    return mp_https_url(get(t, "url"));
+  }
+  if (eq(kind, "ios_app_group")) {
+    if (!EXT_FIELDS(t, "kind", "groupId", "socketRelDir", "ledgerRelPath") ||
+        !mp_group_id(get(t, "groupId")) ||
+        (!absent(get(t, "socketRelDir")) &&
+         !mp_socket_rel_dir(get(t, "socketRelDir"))) ||
+        (!absent(get(t, "ledgerRelPath")) &&
+         !mp_rel_path(get(t, "ledgerRelPath"), 64)))
+      return EXT_PLEDGE_INVALID;
+    return EXT_PLEDGE_OK;
+  }
+  if (eq(kind, "paired_session")) {
+    if (!EXT_FIELDS(t, "kind", "endpoint", "publicKey") ||
+        !mp_p256_pubkey(get(t, "publicKey")))
+      return EXT_PLEDGE_INVALID;
+    return ext_endpoint_check(get(t, "endpoint"));
+  }
+  if (eq(kind, "wasm_local")) {
+    yyjson_val *rt = get(t, "runtime");
+    if (!EXT_FIELDS(t, "kind", "packageId", "runtime") ||
+        !ext_text(get(t, "packageId"), 0, 0) || !yyjson_is_str(rt) ||
+        (!eq(rt, "webview") && !eq(rt, "wamr")))
+      return EXT_PLEDGE_INVALID;
+    return EXT_PLEDGE_OK;
+  }
+  return EXT_PLEDGE_INVALID;
+}
+
+static int mp_known_transport(yyjson_val *v) {
+  return yyjson_is_str(v) &&
+         (eq(v, "android_binder") || eq(v, "ios_app_group") ||
+          eq(v, "paired_session") || eq(v, "universal_link") ||
+          eq(v, "wasm_local"));
+}
+
+static int mp_transport_rank(yyjson_val *kind, yyjson_val *preferred) {
+  if (!absent(preferred)) {
+    size_t i, n;
+    yyjson_val *item;
+    yyjson_arr_foreach(preferred, i, n, item) if (ext_same(item, kind)) return (int)i;
+    return -1;
+  }
+  static const char *const defaults[] = {"android_binder", "ios_app_group",
+                                         "paired_session", "universal_link",
+                                         "wasm_local"};
+  for (int i = 0; i < 5; i++)
+    if (eq(kind, defaults[i]))
+      return i;
+  return -1;
+}
+
+static int mp_binding_matches_req(yyjson_val *b, yyjson_val *r) {
+  if (!absent(get(r, "identity")) &&
+      !ext_same_identity(get(b, "identity"), get(r, "identity")))
+    return 0;
+  if (!absent(provider_id(r)) &&
+      !ext_same(get(get(b, "identity"), "id"), provider_id(r)))
+    return 0;
+  return ext_lookup(b, get(r, "contract"), get(r, "operation")) != NULL;
+}
+
+static ext_pledge_status mp_select(yyjson_val *v, ext_pledge_buffer *out) {
+  if (!EXT_FIELDS(v, "candidates", "requirement", "policy"))
+    return EXT_PLEDGE_INVALID;
+  yyjson_val *cands = get(v, "candidates"), *req = get(v, "requirement"),
+             *policy = get(v, "policy");
+  if (!list(cands, 0, 64) || !requirement(req))
+    return EXT_PLEDGE_INVALID;
+  yyjson_val *preferred = NULL, *allowed_bounds = NULL;
+  int allow_fg = 1, require_stream = 0;
+  if (!absent(policy)) {
+    if (!EXT_FIELDS(policy, "preferredTransports", "allowForegroundSwitch",
+                    "requireStreaming", "allowedBoundaries") ||
+        !optional_bool(get(policy, "allowForegroundSwitch")) ||
+        !optional_bool(get(policy, "requireStreaming")) ||
+        !boundary_list(get(policy, "allowedBoundaries")))
+      return EXT_PLEDGE_INVALID;
+    preferred = get(policy, "preferredTransports");
+    if (!absent(preferred)) {
+      if (!list(preferred, 0, 5))
+        return EXT_PLEDGE_INVALID;
+      size_t i, n, j, m;
+      yyjson_val *t, *earlier;
+      yyjson_arr_foreach(preferred, i, n, t) {
+        if (!mp_known_transport(t))
+          return EXT_PLEDGE_INVALID;
+        EXT_ARR_BEFORE(preferred, i, j, m, earlier)
+        if (ext_same(t, earlier)) return EXT_PLEDGE_INVALID;
+      }
+    }
+    if (!absent(get(policy, "allowForegroundSwitch")))
+      allow_fg = yyjson_get_bool(get(policy, "allowForegroundSwitch"));
+    if (!absent(get(policy, "requireStreaming")))
+      require_stream = yyjson_get_bool(get(policy, "requireStreaming"));
+    allowed_bounds = get(policy, "allowedBoundaries");
+  }
+  size_t i, n;
+  yyjson_val *c;
+  /* Validate every candidate up front so malformed entries always fail invalid. */
+  yyjson_arr_foreach(cands, i, n, c) {
+    ext_pledge_status s = mp_binding_check(c);
+    if (s)
+      return s;
+  }
+  int matched = 0, best_rank = 1000, best_count = 0;
+  yyjson_val *best = NULL;
+  yyjson_arr_foreach(cands, i, n, c) {
+    if (!mp_binding_matches_req(c, req))
+      continue;
+    matched = 1;
+    yyjson_val *t = get(c, "transport"), *kind = get(t, "kind");
+    int rank = mp_transport_rank(kind, absent(preferred) ? NULL : preferred);
+    if (rank < 0)
+      continue;
+    int streaming = eq(kind, "ios_app_group") || eq(kind, "paired_session") ||
+                    (eq(kind, "android_binder") && yyjson_get_bool(get(t, "supportsFd")));
+    int fg = eq(kind, "universal_link");
+    const char *bound = eq(kind, "wasm_local") ? "runtime" : "process";
+    if (!allow_fg && fg)
+      continue;
+    if (require_stream && !streaming)
+      continue;
+    if (!absent(allowed_bounds) && yyjson_arr_size(allowed_bounds) > 0) {
+      int ok = 0;
+      size_t j, m;
+      yyjson_val *b;
+      yyjson_arr_foreach(allowed_bounds, j, m, b) if (eq(b, bound)) ok = 1;
+      if (!ok)
+        continue;
+    }
+    if (rank < best_rank) {
+      best_rank = rank;
+      best = c;
+      best_count = 1;
+    } else if (rank == best_rank) {
+      best_count++;
+    }
+  }
+  if (!matched)
+    return EXT_PLEDGE_NOT_FOUND;
+  if (!best)
+    return EXT_PLEDGE_DENIED;
+  if (best_count > 1)
+    return EXT_PLEDGE_AMBIGUOUS;
+  return output(best, out);
+}
+
 static ext_pledge_status dispatch(const char *op, yyjson_val *v, ext_pledge_buffer *out) {
   yyjson_val *result = NULL;
   if (!strncmp(op, "package.", 8) || !strncmp(op, "bundle.", 7))
@@ -953,6 +1649,19 @@ static ext_pledge_status dispatch(const char *op, yyjson_val *v, ext_pledge_buff
     ext_pledge_status s = envelope_validate_service(v, &result);
     if (s)
       return s;
+  } else if (!strcmp(op, "handoff.outer.validate")) {
+    return mp_handoff_outer_validate(v, out);
+  } else if (!strcmp(op, "handoff.request.validate")) {
+    return mp_handoff_request_validate(v, out);
+  } else if (!strcmp(op, "handoff.response.validate")) {
+    return mp_handoff_response_validate(v, out);
+  } else if (!strcmp(op, "mobile.peer.binding.validate")) {
+    ext_pledge_status s = mp_binding_check(v);
+    if (s)
+      return s;
+    result = v;
+  } else if (!strcmp(op, "mobile.peer.select")) {
+    return mp_select(v, out);
   } else
     return EXT_PLEDGE_UNSUPPORTED;
   return output(result, out);

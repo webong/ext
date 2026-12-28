@@ -4,7 +4,7 @@
 
 /* JNI carries only the ledger's wire record. Resource collection stays in C. */
 JNIEXPORT jstring JNICALL
-Java_io_ext_system_android_SystemResourcesObserver_collectNative(
+Java_io_ext_resources_android_SystemResourcesObserver_collectNative(
     JNIEnv *env, jclass ignored) {
   (void)ignored;
   char *json = NULL;

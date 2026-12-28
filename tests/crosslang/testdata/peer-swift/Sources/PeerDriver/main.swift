@@ -1,5 +1,5 @@
 // Only translate JSON-line commands. The shared controller owns the test policy.
-import ExtPluginPeer
+import ExtPeer
 import Foundation
 
 typealias Object = [String: Any]

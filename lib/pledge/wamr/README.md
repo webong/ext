@@ -129,7 +129,7 @@ committed until the guest writes to it.
 
 - **Real phones.** Nothing has run on a physical iOS or Android device, so phone speed,
   memory and thermal behaviour are unknown. The interpreter is much slower than a JIT.
-- **Standalone Linux/x86_64 GCC and Windows.** The Swift (`pkg/ext-darwin` `ExtPluginWamr`, CI
+- **Standalone Linux/x86_64 GCC and Windows.** The Swift (`pkg/ext-darwin` `ExtWasmWamr`, CI
   `runtime/darwin/wamr`) and Android (`pkg/ext-android` `extwamrjni`, CI
   `runtime/android/wamr-jdk` on Linux x86_64 and `runtime/android/wamr-emulator`)
   bindings wire and test this backend, while the standalone `lib/pledge` GCC CI build

@@ -1,10 +1,10 @@
-package io.ext.plugin.webviewtest;
+package io.ext.wasm.webviewtest;
 
 import android.app.Activity;
 import android.os.Bundle;
 import android.util.Log;
-import io.ext.plugin.webview.WebViewPluginHost;
-import io.ext.plugin.webview.WebViewPluginHost.Failure;
+import io.ext.wasm.webview.WebViewPluginHost;
+import io.ext.wasm.webview.WebViewPluginHost.Failure;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;

@@ -1,5 +1,5 @@
 // Package appleevent defines the system.apple-event/v1 capability served by
-// owner-configured macOS hosts. Native dispatch stays in ExtSystem; this package
+// owner-configured macOS hosts. Native dispatch stays in ExtSurface; this package
 // owns only the portable wire records and validation.
 package appleevent
 

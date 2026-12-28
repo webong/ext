@@ -1,4 +1,4 @@
-import ExtSystem
+import ExtSurface
 import XCTest
 
 final class ScopedAccessibilityTests: XCTestCase {

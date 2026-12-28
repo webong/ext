@@ -6,7 +6,7 @@ back into its host; the C engine hosts both ([ADR](adr-plugin-reverse-progress-e
 the guests the language SDKs serve over JSON lines: Rust,
 TypeScript, Java, Python, Zig and Swift. The C ABI, the Wasm ABI and HashiCorp
 have no frame channel and are out of scope, as are the host sides of these SDKs (they
-would reject a guest's frames). A Swift guest exported through the C ABI (`ExtPluginExports`)
+would reject a guest's frames). A Swift guest exported through the C ABI (`ExtGuestABI`)
 therefore reports `unsupported`; the frames are for `JSONLine`, which serves a guest as a
 process, or over pipes an app opens itself, since iOS cannot spawn one.
 

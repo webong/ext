@@ -1,6 +1,6 @@
 import CryptoKit
 import ExtAudioPeer
-import ExtPluginGuest
+import ExtGuest
 import Foundation
 
 @main struct AudioGuest {

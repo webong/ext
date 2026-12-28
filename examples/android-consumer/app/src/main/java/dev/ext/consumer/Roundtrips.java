@@ -1,13 +1,13 @@
 package dev.ext.consumer;
 
 import android.content.Context;
-import io.ext.plugin.Contract;
-import io.ext.plugin.Descriptor;
-import io.ext.plugin.Guest;
-import io.ext.plugin.Identity;
-import io.ext.plugin.Operation;
-import io.ext.plugin.RemoteError;
-import io.ext.plugin.webview.WebViewPluginHost;
+import io.ext.guest.Contract;
+import io.ext.guest.Descriptor;
+import io.ext.guest.Guest;
+import io.ext.guest.Identity;
+import io.ext.guest.Operation;
+import io.ext.guest.RemoteError;
+import io.ext.wasm.webview.WebViewPluginHost;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;

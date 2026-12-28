@@ -1,7 +1,7 @@
 import AppKit
 import CryptoKit
 import ExtClipboard
-import ExtPluginGuest
+import ExtGuest
 import Foundation
 
 private let contractName = "ext.system.clipboard"

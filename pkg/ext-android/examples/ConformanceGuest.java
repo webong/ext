@@ -1,11 +1,11 @@
-import io.ext.plugin.Call;
-import io.ext.plugin.Contract;
-import io.ext.plugin.Descriptor;
-import io.ext.plugin.Guest;
-import io.ext.plugin.Identity;
-import io.ext.plugin.JsonLine;
-import io.ext.plugin.Operation;
-import io.ext.plugin.RemoteError;
+import io.ext.guest.Call;
+import io.ext.guest.Contract;
+import io.ext.guest.Descriptor;
+import io.ext.guest.Guest;
+import io.ext.guest.Identity;
+import io.ext.guest.JsonLine;
+import io.ext.guest.Operation;
+import io.ext.guest.RemoteError;
 import java.util.List;
 
 /**

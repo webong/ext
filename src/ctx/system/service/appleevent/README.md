@@ -2,7 +2,7 @@
 
 `system.apple-event/v1` exposes only commands registered by an application owner.
 The macOS implementation ships as `ExtAppleEventPeer` in the Ext Apple SDK; it
-uses `ExtSystem.SystemAppleEvent` and the existing C-backed `ExtPluginPeer` host.
+uses `ExtSurface.SystemAppleEvent` and the existing C-backed `ExtPeer` host.
 This Go package contains the client wire records. It implements no native calls.
 
 ## Register and publish

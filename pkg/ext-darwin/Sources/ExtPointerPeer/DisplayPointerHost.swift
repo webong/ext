@@ -1,8 +1,8 @@
 import Foundation
-import ExtPluginGuest
-import ExtPluginPeer
+import ExtGuest
+import ExtPeer
 #if os(macOS)
-import ExtSystem
+import ExtSurface
 
 public struct DisplayPointerApproval: Sendable {
     public let display: PointerDisplay

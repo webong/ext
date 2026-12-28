@@ -120,7 +120,7 @@ native handles, captures pixels, sends input, prompts, opens settings, or routes
 ### Share and keyboard extensions
 
 `ExtShare` ships the bounded share model from
-[`src/ctx/system/capture/share`](act/share) and its iOS bindings:
+[`act/share`](act/share) and its iOS bindings:
 `ShareExtensionLoader` normalizes `NSExtensionItem` text, links, and file
 attachments, and `KeyboardEditor` reads selection and context, inserts and
 deletes text, submits the editor action, and advances keyboards. Attachment
@@ -138,8 +138,9 @@ product, built from the package that owns it.
 
 ## Network observation
 
-`ExtNetwork` ships [`src/ctx/system/service/network`](net/README.md)'s bounded local
-interface and assigned-address observation. On macOS, route-table and DNS
+`ExtNetwork` ([`net`](net/README.md)) ships the bounded local interface and
+assigned-address observation of `ext.system.network/v1`, held to
+[its fixtures](../../tests/fixtures/system/network/v1). On macOS, route-table and DNS
 resolver observation read the kernel routing MIB and SystemConfiguration
 (`SCDynamicStoreCopyMultiple`) directly with bounded parsing and no
 subprocesses; DNS is reported as partial because public service state does not

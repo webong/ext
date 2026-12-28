@@ -3,16 +3,16 @@
 # (Split out of what was runtime/native/native; the steps are unchanged.)
 . "$(dirname "$0")/../../lib.sh"
 
-# Generic iOS ExtSystem build
+# Generic iOS ExtSurface build
 if [ "$RUNNER_OS" = macOS ]; then
 (
 cd pkg/ext-darwin/act/capture/surface
-xcodebuild -scheme ExtSystem -destination 'generic/platform=iOS' -sdk iphoneos CODE_SIGNING_ALLOWED=NO build
+xcodebuild -scheme ExtSurface -destination 'generic/platform=iOS' -sdk iphoneos CODE_SIGNING_ALLOWED=NO build
 )
 ci_import_env
 fi
 
-# Generic iOS ExtHost, ExtShare and ExtAudio builds
+# Generic iOS ExtHostResources, ExtShare and ExtAudio builds
 if [ "$RUNNER_OS" = macOS ]; then
 (
 scripts/ext-darwin-xcframework.sh --platform all
@@ -21,6 +21,19 @@ for package in act/share:ExtShare act/capture/audio:ExtAudio; do
   (cd "pkg/ext-darwin/${package%%:*}" && xcodebuild -scheme "${package##*:}" -destination 'generic/platform=iOS' -sdk iphoneos CODE_SIGNING_ALLOWED=NO build)
 done
 (cd pkg/ext-darwin && xcodebuild -scheme Ext-Package -destination 'generic/platform=iOS' -sdk iphoneos CODE_SIGNING_ALLOWED=NO build)
+)
+ci_import_env
+fi
+
+# iOS Simulator: the mobile peers, whose App Group sockets and app lifecycle differ from macOS
+if [ "$RUNNER_OS" = macOS ]; then
+(
+set -euo pipefail
+# The frameworks were built for every platform by the step above. Pick an installed iPhone simulator.
+device="$(xcrun simctl list devices available | grep -m1 -E 'iPhone' | sed -E 's/^ *(.*) \(([0-9A-F-]{36})\).*/\2/')"
+[[ -n "$device" ]] || { echo 'no iPhone simulator is installed' >&2; exit 1; }
+cd pkg/ext-darwin
+xcodebuild test -scheme Ext-Package -destination "platform=iOS Simulator,id=$device" -only-testing:ExtPeerMobileTests
 )
 ci_import_env
 fi
@@ -34,7 +47,7 @@ xcodebuild -scheme ExtNetwork -destination 'generic/platform=iOS' -sdk iphoneos 
 ci_import_env
 fi
 
-# Swift tests (ExtSystem)
+# Swift tests (ExtSurface)
 if [ "$RUNNER_OS" = macOS ]; then
 (
 cd pkg/ext-darwin/act/capture/surface
@@ -43,7 +56,7 @@ swift test
 ci_import_env
 fi
 
-# Swift tests (ExtShare, ExtAudio and the clipboard; runtime/swift runs the whole pkg/ext-darwin package, ExtHost included)
+# Swift tests (ExtShare, ExtAudio and the clipboard; runtime/swift runs the whole pkg/ext-darwin package, ExtHostResources included)
 if [ "$RUNNER_OS" = macOS ]; then
 (
 for package in act/share act/capture/audio; do

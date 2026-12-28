@@ -48,7 +48,7 @@ scripts/peer-cases-macos.sh --jobs 4
 
 The `runtime/swift` CI job runs the same 32 checks. Append more `--sdk` or
 `--driver` arguments to expand the matrix. Swift uses the C engine linked
-into `ExtPluginPeer`. The bridge forwards the controller's operations to
+into `ExtPeer`. The bridge forwards the controller's operations to
 `LivePeer`, while the shared controller answers `peer_directory` events against
 the shared file ledger. The Swift package tests also exercise `PeerHost` with
 its statically linked ledger.

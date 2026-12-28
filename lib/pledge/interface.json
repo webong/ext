@@ -54,7 +54,12 @@
         "package.resolve": {"about": "services.md", "input": {"type": "array"}, "output": {"type": "object"}},
         "frame.validate": {"about": "services.md", "input": {"type": "object"}, "output": {"type": "object"}},
         "endpoint.check": {"about": "services.md", "input": {"type": "object"}, "output": {"type": "object"}},
-        "endpoint.validate": {"about": "services.md", "input": {"type": "object", "required": ["endpoint", "policy"]}, "output": {"type": "object"}}
+        "endpoint.validate": {"about": "services.md", "input": {"type": "object", "required": ["endpoint", "policy"]}, "output": {"type": "object"}},
+        "handoff.outer.validate": {"about": "services.md", "input": {"type": "object", "required": ["envelope"]}, "output": {"type": "object"}},
+        "handoff.request.validate": {"about": "services.md", "input": {"type": "object", "required": ["request"]}, "output": {"type": "object"}},
+        "handoff.response.validate": {"about": "services.md", "input": {"type": "object", "required": ["response", "requestID", "nonce"]}, "output": {"type": "object"}},
+        "mobile.peer.binding.validate": {"about": "services.md", "input": {"type": "object"}, "output": {"type": "object"}},
+        "mobile.peer.select": {"about": "services.md", "input": {"type": "object", "required": ["candidates", "requirement"]}, "output": {"type": "object"}}
       }
     },
     "execution_graph": {

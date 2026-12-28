@@ -186,6 +186,41 @@ func (x *Library) GrantState(in LibraryGrantStateInput) (string, error) {
 	return out, err
 }
 
+// HandoffOuterValidate runs handoff.outer.validate on the library. services.md
+func (x *Library) HandoffOuterValidate(in json.RawMessage) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("handoff.outer.validate", raw(in), &out, nil)
+	return out, err
+}
+
+// HandoffRequestValidate runs handoff.request.validate on the library. services.md
+func (x *Library) HandoffRequestValidate(in json.RawMessage) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("handoff.request.validate", raw(in), &out, nil)
+	return out, err
+}
+
+// HandoffResponseValidate runs handoff.response.validate on the library. services.md
+func (x *Library) HandoffResponseValidate(in json.RawMessage) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("handoff.response.validate", raw(in), &out, nil)
+	return out, err
+}
+
+// MobilePeerBindingValidate runs mobile.peer.binding.validate on the library. services.md
+func (x *Library) MobilePeerBindingValidate(in json.RawMessage) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("mobile.peer.binding.validate", raw(in), &out, nil)
+	return out, err
+}
+
+// MobilePeerSelect runs mobile.peer.select on the library. services.md
+func (x *Library) MobilePeerSelect(in json.RawMessage) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("mobile.peer.select", raw(in), &out, nil)
+	return out, err
+}
+
 // PackageExecution runs package.execution on the library. Compile the reachable routed execution
 // graph with provider-first startup order; no execution or authority.
 func (x *Library) PackageExecution(in json.RawMessage) (json.RawMessage, error) {

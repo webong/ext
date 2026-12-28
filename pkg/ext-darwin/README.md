@@ -3,14 +3,17 @@
 `pkg/ext-darwin` is the Ext SDK for Apple platforms. Its plugin, web, clipboard,
 system observation, and network observation libraries are SwiftPM products.
 
-- **Plugin** (`ExtPluginGuest`, `ExtPluginExports`, `ExtPluginWebView`, `ExtPluginWamr`, `ExtPluginStore`, `ExtPluginPeer`): author an
+- **Plugin** (`ExtGuest`, `ExtGuestABI`, `ExtWasmWebView`, `ExtWasmWamr`, `ExtPackageStore`, `ExtPeer`, `ExtPeerMobile`): author an
   `ext.io.pc/v1` plugin in Swift, and Objective-C through the C headers, on the guest half of the
   shared [C engine](../../lib/pledge/README.md); host a Wasm ABI guest in a web view or in WAMR;
   keep installed `ext.io/v1` packages in the engine's package store and
-  [publish or consume peer capabilities](#embedded-peer-hosts).
-- **Web** (`ExtWeb`, `ExtWebKit`, `ExtWebViewPeer`): the cookie, userscript and bookmarklet rules of [`src/ctx/web`](../../src/ctx/web/docs/OVERVIEW.md),
+  [publish or consume peer capabilities](#embedded-peer-hosts). `ExtPeerMobile` adds mobile
+  app-to-app transports (encrypted `#ext=` Universal Link handoff, App Group ledger and compact
+  Unix-domain socket server/client, mutual-auth paired loopback sessions, and policy-driven peer
+  selection; see [mobile peers](../../docs/adr-mobile-peers.md)).
+- **Web** (`ExtWeb`, `ExtWebKit`, `ExtWebWorkspacePeer`): the cookie, userscript and bookmarklet rules of [`src/ctx/web`](../../src/ctx/web/docs/OVERVIEW.md),
   in Swift, run against the same fixtures as Go, plus the native `WKWebView` workspace and peer host. The code is `pkg/ext-darwin/web`; this package ships it. See Web rules.
-- **System, actions, intelligence and network** (`ExtClipboard`, `ExtSystem`, `ExtHost`, `ExtShare`, `ExtPrivilege`, `ExtAudio`, `ExtAudioPeer`, `ExtMediaPeer`, `ExtAppleEventPeer`, `ExtPointerPeer`, `ExtML`, `ExtNetwork`): Apple-native clipboard, display/window/accessibility observation, host resources, share/keyboard extensions, privilege elevation, audio/media, typed Apple Events and pointer peers, Core ML model support, and local network observation.
+- **System, actions, intelligence and network** (`ExtClipboard`, `ExtSurface`, `ExtHostResources`, `ExtShare`, `ExtPrivilege`, `ExtAudio`, `ExtAudioPeer`, `ExtMediaPeer`, `ExtAppleEventPeer`, `ExtPointerPeer`, `ExtML`, `ExtNetwork`): Apple-native clipboard, display/window/accessibility observation, host resources, share/keyboard extensions, privilege elevation, audio/media, typed Apple Events and pointer peers, Core ML model support, and local network observation.
 
 `ExtWeb` lives in [`pkg/ext-darwin/web`](web/README.md) and imports nothing of the plugin code or
 the engine. An app that uses only `ExtWeb` links no engine code; it still resolves the package, whose manifest
@@ -21,14 +24,14 @@ strict JSON parsing, request validation against the descriptor, deadlines and er
 author supplies a descriptor and a handler. Hosting is the second half: a Wasm ABI guest in a
 hidden web view (see below), the first route of [the mobile decision](../../docs/adr-mobile-wasm.md),
 or in-process on the interpreter of [`lib/pledge/wamr`](../../lib/pledge/wamr/README.md) (the optional
-`ExtPluginWamr`, see Hosting a plugin in WAMR). iOS cannot spawn processes, so a host cannot use the
+`ExtWasmWamr`, see Hosting a plugin in WAMR). iOS cannot spawn processes, so a host cannot use the
 engine's subprocess backend.
 
 ## Writing a plugin
 
 ```swift
-import ExtPluginExports
-import ExtPluginGuest
+import ExtGuestABI
+import ExtGuest
 import Foundation
 
 let descriptor = Descriptor(
@@ -52,12 +55,12 @@ public func ext_pledge_guest_factory() -> UnsafeMutableRawPointer? {
 ```
 
 Build it as a `.library(type: .dynamic, ...)` product that depends on
-`ExtPluginGuest` and `ExtPluginExports`. The library then exports the four
+`ExtGuest` and `ExtGuestABI`. The library then exports the four
 `ext_pledge_guest_*` symbols of [`ext_pledge_guest.h`](../../lib/pledge/include/ext_pledge_guest.h), so any
 `pkg/ext-go/cengine/cguest/backend` host can load it. Forgetting `ext_pledge_guest_factory` is a
 link error, not a run-time surprise.
 
-Use `ExtPluginGuest` alone, with `Guest.invoke`, to run a guest inside a process
+Use `ExtGuest` alone, with `Guest.invoke`, to run a guest inside a process
 that has its own transport.
 
 - A handler returns one JSON value. `Call.payload` is the request payload exactly
@@ -96,21 +99,21 @@ The macOS release also publishes the sealed `system.clipboard.macos` Ext
 resource guest so an Ext host can authorize and invoke those operations.
 
 `ExtAppleEventPeer` publishes owner-configured typed Apple Event commands to
-an exact running macOS application. It reuses `ExtPluginPeer` and `ExtSystem`;
+an exact running macOS application. It reuses `ExtPeer` and `ExtSurface`;
 the app owns Automation consent and command approval. See
 [the integration guide](APPLE_EVENT_PEER.md) and the
 [versioned contract](../../src/ctx/system/service/appleevent/README.md).
 
 `ExtPointerPeer` exposes explicit display-scoped pointer sessions through
-`ExtPluginPeer`. The owner grants the display, operations and lease separately
+`ExtPeer`. The owner grants the display, operations and lease separately
 from selected-window input, and closes the host on owner disconnect. Native
-sessions live in `ExtSystem`; the macOS release also ships the sealed
+sessions live in `ExtSurface`; the macOS release also ships the sealed
 `system.pointer.macos` provider. See the
 [versioned pointer contract](../../src/ctx/system/capture/pointer/README.md).
 
 ## System observation
 
-`ExtSystem` ships the local display and window observation model from
+`ExtSurface` ships the local display and window observation model from
 [`src/ctx/system/capture/surface`](act/capture/surface). It also observes read-only native UI
 structure and accessibility/screen-recording permission state. macOS reports the
 focused accessible application and visible desktop windows; iOS reports only the
@@ -131,8 +134,8 @@ application identifier.
 
 ### Host resources and audio playback
 
-`ExtHost` binds the C ledger's bounded host-resource observation (memory, storage, power, container state)
-through [its Swift target](Sources/ExtHost) and `CExtLedger.xcframework`; `ExtAudio` ships bounded PCM
+`ExtHostResources` binds the C ledger's bounded host-resource observation (memory, storage, power, container state)
+through [its Swift target](Sources/ExtHostResources) and `CExtLedger.xcframework`; `ExtAudio` ships bounded PCM
 playback from [`act/capture/audio`](act/capture/audio). Each is its own SwiftPM
 product, built from the package that owns it.
 
@@ -151,7 +154,7 @@ discovery or routing service.
 
 ## Hosting a plugin in a web view
 
-`ExtPluginWebView` runs a Wasm ABI guest ([the ABI](../../docs/wasm-abi.md))
+`ExtWasmWebView` runs a Wasm ABI guest ([the ABI](../../docs/wasm-abi.md))
 in a hidden `WKWebView`, the phone's own web engine. This is the first route of
 [the mobile decision](../../docs/adr-mobile-wasm.md), with `restricted` isolation: no
 network, files or process, but the browser's rules and not a capability sandbox.
@@ -182,7 +185,7 @@ Tested on macOS and in the iOS Simulator, not on a physical device. Set
 
 ## Hosting a plugin in WAMR (optional)
 
-`ExtPluginWamr` is the in-process fallback for a Wasm ABI guest when a web view is not wanted: a
+`ExtWasmWamr` is the in-process fallback for a Wasm ABI guest when a web view is not wanted: a
 `WamrPluginHost` runs it on WAMR's interpreter (no JIT or AOT, which iOS forbids) through
 the engine's host half. It is built only when `Frameworks/CExtWamr.xcframework` exists, so
 the default package stays free of it.
@@ -209,12 +212,12 @@ host.close()
   undeclared edges are `reverse_undeclared`, unregistered targets `reverse_unavailable`, and a
   call that would re-enter a host on its call chain `denied`. A host keeps the registries it
   uses alive and leaves them when it is released.
-- On macOS, WAMR shares the host engine already linked by `CExtEngine`.
+- On macOS, WAMR shares the host engine already linked by `CExtPledge`.
   On iOS, `CExtWamr` supplies the additional host objects it needs.
   `scripts/ext-darwin-wamr-xcframework.sh` fetches WAMR at the pinned commit
   (`scripts/plugin-wamr-source.sh`) and builds the macOS, iOS and Simulator slices, or one
   platform's with `--platform ios|macos`
-  (about 0.5 to 0.9 MB each). `CExtEngine.xcframework` declares the `CExtWamr` module and
+  (about 0.5 to 0.9 MB each). `CExtPledge.xcframework` declares the `CExtWamr` module and
   header, because two xcframeworks cannot ship the same header or module map. WAMR's
   license is written to `Frameworks/WAMR-LICENSE` and must ship with any binary linking it.
 - `scripts/ext-darwin-wamr.sh` builds it and runs the tests on macOS.
@@ -233,7 +236,7 @@ scripts/web-ios.sh                    # just ExtWeb (pkg/ext-darwin/web), withou
 
 `scripts/ext-darwin-xcframework.sh` builds the canonical C host, guest and store
 on macOS and the guest core and store on iOS. It writes the untracked
-`Frameworks/CExtEngine.xcframework` with `yyjson-LICENSE` and `miniz-LICENSE` beside it. `ExtConformancePlugin`
+`Frameworks/CExtPledge.xcframework` with `yyjson-LICENSE` and `miniz-LICENSE` beside it. `ExtConformanceFixture`
 is the shared `ext.conformance/v1` fixture. `scripts/plugin-crosslang.sh` loads
 its dynamic library through the Go `cshared` host, with the same suite that checks
 Rust and Zig, and requires it on macOS.
@@ -241,7 +244,7 @@ Rust and Zig, and requires it on macOS.
 ## Report progress and call the host
 
 A guest process can report progress while a call runs and call back into its host, over `JSONLine`
-(not the C ABI that `ExtPluginExports` exports, not a Wasm ABI guest, and not `Guest.invoke` on its
+(not the C ABI that `ExtGuestABI` exports, not a Wasm ABI guest, and not `Guest.invoke` on its
 own: those have no frame channel, so reporting is `unsupported` there and a call has no reverse caller).
 An operation that reports is declared with `Operation.reporting(_:)`; the host operations a guest may call
 are the descriptor's `reverse` list.
@@ -298,7 +301,7 @@ is a credential.
 
 ## Package store
 
-`ExtPluginStore` binds the engine's package store (`ext_store_*` and `ext_layered_*` in
+`ExtPackageStore` binds the engine's package store (`ext_store_*` and `ext_layered_*` in
 [`ext_pledge_host.h`](../../lib/pledge/include/ext_pledge_host.h)), the one the Go, Rust, Node and Zig bindings use:
 install, upgrade, replace, remove and load reviewed `ext.io/v1` packages under a root the app
 supplies. A package is its `plugin.json` and the artifacts it lists, in a directory named by the package
@@ -306,7 +309,7 @@ id with `/` written `%2f`. The store copies and re-verifies content; it never ru
 and it has no default location.
 
 ```swift
-import ExtPluginStore
+import ExtPackageStore
 
 let store = try PackageStore(root: packagesDirectory.path)   // need not exist yet
 try store.withWriter(home: extHome) { store in
@@ -358,7 +361,7 @@ let served = try view.load("com.example/greeter")             // ServedPackage(m
 - Archive install: see below.
 - The store verifies bytes, never who published them (trust is separate, `ext_trust_*`), and the app must
   keep the root out of reach of other writers. The store spawns nothing and
-  ships in every slice of `CExtEngine`. The tests run
+  ships in every slice of `CExtPledge`. The tests run
   on macOS and in the iOS Simulator, not on a physical device. What an app may run from a package is
   still the policy below.
 
@@ -408,7 +411,7 @@ try writer.close()
 ```
 
 ```sh
-swift test --package-path pkg/ext-darwin --filter ExtPluginStoreTests
+swift test --package-path pkg/ext-darwin --filter ExtPackageStoreTests
 ```
 
 `ArchiveCasesTests` runs every case of `lib/pledge/testdata/v1/archive-cases.json`, and `DownloadCasesTests`
@@ -437,7 +440,7 @@ and `ext-macos`), which stages a release with `scripts/ext-darwin-release.sh --p
 tests the platform it ships (ext-ios in an iOS Simulator; ext-macos with the web checks and the Swift
 tests on the macOS host), and only then publishes. Each release carries:
 
-- `CExtEngine.xcframework.zip`, the guest core and package store on all platforms
+- `CExtPledge.xcframework.zip`, the guest core and package store on all platforms
   plus the host engine on macOS. It compiles in the engine's vendored yyjson parser and miniz
   inflate decoder (both MIT); their licenses are staged as `yyjson-LICENSE` and `miniz-LICENSE` beside the
   archive and the package carries them in `LICENSES/`;
@@ -470,7 +473,7 @@ An iOS app resolves ext-ios by version:
 
 ```swift
 .package(url: "https://github.com/webong/ext", from: "0.2.0")
-// and depends on the products it uses: ExtWeb, ExtPluginGuest, ExtPluginExports, ExtPluginStore, ExtPluginWebView, ExtPluginWamr
+// and depends on the products it uses: ExtWeb, ExtGuest, ExtGuestABI, ExtPackageStore, ExtWasmWebView, ExtWasmWamr
 ```
 
 **A macOS app pins ext-macos by branch or revision, not by version.** Git tags are repository-wide and
@@ -488,8 +491,8 @@ Pin the commit that the `ext-macos-X.Y.Z` tag names, which `Package.resolved` ke
 that depends on a branch or revision cannot itself be depended on by version from another package; that is a
 SwiftPM rule.
 
-**One app, one of the two.** Both packages export the same module names (`ExtWeb`, `ExtSystem`,
-`ExtPluginGuest`, ...), and SwiftPM refuses two packages that define the same module, so an app cannot depend
+**One app, one of the two.** Both packages export the same module names (`ExtWeb`, `ExtSurface`,
+`ExtGuest`, ...), and SwiftPM refuses two packages that define the same module, so an app cannot depend
 on both. A multiplatform app (iOS and macOS targets in one project) picks one of them for the targets it
 covers, or depends on this directory, the development package, from source: it declares both platforms but
 needs the xcframeworks built locally (`scripts/ext-darwin-xcframework.sh`).
@@ -500,7 +503,7 @@ stages the same pieces locally under `dist/ext-<platform>-<version>/` and checks
 builds against the archives (`swift build` for macOS, `xcodebuild` for iOS and the Simulator); it publishes
 nothing. It leaves that platform's xcframeworks in `Frameworks/`; run `scripts/ext-darwin-xcframework.sh`
 without `--platform` to get every slice back. Without `--with-wamr` the package carries neither the
-`ExtPluginWamr` product nor its sources.
+`ExtWasmWamr` product nor its sources.
 
 ## Objective-C
 
@@ -529,7 +532,7 @@ macOS. It is not run in the iOS Simulator.
 - [The web engine](../../docs/web-engine.md) runs web content in a browser the host
   chooses, including the iOS Simulator and Android devices. It does not author plugins.
 - A WASM interpreter reachable from the C engine exists as the optional WAMR host
-  (`lib/pledge/wamr`, `ExtPluginWamr` here), built for and run on the iOS Simulator; it has not
+  (`lib/pledge/wamr`, `ExtWasmWamr` here), built for and run on the iOS Simulator; it has not
   run on a physical device. `pkg/ext-go/wasm/runtime`, which uses Go and wazero, is the separate Go route; its contract stays in `pkg/ext-go/core/wasm`.
 - [`src/ctx/web`](../../src/ctx/web/docs/OVERVIEW.md) is the Go home of the rules `ExtWeb` ports.
 
@@ -543,7 +546,7 @@ Its source link is materialized by the existing release staging step.
 
 ## Embedded peer hosts
 
-On macOS, create `ExtPluginPeer.PeerHost(ledgerPath:)` with the absolute path
+On macOS, create `ExtPeer.PeerHost(ledgerPath:)` with the absolute path
 of the shared file ledger. The C engine owns discovery, same-user socket
 authentication, leases, handshake verification and exchange deadlines.
 Swift forwards directory events to the packaged C ledger. Apps need no
@@ -563,7 +566,7 @@ Hosts that manage their own event loop can use `LivePeer` directly. Its
 [shared cases](../../lib/pledge/testdata/v1/peer-cases.md) exercise this API
 in both roles.
 
-`ExtWebViewPeer.AppWebViewHost` exposes the reviewed script IDs for a specific
+`ExtWebWorkspacePeer.AppWebViewHost` exposes the reviewed script IDs for a specific
 view the app registers. The app keeps its `WKWebView` and delegate, supplies the
 approval policy, and forwards navigation and renderer invalidation. The peer
 uses one-use, document-bound grants. For iOS 14 and later, connect

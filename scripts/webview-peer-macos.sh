@@ -21,7 +21,7 @@ if [[ -z "${EXT_PLEDGE_LIBRARY:-}" ]]; then
   cmake --build "$work/plugin" --target ext_pledge_host_shared -j 4 >/dev/null
   export EXT_PLEDGE_LIBRARY="$work/plugin/libext_pledge_host.dylib"
 fi
-for target in CExtEngine CExtLedger; do
+for target in CExtPledge CExtLedger; do
   [[ -d "pkg/ext-darwin/Frameworks/$target.xcframework/macos-arm64_x86_64" ]] || {
     echo "build the macOS XCFrameworks with scripts/ext-darwin-xcframework.sh --platform macos and scripts/ext-darwin-ledger-xcframework.sh --platform macos" >&2
     exit 1

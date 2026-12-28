@@ -5,8 +5,8 @@ import CoreGraphics
 import CoreMedia
 import CryptoKit
 import ExtAudio
-import ExtPluginGuest
-import ExtSystem
+import ExtGuest
+import ExtSurface
 import Foundation
 
 /// A snapshot of the desktop routes this provider supports. A vanished route

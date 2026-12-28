@@ -35,7 +35,7 @@ ci_import_env
 apple_stage macos
 apple_wasm_guest
 
-# Swift tests on the host, including the ExtHost ledger binding.
+# Swift tests on the host, including the ExtHostResources ledger binding.
 (
 swift test --package-path pkg/ext-darwin
 )

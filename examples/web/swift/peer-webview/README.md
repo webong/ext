@@ -32,9 +32,9 @@ Production apps supply their own approval UI or policy in the Swift closure.
 
 ## Integrate the Swift binding
 
-Use `ExtWebViewPeer.AppWebViewHost` to register your view and approved script
+Use `ExtWebWorkspacePeer.AppWebViewHost` to register your view and approved script
 bodies by ID, then call `makeService` with your published identity and
-authorization policy. On macOS, use `ExtPluginPeer.PeerHost.publish` with the
+authorization policy. On macOS, use `ExtPeer.PeerHost.publish` with the
 shared file ledger path. On iOS, supply an authenticated embedding transport
 to the same service. Forward main-frame navigation starts and content-process
 termination from your existing navigation delegate to `invalidateNavigation`.
@@ -65,7 +65,7 @@ scripts/ext-darwin-xcframework.sh --platform ios
 scripts/ext-darwin-ledger-xcframework.sh --platform ios
 cd pkg/ext-darwin
 xcodebuild -scheme Ext-Package -destination 'platform=iOS Simulator,id=<UDID>' \
-  -parallel-testing-enabled NO -only-testing:ExtWebViewPeerTests test
+  -parallel-testing-enabled NO -only-testing:ExtWebWorkspacePeerTests test
 ```
 
 Both tests passed on an iPhone 16 Pro simulator running iOS 18.3.1. The tests

@@ -1,8 +1,8 @@
-import ExtPluginGuest
-import ExtPluginPeer
+import ExtGuest
+import ExtPeer
 import Foundation
 #if os(macOS)
-import ExtSystem
+import ExtSurface
 
 /// Publishes only owner-registered typed Apple Event commands. The embedding
 /// app owns approval, its transport and macOS Automation consent.

@@ -32,7 +32,7 @@ An embedded Swift app can use the `ExtAudioPeer` SDK product and create an
 `AudioPeer` for one authenticated connection. The app supplies per-call review
 and distinct endpoint grants, retains the peer owner, and calls `close()` on
 revocation or disconnect. A macOS app can publish the service with
-`ExtPluginPeer.PeerHost.publish`. The canonical C peer runtime verifies the
+`ExtPeer.PeerHost.publish`. The canonical C peer runtime verifies the
 descriptor and manages publication. Its individual calls do not create a
 persistent audio connection, so clients that disappear without `stop` are
 detected by the audio session's idle deadline.

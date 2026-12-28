@@ -456,7 +456,7 @@ ext_pledge_status ext_manifest_valid(yyjson_val *m) {
                   "assets", "sharedDependencies", "capabilityRequirements", "metadata") ||
       !license_valid(get(m, "license")) || !metadata_valid(get(m, "metadata")) ||
       !yyjson_equals_str(get(m, "apiVersion"), "ext.io/v1") ||
-      !yyjson_equals_str(get(m,"kind"),"package") || !ext_descriptor_fields(m))
+      !yyjson_equals_str(get(m,"kind"),"package") || !ext_package_descriptor_fields(m))
     return EXT_PLEDGE_INVALID;
   yyjson_val *a = get(m, "artifacts"), *e = get(m, "entrypoints"),
              *r = get(m, "requires"), *p = get(m, "payloads"),

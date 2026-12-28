@@ -19,9 +19,9 @@ fi
 export CLANG_MODULE_CACHE_PATH="$work/clang"
 export SWIFTPM_MODULECACHE_OVERRIDE="$work/clang"
 mkdir -p "$work/clang"
-for target in CExtEngine CExtLedger; do
+for target in CExtPledge CExtLedger; do
   [[ -d "pkg/ext-darwin/Frameworks/$target.xcframework/macos-arm64_x86_64" ]] || {
-    if [[ "$target" == CExtEngine ]]; then
+    if [[ "$target" == CExtPledge ]]; then
       scripts/ext-darwin-xcframework.sh --platform macos >/dev/null
     else
       scripts/ext-darwin-ledger-xcframework.sh --platform macos >/dev/null

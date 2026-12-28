@@ -8,7 +8,7 @@ let package = Package(
     targets: [
         .executableTarget(name: "ExtAudioGuest", dependencies: [
             .product(name: "ExtAudioPeer", package: "ext-darwin"),
-            .product(name: "ExtPluginGuest", package: "ext-darwin"),
+            .product(name: "ExtGuest", package: "ext-darwin"),
         ]),
     ]
 )

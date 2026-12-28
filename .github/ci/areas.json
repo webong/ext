@@ -1428,6 +1428,12 @@
             "pkg/ext-go/cengine/pledge/peer/**",
             "scripts/check-peer-cases.py",
             "scripts/peer-cases-macos.sh",
+            "scripts/check-mobile-peer-interop.py",
+            "scripts/mobile-peer-interop.sh",
+            "scripts/ext-android.sh",
+            "pkg/ext-android/src/main/java/io/ext/guest/**",
+            "pkg/ext-android/src/main/java/io/ext/peer/**",
+            "pkg/ext-android/src/test/java/io/ext/peer/**",
             "scripts/pledge-cengine.sh",
             "scripts/plugin-crosslang.sh",
             "scripts/ci/jobs/lib.sh",
@@ -1440,10 +1446,10 @@
           "pr_platform_paths": [
             "examples/plugins/go/plugin-peer/**",
             "examples/web/swift/peer-webview/**",
-            "pkg/ext-darwin/Sources/ExtPluginPeer/**",
-            "pkg/ext-darwin/Sources/ExtWebViewPeer/**",
-            "pkg/ext-darwin/Tests/ExtPluginPeerTests/**",
-            "pkg/ext-darwin/Tests/ExtWebViewPeerTests/**",
+            "pkg/ext-darwin/Sources/ExtPeer/**",
+            "pkg/ext-darwin/Sources/ExtWebWorkspacePeer/**",
+            "pkg/ext-darwin/Tests/ExtPeerTests/**",
+            "pkg/ext-darwin/Tests/ExtWebWorkspacePeerTests/**",
             "pkg/ext-darwin/web/Sources/ExtWebKit/AttachedWebView.swift",
             "scripts/webview-peer-macos.sh",
             "src/ctx/web/contract/webview_peer*.go",
@@ -1467,7 +1473,8 @@
               },
               "setup": {
                 "go": "1.27.x",
-                "go_cache": "true"
+                "go_cache": "true",
+                "java": "17"
               }
             }
           ]
@@ -3586,13 +3593,16 @@
           "pr_platform_paths": [
             "src/ctx/system/**/ios/**",
             "pkg/ext-darwin/int/model/**",
+            "pkg/ext-darwin/Sources/ExtPeerMobile/**",
+            "pkg/ext-darwin/Tests/ExtPeerMobileTests/**",
+            "lib/pledge/testdata/v1/mobile-peer-cases.json",
             "scripts/ci/jobs/runtime/darwin/swift.sh",
-            "pkg/ext-darwin/act/capture/surface/Sources/ExtSystem/AppleEvent.swift",
-            "pkg/ext-darwin/act/capture/surface/Tests/ExtSystemTests/AppleEventTests.swift",
+            "pkg/ext-darwin/act/capture/surface/Sources/ExtSurface/AppleEvent.swift",
+            "pkg/ext-darwin/act/capture/surface/Tests/ExtSurfaceTests/AppleEventTests.swift",
             "tests/fixtures/system/appleevent/**",
-            "pkg/ext-darwin/act/capture/surface/Sources/ExtSystem/DisplayPointer.swift",
-            "pkg/ext-darwin/act/capture/surface/Sources/ExtSystem/DesktopPointer.swift",
-            "pkg/ext-darwin/act/capture/surface/Tests/ExtSystemTests/DisplayPointerTests.swift",
+            "pkg/ext-darwin/act/capture/surface/Sources/ExtSurface/DisplayPointer.swift",
+            "pkg/ext-darwin/act/capture/surface/Sources/ExtSurface/DesktopPointer.swift",
+            "pkg/ext-darwin/act/capture/surface/Tests/ExtSurfaceTests/DisplayPointerTests.swift",
             "pkg/ext-darwin/act/capture/surface/PointerGuest/**",
             "tests/fixtures/system/pointer/**",
             "tests/crosslang/pointer_provider_test.go",

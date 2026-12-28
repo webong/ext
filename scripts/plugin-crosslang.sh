@@ -83,7 +83,7 @@ if [[ "$(uname -s)" == Darwin ]] && builds swift; then
     swift test --package-path pkg/ext-darwin --scratch-path "$build_dir/swift"
     scripts/ext-darwin-objc.sh
   fi
-  swift build --package-path pkg/ext-darwin --scratch-path "$build_dir/swift" --product ExtConformancePlugin
+  swift build --package-path pkg/ext-darwin --scratch-path "$build_dir/swift" --product ExtConformanceFixture
   # The frames guest (progress events and reverse calls) is a JSON-line process, so it joins the
   # frames suite beside the guests of the other languages.
   swift build --package-path pkg/ext-darwin --scratch-path "$build_dir/swift" --product ExtFramesGuest
@@ -135,7 +135,7 @@ export EXT_ZIG_CAPABILITY_WASM="$build_dir/wasi/bin/ext-zig-capability.wasm"
 export EXT_ZIG_CAPABILITY_HOST="$build_dir/zig/bin/ext-zig-capability-host"
 export EXT_CAPABILITY_REQUIRED="ZIG ZIG_WASI"
 if [[ "$(uname -s)" == Darwin ]]; then
-  export EXT_SWIFT_SHARED="$build_dir/swift/debug/libExtConformancePlugin.dylib" EXT_SWIFT_REQUIRED=1
+  export EXT_SWIFT_SHARED="$build_dir/swift/debug/libExtConformanceFixture.dylib" EXT_SWIFT_REQUIRED=1
   export EXT_SWIFT_FRAMES_GUEST="$build_dir/swift/debug/ExtFramesGuest"
   EXT_FRAMES_REQUIRED="$EXT_FRAMES_REQUIRED SWIFT"
 fi

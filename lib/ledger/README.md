@@ -24,7 +24,7 @@ For the package migration, see [Migrating package facts](../../docs/adr-ext-grap
 | Recorder | Done for what it is given: `ext_ledger_recorder_open` and `ext_ledger_recorder_record`, shells, web origins, host inventory, processes and adapter contexts, held to `lib/ledger/testdata/recorder/v1` |
 | Collectors | Done: `ext_ledger_collect` and `ext_ledger_recorder_scan`, through each kernel's own interface, so the recorder reads the machine itself |
 | Private volumes | POSIX create, inspect and bounded remove use fd-relative, no-follow traversal through the described `volume_*` operations. Go binds them in `pkg/ext-go/cengine/ledger`; the caller selects paths and authorizes removal. |
-| Mobile host resources | The C collector reads app-visible resources. Swift `ExtHost` in `pkg/ext-darwin` and Java `SystemResourcesObserver` in `pkg/ext-android` bind it and decode its wire record. The platform SDKs ship these bindings and the C library. |
+| Mobile host resources | The C collector reads app-visible resources. Swift `ExtHostResources` in `pkg/ext-darwin` and Java `SystemResourcesObserver` in `pkg/ext-android` bind it and decode its wire record. The platform SDKs ship these bindings and the C library. |
 | Supervisor | Done: `ext_ledger_supervisor_*`, checked by the native supervisor suite |
 | Library interface | Done: `ext_ledger_open`, `ext_ledger_call`, `ext_ledger_close` and `ext_ledger_abi_version`, every object behind four functions, described by `interface.json` (`describe`) |
 

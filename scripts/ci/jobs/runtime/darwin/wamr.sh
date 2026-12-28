@@ -33,6 +33,6 @@ device="$(xcrun simctl list devices available | grep -m1 -E 'iPhone' | sed -E 's
 [[ -n "$device" ]] || { echo 'no iPhone simulator is installed' >&2; exit 1; }
 cd pkg/ext-darwin
 TEST_RUNNER_EXT_RUST_WASM_GUEST="$guest" TEST_RUNNER_EXT_RUST_WASM_REVERSE_GUEST="$reverse_guest" xcodebuild test -scheme Ext-Package \
-  -destination "platform=iOS Simulator,id=$device" -only-testing:ExtPluginWamrTests
+  -destination "platform=iOS Simulator,id=$device" -only-testing:ExtWasmWamrTests
 )
 ci_import_env

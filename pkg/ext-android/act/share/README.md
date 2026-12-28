@@ -1,9 +1,9 @@
 # Android share and keyboard library
 
-`io.ext.system.share` normalizes `ACTION_SEND` and
+`io.ext.share` normalizes `ACTION_SEND` and
 `ACTION_SEND_MULTIPLE` intents into the same bounded model as the Go and Swift
 contracts, copying attachments into a directory the application supplies.
-`io.ext.system.keyboard` reads selection and context, inserts and
+`io.ext.keyboard` reads selection and context, inserts and
 deletes bounded text, submits the editor action, and switches keyboards.
 `SystemShare` and `SystemKeyboard` adapt the Android `Intent` and
 `InputMethodService` APIs. Neither provides an input view, capability inbox,

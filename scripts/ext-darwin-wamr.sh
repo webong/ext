@@ -14,4 +14,4 @@ CARGO_TARGET_DIR="$work/cargo" cargo build --release --locked \
   --manifest-path pkg/ext-rust/Cargo.toml --target wasm32-wasip1 --example shared --example wasm_reverse
 EXT_RUST_WASM_GUEST="$work/cargo/wasm32-wasip1/release/examples/shared.wasm" \
 EXT_RUST_WASM_REVERSE_GUEST="$work/cargo/wasm32-wasip1/release/examples/wasm_reverse.wasm" \
-  swift test --package-path pkg/ext-darwin --filter ExtPluginWamrTests
+  swift test --package-path pkg/ext-darwin --filter ExtWasmWamrTests

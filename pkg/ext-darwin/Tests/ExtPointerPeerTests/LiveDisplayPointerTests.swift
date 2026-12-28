@@ -2,10 +2,10 @@
 import AppKit
 import ApplicationServices
 import CoreGraphics
-import ExtPluginGuest
-import ExtPluginPeer
+import ExtGuest
+import ExtPeer
 import ExtPointerPeer
-import ExtSystem
+import ExtSurface
 import XCTest
 
 @MainActor

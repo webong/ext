@@ -2,7 +2,7 @@
 
 A display session requires an explicit owner grant for one display snapshot,
 coordinate space, operation set and lease. A selected-window grant cannot open
-one. The native implementations are `ExtSystem.SystemDisplayPointer` on macOS
+one. The native implementations are `ExtSurface.SystemDisplayPointer` on macOS
 and `Ext.System.Windows.DisplayPointer` on Windows. Apps own selection,
 authentication and consent. Neither library prompts for system permissions.
 
@@ -55,7 +55,7 @@ system's pointer against a person or another process.
 
 Swift apps add the `ExtPointerPeer` product from Ext and construct
 `DisplayPointerHost(approve:)`. `makeService(identity:authorize:)` returns the
-existing C-backed `ExtPluginPeer.PeerService`; discovery, authentication,
+existing C-backed `ExtPeer.PeerService`; discovery, authentication,
 descriptor verification and transport remain Ext's peer protocol. The
 approval callback receives `DisplayPointerApproval`, including the exact
 display and requested operations. Call `revokeAll()` when grants change and

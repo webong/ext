@@ -70,7 +70,7 @@ without maintaining another copy of the native implementation.
 | audio-device observation and bounded PCM streams | contract | — | playback | WASAPI audio | playback |
 | PipeWire audio device observation and PCM streams | contract (Linux adapter) | — | — | — | — |
 | desktop capture, input, recording via external tools | X11 and Wayland adapters | — | — | — | — |
-| whole-desktop capture, input and held-button pointer sessions | contract (`src/ctx/system/capture/{surface,pointer}`); via installed macOS guests | contract (`src/ctx/system/capture/{surface,pointer}`); via installed Windows guests | macOS pointer (`ExtSystem`) | — | — |
+| whole-desktop capture, input and held-button pointer sessions | contract (`src/ctx/system/capture/{surface,pointer}`); via installed macOS guests | contract (`src/ctx/system/capture/{surface,pointer}`); via installed Windows guests | macOS pointer (`ExtSurface`) | — | — |
 | desktop recording on macOS and Windows | `ffmpeg` adapter | `ffmpeg` adapter | — | — | — |
 | Wayland bounded recording | explicit wf-recorder adapter | — | — | — | — |
 

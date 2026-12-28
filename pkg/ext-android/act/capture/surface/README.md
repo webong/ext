@@ -28,7 +28,7 @@ cross-application input, or provide remote access. Additional Android shell
 mechanisms belong here when implemented through public Android APIs; consumer
 grants and remote control do not.
 
-The Java package stays `io.ext.system`; the other Android bindings live under
+The Java package stays `io.ext.surface`; the other Android bindings live under
 `pkg/ext-android`: [`act/share`](../../share/README.md),
 [`act/capture/audio`](../audio/README.md) and [`pkg/ext-android`](../../../README.md)
 (host resources).

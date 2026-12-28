@@ -39,6 +39,11 @@ in service-owned structures are rejected. Unknown operations return
 | `frame.validate` | One tagged frame (`progress` or `reverse_request`) | The frame |
 | `endpoint.check` | Endpoint | The endpoint |
 | `endpoint.validate` | `{endpoint,policy}` | The endpoint |
+| `handoff.outer.validate` | `{envelope,policy?}` | Outer handoff envelope |
+| `handoff.request.validate` | `{descriptor?,request,policy?}` | Inner handoff request |
+| `handoff.response.validate` | `{response,requestID,nonce,expectedDescriptorDigest?,policy?}` | Inner handoff response |
+| `mobile.peer.binding.validate` | `MobilePeerBinding` | Validated binding |
+| `mobile.peer.select` | `{candidates,requirement,policy?}` | Selected binding |
 
 Requirements use `{contract:{name,version},operation,identity?,provider?}`.
 `provider` selects a package ID across revisions; a nonempty selector and an
@@ -565,3 +570,41 @@ reference must be `null`; their sessions retain package and route edges without
 fabricated local process vertices. Local nodes still require correlated process
 references. Filenames are host-selected; neither the schema nor the graph probes
 for conventional filenames. Explicit legacy fallback layouts remain caller policy.
+
+## Mobile handoff envelopes, peer bindings, and selection
+
+Five pure validation and selection services support mobile app-to-app peers
+([ADR](../../docs/adr-mobile-peers.md)) without invoking cryptography, OS APIs,
+or network transports. Shared cases are in `testdata/v1/mobile-peer-cases.json`.
+
+- `handoff.outer.validate`: validates `{envelope, policy?}` for Universal Link /
+  App Link fragment envelopes (`v: 1`, `kind` in `request`/`response`/`pair`,
+  `id`, URL-safe `nonce`, `expiresAt`, optional `callback` required for `request`
+  and `pair`, 87-char unpadded base64url uncompressed P-256 `senderPub` and
+  `epk`, `ciphertext`, DER `sig`). Total compact JSON size is bounded by
+  `policy.maxBytes` (`256..32768`, default `32768`). Non-`https://` callbacks
+  return `denied`; malformed callbacks return `invalid`; expired envelopes
+  return `expired`; lifetimes beyond `policy.maxLifetimeMilliseconds`
+  (default `60000`, cap `300000`) return `invalid`.
+- `handoff.request.validate`: validates `{descriptor?, request, policy?}` for
+  the decrypted request (`version: 1`, `id`, `nonce`, `expiresAt`, `caller`,
+  `target`, `payload`). Validates `payload` against `descriptor` when provided
+  or as a bare `ext.io.pc/v1` request otherwise, enforces correlation with `id`
+  and `target` (`mismatch`), non-HTTPS caller callback denial (`denied`), and
+  expiry (`expired`).
+- `handoff.response.validate`: validates `{response, requestID, nonce,
+  expectedDescriptorDigest?, policy?}` for the decrypted response, enforcing
+  `ext_response` validity, correlation with `requestID`, `nonce`, and optional
+  `expectedDescriptorDigest` (`mismatch`), and expiry (`expired`).
+- `mobile.peer.binding.validate`: validates durable `MobilePeerBinding` records
+  for `android_binder`, `universal_link`, `ios_app_group` (compact
+  `socketRelDir` of at most 8 safe characters), `paired_session` (validated with
+  `ext_endpoint_check`, so non-loopback returns `denied`), and `wasm_local`,
+  with optional `introducedBy` identity provenance.
+- `mobile.peer.select`: validates every candidate and selects the unique
+  highest-precedence candidate matching `requirement` and `policy`
+  (`preferredTransports`, `allowForegroundSwitch`, `requireStreaming`,
+  `allowedBoundaries`). Default precedence is
+  `android_binder`, `ios_app_group`, `paired_session`, `universal_link`,
+  `wasm_local`. Returns `not_found`, `denied`, `ambiguous`, or `invalid`
+  when no unique permitted candidate exists.

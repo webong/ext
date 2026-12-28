@@ -1,0 +1,2727 @@
+{
+  "description": "Conformance cases for mobile handoff envelopes, durable mobile peer bindings, and policy-filtered selection (lib/pledge/services.md).",
+  "cases": [
+    {
+      "name": "outer valid request",
+      "operation": "handoff.outer.validate",
+      "input": {
+        "envelope": {
+          "v": 1,
+          "kind": "request",
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "callback": "https://caller.example/ext/cb",
+          "senderPub": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A",
+          "epk": "BAoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSEk",
+          "ciphertext": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo",
+          "sig": "MEQCIBERERERERERERERERERERERERERERERERERERERERERAiAiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIg"
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "ok",
+      "result": {
+        "v": 1,
+        "kind": "request",
+        "id": "req-1",
+        "nonce": "abcdefghijklmnop123456",
+        "expiresAt": "2030-01-01T00:00:30Z",
+        "callback": "https://caller.example/ext/cb",
+        "senderPub": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A",
+        "epk": "BAoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSEk",
+        "ciphertext": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo",
+        "sig": "MEQCIBERERERERERERERERERERERERERERERERERERERERERAiAiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIg"
+      }
+    },
+    {
+      "name": "outer valid response without callback",
+      "operation": "handoff.outer.validate",
+      "input": {
+        "envelope": {
+          "v": 1,
+          "kind": "response",
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "senderPub": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A",
+          "epk": "BAoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSEk",
+          "ciphertext": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo",
+          "sig": "MEQCIBERERERERERERERERERERERERERERERERERERERERERAiAiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIg"
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "ok",
+      "result": {
+        "v": 1,
+        "kind": "response",
+        "id": "req-1",
+        "nonce": "abcdefghijklmnop123456",
+        "expiresAt": "2030-01-01T00:00:30Z",
+        "senderPub": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A",
+        "epk": "BAoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSEk",
+        "ciphertext": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo",
+        "sig": "MEQCIBERERERERERERERERERERERERERERERERERERERERERAiAiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIg"
+      }
+    },
+    {
+      "name": "outer valid pair",
+      "operation": "handoff.outer.validate",
+      "input": {
+        "envelope": {
+          "v": 1,
+          "kind": "pair",
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "callback": "https://caller.example/ext/cb",
+          "senderPub": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A",
+          "epk": "BAoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSEk",
+          "ciphertext": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo",
+          "sig": "MEQCIBERERERERERERERERERERERERERERERERERERERERERAiAiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIg"
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "ok",
+      "result": {
+        "v": 1,
+        "kind": "pair",
+        "id": "req-1",
+        "nonce": "abcdefghijklmnop123456",
+        "expiresAt": "2030-01-01T00:00:30Z",
+        "callback": "https://caller.example/ext/cb",
+        "senderPub": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A",
+        "epk": "BAoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSEk",
+        "ciphertext": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo",
+        "sig": "MEQCIBERERERERERERERERERERERERERERERERERERERERERAiAiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIg"
+      }
+    },
+    {
+      "name": "outer missing envelope",
+      "operation": "handoff.outer.validate",
+      "input": {},
+      "status": "invalid"
+    },
+    {
+      "name": "outer unknown field",
+      "operation": "handoff.outer.validate",
+      "input": {
+        "envelope": {
+          "v": 1,
+          "kind": "request",
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "callback": "https://caller.example/ext/cb",
+          "senderPub": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A",
+          "epk": "BAoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSEk",
+          "ciphertext": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo",
+          "sig": "MEQCIBERERERERERERERERERERERERERERERERERERERERERAiAiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIg",
+          "extra": 1
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "outer bad version",
+      "operation": "handoff.outer.validate",
+      "input": {
+        "envelope": {
+          "v": 2,
+          "kind": "request",
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "callback": "https://caller.example/ext/cb",
+          "senderPub": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A",
+          "epk": "BAoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSEk",
+          "ciphertext": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo",
+          "sig": "MEQCIBERERERERERERERERERERERERERERERERERERERERERAiAiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIg"
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "outer bad kind",
+      "operation": "handoff.outer.validate",
+      "input": {
+        "envelope": {
+          "v": 1,
+          "kind": "push",
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "callback": "https://caller.example/ext/cb",
+          "senderPub": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A",
+          "epk": "BAoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSEk",
+          "ciphertext": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo",
+          "sig": "MEQCIBERERERERERERERERERERERERERERERERERERERERERAiAiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIg"
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "outer request missing callback",
+      "operation": "handoff.outer.validate",
+      "input": {
+        "envelope": {
+          "v": 1,
+          "kind": "request",
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "senderPub": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A",
+          "epk": "BAoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSEk",
+          "ciphertext": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo",
+          "sig": "MEQCIBERERERERERERERERERERERERERERERERERERERERERAiAiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIg"
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "outer http callback denied",
+      "operation": "handoff.outer.validate",
+      "input": {
+        "envelope": {
+          "v": 1,
+          "kind": "request",
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "callback": "http://caller.example/cb",
+          "senderPub": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A",
+          "epk": "BAoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSEk",
+          "ciphertext": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo",
+          "sig": "MEQCIBERERERERERERERERERERERERERERERERERERERERERAiAiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIg"
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "denied"
+    },
+    {
+      "name": "outer custom scheme callback denied",
+      "operation": "handoff.outer.validate",
+      "input": {
+        "envelope": {
+          "v": 1,
+          "kind": "request",
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "callback": "myapp://cb",
+          "senderPub": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A",
+          "epk": "BAoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSEk",
+          "ciphertext": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo",
+          "sig": "MEQCIBERERERERERERERERERERERERERERERERERERERERERAiAiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIg"
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "denied"
+    },
+    {
+      "name": "outer userinfo callback invalid",
+      "operation": "handoff.outer.validate",
+      "input": {
+        "envelope": {
+          "v": 1,
+          "kind": "request",
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "callback": "https://user@caller.example/cb",
+          "senderPub": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A",
+          "epk": "BAoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSEk",
+          "ciphertext": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo",
+          "sig": "MEQCIBERERERERERERERERERERERERERERERERERERERERERAiAiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIg"
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "outer query callback invalid",
+      "operation": "handoff.outer.validate",
+      "input": {
+        "envelope": {
+          "v": 1,
+          "kind": "request",
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "callback": "https://caller.example/cb?a=1",
+          "senderPub": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A",
+          "epk": "BAoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSEk",
+          "ciphertext": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo",
+          "sig": "MEQCIBERERERERERERERERERERERERERERERERERERERERERAiAiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIg"
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "outer fragment callback invalid",
+      "operation": "handoff.outer.validate",
+      "input": {
+        "envelope": {
+          "v": 1,
+          "kind": "request",
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "callback": "https://caller.example/cb#x",
+          "senderPub": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A",
+          "epk": "BAoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSEk",
+          "ciphertext": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo",
+          "sig": "MEQCIBERERERERERERERERERERERERERERERERERERERERERAiAiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIg"
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "outer short nonce invalid",
+      "operation": "handoff.outer.validate",
+      "input": {
+        "envelope": {
+          "v": 1,
+          "kind": "request",
+          "id": "req-1",
+          "nonce": "short",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "callback": "https://caller.example/ext/cb",
+          "senderPub": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A",
+          "epk": "BAoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSEk",
+          "ciphertext": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo",
+          "sig": "MEQCIBERERERERERERERERERERERERERERERERERERERERERAiAiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIg"
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "outer bad pubkey prefix",
+      "operation": "handoff.outer.validate",
+      "input": {
+        "envelope": {
+          "v": 1,
+          "kind": "request",
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "callback": "https://caller.example/ext/cb",
+          "senderPub": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "epk": "BAoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSEk",
+          "ciphertext": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo",
+          "sig": "MEQCIBERERERERERERERERERERERERERERERERERERERERERAiAiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIg"
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "outer bad pubkey len",
+      "operation": "handoff.outer.validate",
+      "input": {
+        "envelope": {
+          "v": 1,
+          "kind": "request",
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "callback": "https://caller.example/ext/cb",
+          "senderPub": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A",
+          "epk": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0",
+          "ciphertext": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo",
+          "sig": "MEQCIBERERERERERERERERERERERERERERERERERERERERERAiAiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIg"
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "outer short sig",
+      "operation": "handoff.outer.validate",
+      "input": {
+        "envelope": {
+          "v": 1,
+          "kind": "request",
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "callback": "https://caller.example/ext/cb",
+          "senderPub": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A",
+          "epk": "BAoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSEk",
+          "ciphertext": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo",
+          "sig": "abcd"
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "outer expired",
+      "operation": "handoff.outer.validate",
+      "input": {
+        "envelope": {
+          "v": 1,
+          "kind": "request",
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2029-12-31T23:59:59Z",
+          "callback": "https://caller.example/ext/cb",
+          "senderPub": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A",
+          "epk": "BAoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSEk",
+          "ciphertext": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo",
+          "sig": "MEQCIBERERERERERERERERERERERERERERERERERERERERERAiAiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIg"
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "expired"
+    },
+    {
+      "name": "outer exceeds max lifetime",
+      "operation": "handoff.outer.validate",
+      "input": {
+        "envelope": {
+          "v": 1,
+          "kind": "request",
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:10:00Z",
+          "callback": "https://caller.example/ext/cb",
+          "senderPub": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A",
+          "epk": "BAoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSEk",
+          "ciphertext": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo",
+          "sig": "MEQCIBERERERERERERERERERERERERERERERERERERERERERAiAiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIg"
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "outer exceeds maxBytes",
+      "operation": "handoff.outer.validate",
+      "input": {
+        "envelope": {
+          "v": 1,
+          "kind": "request",
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "callback": "https://caller.example/ext/cb",
+          "senderPub": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A",
+          "epk": "BAoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0BBQkNERUZHSEk",
+          "ciphertext": "qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo",
+          "sig": "MEQCIBERERERERERERERERERERERERERERERERERERERERERAiAiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIiIg"
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z",
+          "maxBytes": 256
+        }
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "request valid with descriptor",
+      "operation": "handoff.request.validate",
+      "input": {
+        "descriptor": {
+          "apiVersion": "ext.io.pc/v1",
+          "identity": {
+            "id": "example.alpha/svc",
+            "revision": "1"
+          },
+          "contracts": [
+            {
+              "name": "example.echo",
+              "version": "v1",
+              "operations": [
+                {
+                  "name": "echo"
+                }
+              ]
+            }
+          ]
+        },
+        "request": {
+          "version": 1,
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "caller": {
+            "callback": "https://caller.example/ext/cb",
+            "publicKey": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A"
+          },
+          "target": {
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "contract": {
+              "name": "example.echo",
+              "version": "v1"
+            },
+            "operation": "echo",
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "payload": {
+            "apiVersion": "ext.io.pc/v1",
+            "id": "req-1",
+            "plugin": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "contract": {
+              "name": "example.echo",
+              "version": "v1"
+            },
+            "operation": "echo",
+            "deadline": "2030-01-01T00:01:00Z",
+            "payload": {
+              "msg": "hi"
+            }
+          }
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "ok",
+      "result": {
+        "version": 1,
+        "id": "req-1",
+        "nonce": "abcdefghijklmnop123456",
+        "expiresAt": "2030-01-01T00:00:30Z",
+        "caller": {
+          "callback": "https://caller.example/ext/cb",
+          "publicKey": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A"
+        },
+        "target": {
+          "identity": {
+            "id": "example.alpha/svc",
+            "revision": "1"
+          },
+          "contract": {
+            "name": "example.echo",
+            "version": "v1"
+          },
+          "operation": "echo",
+          "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "payload": {
+          "apiVersion": "ext.io.pc/v1",
+          "id": "req-1",
+          "plugin": {
+            "id": "example.alpha/svc",
+            "revision": "1"
+          },
+          "contract": {
+            "name": "example.echo",
+            "version": "v1"
+          },
+          "operation": "echo",
+          "deadline": "2030-01-01T00:01:00Z",
+          "payload": {
+            "msg": "hi"
+          }
+        }
+      }
+    },
+    {
+      "name": "request valid bare",
+      "operation": "handoff.request.validate",
+      "input": {
+        "request": {
+          "version": 1,
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "caller": {
+            "callback": "https://caller.example/ext/cb",
+            "publicKey": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A"
+          },
+          "target": {
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "contract": {
+              "name": "example.echo",
+              "version": "v1"
+            },
+            "operation": "echo",
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "payload": {
+            "apiVersion": "ext.io.pc/v1",
+            "id": "req-1",
+            "plugin": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "contract": {
+              "name": "example.echo",
+              "version": "v1"
+            },
+            "operation": "echo",
+            "deadline": "2030-01-01T00:01:00Z",
+            "payload": {
+              "msg": "hi"
+            }
+          }
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "ok",
+      "result": {
+        "version": 1,
+        "id": "req-1",
+        "nonce": "abcdefghijklmnop123456",
+        "expiresAt": "2030-01-01T00:00:30Z",
+        "caller": {
+          "callback": "https://caller.example/ext/cb",
+          "publicKey": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A"
+        },
+        "target": {
+          "identity": {
+            "id": "example.alpha/svc",
+            "revision": "1"
+          },
+          "contract": {
+            "name": "example.echo",
+            "version": "v1"
+          },
+          "operation": "echo",
+          "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "payload": {
+          "apiVersion": "ext.io.pc/v1",
+          "id": "req-1",
+          "plugin": {
+            "id": "example.alpha/svc",
+            "revision": "1"
+          },
+          "contract": {
+            "name": "example.echo",
+            "version": "v1"
+          },
+          "operation": "echo",
+          "deadline": "2030-01-01T00:01:00Z",
+          "payload": {
+            "msg": "hi"
+          }
+        }
+      }
+    },
+    {
+      "name": "request empty object",
+      "operation": "handoff.request.validate",
+      "input": {},
+      "status": "invalid"
+    },
+    {
+      "name": "request http callback denied",
+      "operation": "handoff.request.validate",
+      "input": {
+        "request": {
+          "version": 1,
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "caller": {
+            "callback": "http://c.example/cb",
+            "publicKey": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A"
+          },
+          "target": {
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "contract": {
+              "name": "example.echo",
+              "version": "v1"
+            },
+            "operation": "echo",
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "payload": {
+            "apiVersion": "ext.io.pc/v1",
+            "id": "req-1",
+            "plugin": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "contract": {
+              "name": "example.echo",
+              "version": "v1"
+            },
+            "operation": "echo",
+            "deadline": "2030-01-01T00:01:00Z",
+            "payload": {
+              "msg": "hi"
+            }
+          }
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "denied"
+    },
+    {
+      "name": "request id mismatch",
+      "operation": "handoff.request.validate",
+      "input": {
+        "request": {
+          "version": 1,
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "caller": {
+            "callback": "https://caller.example/ext/cb",
+            "publicKey": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A"
+          },
+          "target": {
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "contract": {
+              "name": "example.echo",
+              "version": "v1"
+            },
+            "operation": "echo",
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "payload": {
+            "apiVersion": "ext.io.pc/v1",
+            "id": "req-other",
+            "plugin": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "contract": {
+              "name": "example.echo",
+              "version": "v1"
+            },
+            "operation": "echo",
+            "deadline": "2030-01-01T00:01:00Z",
+            "payload": {
+              "msg": "hi"
+            }
+          }
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "mismatch"
+    },
+    {
+      "name": "request op mismatch",
+      "operation": "handoff.request.validate",
+      "input": {
+        "request": {
+          "version": 1,
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "caller": {
+            "callback": "https://caller.example/ext/cb",
+            "publicKey": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A"
+          },
+          "target": {
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "contract": {
+              "name": "example.echo",
+              "version": "v1"
+            },
+            "operation": "other",
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "payload": {
+            "apiVersion": "ext.io.pc/v1",
+            "id": "req-1",
+            "plugin": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "contract": {
+              "name": "example.echo",
+              "version": "v1"
+            },
+            "operation": "echo",
+            "deadline": "2030-01-01T00:01:00Z",
+            "payload": {
+              "msg": "hi"
+            }
+          }
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "mismatch"
+    },
+    {
+      "name": "request expired",
+      "operation": "handoff.request.validate",
+      "input": {
+        "request": {
+          "version": 1,
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2029-12-31T23:59:59Z",
+          "caller": {
+            "callback": "https://caller.example/ext/cb",
+            "publicKey": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A"
+          },
+          "target": {
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "contract": {
+              "name": "example.echo",
+              "version": "v1"
+            },
+            "operation": "echo",
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "payload": {
+            "apiVersion": "ext.io.pc/v1",
+            "id": "req-1",
+            "plugin": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "contract": {
+              "name": "example.echo",
+              "version": "v1"
+            },
+            "operation": "echo",
+            "deadline": "2030-01-01T00:01:00Z",
+            "payload": {
+              "msg": "hi"
+            }
+          }
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "expired"
+    },
+    {
+      "name": "request op not in descriptor",
+      "operation": "handoff.request.validate",
+      "input": {
+        "descriptor": {
+          "apiVersion": "ext.io.pc/v1",
+          "identity": {
+            "id": "example.alpha/svc",
+            "revision": "1"
+          },
+          "contracts": [
+            {
+              "name": "example.echo",
+              "version": "v1",
+              "operations": [
+                {
+                  "name": "echo"
+                }
+              ]
+            }
+          ]
+        },
+        "request": {
+          "version": 1,
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "caller": {
+            "callback": "https://caller.example/ext/cb",
+            "publicKey": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A"
+          },
+          "target": {
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "contract": {
+              "name": "example.echo",
+              "version": "v1"
+            },
+            "operation": "nope",
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "payload": {
+            "apiVersion": "ext.io.pc/v1",
+            "id": "req-1",
+            "plugin": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "contract": {
+              "name": "example.echo",
+              "version": "v1"
+            },
+            "operation": "nope",
+            "deadline": "2030-01-01T00:01:00Z",
+            "payload": {
+              "msg": "hi"
+            }
+          }
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "unsupported"
+    },
+    {
+      "name": "request bad digest",
+      "operation": "handoff.request.validate",
+      "input": {
+        "request": {
+          "version": 1,
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "caller": {
+            "callback": "https://caller.example/ext/cb",
+            "publicKey": "BAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0-P0A"
+          },
+          "target": {
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "contract": {
+              "name": "example.echo",
+              "version": "v1"
+            },
+            "operation": "echo",
+            "descriptorDigest": "XYZ"
+          },
+          "payload": {
+            "apiVersion": "ext.io.pc/v1",
+            "id": "req-1",
+            "plugin": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "contract": {
+              "name": "example.echo",
+              "version": "v1"
+            },
+            "operation": "echo",
+            "deadline": "2030-01-01T00:01:00Z",
+            "payload": {
+              "msg": "hi"
+            }
+          }
+        },
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "response valid",
+      "operation": "handoff.response.validate",
+      "input": {
+        "response": {
+          "version": 1,
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "provider": {
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "payload": {
+            "apiVersion": "ext.io.pc/v1",
+            "id": "req-1",
+            "payload": {
+              "msg": "hi"
+            }
+          }
+        },
+        "requestID": "req-1",
+        "nonce": "abcdefghijklmnop123456",
+        "expectedDescriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "ok",
+      "result": {
+        "version": 1,
+        "id": "req-1",
+        "nonce": "abcdefghijklmnop123456",
+        "expiresAt": "2030-01-01T00:00:30Z",
+        "provider": {
+          "identity": {
+            "id": "example.alpha/svc",
+            "revision": "1"
+          },
+          "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "payload": {
+          "apiVersion": "ext.io.pc/v1",
+          "id": "req-1",
+          "payload": {
+            "msg": "hi"
+          }
+        }
+      }
+    },
+    {
+      "name": "response empty object",
+      "operation": "handoff.response.validate",
+      "input": {},
+      "status": "invalid"
+    },
+    {
+      "name": "response id mismatch",
+      "operation": "handoff.response.validate",
+      "input": {
+        "response": {
+          "version": 1,
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "provider": {
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "payload": {
+            "apiVersion": "ext.io.pc/v1",
+            "id": "req-1",
+            "payload": {
+              "msg": "hi"
+            }
+          }
+        },
+        "requestID": "req-2",
+        "nonce": "abcdefghijklmnop123456",
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "mismatch"
+    },
+    {
+      "name": "response nonce mismatch",
+      "operation": "handoff.response.validate",
+      "input": {
+        "response": {
+          "version": 1,
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "provider": {
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "payload": {
+            "apiVersion": "ext.io.pc/v1",
+            "id": "req-1",
+            "payload": {
+              "msg": "hi"
+            }
+          }
+        },
+        "requestID": "req-1",
+        "nonce": "zyxwvutsrqponmlk654321",
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "mismatch"
+    },
+    {
+      "name": "response digest mismatch",
+      "operation": "handoff.response.validate",
+      "input": {
+        "response": {
+          "version": 1,
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "provider": {
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "payload": {
+            "apiVersion": "ext.io.pc/v1",
+            "id": "req-1",
+            "payload": {
+              "msg": "hi"
+            }
+          }
+        },
+        "requestID": "req-1",
+        "nonce": "abcdefghijklmnop123456",
+        "expectedDescriptorDigest": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "mismatch"
+    },
+    {
+      "name": "response expired",
+      "operation": "handoff.response.validate",
+      "input": {
+        "response": {
+          "version": 1,
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2029-12-31T23:59:59Z",
+          "provider": {
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "payload": {
+            "apiVersion": "ext.io.pc/v1",
+            "id": "req-1",
+            "payload": {
+              "msg": "hi"
+            }
+          }
+        },
+        "requestID": "req-1",
+        "nonce": "abcdefghijklmnop123456",
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "expired"
+    },
+    {
+      "name": "response payload correlation mismatch",
+      "operation": "handoff.response.validate",
+      "input": {
+        "response": {
+          "version": 1,
+          "id": "req-1",
+          "nonce": "abcdefghijklmnop123456",
+          "expiresAt": "2030-01-01T00:00:30Z",
+          "provider": {
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "payload": {
+            "apiVersion": "ext.io.pc/v1",
+            "id": "req-2",
+            "payload": {
+              "msg": "hi"
+            }
+          }
+        },
+        "requestID": "req-1",
+        "nonce": "abcdefghijklmnop123456",
+        "policy": {
+          "now": "2030-01-01T00:00:00Z"
+        }
+      },
+      "status": "mismatch"
+    },
+    {
+      "name": "binding valid android_binder",
+      "operation": "mobile.peer.binding.validate",
+      "input": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "android_binder",
+          "packageName": "org.example.peer",
+          "serviceClass": "org.example.peer.ExtService",
+          "signingCertSha256": [
+            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          ],
+          "supportsFd": true
+        }
+      },
+      "status": "ok",
+      "result": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "android_binder",
+          "packageName": "org.example.peer",
+          "serviceClass": "org.example.peer.ExtService",
+          "signingCertSha256": [
+            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          ],
+          "supportsFd": true
+        }
+      }
+    },
+    {
+      "name": "binding valid ios_app_group with introducedBy",
+      "operation": "mobile.peer.binding.validate",
+      "input": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "ios_app_group",
+          "groupId": "group.example.shared",
+          "socketRelDir": "ext",
+          "ledgerRelPath": "peer/ledger"
+        },
+        "introducedBy": {
+          "id": "example.dir/host",
+          "revision": "2"
+        }
+      },
+      "status": "ok",
+      "result": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "ios_app_group",
+          "groupId": "group.example.shared",
+          "socketRelDir": "ext",
+          "ledgerRelPath": "peer/ledger"
+        },
+        "introducedBy": {
+          "id": "example.dir/host",
+          "revision": "2"
+        }
+      }
+    },
+    {
+      "name": "binding valid paired_session",
+      "operation": "mobile.peer.binding.validate",
+      "input": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "paired_session",
+          "endpoint": {
+            "scheme": "tcp",
+            "address": "127.0.0.1:41234",
+            "token": "tok-0123456789abcdef",
+            "expiresAt": "2030-01-01T00:30:00Z"
+          },
+          "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+        }
+      },
+      "status": "ok",
+      "result": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "paired_session",
+          "endpoint": {
+            "scheme": "tcp",
+            "address": "127.0.0.1:41234",
+            "token": "tok-0123456789abcdef",
+            "expiresAt": "2030-01-01T00:30:00Z"
+          },
+          "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+        }
+      }
+    },
+    {
+      "name": "binding valid universal_link",
+      "operation": "mobile.peer.binding.validate",
+      "input": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "universal_link",
+          "url": "https://peer.example/ext",
+          "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+        }
+      },
+      "status": "ok",
+      "result": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "universal_link",
+          "url": "https://peer.example/ext",
+          "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+        }
+      }
+    },
+    {
+      "name": "binding valid wasm_local",
+      "operation": "mobile.peer.binding.validate",
+      "input": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "wasm_local",
+          "packageId": "example.alpha/wasm",
+          "runtime": "webview"
+        }
+      },
+      "status": "ok",
+      "result": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "wasm_local",
+          "packageId": "example.alpha/wasm",
+          "runtime": "webview"
+        }
+      }
+    },
+    {
+      "name": "binding empty object",
+      "operation": "mobile.peer.binding.validate",
+      "input": {},
+      "status": "invalid"
+    },
+    {
+      "name": "binding unknown transport",
+      "operation": "mobile.peer.binding.validate",
+      "input": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "carrier_pigeon"
+        }
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "binding universal_link non-https denied",
+      "operation": "mobile.peer.binding.validate",
+      "input": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "universal_link",
+          "url": "http://peer.example/ext",
+          "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+        }
+      },
+      "status": "denied"
+    },
+    {
+      "name": "binding paired_session non-loopback denied",
+      "operation": "mobile.peer.binding.validate",
+      "input": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "paired_session",
+          "endpoint": {
+            "scheme": "tcp",
+            "address": "10.0.0.1:8080",
+            "expiresAt": "2030-01-01T00:30:00Z"
+          },
+          "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+        }
+      },
+      "status": "denied"
+    },
+    {
+      "name": "binding ios_app_group long socketRelDir",
+      "operation": "mobile.peer.binding.validate",
+      "input": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "ios_app_group",
+          "groupId": "group.example.shared",
+          "socketRelDir": "waytoolongdir"
+        }
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "binding ios_app_group dotdot socketRelDir",
+      "operation": "mobile.peer.binding.validate",
+      "input": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "ios_app_group",
+          "groupId": "group.example.shared",
+          "socketRelDir": ".."
+        }
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "binding ios_app_group traversal ledgerRelPath",
+      "operation": "mobile.peer.binding.validate",
+      "input": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "ios_app_group",
+          "groupId": "group.example.shared",
+          "ledgerRelPath": "../escape"
+        }
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "binding android_binder bad cert",
+      "operation": "mobile.peer.binding.validate",
+      "input": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "android_binder",
+          "packageName": "org.example.peer",
+          "serviceClass": "org.example.peer.S",
+          "signingCertSha256": [
+            "bad"
+          ]
+        }
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "binding wasm_local bad runtime",
+      "operation": "mobile.peer.binding.validate",
+      "input": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "wasm_local",
+          "packageId": "example.alpha/wasm",
+          "runtime": "v8"
+        }
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "select empty object",
+      "operation": "mobile.peer.select",
+      "input": {},
+      "status": "invalid"
+    },
+    {
+      "name": "select default prefers binder",
+      "operation": "mobile.peer.select",
+      "input": {
+        "candidates": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "wasm_local",
+              "packageId": "example.alpha/wasm",
+              "runtime": "webview"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "universal_link",
+              "url": "https://peer.example/ext",
+              "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "paired_session",
+              "endpoint": {
+                "scheme": "tcp",
+                "address": "127.0.0.1:41234",
+                "token": "tok-0123456789abcdef",
+                "expiresAt": "2030-01-01T00:30:00Z"
+              },
+              "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "ios_app_group",
+              "groupId": "group.example.shared",
+              "socketRelDir": "ext",
+              "ledgerRelPath": "peer/ledger"
+            },
+            "introducedBy": {
+              "id": "example.dir/host",
+              "revision": "2"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            }
+          }
+        ],
+        "requirement": {
+          "contract": {
+            "name": "example.echo",
+            "version": "v1"
+          },
+          "operation": "echo"
+        }
+      },
+      "status": "ok",
+      "result": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "android_binder",
+          "packageName": "org.example.peer",
+          "serviceClass": "org.example.peer.ExtService",
+          "signingCertSha256": [
+            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          ],
+          "supportsFd": true
+        }
+      }
+    },
+    {
+      "name": "select fallback skips foreground switch to wasm",
+      "operation": "mobile.peer.select",
+      "input": {
+        "candidates": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "universal_link",
+              "url": "https://peer.example/ext",
+              "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "wasm_local",
+              "packageId": "example.alpha/wasm",
+              "runtime": "webview"
+            }
+          }
+        ],
+        "requirement": {
+          "contract": {
+            "name": "example.echo",
+            "version": "v1"
+          },
+          "operation": "echo"
+        },
+        "policy": {
+          "allowForegroundSwitch": false
+        }
+      },
+      "status": "ok",
+      "result": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "wasm_local",
+          "packageId": "example.alpha/wasm",
+          "runtime": "webview"
+        }
+      }
+    },
+    {
+      "name": "select only link denied when foreground disallowed",
+      "operation": "mobile.peer.select",
+      "input": {
+        "candidates": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "universal_link",
+              "url": "https://peer.example/ext",
+              "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+            }
+          }
+        ],
+        "requirement": {
+          "contract": {
+            "name": "example.echo",
+            "version": "v1"
+          },
+          "operation": "echo"
+        },
+        "policy": {
+          "allowForegroundSwitch": false
+        }
+      },
+      "status": "denied"
+    },
+    {
+      "name": "select requireStreaming skips unary binder and picks paired",
+      "operation": "mobile.peer.select",
+      "input": {
+        "candidates": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.beta/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.unary",
+              "serviceClass": "org.example.unary.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": false
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "paired_session",
+              "endpoint": {
+                "scheme": "tcp",
+                "address": "127.0.0.1:41234",
+                "token": "tok-0123456789abcdef",
+                "expiresAt": "2030-01-01T00:30:00Z"
+              },
+              "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "wasm_local",
+              "packageId": "example.alpha/wasm",
+              "runtime": "webview"
+            }
+          }
+        ],
+        "requirement": {
+          "contract": {
+            "name": "example.echo",
+            "version": "v1"
+          },
+          "operation": "echo"
+        },
+        "policy": {
+          "requireStreaming": true
+        }
+      },
+      "status": "ok",
+      "result": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "paired_session",
+          "endpoint": {
+            "scheme": "tcp",
+            "address": "127.0.0.1:41234",
+            "token": "tok-0123456789abcdef",
+            "expiresAt": "2030-01-01T00:30:00Z"
+          },
+          "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+        }
+      }
+    },
+    {
+      "name": "select requireStreaming keeps fd binder",
+      "operation": "mobile.peer.select",
+      "input": {
+        "candidates": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "paired_session",
+              "endpoint": {
+                "scheme": "tcp",
+                "address": "127.0.0.1:41234",
+                "token": "tok-0123456789abcdef",
+                "expiresAt": "2030-01-01T00:30:00Z"
+              },
+              "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+            }
+          }
+        ],
+        "requirement": {
+          "contract": {
+            "name": "example.echo",
+            "version": "v1"
+          },
+          "operation": "echo"
+        },
+        "policy": {
+          "requireStreaming": true
+        }
+      },
+      "status": "ok",
+      "result": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "android_binder",
+          "packageName": "org.example.peer",
+          "serviceClass": "org.example.peer.ExtService",
+          "signingCertSha256": [
+            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          ],
+          "supportsFd": true
+        }
+      }
+    },
+    {
+      "name": "select allowedBoundaries runtime only",
+      "operation": "mobile.peer.select",
+      "input": {
+        "candidates": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "wasm_local",
+              "packageId": "example.alpha/wasm",
+              "runtime": "webview"
+            }
+          }
+        ],
+        "requirement": {
+          "contract": {
+            "name": "example.echo",
+            "version": "v1"
+          },
+          "operation": "echo"
+        },
+        "policy": {
+          "allowedBoundaries": [
+            "runtime"
+          ]
+        }
+      },
+      "status": "ok",
+      "result": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "wasm_local",
+          "packageId": "example.alpha/wasm",
+          "runtime": "webview"
+        }
+      }
+    },
+    {
+      "name": "select ambiguous same tier",
+      "operation": "mobile.peer.select",
+      "input": {
+        "candidates": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "wasm_local",
+              "packageId": "example.alpha/wasm",
+              "runtime": "webview"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.beta/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "wasm_local",
+              "packageId": "example.beta/wasm",
+              "runtime": "wamr"
+            }
+          }
+        ],
+        "requirement": {
+          "contract": {
+            "name": "example.echo",
+            "version": "v1"
+          },
+          "operation": "echo"
+        }
+      },
+      "status": "ambiguous"
+    },
+    {
+      "name": "select provider disambiguates",
+      "operation": "mobile.peer.select",
+      "input": {
+        "candidates": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "wasm_local",
+              "packageId": "example.alpha/wasm",
+              "runtime": "webview"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.beta/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "wasm_local",
+              "packageId": "example.beta/wasm",
+              "runtime": "wamr"
+            }
+          }
+        ],
+        "requirement": {
+          "provider": "example.beta/svc",
+          "contract": {
+            "name": "example.echo",
+            "version": "v1"
+          },
+          "operation": "echo"
+        }
+      },
+      "status": "ok",
+      "result": {
+        "version": 1,
+        "identity": {
+          "id": "example.beta/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "wasm_local",
+          "packageId": "example.beta/wasm",
+          "runtime": "wamr"
+        }
+      }
+    },
+    {
+      "name": "select not found",
+      "operation": "mobile.peer.select",
+      "input": {
+        "candidates": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "wasm_local",
+              "packageId": "example.alpha/wasm",
+              "runtime": "webview"
+            }
+          }
+        ],
+        "requirement": {
+          "contract": {
+            "name": "example.echo",
+            "version": "v1"
+          },
+          "operation": "missing"
+        }
+      },
+      "status": "not_found"
+    },
+    {
+      "name": "select custom preferredTransports",
+      "operation": "mobile.peer.select",
+      "input": {
+        "candidates": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "ios_app_group",
+              "groupId": "group.example.shared",
+              "socketRelDir": "ext",
+              "ledgerRelPath": "peer/ledger"
+            },
+            "introducedBy": {
+              "id": "example.dir/host",
+              "revision": "2"
+            }
+          }
+        ],
+        "requirement": {
+          "contract": {
+            "name": "example.echo",
+            "version": "v1"
+          },
+          "operation": "echo"
+        },
+        "policy": {
+          "preferredTransports": [
+            "ios_app_group",
+            "android_binder"
+          ]
+        }
+      },
+      "status": "ok",
+      "result": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "ios_app_group",
+          "groupId": "group.example.shared",
+          "socketRelDir": "ext",
+          "ledgerRelPath": "peer/ledger"
+        },
+        "introducedBy": {
+          "id": "example.dir/host",
+          "revision": "2"
+        }
+      }
+    },
+    {
+      "name": "select duplicate preferredTransports invalid",
+      "operation": "mobile.peer.select",
+      "input": {
+        "candidates": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "wasm_local",
+              "packageId": "example.alpha/wasm",
+              "runtime": "webview"
+            }
+          }
+        ],
+        "requirement": {
+          "contract": {
+            "name": "example.echo",
+            "version": "v1"
+          },
+          "operation": "echo"
+        },
+        "policy": {
+          "preferredTransports": [
+            "wasm_local",
+            "wasm_local"
+          ]
+        }
+      },
+      "status": "invalid"
+    }
+  ]
+}

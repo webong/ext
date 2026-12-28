@@ -584,7 +584,16 @@ ext_pledge_status ext_interface_peer_open(yyjson_val *config,
     s = ext_runtime_acquire(&h->runtime);
     if (s)
       goto fail;
-    s = ext_peer_listen(&h->listener);
+    yyjson_val *socket_dir_val = get(config, "socket_dir");
+    const char *socket_dir = NULL;
+    if (socket_dir_val && !yyjson_is_null(socket_dir_val)) {
+      socket_dir = str(config, "socket_dir");
+      if (!socket_dir || !*socket_dir) {
+        s = EXT_PLEDGE_INVALID;
+        goto fail;
+      }
+    }
+    s = ext_peer_listen_in(socket_dir, &h->listener);
     if (s)
       goto fail;
     yyjson_mut_doc *d = object();

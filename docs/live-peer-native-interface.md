@@ -88,7 +88,7 @@ and Go CLI acceptance tests to pass; a skipped required test fails the check.
 The package acceptance gate runs these cases too. No adapters are downloaded.
 
 On macOS, [build the Apple frameworks and run the shared cases](../lib/pledge/testdata/v1/peer-cases.md#swift-on-macos)
-to exercise Swift as both publisher and consumer. `ExtPluginPeer.LivePeer`
+to exercise Swift as both publisher and consumer. `ExtPeer.LivePeer`
 binds the described object in the macOS engine archive. `PeerHost` uses that
 same binding with the statically linked ledger and Swift authorization closures.
 

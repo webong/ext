@@ -9,9 +9,9 @@ let package = Package(
         .executableTarget(
             name: "PeerWebViewFixture",
             dependencies: [
-                .product(name: "ExtPluginGuest", package: "Ext"),
-                .product(name: "ExtPluginPeer", package: "Ext"),
-                .product(name: "ExtWebViewPeer", package: "Ext"),
+                .product(name: "ExtGuest", package: "Ext"),
+                .product(name: "ExtPeer", package: "Ext"),
+                .product(name: "ExtWebWorkspacePeer", package: "Ext"),
             ]
         ),
     ]

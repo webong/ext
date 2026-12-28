@@ -828,3 +828,21 @@ names are deprecated), and its `reactor_reverse` example became `wasm_reverse`. 
 `EXT_RUST_WASM_REVERSE_GUEST` and `EXT_WASM_REQUIRED`, and the WAMR CMake options
 `EXT_WAMR_TEST_REACTOR` and `EXT_WAMR_TEST_REVERSE_REACTOR` became `EXT_WAMR_TEST_GUEST` and
 `EXT_WAMR_TEST_REVERSE_GUEST`.
+
+### The mobile SDKs are named for what they hold (2026-12-28)
+
+`pkg/ext-darwin` and `pkg/ext-android` dropped the *plugin* prefix and the names that meant two things,
+before 1.0 and with no aliases: an app updates its imports and its SwiftPM products on its next
+`ext-ios`, `ext-macos` or `ext-android` release. The engine binary target `CExtEngine` became
+`CExtPledge` (and `CExtPluginShim` became `CExtGuestShim`); `ExtPluginGuest` became `ExtGuest`
+(`io.ext.guest`), `ExtPluginExports` `ExtGuestABI`, `ExtPluginStore` `ExtPackageStore` (`io.ext.store`),
+`ExtPluginPeer` `ExtPeer` (`io.ext.peer`) and `ExtConformancePlugin` `ExtConformanceFixture`. The two
+Wasm ABI hosts read as siblings: `ExtPluginWamr` became `ExtWasmWamr` (`io.ext.wasm.wamr`) and
+`ExtPluginWebView` `ExtWasmWebView` (`io.ext.wasm.webview`), so *Web* now means only browsing, cookies
+and userscripts (`ExtWeb`, `ExtWebKit`, `io.ext.web`), and `ExtWebViewPeer` became `ExtWebWorkspacePeer`
+(`io.ext.web.peer`). `ExtHost`, the ledger's host-resource binding, became `ExtHostResources`
+(`io.ext.resources`), and `ExtSystem`, the surface capture library, became `ExtSurface`
+(`io.ext.surface`). Android's library packages under `io.ext.plugin` and `io.ext.system` split along the same lines,
+with `io.ext.audio`, `io.ext.share` and `io.ext.keyboard` for the capabilities that shared them; the
+JNI symbols and ProGuard rules follow. The mobile app-to-app peers ([ADR](adr-mobile-peers.md)) are
+new beside them: `ExtPeerMobile` and `io.ext.peer` (with `io.ext.peer.android` for Binder).

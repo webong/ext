@@ -2,12 +2,12 @@
 import PackageDescription
 
 let package = Package(
-    name: "ExtSystem",
+    name: "ExtSurface",
     platforms: [.macOS(.v12), .iOS(.v13)],
-    products: [.library(name: "ExtSystem", targets: ["ExtSystem"])],
+    products: [.library(name: "ExtSurface", targets: ["ExtSurface"])],
     targets: [
-        .target(name: "ExtSystem"),
-        .testTarget(name: "ExtSystemTests", dependencies: ["ExtSystem"]),
+        .target(name: "ExtSurface"),
+        .testTarget(name: "ExtSurfaceTests", dependencies: ["ExtSurface"]),
     ],
     swiftLanguageVersions: [.v5]
 )

@@ -169,7 +169,7 @@ renewal.
 
 The Go [`cengine/pledge/peer`](../pkg/ext-go/cengine/pledge/peer) package and
 [.NET `ExtIO.Host`](../pkg/ext-dotnet/ExtIO.Host) support macOS, Linux and
-Windows. Swift's `ExtPluginPeer` product supports macOS. Participants supply
+Windows. Swift's `ExtPeer` product supports macOS. Participants supply
 the same absolute path to a per-user **file** ledger. The transport verifies
 the other end's OS user over a private Unix socket on macOS and Linux or
 a private named pipe on Windows. Swift apps on iOS can serve a `PeerService`
@@ -187,10 +187,10 @@ In Swift, create a `PeerHost` for the ledger. It forwards the C peer's directory
 events to the statically linked C ledger. Publish a `PeerService` with
 an explicit descriptor and authorization closure. Pass the complete peer
 identity, contract version, allowed operations, and reviewed descriptor
-to `connect`. Continue using `ExtPluginStore` and the app's local Ext
+to `connect`. Continue using `ExtPackageStore` and the app's local Ext
 runtime for installed plugins. `PackageStore.resolveEntrypoint` verifies
 the selected installed artifact, which a supported local runtime such as
-`ExtPluginWebView` can load for its declared WebAssembly profile.
+`ExtWasmWebView` can load for its declared WebAssembly profile.
 
 Discovery rejects ambiguous matches. Use the published session reference
 to select a specific live generation when more than one matches. The
@@ -205,7 +205,7 @@ Keep the ledger private to the user and grant narrowly scoped operations.
 The [macOS reference example](../examples/web/swift/peer-webview) uses a
 Swift publisher, a Go publisher, and a Go consumer with both a local
 installed plugin and a peer session. The Swift app exposes one explicit
-WebView registration using `ExtWebViewPeer`.
+WebView registration using `ExtWebWorkspacePeer`.
 
 #### C-backed language bindings
 

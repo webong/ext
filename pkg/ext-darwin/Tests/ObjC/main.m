@@ -2,9 +2,9 @@
 // EXT* facades, and the ext_pledge_guest_* C ABI an Objective-C plugin would export.
 // scripts/ext-darwin-objc.sh builds and runs it.
 #import <Foundation/Foundation.h>
-#import "ExtPluginExports-Swift.h"
-#import "ExtPluginGuest-Swift.h"
-#import "ExtPluginWebView-Swift.h"
+#import "ExtGuestABI-Swift.h"
+#import "ExtGuest-Swift.h"
+#import "ExtWasmWebView-Swift.h"
 
 uint32_t ext_pledge_guest_abi_version(void);
 uint64_t ext_pledge_guest_open(void);

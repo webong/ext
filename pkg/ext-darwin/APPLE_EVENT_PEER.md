@@ -5,9 +5,9 @@ The sending application owns its Automation consent and target selection.
 
 ```swift
 import ExtAppleEventPeer
-import ExtPluginGuest
-import ExtPluginPeer
-import ExtSystem
+import ExtGuest
+import ExtPeer
+import ExtSurface
 
 let target = try SystemAppleEvent.target(bundleIdentifier: configuredBundleID)
 let commands = AppleEventCommandHost { invocation in

@@ -88,6 +88,15 @@ static HANDLE pipe_instance(ext_peer_listener *listener, DWORD extra) {
   return pipe == INVALID_HANDLE_VALUE ? NULL : pipe;
 }
 
+ext_pledge_status ext_peer_listen_in(const char *dir, ext_peer_listener **out) {
+  if (dir) {
+    if (out)
+      *out = NULL;
+    return EXT_PLEDGE_UNSUPPORTED;
+  }
+  return ext_peer_listen(out);
+}
+
 ext_pledge_status ext_peer_listen(ext_peer_listener **out) {
   *out = NULL;
   ext_peer_listener *listener = calloc(1, sizeof *listener);

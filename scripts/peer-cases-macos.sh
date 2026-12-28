@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ "$(uname -s)" == Darwin ]] || { echo "peer-cases-macos.sh needs macOS and Xcode" >&2; exit 1; }
-for target in CExtEngine CExtLedger; do
+for target in CExtPledge CExtLedger; do
   [[ -d "pkg/ext-darwin/Frameworks/$target.xcframework/macos-arm64_x86_64" ]] || {
     echo "Build the Apple SDK with scripts/ext-darwin-xcframework.sh and scripts/ext-darwin-ledger-xcframework.sh first." >&2
     exit 1

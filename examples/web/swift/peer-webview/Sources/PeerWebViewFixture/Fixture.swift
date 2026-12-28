@@ -1,7 +1,7 @@
 import AppKit
-import ExtPluginGuest
-import ExtPluginPeer
-import ExtWebViewPeer
+import ExtGuest
+import ExtPeer
+import ExtWebWorkspacePeer
 import Foundation
 @preconcurrency import WebKit
 

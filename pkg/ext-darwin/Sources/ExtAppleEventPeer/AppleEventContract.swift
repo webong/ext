@@ -1,6 +1,6 @@
 import Foundation
 #if os(macOS)
-import ExtSystem
+import ExtSurface
 
 /// The versioned system.apple-event/v1 vocabulary. Native command mappings are
 /// installed by the owner and cannot be supplied by a remote invocation.

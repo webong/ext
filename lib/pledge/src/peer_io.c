@@ -91,12 +91,24 @@ static ext_pledge_status endpoint(const char *path) {
     return EXT_PLEDGE_DENIED;
   return EXT_PLEDGE_OK;
 }
-ext_pledge_status ext_peer_listen(ext_peer_listener **out) {
+ext_pledge_status ext_peer_listen_in(const char *dir, ext_peer_listener **out) {
   *out = NULL;
-  const char *tmp = getenv("TMPDIR");
-  if (!tmp || tmp[0] != '/')
-    tmp = "/tmp";
-  size_t n = strlen(tmp) + 32;
+  const char *base = dir;
+  int compact = dir != NULL;
+  if (compact) {
+    if (dir[0] != '/')
+      return EXT_PLEDGE_INVALID;
+  } else {
+    base = getenv("TMPDIR");
+    if (!base || base[0] != '/')
+      base = "/tmp";
+  }
+  size_t base_len = strlen(base);
+  while (base_len > 1 && base[base_len - 1] == '/')
+    base_len--;
+  const char *dir_fmt = compact ? "%.*s/p-XXXXXX" : "%.*s/ext-p-XXXXXX";
+  const char *sock_suffix = compact ? "/s" : "/socket";
+  size_t n = base_len + 24;
   ext_peer_listener *listener = calloc(1, sizeof *listener);
   if (!listener)
     return EXT_PLEDGE_NOMEM;
@@ -106,11 +118,11 @@ ext_pledge_status ext_peer_listen(ext_peer_listener **out) {
   ext_pledge_status s = EXT_PLEDGE_NOMEM;
   if (!listener->directory || !listener->path)
     goto fail;
-  snprintf(listener->directory, n, "%s/ext-p-XXXXXX", tmp);
+  snprintf(listener->directory, n, dir_fmt, (int)base_len, base);
   s = EXT_PLEDGE_IO;
   if (!mkdtemp(listener->directory))
     goto fail;
-  snprintf(listener->path, n + 8, "%s/socket", listener->directory);
+  snprintf(listener->path, n + 8, "%s%s", listener->directory, sock_suffix);
   struct sockaddr_un address;
   memset(&address, 0, sizeof address);
   address.sun_family = AF_UNIX;
@@ -134,6 +146,9 @@ fail:
   free(listener->path);
   free(listener);
   return s;
+}
+ext_pledge_status ext_peer_listen(ext_peer_listener **out) {
+  return ext_peer_listen_in(NULL, out);
 }
 const char *ext_peer_endpoint(ext_peer_listener *listener) {
   return listener->path;

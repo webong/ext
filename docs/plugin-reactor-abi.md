@@ -174,3 +174,39 @@ cold, then 11.7 s, then 3.1 s as it warmed. A host should give `start` a generou
 timeout; device cold start is unmeasured. If it matters, a later ABI version can let a
 guest own the response buffer. Version 1 keeps the C ABI's caller-owned buffers so a
 single source compiles to both targets.
+
+## Bridges and the bridge cases
+
+A **bridge** is a binding's WebAssembly runtime for reactors, plugged into the engine as
+its backend (`ext_pledge_backend_extension_context` with `EXT_PLEDGE_BACKEND_FRAMES`). The
+bridge loads the module, moves frames through its exports and stops it; the engine above
+it owns the session, the handshake check, policy, deadlines and reverse routing. The engine
+also writes the handshake request (`{"deadline":…}`, from the start's deadline): a bridge
+that sets the struct's `handshake` entry receives it and passes it to the guest's
+`ext_pledge_guest_call` as it came. A bridge may instead set only `connect` and write the
+handshake itself, as the struct's first version (`EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT_V1_SIZE`)
+does; WAMR sets both, so code that drives it without a host can still connect. WAMR in
+`lib/pledge/wamr` is the bridge in C; the runtime of each other binding (wazero for Go,
+wasmtime for Rust, the web views for Swift and Java) is a bridge in the same place.
+
+[`lib/pledge/testdata/v1/bridge-cases.json`](../lib/pledge/testdata/v1/bridge-cases.json) is
+what every bridge must do, always observed through the engine's host API:
+
+- round trips: the handshake, exact text and numbers, a 1 MiB frame, 200 calls in a row,
+  domain errors that keep the session;
+- stopping a guest: a deadline the guest ignores, cancel and close during a call, a trap,
+  and a response length past the capacity, each ending the instance;
+- refusing a module: a command (`_start`), an import outside the set above, a missing
+  export, another ABI version and bytes that are not a module;
+- the optional limits (memory pages, an instruction budget) and `ext_pledge.reverse`:
+  answered by the host's hooks, unavailable when nothing serves it, and routed to another
+  reactor through a registry.
+
+A bridge declares which of `memoryLimit`, `instructionLimit`, `diagnostics` and `reverse`
+it has, and a case that needs one it lacks is skipped and reported as skipped. The small
+refusal and failure modules are hand-encoded in `bridge-modules.json` by
+`scripts/bridge-modules.py` (`--check` fails when they drift), so no WebAssembly toolchain
+is needed for them; the two Rust reactors are built as in [Producing a reactor](#producing-a-reactor).
+The C runner is `lib/pledge/tests/bridge_cases.c`: a bridge gives it a `create` (a backend
+for a module) and, if it carries reverse calls, a `bind`. `scripts/plugin-wamr.sh` runs it
+on WAMR, where all 22 cases pass on macOS.

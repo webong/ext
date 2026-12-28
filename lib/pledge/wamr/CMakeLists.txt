@@ -78,6 +78,28 @@ else()
 endif()
 add_library(EXT::wamr ALIAS ext_wamr)
 
+# The bridge cases (testdata/v1/bridge-cases.json): what every WebAssembly bridge under the
+# engine must do, with WAMR as the bridge. Built with EXT_WAMR_BRIDGE_CASES, or whenever the
+# test reactor is given. The runner reaches the parser through the engine's private namespace,
+# like the engine's own fixture tests.
+option(EXT_WAMR_BRIDGE_CASES "Build the bridge cases runner for the WAMR backend" OFF)
+if(EXT_WAMR_BRIDGE_CASES OR EXT_WAMR_TEST_REACTOR)
+  add_executable(ext_wamr_bridge_cases tests/bridge_cases.c ../tests/bridge_cases.c)
+  target_link_libraries(ext_wamr_bridge_cases PRIVATE ext_wamr Threads::Threads)
+  target_include_directories(ext_wamr_bridge_cases PRIVATE "${util_sources}/yyjson")
+  target_compile_options(ext_wamr_bridge_cases PRIVATE ${EXT_TEST_WARN}
+    ${EXT_FORCE_INCLUDE} "${ext_pledge_BINARY_DIR}/parser_namespace.h")
+  enable_testing()
+  if(EXT_WAMR_TEST_REACTOR)
+    set(ext_wamr_bridge_reverse)
+    if(EXT_WAMR_TEST_REVERSE_REACTOR)
+      set(ext_wamr_bridge_reverse --reverse "${EXT_WAMR_TEST_REVERSE_REACTOR}")
+    endif()
+    add_test(NAME ext_wamr_bridge_cases COMMAND ext_wamr_bridge_cases "${CMAKE_CURRENT_SOURCE_DIR}/../testdata/v1"
+      --conformance "${EXT_WAMR_TEST_REACTOR}" ${ext_wamr_bridge_reverse})
+  endif()
+endif()
+
 # EXT_WAMR_TEST_REACTOR names a reactor module (see docs/plugin-reactor-abi.md).
 if(EXT_WAMR_TEST_REACTOR)
   add_executable(ext_wamr_test tests/wamr_test.c)

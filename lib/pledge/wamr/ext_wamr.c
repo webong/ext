@@ -525,8 +525,10 @@ static void report(backend *b, const char *stage, const char *why) {
   if (n > 0) b->opt.diagnostic(b->opt.diagnostic_user, (const uint8_t *)line, (size_t)(n < 256 ? n : 255));
 }
 
-static ext_pledge_status do_connect(backend *b, const ext_pledge_call_options *o, ext_pledge_emit emit,
-                             void *context) {
+/* Loads and instantiates the module and makes the handshake with request, the engine's
+ * handshake input, or one written here when request is NULL (connect). */
+static ext_pledge_status do_connect(backend *b, const ext_pledge_call_options *o, const uint8_t *request,
+                             size_t request_len, ext_pledge_emit emit, void *context) {
   if (!runtime_ready) return EXT_PLEDGE_UNSUPPORTED;
   char error[128] = {0};
   b->module = wasm_runtime_load(b->bytes, (uint32_t)b->len, error, sizeof(error));
@@ -593,18 +595,23 @@ static ext_pledge_status do_connect(backend *b, const ext_pledge_call_options *o
   if ((s = guest_alloc(b, MAX_FRAME, &b->resp_ptr)) != EXT_PLEDGE_OK) return s;
   if ((s = guest_alloc(b, 4, &b->len_ptr)) != EXT_PLEDGE_OK) return s;
 
-  char deadline[DEADLINE_BYTES], request[DEADLINE_BYTES + 32];
-  if (!format_deadline(o->timeout_ms, deadline)) return EXT_PLEDGE_IO;
-  int n = snprintf(request, sizeof(request), "{\"deadline\":\"%s\"}", deadline);
-  if (n <= 0 || (size_t)n >= sizeof(request)) return EXT_PLEDGE_IO;
+  char deadline[DEADLINE_BYTES], own[DEADLINE_BYTES + 32];
+  if (!request) {
+    if (!format_deadline(o->timeout_ms, deadline)) return EXT_PLEDGE_IO;
+    int n = snprintf(own, sizeof(own), "{\"deadline\":\"%s\"}", deadline);
+    if (n <= 0 || (size_t)n >= sizeof(own)) return EXT_PLEDGE_IO;
+    request = (const uint8_t *)own;
+    request_len = (size_t)n;
+  }
   uint32_t out = 0;
-  if ((s = round_trip(b, OP_HANDSHAKE, (const uint8_t *)request, (size_t)n, &out)) != EXT_PLEDGE_OK)
+  if ((s = round_trip(b, OP_HANDSHAKE, request, request_len, &out)) != EXT_PLEDGE_OK)
     return s;
   return emit_response(b, out, emit, context);
 }
 
-static ext_pledge_status connect_cb(void *user, const ext_pledge_call_options *o, ext_pledge_emit emit,
-                             void *context) {
+/* connect and handshake: request is the engine's handshake, or NULL for connect. */
+static ext_pledge_status start_cb(void *user, const uint8_t *request, size_t request_len,
+                           const ext_pledge_call_options *o, ext_pledge_emit emit, void *context) {
   backend *b = user;
   if (!o || !o->timeout_ms) return EXT_PLEDGE_TIMEOUT;
   pthread_mutex_lock(&b->mu);
@@ -623,13 +630,26 @@ static ext_pledge_status connect_cb(void *user, const ext_pledge_call_options *o
     }
     b->watchdog_up = 1;
   }
-  s = do_connect(b, o, emit, context);
+  s = do_connect(b, o, request, request_len, emit, context);
   disarm(b);
   pthread_mutex_lock(&b->mu);
   b->busy = 0;
   b->state = s == EXT_PLEDGE_OK ? CONNECTED : DEAD;
   pthread_mutex_unlock(&b->mu);
   return s;
+}
+
+/* The engine sends the handshake: it is passed to the guest as it came. */
+static ext_pledge_status handshake_cb(void *user, const uint8_t *request, size_t len,
+                               const ext_pledge_call_options *o, ext_pledge_emit emit, void *context) {
+  if (!request || !len) return EXT_PLEDGE_INVALID;
+  return start_cb(user, request, len, o, emit, context);
+}
+
+/* For an engine that does not send it, the backend writes the handshake itself. */
+static ext_pledge_status connect_cb(void *user, const ext_pledge_call_options *o, ext_pledge_emit emit,
+                             void *context) {
+  return start_cb(user, NULL, 0, o, emit, context);
 }
 
 static ext_pledge_status invoke_cb(void *user, const uint8_t *request, size_t len,
@@ -720,7 +740,7 @@ ext_pledge_status ext_wamr_backend_create(const uint8_t *module, size_t module_l
   atomic_init(&b->stop, 0);
   /* The backend hands the engine the reverse requests its guest makes. */
   *out = (ext_pledge_backend_extension_context){sizeof(*out), EXT_PLEDGE_BACKEND_FRAMES, b, connect_cb,
-                                         invoke_cb, close_cb, release_cb};
+                                         invoke_cb, close_cb, release_cb, handshake_cb};
   return EXT_PLEDGE_OK;
 }
 

@@ -166,7 +166,22 @@ typedef struct {
   void (*close)(void *user);
   void (*release)(void *user);
 } ext_pledge_backend_extension;
-/* Context-aware extension; same ownership as ext_pledge_backend_extension. */
+/* Context-aware extension; same ownership as ext_pledge_backend_extension.
+ *
+ * The handshake is sent one of two ways. With handshake set, the engine sends it: it calls
+ * handshake, not connect, with the request it wrote, the guest ABI's handshake input
+ * ({"deadline":"<RFC 3339 UTC>"}, the start's deadline), which the backend passes to its
+ * plugin unchanged and answers with the plugin's descriptor through emit. A backend that sets
+ * handshake may leave connect NULL. Without it, connect loads the plugin and makes the
+ * handshake request itself. Either must be set; when both are, the engine calls handshake.
+ *
+ * handshake was added after the first version of this struct, and struct_size says which
+ * version a backend fills in: EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT_V1_SIZE (no handshake, the
+ * engine reads nothing after release) or sizeof. config_size is the caller's struct, either
+ * size and at least struct_size, so a caller built against either version can pass what a
+ * backend of either version filled in. Backends that write into a caller's struct (such as
+ * ext_pledge_shared_library_backend_create) fill in only the first version, since a caller
+ * built against it has no room for more. */
 #define EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT 3u
 typedef struct {
   uint32_t struct_size;
@@ -177,7 +192,11 @@ typedef struct {
                        const ext_pledge_call_options *, ext_pledge_emit, void *);
   void (*close)(void *);
   void (*release)(void *);
+  ext_pledge_status (*handshake)(void *, const uint8_t *request, size_t len,
+                          const ext_pledge_call_options *, ext_pledge_emit, void *);
 } ext_pledge_backend_extension_context;
+#define EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT_V1_SIZE \
+  offsetof(ext_pledge_backend_extension_context, handshake)
 typedef struct {
   uint32_t struct_size;
   uint32_t kind;

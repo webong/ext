@@ -14,6 +14,12 @@ scripts/ext-darwin-wamr.sh
 )
 ci_import_env
 
+# The WAMR backend under the engine: its own test and the bridge cases
+(
+EXT_WAMR_ROOT="$(scripts/plugin-wamr-source.sh)" EXT_WAMR_BUILD_DIR="$RUNNER_TEMP/plugin-wamr" scripts/plugin-wamr.sh
+)
+ci_import_env
+
 # iOS Simulator
 (
 set -euo pipefail

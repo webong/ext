@@ -1,5 +1,6 @@
 #define _GNU_SOURCE
 #include "channel.h"
+#include "handshake.h"
 #include "host_command.h"
 #include "platform.h"
 #include "progress.h"
@@ -233,13 +234,18 @@ ext_pledge_status ext_pledge_host_create(const ext_pledge_host_options *o,
         !extension->invoke || !extension->close || !extension->release)
       return EXT_PLEDGE_INVALID;
   } else if (b->kind == EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT) {
-    if (!b->config || b->config_size != sizeof(*extension_context))
+    /* struct_size says which version the backend filled in: the first has no
+     * handshake. config_size is the caller's struct, which may be either. */
+    const size_t v1 = EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT_V1_SIZE;
+    if (!b->config || (b->config_size != sizeof(*extension_context) && b->config_size != v1))
       return EXT_PLEDGE_INVALID;
     extension_context = b->config;
-    if (extension_context->struct_size != sizeof(*extension_context) ||
+    size_t filled = extension_context->struct_size;
+    int sends_handshake = filled == sizeof(*extension_context) && extension_context->handshake;
+    if ((filled != sizeof(*extension_context) && filled != v1) || filled > b->config_size ||
         (extension_context->flags &
          ~(EXT_PLEDGE_BACKEND_CONCURRENT | EXT_PLEDGE_BACKEND_FRAMES)) ||
-        !extension_context->connect || !extension_context->invoke ||
+        !(extension_context->connect || sends_handshake) || !extension_context->invoke ||
         !extension_context->close || !extension_context->release)
       return EXT_PLEDGE_INVALID;
   } else {
@@ -352,8 +358,8 @@ ext_pledge_status ext_pledge_host_create(const ext_pledge_host_options *o,
   }
   if (extension)
     h->extension = *extension;
-  if (extension_context)
-    h->extension_context = *extension_context;
+  if (extension_context) /* only the version the backend filled in */
+    memcpy(&h->extension_context, extension_context, extension_context->struct_size);
   *out = h;
   return EXT_PLEDGE_OK;
 }
@@ -396,6 +402,10 @@ ext_pledge_status ext_pledge_host_set_hooks(ext_pledge_host *h, const ext_pledge
   pthread_mutex_unlock(&h->mu);
   return s;
 }
+/* The host runs an extension backend (the application's or a bridge's), not a process. */
+static int extension_backend(const ext_pledge_host *h) {
+  return h->extension.invoke || h->extension_context.invoke;
+}
 ext_pledge_status ext_pledge_host_set_reverse_mode(ext_pledge_host *h, uint32_t mode) {
   if (!h || mode > EXT_PLEDGE_HOST_REVERSE_CALLER_THREAD)
     return EXT_PLEDGE_INVALID;
@@ -420,7 +430,7 @@ ext_pledge_status ext_pledge_host_set_services(ext_pledge_host *h, const ext_ple
   ext_pledge_status status =
       (h->state == EXT_PLEDGE_HOST_CREATED && !h->active && !h->started &&
        (h->frames ||
-        (!h->extension.connect && !h->extension_context.connect)))
+        !extension_backend(h)))
           ? EXT_PLEDGE_OK
           : EXT_PLEDGE_INVALID;
   if (!status) {
@@ -684,13 +694,24 @@ static ext_pledge_status extension_call(ext_pledge_host *h, const uint8_t *data,
     return EXT_PLEDGE_CANCELED;
   result_sink sink = {out, 0, EXT_PLEDGE_OK};
   ext_pledge_status s;
-  if (h->extension_context.connect) {
+  if (h->extension_context.invoke) {
     ext_pledge_call_options call = *o;
     call.timeout_ms = (uint32_t)remaining;
-    s = data ? h->extension_context.invoke(h->extension_context.user, data, len,
-                                           &call, emit_result, &sink)
-             : h->extension_context.connect(h->extension_context.user, &call,
-                                            emit_result, &sink);
+    if (data) {
+      s = h->extension_context.invoke(h->extension_context.user, data, len, &call,
+                                      emit_result, &sink);
+    } else if (h->extension_context.handshake) {
+      /* The engine sends the handshake: the backend passes it to its plugin. */
+      char request[EXT_HANDSHAKE_REQUEST_BYTES];
+      int n = ext_handshake_request(ext_wall_ms() + remaining, request);
+      s = n ? h->extension_context.handshake(h->extension_context.user,
+                                             (const uint8_t *)request, (size_t)n,
+                                             &call, emit_result, &sink)
+            : EXT_PLEDGE_IO;
+    } else {
+      s = h->extension_context.connect(h->extension_context.user, &call,
+                                       emit_result, &sink);
+    }
   } else {
     s = data ? h->extension.invoke(h->extension.user, data, len,
                                    (uint32_t)remaining, emit_result, &sink)
@@ -1838,17 +1859,17 @@ ext_pledge_status ext_pledge_host_start_with_options(ext_pledge_host *h, const e
   if (!s && closed(h))
     s = EXT_PLEDGE_CLOSED;
   int connecting = !s;
-  if (!s && !(h->extension.connect || h->extension_context.connect))
+  if (!s && !extension_backend(h))
     s = spawn_child(h);
   ext_pledge_buffer response = {0};
   yyjson_doc *doc = NULL;
-  if (!s && (h->extension.connect || h->extension_context.connect))
+  if (!s && extension_backend(h))
     s = extension_call(h, NULL, 0, deadline, o, &response);
   if (connecting)
     observe_event(h, o, "connect", NULL, s, NULL, stage_start);
   int handshaking = !s;
   stage_start = mono_ms();
-  if (!s && !(h->extension.connect || h->extension_context.connect)) {
+  if (!s && !extension_backend(h)) {
     char hello[192], stamp[40];
     int64_t wall = ext_wall_ms() + (deadline - mono_ms());
     time_t seconds = (time_t)(wall / 1000);
@@ -1869,7 +1890,7 @@ ext_pledge_status ext_pledge_host_start_with_options(ext_pledge_host *h, const e
       doc = ext_parse(response.data, response.len);
     if (!doc)
       s = EXT_PLEDGE_INVALID;
-    else if (h->extension.connect || h->extension_context.connect) {
+    else if (extension_backend(h)) {
       if (!ext_match(yyjson_doc_get_root(h->selection),
                      yyjson_doc_get_root(doc)))
         s = EXT_PLEDGE_MISMATCH;
@@ -2010,12 +2031,12 @@ static ext_pledge_status invoke_impl(ext_pledge_host *h, const uint8_t *input, s
     goto done;
   }
   yyjson_doc *response = NULL;
-  int extension_backend = h->extension.invoke || h->extension_context.invoke;
+  int extension = extension_backend(h);
   /* A backend that hands over its frames names this call in them: it is on the
    * list for as long as the backend runs, and ends only when every thread that
    * was handing it frames, and every hook of its requests, has finished. */
   pending_call registered = {0};
-  if (extension_backend && h->frames) {
+  if (extension && h->frames) {
     registered.id = call.id;
     registered.declared = declared;
     registered.sink = &sink;
@@ -2025,7 +2046,7 @@ static ext_pledge_status invoke_impl(ext_pledge_host *h, const uint8_t *input, s
     link_call(h, &registered);
     pthread_mutex_unlock(&h->mu);
   }
-  s = extension_backend
+  s = extension
           ? extension_call(h, (const uint8_t *)compact, compact_len, deadline,
                            o, out)
       : h->threaded
@@ -2034,7 +2055,7 @@ static ext_pledge_status invoke_impl(ext_pledge_host *h, const uint8_t *input, s
           : exchange(h, (const uint8_t *)compact, compact_len, deadline, o,
                      &call, 0, out, &response);
   free(compact);
-  if (extension_backend && h->frames) {
+  if (extension && h->frames) {
     pthread_mutex_lock(&h->mu);
     end_call(h, &registered);
     pthread_mutex_unlock(&h->mu);

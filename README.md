@@ -27,8 +27,8 @@ from PowerShell.
 
 The `ext` release archive carries the `ext` executable and the three native engine
 libraries (`pledge`, `ledger` and `agenda`). Products built on Ext (`ctx`, `ctn`, `cto`)
-are standalone programs installed separately with `scripts/install-product.sh` (or
-`scripts/install-product.ps1`).
+are standalone programs, each installed as an Ext package with `scripts/install-product.sh` (or
+`scripts/install-product.ps1`); `ext package trust ext/<product>` then places the program beside `ext`.
 
 ### Shell commands
 

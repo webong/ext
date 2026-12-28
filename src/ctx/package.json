@@ -1,0 +1,35 @@
+{
+  "apiVersion": "ext.io/v1",
+  "kind": "package",
+  "identity": {
+    "id": "ext/ctx",
+    "version": "dev"
+  },
+  "artifacts": [
+    {
+      "name": "executable",
+      "path": "ctx",
+      "os": "darwin"
+    },
+    {
+      "name": "executable",
+      "path": "ctx",
+      "os": "linux"
+    },
+    {
+      "name": "executable",
+      "path": "ctx.exe",
+      "os": "windows"
+    }
+  ],
+  "metadata": {
+    "ext.launcher/v1": {
+      "launchers": [
+        {
+          "name": "ctx",
+          "artifact": "executable"
+        }
+      ]
+    }
+  }
+}

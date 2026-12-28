@@ -86,11 +86,13 @@ ext is the engine's command and knows no product, so its command line carries no
   and a host (ext's command graph, `graphcall`) starts such a package on the command socket. Before,
   only a socket command in `ext.command/v1` did that, which is what tied the products to ext's command
   line. CTN and CTO declare it; their manifests no longer have `commands` metadata.
-- `src/ctx/package.json` is removed: CTX serves nothing. It reaches adapters, the engine, the ledger and
+- `src/ctx/package.json` is removed: CTX serves nothing (until 2026-12-28, when CTX became a package
+  again for its launcher alone; see below). It reaches adapters, the engine, the ledger and
   Agenda through Ext's libraries, and an adapter's nested call (`EXT_EXECUTABLE`) runs ctx itself, never
   `ext ctx` (`EXT_PRODUCT_PREFIX` is no longer set or read).
 - The ext release archive holds `ext` and `ext-lib/` only. `scripts/install-product.sh` (and `.ps1`)
-  puts the programs beside `ext` and installs CTN and CTO into the package store; their trust stays a
+  puts the programs beside `ext` and installs CTN and CTO into the package store (since 2026-12-28 it
+  installs all three as packages, and trusting one puts its program beside `ext`); their trust stays a
   person's decision (`ext package trust`), CTO first, since CTN requires its admission.
 - CTN run as a program is the host of its admission call (`graphcall`), which starts the installed,
   trusted CTO on its socket entrypoint.
@@ -113,8 +115,9 @@ That is why a feature more than one program needs goes down into the engine inst
    none: it carries the program and declares it in `ext.launcher/v1`, as CTN and CTO do too, so
    `ext package trust` puts the program beside `ext` and `untrust` and `remove` take it away.
 3. **Two ways to install, both supported.** From a release, `ext package install` with the product's
-   package, then `ext package trust`. Or the program on its own: the release's program archive, or a
-   build from a checkout with `scripts/install-product.sh`, put on `PATH`. Neither excludes the other,
+   package, then `ext package trust`; from a checkout, `scripts/install-product.sh` seals and installs
+   the same package. Or the program on its own: the release's program archive, or a build from a
+   checkout with `scripts/install-product.sh --program`, put on `PATH`. Neither excludes the other,
    and a launcher never replaces a program ext did not install.
 4. **ext finds a product either way.** Installed as a package, it has an identity, a version, a digest
    and the person's trust, and only then is it a provider: a host routes a contract
@@ -132,8 +135,10 @@ That is why a feature more than one program needs goes down into the engine inst
 
 Steps, each with its own pull request:
 
+- Program-only packages: a manifest with no entrypoint may declare no contract, and a launcher may be
+  the package's program (#372).
 - `src/ctx/package.json` with `ext.launcher/v1`, and launchers for CTN and CTO; the source installer and
-  the acceptance scripts seal and install all three.
+  the acceptance scripts seal and install all three, and `--program` copies a program alone.
 - Product releases in `release.yml` and the package table of [module versioning](module-versioning.md).
 - Reporting a product found on `PATH` but not installed as a package.
 - `ext bundle fetch` for a package by citation, and `ext bundle bind` for a contract, with the contract

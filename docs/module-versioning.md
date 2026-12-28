@@ -129,8 +129,8 @@ Never tagged: `bin/cmd` (a C++ program, not a Go module; its binary is the `ext`
 and the test modules under `tests/`. The repository root is the workspace (`go.work`) and holds no module.
 
 **The products are programs, not libraries** (decided 2026-12-28). `src/ctx`, `src/ctn` and `src/cto` are Go
-modules so that they build, but they are not published and get no new tags: a product ships as its binary,
-and CTN and CTO also as the Ext package each seals, installed by `scripts/install-product.sh`. A round raises
+modules so that they build, but they are not published and get no new tags: a product ships as its binary
+and as the Ext package it seals, installed by `scripts/install-product.sh`. A round raises
 their requirements like any other workspace module's, and `scripts/check-standalone-modules.sh` still builds
 them on their own. `src/ctn/v0.1.0`, `src/ctn/v0.2.0`, `src/cto/v0.1.0` and `src/cto/v0.2.0` stay for the
 consumers that require them: outside Go code that imports a contract package (`src/ctn/contract`,

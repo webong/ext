@@ -50,6 +50,10 @@ try {
     if (Test-Path (Join-Path $extBin 'ext-packages')) { throw 'the installer installed a product' }
     & (Join-Path $root 'scripts\install-product.ps1') -BinDir $extBin ctx
     Assert-Success 'ctx product installation'
+    # The product is an Ext package; trusting it places ctx.exe beside ext.exe.
+    if (Test-Path (Join-Path $extBin 'ctx.exe')) { throw 'ctx is on PATH before its package is trusted' }
+    & (Join-Path $extBin 'ext.exe') package trust ext/ctx | Out-Null
+    Assert-Success 'ctx package trust'
     # ctx is a program beside ext, never an ext command.
     $ctxVersion = (& (Join-Path $extBin 'ctx.exe') version | Select-Object -First 1)
     if ($ctxVersion -notmatch '^ctx ') { throw "ctx version printed: $ctxVersion" }
@@ -72,6 +76,8 @@ try {
     Assert-Success 'source installation'
     & (Join-Path $root 'scripts\install-product.ps1') -BinDir $bin ctx
     Assert-Success 'ctx product installation'
+    & (Join-Path $bin 'ext.exe') package trust ext/ctx | Out-Null
+    Assert-Success 'ctx package trust'
     $env:EXT_BIN_DIR = $bin
     # Adapters are Ext packages: ext installs and trusts each one, and ctx only consumes them.
     Get-ChildItem $adaptersDir -Directory | ForEach-Object {

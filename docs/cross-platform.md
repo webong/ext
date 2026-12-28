@@ -42,11 +42,13 @@ Build and install `ext` locally (installs `ext` and the engine's C libraries alo
 ext version
 ~~~
 
-Install the standalone product programs (`ctx`, `ctn`, `cto`) beside `ext` from a
-source checkout:
+Install the standalone product programs (`ctx`, `ctn`, `cto`) from a source checkout. Each is
+installed as an Ext package, and trusting the package places its program beside `ext`
+(`--program`, or `-Program` on Windows, copies the program alone, with no package):
 
 ~~~sh
 ./scripts/install-product.sh
+ext package trust ext/ctx
 ctx version
 ~~~
 
@@ -56,6 +58,7 @@ On Windows, from a source checkout:
 .\install.ps1
 ext.exe version
 .\scripts\install-product.ps1
+ext.exe package trust ext/ctx
 ctx.exe version
 ~~~
 

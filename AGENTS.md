@@ -11,9 +11,11 @@ Ext libraries own generic adapter contracts, validation, package trust, and
 invocation. CTX, CTN and CTO are products built on Ext: each is a program of its own with its
 own command line (`ctx`, `ctn`, `cto`), never an ext command, and owns its own selection. ext's
 command line carries no product (decided 2026-12-24): there is no `ext ctx`, `ext ctn`, `ext cto`
-or `ext sandbox`, and no product serves `ext.command/v1`. A product that serves a capability
-contract (CTN `ext.content.verify/v1`, CTO `ext.sandbox.admission/v1`) is also installed as an Ext
-package for it; CTX serves none and is no package. Adapters are ext adapters,
+or `ext sandbox`, and no product serves `ext.command/v1`. Every product is installed as an Ext
+package (`src/<product>/package.json`) whose `ext.launcher/v1` launcher is its program, so trusting
+the package places the program on PATH; CTN and CTO also serve a capability contract through theirs
+(CTN `ext.content.verify/v1`, CTO `ext.sandbox.admission/v1`), and CTX's carries only its program
+(decided 2026-12-28). Adapters are ext adapters,
 not owned by the interface invoking them. `ext` is the main installer
 and the engine's command; the products consume declared capabilities
 through Ext's libraries. Adapter management is `ext package` and `ext source`; no product has an adapter command of its own, and
@@ -92,7 +94,7 @@ as the installed package (its entrypoint declares `"transport": "socket"`, so `E
 ext plugin contracts are the product's API, and `ext.command/v1` is not one of them. The code behind
 both is private (`internal/entry` and `internal/app`), and no product exports `Run`. `ext` is the
 main installer and its release archive carries ext and the engine's libraries only;
-`scripts/install-product.sh` installs the products beside it. Its `ext bridge --config` command owns the
+`scripts/install-product.sh` installs the products as packages (`--program` copies a program alone). Its `ext bridge --config` command owns the
 JSON-line transport bridge in `bin/cmd`; it serves JSON lines only, and ext ships no HashiCorp bridge executable
 (a HashiCorp host launches its plugin itself, with no ext command in the path). ext-go
 retains only the reusable transport libraries. A product

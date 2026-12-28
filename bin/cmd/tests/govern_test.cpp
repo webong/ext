@@ -1,4 +1,4 @@
-// Tests for "ext package govern": bind, bindings, drift detection, unbind, and
+// Tests for "ext package govern": bind, bindings, rules, drift detection, unbind, and
 // unified cross-manager audit (packages, grants, privilege events, drift).
 #include <unistd.h>
 
@@ -77,7 +77,7 @@ int main() {
   Json audit = Json::parse(out_s);
   CHECK_EQ(audit["drift"]["ok"].as_int(), std::int64_t(1));
 
-  // 5. Mutate homebrew inventory to 17.0.14 -> drift & audit exit 1!
+  // 5. Homebrew updates openjdk@17 to 17.0.14.
   {
     LedgerObject ledger = LedgerObject::open(cfg);
     ledger.call("inventory_record", Json::parse(
@@ -86,12 +86,55 @@ int main() {
         R"("scopes":[{"id":"system","kind":"system","location":"/opt/homebrew","coverage":{"state":"complete"},"observed_at":"2026-12-23T12:05:00Z"}],)"
         R"("installations":[{"id":"openjdk@17","scope":"system","kind":"runtime","package":"openjdk@17","version":"17.0.14"}],)"
         R"("instances":[]}})"));
+    // The java adapter's rescan claims the updated installation.
+    Json inv = ledger.call("resolve_inventory", Json::object());
+    const std::string inst_key = inv["installations"].as_array()[0]["vertex_id"].str();
+    ledger.call("claims_record", Json::parse(
+        R"json({"adapter":"java","run":{"status":"ok","at":"2026-12-23T12:05:00Z"},"report":{"version":1,"coverage":{"state":"complete"},"observed_at":"2026-12-23T12:05:00Z","claims":[{"id":"openjdk17","installation":")json" +
+        inst_key +
+        R"json(","capability":"jdk","version":"17.0.14","binding":{"env":{},"path":[],"programs":{}}}]}})json"));
+  }
+  // repo/app is not pinned, and 17.0.14 is inside >=17,<22: it followed the update.
+  CHECK_EQ(run({"drift", "--json"}, &out_s, &err_s), 0);
+  Json report = Json::parse(out_s);
+  CHECK_EQ(report["updated"].as_int(), std::int64_t(1));
+  CHECK_EQ(report["items"].as_array()[0]["status"].str(), std::string("updated"));
+  // The claim records no paths, so the live check has nothing missing to find.
+  CHECK_EQ(report["items"].as_array()[0]["paths"].str(), std::string("ok"));
+
+  // 6. A rule that requires a pin for every jdk consumer: repo/app now drifts, and an
+  //    unpinned bind is refused before resolving.
+  CHECK_EQ(run({"rule", "set", "*", "jdk"}, &out_s, &err_s), 2);
+  CHECK_EQ(run({"rule", "set", "*", "jdk", "--constraint", "latest"}, &out_s, &err_s), 2);
+  CHECK_EQ(run({"rule", "set", "*", "jdk", "--require-pin"}, &out_s, &err_s), 0);
+  CHECK_EQ(run({"rules", "--consumer", "repo/app", "--json"}, &out_s, &err_s), 0);
+  CHECK_EQ(Json::parse(out_s)["rules"].as_array().size(), std::size_t(1));
+  CHECK_EQ(run({"drift", "--json"}, &out_s, &err_s), 1);
+  CHECK_EQ(Json::parse(out_s)["items"].as_array()[0]["reason"].str(), std::string("pin-required"));
+  CHECK_EQ(run({"audit", "--json"}, &out_s, &err_s), 1);
+  CHECK_EQ(run({"bind", "repo/other", "jdk"}, &out_s, &err_s), 1);
+  CHECK(err_s.find("requires a pin") != std::string::npos);
+
+  // 7. Bound again with a pin, repo/app satisfies the rule; an update now breaks the pin.
+  CHECK_EQ(run({"bind", "repo/app", "jdk>=17,<22", "--pin", "java:openjdk17"}, &out_s, &err_s), 0);
+  CHECK_EQ(run({"drift"}, &out_s, &err_s), 0);
+  CHECK(out_s.find("PATHS") != std::string::npos);
+  {
+    LedgerObject ledger = LedgerObject::open(cfg);
+    ledger.call("inventory_record", Json::parse(
+        R"({"installer":"homebrew","run":{"status":"ok","at":"2026-12-23T12:10:00Z"},)"
+        R"("report":{"version":1,"all_scopes":true,)"
+        R"("scopes":[{"id":"system","kind":"system","location":"/opt/homebrew","coverage":{"state":"complete"},"observed_at":"2026-12-23T12:10:00Z"}],)"
+        R"("installations":[{"id":"openjdk@17","scope":"system","kind":"runtime","package":"openjdk@17","version":"17.0.15"}],)"
+        R"("instances":[]}})"));
   }
   CHECK_EQ(run({"drift", "--json"}, &out_s, &err_s), 1);
-  CHECK_EQ(Json::parse(out_s)["drifted"].as_int(), std::int64_t(1));
-  CHECK_EQ(run({"audit", "--json"}, &out_s, &err_s), 1);
+  report = Json::parse(out_s);
+  CHECK_EQ(report["drifted"].as_int(), std::int64_t(1));
+  CHECK_EQ(report["items"].as_array()[0]["reason"].str(), std::string("version-changed"));
+  CHECK_EQ(run({"rule", "unset", "*", "jdk"}, &out_s, &err_s), 0);
 
-  // 6. Unbind clears drift.
+  // 8. Unbind clears drift.
   CHECK_EQ(run({"unbind", "repo/app", "jdk"}, &out_s, &err_s), 0);
   CHECK_EQ(run({"drift", "--json"}, &out_s, &err_s), 0);
 

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "Fixtures for the ext.govern ledger namespace: consumer binding validation and drift detection.",
+  "about": "Fixtures for the ext.govern ledger namespace: validation of consumer bindings and of the rules that govern them. tests/govern.c drives binding, rules and drift over a store.",
   "bindings": [
     {
       "name": "valid-jdk-binding",
@@ -54,6 +54,171 @@
         "version": "17.0.13",
         "bound_at": "2026-12-23T12:00:00Z",
         "extra": 1
+      }
+    },
+    {
+      "name": "valid-unpinned-without-constraint",
+      "valid": true,
+      "binding": {
+        "consumer": "repo/app",
+        "capability": "jdk",
+        "claim_id": "java:openjdk17",
+        "installation": "openjdk@17",
+        "installer": "homebrew",
+        "version": "17.0.13",
+        "bound_at": "2026-12-23T12:00:00Z",
+        "pinned": false
+      }
+    },
+    {
+      "name": "reject-wildcard-consumer",
+      "valid": false,
+      "binding": {
+        "consumer": "*",
+        "capability": "jdk",
+        "claim_id": "java:openjdk17",
+        "installation": "openjdk@17",
+        "installer": "homebrew",
+        "version": "17.0.13",
+        "bound_at": "2026-12-23T12:00:00Z"
+      }
+    },
+    {
+      "name": "reject-wildcard-capability",
+      "valid": false,
+      "binding": {
+        "consumer": "repo/app",
+        "capability": "*",
+        "claim_id": "java:openjdk17",
+        "installation": "openjdk@17",
+        "installer": "homebrew",
+        "version": "17.0.13",
+        "bound_at": "2026-12-23T12:00:00Z"
+      }
+    },
+    {
+      "name": "reject-version-outside-own-constraint",
+      "valid": false,
+      "binding": {
+        "consumer": "repo/app",
+        "capability": "jdk",
+        "claim_id": "java:openjdk17",
+        "installation": "openjdk@17",
+        "installer": "homebrew",
+        "version": "17.0.13",
+        "bound_at": "2026-12-23T12:00:00Z",
+        "constraint": ">=21"
+      }
+    },
+    {
+      "name": "reject-unparseable-constraint",
+      "valid": false,
+      "binding": {
+        "consumer": "repo/app",
+        "capability": "jdk",
+        "claim_id": "java:openjdk17",
+        "installation": "openjdk@17",
+        "installer": "homebrew",
+        "version": "17.0.13",
+        "bound_at": "2026-12-23T12:00:00Z",
+        "constraint": "seventeen"
+      }
+    },
+    {
+      "name": "reject-non-boolean-pinned",
+      "valid": false,
+      "binding": {
+        "consumer": "repo/app",
+        "capability": "jdk",
+        "claim_id": "java:openjdk17",
+        "installation": "openjdk@17",
+        "installer": "homebrew",
+        "version": "17.0.13",
+        "bound_at": "2026-12-23T12:00:00Z",
+        "pinned": "yes"
+      }
+    }
+  ],
+  "rules": [
+    {
+      "name": "valid-require-pin-for-everyone",
+      "valid": true,
+      "rule": {
+        "consumer": "*",
+        "capability": "jdk",
+        "set_at": "2026-12-28T12:00:00Z",
+        "require_pin": true
+      }
+    },
+    {
+      "name": "valid-constraint-for-one-consumer",
+      "valid": true,
+      "rule": {
+        "consumer": "repo/app",
+        "capability": "jdk",
+        "set_at": "2026-12-28T12:00:00Z",
+        "constraint": ">=17,<22"
+      }
+    },
+    {
+      "name": "valid-pin-and-constraint-for-everything",
+      "valid": true,
+      "rule": {
+        "consumer": "*",
+        "capability": "*",
+        "set_at": "2026-12-28T12:00:00Z",
+        "require_pin": true,
+        "constraint": ">=1.0.0"
+      }
+    },
+    {
+      "name": "reject-rule-asking-nothing",
+      "valid": false,
+      "rule": {
+        "consumer": "*",
+        "capability": "jdk",
+        "set_at": "2026-12-28T12:00:00Z",
+        "require_pin": false
+      }
+    },
+    {
+      "name": "reject-unparseable-constraint",
+      "valid": false,
+      "rule": {
+        "consumer": "*",
+        "capability": "jdk",
+        "set_at": "2026-12-28T12:00:00Z",
+        "constraint": "latest"
+      }
+    },
+    {
+      "name": "reject-missing-set-at",
+      "valid": false,
+      "rule": {
+        "consumer": "*",
+        "capability": "jdk",
+        "require_pin": true
+      }
+    },
+    {
+      "name": "reject-empty-consumer",
+      "valid": false,
+      "rule": {
+        "consumer": "",
+        "capability": "jdk",
+        "set_at": "2026-12-28T12:00:00Z",
+        "require_pin": true
+      }
+    },
+    {
+      "name": "reject-unknown-field",
+      "valid": false,
+      "rule": {
+        "consumer": "*",
+        "capability": "jdk",
+        "set_at": "2026-12-28T12:00:00Z",
+        "require_pin": true,
+        "scope": "all"
       }
     }
   ]

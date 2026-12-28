@@ -365,7 +365,8 @@ static int call_library(const char *op, const lj_value *in, char **out, size_t *
   if (!strcmp(op, "privilege_namespace") || !strcmp(op, "privilege_validate_intent") ||
       !strcmp(op, "privilege_validate_outcome"))
     return ll_privilege_operation(ctx, op, in, out, out_len);
-  if (!strcmp(op, "govern_namespace") || !strcmp(op, "govern_validate_binding"))
+  if (!strcmp(op, "govern_namespace") || !strcmp(op, "govern_validate_binding") ||
+      !strcmp(op, "govern_validate_rule"))
     return ll_govern_operation(ctx, op, in, out, out_len);
   if (!strcmp(op, "service_render")) return ll_service_render(ctx, in, out, out_len);
   if (!strcmp(op, "volume_create") || !strcmp(op, "volume_inspect") || !strcmp(op, "volume_remove"))
@@ -519,7 +520,9 @@ static int call_store(ext_ledger_store *s, const char *op, const lj_value *in, c
       !strcmp(op, "privilege_view"))
     return ll_privilege_store_operation(s, ctx, op, in, out, out_len);
   if (!strcmp(op, "govern_bind") || !strcmp(op, "govern_unbind") ||
-      !strcmp(op, "govern_bindings") || !strcmp(op, "govern_drift"))
+      !strcmp(op, "govern_bindings") || !strcmp(op, "govern_drift") ||
+      !strcmp(op, "govern_rule_set") || !strcmp(op, "govern_rule_unset") ||
+      !strcmp(op, "govern_rules"))
     return ll_govern_store_operation(s, ctx, op, in, out, out_len);
   if (!strcmp(op, "register")) {
     if ((rc = encoded(in, "schema", &text, &n))) return rc;

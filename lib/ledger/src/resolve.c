@@ -453,6 +453,13 @@ static int version_satisfies(const char *version, const constraint_t *c) {
   return 1;
 }
 
+int ll_version_satisfies(const char *version, const char *constraint) {
+  constraint_t c;
+  if (!parse_constraint(constraint, &c))
+    return -1;
+  return version_satisfies(version, &c);
+}
+
 static int binding_valid(const lj_value *b, int allow_template) {
   if (!fields(b, "|env|path|programs|"))
     return 0;

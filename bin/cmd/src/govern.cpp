@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "ext_ledger.h"
 #include "home.hpp"
 #include "ledger.hpp"
 #include "text.hpp"
@@ -18,6 +19,9 @@ const char* const kGovernUsage =
     "usage: ext package govern bind <consumer> <requirement> [--pin ID] [--json]\n"
     "       ext package govern unbind <consumer> <capability>\n"
     "       ext package govern bindings [--consumer NAME] [--json]\n"
+    "       ext package govern rule set <consumer|*> <capability|*> [--require-pin] [--constraint RANGE] [--json]\n"
+    "       ext package govern rule unset <consumer|*> <capability|*>\n"
+    "       ext package govern rules [--consumer NAME] [--capability NAME] [--json]\n"
     "       ext package govern drift [--consumer NAME] [--json]\n"
     "       ext package govern audit [--json]";
 
@@ -107,8 +111,26 @@ int run_bind(const PackageStore& store, const Args& args, Streams& io) {
     return 2;
   }
   LedgerObject ledger = open_ledger_rw(store);
+  // The rules that apply to this consumer and capability: a rule that requires a pin is
+  // reported before resolving, and a rule's constraint narrows what resolve may choose.
+  // The ledger enforces both again when it records the binding.
+  Json rules_in = Json::object();
+  rules_in.set("consumer", consumer).set("capability", req["capability"].str());
+  const Json rules = ledger.call("govern_rules", rules_in)["rules"];
+  std::string narrowed = req["constraint"].str();
+  for (const Json& r : rules.is_array() ? rules.as_array() : std::vector<Json>{}) {
+    if (r["require_pin"].is_bool() && r["require_pin"].as_bool() && pin.empty()) {
+      io.err << "ext: package govern bind: the rule for " << r["consumer"].str() << " "
+             << r["capability"].str() << " requires a pin; pass --pin ID\n";
+      return 1;
+    }
+    const std::string c = r["constraint"].str();
+    if (!c.empty()) narrowed = narrowed.empty() ? c : narrowed + "," + c;
+  }
+  Json resolve_req = req;
+  if (!narrowed.empty()) resolve_req.set("constraint", narrowed);
   Json resolve_in = Json::object();
-  resolve_in.set("requirement", req).set("verify_paths", false);
+  resolve_in.set("requirement", resolve_req).set("verify_paths", false);
   if (!pin.empty()) {
     Json pol = Json::object();
     pol.set("pin", pin);
@@ -134,7 +156,16 @@ int run_bind(const PackageStore& store, const Args& args, Streams& io) {
 
   Json bind_in = Json::object();
   bind_in.set("binding", binding);
-  Json committed = ledger.call("govern_bind", bind_in);
+  Json committed;
+  try {
+    committed = ledger.call("govern_bind", bind_in);
+  } catch (const LedgerError& e) {
+    if (e.status != EXT_LEDGER_DENIED) throw;
+    io.err << "ext: package govern bind: a govern rule for " << consumer << " "
+           << req["capability"].str() << " does not allow this binding "
+           << "(see: ext package govern rules --consumer " << consumer << ")\n";
+    return 1;
+  }
   if (json_out) {
     Json out = Json::object();
     out.set("id", committed["id"].str()).set("binding", binding);
@@ -188,6 +219,95 @@ int run_bindings(const PackageStore& store, const Args& args, Streams& io) {
   return 0;
 }
 
+int run_rule(const PackageStore& store, const Args& args, Streams& io) {
+  if (args.size() < 3 || (args[0] != "set" && args[0] != "unset")) {
+    io.err << kGovernUsage << '\n';
+    return 2;
+  }
+  const std::string& consumer = args[1];
+  const std::string& capability = args[2];
+  LedgerObject ledger = open_ledger_rw(store);
+  if (args[0] == "unset") {
+    if (args.size() != 3) {
+      io.err << kGovernUsage << '\n';
+      return 2;
+    }
+    Json in = Json::object();
+    in.set("consumer", consumer).set("capability", capability);
+    ledger.call("govern_rule_unset", in);
+    io.out << "removed the rule for " << consumer << " " << capability << '\n';
+    return 0;
+  }
+  bool require_pin = false, json_out = false;
+  std::string constraint;
+  for (std::size_t i = 3; i < args.size(); ++i) {
+    if (args[i] == "--require-pin") require_pin = true;
+    else if (args[i] == "--json") json_out = true;
+    else if (args[i] == "--constraint" && i + 1 < args.size()) constraint = args[++i];
+    else { io.err << kGovernUsage << '\n'; return 2; }
+  }
+  if (!require_pin && constraint.empty()) {
+    io.err << "ext: package govern rule set: give --require-pin, --constraint RANGE, or both\n";
+    return 2;
+  }
+  Json rule = Json::object();
+  rule.set("consumer", consumer).set("capability", capability).set("set_at", now_rfc3339());
+  if (require_pin) rule.set("require_pin", true);
+  if (!constraint.empty()) rule.set("constraint", constraint);
+  Json in = Json::object();
+  in.set("rule", rule);
+  Json committed;
+  try {
+    committed = ledger.call("govern_rule_set", in);
+  } catch (const LedgerError& e) {
+    if (e.status != EXT_LEDGER_INVALID) throw;
+    io.err << "ext: package govern rule set: not a valid rule (check the constraint \""
+           << constraint << "\")\n";
+    return 2;
+  }
+  if (json_out) {
+    Json out = Json::object();
+    out.set("id", committed["id"].str()).set("rule", rule);
+    io.out << out.dump() << '\n';
+  } else {
+    io.out << "rule for " << consumer << " " << capability << ":"
+           << (require_pin ? " requires a pin" : "")
+           << (require_pin && !constraint.empty() ? "," : "")
+           << (constraint.empty() ? "" : " requires " + constraint) << '\n';
+  }
+  return 0;
+}
+
+int run_rules(const PackageStore& store, const Args& args, Streams& io) {
+  std::string consumer, capability;
+  bool json_out = false;
+  for (std::size_t i = 0; i < args.size(); ++i) {
+    if (args[i] == "--json") json_out = true;
+    else if (args[i] == "--consumer" && i + 1 < args.size()) consumer = args[++i];
+    else if (args[i] == "--capability" && i + 1 < args.size()) capability = args[++i];
+    else { io.err << kGovernUsage << '\n'; return 2; }
+  }
+  LedgerObject ledger = open_ledger_rw(store);
+  Json in = Json::object();
+  if (!consumer.empty()) in.set("consumer", consumer);
+  if (!capability.empty()) in.set("capability", capability);
+  Json res = ledger.call("govern_rules", in);
+  if (json_out) {
+    io.out << res.dump() << '\n';
+    return 0;
+  }
+  std::vector<Row> rows{{"CONSUMER", "CAPABILITY", "REQUIRES PIN", "CONSTRAINT"}};
+  if (res["rules"].is_array()) {
+    for (const Json& r : res["rules"].as_array()) {
+      rows.push_back({r["consumer"].str(), r["capability"].str(),
+                      r["require_pin"].is_bool() && r["require_pin"].as_bool() ? "yes" : "no",
+                      r["constraint"].str()});
+    }
+  }
+  io.out << format_table(rows);
+  return 0;
+}
+
 int run_drift(const PackageStore& store, const Args& args, Streams& io) {
   std::string consumer;
   bool json_out = false;
@@ -203,11 +323,13 @@ int run_drift(const PackageStore& store, const Args& args, Streams& io) {
   if (json_out) {
     io.out << report.dump() << '\n';
   } else {
-    std::vector<Row> rows{{"CONSUMER", "CAPABILITY", "STATUS", "BOUND", "CURRENT", "REASON"}};
+    std::vector<Row> rows{{"CONSUMER", "CAPABILITY", "STATUS", "PINNED", "BOUND", "CURRENT", "PATHS", "REASON"}};
     if (report["items"].is_array()) {
       for (const Json& it : report["items"].as_array()) {
         rows.push_back({it["consumer"].str(), it["capability"].str(), it["status"].str(),
-                        it["bound_version"].str(), it["current_version"].str(), it["reason"].str()});
+                        it["pinned"].is_bool() && it["pinned"].as_bool() ? "yes" : "no",
+                        it["bound_version"].str(), it["current_version"].str(), it["paths"].str(),
+                        it["reason"].str()});
       }
     }
     io.out << format_table(rows);
@@ -255,8 +377,10 @@ int run_audit(const PackageStore& store, const Trust& trust, const Args& args, S
            << "elevation grants: " << (all_grants.is_array() ? all_grants.as_array().size() : 0) << '\n'
            << "privilege events: "
            << (priv_view["records"].is_array() ? priv_view["records"].as_array().size() : 0) << '\n'
+           << "rules: " << drift["rules"].as_int() << '\n'
            << "bindings: " << drift["total"].as_int()
            << " (ok=" << drift["ok"].as_int()
+           << ", updated=" << drift["updated"].as_int()
            << ", drifted=" << drift["drifted"].as_int()
            << ", missing=" << drift["missing"].as_int()
            << ", unscanned=" << drift["unscanned"].as_int() << ")\n";
@@ -277,6 +401,8 @@ int run_package_govern(const PackageStore& store, const Trust& trust, const Args
     if (sub == "bind") return run_bind(store, rest, io);
     if (sub == "unbind") return run_unbind(store, rest, io);
     if (sub == "bindings") return run_bindings(store, rest, io);
+    if (sub == "rule") return run_rule(store, rest, io);
+    if (sub == "rules") return run_rules(store, rest, io);
     if (sub == "drift") return run_drift(store, rest, io);
     if (sub == "audit") return run_audit(store, trust, rest, io);
     io.err << "ext: unknown govern command \"" << sub << "\"\n" << kGovernUsage << '\n';

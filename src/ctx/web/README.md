@@ -3,9 +3,9 @@
 `github.com/webong/ext/src/ctx/web` is the Go package subtree of [`src/ctx/web`](docs/OVERVIEW.md)
 in module `src/ctx`: the web code that runs on the host, outside any browser. Any ext
 product or other program can use it. These packages do not depend on the plugin engine,
-an adapter, a browser engine, or any CTX application code. They version with the `src/ctx`
-module and carry no tags of their own; the module path `github.com/webong/ext/res/web/host`
-that came before them is never tagged again.
+an adapter, a browser engine, or any CTX application code. The `src/ctx` product module
+is not published and carries no Go release tags; the module path
+`github.com/webong/ext/res/web/host` that came before them is never tagged again.
 
 Packages are grouped by role. The group directories (`manage`, `artifact`, `engine`) hold
 packages, not Go files of their own.

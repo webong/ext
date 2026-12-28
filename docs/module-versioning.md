@@ -124,8 +124,8 @@ module proxy.
 | `pkg/ext-go/hashicorp` | the go-plugin (gRPC) backend | `engine`; go-plugin, gRPC |
 | `pkg/ext-go/yaegi` | the Go source backend, interpreted by yaegi | `engine`; yaegi |
 | `pkg/ext-go` | the umbrella: requires `engine` and `cgoengine` at matching versions, and holds benchmarks that need several modules; no root package | `engine`, `cgoengine` |
-| `src/ctn`, `src/cto` | the CTN and CTO standalone product programs, with their contracts as packages (`src/ctn/contract`, `src/cto/sandbox`) | ext-go modules |
-| `src/ctx` | the CTX standalone product program, with `src/ctx/system` and `src/ctx/web`; not tagged yet, so `go.work` resolves it from the tree | ext-go modules |
+| `src/ctn`, `src/cto` | the CTN and CTO product libraries, with their contracts as packages (`src/ctn/contract`, `src/cto/sandbox`) | ext-go modules |
+| `src/ctx` | the CTX product library, with `src/ctx/system` and `src/ctx/web`; not tagged yet, so `go.work` resolves it from the tree | ext-go modules |
 
 Never tagged: `bin/cmd` (a C++ program, not a Go module; its binary is the `ext` release package), the example modules under `examples/`
 and the test modules under `tests/`. The repository root is the workspace (`go.work`) and holds no module.

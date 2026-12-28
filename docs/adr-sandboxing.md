@@ -437,6 +437,19 @@ Taken by the user on 2026-11-19.
 
 ## Phases
 
+Where each stands, as of 2026-12-28:
+
+- **Phase 1 is done.** `src/cto/sandbox` and its fixtures; `boundary` in the backend profile
+  and boundary-aware route resolution in C (`lib/pledge/testdata/v1/route-cases.json`) and Go
+  (`BackendProfile.Boundary`); CTN gets the boundary through CTO's admission (section 9).
+- **Phase 2 is partly done.** `cto exec` confines on Linux (Landlock and seccomp) and macOS
+  (Seatbelt), with network `none`. Not yet: the Windows driver (AppContainer and a job
+  object), the `app-sandbox` driver, and a grant on the engines' process launch; runners reach
+  confinement by starting `cto exec` as the command.
+- **Phases 3 and 4 have not started.** The drivers report `network.proxy` as missing, the
+  manifest has no `requests`, `lib/ledger` has no launch record, and WebAssembly has no
+  per-host-call deadline.
+
 1. **Contract.**
    - `src/cto/sandbox` with its fixtures: the levels, the vocabulary, grants, capabilities and
      reports.

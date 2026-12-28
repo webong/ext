@@ -34,7 +34,7 @@ An area is named `<workflow>/<name>`, and the workflow it names runs its jobs:
 
 | Area | Tests |
 | --- | --- |
-| `engine/pledge` | `lib/pledge`, the C plugin engine, on every toolchain, and its fuzzer |
+| `engine/pledge` | `lib/pledge`, the C plugin engine, on every toolchain (`posix`, `windows`, `windows-arm64`, `windows-msvc`), its suites under the address, undefined-behavior and thread sanitizers with the installed-package check (`sanitize`, on Linux and macOS), its fuzzer (`fuzz`, with `ci:full`), and the Go and C engines measured against each other (`bench`, each linkage on Linux and static on macOS, only on a push to `main` and without failing the run; the report is the cell's artifact) |
 | `engine/ledger` | `lib/ledger`, the C ledger, on every toolchain |
 | `engine/agenda` | `lib/agenda`, the C workflow engine, on every toolchain |
 | `engine/embed` | the static ledger, Agenda and pledge linked into one shared library that exports none of their API, loaded beside Ext's own shared libraries (`tests/embed`) |
@@ -46,7 +46,7 @@ An area is named `<workflow>/<name>`, and the workflow it names runs its jobs:
 | `runtime/swift` | the Swift SDK (`pkg/ext-darwin`): its package tests and the Objective-C check, on macOS |
 | `runtime/java` | the Java SDK (`pkg/ext-android`) over JNI on the JVM |
 | `runtime/python`, `runtime/ruby`, `runtime/php`, `runtime/lua`, `runtime/dotnet` | each JSON-line SDK (`sdk`, and the Lua rock as `rock`) and the shared host cases on that language's host (`hosts`, `hosts-windows`) |
-| `runtime/interop` | every language against each other, statically or dynamically linked: the cross-language suite (`tests/crosslang`) on the Go engine (`go-engine`, once per OS), the C engine's sanitizer suites and benchmarks with the suite on the C engine (`c-engine`, each linkage on Linux and macOS) |
+| `runtime/interop` | every language against each other, statically or dynamically linked: the cross-language suite (`tests/crosslang`) on the Go engine (`go-engine`, once per OS), the Go binding and the suite on the C engine (`c-engine`, each linkage on Linux and macOS) |
 | `base/ext` | the `ext` command on each OS: package acceptance, the product programs, the Windows source installer on Windows, and the installer and native integration tests elsewhere |
 | `base/ctx` | the context manager (`src/ctx`, with its web, system and ledger contracts) and its examples, on each OS |
 | `base/ctn` | the content manager (`src/ctn`) and its intelligence contracts, with the race detector |
@@ -120,7 +120,7 @@ Go-engine interop suite, the `ext` command's own tests (`base/cmd`), whose binar
 builds and drives on macOS while `base/cmd` runs the tests on Linux, and the PHP, Lua and .NET hosts,
 which load the engine's shared library on macOS as the Python host does (ctypes) while the Ruby host
 covers a native extension built against it. A push to `main` then runs only the non-`on_request`
-macOS cells (22 instead of 39), routing the `self_hosted` subset (12) to the self-hosted runner
+macOS cells (24 instead of 42), routing the `self_hosted` subset (14) to the self-hosted runner
 when it is set so it asks GitHub for only the remaining hosted macOS runners (10).
 Starting every macOS cell at once had left some cells waiting long enough for GitHub to cancel them. They run
 with `ci:full`, and a job must keep at least one cell that is not on request (`plan.py --check`).

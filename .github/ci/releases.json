@@ -770,6 +770,81 @@
       },
       "registry": null,
       "distribute": false
+    },
+    "ctx": {
+      "tag_prefixes": [
+        "ctx-v"
+      ],
+      "workflow": "base",
+      "version_default": "0.0.0",
+      "publishes": "ctx, the context manager: its program and sealed Ext package for every target, and the package index (GitHub release)",
+      "build": [
+        {
+          "name": "ctx build (ubuntu-latest)",
+          "runner": "ubuntu-latest",
+          "script": "scripts/release/ctx/build.sh",
+          "vars": {},
+          "setup": {
+            "go": "1.27.x",
+            "go_cache": "true"
+          },
+          "artifact": "release-ctx-ubuntu-latest",
+          "timeout": 30
+        }
+      ],
+      "publish_setup": {},
+      "registry": null,
+      "distribute": false
+    },
+    "ctn": {
+      "tag_prefixes": [
+        "ctn-v"
+      ],
+      "workflow": "base",
+      "version_default": "0.0.0",
+      "publishes": "ctn, the content manager: its program and sealed Ext package for every target, and the package index (GitHub release)",
+      "build": [
+        {
+          "name": "ctn build (ubuntu-latest)",
+          "runner": "ubuntu-latest",
+          "script": "scripts/release/ctn/build.sh",
+          "vars": {},
+          "setup": {
+            "go": "1.27.x",
+            "go_cache": "true"
+          },
+          "artifact": "release-ctn-ubuntu-latest",
+          "timeout": 30
+        }
+      ],
+      "publish_setup": {},
+      "registry": null,
+      "distribute": false
+    },
+    "cto": {
+      "tag_prefixes": [
+        "cto-v"
+      ],
+      "workflow": "base",
+      "version_default": "0.0.0",
+      "publishes": "cto, control: its program and sealed Ext package for every target, and the package index (GitHub release)",
+      "build": [
+        {
+          "name": "cto build (ubuntu-latest)",
+          "runner": "ubuntu-latest",
+          "script": "scripts/release/cto/build.sh",
+          "vars": {},
+          "setup": {
+            "go": "1.27.x",
+            "go_cache": "true"
+          },
+          "artifact": "release-cto-ubuntu-latest",
+          "timeout": 30
+        }
+      ],
+      "publish_setup": {},
+      "registry": null,
+      "distribute": false
     }
   }
 }

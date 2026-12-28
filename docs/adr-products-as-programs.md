@@ -139,7 +139,10 @@ Steps, each with its own pull request:
   the package's program (#372).
 - `src/ctx/package.json` with `ext.launcher/v1`, and launchers for CTN and CTO; the source installer and
   the acceptance scripts seal and install all three, and `--program` copies a program alone.
-- Product releases in `release.yml` and the package table of [module versioning](module-versioning.md).
+- Product releases in `release.yml` and the package table of [module versioning](module-versioning.md)
+  (`scripts/release/product.sh`). Until `ext bundle fetch` reads packages, a release's citation is its
+  `index.json`, the package source `ext package index` writes, which pins each target's package by
+  digest; `checksums.txt` covers the program archives.
 - Reporting a product found on `PATH` but not installed as a package.
 - `ext bundle fetch` for a package by citation, and `ext bundle bind` for a contract, with the contract
   descriptions in the `ext` release.

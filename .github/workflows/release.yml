@@ -39,6 +39,9 @@ on:
       - 'ext-web-v*'
       - 'ext-zig-v*'
       - 'ext-v*'
+      - 'ctx-v*'
+      - 'ctn-v*'
+      - 'cto-v*'
   workflow_dispatch:
     inputs:
       package:
@@ -62,6 +65,9 @@ on:
           - ext-web
           - ext-zig
           - ext
+          - ctx
+          - ctn
+          - cto
       version:
         description: Version to build (empty takes the package's default)
         type: string

@@ -17,7 +17,7 @@ tools="$(ls -d "$sdk"/build-tools/* 2>/dev/null | sort -V | tail -1)"
 [[ -f "$jar" && -x "$tools/aapt2" && -x "$tools/d8" ]] || { echo "need an Android platform and build-tools under $sdk" >&2; exit 1; }
 adb="$sdk/platform-tools/adb"
 sdkpkg=pkg/ext-android
-package=io.ext.plugin.webviewtest
+package=io.ext.wasm.webviewtest
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/ext-android-webview.XXXXXX")"
 emulator_pid=""
@@ -32,8 +32,9 @@ trap cleanup EXIT
 ./scripts/plugin-mobile-assets.sh --check
 mkdir -p "$work/classes" "$work/dex" "$work/assets"
 cp "$guest" "$work/assets/wasm-guest.wasm"
-javac -Xlint:all --release 11 -classpath "$jar" -d "$work/classes" \
-  $(find "$sdkpkg/src/android/java" "$sdkpkg/src/androidTest/java" -name '*.java')
+javac -Xlint:all --release 17 -classpath "$jar" -d "$work/classes" \
+  "$sdkpkg"/src/android/java/io/ext/wasm/webview/*.java \
+  "$sdkpkg"/src/androidTest/java/io/ext/wasm/webviewtest/*.java
 "$tools/d8" --lib "$jar" --min-api 24 --output "$work/dex" $(find "$work/classes" -name '*.class')
 "$tools/aapt2" link -o "$work/base.apk" -I "$jar" --manifest "$sdkpkg/src/androidTest/AndroidManifest.xml" \
   --min-sdk-version 24 --target-sdk-version 34 -A "$work/assets"

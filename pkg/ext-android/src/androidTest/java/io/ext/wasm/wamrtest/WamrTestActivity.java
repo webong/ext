@@ -1,4 +1,4 @@
-package io.ext.plugin.wamrtest;
+package io.ext.wasm.wamrtest;
 
 import android.app.Activity;
 import android.os.Bundle;

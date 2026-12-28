@@ -173,7 +173,7 @@ class, and fails closed when it can't. This amends section 2 of
 | The `desktop` policy class | `src/cto/sandbox` |
 | Linux provider over a third-party compositor | Adapters in `xallet/tip`: [`window_sway`](https://github.com/xallet/tip/issues/2), [`window_hyprland`](https://github.com/xallet/tip/issues/3) and [`window_gnome`](https://github.com/xallet/tip/issues/4), each serving the session contract first. GNOME's D-Bus won't list windows to an ordinary program, so `window_gnome` ships a GNOME Shell extension. KWin has no issue yet |
 | Ext's own Linux compositor and the guest that serves its contracts | `pkg/ext-linux/act/desktop`, in C |
-| VM providers (macOS, Windows, Linux) | `workload`'s VM drivers, with a surface session guest inside the VM |
+| VM providers (macOS, Windows, Linux) | Any installed package that serves `ext.system.desktop/v1` and reports `kernel`. Ext names none and ships none (decision 10). The surface session guest inside the VM is Ext's or an adapter's |
 
 Ext's compositor is a native mechanism of its own, not a selectable external product, so it is
 not an adapter. A desktop on any OS is a sandbox boundary, so CTO decides who gets one.
@@ -193,9 +193,11 @@ endpoint of section 2.
 
 ### 7. VMs on macOS and Windows
 
-A VM is the public, isolated route on both. The provider boots it through `workload`, and a
-surface session guest inside it (`window_darwin` on macOS, `system.surface.windows` on
-Windows) serves its windows. `create` then reports the `kernel` boundary.
+A VM is the public, isolated route on both. Its provider is whichever installed package serves
+this contract: it boots the VM, and a surface session guest inside it (`window_darwin` on
+macOS, `system.surface.windows` on Windows) serves its windows. `create` then reports the
+`kernel` boundary. Ext doesn't know which hypervisor or runner the provider uses, and a caller
+doesn't need to.
 
 ## Isolation by OS and layer
 
@@ -214,7 +216,7 @@ those spikes didn't check.
 | Windows, Hyper-V VM | ✓ | ✓ except UAC's secure desktop, by design | ✓ | ◐ only without an enhanced (RDP) session | `kernel` |
 | macOS, the user's session (Spaces) | ✗ Spaces are all the user's own session | ✗ | ✗ Screen Recording sees every window | ✗ | none |
 | macOS, `CGVirtualDisplay` (*private*) | ✗ an extra monitor in the user's session, placed beside the built-in display | ✗ the user's cursor and windows can reach it | ✗ ScreenCaptureKit captures it, with the user's menu bar, frontmost app and wallpaper | ✗ the user's | none |
-| macOS, a dedicated user's Screen Sharing session (*private* protocol) | ◐ its own `loginwindow`, display and window list, not visible from the user's session; one WindowServer process serves both | not tested | ✓ ScreenCaptureKit in the session lists only its apps | not tested, likely per session | `process`: another user's authority on a shared WindowServer |
+| macOS, a dedicated user's Screen Sharing session (*private* protocol) | ◐ its own `loginwindow`, display and window list, not visible from the user's session, and it outlives the viewer's disconnect; one WindowServer process serves both | not tested | ✓ ScreenCaptureKit in the session lists only its apps | not tested, likely per session | `process`: another user's authority on a shared WindowServer |
 | macOS, a VM through Virtualization.framework | ✓ | ✓ the guest session belongs to the desktop | ✓ ScreenCaptureKit per window | ✓ | `kernel` |
 | Linux VM on a Mac | ✓ as for a Linux VM | ✓ | ✓ | ✓ with no SPICE agent port | `kernel` |
 
@@ -238,16 +240,29 @@ What that leaves on each OS:
      It still runs on the one WindowServer, like fast user switching, so it is separation by
      session rather than a process boundary. Setting it up needs:
      - a dedicated account, with Setup Assistant skipped when it is provisioned;
-     - consent for screen access from the System Settings switch or MDM, since `launchctl` can
-       start the daemon but can't grant that;
+     - consent for screen access from the System Settings switch or MDM. A daemon started with
+       `launchctl` has no screen access until the user switches Screen Sharing off and on
+       again in System Settings, and `launchctl disable system/com.apple.screensharing` stops
+       that switch from turning it back on, with no visible error;
      - a client for Apple's undocumented RFB extensions: authentication type 33 (RSA and SRP)
        and the session-select message. Screen Sharing.app won't connect to its own Mac, so the
        provider would own that client.
 
-     Not tested: input in the session, clipboard separation, whether the session outlives the
-     viewer's disconnect, choosing its resolution (it came up at the console's size), how many
-     sessions can run at once, and Accessibility for the dedicated account (Screen Recording
-     preflight reported granted).
+     Its lifecycle fits `create` and `destroy`, not a connection:
+     - **Creating it needs a viewer connection; keeping it doesn't.** After the viewer quit, the
+       session kept its `loginwindow` and display for the 90 seconds observed, and
+       `screensharingd` exited within 30 seconds without ending it. A capture taken inside the
+       session with no viewer attached showed the display still updating.
+     - **A reconnect resumes the same session**, but goes through the session-select step
+       again, so the provider's client answers that message on every connection.
+     - **Disconnecting never ends it.** `destroy` has to, as root: `launchctl bootout
+       user/<uid>` ended it here, and one `distnoted` that respawned for the account had to be
+       killed as well.
+
+     Not tested: input in the session, clipboard separation, choosing its resolution (it came up
+     at the console's size), whether it survives sleep or the console user logging out, how
+     many sessions can run at once, and Accessibility for the dedicated account (Screen
+     Recording preflight reported granted).
   3. A VM through Virtualization.framework is public and scriptable. The framework refuses a
      third concurrent macOS guest (`VZErrorDomain` code 6), as the licence requires. Linux
      guests don't count toward that limit. Inside the guest the provider still needs Screen
@@ -315,18 +330,25 @@ What that leaves:
    through an abstract socket. Without a network namespace, a desktop's X server is reachable
    from the user's session, and the user's from the desktop. Where namespaces are unavailable,
    `create` reports XWayland as `unsupported` rather than exposing it.
-10. **Who provides the VM desktop.** `workload` owns VM drivers in the sandboxing ADR. It could
-    serve `ext.system.desktop/v1` itself, or ext could provide it on top of workload.
+10. **Who serves a VM desktop.** Ext is agnostic of whatever runs the VM. It defines the
+    contract and the fixtures, and a host routes `ext.system.desktop/v1` to whichever installed,
+    trusted package serves it, as it routes every other contract. The sandboxing ADR keeps VM
+    monitors out of ext (decided 2026-11-04), so Ext itself ships no VM provider unless you
+    change that.
 
-    *Recommendation: workload serves `create`, `describe` and `destroy`, and forwards the
-    rest.* The provider reports the boundary, and `destroy` has to confirm that the VM stopped,
-    so the one who boots the VM should own both. `launch`, `windows`, `wait`, the session calls
-    and the media endpoint go over the VM's socket to the surface guest inside it. Ext owns two
-    of those guests, the Linux compositor's guest in `pkg/ext-linux` and
+    *Recommendation: keep it that way, and pin down what any VM provider must do.* The provider
+    boots the VM, so it serves `create`, `describe` and `destroy`: it reports `kernel`, and
+    `destroy` confirms that the VM stopped. It forwards `launch`, `windows`, `wait`, the session
+    calls and the media endpoint over the VM's socket to the surface guest inside it. Ext owns
+    two of those guests, the Linux compositor's guest in `pkg/ext-linux` and
     `system.surface.windows` in `pkg/ext-windows`. The third, `window_darwin`, is an adapter in
-    `xallet/tip`, so the in-VM mode of section 7 is a change there. Ext keeps the contract and
-    the fixtures, and adds no host-side provider. Because the Linux guest needs no display
-    device, every VM driver workload has, microVMs included, can host a Linux desktop.
+    `xallet/tip`, so the in-VM mode of section 7 is a change there. The Linux guest needs no
+    display device, so any hypervisor can host a Linux desktop, microVMs included. The fixtures
+    hold every provider to the same rules, so a caller never needs to know which one it got.
+
+    If you would rather Ext ship a provider, the public hypervisors are platform mechanisms
+    (Virtualization.framework in `pkg/ext-darwin`, Hyper-V's Host Compute Service in
+    `pkg/ext-windows`). Third-party hypervisors such as QEMU, UTM or Parallels are adapters.
 11. **A macOS session provider.** Tier 2 above puts a desktop on macOS without a VM, and without
     the limit of two macOS guests, at the cost of a private protocol and one-time consent.
 
@@ -334,7 +356,9 @@ What that leaves:
     `xallet/tip` that reports `process`.* Screen Sharing is a native service with an
     undocumented protocol, which the adapter boundary is for, and a macOS update can break it
     without notice. It can't meet section 3 until the untested items pass, input and clipboard
-    above all. Because it never reports `kernel`, a caller that requires `{kernel}` still gets a
+    above all. Its `destroy` runs as root, so the adapter declares it as an elevated operation
+    under [the privilege ADR](adr-privilege.md), approved separately from trusting the
+    adapter. Because it never reports `kernel`, a caller that requires `{kernel}` still gets a
     VM. The VM stays the macOS route of section 7.
 12. **Mobile.** What, if anything, serves the desktop contract on iOS and Android, and whether
     Android's AccessibilityService becomes the `user` mode there.
@@ -398,7 +422,8 @@ What that leaves:
 3. Ext's compositor in `pkg/ext-linux/act/desktop`, once decisions 8 and 9 are made. It
    replaces Sway for confined desktops and runs in CI beside
    `scripts/verify-linux-desktop.sh`.
-4. VM providers through `workload` (decision 10).
+4. VM providers: any package that serves the contract, held to its fixtures (decision 10),
+   and the in-VM mode of the surface session guests.
 5. Mobile, by decision 12: the Android private-display provider, the iOS session over the
    app's own windows and, if the rule is lifted, the AccessibilityService's `user` mode.
 

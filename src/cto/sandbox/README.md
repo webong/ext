@@ -11,7 +11,8 @@ nothing, and it uses only the standard library and nothing else in ext. It also 
 `tests/fixtures/sandbox/admission/v1`), which the CTO package
 serves so that products that must not import CTO (CTN) can have a runner admitted over Ext. Mechanisms live elsewhere:
 - `src/cto/internal/confine` confines one local process, through `cto exec`;
-- runners outside ext run containers and VMs; ext names and depends on none.
+- runners outside ext run containers, and VMs on third-party hypervisors; ext names and depends on none.
+  A VM on the OS's own hypervisor is a platform mechanism in `pkg/ext-darwin` or `pkg/ext-windows`.
 
 ```go
 import "github.com/webong/ext/src/cto/sandbox"

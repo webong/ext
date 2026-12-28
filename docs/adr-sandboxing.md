@@ -5,7 +5,9 @@ and local launch work belong to CTO. Later phases remain planned. Amended on
 2026-12-21 ([#324](https://github.com/webong/ext/issues/324)); the decision is unchanged.
 Amended on 2026-12-28: the contract names no runner. Ext is agnostic of whatever runs
 containers, VMs or long-running instances; any runner a consumer chooses implements the
-contract and is held to its fixtures (section 8, decisions 1, 3 and 6).
+contract and is held to its fixtures (section 8, decisions 1, 3 and 6). Amended the same day
+so that Ext may drive the hypervisor an OS ships ([the agent desktop ADR](adr-agent-desktop.md),
+decision 10).
 
 ## Context
 
@@ -78,7 +80,10 @@ runner and depends on none.**
 | **Consumers** | What each package or assignment is granted, approval, placement and audit |
 
 This keeps containers and VM monitors out of ext, as decided on 2026-11-04, while still
-giving them one shared vocabulary.
+giving them one shared vocabulary. *Amended 2026-12-28:* Ext may drive the hypervisor an OS
+ships (Virtualization.framework on macOS, Hyper-V on Windows) as a platform mechanism, first
+for desktops ([the agent desktop ADR](adr-agent-desktop.md), decision 10). It still writes no
+VM monitor and runs no containers, and third-party hypervisors are adapters.
 
 ### 1. Boundary levels
 
@@ -373,7 +378,9 @@ CTO admits the runner's own evidence; it does not confine the runner. Wrapping a
 ## What ext does not do
 
 - **Choose a policy.** Consumers decide what is granted, and the approval UI is theirs.
-- **Run containers or VMs.** Those are runners outside ext, chosen by the consumer.
+- **Run containers or write a VM monitor.** Containers are runners outside ext, chosen by the
+  consumer. A VM on the OS's own hypervisor is a platform mechanism (amended 2026-12-28);
+  third-party hypervisors are adapters or runners outside ext.
 - **Know or depend on a runner.** The contract and its fixtures are the only interface.
 - **Own the rules for long-running instances.** Assignments, leases, replacement and restart
   decisions belong to the runner or the host. `lib/ledger`'s supervisor supplies the
@@ -465,8 +472,9 @@ Runners outside ext do their own driver work in their own repositories, from pha
   show the user what was enforced.
 - Package trust and confinement become separate questions: trust decides whether something
   may run, and the grant decides what it can do.
-- ext stays free of container and VM code, and of any runner. Runners keep their own rules,
-  and ext neither knows nor depends on which one a consumer uses.
+- ext stays free of container code and of any runner, and writes no VM monitor: it drives
+  only the hypervisor an OS ships (amended 2026-12-28). Runners keep their own rules, and ext
+  neither knows nor depends on which one a consumer uses.
 - CTO adds its sandbox module and local confinement package; Ext owns command
   dispatch in `bin/cmd`, one field in `BackendProfile`, and one in the manifest's entrypoints. The engine and
   manifest changes land in C first, under the rule in `AGENTS.md`.

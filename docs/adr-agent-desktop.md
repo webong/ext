@@ -1,7 +1,8 @@
 # ADR: Desktops of one's own (`ext.system.desktop/v1`)
 
-Status: proposed on 2026-12-28. Nothing here is implemented. Decisions 8 to 12 are open and
-are the user's to make; the rest is the proposal. The file keeps its first name,
+Status: proposed on 2026-12-28. Nothing here is implemented. Decision 10 was taken on
+2026-12-28; decisions 8, 9, 11 and 12 are open and are the user's to make; the rest is the
+proposal. The file keeps its first name,
 `adr-agent-desktop.md`, so links to it hold.
 
 ## Context
@@ -173,7 +174,8 @@ class, and fails closed when it can't. This amends section 2 of
 | The `desktop` policy class | `src/cto/sandbox` |
 | Linux provider over a third-party compositor | Adapters in `xallet/tip`: [`window_sway`](https://github.com/xallet/tip/issues/2), [`window_hyprland`](https://github.com/xallet/tip/issues/3) and [`window_gnome`](https://github.com/xallet/tip/issues/4), each serving the session contract first. GNOME's D-Bus won't list windows to an ordinary program, so `window_gnome` ships a GNOME Shell extension. KWin has no issue yet |
 | Ext's own Linux compositor and the guest that serves its contracts | `pkg/ext-linux/act/desktop`, in C |
-| VM providers (macOS, Windows, Linux) | Any installed package that serves `ext.system.desktop/v1` and reports `kernel`. Ext names none and ships none (decision 10). The surface session guest inside the VM is Ext's or an adapter's |
+| VM providers on the OS's own hypervisor | Ext's, as platform mechanisms: Virtualization.framework in `pkg/ext-darwin` (macOS and Linux guests) and Hyper-V's Host Compute Service in `pkg/ext-windows` (Windows and Linux guests), each with a guest beside it that serves `ext.system.desktop/v1` (decision 10) |
+| VM providers on third-party hypervisors | Adapters: QEMU, UTM or Parallels, and on Linux a VM monitor such as Firecracker or Cloud Hypervisor over KVM. Any other installed package that serves the contract is a provider too. The surface session guest inside the VM is Ext's or an adapter's |
 
 Ext's compositor is a native mechanism of its own, not a selectable external product, so it is
 not an adapter. A desktop on any OS is a sandbox boundary, so CTO decides who gets one.
@@ -193,11 +195,16 @@ endpoint of section 2.
 
 ### 7. VMs on macOS and Windows
 
-A VM is the public, isolated route on both. Its provider is whichever installed package serves
-this contract: it boots the VM, and a surface session guest inside it (`window_darwin` on
-macOS, `system.surface.windows` on Windows) serves its windows. `create` then reports the
-`kernel` boundary. Ext doesn't know which hypervisor or runner the provider uses, and a caller
-doesn't need to.
+A VM is the public, isolated route on both, and Ext provides it on the hypervisor the OS ships
+(decision 10): Virtualization.framework on macOS and Hyper-V on Windows. Both run Linux guests
+too, so a Linux desktop with the `kernel` boundary is available on all three. The provider
+boots the VM, and a surface session guest inside it (`window_darwin` on macOS,
+`system.surface.windows` on Windows, the compositor's guest on Linux) serves its windows.
+`create` then reports the `kernel` boundary.
+
+An adapter over a third-party hypervisor, or any other package that serves the contract, can
+provide a VM desktop instead. The fixtures hold all of them to the same rules, so a caller
+doesn't need to know which one it got.
 
 ## Isolation by OS and layer
 
@@ -330,14 +337,23 @@ What that leaves:
    through an abstract socket. Without a network namespace, a desktop's X server is reachable
    from the user's session, and the user's from the desktop. Where namespaces are unavailable,
    `create` reports XWayland as `unsupported` rather than exposing it.
-10. **Who serves a VM desktop.** Ext is agnostic of whatever runs the VM. It defines the
-    contract and the fixtures, and a host routes `ext.system.desktop/v1` to whichever installed,
-    trusted package serves it, as it routes every other contract. The sandboxing ADR keeps VM
-    monitors out of ext (decided 2026-11-04), so Ext itself ships no VM provider unless you
-    change that.
+10. **Who serves a VM desktop.** *Decided on 2026-12-28: Ext ships VM providers on the
+    hypervisor each OS includes, and third-party hypervisors are adapters.*
+    - Virtualization.framework (macOS) and Hyper-V's Host Compute Service (Windows) are public
+      OS APIs, so their providers are platform mechanisms, in `pkg/ext-darwin` and
+      `pkg/ext-windows`, each with a guest beside it that serves `ext.system.desktop/v1`. The
+      macOS provider needs the `com.apple.security.virtualization` entitlement, so it is a
+      signed helper. The Windows provider needs Hyper-V, which Home editions lack, and
+      membership in Hyper-V Administrators.
+    - QEMU, UTM, Parallels, and VM monitors over KVM on Linux are selectable external products,
+      so their providers are adapters.
+    - Ext still writes no VM monitor and runs no containers. It amends the sandboxing ADR's
+      2026-11-04 decision only to drive the hypervisor an OS ships.
+    - Ext stays agnostic of other runners: a host routes the contract to whichever installed,
+      trusted package serves it, and the fixtures hold every provider to the same rules.
 
-    *Recommendation: keep it that way, and pin down what any VM provider must do.* The provider
-    boots the VM, so it serves `create`, `describe` and `destroy`: it reports `kernel`, and
+    Every VM provider, Ext's or not, boots the VM, so it serves `create`, `describe` and
+    `destroy`: it reports `kernel`, and
     `destroy` confirms that the VM stopped. It forwards `launch`, `windows`, `wait`, the session
     calls and the media endpoint over the VM's socket to the surface guest inside it. Ext owns
     two of those guests, the Linux compositor's guest in `pkg/ext-linux` and
@@ -345,10 +361,6 @@ What that leaves:
     `xallet/tip`, so the in-VM mode of section 7 is a change there. The Linux guest needs no
     display device, so any hypervisor can host a Linux desktop, microVMs included. The fixtures
     hold every provider to the same rules, so a caller never needs to know which one it got.
-
-    If you would rather Ext ship a provider, the public hypervisors are platform mechanisms
-    (Virtualization.framework in `pkg/ext-darwin`, Hyper-V's Host Compute Service in
-    `pkg/ext-windows`). Third-party hypervisors such as QEMU, UTM or Parallels are adapters.
 11. **A macOS session provider.** Tier 2 above puts a desktop on macOS without a VM, and without
     the limit of two macOS guests, at the cost of a private protocol and one-time consent.
 
@@ -402,6 +414,9 @@ What that leaves:
   provider ship an AppArmor profile, or does it report `unavailable` there and leave the
   profile to the installer?
 
+- Ext's VM providers start with desktops. Should the same mechanism also be a `kernel` runner
+  for CTO, so any guest, not just a desktop, can run in a VM on the OS's own hypervisor?
+
 ## What ext does not do
 
 - No viewer, window manager, shell or approval UI. A person's viewer is a consumer of the
@@ -422,8 +437,8 @@ What that leaves:
 3. Ext's compositor in `pkg/ext-linux/act/desktop`, once decisions 8 and 9 are made. It
    replaces Sway for confined desktops and runs in CI beside
    `scripts/verify-linux-desktop.sh`.
-4. VM providers: any package that serves the contract, held to its fixtures (decision 10),
-   and the in-VM mode of the surface session guests.
+4. VM providers (decision 10): Ext's on Virtualization.framework and Hyper-V, adapters for
+   third-party hypervisors, and the in-VM mode of the surface session guests.
 5. Mobile, by decision 12: the Android private-display provider, the iOS session over the
    app's own windows and, if the rule is lifted, the AccessibilityService's `user` mode.
 
@@ -436,6 +451,8 @@ What that leaves:
   keeps working.
 - CTO's policy gains a class, so every runner reports one more capability and refuses
   `desktop` until it enforces it.
+- Ext drives the hypervisor macOS and Windows ship, though it writes no VM monitor and runs no
+  containers. Third-party hypervisors stay adapters.
 - On Linux, Ext carries a compositor and, by decision 8, wlroots. On Windows a desktop of one's
   own costs a VM. On macOS it costs a VM unless decision 11 adds the session route, which
   isolates less and depends on a private protocol.

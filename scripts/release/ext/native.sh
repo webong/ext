@@ -43,7 +43,8 @@ done
 cli_version=${GITHUB_REF_NAME:-}
 cli_version=${cli_version#ext-v}
 cli_options="-DCMAKE_BUILD_TYPE=Release -DEXT_CLI_BUILD_TESTS=OFF -DEXT_VERSION=${cli_version:-0.1.0-dev}"
-[ "$platform" != macos-universal ] || cli_options="$cli_options -DCMAKE_OSX_ARCHITECTURES=x86_64;arm64"
+# The CLI's minimum macOS is pinned to the libraries' (11.0): left unset, it is the build machine's own.
+[ "$platform" != macos-universal ] || cli_options="$cli_options -DCMAKE_OSX_ARCHITECTURES=x86_64;arm64 -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0"
 # A release ext must be able to download over HTTPS, so configuring fails when libcurl is missing
 # (EXT_CLI_REQUIRE_HTTPS) instead of building an ext that refuses remote archives.
 cli_options="$cli_options -DEXT_CLI_REQUIRE_HTTPS=ON"

@@ -13,10 +13,14 @@ Writes to $GITHUB_OUTPUT (or stdout):
   publish_setup       that package's toolchains for the publish job (JSON)
   registry            the registry job that publishes it next (crates, npm, pypi, nuget or empty)
   distribute          true when it has a dist/ branch to push
+A build cell marked "self_hosted" runs on the self-hosted macOS runner when --self-hosted gives its
+labels (the workflow passes the repository variable CI_SELF_HOSTED_MACOS; a release run is a tag push
+or a manual run, both trusted); it gains "runs_on" and keeps its name and hosted runner otherwise.
 Publishing is never decided here: every publish job also requires a push of a tag with the
 package's own prefix. Standard library only.
 
 Usage: release_plan.py --event EVENT [--ref-name NAME] [--package NAME] [--version X.Y.Z]
+                       [--self-hosted 'self-hosted,label']
        release_plan.py --check   (every script a package names exists)
 """
 import argparse
@@ -51,17 +55,25 @@ def choose(table, event, ref_name, package):
     raise SystemExit(f"unexpected event {event!r}")
 
 
-def build_cells(package, version):
+def route(cell, self_hosted):
+    """Sends a cell marked self_hosted to the self-hosted runner when one is given."""
+    if self_hosted and cell.get("self_hosted"):
+        return dict(cell, runs_on=list(self_hosted), self_hosted=True)
+    return {key: value for key, value in cell.items() if key != "self_hosted"}
+
+
+def build_cells(package, version, self_hosted=()):
     version = version or package["version_default"] or ""
     cells = []
     for cell in package["build"]:
+        cell = route(cell, self_hosted)
         exports = [f"export MATRIX_{k}={shlex.quote(v)}" for k, v in sorted(cell["vars"].items())]
         exports.append(f"export INPUT_VERSION_DISPATCH={shlex.quote(version)}")
         cells.append(dict(cell, exports="; ".join(exports)))
     return cells
 
 
-def dry_run_cells(table, workflow, labels):
+def dry_run_cells(table, workflow, labels, self_hosted=()):
     packages = table["packages"]
     requested = {label.removeprefix("release:") for label in labels if label.startswith("release:")}
     unknown = requested - packages.keys()
@@ -71,7 +83,7 @@ def dry_run_cells(table, workflow, labels):
     cells = []
     for name in chosen:
         package = packages[name]
-        for cell in build_cells(package, ""):
+        for cell in build_cells(package, "", self_hosted):
             artifact = {"name": cell["artifact"], "path": "release-out/", "if_no_files_found": "error"}
             cells.append(dict(cell, artifact=artifact))
         if not package["build"]:
@@ -104,6 +116,8 @@ def check(table):
             if not os.path.isfile(f"{d}/{script}"):
                 problems.append(f"{name}: {d}/{script} does not exist")
         for cell in p["build"]:
+            if cell.get("self_hosted") and not cell["runner"].startswith("macos"):
+                problems.append(f"{cell['name']}: only a macOS cell may run on the self-hosted macOS runner")
             for key in ("script", "android_emulator"):
                 if key in cell and not os.path.isfile(cell[key]):
                     problems.append(f"{cell['name']}: {cell[key]} does not exist")
@@ -127,6 +141,7 @@ def main():
     parser.add_argument("--package", default="")
     parser.add_argument("--version", default="", help="dry-run version from a manual run")
     parser.add_argument("--table", default=".github/ci/releases.json")
+    parser.add_argument("--self-hosted", default="", help="the self-hosted macOS runner's labels, comma-separated")
     parser.add_argument("--check", action="store_true")
     args = parser.parse_args()
     with open(args.table) as f:
@@ -137,7 +152,8 @@ def main():
         parser.error("--event is required")
     package, prefix = choose(table, args.event, args.ref_name, args.package)
     p = table["packages"][package]
-    cells = build_cells(p, args.version)
+    self_hosted = tuple(l.strip() for l in args.self_hosted.split(",") if l.strip())
+    cells = build_cells(p, args.version, self_hosted)
     out = {
         "build": json.dumps(cells, separators=(",", ":")),
         "build_run": "true" if cells else "false",

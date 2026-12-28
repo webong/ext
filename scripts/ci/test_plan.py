@@ -7,7 +7,7 @@ import unittest
 from pathlib import Path
 
 from plan import check, lib_builds, plan, split_macos, workflows
-from release_plan import DEFAULT_WORKFLOW, dry_run_cells
+from release_plan import DEFAULT_WORKFLOW, build_cells, dry_run_cells
 
 # Runtime has one area per language SDK, plus the cross-language interop, beside the native platform areas.
 LANGUAGES = ["go", "rust", "zig", "es", "swift", "java", "python", "ruby", "php", "lua", "dotnet"]
@@ -400,6 +400,32 @@ class CIPlanTests(unittest.TestCase):
         self.assertFalse(any("lib" in cell or "LIB" in cell["vars"] for cell in ruby))
         for workflow in ("engine",):
             self.assertEqual(lib_builds(self.cells([".github/ci/areas.json"], [], "push", workflow), workflow), [])
+
+    def test_release_cells_route_to_the_self_hosted_runner_only_when_given(self):
+        labels = ("self-hosted", "ext-mac")
+        for name, package in self.releases["packages"].items():
+            marked = {cell["name"] for cell in package["build"] if cell.get("self_hosted")}
+            with self.subTest(package=name):
+                hosted = build_cells(package, "")
+                routed = build_cells(package, "", labels)
+                self.assertFalse(any("self_hosted" in cell or "runs_on" in cell for cell in hosted))
+                self.assertEqual([cell["name"] for cell in hosted], [cell["name"] for cell in routed])
+                for cell in routed:
+                    if cell["name"] in marked:
+                        self.assertEqual(cell["runs_on"], list(labels))
+                        self.assertTrue(cell["runner"].startswith("macos"))
+                    else:
+                        self.assertNotIn("runs_on", cell)
+        # The engine and CLI builds of the ext release are among them; an Intel cell never is.
+        ext = {cell["name"]: cell for cell in build_cells(self.releases["packages"]["ext"], "", labels)}
+        self.assertIn("runs_on", ext["ext CLI engine (macos-universal)"])
+        pledge = {cell["name"]: cell for cell in build_cells(self.releases["packages"]["ext-pledge"], "", labels)}
+        self.assertNotIn("runs_on", pledge["ext-pledge c2go (darwin-amd64)"])
+        # A pull request's dry run is routed the same way, and only with the runner given.
+        cells, _ = dry_run_cells(self.releases, "base", ["release:ext"], labels)
+        self.assertTrue(any("runs_on" in cell for cell in cells))
+        cells, _ = dry_run_cells(self.releases, "base", ["release:ext"])
+        self.assertFalse(any("runs_on" in cell or "self_hosted" in cell for cell in cells))
 
     def test_self_hosted_cells_route_only_when_a_runner_is_given(self):
         labels = ("self-hosted", "ext-mac")

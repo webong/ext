@@ -114,7 +114,10 @@ That fills gap 6 for both kinds of caller without a new frame stream.
 
 A desktop's provider guarantees, and the fixtures and live tests check:
 
-- capture of a desktop reads only that desktop, and input reaches only its windows;
+- capture of a desktop reads only that desktop, and input reaches only its windows. A provider
+  delivers input only through a route scoped to the desktop, never one the desktop shares with
+  the user's session: macOS's HID event tap is shared by every session, and Wayland's virtual
+  input goes to whatever has focus on the compositor it is sent to;
 - a process launched in it can reach that desktop's display and no other. On Linux it gets no
   access to the user's Wayland or X11 sockets;
 - clipboard, D-Bus session and accessibility bus are per desktop, and audio is a named device
@@ -223,7 +226,7 @@ those spikes didn't check.
 | Windows, Hyper-V VM | ✓ | ✓ except UAC's secure desktop, by design | ✓ | ◐ only without an enhanced (RDP) session | `kernel` |
 | macOS, the user's session (Spaces) | ✗ Spaces are all the user's own session | ✗ | ✗ Screen Recording sees every window | ✗ | none |
 | macOS, `CGVirtualDisplay` (*private*) | ✗ an extra monitor in the user's session, placed beside the built-in display | ✗ the user's cursor and windows can reach it | ✗ ScreenCaptureKit captures it, with the user's menu bar, frontmost app and wallpaper | ✗ the user's | none |
-| macOS, a dedicated user's Screen Sharing session (*private* protocol) | ◐ its own `loginwindow`, display and window list, not visible from the user's session, and it outlives the viewer's disconnect; one WindowServer process serves both | not tested | ✓ ScreenCaptureKit in the session lists only its apps | not tested, likely per session | `process`: another user's authority on a shared WindowServer |
+| macOS, a dedicated user's Screen Sharing session (*private* protocol) | ◐ its own `loginwindow`, display and window list, not visible from the user's session, and it outlives the viewer's disconnect; one WindowServer process serves both | ◐ through the session event tap only; the HID event tap reaches the console user's focused app when no viewer is attached | ✓ ScreenCaptureKit in the session lists only its apps | not tested, likely per session | `process`: another user's authority on a shared WindowServer |
 | macOS, a VM through Virtualization.framework | ✓ | ✓ the guest session belongs to the desktop | ✓ ScreenCaptureKit per window | ✓ | `kernel` |
 | Linux VM on a Mac | ✓ as for a Linux VM | ✓ | ✓ | ✓ with no SPICE agent port | `kernel` |
 
@@ -247,6 +250,11 @@ What that leaves on each OS:
      It still runs on the one WindowServer, like fast user switching, so it is separation by
      session rather than a process boundary. Setting it up needs:
      - a dedicated account, with Setup Assistant skipped when it is provisioned;
+     - Accessibility (posting events) for the app that sends input, in the dedicated account's
+       own TCC, granted before it runs. A person granted it in that session's System Settings,
+       which also asked for the account's password. A bare binary started from outside the
+       session never prompted; wrapped in a signed `.app` and started with `open` inside the
+       session, it could be listed. Whether MDM can grant it in advance is not tested;
      - consent for screen access from the System Settings switch or MDM. A daemon started with
        `launchctl` has no screen access until the user switches Screen Sharing off and on
        again in System Settings, and `launchctl disable system/com.apple.screensharing` stops
@@ -266,10 +274,26 @@ What that leaves on each OS:
        user/<uid>` ended it here, and one `distnoted` that respawned for the account had to be
        killed as well.
 
-     Not tested: input in the session, clipboard separation, choosing its resolution (it came up
-     at the console's size), whether it survives sleep or the console user logging out, how
-     many sessions can run at once, and Accessibility for the dedicated account (Screen
-     Recording preflight reported granted).
+     Input from inside the session was tested through three routes. Without the Accessibility
+     grant, every route drops events silently.
+     - **`kCGSessionEventTap` stays in the session**, with a viewer attached or not. Clicks land
+       by screen position and Unicode text arrives intact, so it is the route for input across
+       the desktop.
+     - **`CGEventPostToPid` reaches one app.** Keys arrive, but a click by screen position
+       doesn't land on the window, so clicks have to be addressed relative to the window. That
+       fits the session contract's input to one bound window.
+     - **`kCGHIDEventTap` escapes.** The HID event system is shared by every session. With a
+       viewer attached, the target got the click but every key as `a` (HID ignores the Unicode
+       text), and the console session's last-input times reset. With no viewer attached, the
+       console user's cursor jumped and the console user's focused app received the typed
+       text, while the target got nothing. A provider never uses it (section 3).
+
+     This refines the Darwin guest's caution on the user's desktop: in a session of its own,
+     with a session-scoped route, keyboard and pointer input reach the intended app.
+
+     Not tested: reading the Accessibility tree in the session, clipboard separation, choosing
+     its resolution (it came up at the console's size), whether it survives sleep or the
+     console user logging out, and how many sessions can run at once.
   3. A VM through Virtualization.framework is public and scriptable. The framework refuses a
      third concurrent macOS guest (`VZErrorDomain` code 6), as the licence requires. Linux
      guests don't count toward that limit. Inside the guest the provider still needs Screen
@@ -367,7 +391,8 @@ What that leaves:
     *Recommendation: don't grant `own` on it yet. If it is built, build it as an adapter in
     `xallet/tip` that reports `process`.* Screen Sharing is a native service with an
     undocumented protocol, which the adapter boundary is for, and a macOS update can break it
-    without notice. It can't meet section 3 until the untested items pass, input and clipboard
+    without notice. Input meets section 3 through the session event tap, and the HID event tap is
+    excluded. It can't meet section 3 until the remaining untested items pass, the clipboard
     above all. Its `destroy` runs as root, so the adapter declares it as an elevated operation
     under [the privilege ADR](adr-privilege.md), approved separately from trusting the
     adapter. Because it never reports `kernel`, a caller that requires `{kernel}` still gets a

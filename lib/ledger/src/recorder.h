@@ -38,7 +38,7 @@ char *rec_clean(const char *p);
 char *rec_dir(const char *p);
 char *rec_base(const char *p);
 char *rec_join(const char *a, const char *b);
-int rec_is_abs(const char *p);
+int rec_is_abs(const char *p); /* also a Windows drive or UNC path */
 char *rec_redact_source(const char *source); /* without URL credentials */
 
 /* ---- building records ----

@@ -359,6 +359,9 @@ EXT_CENGINE_BUILD_DIR=/tmp/ext-cengine-proof \
 Set `EXT_CENGINE_LINKAGE=shared` to exercise the same host examples and Go
 conformance harness through the optional shared library. Use separate output
 directories for each run. Native sanitizer checks use the default static target.
+`EXT_CENGINE_SKIP_SANITIZE=1` leaves out the sanitizer builds and the installed-package
+check, and `EXT_CENGINE_SKIP_BENCH=1` the benchmarks; CI runs them on their own as
+`engine/pledge (sanitize)` and, on a push to `main`, `engine/pledge (bench)`.
 
 The runner retains binaries, sanitizer builds, JSON results and raw benchmarks
 in the output directory. It checks:

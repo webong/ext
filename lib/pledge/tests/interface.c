@@ -784,6 +784,29 @@ int main(int argc, char **argv) {
       ext_pledge_free(call(0, "package.validate", manifest, cases[i].want));
     }
   }
+  /* A package with no entrypoint starts nothing, so it may serve nothing: a program-only package
+   * ships files, such as a program its launchers put on PATH. One with an entrypoint declares a
+   * contract, and a descriptor always does. */
+  {
+    static const char *const head =
+        "{\"apiVersion\":\"ext.io/v1\",\"kind\":\"package\",\"identity\":{\"id\":\"example/program\",\"revision\":\"r1\"},"
+        "\"artifacts\":[{\"name\":\"executable\",\"path\":\"bin/program\",\"sha256\":\"0000000000000000000000000000000000000000000000000000000000000000\"}]";
+    static const struct { const char *tail; ext_pledge_status want; } cases[] = {
+        {"}", EXT_PLEDGE_OK},
+        {",\"contracts\":[]}", EXT_PLEDGE_OK},
+        {",\"entrypoints\":[]}", EXT_PLEDGE_OK},
+        {",\"contracts\":[],\"entrypoints\":[]}", EXT_PLEDGE_OK},
+        {",\"contracts\":null}", EXT_PLEDGE_INVALID},
+        {",\"contracts\":[],\"entrypoints\":[{\"name\":\"main\",\"runtime\":\"process\",\"artifact\":\"executable\",\"protocols\":[\"ext.io.pc/v1\"]}]}", EXT_PLEDGE_INVALID},
+        {",\"entrypoints\":[{\"name\":\"main\",\"runtime\":\"process\",\"artifact\":\"executable\",\"protocols\":[\"ext.io.pc/v1\"]}]}", EXT_PLEDGE_INVALID},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
+      char manifest[2048];
+      snprintf(manifest, sizeof manifest, "%s%s", head, cases[i].tail);
+      ext_pledge_free(call(0, "package.validate", manifest, cases[i].want));
+    }
+    ext_pledge_free(call(0, "descriptor.validate", "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"example/program\",\"version\":\"1.0.0\"},\"contracts\":[]}", EXT_PLEDGE_INVALID));
+  }
   /* describe serves interface.json as it is. */
   FILE *f = fopen(EXT_INTERFACE_JSON, "rb");
   CHECK(f != NULL, "open %s", EXT_INTERFACE_JSON);

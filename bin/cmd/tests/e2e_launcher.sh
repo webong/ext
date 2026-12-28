@@ -108,5 +108,24 @@ install_package "$e" "$work/e.zip"
 expect "an unknown artifact" 1 "" "names no file artifact" -- package trust example/e
 check "an invalid package is not trusted" sh -c "\"$EXT\" package list | grep example/e | grep -q untrusted"
 
+# A program-only package: no entrypoint and no contract, its program its launcher (a product's
+# package is one). The program may be larger than a script.
+f="$work/f"
+mkdir -p "$f"
+{ printf '#!/bin/sh\necho program\nexit 0\n'; head -c 3000000 /dev/zero | tr '\0' '#'; } >"$f/program"
+chmod 755 "$f/program"
+cat >"$f/ext.json" <<JSON
+{"apiVersion":"ext.io/v1","kind":"package",
+ "metadata":{"ext.launcher/v1":{"launchers":[{"name":"program","artifact":"executable"}]}},
+ "identity":{"id":"example/program","version":"1.0.0"},
+ "artifacts":[{"name":"executable","path":"program"}]}
+JSON
+install_package "$f" "$work/f.zip"
+expect "a program-only package trusts" 0 "launchers installed in $work/bin: program" "" -- package trust example/program
+check "its program is the launcher" cmp -s "$work/bin/program" "$f/program"
+check "the program runs" test "$("$work/bin/program")" = program
+expect "a program-only package removes" 0 "removed example/program" "" -- package remove example/program --force
+check "its launcher goes with it" test ! -e "$work/bin/program"
+
 [ $fails -eq 0 ] || { echo "$fails e2e_launcher check(s) failed" >&2; exit 1; }
 echo "e2e_launcher passed"

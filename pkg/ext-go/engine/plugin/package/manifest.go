@@ -140,7 +140,12 @@ func (m Manifest) Validate() error {
 	if m.APIVersion != Version {
 		return plugin.ErrInvalid
 	}
-	if err := m.Descriptor.Validate(); err != nil {
+	// A package with no entrypoint starts nothing, so it may declare no contracts.
+	validate := m.Descriptor.Validate
+	if len(m.Entrypoints) == 0 {
+		validate = m.Descriptor.ValidateOptionalContracts
+	}
+	if err := validate(); err != nil {
 		return err
 	}
 	if len(m.Artifacts) > 4096 || len(m.Entrypoints) > 64 || len(m.Requires) > 256 || len(m.Assets) > 1024 || len(m.Payloads) > 1024 || len(m.SharedDependencies) > 256 {

@@ -228,10 +228,21 @@ static int contracts_valid(yyjson_val *cs, size_t min, size_t max,
   }
   return 1;
 }
-int ext_descriptor_fields(yyjson_val *d) {
-  if (!ext_identity(get(d, "identity")) || !contracts_valid(get(d,"contracts"),1,64,1)) return 0;
+static int descriptor_fields(yyjson_val *d, size_t min_contracts) {
+  yyjson_val *contracts = get(d, "contracts");
+  if (!ext_identity(get(d, "identity"))) return 0;
+  if (!(min_contracts == 0 && !contracts) && !contracts_valid(contracts, min_contracts, 64, 1)) return 0;
   yyjson_val *reverse=get(d,"reverse");
   return !reverse || yyjson_is_null(reverse) || contracts_valid(reverse,0,64,0);
+}
+int ext_descriptor_fields(yyjson_val *d) { return descriptor_fields(d, 1); }
+/* A package manifest describes what a package serves the way a descriptor does,
+ * except that a package with no entrypoint starts nothing and so serves nothing:
+ * it ships files only, such as a program its launchers put on PATH, and may
+ * declare no contracts. A package with an entrypoint still declares 1..64. */
+int ext_package_descriptor_fields(yyjson_val *m) {
+  yyjson_val *e = get(m, "entrypoints");
+  return descriptor_fields(m, yyjson_is_arr(e) && yyjson_arr_size(e) ? 1 : 0);
 }
 int ext_descriptor(yyjson_val *d) {
   return FIELDS(d,"apiVersion","identity","contracts","reverse") &&

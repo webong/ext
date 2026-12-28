@@ -19,7 +19,13 @@ type manifestWire struct {
 }
 
 func (m Manifest) MarshalJSON() ([]byte, error) {
-	return json.Marshal(manifestWire{(*manifestBody)(&m), "package", m.Descriptor.Identity, m.Descriptor.Contracts, m.Descriptor.Reverse})
+	// A package with no entrypoint may declare no contracts; it writes [] as lib/pledge's seal
+	// does, since a null list is not a manifest.
+	contracts := m.Descriptor.Contracts
+	if contracts == nil {
+		contracts = []plugin.Contract{}
+	}
+	return json.Marshal(manifestWire{(*manifestBody)(&m), "package", m.Descriptor.Identity, contracts, m.Descriptor.Reverse})
 }
 func (m *Manifest) UnmarshalJSON(data []byte) error {
 	var body manifestBody

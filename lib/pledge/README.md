@@ -407,6 +407,10 @@ WAMR reactor backend in [`wamr/`](wamr/README.md)). The C engine owns schema, pa
 mechanics across Linux, macOS and Windows. `Close` is abortive; `Drain`
 provides bounded graceful shutdown.
 
+A package manifest declares 1 to 64 contracts when it has an entrypoint. A manifest with no
+entrypoint is a program-only package: it starts nothing and serves no contract, so it may declare
+none (a product shipped only for its launcher is one). A plugin descriptor always declares at least one.
+
 Manifest validation and `package.resolve` are bounded by the input size: duplicate names and
 paths and tree overlap are found by sorting, providers by a hash index, and one directory digest
 stops at 250,000 files or 64 MiB of path text. Before these bounds a 4 MB manifest of 4096

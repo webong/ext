@@ -44,7 +44,7 @@ const char* const kManageUsage =
     "       ext package inventory [scan] [--installer NAME] [--scope ID] [--json]\n"
     "       ext package claims [scan] [--adapter NAME] [--json]\n"
     "       ext package resolve [REQUIREMENT...] [--file PATH] [--pin ID] [--require-pin] [--prefer-installer NAME]... [--json | --exec -- COMMAND...]\n"
-    "       ext package govern <bind|unbind|bindings|drift|audit> [OPTIONS]\n"
+    "       ext package govern <bind|unbind|bindings|rule|rules|drift|audit> [OPTIONS]\n"
     "       ext package index <output> <archive>...";
 
 namespace {

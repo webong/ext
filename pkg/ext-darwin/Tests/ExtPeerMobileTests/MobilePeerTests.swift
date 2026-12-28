@@ -136,7 +136,13 @@ final class MobilePeerTests: XCTestCase {
     }
 
     func testAppGroupLedgerAndSocketRoundtrip() throws {
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ep-\(UUID().uuidString.prefix(8))").path
+        // A device's App Group container (/private/var/mobile/Containers/Shared/AppGroup/<UUID>)
+        // leaves room under Darwin's sun_path limit; the Simulator's containers and temporary
+        // directory sit under the host's home and do not, so the server there refuses them
+        // (checked below) and this test binds under /tmp instead.
+        let temporary = FileManager.default.temporaryDirectory.path
+        let root = temporary.utf8.count + 32 < AppGroupSocketServer.darwinMaxSunPath ? temporary : "/tmp"
+        let dir = "\(root)/ep-\(UUID().uuidString.prefix(8))"
         try FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(atPath: dir) }
 

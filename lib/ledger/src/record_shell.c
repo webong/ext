@@ -64,7 +64,10 @@ int rec_observe_shell(rec *r, const ext_ledger_context *ctx, const lj_value *in)
   }
   const char *shell_var = rec_getenv(r, "SHELL");
   if (!*shell_var) shell_var = rec_getenv(r, "ComSpec");
-  char *shell = rec_base(shell_var);
+  /* ComSpec is a Windows path (C:\Windows\System32\cmd.exe): its name follows the
+   * last backslash as well as the last slash. */
+  const char *backslash = strrchr(shell_var, '\\');
+  char *shell = rec_base(backslash ? backslash + 1 : shell_var);
   char pid[24], session[48], s[160];
   rec_itoa(r->env.ppid, pid);
   snprintf(session, sizeof session, "shell/%s", pid);

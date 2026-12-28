@@ -403,7 +403,7 @@ remain application/library-layer responsibilities, not hardcoded product rules.
 HashiCorp, native Go and wazero/yaegi runtimes can be supplied through
 the Go backend extension; they are **not ported into C** (C does include the built-in
 shared-library guest backend `ext_pledge_shared_library_backend_create` and the optional
-WAMR reactor backend in [`wamr/`](wamr/README.md)). The C engine owns schema, package, instance, stream, observation and guest
+WAMR backend for Wasm ABI guests in [`wamr/`](wamr/README.md)). The C engine owns schema, package, instance, stream, observation and guest
 mechanics across Linux, macOS and Windows. `Close` is abortive; `Drain`
 provides bounded graceful shutdown.
 

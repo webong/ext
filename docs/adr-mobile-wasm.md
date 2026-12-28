@@ -114,11 +114,11 @@ ordinary HTTP.
 The plugin C ABI (`lib/pledge/include/ext_pledge_guest.h`) is the other shape: a handful
 of synchronous functions (`ext_pledge_guest_open`, `ext_pledge_guest_call`, `ext_pledge_guest_close`)
 with caller-owned buffers. A guest compiled to WebAssembly that **exports** those
-functions (a reactor) needs no blocking input, no Worker and no isolation. The page,
+functions (a Wasm ABI guest) needs no blocking input, no Worker and no isolation. The page,
 or any interpreter, just calls the exports. The contract, including the allocation
-exports WebAssembly memory needs, is [the reactor ABI](plugin-reactor-abi.md); a
-reactor guest and a Go host (`wasm.OpenReactor` in `pkg/ext-go/wasm`, backed by
-the raw reactor host in `pkg/ext-go/wasm/runtime`) pass the
+exports WebAssembly memory needs, is [the Wasm ABI](wasm-abi.md); a
+Wasm ABI guest and a Go host (`wasm.OpenABI` in `pkg/ext-go/wasm`, backed by
+the raw Wasm ABI guest host in `pkg/ext-go/wasm/runtime`) pass the
 cross-language conformance suite.
 
 ## Decision
@@ -137,12 +137,12 @@ decided by the project owner after the evidence above.
    and the thread manager), pin its version, and keep wasmi as the alternative if
    startup time, memory or deterministic fuel matter more than avoiding a Rust
    build. Do not pick wasm3 alone because of its maintenance notice.
-3. **One guest format for both: a WebAssembly reactor.** The guest exports the
+3. **One guest format for both: a Wasm ABI guest.** The guest exports the
    existing `ext_pledge_guest_*` functions plus an allocation export, so the same module
    runs in a webview and in an interpreter, and neither needs a blocking input
    queue, a Worker, a `SharedArrayBuffer` or cross-origin isolation. The allocation
    convention (`ext_pledge_guest_alloc` and `ext_pledge_guest_free`) is defined in
-   [the reactor ABI](plugin-reactor-abi.md).
+   [the Wasm ABI](wasm-abi.md).
 4. **Keep the command-style stdio guest** as a desktop and server format. It works in
    browsers only with the isolation machinery in the spike, so it is not the mobile
    format.
@@ -158,7 +158,7 @@ Reported by the mobile SDK session, not re-run here:
 
 - **The webview route works in a real WKWebView**, on macOS and in the iOS 18.3
   Simulator, using the web engine's unchanged `shim.js` and the
-  [page API](web-engine.md#the-page-api-and-the-host-channel). A reactor built from
+  [page API](web-engine.md#the-page-api-and-the-host-channel). A Wasm ABI guest built from
   the Rust SDK's conformance guest passed 9 of 9 tests there: handshake, Unicode and
   large-number echo, public and sanitized private errors, ordering, a guest that
   honours its deadline, and page destruction when a call overruns.
@@ -168,7 +168,7 @@ Reported by the mobile SDK session, not re-run here:
   webview early and keep it, not create one per call. Nothing was measured on a
   physical device, so treat these as simulator figures.
 
-**The WAMR fallback is built** in [`lib/pledge/wamr`](../lib/pledge/wamr/README.md), behind the engine's extension-backend interface. The Rust SDK's conformance reactor passes its test on macOS, in the iOS 18.3 Simulator and on an Android 14 emulator, and a deadline, cancel or close stops a running guest in about the time asked (300 ms, 200 ms, 200 ms). On macOS, connecting took 34 to 43 ms and a call's median was about 0.4 ms, with 12 MB of memory. Building it taught three things the earlier evaluation did not: reference types and bulk memory must be on for toolchain-built reactors to load; WAMR only warns about an unknown import and loads the module anyway, so the backend checks imports itself; and the engine's own subprocess backend needs Android API 28.
+**The WAMR fallback is built** in [`lib/pledge/wamr`](../lib/pledge/wamr/README.md), behind the engine's extension-backend interface. The Rust SDK's conformance guest passes its test on macOS, in the iOS 18.3 Simulator and on an Android 14 emulator, and a deadline, cancel or close stops a running guest in about the time asked (300 ms, 200 ms, 200 ms). On macOS, connecting took 34 to 43 ms and a call's median was about 0.4 ms, with 12 MB of memory. Building it taught three things the earlier evaluation did not: reference types and bulk memory must be on for toolchain-built Wasm ABI guests to load; WAMR only warns about an unknown import and loads the module anyway, so the backend checks imports itself; and the engine's own subprocess backend needs Android API 28.
 
 A second run by another agent, also on a simulator and emulator only, saw the same
 results for the browser route and measured an in-app WKWebView start-up of 8.24 s with a

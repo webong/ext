@@ -11,7 +11,7 @@
 #include <time.h>
 #include <unistd.h>
 
-/* Constants restated from lib/pledge/include/ext_pledge_guest.h and the reactor ABI. */
+/* Constants restated from lib/pledge/include/ext_pledge_guest.h and the Wasm ABI. */
 #define ABI_VERSION 1u
 #define OP_HANDSHAKE 1u
 #define OP_INVOKE 2u
@@ -232,12 +232,12 @@ static void wasi_proc_exit(wasm_exec_env_t env, uint32_t code) {
 }
 
 /* ext_pledge.reverse: one reverse_request frame in, its reverse_response frame
- * out (docs/plugin-reactor-abi.md, Calling the host). The engine admits or refuses
+ * out (docs/wasm-abi.md, Calling the host). The engine admits or refuses
  * the request and runs the host's hooks, here, on the thread that is inside the
  * invocation; the call's deadline keeps running meanwhile. */
 /* With hardware bound checks WAMR keeps the running instance's exec env in a
  * thread-local and refuses a call into another instance on the same thread. A
- * reverse call can reach another reactor (the guest registry routes it there),
+ * reverse call can reach another Wasm ABI guest (the guest registry routes it there),
  * so the import clears it while the engine runs and restores it after: the
  * calls nest. These two are WAMR's own, declared in its runtime_common.h. */
 #if EXT_WAMR_HW_BOUND_CHECK
@@ -564,7 +564,7 @@ static ext_pledge_status do_connect(backend *b, const ext_pledge_call_options *o
   }
   wasm_runtime_set_custom_data(b->inst, b);
   if (wasm_runtime_lookup_function(b->inst, "_start")) {
-    report(b, "reject", "the module exports _start: a command, not a reactor");
+    report(b, "reject", "the module exports _start: a command, not a Wasm ABI module");
     return EXT_PLEDGE_UNSUPPORTED;
   }
   wasm_function_inst_t version = wasm_runtime_lookup_function(b->inst, "ext_pledge_guest_abi_version");

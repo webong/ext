@@ -6,14 +6,14 @@
 
 apple_version ext-ios
 apple_stage ios
-apple_reactor
+apple_wasm_guest
 
 # Swift tests in an iOS Simulator
 (
 set -euo pipefail
 device="$(apple_simulator)"
 cd pkg/ext-darwin
-TEST_RUNNER_EXT_RUST_REACTOR="$EXT_RUST_REACTOR" xcodebuild test -scheme Ext-Package \
+TEST_RUNNER_EXT_RUST_WASM_GUEST="$EXT_RUST_WASM_GUEST" xcodebuild test -scheme Ext-Package \
   -destination "platform=iOS Simulator,id=$device"
 )
 ci_import_env

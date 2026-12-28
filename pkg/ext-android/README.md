@@ -6,7 +6,7 @@ Kotlin calls it directly.
 
 - **Plugin** (`io.ext.plugin`): author an `ext.io.pc/v1` guest on the JVM over a small JNI
   library that binds the guest half of the shared [C engine](../../lib/pledge/README.md), keep reviewed
-  `ext.io/v1` packages in the engine's package store, and host a WebAssembly reactor in a WebView or
+  `ext.io/v1` packages in the engine's package store, and host a Wasm ABI guest in a WebView or
   in WAMR.
 - **Web** (`io.ext.web`): the cookie, userscript and bookmarklet rules of
   [`src/ctx/web`](../../src/ctx/web/docs/OVERVIEW.md), in plain Java with no native code, run against the same fixtures as
@@ -44,7 +44,7 @@ The application supplies a descriptor and a `Handler`. The engine does the stric
 validation against the descriptor, deadlines and error sanitizing.
 
 The plugin part covers both halves for an app. Authoring a guest is the first part. The
-second is hosting a WebAssembly reactor in a hidden WebView (see Hosting a plugin in a
+second is hosting a Wasm ABI guest in a hidden WebView (see Hosting a plugin in a
 WebView), the first route of [the mobile decision](../../docs/adr-mobile-wasm.md). The
 fallback route, an in-process interpreter, is the C backend in
 [`lib/pledge/wamr`](../../lib/pledge/wamr/README.md), bound here as an optional
@@ -261,7 +261,7 @@ try (PackageWriter writer = new PackageWriter(extHome);
 ## Report progress and call the host
 
 A guest process can report progress while a call runs and call back into its host, over
-`JsonLine` (not the WAMR host, which runs reactors, and not `Guest.invoke` on its own: those have
+`JsonLine` (not the WAMR host, which runs Wasm ABI guests, and not `Guest.invoke` on its own: those have
 no frame channel). An operation that reports is declared with `Operation.reporting(name)`; the
 host operations a guest may call are the descriptor's `reverse` list.
 
@@ -356,14 +356,14 @@ not use `INTERNET`, perform a lookup, or open a connection.
 
 ## Hosting a plugin in a WebView
 
-`io.ext.plugin.webview.WebViewPluginHost` runs a WebAssembly reactor
-([the ABI](../../docs/plugin-reactor-abi.md)) in a hidden `WebView`, the phone's own web
+`io.ext.plugin.webview.WebViewPluginHost` runs a Wasm ABI guest
+([the ABI](../../docs/wasm-abi.md)) in a hidden `WebView`, the phone's own web
 engine. This is the first route of [the mobile decision](../../docs/adr-mobile-wasm.md),
 with `restricted` isolation: no network, files or process, but the browser's rules and
 not a capability sandbox.
 
 ```java
-WebViewPluginHost host = new WebViewPluginHost(context, reactorBytes, null, log);
+WebViewPluginHost host = new WebViewPluginHost(context, guestBytes, null, log);
 host.start(60_000).get();                         // null shim: the embedded copy
 byte[] descriptor = host.handshake(10_000).get();
 byte[] response = host.invoke(requestJson, 10_000).get();
@@ -388,7 +388,7 @@ disk.
 
 ## Hosting a plugin in WAMR (optional)
 
-`WamrPluginHost` runs a reactor in-process on WAMR's interpreter, through the engine's host
+`WamrPluginHost` runs a Wasm ABI guest in-process on WAMR's interpreter, through the engine's host
 half and a second JNI library, `libextwamrjni`, which is built only when `EXT_WAMR_ROOT` names
 a WAMR checkout. The default `libextjni` and its guest SDK carry no interpreter and none of the host's
 process or WebAssembly hosting code (only the package store, see Package store). It needs API 28 or later.
@@ -406,14 +406,14 @@ try (WamrPluginHost host = new WamrPluginHost(module, descriptor)) {
   A denial from `authorize` throws `WamrException` with status `DENIED` and leaves the
   host usable; a timeout, trap or exhausted budget ends the instance.
 - `close()` is safe from any thread and interrupts a running call.
-- A reactor may call its host (`ext_pledge.reverse`, [the reactor ABI](../../docs/plugin-reactor-abi.md#calling-the-host)).
+- A Wasm ABI guest may call its host (`ext_pledge.reverse`, [the Wasm ABI](../../docs/wasm-abi.md#calling-the-host)).
   `host.serve(authorize, handle, ...)`, before `start`, offers it the operations its
   descriptor lists under `reverse`: the hooks get the Request JSON on the thread inside
   `invoke` or `call(contract, version, operation, payload, timeout)`, and `handle` returns
   `ReverseReply.payload(...)` or `ReverseReply.publicError(...)`. Without services the
-  reactor is told `reverse_unavailable`.
-- `WamrRegistry` composes reactors: `host.attach(registry, authorize, ...)` (in place of
-  `serve`) makes a host a source whose reactor's reverse calls are served by forward calls to
+  Wasm ABI guest is told `reverse_unavailable`.
+- `WamrRegistry` composes Wasm ABI guests: `host.attach(registry, authorize, ...)` (in place of
+  `serve`) makes a host a source whose Wasm ABI guest's reverse calls are served by forward calls to
   the hosts `registry.register(name, version, host)` names, along the edges `route(...)`
   declares. A host leaves its registries when it is closed, and a registry frees its native
   object once it is closed and no host uses it.

@@ -30,12 +30,12 @@ type Backend struct {
 
 // Open starts a persistent WASI command and binds its raw byte stream to the
 // ext.io.pc/v1 JSON-line transport.
-// A guest SDK compiles its reactor exports into every wasm32 module, so a WASI
+// A guest SDK compiles its Wasm ABI guest exports into every wasm32 module, so a WASI
 // command may import ext_pledge.reverse without ever calling it: Open provides the
-// reactor ABI's stubs unless opts names its own.
+// Wasm ABI's stubs unless opts names its own.
 func Open(ctx context.Context, module []byte, opts Options) (*Backend, error) {
 	if opts.StubImports == nil {
-		opts.StubImports = reactorABI.StubImports
+		opts.StubImports = guestABI.StubImports
 	}
 	command, err := runtime.Open(ctx, module, opts)
 	if err != nil {

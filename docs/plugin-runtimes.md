@@ -128,7 +128,7 @@ Defaults and limits:
   the cost of opening a large module (about 150 ms for the Zig guest on a laptop, 3 ms from
   the cache). The cache keeps every module it compiles until it is closed, so it is not a bound
   on distinct modules; a host that loads unrelated modules chooses which sessions share one.
-  The same field exists on `ReactorOptions` and `CommandOptions`.
+  The same field exists on `ABIOptions` and `CommandOptions`.
 - No inherited environment, filesystem or sockets. `Args`, `Env` and `FS` are
   explicit grants. Clocks, interruptible sleep and system random bytes support
   normal Go/WASI execution. Filesystem implementations must confine access;

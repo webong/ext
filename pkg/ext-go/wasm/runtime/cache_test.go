@@ -62,11 +62,11 @@ func TestEveryExecutionPathCompilesThroughTheCacheItIsGiven(t *testing.T) {
 			}
 			return nil
 		}},
-		{"OpenReactor", func(cache *CompilationCache) error {
-			// Not a reactor, so it is refused, but only after it was compiled.
-			_, err := OpenReactor(ctx, exportingModule("other"), testReactorABI, ReactorOptions{CompilationCache: cache})
+		{"OpenABI", func(cache *CompilationCache) error {
+			// Not a Wasm ABI guest, so it is refused, but only after it was compiled.
+			_, err := OpenABI(ctx, exportingModule("other"), testABI, ABIOptions{CompilationCache: cache})
 			if err == nil {
-				t.Error("accepted a module that is not a reactor")
+				t.Error("accepted a module that is not a Wasm ABI module")
 			}
 			return nil
 		}},
@@ -132,7 +132,7 @@ func TestExecutionRejectsACacheFromAnotherRuntime(t *testing.T) {
 	if _, err := RunCommand(ctx, exportingModule("_start"), CommandOptions{CompilationCache: cache}); !errors.Is(err, ErrInvalid) {
 		t.Errorf("command: %v", err)
 	}
-	if _, err := OpenReactor(ctx, exportingModule("other"), testReactorABI, ReactorOptions{CompilationCache: cache}); !errors.Is(err, ErrInvalid) {
-		t.Errorf("reactor: %v", err)
+	if _, err := OpenABI(ctx, exportingModule("other"), testABI, ABIOptions{CompilationCache: cache}); !errors.Is(err, ErrInvalid) {
+		t.Errorf("OpenABI: %v", err)
 	}
 }

@@ -55,10 +55,10 @@ cargo build --locked --manifest-path pkg/ext-rust/Cargo.toml --examples
 cargo build --release --locked --manifest-path pkg/ext-rust/Cargo.toml --target wasm32-wasip1 --example guest
 # The frames guest (progress events and reverse calls) as a WASI command: no threads.
 cargo build --release --locked --manifest-path pkg/ext-rust/Cargo.toml --target wasm32-wasip1 --example frames
-# The shared example is the same guest as a WebAssembly reactor: the C ABI plus
-# ext_pledge_guest_alloc/ext_pledge_guest_free (docs/plugin-reactor-abi.md); reactor_reverse is a
-# reactor that calls its host through ext_pledge.reverse.
-cargo build --release --locked --manifest-path pkg/ext-rust/Cargo.toml --target wasm32-wasip1 --example shared --example reactor_reverse
+# The shared example is the same guest as a Wasm ABI guest: the C ABI plus
+# ext_pledge_guest_alloc/ext_pledge_guest_free (docs/wasm-abi.md); wasm_reverse is a
+# Wasm ABI guest that calls its host through ext_pledge.reverse.
+cargo build --release --locked --manifest-path pkg/ext-rust/Cargo.toml --target wasm32-wasip1 --example shared --example wasm_reverse
 fi
 if checks zig; then "$ZIG_BIN" build test --build-file pkg/ext-zig/build.zig --prefix "$build_dir/zig"; fi
 if builds zig; then
@@ -118,8 +118,8 @@ export EXT_GO_GUEST="$build_dir/go-guest" EXT_GO_SHARED="$build_dir/go-shared.$e
 export EXT_RUST_GUEST="$CARGO_TARGET_DIR/debug/examples/guest"
 export EXT_RUST_SHARED="$CARGO_TARGET_DIR/debug/examples/libshared.$extension"
 export EXT_RUST_WASM="$CARGO_TARGET_DIR/wasm32-wasip1/release/examples/guest.wasm"
-export EXT_RUST_REACTOR="$CARGO_TARGET_DIR/wasm32-wasip1/release/examples/shared.wasm" EXT_REACTOR_REQUIRED=1
-export EXT_RUST_REVERSE_REACTOR="$CARGO_TARGET_DIR/wasm32-wasip1/release/examples/reactor_reverse.wasm"
+export EXT_RUST_WASM_GUEST="$CARGO_TARGET_DIR/wasm32-wasip1/release/examples/shared.wasm" EXT_WASM_REQUIRED=1
+export EXT_RUST_WASM_REVERSE_GUEST="$CARGO_TARGET_DIR/wasm32-wasip1/release/examples/wasm_reverse.wasm"
 export EXT_ZIG_GUEST="$build_dir/zig/bin/ext-zig-guest" EXT_ZIG_HOST="$build_dir/zig/bin/ext-zig-host"
 export EXT_ZIG_SHARED="$build_dir/zig/lib/libext-zig-guest.$extension"
 export EXT_ZIG_WASM="$build_dir/wasi/bin/ext-zig-guest.wasm"

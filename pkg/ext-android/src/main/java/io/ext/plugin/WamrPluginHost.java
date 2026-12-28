@@ -9,7 +9,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 
 /**
- * Hosts an ext.io.pc/v1 WebAssembly reactor (docs/plugin-reactor-abi.md) in this process, on
+ * Hosts an ext.io.pc/v1 Wasm ABI guest (docs/wasm-abi.md) in this process, on
  * the WAMR interpreter, through the shared engine's host. This is the fallback route of
  * docs/adr-mobile-wasm.md for apps that prefer not to use a WebView: it needs no UI, gives the
  * guest only the ABI's WASI imports, and enforces a deadline, a memory cap and an optional
@@ -92,7 +92,7 @@ public final class WamrPluginHost implements AutoCloseable {
     private boolean closed;
 
     /**
-     * @param module the reactor module's bytes
+     * @param module the Wasm ABI module's bytes
      * @param descriptor the descriptor JSON the host expects; the handshake must match it exactly
      * @param verify runs before the module starts, with the descriptor; false refuses. Null allows.
      * @param authorize runs on every validated request; false denies it and leaves the host usable.

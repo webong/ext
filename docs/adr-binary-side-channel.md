@@ -23,7 +23,7 @@ raw bytes, base64 text, the JSON frame, the parse, then decoded bytes again. The
 24 MiB frame limit (`EXT_PLEDGE_HOST_MAX_FRAME`, `EXT_PLEDGE_GUEST_MAX_FRAME_BYTES`)
 therefore holds about 18 MiB of raw data. On the WebView route the cost is worse:
 one 4 MB frame cost about 27 MB in the macOS content process and about 100 MB in
-the Android renderer ([the Wasm ABI](plugin-reactor-abi.md#memory)).
+the Android renderer ([the Wasm ABI](wasm-abi.md#memory)).
 
 What exists does not cover this case:
 

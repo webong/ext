@@ -3,11 +3,11 @@
 `github.com/webong/ext/pkg/ext-go/wasm` binds the wazero implementation in
 `runtime/` to the Ext plugin engine. It owns
 the `engine/plugin.Backend` implementations, the binding to the existing JSON-line
-transport, plugin reactor ABI, profiles, and shared error mapping.
+transport, Wasm ABI, profiles, and shared error mapping.
 
 The runtime-neutral contract stays in `pkg/ext-go/core/wasm`. Generic
 WebAssembly inspection, WASI command execution, persistent byte streams, and
-raw reactor hosting live in `runtime/`, which imports no plugin package.
+raw Wasm ABI guest hosting live in `runtime/`, which imports no plugin package.
 Applications that only need WebAssembly can import `runtime/` directly.
 
 Cross-language interoperability tests live in `tests/crosslang`.
@@ -21,7 +21,7 @@ the [runtime authoring guide](../../../docs/plugin-runtimes.md).
 Descriptors, backend interfaces, profiles and errors come directly from
 `engine/plugin`. The WASI command backend still embeds the existing
 `engine/plugin/transport/jsonline.Client`; its lifecycle and framing code remain
-there. The reactor uses the wazero runtime in this module, with the public
+there. The Wasm ABI guest uses the wazero runtime in this module, with the public
 contract defined by `core/wasm`.
 
 This is a plugin backend (guest execution), not a driver for accessing Ext's

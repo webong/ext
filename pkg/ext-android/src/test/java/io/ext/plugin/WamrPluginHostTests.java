@@ -9,10 +9,10 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
- * Runs the shared ext.conformance/v1 reactor (the Rust SDK's shared guest built for
+ * Runs the shared ext.conformance/v1 Wasm ABI guest (the Rust SDK's shared guest built for
  * wasm32-wasip1) on the in-process WAMR interpreter. Run with {@code java -ea} and the
  * extwamrjni library on java.library.path; pass the module as the argument or set
- * EXT_RUST_REACTOR.
+ * EXT_RUST_WASM_GUEST.
  */
 public final class WamrPluginHostTests {
     private static int failures;
@@ -21,27 +21,27 @@ public final class WamrPluginHostTests {
     private static Consumer<String> log;
 
     public static void main(String[] args) throws Exception {
-        String path = args.length > 0 ? args[0] : System.getenv("EXT_RUST_REACTOR");
+        String path = args.length > 0 ? args[0] : System.getenv("EXT_RUST_WASM_GUEST");
         if (path == null || path.isEmpty()) {
             System.out.println("skipped: pass the wasm32-wasip1 build of the Rust shared example");
             return;
         }
-        String reverse = args.length > 1 ? args[1] : System.getenv("EXT_RUST_REVERSE_REACTOR");
+        String reverse = args.length > 1 ? args[1] : System.getenv("EXT_RUST_WASM_REVERSE_GUEST");
         byte[] reverseBytes = reverse == null || reverse.isEmpty() ? null : Files.readAllBytes(Paths.get(reverse));
         System.exit(runAll(Files.readAllBytes(Paths.get(path)), reverseBytes, System.out::println) == 0 ? 0 : 1);
     }
 
-    public static synchronized int runAll(byte[] reactor, Consumer<String> output) {
-        return runAll(reactor, null, output);
+    public static synchronized int runAll(byte[] guest, Consumer<String> output) {
+        return runAll(guest, null, output);
     }
 
     /** Runs every check against the module, reporting each line to {@code log}; returns the failures. */
     /**
-     * As {@link #runAll(byte[], Consumer)}, and with {@code reverse}, a reactor that calls its host
-     * (the Rust SDK's reactor_reverse example), the reverse-call and registry checks too.
+     * As {@link #runAll(byte[], Consumer)}, and with {@code reverse}, a Wasm ABI guest that calls its host
+     * (the Rust SDK's wasm_reverse example), the reverse-call and registry checks too.
      */
-    public static synchronized int runAll(byte[] reactor, byte[] reverse, Consumer<String> output) {
-        module = reactor;
+    public static synchronized int runAll(byte[] guest, byte[] reverse, Consumer<String> output) {
+        module = guest;
         reverseModule = reverse;
         log = output;
         failures = 0;
@@ -54,15 +54,15 @@ public final class WamrPluginHostTests {
         run("the host stops a guest at its request deadline", WamrPluginHostTests::deadline);
         run("a call that overruns its timeout ends the instance", WamrPluginHostTests::timeout);
         run("close from another thread interrupts a running call", WamrPluginHostTests::closeInterrupts);
-        run("a module that is not a reactor is refused", WamrPluginHostTests::notReactor);
+        run("a module that is not a Wasm ABI module is refused", WamrPluginHostTests::notAWasmABIModule);
         run("an instruction budget stops a runaway call", WamrPluginHostTests::budget);
         run("a closed host rejects calls", WamrPluginHostTests::closedHost);
         if (reverseModule != null) {
-            run("a reactor calls its host", WamrPluginHostTests::reactorCallsItsHost);
-            run("a reactor without services is told unavailable", WamrPluginHostTests::reactorWithoutServices);
-            run("the registry routes one reactor to another", WamrPluginHostTests::registryRoutes);
+            run("a Wasm ABI guest calls its host", WamrPluginHostTests::guestCallsItsHost);
+            run("a Wasm ABI guest without services is told unavailable", WamrPluginHostTests::guestWithoutServices);
+            run("the registry routes one Wasm ABI guest to another", WamrPluginHostTests::registryRoutes);
         } else {
-            log.accept("skip reverse calls: pass the wasm32-wasip1 build of the Rust reactor_reverse example");
+            log.accept("skip reverse calls: pass the wasm32-wasip1 build of the Rust wasm_reverse example");
         }
         log.accept(failures == 0 ? "all Java WAMR host tests passed" : failures + " Java WAMR host tests FAILED");
         return failures;
@@ -234,7 +234,7 @@ public final class WamrPluginHostTests {
         host.close();
     }
 
-    static void notReactor() throws Exception {
+    static void notAWasmABIModule() throws Exception {
         // A valid module exporting only _start: a command.
         byte[] command = {0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 7, 10, 1, 6, 95, 115, 116, 97,
                 114, 116, 0, 0, 10, 4, 1, 2, 0, 11};
@@ -264,14 +264,14 @@ public final class WamrPluginHostTests {
 
     static String ask(WamrPluginHost host, String operation, String payload) throws WamrException {
         String input = "{\"operation\":\"" + operation + "\",\"payload\":" + payload + "}";
-        return text(host.call("reactor.test", "v1", "ask", input.getBytes(StandardCharsets.UTF_8), 30_000));
+        return text(host.call("wasm.test", "v1", "ask", input.getBytes(StandardCharsets.UTF_8), 30_000));
     }
 
     static WamrPluginHost reverseHost() throws WamrException {
         return new WamrPluginHost(reverseModule, WamrPluginHost.descriptorOf(reverseModule, 30_000, null));
     }
 
-    static void reactorCallsItsHost() throws Exception {
+    static void guestCallsItsHost() throws Exception {
         Thread caller = Thread.currentThread();
         AtomicBoolean offThread = new AtomicBoolean();
         try (WamrPluginHost host = reverseHost()) {
@@ -293,7 +293,7 @@ public final class WamrPluginHostTests {
         }
     }
 
-    static void reactorWithoutServices() throws Exception {
+    static void guestWithoutServices() throws Exception {
         try (WamrPluginHost host = reverseHost()) {
             host.start(30_000);
             String reply = ask(host, "sign", "null");

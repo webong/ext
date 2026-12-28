@@ -61,7 +61,7 @@ ones a consumer accepts:
 | --- | --- |
 | `inprocess`, `nativego`, `cshared`, `yaegi` | `in-process` |
 | `jsonline`, `process`, `hashicorp/grpc`, `hashicorp/netrpc` | `process` |
-| `wasm/wasi-preview1`, `wasm/reactor` | `runtime` |
+| `wasm/wasi-preview1`, `wasm/abi` | `runtime` |
 
 A route's boundary is its guest's; a bridge does not change it. A route that meets
 the transport requirements but not the boundaries is skipped, and when every such

@@ -1,6 +1,6 @@
 package io.ext.plugin;
 
-/** JNI entry points over the host half of the shared C engine and its WAMR reactor backend. */
+/** JNI entry points over the host half of the shared C engine and its WAMR backend. */
 final class WamrNative {
     static {
         // An explicit path wins, for builds that keep the library outside java.library.path.

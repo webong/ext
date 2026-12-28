@@ -3,14 +3,14 @@
 # device, and report. It needs only the Android SDK (platform android.jar and
 # build-tools) and a JDK: the host is plain Java, and the guest is WebAssembly, so no
 # NDK, Gradle or Kotlin is involved.
-# Usage: scripts/ext-android-webview.sh [reactor.wasm]
-#        (default: $EXT_RUST_REACTOR, the Rust shared example built for wasm32-wasip1)
+# Usage: scripts/ext-android-webview.sh [wasm-guest.wasm]
+#        (default: $EXT_RUST_WASM_GUEST, the Rust shared example built for wasm32-wasip1)
 # Uses a running device (ANDROID_SERIAL selects one). If none is running it starts
 # the first AVD headless and stops it afterwards.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-reactor="${1:-${EXT_RUST_REACTOR:-}}"
-[[ -f "$reactor" ]] || { echo 'give the reactor module: scripts/ext-android-webview.sh path/to/shared.wasm' >&2; exit 2; }
+guest="${1:-${EXT_RUST_WASM_GUEST:-}}"
+[[ -f "$guest" ]] || { echo 'give the Wasm ABI module: scripts/ext-android-webview.sh path/to/shared.wasm' >&2; exit 2; }
 sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
 jar="$(ls -d "$sdk"/platforms/android-*/android.jar 2>/dev/null | sort -V | tail -1)"
 tools="$(ls -d "$sdk"/build-tools/* 2>/dev/null | sort -V | tail -1)"
@@ -31,7 +31,7 @@ trap cleanup EXIT
 # Build: javac, dex, link the manifest and assets, add the dex, align and sign.
 ./scripts/plugin-mobile-assets.sh --check
 mkdir -p "$work/classes" "$work/dex" "$work/assets"
-cp "$reactor" "$work/assets/reactor.wasm"
+cp "$guest" "$work/assets/wasm-guest.wasm"
 javac -Xlint:all --release 11 -classpath "$jar" -d "$work/classes" \
   $(find "$sdkpkg/src/android/java" "$sdkpkg/src/androidTest/java" -name '*.java')
 "$tools/d8" --lib "$jar" --min-api 24 --output "$work/dex" $(find "$work/classes" -name '*.class')

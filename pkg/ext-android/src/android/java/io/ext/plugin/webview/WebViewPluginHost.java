@@ -19,7 +19,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Hosts an ext.io.pc/v1 WebAssembly reactor (docs/plugin-reactor-abi.md) in a hidden
+ * Hosts an ext.io.pc/v1 Wasm ABI guest (docs/wasm-abi.md) in a hidden
  * {@link WebView} and exchanges frames with it. The WebView is the platform's own web
  * engine, so this is the {@code restricted} route of docs/adr-mobile-wasm.md: the
  * guest has no network, files or process, but runs under the browser's rules and not
@@ -83,7 +83,7 @@ public final class WebViewPluginHost {
 
     /**
      * @param context an Activity or Application context
-     * @param module the reactor module's bytes
+     * @param module the Wasm ABI module's bytes
      * @param shim the page shim, src/ctx/web/engine/bundle/shim.js unchanged; null uses the copy
      *     this library embeds (scripts/plugin-mobile-assets.sh)
      * @param log may be null
@@ -204,7 +204,7 @@ public final class WebViewPluginHost {
     private String page() {
         return "<!doctype html><html><head><meta charset=\"utf-8\"><script>" + shim + "</script></head><body><script>\n"
                 + "const MODULE_BASE64 = \"" + Base64.encodeToString(module, Base64.NO_WRAP) + "\";\n"
-                + GeneratedAssets.reactorPage + "\n</script></body></html>";
+                + GeneratedAssets.wasmABIPage + "\n</script></body></html>";
     }
 
     private static String timestamp(long millis) {

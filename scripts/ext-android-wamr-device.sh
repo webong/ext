@@ -3,7 +3,7 @@
 # test app), run it on an emulator or device, and report. Needs the Android SDK (platform,
 # build-tools, NDK), a JDK, cmake, git and cargo with wasm32-wasip1. WAMR is fetched at the
 # pinned commit (scripts/plugin-wamr-source.sh).
-# Usage: scripts/ext-android-wamr-device.sh [reactor.wasm]
+# Usage: scripts/ext-android-wamr-device.sh [wasm-guest.wasm]
 #        (default: built from pkg/ext-rust, the Rust shared example)
 # Uses a running device (ANDROID_SERIAL selects one). If none is running it starts the first
 # AVD headless and stops it afterwards. The ABI follows the device (arm64-v8a or x86_64).
@@ -29,13 +29,13 @@ cleanup() {
 }
 trap cleanup EXIT
 
-reactor="${1:-}"
-if [[ -z "$reactor" ]]; then
+guest="${1:-}"
+if [[ -z "$guest" ]]; then
   CARGO_TARGET_DIR="$work/cargo" cargo build --release --locked \
     --manifest-path pkg/ext-rust/Cargo.toml --target wasm32-wasip1 --example shared
-  reactor="$work/cargo/wasm32-wasip1/release/examples/shared.wasm"
+  guest="$work/cargo/wasm32-wasip1/release/examples/shared.wasm"
 fi
-[[ -f "$reactor" ]] || { echo "no reactor module at $reactor" >&2; exit 2; }
+[[ -f "$guest" ]] || { echo "no Wasm ABI module at $guest" >&2; exit 2; }
 
 # A device: the one running, or a headless AVD started for this run.
 if [[ -z "$("$adb" devices | awk 'NR>1 && $2=="device"')" ]]; then
@@ -63,7 +63,7 @@ cmake --build "$work/native" --target extwamrjni -j 4 >/dev/null
 
 # Build: javac, dex, link the manifest and assets, add the dex and the library, align and sign.
 mkdir -p "$work/classes" "$work/dex" "$work/assets" "$work/apk/lib/$abi"
-cp "$reactor" "$work/assets/reactor.wasm"
+cp "$guest" "$work/assets/wasm-guest.wasm"
 cp "$work/native/libextwamrjni.so" "$work/apk/lib/$abi/"
 javac -Xlint:all --release 11 -classpath "$jar" -d "$work/classes" \
   $sdkpkg/src/main/java/io/ext/plugin/Wamr*.java \

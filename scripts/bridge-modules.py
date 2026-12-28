@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Writes the hand-made WebAssembly modules of the bridge cases.
 
-The bridge cases (lib/pledge/testdata/v1/bridge-cases.json) use, beside the reactors the Rust SDK
+The bridge cases (lib/pledge/testdata/v1/bridge-cases.json) use, beside the guests the Rust SDK
 builds, a few small modules no toolchain would emit on purpose: a command, a module that imports
-what the reactor ABI does not offer, one missing an export, one of another ABI version, and reactors
+what the Wasm ABI does not offer, one missing an export, one of another ABI version, and guests
 that answer the handshake and then trap or report an impossible response length. They are encoded
 here, byte by byte, into lib/pledge/testdata/v1/bridge-modules.json as hex, so every bridge in every
 language reads the same bytes and none needs a WebAssembly toolchain.
@@ -11,7 +11,7 @@ language reads the same bytes and none needs a WebAssembly toolchain.
   scripts/bridge-modules.py          write bridge-modules.json
   scripts/bridge-modules.py --check  fail if bridge-modules.json is not what this would write
 
-Each generated reactor answers the handshake with lib/pledge/testdata/v1/descriptor.json, the
+Each generated guest answers the handshake with lib/pledge/testdata/v1/descriptor.json, the
 reference conformance descriptor, byte for byte.
 """
 import json
@@ -130,8 +130,8 @@ MEMORY_COPY = b"\xfc\x0a\x00\x00"
 VOID_BLOCK, I32_BLOCK = b"\x40", b"\x7f"
 
 
-def reactor(abi_version, invoke, missing=None):
-    """A reactor with every ext_pledge_guest_* export (but `missing`). Its handshake copies the
+def guest(abi_version, invoke, missing=None):
+    """A guest with every ext_pledge_guest_* export (but `missing`). Its handshake copies the
     descriptor into the response; invoke runs the given code with the call's parameters as locals
     0 to 6 (handle, operation, request, request_len, response, capacity, written)."""
     descriptor = (TESTDATA / "descriptor.json").read_bytes().rstrip(b"\n")
@@ -187,7 +187,7 @@ def command():
 
 
 def forbidden_import():
-    """Imports wasi_snapshot_preview1.fd_read, which the reactor ABI does not offer."""
+    """Imports wasi_snapshot_preview1.fd_read, which the Wasm ABI does not offer."""
     imp = name("wasi_snapshot_preview1") + name("fd_read") + b"\x00" + uleb(0)
     return module(types=[functype([I32, I32, I32, I32], [I32])], imports=[imp])
 
@@ -195,12 +195,12 @@ def forbidden_import():
 MODULES = {
     "command": command,
     "forbidden-import": forbidden_import,
-    "missing-free": lambda: reactor(1, UNREACHABLE, missing="ext_pledge_guest_free"),
-    "abi-version-2": lambda: reactor(2, UNREACHABLE),
+    "missing-free": lambda: guest(1, UNREACHABLE, missing="ext_pledge_guest_free"),
+    "abi-version-2": lambda: guest(2, UNREACHABLE),
     # Answers the handshake, then traps in every invocation.
-    "trap-on-invoke": lambda: reactor(1, UNREACHABLE),
+    "trap-on-invoke": lambda: guest(1, UNREACHABLE),
     # Answers the handshake, then reports one byte more than the capacity it was given.
-    "impossible-length": lambda: reactor(1, local_get(6) + i32(MAX_FRAME + 1) + I32_STORE + i32(0)),
+    "impossible-length": lambda: guest(1, local_get(6) + i32(MAX_FRAME + 1) + I32_STORE + i32(0)),
 }
 
 

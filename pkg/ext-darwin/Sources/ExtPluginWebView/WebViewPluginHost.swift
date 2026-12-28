@@ -2,7 +2,7 @@
 import Foundation
 import WebKit
 
-/// Hosts an ext.io.pc/v1 WebAssembly reactor (docs/plugin-reactor-abi.md) in a
+/// Hosts an ext.io.pc/v1 Wasm ABI guest (docs/wasm-abi.md) in a
 /// hidden web view and exchanges frames with it. The web view is the platform's own
 /// web engine, so this is the `restricted` route of docs/adr-mobile-wasm.md: the
 /// guest has no network, files or process, but it runs under the browser's rules,
@@ -34,7 +34,7 @@ public final class WebViewPluginHost {
     private var onLog: ((String) -> Void)?
 
     /// - Parameters:
-    ///   - module: the reactor module's bytes.
+    ///   - module: the Wasm ABI module's bytes.
     ///   - bridge: the page shim, `src/ctx/web/engine/bundle/shim.js`, unchanged, with its
     ///     `%TOKEN%` placeholder in place. Nil uses the copy this package embeds
     ///     (`scripts/plugin-mobile-assets.sh`); pass another to use a newer shim. It
@@ -49,7 +49,7 @@ public final class WebViewPluginHost {
     }
 
     /// Creates the web view, instantiates the module, and waits for the page to be
-    /// ready. Throws `Failure.page` if the module is not a usable reactor.
+    /// ready. Throws `Failure.page` if the module is not a usable Wasm ABI guest.
     public func start(timeout: TimeInterval = 30) async throws {
         guard !started, !closed else { throw Failure.closed }
         started = true

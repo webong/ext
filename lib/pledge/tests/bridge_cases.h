@@ -1,6 +1,6 @@
 /* The bridge cases runner (testdata/v1/bridge-cases.json).
  *
- * A bridge is a binding's WebAssembly runtime for reactors, plugged into the engine as its
+ * A bridge is a binding's WebAssembly runtime for Wasm ABI guests, plugged into the engine as its
  * backend. The runner drives every case through the engine's host API, so a bridge only says how
  * to make a backend for a module and, if it carries reverse calls, how to bind one to its host.
  * Any bridge that can fill in ext_pledge_backend_extension_context can be checked by it, whatever
@@ -43,8 +43,8 @@ typedef struct {
 
 typedef struct {
   const char *testdata;    /* the testdata/v1 directory */
-  const char *conformance; /* the built "conformance" reactor, or NULL */
-  const char *reverse;     /* the built "reverse" reactor, or NULL */
+  const char *conformance; /* the built "conformance" guest, or NULL */
+  const char *reverse;     /* the built "reverse" guest, or NULL */
   const char *only;        /* run only the case of this name, or NULL */
 } ext_bridge_inputs;
 

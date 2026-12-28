@@ -54,7 +54,7 @@ first four have since become `ext-io` (see [the `ext-io` language packages](modu
 ## WebAssembly host contract and Go runtime
 
 The initial split put protocol-neutral WebAssembly inspection, WASI execution,
-byte streams and raw reactor hosting in `pkg/ext-go/core/wasm` inside the
+byte streams and raw reactor hosting (the reactor ABI is now the [Wasm ABI](wasm-abi.md)) in `pkg/ext-go/core/wasm` inside the
 `github.com/webong/ext/res/web/host` module (previously
 `github.com/webong/ext/res/web`). The later split keeps the public options,
 results, errors and runtime interfaces at that import path and moves the
@@ -63,7 +63,7 @@ depends on neither wazero nor the plugin engine.
 
 The `github.com/webong/ext/pkg/ext-go/wasm` module implements the contract
 with wazero and adapts it to `engine.Backend`, the JSON-line transport and the
-Ext plugin reactor ABI. The first split releases were `res/web/v0.6.0` and
+Ext plugin reactor ABI (now the Wasm ABI). The first split releases were `res/web/v0.6.0` and
 `pkg/ext-go/wasm/v0.3.0`. Existing plugin callers keep the `pkg/ext-go/wasm`
 import; generic Go execution uses its `runtime` subpackage. The old
 `pkg/ext-go/core/wasm` execution functions are removed, so consumers of
@@ -808,3 +808,23 @@ so a host and a plugin built on either side of the change do not talk over gRPC;
 handshake cookie and the `ext` dispense name are unchanged. `TestServiceNameMatchesTheProto` keeps the Go
 service and the proto in step. The example host (`examples/plugins/go/plugin-hashicorp`) and the README
 now open the session on `cengine/pledge` rather than the compatibility `cgoengine/pledge`.
+
+### The reactor ABI is the Wasm ABI (2026-12-28)
+
+The two forms of the guest ABI are named for what they run in: the C ABI (a native shared library)
+and the Wasm ABI (a WebAssembly module), which was called the reactor ABI. "Reactor" now means only
+the engine's event loop (`lib/pledge/src/reactor.c`), and a WASI command is still a JSON-line stdio
+guest. The exports (`ext_pledge_guest_*`) and the `ext_pledge.reverse` import keep their names. The
+backend profile name `wasm/reactor` became `wasm/abi`, with no fallback: a host or manifest that
+names `wasm/reactor` must change to it. `docs/plugin-reactor-abi.md` became
+[`docs/wasm-abi.md`](wasm-abi.md) and `pkg/ext-go/core/wasm/reactor.js` became `wasm-abi.js` (the
+mobile page glue, `GeneratedAssets.wasmABIPage`). In Go, `wasm.OpenReactor`, `ReactorOptions`,
+`ReactorBackend` and `ReactorProfile` became `OpenABI`, `ABIOptions`, `ABIBackend` and `ABIProfile`, and
+the `runtime` and `core/wasm` types `ReactorABI`, `ReactorOptions` and `Reactor` became `ABI`,
+`ABIOptions` and `ABIInstance` (with `Runtime.OpenABI`); the old names stay one release as deprecated
+aliases. The Rust SDK's `reactor_alloc` and `reactor_free` became `wasm_alloc` and `wasm_free` (the old
+names are deprecated), and its `reactor_reverse` example became `wasm_reverse`. The test variables
+`EXT_RUST_REACTOR`, `EXT_RUST_REVERSE_REACTOR` and `EXT_REACTOR_REQUIRED` became `EXT_RUST_WASM_GUEST`,
+`EXT_RUST_WASM_REVERSE_GUEST` and `EXT_WASM_REQUIRED`, and the WAMR CMake options
+`EXT_WAMR_TEST_REACTOR` and `EXT_WAMR_TEST_REVERSE_REACTOR` became `EXT_WAMR_TEST_GUEST` and
+`EXT_WAMR_TEST_REVERSE_GUEST`.

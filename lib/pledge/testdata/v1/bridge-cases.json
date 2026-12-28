@@ -1,5 +1,5 @@
 {
-  "about": "What every WebAssembly bridge must do under the engine. A bridge is a binding's runtime for reactors (docs/plugin-reactor-abi.md): it loads the module, moves frames through its ext_pledge_guest_* exports and plugs into the engine as its backend (ext_pledge_backend_extension_context, EXT_PLEDGE_BACKEND_FRAMES), so the engine owns the session, the handshake check, policy, deadlines and reverse routing. A case runs once on each bridge, always through the engine's host API: it creates a bridge for the case's module with the case's options, opens a host over it with that module's descriptor and policies that allow everything, starts it with a 20000 ms timeout and expects 'start' (ok when absent), then runs its steps. 'times' runs the whole case that many times (1 when absent). A case lists in 'requires' what a bridge may lack: 'memoryLimit' (options.memoryLimitPages caps guest memory in 64 KiB pages), 'instructionLimit' (options.instructionLimit is an instruction budget per call into the guest), 'diagnostics' (the bridge reports why it refused a module; 'diagnostic' is text that report must contain) and 'reverse' (the bridge carries ext_pledge.reverse to the engine). A bridge that lacks one skips the case and says so; it never passes it. 'reverse' says how the host serves the guest's reverse calls: 'served' (the host's own hooks, described by 'services' below), 'unserved' (bound to the host, which offers nothing), 'unbound' (never bound, so the import answers 2), or 'routed' (a registry routes the guest's reverse call to a second host over the 'registry' target module, with the source host's authorize hook still applied). Modules: 'conformance' and 'reverse' are the Rust SDK's reactors, built by the caller (cargo build --release --target wasm32-wasip1 --manifest-path pkg/ext-rust/Cargo.toml --example shared --example reactor_reverse); every other module is in bridge-modules.json as hex, written by scripts/bridge-modules.py, except 'garbage', whose bytes are its 'text'. A module's 'descriptor' is the host's descriptor: a file in this directory or the descriptor itself. A call step makes one ext_pledge_host_call with the case's contract (the top-level 'contract' when absent), its operation and payload (null when absent; 'bigText': n sends {\"text\": n times \"a\"} and, with 'echoed': true, expects it back), with timeoutMs (3000 when absent). 'guestDeadlineMs' instead sends a whole request with ext_pledge_host_invoke, whose deadline the guest sees is that far away while the host still enforces timeoutMs: the way to stop a guest that is not stopping itself. 'cancelAfterMs' signals the call's cancel and 'closeAfterMs' closes the host that long after the call starts, from another thread; 'withinMs' is the longest the call may take; 'repeat' makes the same call that many times. It expects exactly one of: 'result', the payload returned, equal as JSON (numbers exactly); 'resultSubset', a payload whose objects hold at least the fields given; 'error', the remote error, compared field by field, a missing retryAfterMilliseconds meaning none; 'status', the host's failure, one name or a list of acceptable names; or 'fails': true, any outcome but a result. Status names: ok, invalid, denied, mismatch, unsupported, closed, timeout, io, nomem, canceled. A state step expects the host's state: created, ready, draining, closed or failed.",
+  "about": "What every WebAssembly bridge must do under the engine. A bridge is a binding's runtime for Wasm ABI guests (docs/wasm-abi.md): it loads the module, moves frames through its ext_pledge_guest_* exports and plugs into the engine as its backend (ext_pledge_backend_extension_context, EXT_PLEDGE_BACKEND_FRAMES), so the engine owns the session, the handshake check, policy, deadlines and reverse routing. A case runs once on each bridge, always through the engine's host API: it creates a bridge for the case's module with the case's options, opens a host over it with that module's descriptor and policies that allow everything, starts it with a 20000 ms timeout and expects 'start' (ok when absent), then runs its steps. 'times' runs the whole case that many times (1 when absent). A case lists in 'requires' what a bridge may lack: 'memoryLimit' (options.memoryLimitPages caps guest memory in 64 KiB pages), 'instructionLimit' (options.instructionLimit is an instruction budget per call into the guest), 'diagnostics' (the bridge reports why it refused a module; 'diagnostic' is text that report must contain) and 'reverse' (the bridge carries ext_pledge.reverse to the engine). A bridge that lacks one skips the case and says so; it never passes it. 'reverse' says how the host serves the guest's reverse calls: 'served' (the host's own hooks, described by 'services' below), 'unserved' (bound to the host, which offers nothing), 'unbound' (never bound, so the import answers 2), or 'routed' (a registry routes the guest's reverse call to a second host over the 'registry' target module, with the source host's authorize hook still applied). Modules: 'conformance' and 'reverse' are the Rust SDK's Wasm ABI guests, built by the caller (cargo build --release --target wasm32-wasip1 --manifest-path pkg/ext-rust/Cargo.toml --example shared --example wasm_reverse); every other module is in bridge-modules.json as hex, written by scripts/bridge-modules.py, except 'garbage', whose bytes are its 'text'. A module's 'descriptor' is the host's descriptor: a file in this directory or the descriptor itself. A call step makes one ext_pledge_host_call with the case's contract (the top-level 'contract' when absent), its operation and payload (null when absent; 'bigText': n sends {\"text\": n times \"a\"} and, with 'echoed': true, expects it back), with timeoutMs (3000 when absent). 'guestDeadlineMs' instead sends a whole request with ext_pledge_host_invoke, whose deadline the guest sees is that far away while the host still enforces timeoutMs: the way to stop a guest that is not stopping itself. 'cancelAfterMs' signals the call's cancel and 'closeAfterMs' closes the host that long after the call starts, from another thread; 'withinMs' is the longest the call may take; 'repeat' makes the same call that many times. It expects exactly one of: 'result', the payload returned, equal as JSON (numbers exactly); 'resultSubset', a payload whose objects hold at least the fields given; 'error', the remote error, compared field by field, a missing retryAfterMilliseconds meaning none; 'status', the host's failure, one name or a list of acceptable names; or 'fails': true, any outcome but a result. Status names: ok, invalid, denied, mismatch, unsupported, closed, timeout, io, nomem, canceled. A state step expects the host's state: created, ready, draining, closed or failed.",
   "contract": {"name": "ext.conformance", "version": "v1"},
   "services": {
     "about": "The hooks a 'served' host offers its guest: authorize denies the operations under 'deny'; handle fails with io for those under 'fail' and answers every other with 'answer'. A 'routed' host has the same authorize and no handle.",
@@ -9,11 +9,11 @@
   },
   "modules": {
     "conformance": {"build": "pkg/ext-rust --example shared", "descriptor": "descriptor.json"},
-    "reverse": {"build": "pkg/ext-rust --example reactor_reverse", "descriptor": {"apiVersion":"ext.io.pc/v1","identity":{"id":"ext/reactor-reverse","revision":"fixture-1"},"contracts":[{"name":"reactor.test","version":"v1","operations":[{"name":"ask"}]}],"reverse":[{"name":"host.svc","version":"v1","operations":[{"name":"sign"},{"name":"secret"},{"name":"fail"}]}]}},
-    "command": {"about": "Exports _start: a command, not a reactor.", "descriptor": "descriptor.json"},
+    "reverse": {"build": "pkg/ext-rust --example wasm_reverse", "descriptor": {"apiVersion":"ext.io.pc/v1","identity":{"id":"ext/wasm-reverse","revision":"fixture-1"},"contracts":[{"name":"wasm.test","version":"v1","operations":[{"name":"ask"}]}],"reverse":[{"name":"host.svc","version":"v1","operations":[{"name":"sign"},{"name":"secret"},{"name":"fail"}]}]}},
+    "command": {"about": "Exports _start: a command, not a Wasm ABI module.", "descriptor": "descriptor.json"},
     "forbidden-import": {"about": "Imports wasi_snapshot_preview1.fd_read, outside the ABI's set.", "descriptor": "descriptor.json"},
-    "missing-free": {"about": "A reactor without ext_pledge_guest_free.", "descriptor": "descriptor.json"},
-    "abi-version-2": {"about": "A reactor whose ext_pledge_guest_abi_version is 2.", "descriptor": "descriptor.json"},
+    "missing-free": {"about": "A Wasm ABI guest without ext_pledge_guest_free.", "descriptor": "descriptor.json"},
+    "abi-version-2": {"about": "A Wasm ABI guest whose ext_pledge_guest_abi_version is 2.", "descriptor": "descriptor.json"},
     "trap-on-invoke": {"about": "Answers the handshake with descriptor.json, then traps in every invocation.", "descriptor": "descriptor.json"},
     "impossible-length": {"about": "Answers the handshake with descriptor.json, then reports a response one byte longer than its capacity.", "descriptor": "descriptor.json"},
     "garbage": {"text": "not a wasm module at all", "descriptor": "descriptor.json"}
@@ -158,7 +158,7 @@
       "module": "reverse",
       "requires": ["reverse"],
       "reverse": "served",
-      "contract": {"name": "reactor.test", "version": "v1"},
+      "contract": {"name": "wasm.test", "version": "v1"},
       "steps": [
         {"call": "ask", "payload": {"operation": "sign", "payload": {"n": 1}}, "result": {"result": "signed"}},
         {"call": "ask", "payload": {"operation": "secret", "payload": null}, "resultSubset": {"error": {"code": "denied"}}},
@@ -172,7 +172,7 @@
       "module": "reverse",
       "requires": ["reverse"],
       "reverse": "unserved",
-      "contract": {"name": "reactor.test", "version": "v1"},
+      "contract": {"name": "wasm.test", "version": "v1"},
       "steps": [
         {"call": "ask", "payload": {"operation": "sign", "payload": null}, "resultSubset": {"error": {"code": "reverse_unavailable"}}}
       ]
@@ -181,18 +181,18 @@
       "name": "an-unbound-bridge-is-unavailable",
       "module": "reverse",
       "reverse": "unbound",
-      "contract": {"name": "reactor.test", "version": "v1"},
+      "contract": {"name": "wasm.test", "version": "v1"},
       "steps": [
         {"call": "ask", "payload": {"operation": "sign", "payload": null}, "resultSubset": {"error": {"code": "reverse_unavailable"}}}
       ]
     },
     {
-      "name": "a-reverse-call-routes-to-another-reactor",
+      "name": "a-reverse-call-routes-to-another-guest",
       "module": "reverse",
       "requires": ["reverse"],
       "reverse": "routed",
       "registry": {"target": "conformance", "from": {"name": "host.svc", "version": "v1", "operation": "sign"}, "to": {"name": "ext.conformance", "version": "v1", "operation": "echo"}},
-      "contract": {"name": "reactor.test", "version": "v1"},
+      "contract": {"name": "wasm.test", "version": "v1"},
       "steps": [
         {"call": "ask", "payload": {"operation": "sign", "payload": {"routed": true}}, "result": {"result": {"routed": true}}},
         {"call": "ask", "payload": {"operation": "secret", "payload": null}, "resultSubset": {"error": {"code": "denied"}}},

@@ -1,8 +1,8 @@
 /* The bridge cases (testdata/v1/bridge-cases.json) on the WAMR backend.
  *
- * Usage: ext_wamr_bridge_cases <testdata/v1> [--conformance shared.wasm] [--reverse reactor_reverse.wasm]
+ * Usage: ext_wamr_bridge_cases <testdata/v1> [--conformance shared.wasm] [--reverse wasm_reverse.wasm]
  *                              [--case name] [--allow-missing]
- * The reactors are the Rust SDK's examples built for wasm32-wasip1 (scripts/plugin-wamr.sh builds
+ * The Wasm ABI guests are the Rust SDK's examples built for wasm32-wasip1 (scripts/plugin-wamr.sh builds
  * them); without them their cases are not run, which fails unless --allow-missing. */
 #include "../../tests/bridge_cases.h"
 #include "ext_wamr.h"
@@ -48,7 +48,7 @@ int main(int argc, char **argv) {
   }
   if (!in.testdata) {
     fprintf(stderr, "usage: ext_wamr_bridge_cases <testdata/v1> [--conformance shared.wasm] "
-                    "[--reverse reactor_reverse.wasm] [--case name] [--allow-missing]\n");
+                    "[--reverse wasm_reverse.wasm] [--case name] [--allow-missing]\n");
     return 2;
   }
   ext_bridge wamr = {"wamr",

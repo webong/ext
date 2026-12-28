@@ -132,3 +132,53 @@ docker = "keep"
 		t.Fatalf("a file with nothing left must go: %v", err)
 	}
 }
+
+func TestProjectMarkersAndRoot(t *testing.T) {
+	t.Setenv(ProjectFileEnv, "")
+	if markers, err := ProjectMarkers(emptyFile(), "ctx.toml"); err != nil || strings.Join(markers, ",") != "ctx.toml,.git,go.mod,package.json" {
+		t.Fatalf("default markers = %v, %v", markers, err)
+	}
+	configured := emptyFile()
+	configured.Defaults["project_markers"] = " Cargo.toml, ,ctx.toml,.hg "
+	if markers, err := ProjectMarkers(configured, "ctx.toml"); err != nil || strings.Join(markers, ",") != "ctx.toml,Cargo.toml,.hg" {
+		t.Fatalf("configured markers = %v, %v", markers, err)
+	}
+	configured.Defaults["project_markers"] = ""
+	if markers, _ := ProjectMarkers(configured, "context.toml"); strings.Join(markers, ",") != "context.toml" {
+		t.Fatalf("an empty list leaves the project file: %v", markers)
+	}
+	configured.Defaults["project_markers"] = "a/b"
+	if _, err := ProjectMarkers(configured, "ctx.toml"); err == nil {
+		t.Fatal("a marker with a directory must be refused")
+	}
+
+	root := t.TempDir()
+	outer := filepath.Join(root, "work")
+	app := filepath.Join(outer, "app")
+	deep := filepath.Join(app, "src", "pkg")
+	writeFile(t, filepath.Join(outer, ".git", "HEAD"), "ref: x\n")
+	writeFile(t, filepath.Join(app, "ctx.toml"), "")
+	writeFile(t, filepath.Join(deep, "keep"), "")
+	configPath := filepath.Join(root, "config.toml")
+	resolver, err := NewResolver(deep, root, configPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := resolver.ProjectRoot(deep); got != app {
+		t.Fatalf("the project file marks the nearest project: %s", got)
+	}
+	writeFile(t, configPath, `project_markers = "keep"`+"\n")
+	if resolver, err = NewResolver(deep, root, configPath); err != nil {
+		t.Fatal(err)
+	}
+	if got := resolver.ProjectRoot(deep); got != deep {
+		t.Fatalf("the user's markers decide: %s", got)
+	}
+	bare := filepath.Join(root, "bare")
+	writeFile(t, filepath.Join(bare, "x"), "")
+	writeFile(t, configPath, `project_markers = ""`+"\n")
+	resolver, _ = NewResolver(bare, filepath.Join(root, "elsewhere"), configPath)
+	if got := resolver.ProjectRoot(bare); got != bare {
+		t.Fatalf("without a marker the project is the folder itself: %s", got)
+	}
+}

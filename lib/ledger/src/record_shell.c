@@ -7,7 +7,9 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* The nearest directory from cwd up that holds a project marker, else cwd. */
+/* The nearest directory from cwd up that holds a project marker, else cwd. Only
+ * an observation that names no project uses it: which folder is a project is the
+ * caller's policy, and this list stays for one release for callers that send none. */
 static char *project_root(const rec *r, const char *cwd) {
   static const char *const markers[] = {".git", "go.mod", "package.json"};
   char *dir = rec_clean(cwd);
@@ -46,7 +48,20 @@ int rec_observe_shell(rec *r, const ext_ledger_context *ctx, const lj_value *in)
     free(cwd);
     cwd = abs;
   }
-  char *project = cwd ? project_root(r, cwd) : NULL;
+  /* The caller's project, taken as given: relative to the working directory like
+   * cwd, and never looked for. */
+  const char *given_project = rec_field(in, "project");
+  char *project = NULL;
+  if (cwd && *given_project) {
+    project = rec_clean(given_project);
+    if (project && !rec_is_abs(project)) {
+      char *abs = rec_join(r->env.wd, project);
+      free(project);
+      project = abs;
+    }
+  } else if (cwd) {
+    project = project_root(r, cwd);
+  }
   const char *shell_var = rec_getenv(r, "SHELL");
   if (!*shell_var) shell_var = rec_getenv(r, "ComSpec");
   char *shell = rec_base(shell_var);
@@ -161,6 +176,16 @@ int rec_observe_shell(rec *r, const ext_ledger_context *ctx, const lj_value *in)
       }
       if (unchanged)
         unchanged = (!*profile && !has_old_profile) || (*profile && has_old_profile && strcmp(rec_field(old_profile, "to"), profile_id) == 0);
+      /* The same directory can belong to another project: the caller's choice, or
+       * a marker that appeared since. */
+      if (unchanged) {
+        lj_value *old_within = NULL;
+        snprintf(s, sizeof s, "directory-project/%s", dir_digest);
+        int got_within = rec_get(r, ctx, 1, s, &old_within);
+        if (got_within && got_within != EXT_LEDGER_NOT_FOUND) rc = got_within;
+        unchanged = !got_within && strcmp(rec_field(old_within, "to"), project_id) == 0;
+        lj_free(old_within);
+      }
     }
   }
   if (!rc && !unchanged) {

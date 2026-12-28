@@ -69,7 +69,8 @@ func RunContext(ctx context.Context, args []string, stdout, stderr io.Writer) in
 			return 1
 		}
 		defer system.Close()
-		if err := system.ObserveShell(context.Background(), currentDirectory(), profile, observedSelections(resolver)); err != nil {
+		cwd := currentDirectory()
+		if err := system.ObserveShellIn(context.Background(), cwd, resolver.ProjectRoot(cwd), profile, observedSelections(resolver)); err != nil {
 			fmt.Fprintf(stderr, "ctx: %v\n", err)
 			return 1
 		}

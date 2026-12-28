@@ -11,6 +11,18 @@ import (
 )
 
 type Graph struct{ *model.Graph }
+
+// ObserveShellIn records the shell in cwd, as ObserveShell does, with the folder
+// ctx counts as its project. Which folder that is is ctx's policy (the user's
+// project_markers), so the ledger records it as given and looks for nothing.
+func (g *Graph) ObserveShellIn(ctx context.Context, cwd, project, profile string, selections map[string]string) error {
+	input := map[string]any{"cwd": cwd, "profile": profile, "selections": selections}
+	if project != "" {
+		input["project"] = project
+	}
+	return g.Record(ctx, "observe_shell", input, nil)
+}
+
 type HostSnapshot = model.HostSnapshot
 type HostCandidates = model.HostCandidates
 type WebviewValidator = model.WebviewValidator

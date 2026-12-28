@@ -2,6 +2,7 @@ package app
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/webong/ext/src/ctx/internal/config"
+	systemgraph "github.com/webong/ext/src/ctx/internal/graphapi"
 )
 
 func TestProjectFileFlag(t *testing.T) {
@@ -103,5 +105,70 @@ func TestClearKeepsTheProjectEnvAndRunGetsIt(t *testing.T) {
 	env, _ := config.ReadEnv(path)
 	if len(top) != 0 || env["CTX_TEST_DEVELOPER_DIR"] == "" {
 		t.Fatalf("clear removes selections only: %#v %#v", top, env)
+	}
+}
+
+// ctx, not the ledger, decides which folder is the project: the nearest one with
+// the project file or one of the user's markers. The .git further up loses.
+func TestCTXRecordsTheProjectItFinds(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("EXT_HOME", filepath.Join(home, "ext"))
+	t.Setenv(config.ProjectFileEnv, "")
+	outer := filepath.Join(home, "work")
+	app := filepath.Join(outer, "app")
+	deep := filepath.Join(app, "src")
+	for _, dir := range []string{filepath.Join(outer, ".git"), deep} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(app, "ctx.toml"), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(deep)
+	projects := func() []string {
+		t.Helper()
+		var stdout, stderr bytes.Buffer
+		if code := Run([]string{"resolve", "browser"}, &stdout, &stderr); code != 0 {
+			t.Fatalf("resolve: %d %s", code, stderr.String())
+		}
+		store, err := systemgraph.Open(configHomePath())
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer store.Close()
+		snapshot, err := store.Store.Snapshot(context.Background(), systemgraph.Namespace)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var paths []string
+		for _, vertex := range snapshot.Vertices {
+			if vertex.Kind == "ext.system/project" {
+				paths = append(paths, vertex.Attributes["path"].(string))
+			}
+		}
+		return paths
+	}
+	if got := projects(); len(got) != 1 || got[0] != app {
+		t.Fatalf("projects = %v, want %s", got, app)
+	}
+	if err := os.MkdirAll(configHomePath(), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	// Without the project file, the user's markers decide: here only .git.
+	if err := os.Remove(filepath.Join(app, "ctx.toml")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(configHomePath(), "config.toml"), []byte(`project_markers = ".git"`+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got := projects()
+	found := false
+	for _, path := range got {
+		found = found || path == outer
+	}
+	if !found {
+		t.Fatalf("projects = %v, want %s among them", got, outer)
 	}
 }

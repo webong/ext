@@ -166,6 +166,54 @@ func ValidProjectFileName(name string) error {
 	return nil
 }
 
+// DefaultProjectMarkers are the names that make a folder a project when the
+// user's config.toml sets no project_markers.
+var DefaultProjectMarkers = []string{".git", "go.mod", "package.json"}
+
+// ProjectMarkers returns the names that make a folder a project: the project
+// file's own name, then the comma-separated project_markers of the user's
+// config.toml, or DefaultProjectMarkers when it is not set. An empty
+// project_markers leaves only the project file.
+func ProjectMarkers(cfg *File, projectFile string) ([]string, error) {
+	markers := []string{projectFile}
+	listed, set := "", false
+	if cfg != nil {
+		listed, set = cfg.Defaults["project_markers"]
+	}
+	if !set {
+		return append(markers, DefaultProjectMarkers...), nil
+	}
+	for _, name := range strings.Split(listed, ",") {
+		name = strings.TrimSpace(name)
+		if name == "" || name == projectFile {
+			continue
+		}
+		if err := ValidProjectFileName(name); err != nil {
+			return nil, fmt.Errorf("config.toml project_markers: marker %q is not a plain file name", name)
+		}
+		markers = append(markers, name)
+	}
+	return markers, nil
+}
+
+// ProjectRoot is the nearest folder from dir up that holds one of the
+// resolver's project markers, or dir itself when none does.
+func (r *Resolver) ProjectRoot(dir string) string {
+	dir = filepath.Clean(dir)
+	for current := dir; ; {
+		for _, marker := range r.ProjectMarkers {
+			if _, err := os.Lstat(filepath.Join(current, marker)); err == nil {
+				return current
+			}
+		}
+		parent := filepath.Dir(current)
+		if parent == current {
+			return dir
+		}
+		current = parent
+	}
+}
+
 // ReadFlat returns the top-level selections of a project file, the assignments
 // before its first section. A missing file has none.
 func ReadFlat(path string) (map[string]string, error) {
@@ -220,6 +268,8 @@ type Resolver struct {
 	Config     *File
 	// ProjectFile is the name looked for in each folder (ProjectFileName).
 	ProjectFile string
+	// ProjectMarkers are the names that make a folder a project (ProjectMarkers).
+	ProjectMarkers []string
 }
 
 func NewResolver(workingDir, homeDir, configPath string) (*Resolver, error) {
@@ -231,7 +281,11 @@ func NewResolver(workingDir, homeDir, configPath string) (*Resolver, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Resolver{WorkingDir: filepath.Clean(workingDir), HomeDir: filepath.Clean(homeDir), ConfigPath: configPath, Config: parsed, ProjectFile: name}, nil
+	markers, err := ProjectMarkers(parsed, name)
+	if err != nil {
+		return nil, err
+	}
+	return &Resolver{WorkingDir: filepath.Clean(workingDir), HomeDir: filepath.Clean(homeDir), ConfigPath: configPath, Config: parsed, ProjectFile: name, ProjectMarkers: markers}, nil
 }
 
 // folders calls visit for the working directory and each folder above it, up to

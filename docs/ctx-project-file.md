@@ -39,6 +39,24 @@ The name is, in order:
 It is a plain file name, never a path. It cannot be set inside the project file,
 since ctx must know the name to find the file.
 
+Your `config.toml` is ctx's user-wide configuration: `$EXT_HOME/config.toml`, by
+default `~/.config/ext/config.toml` (`%APPDATA%\ext\config.toml` on Windows).
+
+## Which folder is the project
+
+ctx records the folder you work in, and the project it belongs to, in the system
+graph. The project is the nearest folder, from the working directory up, that holds
+your project file or one of the names in `project_markers` at the top level of your
+`config.toml`:
+
+```toml
+project_markers = ".git,Cargo.toml,.hg"
+```
+
+Without `project_markers` the names are `.git`, `go.mod` and `package.json`; an empty
+`project_markers = ""` leaves only the project file. Without any of them, the project is
+the folder itself. ctx decides this and the ledger records the folder it is given.
+
 ## Writing another file for one command
 
 `--file <name>` makes one command write another file in the current folder:

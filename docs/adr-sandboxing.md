@@ -71,8 +71,8 @@ Other relevant facts:
   describe which evaluators are available. [Verified evaluator execution](evaluator-adapters.md#verified-execution)
 - `BackendProfile` says how a backend cancels and who owns the process, but nothing about
   isolation.
-- `res/graph/supervisor` had no consumers and was retired with Go `res/graph` when
-  `lib/ledger` replaced it (completed 2026-12-16).
+- Process supervision is `lib/ledger`'s supervisor (`ext_ledger_supervisor_*`). The Go
+  `res/graph/supervisor` it replaced had no consumers and was removed on 2026-12-16.
 
 ## Decision
 
@@ -247,8 +247,8 @@ place of `cto exec`.
 ### 5. The plugin engine (C first, then Go)
 
 Following [the C engine first rule](plugin-engine-parity.md), these land in `lib/pledge`
-with fixtures in `lib/pledge/testdata/v1`, then reach `cgoengine`, a regenerated
-`c2goengine` and the pure-Go `engine`:
+with fixtures in `lib/pledge/testdata/v1`, then reach Go through `cengine/pledge` (over the
+purego, cgo and c2go drivers) and the shared data model in `engine/plugin`:
 
 - `BackendProfile` gains `boundary`. The value is fixed per backend, except that a process
   launch reports `confined` when it went through `cto exec`.
@@ -263,7 +263,7 @@ with fixtures in `lib/pledge/testdata/v1`, then reach `cgoengine`, a regenerated
 ### 6. Network egress and WebAssembly
 
 **Egress.** None of the OS mechanisms can filter by hostname, and neither can a plain
-container network. ext provides one egress proxy as a mechanism, in
+container network. CTO provides one egress proxy as a mechanism, in
 `src/cto/internal/confine` (decision 4). It exists only as part of a grant and is never a
 general routing service:
 - an HTTP CONNECT and HTTP forward proxy on loopback;
@@ -297,7 +297,7 @@ The article is blunt: "sandboxes without telemetry become incident-response thea
 - how the run ended.
 
 The vocabulary lands as fixtures under `lib/ledger/testdata`, and the recorder is
-`lib/ledger`'s, not the Go `res/graph`, which is not being extended. workload does not
+`lib/ledger`'s. workload does not
 write to the ledger: it returns reports, and the consumer, or ext when it hosts workload,
 records them.
 
@@ -306,7 +306,8 @@ records them.
 This section is direction for workload, not an ext decision. Its work is tracked in that
 repository. It follows workload's ADR 0002 (one-time runs, accepted) and ADR 0003 (a Rust
 core on Ext's libraries, proposed); whether workload depends on Ext at all is still open
-there.
+there. The Ext side is done: the issues below were all closed on 2026-12-21, so what remains
+is workload's.
 
 - **The core builds on Ext's C libraries**, linked statically with hidden symbols so that
   only workload's own interface is exported ([#321](https://github.com/webong/ext/issues/321)),
@@ -389,8 +390,10 @@ CTO admits the runner's own evidence; it does not confine the runner. Wrapping a
 
 - **Choose a policy.** Consumers decide what is granted, and the approval UI is theirs.
 - **Run containers or VMs.** Those are workload drivers.
-- **Supervise long-running instances.** That is workload. `res/graph/supervisor` has no
-  consumers and goes with the Go `res/graph`.
+- **Own the rules for long-running instances.** Assignments, leases, replacement and restart
+  decisions are workload's. `lib/ledger`'s supervisor supplies the mechanism (process trees,
+  readiness and health reports, leases, adoption) and decides nothing; workload's Rust core
+  uses it as its local driver (section 8).
 - **Mint credentials.** Issuing short-lived, scoped tokens is provider-specific and
   belongs to that provider's adapter or to the consumer.
 - **Claim a boundary it did not enforce.** `in-process` stays `in-process` however it is
@@ -420,8 +423,8 @@ Taken by the user on 2026-11-19.
    consumer (section 4). workload's Apple Virtualization or libkrun driver remains the
    `kernel` option.
 4. **The egress proxy lives in `src/cto/internal/confine`.** It exists only as part of a
-   grant and never as a general routing service, so `src/ctx/system/service/network` keeps
-   exposing local state only.
+   grant and never as a general routing service, so network observation
+   (`ext.system.network/v1`, in each platform package's `net`) keeps exposing local state only.
 5. **WebAssembly CPU is bounded by wall time only,** stated as non-deterministic, until a
    consumer needs deterministic limits. Instrumenting modules, or another runtime with
    fuel, can be decided then.
@@ -433,6 +436,19 @@ Taken by the user on 2026-11-19.
    `src/cto/sandbox`. CTO admits; confining the runner as well was deferred.
 
 ## Phases
+
+Where each stands, as of 2026-12-28:
+
+- **Phase 1 is done.** `src/cto/sandbox` and its fixtures; `boundary` in the backend profile
+  and boundary-aware route resolution in C (`lib/pledge/testdata/v1/route-cases.json`) and Go
+  (`BackendProfile.Boundary`); CTN gets the boundary through CTO's admission (section 9).
+- **Phase 2 is partly done.** `cto exec` confines on Linux (Landlock and seccomp) and macOS
+  (Seatbelt), with network `none`. Not yet: the Windows driver (AppContainer and a job
+  object), the `app-sandbox` driver, and a grant on the engines' process launch; runners reach
+  confinement by starting `cto exec` as the command.
+- **Phases 3 and 4 have not started.** The drivers report `network.proxy` as missing, the
+  manifest has no `requests`, `lib/ledger` has no launch record, and WebAssembly has no
+  per-host-call deadline.
 
 1. **Contract.**
    - `src/cto/sandbox` with its fixtures: the levels, the vocabulary, grants, capabilities and

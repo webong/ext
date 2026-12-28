@@ -62,6 +62,10 @@ jobs:
           python3 -BEs scripts/ci/plan.py --check
           python3 -BEs scripts/ci/workflows.py --check
           python3 -BEs -m unittest discover -s scripts/ci -p "test_*.py"
+      - name: Check doc paths
+        run: |
+          python3 -BEs scripts/test_check_doc_paths.py
+          python3 -BEs scripts/check-doc-paths.py
       - id: plan
         name: Plan
         env:

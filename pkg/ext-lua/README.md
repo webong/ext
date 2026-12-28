@@ -1,10 +1,10 @@
-# ext for Lua (`ext-io`): plugin guest SDK
+# ext for Lua (`ext-io`): plugin guest and host SDK
 
-> **Why `ext-io`:** the bare name `ext` is taken on crates.io, PyPI and npm, so `ext-io` is the one package for all of ext's APIs, one namespace per area. Only `plugin` is built so far; `system`, `web` and `int` are planned.
+> **Why `ext-io`:** the bare name `ext` is taken on crates.io, PyPI and npm, so `ext-io` is the one package for all of ext's APIs, one namespace per area. `ext_io.guest` and `ext_io.host` are built; `system`, `web` and `int` are planned.
 
 Pure-Lua guest for `ext.io.pc/v1` over JSON lines: no C modules and no native build, on Lua 5.1 to
 5.5 and LuaJIT. It brings its own strict JSON module (`ext_io.json`). Hosts use the Go
-`pkg/ext-go/cgoengine/pledge` process host (`OpenProcess`, or any JSON-line client) to run it. A Lua program can
+`pkg/ext-go/cengine/pledge` process host (`OpenProcess`, or any JSON-line client) to run it. A Lua program can
 also host plugins itself with the opt-in [host SDK](#host-sdk-ext_iohost) on the C engine.
 
 ```lua
@@ -56,7 +56,7 @@ https://raw.githubusercontent.com/webong/ext/ext-lua-X.Y.Z/ext-io-X.Y.Z-1.rocksp
 | --- | --- |
 | object | table with metatable `json.object_mt`; the decoded key order is kept and written back |
 | array | table with metatable `json.array_mt`, elements `1..n` |
-| null | the sentinel `json.null` (also `plugin.null`) inside tables; a null or absent top-level payload is `nil` |
+| null | the sentinel `json.null` (also `guest.null`) inside tables; a null or absent top-level payload is `nil` |
 | number | an integer when the text has no fraction or exponent and it fits (Lua 5.3+), else a float; Lua 5.1, 5.2 and LuaJIT have only floats |
 | string, true, false | string (UTF-8), booleans |
 
@@ -112,7 +112,7 @@ host is given). A frame the host may not send ends the session with a ProtocolEr
 the call is answered and the session ends. `guest:invoke(request)` on its own has no frames:
 `call.reverse` is nil.
 
-`plugin.capability.Router()` is a handler for the optional `ext.health`, `ext.configuration` and
+`guest.capability.Router()` is a handler for the optional `ext.health`, `ext.configuration` and
 `ext.stream` contracts that checks each payload and result against them (`router:health(check)`,
 `router:configuration(update)`, `router:stream(open, read, close)`, `router:on(...)`).
 
@@ -122,7 +122,7 @@ Deadlines are epoch seconds on the wall clock. Standard Lua has no sub-second wa
 package loads no C module, so `ext_io.guest.clock` picks its source once: on LuaJIT the built-in
 FFI calls `clock_gettime` (`GetSystemTimeAsFileTime` and `QueryPerformanceCounter` on Windows);
 elsewhere it is `os.time()`, whole seconds, so a deadline is honoured to within a second and the
-progress rate limit refills once a second. `plugin.clock.source` says which. A guest with a better
+progress rate limit refills once a second. `guest.clock.source` says which. A guest with a better
 clock passes it: `{ clock = require("socket").gettime }` (LuaSocket) or any function returning
 epoch seconds.
 
@@ -259,11 +259,11 @@ coroutine. `scripts/ext-lua.sh` (with `EXT_LUA` naming the interpreter) runs the
 `tests/crosslang`, which runs `tests/frames_guest.lua`, the frames conformance guest of
 [docs/plugin-guest-frames.md](https://github.com/webong/ext/blob/main/docs/plugin-guest-frames.md)
 (it answers the operations that need a reader of its own with the public error `unsupported`).
-CI (the `ext-lua` area of `.github/ci/areas.json`) runs that script on Lua 5.1, 5.2, 5.3, 5.4, 5.5 and LuaJIT.
+CI (the `runtime/lua` (`sdk`) job of `.github/ci/areas.json`) runs that script on Lua 5.1, 5.2, 5.3, 5.4, 5.5 and LuaJIT.
 
 `tests/test_host.lua` checks the host SDK: every case of `lib/pledge/testdata/v1/host-cases.json` on
 the reference guest as a process and as a C ABI library, then policies, envelopes, reentry and
 ownership. It needs the C module on `package.cpath`, `EXT_HOST_LIBRARY`, `EXT_GO_GUEST` and
 `EXT_GO_SHARED`, and is skipped without them (it fails instead with `EXT_HOST_REQUIRED=1`).
-`scripts/host-cases.sh` builds them all and runs it, and CI (the `core/lua/hosts` job of `.github/ci/areas.json`) runs that
+`scripts/host-cases.sh` builds them all and runs it, and CI (the `runtime/lua` (`hosts`) job of `.github/ci/areas.json`) runs that
 on Lua 5.1, 5.4, 5.5 and LuaJIT.

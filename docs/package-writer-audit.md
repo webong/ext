@@ -1,5 +1,7 @@
 # Package writer adoption audit
 
+> **Status: point-in-time audit (updated after the 2026-12-16 pure-Go store removal and 2026-12-24 standalone-product decision).** Products (`ctx`, `ctn`, `cto`) are standalone programs rather than `ext` socket guests, and `ext package` / `ext source` are the sole package and source management commands.
+
 This audit covers production callers in this repository. SDK store methods are
 mechanisms: they do not implicitly acquire an Ext-home lock. An application must
 hold a writer across the whole review/publication/trust transaction, using the
@@ -12,15 +14,15 @@ races between methods. Isolated test stores are not shared production clients.
 | CLI source import | Source lock; archive verification uses a private staging store | Staging does not publish into the installed store |
 | CLI bundle install | Package writer covers publication and receipts; native artifacts have their own journals | Retain separate explicit project fetch/bind operations |
 | CLI resource invocation | Package writer covers graph preflight, verified graph snapshot, invocation and reverse-order host shutdown; private copies are removed last | Only process entrypoints; product adoption remains incomplete |
-| CTX adapter management and catalog setup | `acquireAdapterWriter` covers mutation, trust and shim changes | Central dispatch and browserhost share snapshot preparation; whole-graph isolation remains open |
+| CTX adapter consumption | Central dispatch and browserhost prepare verified per-invocation private snapshots (`internal/adaptersnapshot`) using the engine's store; CTX does not own adapter/catalog management commands (`ext package` / `ext source` do) | Whole-graph isolation across nested calls remains open |
 | CTN inference, perception and tensor providers | Common writer covers mutations and live session admission through backend shutdown | Same-home coordination; independent homes sharing an overridden store require application coordination |
 | CTO | No installed-plugin store mutation found in its production Go callers | Reaudit if CTO adds management |
 | Standalone provider acceptance consumer | Native `package_writer` held through review and invocation | Acceptance evidence, not a production consumer |
 | Language SDK store/trust APIs | Explicit writer scopes available in C, Python, Ruby, PHP, Lua, .NET, Rust, TypeScript, Swift, Java and Zig | Callers outside this repository remain responsible for adoption |
-| Go compatibility store/trust APIs | Low-level APIs remain explicit; CTX/CTN use `src/ctx/system` directory locking and described-host consumers can use native `package_writer` | Do not add new host machinery to the retiring pure-Go engine |
+| Go store/trust APIs (`cengine/pledge`) | Low-level APIs remain explicit; Go callers coordinate with the engine's native `package_writer` (`cengine/pledge.AcquirePackageWriter`) | Pure-Go host/store removed 2026-12-16; external callers remain responsible for transaction boundaries |
 
 The production callsites inspected are `bin/cmd/src` (`manage`, `bundle`,
-`source`, `resource`), `src/ctx/internal/app/{adapters,setup}.go`,
+`source`, `resource`), `src/ctx/internal/app/adapters.go` (and `src/ctx/internal/adaptersnapshot`),
 `src/ctn/internal/app/{inference,perception,model_provider}.go`, and SDK store
 bindings under `pkg/`. Native download helpers also leave transaction ownership
 with their caller; their documentation shows the writer spanning download and
@@ -37,8 +39,8 @@ integration invokes that executable to reach its credential adapter;
 
 Adding the exclusive package writer around every invocation would reject that
 nested call. Similarly, holding it around every dynamically loaded Ext command
-would prevent a product guest from running its authorized package-management
-commands. Neither path should silently inherit an environment flag that bypasses
+would prevent an invoked command guest from running authorized package mutations.
+Neither path should silently inherit an environment flag that bypasses
 coordination: arbitrary guests can forge environment values.
 
 The remaining execution protocol must preserve nested dispatch and concurrent
@@ -73,12 +75,13 @@ and CTN sessions tested today. That evidence does not prove safe coordination fo
 whole dependency graphs or compatibility adapters.
 
 
-The CLI supplies its canonical engine path as `EXT_PLEDGE_LIBRARY` to socket
-product guests. CTX uses that library's described store interface, or an
-application-provided `ext_pledge` library when embedded. This selects runtime
+CTX runs as a standalone program, not an `ext` socket guest (decided 2026-12-24).
+It opens `lib/pledge` through `cengine/pledge` (from `EXT_PLEDGE_LIBRARY`, an
+embedded library, or `ext-lib/` beside the executable) to prepare verified
+snapshots through the engine's described store interface. That selects runtime
 code, not a package approval or lock-bypass token. Adapter selections, capability
 checks and dependency dispatch still belong to CTX. The POSIX nested acceptance
-case runs `ext` → CTX → outer credential adapter → `ext` → CTX → leaf adapter;
+case runs `ctx` → outer credential adapter → `ctx` → leaf adapter;
 both adapter processes can acquire the writer and their private copies are
 removed after completion. This proves independent per-invocation snapshots,
 not one pinned dependency graph across the entire chain.

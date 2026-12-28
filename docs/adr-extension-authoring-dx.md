@@ -69,7 +69,8 @@ with a consistent author workflow:
 
 Embedding these libraries does not require adopting an Ext product or running
 the `ext` executable. Generic authoring commands may be exposed through `ext`,
-the only public executable shipped by this repository. Consumers may integrate
+the executable shipped in `ext-v*` releases (products under `src/` are
+standalone programs; see [products as programs](adr-products-as-programs.md)). Consumers may integrate
 the same library operations into their own tools. This ADR specifies no new CLI
 commands and does not change product dispatch.
 

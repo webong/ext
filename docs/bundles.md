@@ -71,10 +71,9 @@ reused. A changed or tampered package is not silently treated as completed.
 A stale or missing journal does not suppress validation. Installation never adds
 trust records, and changed content invalidates existing digest-based approval.
 
-Built-in package mutations, bundle installation, migration and legacy trust
-import serialize with `EXT_HOME/.package-write.lock`. A competing writer fails
-immediately. CTX adapter mutations and catalog setup/refresh share this lock.
-Direct library clients do not yet participate, so run those separately. After a process crash, confirm no package
+Package mutations (`ext package`, `ext source`) and bundle installation
+serialize with `EXT_HOME/.package-write.lock`. A competing writer fails
+immediately. Direct library clients do not yet participate, so run those separately. After a process crash, confirm no package
 writer is running before removing the stale lock and retrying. Abandoned temporary stages
 are not installed packages. There is no automatic rollback of already published
 packages.
@@ -150,10 +149,9 @@ filesystem, but a whole mixed bundle is not atomic: a later error may leave
 native outputs and a prefix of packages published. Retry revalidates all outputs
 instead of trusting journal entries. Preparation failures publish neither.
 
-The acceptance gate also runs `TestNativeUpgradeProcessLoss`: a child exits abruptly
-at each native upgrade publication boundary, bypassing defers. The parent verifies
-that another writer cannot acquire the abandoned lock, confirms the child has
-terminated, and deliberately removes that lock before retrying. The retry must
-reconcile the pending receipt and backup and produce the expected artifact bytes.
-This is subprocess recovery evidence for native publication; it does not authorize
-age-based lock stealing or prove interruption handling for every platform.
+End-to-end tests in `bin/cmd/tests/e2e_source.sh` and `bin/cmd/tests/e2e_library.sh`
+exercise `ext bundle plan`, `ext bundle inspect`, and `ext bundle install` against
+the real `ext` binary, covering archive pin rejection, native receipts, idempotent
+replay, and refusal to overwrite modified destinations. Lock recovery remains
+manual: confirm no package writer is running before removing a stale
+`EXT_HOME/.package-write.lock` and retrying.

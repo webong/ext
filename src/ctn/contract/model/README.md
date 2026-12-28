@@ -17,13 +17,13 @@ The boundary is local mechanism, not model policy:
 - no model download, no provider selection, no authorization, no approval UI,
   no remote endpoint, and no product protocol live here.
 
-| Package | What it is |
+| Path | What it is |
 | --- | --- |
-| `ml` (module root) | Model manifest types, verified artifact store, model inspection, and bounded inference interfaces |
-| `ios/` (`ExtML`) | Apple CoreML-backed model provider shipped through `pkg/ext-darwin` (macOS and iOS) |
-| `android/` | Optional TensorFlow Lite float32 provider compiled into the `pkg/ext-android` AAR; NNAPI is an unavailable stub |
-| `windows/` | Optional ONNX Runtime CPU backend and `model.tensor/v1` guest, usable on Windows and Linux |
-| `linux/` | Linux guest build of the shared ONNX Runtime CPU backend |
+| `src/ctn/contract/model` | Model manifest types, verified artifact store, model inspection, and bounded inference interfaces |
+| `pkg/ext-darwin/int/model` (`ExtML`) | Apple CoreML-backed model provider shipped through `pkg/ext-darwin` (macOS and iOS) |
+| `pkg/ext-android/int/model` | Optional TensorFlow Lite float32 provider compiled into the `pkg/ext-android` AAR; NNAPI is an unavailable stub |
+| `pkg/ext-windows/int/model` | Optional ONNX Runtime CPU backend for .NET, usable on Windows and Linux |
+| `xallet.app/tab/coreml`, `xallet.app/tab/onnxruntime` | External adapter packages that own the `model.tensor/v1` provider guests for macOS (CoreML) and Windows/Linux (ONNX Runtime) |
 
 The shared provider contract and inference schemas live in `src/ctn/contract/inference`.
 Product-specific model registries, download policy, and content adapters belong

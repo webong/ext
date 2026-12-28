@@ -73,17 +73,17 @@ errors.
 ## Module
 
 - Module path: `github.com/webong/ext/src/ctn`; package path: `github.com/webong/ext/src/ctn/contract/inference`
-- Go: 1.25.0
-- No external dependencies (standard library only)
+- Go: 1.26.0
+- No external dependencies in the `src/ctn/contract/inference` package (standard library only; the `src/ctn` module itself has dependencies)
 
 ## Platform matrix
 
-| Platform | Native support | Status |
-|----------|---------------|--------|
-| Apple | CoreML | `.mlmodel` float32 multi-array backend and CTN guest verified with a real Copy model on macOS |
-| Windows | ONNX Runtime CPU | optional .NET backend and CTN guest; Windows CI publishes and runs an Identity model |
-| Android | TensorFlow Lite | optional float32 backend and `ModelTensorGuest` binding; host supplies the runtime; NNAPI remains a stub |
-| Linux | ONNX Runtime CPU | optional .NET guest uses the shared backend; Linux CI publishes and runs an Identity model |
+| Platform | Native backend | Provider guest and status |
+|----------|----------------|---------------------------|
+| Apple | CoreML (`pkg/ext-darwin/int/model`) | `.mlmodel` float32 multi-array backend; provider guest lives in `xallet.app/tab/coreml` (Ext's CI never fetches adapters) |
+| Windows | ONNX Runtime CPU (`pkg/ext-windows/int/model`) | optional .NET backend; provider guest lives in `xallet.app/tab/onnxruntime` (Ext's CI never fetches adapters) |
+| Android | TensorFlow Lite (`pkg/ext-android/int/model`) | optional float32 backend and `ModelTensorGuest` binding; host supplies the runtime; NNAPI remains a stub |
+| Linux | ONNX Runtime CPU (`pkg/ext-windows/int/model`) | shares the optional .NET backend; provider guest lives in `xallet.app/tab/onnxruntime` (Ext's CI never fetches adapters) |
 
 No provider is documented as implemented unless it performs real inference.
 Tools are proposed, never executed automatically.

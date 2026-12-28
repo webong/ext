@@ -74,9 +74,11 @@ catalog. Removing a source leaves its archive snapshot on disk, along with any
 installed package and approvals. No import or refresh grants trust or writes shims.
 
 Top-level `package available|add|refresh` now fail with migration guidance instead
-of activating catalog packages implicitly. Product-owned adapter compatibility
-commands retain their existing semantics for now. Directory installation and
-the adapter build/pack tools remain available for local development.
+of activating catalog packages implicitly. `ext package` and `ext source` are
+the sole adapter and source management commands; products (`ctx`, `ctn`, `cto`)
+consume installed packages without carrying adapter management commands of their
+own. Directory installation and the adapter build/pack tools remain available for
+local development.
 
 ## HTTPS verification
 

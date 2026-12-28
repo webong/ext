@@ -1,7 +1,10 @@
 # ADR: Layers, the rules of capability contracts, and language tiers
 
 Status: accepted on 2026-11-10 and revised for the native-library/resource-guest split on
-2026-11-26. It collects decisions that
+2026-11-26. Updated 2026-12: `lib/agenda` joined the C engines, Go binds `lib/pledge` and
+`lib/ledger` through `pkg/ext-go/cengine` (pure-Go host moved to test-only `refhost` and
+Go `res/graph` removed on 2026-12-16), `cto` joined the products, and Windows scripting
+hosts were implemented. It collects decisions that
 were made one at a time ([hosts in every language](adr-hosts-in-every-language.md),
 [engine selection](adr-engine-selection.md), [web layout](adr-web-layout.md),
 [graph runtime](adr-graph-runtime.md)) into one picture. It adds three things: the rules every
@@ -16,12 +19,12 @@ Each layer depends only on the layers above it in this table. `AGENTS.md` and
 | Layer | What it is | Language |
 | --- | --- | --- |
 | 1. Contracts | `ext.io.pc/v1`, the package manifest, the `ext.system` vocabulary, and the shared fixtures (`lib/pledge/testdata`, `tests/fixtures/web`, and `tests/fixtures/system`) | Data |
-| 2. Engines | `lib/pledge` (C, the main plugin engine), `pkg/ext-go/engine` (pure Go, kept in parity with it), `c2goengine`, `cgoengine`, and `lib/ledger` (the graph) | C, which the fixtures hold; the pure-Go engine follows the C one |
+| 2. Engines | `lib/pledge` (C, the main plugin engine), `lib/ledger` (C, the graph), `lib/agenda` (C, workflow evaluation), `pkg/ext-go/cengine` (Go bindings over purego/cgo/c2go), and `pkg/ext-go/engine` (pure-Go guest SDK and shared data model; the pure-Go host moved to test-only `refhost` on 2026-12-16) | C, which the fixtures hold; Go binds the C libraries through `cengine` |
 | 3. OS mechanisms | The platform packages `pkg/ext-darwin`, `pkg/ext-android`, `pkg/ext-windows` and `pkg/ext-linux`: access to OS-provided implementations for kernel, shell, web, intelligence, action and network capabilities | C where a common ABI is needed; Swift, Java and C# beside their native platform APIs |
 | 4. Resource guests | `src/ctx/system`, `src/ctx/web`, `src/ctn/contract`: versioned Ext contracts, fixtures and guest entrypoints | The language of the library each guest serves; existing Go APIs remain during migration |
 | 5. SDKs | `pkg/ext-*`: guests and hosts over the protocol; the platform packages also carry their platform's OS mechanisms (layer 3) | Every language |
 | 6. Adapters | [Adapter repositories](adapter-repositories.md) outside ext (`xallet/tab`, `zip`, `vat`, `tip`): one product, provider, browser or native tool each, loaded as packages | Mostly Go |
-| 7. Products | `ctx`, `ctn`, `ext`; Cymonkey and Xallet outside this repository | Selection, commands, policy |
+| 7. Products | `ext`, `ctx`, `ctn`, `cto`; Cymonkey and Xallet outside this repository | Selection, commands, policy |
 
 The layers rest on three principles:
 
@@ -114,10 +117,9 @@ the same interface. The first two steps were done in Go; on 2026-11-19 the graph
      windows, the Accessibility API and CoreFoundation, called from C with no Swift. iOS has no
      system-wide view of screens or other apps' windows, so an iOS app gives the recorder what
      `ext-darwin`'s Swift code sees through its observe calls.
-   - **The Go `res/graph` is deprecated.** Nothing new is added to it. Go reaches the C library as
-     other languages do, through a standalone purego module that the plugin engine's Go bindings
-     (`engine`, `cgoengine`) use as well, so no binding needs cgo. The Go `res/graph` is then
-     removed with no compatibility layer; its `testdata` fixtures stay as the contract.
+   - **The Go `res/graph` is deprecated (removed 2026-12-16).** Nothing new was added to it; Go
+     reaches the C library through `pkg/ext-go/cengine/ledger`, and Go `res/graph` has been
+     removed with its `testdata` fixtures kept under `lib/ledger/testdata`.
 
 ## Language tiers
 
@@ -142,9 +144,9 @@ guarantees are narrower. A language moves up a tier when a consumer depends on i
 - The `res/graph` store contract became `lib/ledger/testdata/store/v1`. `lib/ledger` has the
   memory, file and object backends, reader and `ext-ledger` command. The SQLite backend was
   removed on 2026-12-21; no store used it.
-- The Ruby and Lua hosts on Windows (#119), and the PHP SDK and host on Windows, which are in progress,
-  go beyond what tier 3 requires. They are done because the gaps were small. They are not a precedent
-  that tier 3 must run everywhere.
+- The Ruby, Lua, and PHP hosts on Windows (#119) have been implemented, going beyond what
+  tier 3 requires. They were done because the gaps were small. They are not a precedent that
+  tier 3 must run everywhere.
 
 ### Go ledger API location
 

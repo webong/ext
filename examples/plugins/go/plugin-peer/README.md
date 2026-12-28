@@ -7,16 +7,16 @@ publisher owns and renews the registration until it exits.
 ## Run with released libraries
 
 Download the platform archives and `checksums.txt` from
-[ext-plugin v0.6.0](https://github.com/webong/ext/releases/tag/ext-plugin-v0.6.0)
-and [ext-ledger v0.3.0](https://github.com/webong/ext/releases/tag/ext-ledger-v0.3.0).
+[ext-pledge v0.8.0](https://github.com/webong/ext/releases/tag/ext-pledge-v0.8.0)
+and [ext-ledger v0.5.0](https://github.com/webong/ext/releases/tag/ext-ledger-v0.5.0).
 Verify each archive against its checksum and unpack it. On macOS the archives
-are named `ext-pledge-0.6.0-macos-universal.tar.gz` and
-`ext-ledger-0.3.0-macos-universal.tar.gz`. With both unpacked in the current
+are named `ext-pledge-0.8.0-macos-universal.tar.gz` and
+`ext-ledger-0.5.0-macos-universal.tar.gz`. With both unpacked in the current
 directory, point the publisher at their shared libraries:
 
 ```sh
-export EXT_PLEDGE_LIBRARY="$PWD/ext-pledge-0.6.0-macos-universal/lib/libext_pledge_host.2.dylib"
-export EXT_LEDGER_LIBRARY="$PWD/ext-ledger-0.3.0-macos-universal/lib/libext_ledger.0.dylib"
+export EXT_PLEDGE_LIBRARY="$PWD/ext-pledge-0.8.0-macos-universal/lib/libext_pledge_host.2.dylib"
+export EXT_LEDGER_LIBRARY="$PWD/ext-ledger-0.5.0-macos-universal/lib/libext_ledger.0.dylib"
 ```
 
 On Linux choose `linux-x86_64` or `linux-aarch64` and use
@@ -36,8 +36,8 @@ directory outside the checkout and run:
 
 ```sh
 go mod init example.org/peer-publisher
-go get github.com/webong/ext/pkg/ext-go/cengine@v0.4.0 \
-  github.com/webong/ext/pkg/ext-go/cgoengine@v0.6.0
+go get github.com/webong/ext/pkg/ext-go/cengine@v0.5.0 \
+  github.com/webong/ext/pkg/ext-go/cgoengine@v0.7.0
 work=$(mktemp -d)
 go run . --ledger "$work/ledger"
 ```

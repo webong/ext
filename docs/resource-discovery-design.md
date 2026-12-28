@@ -129,13 +129,12 @@ acceptance covers resource absence, denied access, expired cursors, deadline and
 rejection of a domain error used as a discovery category. KVLite domain mappings
 and its real consumer bridge remain separate unfinished work.
 
-Live CLI operations handle Ctrl-C by closing their C host, waiting for the call
-and cancellation handler to finish, and then releasing the package writer lock.
-`resourcecmd.Manager.RunContext` supplies the same behavior to callers with a
-context. Cancellation reports `context canceled`; the closed session is never
-reused. POSIX acceptance interrupts an active list and a resource operation,
-checks that the provider process has exited, and runs a fresh call afterward.
-Windows console interruption still needs its own execution harness.
+Live CLI operations (`bin/cmd/src/resource.cpp`) handle Ctrl-C by closing their
+C host, waiting for the call and cancellation handler to finish, and then
+releasing the package writer lock; the closed session is never reused. POSIX
+acceptance interrupts an active list and a resource operation, checks that the
+provider process has exited, and runs a fresh call afterward. Windows console
+interruption still needs its own execution harness.
 
 Operation selection and payload checks are implemented as C services
 `resource.operation.select` and `resource.call.validate`. Both require a valid
@@ -178,8 +177,8 @@ one private store through the C snapshot operation and resolves all executable
 paths there. A failed copy removes the partial store without launching guests.
 The graph retains these copies until its hosts close, then removes the store.
 The existing writer still spans the invocation; snapshots do not add authority
-or change revocation policy. This graph is local to resource invocation and does
-not yet supply nested product commands with a pinned graph.
+or change revocation policy. This graph is local to the `ext resource call`
+invocation and does not export or transfer a pinned graph to other programs.
 
 The explicit command authorizes this exact operation from the CLI side; it does
 not infer safety from an operation name and may execute a mutating operation if

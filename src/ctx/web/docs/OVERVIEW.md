@@ -12,8 +12,8 @@ binding.
 | [`pkg/ext-darwin/web`](../../../../pkg/ext-darwin/web/README.md) | The SwiftPM packages `ExtWeb` and `ExtWebKit` | `scripts/web-ios.sh` |
 | [`pkg/ext-android/web`](../../../../pkg/ext-android/web/README.md) | The Java package `io.ext.web` | `scripts/web-android.sh` |
 | [`pkg/ext-windows/web`](../../../../pkg/ext-windows/web/README.md) | The .NET library `Ext.Web.Windows` | `dotnet build` and its console test project |
-| [`docs`](..) | Guides for the mobile modules | |
-| [`testdata`](../../../../tests/fixtures/web) | Language-neutral fixtures that the Go, Swift and Java modules all run | |
+| [`docs`](.) | Guides for the mobile modules | |
+| [`tests/fixtures/web`](../../../../tests/fixtures/web) | Language-neutral fixtures that the Go, Swift and Java modules all run | |
 
 The JavaScript/TypeScript library for code that runs inside a browser extension is not
 in this container: it is [`pkg/ext-web`](../../../../pkg/ext-web/README.md), named for its
@@ -23,9 +23,9 @@ platform like `pkg/ext-darwin` and `pkg/ext-android`.
 
 | It provides | Where | What it is for |
 | --- | --- | --- |
-| **A browser-management kit** | `host/contract`, `host/manage`, `host/artifact/extension` | The protocol that hosts and browser adapters agree on, the workflows served through adapter-provided backends, and the mechanisms every browser adapter needs: artifact inspection and packaging, executable discovery, policy files, and reading cookie stores |
-| **Web artifacts on every runtime** | `host/artifact`, the platform packages' `web` libraries, and `pkg/ext-web` | The same rules for each place web code runs: the host (Go), inside a native app's WebView, and inside a browser extension (`pkg/ext-web`) |
-| **A way to run web content** | `host/engine` | The web engine serves a bundle to a browser the host opens; `engine/wasm` defines a runtime-neutral WebAssembly host contract implemented with wazero in `pkg/ext-go/wasm/runtime`. Neither manages a browser |
+| **A browser-management kit** | `src/ctx/web/contract`, `src/ctx/web/manage`, `src/ctx/web/artifact/extension` | The protocol that hosts and browser adapters agree on, the workflows served through adapter-provided backends, and the mechanisms every browser adapter needs: artifact inspection and packaging, executable discovery, policy files, and reading cookie stores |
+| **Web artifacts on every runtime** | `src/ctx/web/artifact`, the platform packages' `web` libraries, and `pkg/ext-web` | The same rules for each place web code runs: the host (Go), inside a native app's WebView, and inside a browser extension (`pkg/ext-web`) |
+| **A way to run web content** | `src/ctx/web/engine/bundle`, `pkg/ext-go/core/wasm` | The web engine serves a bundle to a browser the host opens; `pkg/ext-go/core/wasm` defines a runtime-neutral WebAssembly host contract implemented with wazero in `pkg/ext-go/wasm/runtime`. Neither manages a browser |
 
 Native storage, discovery and tooling belong in the owning adapter, outside ext
 (see [adapter repositories](../../../../docs/adapter-repositories.md)). Nothing here
@@ -35,16 +35,16 @@ policy.
 ## Platform modules
 
 `pkg/ext-darwin/web` and `pkg/ext-android/web` are the cookie, userscript and bookmarklet rules written out for their
-platform, so a phone app needs no Go runtime and no native library for them. `windows`
+platform, so a phone app needs no Go runtime and no native library for them. `pkg/ext-windows/web`
 hosts prepared userscripts in WebView2. None of them is a Go package, and none is part
-of the `host` module zip or its version: apps take the mobile modules through
+of the `src/ctx` module or its version: apps take the mobile modules through
 [`pkg/ext-darwin`](../../../../pkg/ext-darwin/README.md) and
 [`pkg/ext-android`](../../../../pkg/ext-android/README.md), which ship them beside their plugin
 code and release under their own tags.
 
-Go, Swift and Java run the fixtures in `testdata`, and `scripts/web-differential.sh`
+Go, Swift and Java run the fixtures in `tests/fixtures/web`, and `scripts/web-differential.sh`
 compares the Swift and Java modules with the Go one on a corpus that
-`host/internal/portcorpus` writes. A change to these rules lands in all three, with a
+`src/ctx/web/internal/portcorpus` writes. A change to these rules lands in all three, with a
 fixture. `pkg/ext-web` has its own tests and does not share those fixtures yet.
 
 The WebView2 target accepts reviewed source already prepared by the portable
@@ -70,7 +70,7 @@ has changed underneath it.
 
 ## Guides
 
-- Mobile modules, in [`docs`](..):
+- Mobile modules, in [`docs`](.):
   [cookie workflows](COOKIE_WORKFLOWS.md) for portable import/export and native workspace cookie access,
   [cookie queries](COOKIE_QUERY.md) for host-authorized source ordering, merge/first modes, fallback,
   provenance and cancellation,
@@ -82,9 +82,9 @@ has changed underneath it.
   Go-compatible userscript storage, and
   [local web bundle runners](BUNDLE_RUNNER.md) for native HTML/module execution, CSP, console events,
   host messaging and lifecycle handling.
-- Browser extension library: [`pkg/ext-web/README.md`](../../../../pkg/ext-web/README.md),
-  [`PLAN.md`](../../../../pkg/ext-web/PLAN.md) and [`COMPATIBILITY.md`](../../../../pkg/ext-web/COMPATIBILITY.md).
-- WebAssembly: [`host/engine/wasm/README.md`](../../../../pkg/ext-go/core/wasm/README.md).
+- Browser extension library: [`pkg/ext-web/README.md`](../../../../pkg/ext-web/README.md)
+  and [`COMPATIBILITY.md`](../../../../pkg/ext-web/COMPATIBILITY.md).
+- WebAssembly: [`pkg/ext-go/core/wasm/README.md`](../../../../pkg/ext-go/core/wasm/README.md).
 - Repository docs that use this library:
   [browser profile and page management](../../../../docs/browser-management.md),
   [browser cookies and automation input](../../../../docs/browser-cookies.md),

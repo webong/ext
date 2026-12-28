@@ -185,8 +185,7 @@ call those Go APIs. The `runtime/web` CI job builds the examples and runs
 The package accepts either `browser.runtime` or `chrome.runtime`, or an injected
 runtime. The current examples passed automated host/guest checks in Firefox 159
 and Chrome for Testing 156, including host and guest background restarts. See
-the [browser compatibility checks](COMPATIBILITY.md) and the
-[implementation plan](PLAN.md).
+the [browser compatibility checks](COMPATIBILITY.md).
 
 This package is owned by ext. It lives in `pkg/ext-web`, named for the platform it runs
 on the way `pkg/ext-darwin` and `pkg/ext-android` are, and it is not a plugin SDK

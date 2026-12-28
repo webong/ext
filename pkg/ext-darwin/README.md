@@ -8,8 +8,9 @@ system observation, and network observation libraries are SwiftPM products.
   shared [C engine](../../lib/pledge/README.md); host a WebAssembly reactor in a web view or in WAMR;
   keep installed `ext.io/v1` packages in the engine's package store and
   [publish or consume peer capabilities](#embedded-peer-hosts).
-- **Web** (`ExtWeb`): the cookie, userscript and bookmarklet rules of [`src/ctx/web`](../../src/ctx/web/docs/OVERVIEW.md),
-  in Swift, run against the same fixtures as Go. The code is `pkg/ext-darwin/web`; this package ships it. See Web rules.
+- **Web** (`ExtWeb`, `ExtWebKit`, `ExtWebViewPeer`): the cookie, userscript and bookmarklet rules of [`src/ctx/web`](../../src/ctx/web/docs/OVERVIEW.md),
+  in Swift, run against the same fixtures as Go, plus the native `WKWebView` workspace and peer host. The code is `pkg/ext-darwin/web`; this package ships it. See Web rules.
+- **System, actions, intelligence and network** (`ExtClipboard`, `ExtSystem`, `ExtHost`, `ExtShare`, `ExtPrivilege`, `ExtAudio`, `ExtAudioPeer`, `ExtMediaPeer`, `ExtAppleEventPeer`, `ExtPointerPeer`, `ExtML`, `ExtNetwork`): Apple-native clipboard, display/window/accessibility observation, host resources, share/keyboard extensions, privilege elevation, audio/media, typed Apple Events and pointer peers, Core ML model support, and local network observation.
 
 `ExtWeb` lives in [`pkg/ext-darwin/web`](web/README.md) and imports nothing of the plugin code or
 the engine. An app that uses only `ExtWeb` links no engine code; it still resolves the package, whose manifest
@@ -21,7 +22,7 @@ author supplies a descriptor and a handler. Hosting is the second half: a WebAss
 hidden web view (see below), the first route of [the mobile decision](../../docs/adr-mobile-wasm.md),
 or in-process on the interpreter of [`lib/pledge/wamr`](../../lib/pledge/wamr/README.md) (the optional
 `ExtPluginWamr`, see Hosting a plugin in WAMR). iOS cannot spawn processes, so a host cannot use the
-engine's subprocess backend. Nothing is published yet.
+engine's subprocess backend.
 
 ## Writing a plugin
 
@@ -137,14 +138,15 @@ product, built from the package that owns it.
 
 ## Network observation
 
-`ExtNetwork` ships [`src/ctx/system/service/network`](net)'s bounded local
-interface and assigned-address observation. On macOS, route-table observation
-uses `netstat -rn` and DNS resolver observation uses `scutil --dns`; both are
-local-only and report `unsupported` when the system binary is unavailable. On
-iOS, route-table and resolver collection report `unsupported` because public
-APIs do not expose them to apps and the binding does not shell out. It performs
-no lookup, opens no connection, and provides no remote discovery or routing
-service.
+`ExtNetwork` ships [`src/ctx/system/service/network`](net/README.md)'s bounded local
+interface and assigned-address observation. On macOS, route-table and DNS
+resolver observation read the kernel routing MIB and SystemConfiguration
+(`SCDynamicStoreCopyMultiple`) directly with bounded parsing and no
+subprocesses; DNS is reported as partial because public service state does not
+represent the complete supplemental resolver policy. On iOS, route-table and
+resolver collection report `unsupported` because public APIs do not expose them
+to apps. It performs no lookup, opens no connection, and provides no remote
+discovery or routing service.
 
 ## Hosting a plugin in a web view
 

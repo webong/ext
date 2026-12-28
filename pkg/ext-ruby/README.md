@@ -1,9 +1,9 @@
-# ext for Ruby (`ext-io`): plugin guest SDK
+# ext for Ruby (`ext-io`): plugin guest and host SDK
 
-> **Why `ext-io`:** the bare name `ext` is taken on RubyGems (and on crates.io, PyPI and npm), so `ext-io` is the one gem for all of ext's APIs, one namespace per area. Only `plugin` is built so far; `system`, `web` and `int` are planned.
+> **Why `ext-io`:** the bare name `ext` is taken on RubyGems (and on crates.io, PyPI and npm), so `ext-io` is the one gem for all of ext's APIs, one namespace per area. `EXT::IO::Guest` and `EXT::IO::Host` are built; `system`, `web` and `int` are planned.
 
 Standard-library-only guest for `ext.io.pc/v1` over JSON lines (Ruby 3.1+). It needs no C and no
-native build. Hosts use the Go `pkg/ext-go/cgoengine/pledge` process host (`OpenProcess`, or any JSON-line client) to run it.
+native build. Hosts use the Go `pkg/ext-go/cengine/pledge` process host (`OpenProcess`, or any JSON-line client) to run it.
 A Ruby program can also host plugins itself with the opt-in [host SDK](#host-sdk-extiohost) on the C engine.
 
 ```ruby
@@ -194,14 +194,14 @@ The transport uses same-user Unix sockets on macOS and Linux.
   envelopes and ownership. It needs the extension on the load path, `EXT_HOST_LIBRARY`,
   `EXT_GO_GUEST` and `EXT_GO_SHARED`, and is skipped without them (it fails instead with
   `EXT_HOST_REQUIRED=1`); `scripts/host-cases.sh` builds them all and runs it, on Ruby 3.1, 3.4
-  and 4.0 in CI (the `core/ruby/hosts` job of `.github/ci/areas.json`).
+  and 4.0 in CI (the `runtime/ruby` (`hosts`) job of `.github/ci/areas.json`).
 
 `test/frames_guest.rb` is the frames conformance guest of
 [docs/plugin-guest-frames.md](https://github.com/webong/ext/blob/main/docs/plugin-guest-frames.md)
 (it answers the operations that need a reader of its own with the public error `unsupported`).
 The Go suite in `pkg/ext-go/engine/plugin/plugintest` (`TestRubyGuest`, `TestRubyUnitTests`) runs
 `test/conformance_guest.rb` through `process.Start` against the shared conformance fixtures; set
-`EXT_RUBY` to an interpreter's absolute path to choose one. CI (the `ext-ruby` area of `.github/ci/areas.json`) runs
+`EXT_RUBY` to an interpreter's absolute path to choose one. CI (the `runtime/ruby` (`sdk`) job of `.github/ci/areas.json`) runs
 all of this on Ruby 3.1 through the latest.
 
 ### Coordinating package writes

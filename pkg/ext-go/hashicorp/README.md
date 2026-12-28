@@ -44,7 +44,7 @@ consumer's trust verifier and per-call authorizer. In its `Connect` callback, st
 `hashicorp.ConnectProcess` (a reviewed executable, its SHA-256 and the protocol), or create a
 dedicated `goplugin.Client` with the same native handshake and `hashicorp.Plugin{}` in its `Plugins`
 map and call `hashicorp.Connect(ctx, client)`. A program takes the data model from
-`cgoengine/pledge` (imported as `plugin` here) and the session from `cengine/pledge` (`cpledge`):
+`engine/plugin` (imported as `plugin` here) and the session from `cengine/pledge` (`cpledge`):
 
 ```go
 lib, err := cpledge.Default()
@@ -79,13 +79,13 @@ and the [interoperability guide](../../../docs/plugin-interoperability.md).
 
 ## Source boundaries
 
-The root library imports shared `engine/plugin` contracts and
-`engine/plugin/interop` route metadata; it has no transitive dependency on the
-`engine` implementation. `JSONLineBridge` uses the shared JSON-line capability
-profile without linking the JSON-line client. Its return type is identical to
-`engine/plugin/interop.Bridge`.
+The module requires `pkg/ext-go/engine` for the shared `engine/plugin`
+contracts, guest helpers and `engine/plugin/interop` route metadata, without
+pulling in `cengine`, `cgoengine` or a host session. `JSONLineBridge` uses the
+shared JSON-line capability profile without linking the JSON-line client; its
+return type is identical to `engine/plugin/interop.Bridge`.
 
-The module requires `engine` for its guest helpers, and its tests run the Go test session
+Its tests run the Go test session
 (`engine/plugin/plugintest/refhost`); the C engine over both transports is held to the same checks in
 `tests/crosslang`. The `ext` dispense name, handshake cookie, deadlines and process
 cleanup behavior are unchanged. This module is a plugin backend for guest

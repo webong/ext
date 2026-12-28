@@ -1,10 +1,10 @@
-# ext for PHP (`webong/ext-io`): plugin guest SDK
+# ext for PHP (`webong/ext-io`): plugin guest and host SDK
 
-> **Why `ext-io`:** the bare name `ext` is taken on the registries, so `ext-io` is the one package for all of ext's APIs, one namespace per area. Only `EXT\IO\Guest` is built so far; `EXT\IO\System`, `EXT\IO\Web` and `EXT\IO\Int` are planned.
+> **Why `ext-io`:** the bare name `ext` is taken on the registries, so `ext-io` is the one package for all of ext's APIs, one namespace per area. `EXT\IO\Guest` and `EXT\IO\Host` are built; `EXT\IO\System`, `EXT\IO\Web` and `EXT\IO\Int` are planned.
 
 A guest for `ext.io.pc/v1` over JSON lines that needs only `ext-json` (PHP 8.1+), with no
 Composer dependencies and no native build.
-Hosts use the Go `pkg/ext-go/cgoengine/pledge` process host (`OpenProcess`, or any JSON-line client) to run it.
+Hosts use the Go `pkg/ext-go/cengine/pledge` process host (`OpenProcess`, or any JSON-line client) to run it.
 A PHP program can also host plugins itself with the opt-in [host SDK](#host-sdk-extiohost) on the C engine.
 
 ```php
@@ -215,7 +215,7 @@ The Go suites run this guest through `process.Start`: `TestPHPGuest` in
 the reference guest as a process and as a C ABI library, then policies, envelopes, reentry and
 ownership. It needs FFI, `EXT_HOST_LIBRARY`, `EXT_GO_GUEST` and `EXT_GO_SHARED`; without them it
 says so and runs nothing (it fails instead with `EXT_HOST_REQUIRED=1`). `scripts/host-cases.sh`
-builds them all and runs it, on PHP 8.1 and 8.4 in CI (the `core/php/hosts` job of `.github/ci/areas.json`).
+builds them all and runs it, on PHP 8.1 and 8.4 in CI (the `runtime/php` (`hosts`) job of `.github/ci/areas.json`).
 
 ### Coordinating package writes
 

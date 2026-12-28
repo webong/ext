@@ -1,7 +1,7 @@
 # system/credential
 
 `github.com/webong/ext/src/ctx/system/service/credential` holds the portable credential
-integration inside the system shell module. It depends only on the Go standard
+integration inside the `src/ctx/system` package subtree (in module `src/ctx`). It depends only on the Go standard
 library, so a host can consume it without a native store implementation.
 
 | Package | Contents |

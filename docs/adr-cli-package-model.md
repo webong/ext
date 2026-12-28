@@ -1,8 +1,9 @@
 # ADR: Package, source, bundle and resource commands
 
-Status: proposed, 2026-11-24. This records the requested command direction;
-the responsibilities and example syntax below are for review, not implemented
-commands except the first increment below.
+Status: Accepted and implemented (amended 2026-12-24: products are standalone
+programs, not ext command providers; product-owned adapter commands removed
+2026-12-15). Originally proposed 2026-11-24; the sections below preserve the
+command-model design record.
 
 Implemented first increment: `ext install` is the shared installation entry point;
 `ext package` installs and trusts packages without
@@ -68,7 +69,9 @@ ext resource list
 Plugin commands remain dynamically discovered. CTX, CTN, CTO and other command
 providers are ordinary packages; their names and domain operations are not a
 fixed command catalog in Ext's root documentation. Programs may also expose
-these capabilities to software through public APIs.
+these capabilities to software through public APIs. *(Amended 2026-12-24: `ctx`,
+`ctn`, and `cto` are standalone programs rather than `ext.command/v1` providers;
+see [products as programs](adr-products-as-programs.md).)*
 
 ## Reuse existing mechanisms
 
@@ -193,7 +196,9 @@ Follow-on increments now provide named sources, pinned package bundles and
 resource discovery through the described C engine interface. The remaining work
 is tracked in [the implementation checklist](package-management-next.md).
 Product-owned adapter compatibility commands still use their legacy catalog
-activation semantics; they are not aliases for source refresh. The original
+activation semantics; they are not aliases for source refresh. *(Amended
+2026-12-15: product-owned adapter management commands were removed; adapter
+management runs solely through `ext package` and `ext source`.)* The original
 store/trust consolidation reused existing APIs. Subsequent engine services are
 implemented in C and held to shared fixtures, with no new host mechanics added
 to the retiring pure-Go engine.

@@ -1,27 +1,28 @@
-# Pledge: the shared C plugin engine (development)
+# Pledge: the shared C addon engine
 
-Pledge is how programs talk to each other. A plugin is a program that makes a pledge, and this
+Pledge is how programs talk to each other. An addon (or plugin) is a program that makes a pledge, and this
 library is the host, the guest, the package store, trust, the registry and the execution graph that
 keep it. With `lib/ledger` (programs find each other) and `lib/agenda` (programs work together) it
-is one of the three libraries every binding is built on. It was `lib/plugin` and its names were
-`ext_plugin_*`; *plugin* is now the word for what runs on Ext, not for this library.
+is one of the three libraries every binding is built on. It was formerly `lib/plugin` with names
+`ext_plugin_*`.
 
-This is Ext's shared plugin host, guest and resource engine under development. It runs
-alongside the existing Go library. It is **not a replacement, stable public ABI,
-or a complete port of the Go SDK**. Full SDK parity is required before the
-common Go implementation is retired; see the [parity checklist](../../docs/plugin-engine-parity.md).
-No registry publication is configured.
+Pledge is Ext's **primary** addon/plugin engine for every language, including Go: Go hosts reach it
+through `pkg/ext-go/cengine/pledge` over `purego`, `cgo` or `c2go` drivers (the former pure-Go host
+session is test-only in `engine/plugin/plugintest/refhost`), and every other language SDK hosts on it
+directly. See [the parity checklist](../../docs/plugin-engine-parity.md) and
+[the library opener ADR](../../docs/adr-library-opener.md). Prebuilt platform archives ship with
+each `ext-pledge-vX.Y.Z` GitHub release.
 
-Plugin and ledger use the [Ext graph model](../../docs/adr-ext-graph.md).
+Pledge and ledger use the [Ext graph model](../../docs/adr-ext-graph.md).
 `package.graph` exports resolved package facts as a schema and transaction that
-ledger can ingest unchanged. Plugin neither links ledger nor grants authority
+ledger can ingest unchanged. Pledge neither links ledger nor grants authority
 through those facts.
 
-The same native engine can be embedded in Go, Rust, Zig and Node.js. Static
-linking is the default; a shared library is optional. The
-engine itself contains no Go runtime. The guest executable may use any runtime;
-the baseline fixture happens to be Go. Ext's existing `ext.io.pc/v1` guest
-protocol and existing language guest implementations remain unchanged.
+The same native engine can be embedded in Go, Rust, Zig, Node.js, Python, Ruby,
+PHP, Lua, .NET, Swift and Java. Static linking is the default for compiled C/C++/Rust/Zig
+consumers; shared libraries support runtime loading (`purego`, `ctypes`, FFI, P/Invoke, JNI).
+The engine itself contains no Go runtime. Ext's `ext.io.pc/v1` guest protocol and language
+guest implementations remain unchanged.
 
 ## Names
 
@@ -112,11 +113,11 @@ manifest in its canonical form, the bytes the revision covers: compact JSON in t
 manifest's field order, empty optional fields left out, metadata keys sorted, HTML-safe escapes, as
 `encoding/json` writes it. Staging the files and writing the manifest stay with the caller: `ext
 package pack|build|test` copies the declared artifacts into a private directory and seals there, and
-Go reaches it through `SealPackage` in `pkg/ext-go/cgoengine/pledge`.
+Go reaches it through `SealPackage` in `pkg/ext-go/cengine/pledge` (forwarded by `cgoengine/pledge`).
 
 ## What is implemented
 
-- Experimental versioned [host embedding API](include/ext_pledge_host.h).
+- Versioned [host embedding API](include/ext_pledge_host.h) (ABI 2) and described library interface (`ext_pledge_open` / `ext_pledge_call` / `ext_pledge_close`).
 - Linux/macOS JSON-line subprocess backend, owning one guest per session in its own
   process group, so closing the session ends everything the guest started.
 - Immutable descriptor selection, exact handshake matching independent of
@@ -136,18 +137,20 @@ Go reaches it through `SealPackage` in `pkg/ext-go/cgoengine/pledge`.
 - Metadata-only observation and typed Go registry integration.
 - C-owned result buffers returned to the caller and freed through the same ABI.
 - Bindings in [Go](../../pkg/ext-go/README.md), [Rust](../../pkg/ext-rust/README.md),
-  [Zig](../../pkg/ext-zig/engine/README.md) and [Node](../../pkg/ext-ts/engine/README.md).
-  They are additive while the existing language SDKs remain the reference.
+  [Zig](../../pkg/ext-zig/engine/README.md), [Node](../../pkg/ext-ts/engine/README.md),
+  [Python](../../pkg/ext-python/README.md), [Ruby](../../pkg/ext-ruby/README.md),
+  [PHP](../../pkg/ext-php/README.md), [Lua](../../pkg/ext-lua/README.md),
+  [.NET](../../pkg/ext-dotnet/README.md), [Darwin/Swift](../../pkg/ext-darwin/README.md) and
+  [Android/Java](../../pkg/ext-android/README.md).
   Each binding's glue lives with the binding; Go reaches the engine through its library
-  interface (`ext_pledge_open`, `_call`, `_close`) and needs no glue, and this directory
+  interface (`ext_pledge_open`, `_call`, `_close`) and needs no custom glue, and this directory
   holds the engine alone.
 
 See the [service and resource APIs](services.md) for the common operations.
 The binding examples use permissive fixture policies; applications supply their
-own verification and authorization. Rust and Zig expose instance and stream
-ownership wrappers as well as raw FFI. Node host/guest callbacks may be async
-and have AbortSignal support; integrity and observation are available. Node
-resource wrappers remain pending.
+own verification and authorization. Rust, Zig and Node (`pkg/ext-ts/engine`) expose
+instance, stream and package-store wrappers alongside raw host sessions; Node host/guest
+callbacks may be async and support `AbortSignal`.
 
 ## Ownership and threading
 
@@ -184,7 +187,7 @@ milliseconds are rounded up; Go also enforces their original precision.
 
 Prerequisites: C11 compiler, CMake, pthreads/POSIX, Go with cgo, Rust/Cargo, Zig
 0.17.0, Python 3, Node.js with matching Node-API headers. No network fetches are
-needed by the C build or its Rust example. Plugin builds a private copy of the
+needed by the C build or its Rust example. Pledge builds a private copy of the
 [pinned yyjson parser](../../util/yyjson/README.md) and the shared SHA-256
 implementation from `util/`. The package store uses the vendored
 [miniz inflate decoder](vendor/README.md) to read zip and gzip-compressed tar
@@ -197,10 +200,10 @@ cmake --install /tmp/ext-cengine --prefix /tmp/ext-host-package
 ```
 
 The default install contains `libext_pledge_host_static.a`, `libext_pledge_guest_static.a`,
-four public headers, versioned CMake package metadata and the Ext, parser and
-Unicode-table licenses. Add `-DEXT_BUILD_SHARED=ON` to
+five public headers (`ext_pledge_host.h`, `ext_pledge_author.h`, `ext_pledge_instance.h`,
+`ext_pledge_stream.h`, `ext_pledge_guest.h`), versioned CMake package metadata and the Ext,
+yyjson, miniz and Unicode-table licenses. Add `-DEXT_BUILD_SHARED=ON` to
 also build/install host and guest shared libraries (`.so` / `.dylib` / `.dll`, ABI major 2).
-There are no published binary bundles; builds target the local architecture.
 Linux, macOS and Windows (MinGW-w64 x86_64/ARM64 and MSVC) are supported by the
 subprocess backend (`channel_posix.c` and `channel_win32.c`). Windows creates
 children with explicit arguments and Unicode environment blocks, limits handle
@@ -243,8 +246,9 @@ accepts `--features shared`. Zig and Node builds select the archive or dynamic
 library through linker flags; the runner demonstrates both choices.
 
 Static embedding needs no separately deployed Ext library. Node still loads a
-`.node` addon, with the C engine compiled into that addon. Go's independent SDK
-continues to work without cgo; choosing this C binding requires a C toolchain.
+`.node` addon, with the C engine compiled into that addon. Go hosts without a C
+toolchain use `cengine/pledge` over purego (with a prebuilt shared library) or c2go;
+only the `ext_pledge_cgo` driver requires a C toolchain.
 Browsers need a WASM embedding; they cannot load a native `.node` addon.
 
 ## Portable guest core
@@ -267,7 +271,7 @@ plugins execute. Static engine linkage does not make a subprocess guest built-in
 The built-in C backend remains JSON-line subprocess; a reviewed bridge can expose
 HashiCorp behind that same contract. An engine service is deferred.
 
-Experimental embedding ABI **2** separates `ext_pledge_host_options` (descriptor and
+Embedding ABI **2** separates `ext_pledge_host_options` (descriptor and
 policy) from `ext_pledge_backend_options` (kind, configuration pointer and size).
 `EXT_PLEDGE_BACKEND_JSONLINE_PROCESS` accepts `ext_pledge_jsonline_process_options`.
 Unknown kinds return `EXT_PLEDGE_UNSUPPORTED`. `EXT_PLEDGE_BACKEND_EXTENSION` accepts a
@@ -339,7 +343,7 @@ the calling Go application; only status codes cross the C ABI.
 
 `Session.State()` exposes C-owned lifecycle state; `Session.Close(ctx)` drains admitted calls
 and `Session.Abort()` aborts. Typed host calls (`author.Call`) take any session.
-Complete Go session API parity remains on the checklist.
+See [the parity checklist](../../docs/plugin-engine-parity.md) for current engine coverage.
 
 ## Reproduce checks and measurements
 
@@ -378,7 +382,7 @@ Use `EXT_CROSSLANG_ENGINE=c` with `scripts/plugin-crosslang.sh` for Rust/Zig
 JSON-line, C ABI and WASI guests and a native Go guest through C-owned sessions.
 The runtime integration remains in Go; this does not port those runtimes to C.
 
-Earlier measurements: [prototype evaluation](evaluation.md). Tests establish
+Earlier measurements (superseded prototype): [prototype evaluation](evaluation.md). Tests establish
 these scenarios, not exhaustive wire compatibility or memory safety.
 
 ## Explicit scope limits
@@ -396,8 +400,10 @@ unsignalled, so a host that must end the tree when it is interrupted catches the
 signal and closes its sessions. There is no OS sandbox. Artifact discovery, signature verification mechanisms and deployment
 remain application/library-layer responsibilities, not hardcoded product rules.
 
-WASI, HashiCorp, native Go and C shared-library runtimes can be supplied through
-the Go backend extension; they are **not ported into C**. The C engine now owns schema, package, instance, stream, observation and guest
+HashiCorp, native Go and wazero/yaegi runtimes can be supplied through
+the Go backend extension; they are **not ported into C** (C does include the built-in
+shared-library guest backend `ext_pledge_shared_library_backend_create` and the optional
+WAMR reactor backend in [`wamr/`](wamr/README.md)). The C engine owns schema, package, instance, stream, observation and guest
 mechanics across Linux, macOS and Windows. `Close` is abortive; `Drain`
 provides bounded graceful shutdown.
 
@@ -469,13 +475,11 @@ receives that terminal for its process group. Closing the command restores the
 previous foreground group when the command still owns it; background launches
 never take foreground ownership. This also applies to nested command graphs.
 
-The Go CLI bridge uses these nodes for JSON-line guests, its liveness worker,
-and HashiCorp's runner hook. Go retains transport negotiation and mTLS, while C
-owns starting, exit observation, termination and reaping. CTX retains adapter
-selection, trust review, discovery deadlines and action/credential policy.
-`scripts/package-acceptance.sh` requires process-node tests, installed-CTX CLI
-adapter checks and bridge conformance/cleanup checks; the shell and bridge
-liveness fixtures run on POSIX. No external adapter repository is fetched.
+`bin/cmd` (`ext bridge --config`) and Go hosts (`cengine/pledge/host/commandscope`,
+`ctx`, `cto`) use these nodes for ordinary subprocesses and liveness management: C owns
+starting, exit observation, termination and reaping, while hosts retain selection, trust
+review, discovery deadlines and policy. `scripts/package-acceptance.sh` exercises process-node,
+adapter and bridge checks on POSIX without fetching external adapter repositories.
 ### Live peer transport
 
 The described `peer` object owns same-user Unix socket publication and calls

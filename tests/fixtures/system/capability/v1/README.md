@@ -21,11 +21,12 @@ display to open, no focused application, no resolver configuration, a process th
 the read). Go's observers always give the reason (`internal/capability.Unavailable`). The empty
 reason stays valid for `unavailable` until the Swift, Java and C# read sites give one too.
 `cases.json` lists each pair and whether it is valid. A package runs it against its
-own status type: network has Go `CollectionStatus.Validate`, Swift `NetworkCollectionStatus.validate`
-and the Java `NetworkCollectionStatus` constructor; host and surface share Go's
-`process.CollectionStatus.Validate` and have Swift `ResourceCollectionStatus.validate` and the Java
-`ResourceCollectionStatus` constructor (host), and Swift `SurfaceCollectionStatus.validate` with the
-Java `SurfaceCollectionStatus` constructor (surface). The C# Windows libraries run it through the
+own status type: network has Swift `NetworkCollectionStatus.validate`
+and the Java `NetworkCollectionStatus` constructor; host has Swift
+`ResourceCollectionStatus.validate` and the Java `ResourceCollectionStatus` constructor;
+surface has Go `surface.CollectionStatus.Validate`, Swift `SurfaceCollectionStatus.validate`,
+and the Java `SurfaceCollectionStatus` constructor; Go's `inventory` and `audio` packages
+validate through `src/ctx/system/internal/capability`. The C# Windows libraries run it through the
 `ClipboardStatus` constructor (`SystemClipboard.Status`) and the `AudioStatus` constructor
 (`SystemAudio.Status`). A permission state has its own list in
 `surface/v1`: `ready`, `denied`, `not-determined` and `not-required` take no reason, and

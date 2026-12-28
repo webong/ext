@@ -71,8 +71,8 @@ Other relevant facts:
   describe which evaluators are available. [Verified evaluator execution](evaluator-adapters.md#verified-execution)
 - `BackendProfile` says how a backend cancels and who owns the process, but nothing about
   isolation.
-- `res/graph/supervisor` has no consumers. The Go `res/graph` is being replaced by
-  `lib/ledger`.
+- `res/graph/supervisor` had no consumers and was retired with Go `res/graph` when
+  `lib/ledger` replaced it (completed 2026-12-16).
 
 ## Decision
 
@@ -221,7 +221,7 @@ process:
 `src/cto/internal/confine` exposes `confine.Exec` to CTO's command implementation;
 it does the three steps above in the calling process.
 `src/cto/internal/app` owns the command, and the cto program provides `cto exec|check`
-(there is no `cto`: products are not ext commands). Other runners run the cto program
+(there is no `ext cto`: products are not ext commands). Other runners run the cto program
 as a launch helper or implement the public CTO sandbox contract in their own drivers.
 
 Some classes cannot be enforced by a process that confines itself and then becomes the guest:
@@ -233,14 +233,14 @@ launch (`confine.Launch.Runner`); they are reported as enforced on its word. A p
 
 A runner only needs a command line for the launch step and the report format, which is a
 fixture:
-- When ext hosts the engine, the installed CTO package supplies `sandbox exec`.
-- Other hosts, such as the Python or Ruby hosts, configure the path to `ext`.
+- A host that confines a process invokes the standalone `cto` executable (`cto exec`).
+- Non-Go hosts, such as the Python or Ruby hosts, configure the path to `cto`.
 - workload configures it as an absolute path plus arguments, the way its Go module
   configures `workload-supervisor` today; its Rust core passes that launch step to ledger's
   supervisor (section 8). Either way workload links no confinement code.
 
-The `app-sandbox` driver is the exception: `ext` cannot sign itself into App Sandbox
-without confining the whole `ext`. A consumer that chooses it builds a small helper that
+The `app-sandbox` driver is the exception: `cto` cannot sign itself into App Sandbox
+without confining the whole `cto` executable. A consumer that chooses it builds a small helper that
 calls `confine.Exec`, signs it with its entitlements, and configures that helper's path in
 place of `cto exec`.
 
@@ -363,8 +363,8 @@ consumer (decision 7).
   admitted report, the exit status and bounded output; the content's own failure is a result,
   not an error. C owns process groups/jobs, exit observation, cancellation and reaping,
   including descendants that retain output handles. CTO retains report validation and
-  the approval handshake. The private CTO command guest also runs its confinement
-  wrapper through this process graph; confinement is still applied inside the wrapper
+  the approval handshake. CTO's `cto exec` confinement wrapper also runs through
+  this process graph; confinement is still applied inside the wrapper
   before it becomes the guest. Embedded CTO hosts supply `EXT_PLEDGE_LIBRARY` or
   register a provided `ext_pledge` library.
 - **How CTN reaches it.** CTN's package declares the reverse call and a `requires` entry for
@@ -412,7 +412,7 @@ Taken by the user on 2026-11-19.
    in `src/cto/sandbox/testdata` instead of importing Go; its Go reference may still import
    the package.
 2. **The launch step is CTO code.** `src/cto/internal/confine`
-   exports `confine.Exec` within CTO, and the installed CTO package serves `cto exec`.
+   exports `confine.Exec` within CTO, and the standalone `cto` executable provides `cto exec`.
    Linux and Windows need no cgo; macOS calls `sandbox_init` through purego or cgo. A
    separate `ext-confine` executable in `src/ctx/system` was rejected because the capability contracts hold no
    commands, and C in `lib/` because it would have had no Go reference.

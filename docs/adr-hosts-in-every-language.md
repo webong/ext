@@ -1,8 +1,8 @@
 # Hosts and guests in every language
 
-Status: proposed on 2026-11-06, written against `main` at `47f31e50`. It extends
-[the SDK switch](plugin-sdk-switch.md), which settled how guest SDKs use the C engine, to the
-host side.
+Status: accepted and implemented (originally proposed on 2026-11-06 against
+`main` at `47f31e50`). It extends [the SDK switch](plugin-sdk-switch.md), which
+settled how guest SDKs use the C engine, to the host side.
 
 Go is not the only language that can run an ext plugin, and it must not be the only one that
 can host one. The aim is that any language can write a guest, and any language that can call C
@@ -10,20 +10,26 @@ can write a host, without a second engine.
 
 ## Where each language stands
 
+*(Updated to current state; at the 2026-11-06 baseline, Rust, Zig and TypeScript
+carried separate hosts of their own and Python, Ruby, PHP and Lua could not host
+at all.)*
+
 | Language | Guest | Host | Host runs on |
 | --- | --- | --- | --- |
-| Go (`pkg/ext-go`) | Yes | Yes: sessions, process, `cshared`, `nativego`, wazero (`wasm`), hashicorp, store, trust | The pure-Go engine, `cgoengine` or `c2goengine` ([selection](adr-engine-selection.md)) |
-| Rust (`pkg/ext-rust`) | Yes (`ext_io::addon`) | `ext_io::engine` binds every library of the engine through the shared interface, so a host, the registry and the store are `lib/pledge` objects; its own host was removed on 2026-12-21 | The C engine |
-| Zig (`pkg/ext-zig`) | Yes | `host.zig` over a backend it supplies; the engine package (`pkg/ext-zig/engine`) binds `ext_pledge_host` | Its own code, or the C engine through the separate package |
-| TypeScript (`pkg/ext-ts`) | Yes | `index.mjs` over a transport (`node.mjs`); the Node addon (`engine/addon.c`) binds `ext_pledge_host` | Its own code, or the C engine through the addon |
-| Swift (`pkg/ext-darwin`) | Yes | WebView and WAMR hosts, store | The C engine |
-| Java (`pkg/ext-android`) | Yes | WAMR host, store | The C engine |
-| Python (`pkg/ext-python`) | Yes, standard library only | No | |
-| Ruby, PHP, Lua (`pkg/ext-ruby`, `pkg/ext-php`, `pkg/ext-lua`) | Yes, no native code | No | |
-| .NET (`pkg/ext-dotnet`) | Yes, base class library only (`ExtIO`) | Yes, on the C engine (`ExtIO.Host`) | |
+| Go (`pkg/ext-go`) | Yes | Yes: sessions, process, `cshared`, `nativego`, wazero (`wasm`), hashicorp, store, trust | `lib/pledge` through `cengine/pledge` (purego, cgo via `cgoengine/pledge/linked`, or c2go); the pure-Go host moved to test-only `refhost` on 2026-12-16 |
+| Rust (`pkg/ext-rust`) | Yes (`ext_io::addon`) | `ext_io::engine` binds every library of the engine through the shared interface, so a host, the registry and the store are `lib/pledge` objects; its own host was removed on 2026-12-21 | The C engine (`lib/pledge`) |
+| Zig (`pkg/ext-zig`) | Yes | `pkg/ext-zig/engine` binds `ext_pledge_host` | The C engine (`lib/pledge`) |
+| TypeScript (`pkg/ext-ts`) | Yes | Node addon (`engine/addon.c`) binds `ext_pledge_host` | The C engine (`lib/pledge`) |
+| Swift (`pkg/ext-darwin`) | Yes | WebView and WAMR hosts, store | The C engine (`lib/pledge`) |
+| Java (`pkg/ext-android`) | Yes | WAMR host, store | The C engine (`lib/pledge`) |
+| Python (`pkg/ext-python`) | Yes, standard library only | Yes (`ext_io.host` via `ctypes`) | The C engine (`lib/pledge`) |
+| Ruby (`pkg/ext-ruby`) | Yes, no native code | Yes (`EXT::IO::Host` via native extension) | The C engine (`lib/pledge`) |
+| PHP (`pkg/ext-php`) | Yes, no native code | Yes (`EXT\IO\Host` via PHP FFI) | The C engine (`lib/pledge`) |
+| Lua (`pkg/ext-lua`) | Yes, no native code | Yes (`ext_io.host` via C module `ext_io.host.core`) | The C engine (`lib/pledge`) |
+| .NET (`pkg/ext-dotnet`) | Yes, base class library only (`ExtIO`) | Yes (`ExtIO.Host` via P/Invoke) | The C engine (`lib/pledge`) |
 
-Three languages carry a host of their own (Rust, Zig, TypeScript), and each also has a binding
-to the C engine's host beside it. Four languages, the scripting ones, cannot host at all.
+Every host language now binds `lib/pledge` and runs the shared host conformance
+cases (`lib/pledge/testdata/v1/host-cases.json`, `scripts/host-cases.sh`).
 
 ## What the C engine already hosts
 
@@ -81,6 +87,10 @@ and stream clients.
    ownership, which SWIG and its kind leave to the author.
 
 ## What has to exist first
+
+*(All three prerequisites below are now implemented: `ext_pledge_shared_library_backend_create`
+in `lib/pledge`, prebuilt `ext-pledge` release artifacts, and the shared host
+cases in `lib/pledge/testdata/v1/host-cases.json` run by `scripts/host-cases.sh`.)*
 
 ### 1. A shared-library guest backend in the C engine
 

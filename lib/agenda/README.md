@@ -27,12 +27,12 @@ Applications can load a supplied shared library through the
 [Go binding](../../pkg/ext-go/cengine/agenda/binding.go) or the C ABI. The
 [signal workflow](../../examples/agenda/go/README.md#signal-workflow-from-releases)
 uses the published libraries in a standalone Go app. The
-[Plugin-backed recovery example](../../examples/agenda/go/README.md#plugin-backed-recovery-from-a-checkout)
+[Pledge-backed recovery example](../../examples/agenda/go/README.md#pledge-backed-recovery-from-a-checkout)
 runs the host and guest executables directly.
 
 The [native fixtures](testdata/v1/cases.json) exercise the public C API,
 including definition validation, claims, deferred results, cancellation,
-retries, and output bindings. The package acceptance script also builds Plugin
+retries, and output bindings. The package acceptance script also builds Pledge
 and Ledger and runs the shared graph store recovery test. To repeat that test,
 set `EXT_AGENDA_LIBRARY`, `EXT_PLEDGE_LIBRARY`, and `EXT_LEDGER_LIBRARY`
 to the shared library paths and run:
@@ -47,7 +47,7 @@ The fixture runs a reviewed process or WASI guest and uses a test file to record
 install effect. The first host exits after the guest changes the file and before
 it records the outcome. A fresh host reopens the same graph store, checks the
 effect with a read-only operation, and completes verification. The test checks
-that Plugin package facts, Agenda workflow records, and a Ledger recorder
+that Pledge package facts, Agenda workflow records, and a Ledger recorder
 observation share one change cursor before and after reopening the store.
 The first recovery commit advances that cursor. The test also exercises
 competing and replayed claims.
@@ -56,7 +56,10 @@ competing and replayed claims.
 
 Include [ext_agenda.h](include/ext_agenda.h). Library handle `0` serves
 `describe`, `schema`, `validate`, `ready`, `resolve_inputs`,
-`evaluate_condition`, and `transition`.
+`evaluate_condition`, and `transition`, plus the seven approved-action
+operations (`action_validate`, `action_proposal`, `action_approve`,
+`action_admit`, `action_recheck`, `action_verify`, and `claim_dispatch`;
+see [Approved-action decisions](#approved-action-decisions)).
 Release returned JSON buffers with `ext_agenda_free`.
 [interface.json](interface.json) describes the operation inputs and outputs.
 

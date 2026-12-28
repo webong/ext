@@ -18,12 +18,12 @@ runtime backend uses them. No C loader remains in this module.
 `cengine/pledge/host.OpenRuntime` starts a source plugin under a separately installed runtime
 package. The caller supplies the reviewed runtime digest and explicit runtime
 and script artifacts; both packages are reverified immediately before launch.
-`cengine/pledge/host.OpenRuntime` exposes the same API. A runtime tree can include
+A runtime tree can include
 an interpreter and its dependencies without creating another package store.
 
 Two packages sit at the top level because they belong to no single side: `package` (the package
 manifest and dependency model) and `plugintest` (the conformance suite). `package` is a Go
-keyword, so the import path is `.../engine/package` and the declared package name stays
+keyword, so the import path is `.../engine/plugin/package` and the declared package name stays
 `packagekit` (`packagekit.Manifest`, `packagekit.Resolve`). The rest are
 four groups:
 
@@ -43,7 +43,7 @@ four groups:
 `transport` and `validate` are leaves; `host` and `guest` build on them and never import each other.
 
 The package store is the engine's: [`cengine/pledge/host/store`](../cengine/pledge/host/store), with
-its manifest layout in `cengine/pledge/storelayout` (see the [`cgoengine` README](../cgoengine/README.md#the-package-store)).
+its manifest layout in `cengine/pledge/storelayout` (see the [`cengine/pledge` README](../cengine/pledge/README.md#the-package-store)).
 The pure-Go store was removed on 2026-12-16.
 
 This is the lean choice. Add [`cgoengine`](../cgoengine) for the C engine binding,
@@ -57,11 +57,12 @@ Shared plugin contracts live in `engine/plugin` itself, and transport-route
 types and resolution in `engine/plugin/interop`; they moved here from `core`.
 The JSON-line profile forwards to `plugin.JSONLineProfile`. Module roots remain unchanged.
 
-The in-process and JSON-line implementations, Go guest SDK and the
-reference Go session stay here. Yaegi still uses the guest SDK, in-process
-lifecycle and installed-package convenience API; WASM uses the JSON-line client.
-HashiCorp's root library needs none of these implementations, but its example
-command and tests still use them.
+The in-process and JSON-line transports, Go guest SDK and the test-only
+reference session (`engine/plugin/plugintest/refhost`) stay here. Yaegi uses the
+guest SDK, in-process transport and its own `yaegi.Package` interface (this
+module has no store or installed-package API); WASM uses the JSON-line client.
+HashiCorp's library needs none of these transports, while its tests use
+`refhost` and its runnable example lives in `examples/plugins/go/plugin-hashicorp`.
 
 A plugin backend executes a guest; a driver controls how Go accesses a canonical
 C library. The former is not an alternative implementation of the latter.

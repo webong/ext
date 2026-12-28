@@ -305,8 +305,10 @@ Platform references checked for this decision:
 ## Remaining work
 
 Adopt publication/reconciliation in consuming applications, including their
-ownership and restart policy. Nested product-command handoff still requires its
-own ownership protocol. Migrate other consumers before retiring their duplicate
-Go implementations.
+ownership and restart policy. *(Updated 2026-12: nested product-command handoff
+no longer applies because `ctx`, `ctn`, and `cto` became standalone programs on
+2026-12-24 and call across products over `ext.io.pc/v1` and `lib/pledge`'s
+execution graph; the duplicate Go ledger store, supervisor, and recorder were
+retired on 2026-12-16.)*
 Implement the platform capability, observation coverage and mobile lifecycle
 requirements above before claiming equivalent execution support across platforms.

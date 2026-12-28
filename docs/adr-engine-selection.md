@@ -2,19 +2,19 @@
 
 Status: accepted and built on the engine stack (`engine/c2goengine`, the `cengine` →
 `cgoengine` rename, the selection package, and the `contract` → `engine` rename with the
-selection in `core`). The branches are pull requests; tags are the coordinator's.
+selection in `core`), then largely superseded as the C library interface matured:
 
-Superseded in part on 2026-11-19: the C engine in `lib/pledge` is now the main plugin engine, and
-the decision "The oracle stays the oracle" below no longer holds. New engine and host features land
-in C first, the pure-Go engine follows to keep parity, and where the engines disagree the C engine and
-the shared fixtures decide. The rest of this record (the three engines, the names, who chooses) stands.
-See [engine parity](plugin-engine-parity.md).
-
-Moved on 2026-11-22: the selection package became `pkg/ext-go/plugin` (umbrella), with its names and
-order from `pkg/ext-go/core/driver`. Removed on 2026-11-24: Go binds lib/pledge through its library
-interface, driven by its description (`cengine/library`), and no package chooses between the engines. The import
-path `pkg/ext-go/core` is the `core` module, which has no root package. See
-[the library opener](adr-library-opener.md).
+- **2026-11-19:** the C engine in `lib/pledge` became the main plugin engine, superseding "The
+  oracle stays the oracle" below; where engines disagree, the C engine and shared fixtures decide.
+  See [engine parity](plugin-engine-parity.md).
+- **2026-11-22 / 2026-11-24:** the selection package moved to `pkg/ext-go/plugin` and was then
+  removed: Go binds `lib/pledge` through its described library interface (`cengine/library`), and
+  no package chooses between engines. The import path `pkg/ext-go/core` is the `core` module,
+  which has no root package. See [the library opener](adr-library-opener.md).
+- **2026-12-16 / 2026-12-17:** the pure-Go host moved to the test-only harness
+  `engine/plugin/plugintest/refhost`, and the direct cgo binding (`ext_cengine` in
+  `cgoengine/pledge`) was removed; Go hosts reach `lib/pledge` through `cengine/pledge` over
+  purego, `cgoengine/pledge/linked`, or `c2go`.
 
 The C engine in `lib/pledge` can be reached three ways, and `pkg/ext-go` picks between
 them. The three are named alike, as engines:

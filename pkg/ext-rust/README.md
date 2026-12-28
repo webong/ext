@@ -54,7 +54,7 @@ fn guest() -> Result<Guest> {
 
 The registry derives the descriptor and freezes it when creating a guest. Later
 registry changes do not expand that guest. Input/output validators apply on
-both typed host calls and guest dispatch. Serde handles payload shapes; use
+guest dispatch. Serde handles payload shapes; use
 `deny_unknown_fields` on strict domain structs. Validators supply domain bounds.
 This crate does not implement the separate `ext.schema/v1` schema interpreter.
 
@@ -205,8 +205,9 @@ Handlers call `CallContext::check()` around long work and honor its deadline.
 arbitrary I/O or force a synchronous handler to stop (a threaded `serve` leaves its
 reader thread blocked in a read when a violation ends the session; the process is
 about to exit). The Go WASI backend can
-terminate the containing module. Native host workers are excluded from WASI;
-the guest, wire contract and abstract host Session remain portable.
+terminate the containing module. `ext_io::addon` (the guest SDK and wire
+contract) builds for `wasm32-wasip1`, while hosting goes through
+`ext_io::engine` against `lib/pledge` on native platforms.
 
 ## Build and test
 

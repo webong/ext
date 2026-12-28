@@ -5,7 +5,7 @@ binding. The runner executes every ordered pair of drivers, with one process
 per actor and a fresh file ledger per case. A driver can act as publisher,
 consumer, or both at the same time.
 
-Build the C plugin and ledger libraries with their shared-library options,
+Build the C pledge and ledger libraries with their shared-library options,
 then set `EXT_PLEDGE_LIBRARY` and `EXT_LEDGER_LIBRARY` to their absolute
 paths. From the repository root, build the Go reference driver and run the suite.
 
@@ -46,7 +46,7 @@ scripts/ext-darwin-ledger-xcframework.sh --platform macos
 scripts/peer-cases-macos.sh --jobs 4
 ```
 
-The `core/swift` CI job runs the same 32 checks. Append more `--sdk` or
+The `runtime/swift` CI job runs the same 32 checks. Append more `--sdk` or
 `--driver` arguments to expand the matrix. Swift uses the C engine linked
 into `ExtPluginPeer`. The bridge forwards the controller's operations to
 `LivePeer`, while the shared controller answers `peer_directory` events against

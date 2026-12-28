@@ -1,11 +1,11 @@
 # pkg/ext-android/web
 
-The Android module of [`src/ctx/web`](../README.md): the package `io.ext.web`, the portable rules
+The Android module of [`src/ctx/web`](../../../src/ctx/web/docs/OVERVIEW.md): the package `io.ext.web`, the portable rules
 for browser cookies, userscripts and bookmarklets written out in plain Java, with no dependency and no native
 code. The classes are in `src/main/java` and their tests in `src/test/java`; `scripts/web-android.sh` compiles
 and runs only these, so it needs a JDK alone and nothing of the plugin code can be used.
 
-[`pkg/ext-android`](../../../pkg/ext-android/README.md) is the AAR an app adds: its release script compiles
+[`pkg/ext-android`](../README.md) is the AAR an app adds: its release script compiles
 these sources into the same `classes.jar` as the plugin code (`scripts/ext-android-release.sh`).
 
 ## Using it

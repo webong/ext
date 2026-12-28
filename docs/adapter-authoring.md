@@ -159,11 +159,13 @@ to keep examples short.
 Optional metadata includes `extra_keys`, `override_env`, and `go_entry`, and
 files an adapter needs can be listed as further artifacts (a Go build ships only
 the ones you list). Set `"selectable": false` for a share-only adapter with no
-context selection. Use `dependencies_darwin`, `dependencies_linux`, or
-`dependencies_windows` to declare separately installed share-space adapters, for
-example `"dependencies_darwin": ["credential:keychain@2.0"]`. Catalog selection
-installs missing dependencies; manual package installation leaves them to the
-user. `go_entry` defaults to `.` and can point to a relative main package such as
+context selection. Declare separately installed share-space adapters in the package's `requires`
+list and link each share space in `metadata["ext.adapter/v1"].share_dependencies`,
+for example `"share_dependencies": ["credential:keychain"]` (see
+[the manifest reference](adapter-api.md#manifest)). Legacy `dependencies_darwin`,
+`dependencies_linux`, and `dependencies_windows` remain readable but cannot be
+mixed with `share_dependencies`. Catalog selection installs missing dependencies;
+manual package installation leaves them to the user. `go_entry` defaults to `.` and can point to a relative main package such as
 `./cmd/ctx-my-tool`. Keep credentials outside package files and project selectors.
 
 ## 3. Implement the process contract
@@ -209,7 +211,9 @@ request, err := plugin.ParseAdapterInvocation(os.Args[1:])
 // request.Selection and request.Arguments preserve the invocation fields.
 ```
 
-Import `github.com/webong/ext/pkg/ext-go`. The complete
+Import `github.com/webong/ext/pkg/ext-go/engine/plugin` (also re-exported by
+`github.com/webong/ext/pkg/ext-go/cgoengine/pledge`; Go hosts calling into the C
+engine use `github.com/webong/ext/pkg/ext-go/cengine/pledge`). The complete
 [Go echo example](../examples/plugins/go/adapters/go_echo/main.go) implements the basic
 handlers; the [shell echo example](../examples/adapters/echo/ctx-echo) shows the
 same contract without the Go SDK. These examples echo arguments; replace that
@@ -226,9 +230,6 @@ my-adapter/
   main.go
   templates/       # optional runtime assets
 ```
-
-For a separate module developing against a local CTX checkout, run these commands
-inside your adapter source directory. Replace the absolute checkout path:
 
 Initialize your own Go module and add published, pinned versions of the Ext SDK
 modules your adapter imports. The source must build without workspace-relative

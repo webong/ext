@@ -40,15 +40,15 @@ User-installed dynamic commands execute from a per-invocation private snapshot.
 Before copying, Ext takes the package writer, reloads the package, rejects a
 manifest changed since command discovery, and rechecks current trust and
 configured dependency admission. The C store verifies the snapshot against the
-reviewed digest. Ext then releases the writer before launching, so product guests
-can still perform authorized management commands. The copy is removed after the
+reviewed digest. Ext then releases the writer before launching, so a command guest
+is not deadlocked if it performs authorized package operations. The copy is removed after the
 guest finishes, for both stdio and socket transports. Launch overrides outside
 the package are rejected on this discovery path. These tests require the canonical
 engine; `scripts/package-acceptance.sh` supplies it.
 
 This isolates the command package itself. It does not redirect nested commands
-to a snapshot dependency graph, transfer trust to child processes, or change
-bundled release-package dispatch. Those boundaries remain separate work.
+to a snapshot dependency graph or transfer trust to child processes. Those
+boundaries remain separate work.
 
 Package removal checks the resulting plan if remaining packages declare
 requirements, including when the target is an adapter. To deliberately leave unresolved dependents, use
@@ -62,14 +62,11 @@ be staged with unresolved requirements; approval and invocation remain gated.
 
 Built-in package mutations hold `EXT_HOME/.package-write.lock` across preflight
 and publication; bundle installation and explicit trust changes use the
-same lock. CTX adapter install/trust/remove/add/refresh and its catalog setup
-helpers participate too, including when CTX runs as an installed guest. They use
-the engine's `package_writer` (`cengine/pledge.AcquirePackageWriter`, the same directory as the CLI's); the lock remains
-held through dependency checks, trust and shim updates. An adapter-root override
-uses the same lock filename beside that store. Direct library clients do not yet
-participate automatically and must coordinate explicitly. Native C described
-hosts can open `package_writer` with the Ext home as `root` and hold it across
-planning, publication and trust changes; close releases it.
+same lock. Direct library clients do not participate automatically and must
+coordinate explicitly: Go callers use the engine's `package_writer`
+(`cengine/pledge.AcquirePackageWriter`, targeting the same Ext home as `ext`),
+and native C described hosts open `package_writer` with the Ext home as `root`
+and hold it across planning, publication and trust changes until close.
 CTN inference, perception and model-provider mutations and invocation-owned
 sessions also participate. Their session shutdown precedes lock release, including
 when the request context is canceled. This does not establish lifetime locking
@@ -143,34 +140,29 @@ planner checks the share space before resolution even when an equivalent generic
 edge already exists. Bundle checks use the explicit OS and architecture.
 
 The real CLI acceptance exercises both forms through install, trust, removal,
-compatible/incompatible upgrades and bundles. CTX's catalog acceptance exercises
-the new form through dependency installation, trust, repair, removal protection
-and the `EXT_DEPENDENCY_*` handoff. This does not implement automatic routing of
-generic reverse calls in product consumers.
+compatible/incompatible upgrades and bundles, while CTX exercises the new form
+for adapter dependency consumption and the `EXT_DEPENDENCY_*` handoff. This does
+not implement automatic routing of generic reverse calls in product consumers.
 
-## Live dependency acceptance
+## Live dependency routing
 
-The staged software consumer (the removed Go command's `providerhost` fixture) resolved the
-installed graph through C, checks both packages' current approvals before either
-launch, and obtains route candidates from C `package.routes`. It supplies one
-explicitly authorized route to the described C host.
-The native registry forwards the reverse operation to the selected provider,
-carrying its remaining deadline and cancellation state. The acceptance gate verifies the provider's
-result reaches the dependent guest, rejects missing or ambiguous providers and
-revoked approval on either package, application denial and a closed target,
-and checks recovery after restoration.
+A routed consumer resolves the installed graph through C (`package.resolve_for`),
+checks every participating package's current approval before launching any guest,
+and obtains route candidates from C `package.routes`. Supplying an explicitly
+authorized route to the described C host lets the native registry forward the
+reverse operation to the selected provider, carrying its remaining deadline and
+cancellation state. Missing or ambiguous providers, revoked approval on either
+package, application denial, and a closed target are all rejected.
 
-This fixture coordinates with CLI writers for the duration of the call. It is
-an application policy example using reusable native forwarding and route
-candidate compilation. It still selects one route itself. The resource CLI now
-opens complete routed graphs with explicit invocation grants and owns their
-shutdown; adoption by other product consumers remains work. Route compilation
-matches declared reverse operations to resolved requirements, without granting
-authority. Different operations of a contract can target different providers;
-competing providers for the same operation are rejected.
+`ext resource call` in `bin/cmd` implements this workflow end-to-end: it holds
+the package writer, opens complete routed graphs with explicit invocation-only
+dependency grants, snapshots reviewed providers into a private store before launch,
+and owns reverse-order shutdown. Adoption by other product consumers remains work.
+Route compilation matches declared reverse operations to resolved requirements
+without granting authority; different operations of a contract can target different
+providers, while competing providers for the same operation are rejected.
 
-The repeatable `TestLegacyAdapterPlan` acceptance case also installs pinned
-adapter bundles. It checks missing named providers, provider-before-dependent
-ordering when lexical order differs, restoration through bundle installation,
-and refusal of a provider-only bundle that breaks an installed adapter's share
-space. The rejected bundle leaves the existing provider approval intact.
+Adapter bundle planning and installation exercise the same graph constraints:
+missing named providers are refused, providers are ordered before dependents even
+when lexical order differs, and a provider-only bundle that would break an
+installed adapter's share space is rejected without altering the existing approval.

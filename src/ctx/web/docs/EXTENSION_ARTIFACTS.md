@@ -1,9 +1,9 @@
 # Mobile extension artifacts
 
-Swift `ExtWeb.ExtensionArtifacts` and Java
-`io.ext.web.ExtensionArtifacts` implement the portable artifact
-workflows of Go's `src/ctx/web/artifact/extension`. They ship through the existing mobile
-SDKs; their implementation lives in `src/ctx/web`.
+Swift `ExtWeb.ExtensionArtifacts` (`pkg/ext-darwin/web`) and Java
+`io.ext.web.ExtensionArtifacts` (`pkg/ext-android/web`) implement the portable
+artifact workflows of Go's `src/ctx/web/artifact/extension` (`src/ctx/web`) and
+ship through the platform SDKs.
 
 | Operation | Swift | Java |
 | --- | --- | --- |
@@ -73,7 +73,7 @@ file creation permissions; the caller owns any subsequent access restrictions.
 
 ## Verification
 
-`testdata/extension` contains deterministic stored, deflated and wrapped fixtures,
+`tests/fixtures/web/extension` contains deterministic stored, deflated and wrapped fixtures,
 expected descriptions, and malformed archives. Go, Swift, JVM and Android device
 tests consume the same corpus. The mobile tests additionally check revision
 changes, overwrite refusal, symlinks, output aliases, staging cleanup, and

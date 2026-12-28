@@ -1,27 +1,31 @@
 # Using ext
 
-ext provides libraries, the `ext` executable, and installed CTX, CTN and CTO
-product packages. They consume ext adapter capabilities
-available in their configured home; adapters can serve more than one product.
+ext provides libraries, the `ext` executable (with the engine's C libraries),
+and standalone product programs (`ctx`, `ctn`, and `cto`) installed beside it;
+`ctn` and `cto` are also installed as Ext packages for the capability contracts
+they serve, while `ctx` serves none and is not an Ext package. They consume ext
+adapter capabilities available in their configured home; adapters can serve more
+than one product.
 See [adapter management](adr-adapter-management.md) for installation and usage. This page is organised by what you want
 to do. Every Go recipe here was run from a scratch module outside this repository, with
 no workspace and no `replace`, against the published tags, and its output is shown. If a
 recipe does not work for you, that is a bug in this page.
 
-The libraries need Go 1.23 or newer, except `src/ctx/system`, which needs Go 1.25
-for pinned-root volume operations, and `pkg/ext-go/hashicorp`, which needs Go
-1.26 (its gRPC dependencies require it). Each library is its own module, so you
-depend on only what you use:
+The Go modules require Go 1.25 or newer (`pkg/ext-go`, `pkg/ext-go/hashicorp`,
+and `src/ctx` require Go 1.26). Each library under `pkg/` is its own Go module,
+so you depend on only what you use; `src/ctx/system` and `src/ctx/web` are
+packages inside the `src/ctx` product module (not separately tagged modules, and
+still importable while consumers migrate to generated contract bindings):
 
-| You want to | Module (version used here) |
+| You want to | Module / package (version used here) |
 | --- | --- |
-| host or write a plugin | `github.com/webong/ext/pkg/ext-go` (v0.2.0) |
-| run WebAssembly in a sandbox | `github.com/webong/ext/src/ctx/web` (v0.1.0) |
-| extend or inspect the local system shell, including local network state | `github.com/webong/ext/src/ctx/system` (next release) |
-| run web content in a browser | `github.com/webong/ext/src/ctx/web` (v0.1.0) |
+| host or write a plugin | `github.com/webong/ext/pkg/ext-go` (`v0.14.0`) |
+| run WebAssembly in a sandbox | `github.com/webong/ext/pkg/ext-go/wasm` (`v0.7.0`) |
+| extend or inspect the local system shell, including local network state | `github.com/webong/ext/src/ctx/system` (`src/ctx` module) |
+| run web content in a browser | `github.com/webong/ext/src/ctx/web` (`src/ctx` module) |
 
 ```sh
-go get github.com/webong/ext/pkg/ext-go@v0.13.0
+go get github.com/webong/ext/pkg/ext-go@v0.14.0
 ```
 
 ## Host a plugin
@@ -235,14 +239,12 @@ The page's outside request is blocked by default; set `Policy.AllowNet` to open 
 engine's limits, including that it is not a complete sandbox, are in
 [the web engine doc](web-engine.md).
 
-> Use `res/web` v0.1.1 or newer. In v0.1.0 console lines could arrive out of order, and an
-> exit could overtake the lines logged just before it.
-
 ## Check content from the command line
 
 `ctn verify` runs a file through an evaluator and reports `PASS`, `FAIL`, `TIMEOUT` or
-`UNSUPPORTED` with the file's SHA-256, and only when the evaluator reports that it confines
-its content. It needs an evaluator adapter installed and trusted through `ctx`.
+`UNSUPPORTED` with the file's SHA-256, and only when CTO admits the evaluator's live
+sandbox evidence. It needs an evaluator adapter and the CTO package
+(`ext.sandbox.admission/v1`) installed and trusted through `ext package`.
 
 ```sh
 ctn verify module.wasm

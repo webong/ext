@@ -33,10 +33,9 @@ the web rules takes the native libraries and the minimum SDK with it.
   and the release workflow tests each AAR as shipped, in an app with R8 on, on an emulator.
 - The WebView host (`WebViewPluginHost`) is plain Java built against `android.jar` and has run in a
   real `WebView` on an Android 14 emulator. Nothing has run on a physical device.
-- The web package has run on a desktop JDK, and dexes with D8 for API 24. The release workflow also runs
-  `WebRoundtrips` (examples/android-consumer) on an emulator under R8, with answers Go gave, because Android's
-  `Character` case tables come from ICU; that job has not run yet, so check id derivation and the lower-casing
-  of non-ASCII hosts on a device before relying on them.
+- The web package runs on a desktop JDK and dexes with D8 for API 24. The release workflow also runs
+  `WebRoundtrips` (`examples/android-consumer`) on an emulator under R8 against Go's answers to cover
+  Android's ICU-backed `Character` case tables (id derivation and non-ASCII host lower-casing).
 - The system and network contracts run on a desktop JDK, compile against
   `android.jar`, and the release consumer test observes the emulator's app-owned
   UI and local network state.
@@ -139,7 +138,7 @@ the endpoint, which is a credential.
 
 `PackageStore` and `LayeredPackageStore` bind the engine's package store (`ext_store_*` and
 `ext_layered_*` in [`ext_pledge_host.h`](../../lib/pledge/include/ext_pledge_host.h)): the same store the Go, Rust,
-Node and Zig bindings use, held to the pure-Go store by the differential tests described in
+Node and Zig bindings use, held to the shared store and archive fixtures described in
 [the parity page](../../docs/plugin-engine-parity.md). A package is its `plugin.json` manifest and the
 artifacts it lists, in a directory named by the package id with `/` encoded as `%2f`. The store copies and
 re-verifies content; it never runs it or grants authority, and it has no default location, so the app
@@ -314,6 +313,14 @@ scripts/ext-android.sh          # the plugin part; needs a JDK and CMake
 scripts/web-android.sh          # the web part (pkg/ext-android/web); needs a JDK only
 ```
 
+`scripts/ext-android.sh` builds the JNI library with CMake, compiles the classes with
+`javac -Xlint:all -Werror`, runs the tests with `java -ea` (no test framework is
+assumed; `StoreTests` is the package store's and `ArchiveTests` and `DownloadTests` its archive install and download, run from `GuestTests`), and writes launchers for `ConformanceGuest`, the shared
+`ext.conformance/v1` fixture, and `FramesGuest` (each names `java` by absolute path,
+since the engine starts a guest with an empty environment). `scripts/plugin-crosslang.sh`
+runs them through the same Go suite as the Rust and Zig guests, and requires them when a
+JDK is present.
+
 ## Clipboard
 
 The AAR ships `io.ext.clipboard` and
@@ -342,18 +349,10 @@ event schema, extension registry, application identity, or launch policy.
 
 The AAR ships `io.ext.network` and
 `io.ext.network.android.SystemNetworkObserver` from
-[`src/ctx/system/service/network`](net/README.md). It reads interfaces and assigned
+[`pkg/ext-android/net`](net/README.md). It reads interfaces and assigned
 addresses through the runtime, and reads local routes and DNS configuration
 through `ConnectivityManager` when `ACCESS_NETWORK_STATE` is granted. It does
 not use `INTERNET`, perform a lookup, or open a connection.
-
-The script builds the JNI library with CMake, compiles the classes with
-`javac -Xlint:all -Werror`, runs the tests with `java -ea` (no test framework is
-assumed; `StoreTests` is the package store's and `ArchiveTests` and `DownloadTests` its archive install and download, run from `GuestTests`), and writes launchers for `ConformanceGuest`, the shared
-`ext.conformance/v1` fixture, and `FramesGuest` (each names `java` by absolute path,
-since the engine starts a guest with an empty environment). `scripts/plugin-crosslang.sh`
-runs them through the same Go suite as the Rust and Zig guests, and requires them when a
-JDK is present.
 
 ## Hosting a plugin in a WebView
 

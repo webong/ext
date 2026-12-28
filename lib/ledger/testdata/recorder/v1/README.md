@@ -3,13 +3,14 @@
 What the `ext.system` recorder writes for what it observes. The recorder projects observations
 of a machine (its shell sessions, web origins, host inventory, processes and adapter contexts)
 onto the `ext.system` vocabulary in a [store](../../store/v1/README.md), and reads them back. These
-fixtures hold that projection as data, so `lib/ledger` and the Go recorder are held to the same
+fixtures hold that projection as data, so `lib/ledger` is held to a language-neutral
 projection.
 
 | File | What it fixes |
 | --- | --- |
 | `vocabulary.json` | The `ext.system` schema the recorder registers: every vertex kind, and every relationship with the kinds of its endpoints |
 | `cases.json` | The cases: an environment and a sequence of observations and reads |
+| `process-identity-cases.json` | Canonical `ext.system` process references from a host ID, PID and birth token, shared with `observe_processes` |
 
 ## The environment
 
@@ -64,5 +65,6 @@ the fixture fields. No Go recorder regenerates these expectations.
 
 ## Not covered yet
 
-Desktop, surface and accessibility inventory, resource capacity, and `ResolveHost` and
-`PrepareHost`, which inspect executables on disk. They come with the C collectors.
+Desktop, surface and accessibility inventory, resource capacity, and executable inspection on
+disk are implemented in the C collectors (`lib/ledger/src/collect_*.c`), but
+`recorder/v1/cases.json` does not yet cover them.

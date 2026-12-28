@@ -187,7 +187,8 @@ package, as an installer's script output is.
 The package format already allows this: it needs one artifact and no entrypoint, so
 the pattern file is the artifact, and the package revision is its digest. A script
 installer is still the right tool when it needs logic (`homebrew` asks whether a keg
-is linked). `nvm` and `xcode` are declarative.
+is linked). `nvm` and `xcode` were originally declarative *(later updated in
+`xallet/zip` to ship executables so they can also serve `inventory`)*.
 
 ### Installers you declare
 
@@ -260,8 +261,8 @@ The installed-plugin store's `ResolveEntrypoint` resolves an executable in a
 reviewed Ext package. The missing operation was a bounded, ordered lookup
 across both literal paths and command names. [CTX program discovery](../src/ctx/internal/app/programs.go),
 [CTX machine scan](../src/ctx/internal/app/machine_adapters.go),
-[graph inventory](../res/graph/inventory.go),
-[package entrypoint resolution](../pkg/ext-go/engine/host/store/discovery.go)
+[ledger adapter recording](../lib/ledger/src/record_adapters.c) (formerly `res/graph/inventory.go`),
+[package entrypoint resolution](../pkg/ext-go/cengine/pledge/host/store/discovery.go) (formerly `pkg/ext-go/engine/host/store/discovery.go`)
 
 The C ledger recorder also receives program observations from its caller. Its
 supervisor has an internal command lookup for launching a process. Declared
@@ -312,6 +313,9 @@ Still open:
 - Whether an installer should also report programs it knows about but are not
   linked into any directory (`brew install php@8.1` is keg-only). The spike treats
   them as programs, with a `linked = false` attribute, because the runtime adapter
-  can still run them by path.
+  can still run them by path. *(Decided 2026-12-05 in
+  [the inventory ADR](adr-inventory.md#decisions), decision 6: keg-only and
+  unlinked Homebrew installs are recorded as installations with `linked: false`
+  and their Cellar paths.)*
 - Whether two installers can claim one executable. The merge keeps all of them in
   `installers`, in adapter-name order.

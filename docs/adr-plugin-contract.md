@@ -259,6 +259,11 @@ carry `retryAfterMilliseconds`, bounded by `plugin.MaxRetryAfterMilliseconds`
 
 ## Host helper, dotted methods and authoring
 
+*(2026-12-16: production Go hosts use `cengine/pledge/host` and
+`cengine/pledge.OpenProcess` over `lib/pledge`; the pure-Go `engine/plugin/host`
+and `process.Start` helpers described below moved to the test-only harness
+`engine/plugin/plugintest/refhost`.)*
+
 `host.Open(ctx, installed, host.Options)` re-verifies an installed package,
 starts it through `process.Start` and completes the handshake. `Options.Launch`
 overrides the command (for a managed runtime over source files), `Authorize`

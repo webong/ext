@@ -1,7 +1,8 @@
 # One public `ext` command; addon packages extend it
 
-Status: implemented in the source, release builder and installers. Amended 2026-12-24: the
-products are not ext commands.
+Status: implemented in the source, release builder and installers. Amended
+2026-12-15: the Go `ext` CLI was removed and C++ `bin/cmd` is the sole `ext`
+host. Amended 2026-12-24: the products are not ext commands.
 
 `ext` is the main installer and the engine's command. CTX, CTN and CTO are programs
 under `src/`: each module root is `package main` and builds one executable (`ctx`,
@@ -31,6 +32,12 @@ The ordinary JSON-line stdio package transport remains available to other
 packages. Descriptor flags in the trusted declaration permit explicit numeric
 file descriptors to reach a command that needs them. Ext's host dispatch lives in `bin/cmd`;
 each product owns its entry (command line or package guest) in `src/<product>/internal/entry`.
+
+*Historical note (2026-12-15):* The three paragraphs below record the execution-graph
+migration while `ext` was still a Go CLI (`TestCommandGraphCLI`). That Go `ext` CLI
+was removed on 2026-12-15 in favor of C++ `bin/cmd`, which now drives `lib/pledge`'s
+execution graph directly and is tested by `bin/cmd/tests/` and
+`scripts/package-acceptance.sh`.
 
 The plugin engine has reverse calls and a route registry for guest-to-guest
 communication. Product-to-product calls use declared plugin capabilities and

@@ -1,5 +1,8 @@
 # C engine prototype measurements
 
+> **Historical snapshot (2026-10-05):** Companion measurements for the superseded
+> [prototype evaluation](../../evaluation.md).
+
 Host: darwin/arm64, go1.27.1. Medians of three fresh-process runs.
 
 | Engine | Payload bytes | Concurrency | Startup ms | p50 µs | p95 µs | Calls/s | Peak host RSS MiB | Go allocations KiB/call |

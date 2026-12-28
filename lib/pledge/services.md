@@ -17,10 +17,25 @@ in service-owned structures are rejected. Unknown operations return
 | `response.validate` | `{response,requestID:string}` | Validated response |
 | `schema.validate` | Schema | Detached schema |
 | `schema.check` | `{schema,value}` | `null` |
+| `envelope.validate` | `{kind:"request"|"response",envelope,schema?}` | Validated envelope |
 | `route.resolve` | `{hosts,guests,bridges?,requirements?}` | Route |
 | `package.validate` | Manifest | Detached manifest |
 | `package.select` | `{manifest,name,environment}` | `{entrypoint,artifact,protocol}` |
 | `package.resolve` | Array of manifests | `{order,bindings}` |
+| `package.resolve_for` | `{packages:[Manifest],os,arch}` | `{order,bindings}` |
+| `package.routes` | `{packages:[Manifest],os,arch,consumer}` | `[{contract,operation,provider}]` |
+| `package.execution` | `{packages:[Manifest],os,arch,root,max_hosts?}` | `{root,nodes,order}` |
+| `package.graph` | `{packages:[Manifest],os,arch}` | `{schema,transaction}` |
+| `catalog.validate` | Artifact index | Validated index |
+| `catalog.select` | `{index,target}` | `{url,sha256}` |
+| `bundle.plan` | Bundle (`ext.bundle/v1`) | `{order,bindings}` |
+| `resource.request.validate` | `{operation:"list"|"inspect",request}` | The request |
+| `resource.response.validate` | `{operation,provider,request,response}` | The response |
+| `resource.error.validate` | `{operation,request,error}` | The error |
+| `resource.operation.select` | `{descriptor,inspection,requirement}` | Inspected operation |
+| `resource.call.validate` | `{selection,payload}` | The payload |
+| `resource.call.request.validate` | `{resource,contract,operation,input}` | The call request |
+| `resource.result.validate` | `{selection,payload}` | The result payload |
 | `frame.validate` | One tagged frame (`progress` or `reverse_request`) | The frame |
 | `endpoint.check` | Endpoint | The endpoint |
 | `endpoint.validate` | `{endpoint,policy}` | The endpoint |
@@ -87,9 +102,14 @@ providers. Providers precede consumers; otherwise traversal is ordered by the
 SHA-256 of canonical identity JSON, matching the Go reference.
 
 Schemas support the bounded Ext vocabulary, not arbitrary JSON Schema. The
-reference is `plugin/schema/schema.go`; required fields, unknown properties,
+reference is `pkg/ext-go/engine/plugin/validate/schema/schema.go`; required fields, unknown properties,
 Unicode string length, item limits, enums and numeric constraints are checked by
 C. Integer-valued schema bounds must use integer JSON syntax and fit int64.
+
+`envelope.validate` validates a universal `ext.io/v1` request or response envelope
+(`kind` `"request"` or `"response"`, verbs `observe`, `prepare`, `execute` and
+`verify`, plus claim, outcome, privilege, coverage and evidence rules) and, when
+`schema` is supplied, validates `envelope.data` against that bounded schema.
 
 Artifact paths reject traversal, empty components, backslashes, colons, NUL,
 line breaks, Windows device names, and trailing dots/spaces. Duplicate paths use
@@ -119,6 +139,8 @@ Go store replaces `/` with `%2f`) and must not join it into a path as written.
 - `ext_pledge_package_verify`: validate a manifest and hash its listed artifacts.
 - `ext_pledge_directory_digest`: hash sorted slash-relative file paths and file digests
   using the existing CTX trust-record format.
+- `ext_pledge_artifact_digest`: hash one artifact addressed by a portable relative path
+  under a root (a file's SHA-256 or a tree's directory digest), without following symlinks.
 - `ext_pledge_store_digest`: verify one installed package under a caller-supplied store
   root, reject unlisted files, and return its directory digest.
 - `ext_pledge_store_open_with_layout`, `ext_pledge_layered_open_with_layout` and
@@ -127,11 +149,15 @@ Go store replaces `/` with `%2f`) and must not join it into a path as written.
   `"layout": {"manifest_path": "config/peer.json"}`. The fallback applies only
   when the primary file is absent. Legacy entry points select `plugin.json`.
 - `ext_pledge_store_open`, `ext_pledge_store_close`, `ext_pledge_store_install`, `ext_pledge_store_upgrade`,
-  `ext_pledge_store_replace`, `ext_pledge_store_remove`, `ext_pledge_store_load`, `ext_pledge_store_ids`: the
+  `ext_pledge_store_replace`, `ext_pledge_store_remove`, `ext_pledge_store_load`, `ext_pledge_store_ids`,
+  `ext_pledge_store_install_archive`, `ext_pledge_store_receipt`: the
   package store. A package is verified at its source, copied into a staging
   directory below the root, verified again, and renamed into place; an upgrade
   moves the installed directory aside first and puts it back if the new one
-  cannot take its place. The selected manifest is copied byte for byte at its
+  cannot take its place. `ext_pledge_store_install_archive` verifies a digest-pinned
+  zip, tar.gz or tar archive and installs or upgrades it under the store's bounds,
+  recording an installation receipt (`id`, `revision`, `artifact_sha256`) readable
+  with `ext_pledge_store_receipt`. The selected manifest is copied byte for byte at its
   original path. `EXT_PLEDGE_EXISTS` is
   an install over an installed id, `EXT_PLEDGE_NOT_FOUND` an id that is not installed,
   `EXT_PLEDGE_MISSING` a source, manifest or artifact that is not there (the file layer's
@@ -174,6 +200,11 @@ Go store replaces `/` with `%2f`) and must not join it into a path as written.
   reviews of exact package digests in a caller-selected trust file. The host
   serializes writers and protects the file's parent directory; installation
   does not grant trust.
+- `ext_pledge_grant_state_of`, `ext_pledge_grant_record`, `ext_pledge_grant_revoke`,
+  `ext_pledge_grant_list`: persist and query elevation grant records
+  (`ext.grants/v1`) bound to a package ID, operation, and exact 32-byte sealed
+  package digest. A changed digest invalidates the grant (`EXT_PLEDGE_GRANT_CHANGED`);
+  a grant never constrains arguments or substitutes for package trust.
 
 POSIX filesystem functions use descriptor-relative opens. Windows functions
 validate opened paths and reject reparse points. Both reject links and special
@@ -212,10 +243,11 @@ not an isolation boundary.
 - Zig: `ext_pledge_engine` in `pkg/ext-zig/engine`, with host/guest/service wrappers
   and the complete header-generated FFI.
 - Node: `loadEngine` in `pkg/ext-ts/engine`, with asynchronous host/guest
-  callbacks, cancellation and pure JSON services. Node resource bindings and
-  filesystem helpers are still missing.
+  callbacks, cancellation, pure JSON services, `Instances`, `Streams`,
+  `PackageStore`, `LayeredPackageStore`, `PackageWriter`, `directoryDigest`,
+  and `verifyArtifacts`.
 
-See `docs/plugin-engine-parity.md` for the remaining migration requirements.
+See `docs/plugin-engine-parity.md` for engine parity across bindings.
 
 ## Native routing through the described host
 
@@ -281,7 +313,7 @@ interpret native library interfaces or grant trust. Unknown fields are rejected.
 Target and location policy at installation time belong to the caller. Shared
 cases are in `testdata/v1/bundle-cases.json`; see [bundle workflow](../../docs/bundles.md).
 
-### Resource discovery request validation
+## Resource discovery request validation
 
 `resource.request.validate` accepts `{"operation":"list|inspect","request":{...}}`
 and returns the request unchanged. It validates `ext.resource/v1` request shape
@@ -307,7 +339,7 @@ The shared `testdata/v1/resource-cases.json` fixtures cover these boundaries.
 Response validation is described below. Live authorization, continuation-token
 lifecycle and domain-error mappings remain separate work.
 
-### Resource discovery response validation
+## Resource discovery response validation
 
 `resource.response.validate` accepts
 `{"operation":"list|inspect","provider":identity,"request":{...},"response":{...}}`.
@@ -339,7 +371,7 @@ Successful responses have no arbitrary metadata extension in v1. Domain failures
 use the existing plugin response error envelope rather than embedding an error
 in these success payloads. The detailed domain mapping remains consumer-owned.
 
-### Native job envelopes in bundles
+## Native job envelopes in bundles
 
 `bundle.plan` accepts an optional `native` array of up to 64 jobs. Each job has
 `citation` (an object identifying `ext.library.citation/v1`), `drivers` (1–3
@@ -353,7 +385,7 @@ overlap checks belong to the existing native-library layer and CLI composition.
 The CLI completes those checks before reporting a plan. No native archive is
 loaded, fetched or executed by this service.
 
-### Resource discovery errors
+## Resource discovery errors
 
 `resource.error.validate` accepts `{"operation":"list|inspect","request":{...},"error":{...}}`.
 It validates the request and the existing plugin remote-error envelope, returning
@@ -381,7 +413,7 @@ categories describe discovery only: a database key missing, unavailable codec,
 or backend mismatch belongs to the database operation's domain contract. The
 engine does not infer those mappings from a provider name or error text.
 
-### Resource operation selection and call validation
+## Resource operation selection and call validation
 
 `resource.operation.select` accepts `{descriptor, inspection, requirement}`.
 `requirement` contains `{resource, contract, operation}`. It validates the
@@ -468,7 +500,8 @@ immutable storage. Snapshotting does not grant authority, choose dependencies,
 copy approvals or manage child processes. Consumers must separately approve and
 snapshot every package they intend to execute. Nested command and adapter
 adoption remains application work.
-# Ext graph projection
+
+## Ext graph projection
 
 `package.graph {packages, os, arch}` resolves the manifests for the explicit
 target and returns `{schema, transaction}` in the Ext graph data model. Pass

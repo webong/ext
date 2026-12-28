@@ -5,7 +5,7 @@ and C# is written here as versioned data, and every binding runs it. Where a bin
 disagree, the fixture is right and the binding changes. The layout follows `tests/fixtures/web`.
 
 ```
-testdata/
+tests/fixtures/system/
   codes.json              the error codes the fixtures use
   <area>/v<N>/cases.json  one file of cases per area and version
 ```
@@ -18,9 +18,9 @@ current version.
 
 | Language | Where | How |
 | --- | --- | --- |
-| Go | `fixtures_test.go` of each package, helper in `internal/fixtures` | `go test ./src/ctx/system/...` finds `testdata` by walking up |
-| Swift | `Tests/*/FixtureTests.swift` of each `ios` package | `swift test --package-path src/ctx/system/<area>/ios` (macOS) |
-| Java | `src/test/java/...` of each `android` module, helper in `internal/fixtures/java` | `scripts/system-android.sh`, from the repository root |
+| Go | `fixtures_test.go` of each package, helper in `internal/fixtures` | `go test ./src/ctx/system/...` finds `tests/fixtures/system` by walking up |
+| Swift | `Tests/*/FixtureTests.swift` under `pkg/ext-darwin/{act/clipboard,act/share,act/capture/surface,act/capture/audio,net}` (and `pkg/ext-darwin/Tests/ExtHostTests`) | `swift test --package-path pkg/ext-darwin/<path>` (macOS) |
+| Java | `src/test/java/...` under `pkg/ext-android`, helper in `pkg/ext-android/fixtures/java` | `scripts/system-android.sh`, from the repository root |
 | C# | `Tests/Fixtures.cs` of each `Ext.<Area>.Windows` library (`pkg/ext-windows/act/clipboard`, `pkg/ext-windows/act/capture/audio`) | Run the library's Windows test project; the same file lookup |
 
 `EXT_SYSTEM_TESTDATA` points a runner at a copy elsewhere.
@@ -39,12 +39,17 @@ case.
 
 | Area | Versions | Run by |
 | --- | --- | --- |
-| `clipboard` | v1 | Go, Swift, Java, C# |
-| `share` | v1 | Go, Swift, Java |
-| `keyboard` | v1 | Swift, Java |
-| `network` | v1 | Go, Swift, Java |
-| `host` | v1 | Go, Swift, Java |
-| `surface` | v1 | Go, Swift, Java |
+| `action` | v1 | Go (`src/ctx/system/service/action`, `src/ctx/action`) |
+| `appleevent` | v1 | Go (`src/ctx/system/service/appleevent`), Swift (`pkg/ext-darwin`) |
 | `audio` | v1 | Go (all sections); Swift, Java and C# (the playback packet rule) |
+| `capability` | v1 | Go (`surface`, `inventory`, `audio`), Swift (`ExtNetwork`, `ExtHost`, `ExtSystem`), Java (`io.ext.network`, `io.ext.system`), C# (`ClipboardStatus`, `AudioStatus`) |
+| `clipboard` | v1 | Go, Swift, Java, C# |
+| `host` | v1 | Swift, Java |
 | `inventory` | v1 | Go (`src/ctx/system/service/inventory`) |
-| `capability` | v1 | the status of each package, so far network, host and surface; C# `ClipboardStatus` and `AudioStatus` |
+| `keyboard` | v1 | Swift, Java |
+| `media` | v1 | Go (`src/ctx/system/capture/media`) |
+| `network` | v1 | Swift, Java, C (`pkg/ext-linux/net`) |
+| `pointer` | v1 | Go (`src/ctx/system/capture/pointer`), Swift (`pkg/ext-darwin`), C# (`pkg/ext-windows`) |
+| `resolve` | v1 | C (`lib/ledger`), Go (`pkg/ext-go/cengine/ledger`) |
+| `share` | v1 | Swift, Java |
+| `surface` | v1 | Go, Swift, Java |

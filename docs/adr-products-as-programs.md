@@ -39,8 +39,9 @@ second, and made the Go import path a second API next to the Ext contracts.
 - `src/<product>/main.go` is the program. `src/<product>/internal/entry` chooses command line or
   guest. The `plugin/` directories and `ctx.go`, `ctn.go`, `cto.go` are gone.
 - Release builds, installers, acceptance scripts and the `base/ext` CI job build `./src/<product>`.
-- A standalone `ctn` has no route to CTO, so `ctn verify` reports content as unverified, as for any
-  host that supplies no reverse caller. Through ext the route is the package plan's.
+- A standalone `ctn` had no route to CTO in phase 1, so `ctn verify` reported content as
+  unverified when run without a host. *(Updated 2026-12-15: standalone `ctn` now hosts the
+  call itself via `graphcall` to reach the installed, trusted CTO package; see below.)*
 
 ## The installer installs ext alone (decided 2026-12-15)
 
@@ -93,11 +94,13 @@ ext is the engine's command and knows no product, so its command line carries no
 
 ## Not done yet
 
-**Phase 2: capability contracts as the product API.** CTX, CTN and CTO each serve only
-`ext.command/v1` (and `ext.sandbox.admission/v1`, `ext.content.verify/v1`). Their operations (inventory, sandbox
-checks and the rest) are reached today by running a command and reading its output. Each needs a
-declared contract with a schema and fixtures, served by the same binary, so a program calls them
-through Ext rather than by scraping a command line.
+**Phase 2: capability contracts as the product API.** CTN and CTO serve
+`ext.content.verify/v1` and `ext.sandbox.admission/v1` (no product serves
+`ext.command/v1`, and CTX serves no capability contract; decided 2026-12-24). Other
+operations (inventory, sandbox checks and the rest) are still reached today by running a
+command and reading its output. Each needs a declared contract with a schema and fixtures,
+served by the same binary, so a program calls them through Ext rather than by scraping a
+command line.
 
 *First contract done, 2026-12-15:* `ext.sandbox.admission/v1` is a contract in `tests/fixtures/sandbox/admission/v1`
 (`contract.json`, `schema.json`, `cases.json`; [the fixtures README](../tests/fixtures/sandbox/README.md)).

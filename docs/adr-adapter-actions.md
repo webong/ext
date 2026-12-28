@@ -113,7 +113,7 @@ includes any other scope. Failed or partial evidence cannot imply removal.
 ## CTX ownership
 
 The public `src/ctx/action` application workflow uses Agenda and the same C ledger
-as inventory. CTX's command surface is supplied by its installed product package:
+as inventory. CTX's command surface is supplied by the standalone `ctx` program:
 `ctx action plan --installer NAME --request FILE`, `ctx action approve RUN DIGEST`,
 `ctx action execute RUN`, `ctx action resume RUN`, and `ctx action status RUN`.
 It does not add a product-specific built-in command to Ext.

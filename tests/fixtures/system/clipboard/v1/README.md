@@ -13,5 +13,5 @@
   exceed the ceiling (`too_large`). No items at all is valid (it is how the clipboard is cleared).
 
 Not covered, because a binding cannot reproduce it without the native clipboard: the generation
-check of a write and its `changed` code, the Windows one-item rule, and reading. The Go-only DIB
-header checks of `capture/clipboard` stay in Go.
+check of a write and its `changed` code, the Windows one-item rule, and reading. The Win32 DIB
+header checks live in `pkg/ext-windows/act/clipboard`.

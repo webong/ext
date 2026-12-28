@@ -6,9 +6,9 @@ It is the ledger implementation; the contract is the data in
 [`lib/ledger/testdata`](testdata), and this library is held to it.
 
 Ledger implements storage and machine observations for the shared
-[Ext graph model](../../docs/adr-ext-graph.md). Plugin uses that same model for
+[Ext graph model](../../docs/adr-ext-graph.md). Pledge (`lib/pledge`) uses that same model for
 package and dependency facts; ledger accepts its schema and transaction without
-depending on plugin or owning plugin execution.
+depending on pledge or owning execution.
 
 `store.migrate_namespace` takes a source namespace and a destination schema.
 It publishes destination records with the same IDs, repoints live
@@ -75,7 +75,7 @@ suite additionally applies those plans to memory and file stores.
 | Android | built with the NDK (arm64-v8a, API 24); every test and `ext-ledger` pass on an Android 11 emulator |
 
 The file backend is available on iOS and Android. iOS and its relatives build no `ext-ledger`, since there is no shell to
-run it from. iOS and Android are tested by hand for now; they have no CI cell.
+run it from. In CI, `runtime/darwin/swift` builds the Apple xcframework across all Apple platforms (including iOS); iOS simulator and Android emulator test runs remain separate/manual.
 
 ## Building
 
@@ -85,9 +85,12 @@ cmake --build build/ledger
 ctest --test-dir build/ledger --output-on-failure
 ```
 
-Options: `EXT_LEDGER_SHARED` (also a shared library), `EXT_LEDGER_SANITIZE` (address and undefined-behaviour
-sanitizers). C11, no third-party code: the JSON reader and writer, SHA-256 and CRC-32 are the
-library's own.
+Options: `EXT_LEDGER_SHARED` (also build the shared library), `EXT_LEDGER_SANITIZE` (address and
+undefined-behaviour sanitizers), `EXT_LEDGER_TESTS` (build the fixture and test runners; on by
+default), `EXT_LEDGER_COMMAND` (build the `ext-ledger` CLI; on by default outside Apple embedded
+and portable builds), `EXT_LEDGER_BENCH` (build `bench/store.c`), and `EXT_LEDGER_PORTABLE` (store
+and recorder profile without native collectors or supervision). C11, no third-party code: the JSON
+reader and writer, SHA-256 and CRC-32 are the library's own.
 
 The static library is position-independent and exports nothing: `EXT::ledger_static` defines
 `EXT_LEDGER_STATIC` for its consumers, which leaves `EXT_LEDGER_API` empty, so a shared library that
@@ -132,6 +135,17 @@ publication in a caller-selected directory. The ledger checks the expected
 definition before removal. A selected platform manager or Ext adapter performs
 registration, start, stop and status; no service-manager command runs in the
 ledger.
+
+Additional operation families across handle 0 and store handles cover capability
+claims (`claims_namespace`, `claims_validate`, `claims_plan`, `claims_record`,
+`claims_view`), capability resolution (`resolve_select`, `resolve_inventory`,
+`resolve`), elevated-action audit records in `ext.privilege`
+(`privilege_namespace`, `privilege_validate_intent`, `privilege_validate_outcome`,
+`privilege_record_intent`, `privilege_record_outcome`, `privilege_view`),
+consumer bindings and drift checks in `ext.govern` (`govern_namespace`,
+`govern_validate_binding`, `govern_bind`, `govern_unbind`, `govern_bindings`,
+`govern_drift`), and live peer directory leases in `ext.peer` (`peer_list`,
+`peer_publish`, `peer_withdraw`).
 
 ```c
 uint64_t store, recorder;
@@ -203,8 +217,7 @@ including one that cannot take a call from a C thread:
 
 - **Process trees.** A child leads its own process group (POSIX) or starts suspended inside a job
   object that ends every process in it (Windows), so stopping it, or its exit, ends what it started.
-  On Windows the child joins its job before its first instruction runs, which the Go supervisor left
-  to a policy hook.
+  On Windows the child joins its job before its first instruction runs.
   Stopping sends `SIGTERM`, then `SIGKILL` after 5 s.
 - **Graph first.** A state change is applied to the store before the instance's lock is released,
   so a state seen through `ext_ledger_supervisor_instance` is already in the graph.
@@ -226,9 +239,9 @@ including one that cannot take a call from a C thread:
 - **Bounds.** Each instance keeps the tail of its output (`log_limit`), and stopped or crashed
   instances beyond `retain_terminal` leave both the supervisor and the graph.
 
-iOS lets no application start processes: a start there crashes as a failed start. Go's
-`ProcessPolicyFactory` (a hook for platform resource or sandbox controls) is not carried over;
-nothing used it, and sandboxing has its own contracts ([the decision](../../docs/adr-sandboxing.md)).
+iOS lets no application start processes: a start there crashes as a failed start. Sandboxing and
+platform resource controls are outside the supervisor and have their own contracts
+([the decision](../../docs/adr-sandboxing.md)).
 
 ## Backends
 
@@ -266,23 +279,31 @@ nothing used it, and sandboxing has its own contracts ([the decision](../../docs
 | `src/rules.c` | The rules of `rules.json`, and the hash map |
 | `src/state.c` | The in-memory graph and the change a transaction makes |
 | `src/store.c` | The public API over the state and a backend |
+| `src/migrate.c` | Namespace migration (`store.migrate_namespace`) |
 | `src/file.c` | The file backend |
 | `src/objects.c` | The object backend over an `ext_ledger_backend`, and the in-memory backend |
 | `src/tree.c` | The Merkle map of the object layout |
+| `src/inventory.c`, `src/resolve.c`, `src/privilege.c`, `src/govern.c` | Inventory reconciliation, capability claims and resolution, `ext.privilege` audit records, and `ext.govern` consumer bindings and drift |
+| `src/service_definition.c`, `src/service_store.c` | Per-user service definition rendering and non-replacing publication |
+| `src/volume_interface.c`, `src/volume_posix.c`, `src/volume_none.c` | Bounded private directory creation, inspection, and removal |
+| `src/interface.c`, `src/portable.c` | The four-function library interface (`interface.json`) and portable-profile stubs |
 | `src/platform_posix.c`, `src/platform_win32.c` | Threads, time, files and locks |
-| `tests/fixtures.c` | Runs `cases.json` and `fingerprints.json` on every built-in backend |
-| `tests/behaviour.c` | What the cases cannot hold: watches, concurrency, rewrites, torn writes, readers |
-| `bench/store.c` | The store benchmark, built with `EXT_LEDGER_BENCH`: the file backend against the object layout; results in `bench/results` |
-| `tests/objects.c` | The object layout: the map and diff vectors of `objects.json`, the shape of maps, stores racing on one backend, checked hashes, collection alone and while stores write, namespaces read on demand, diff and sync |
-| `tests/command.cmake` | Drives `ext-ledger` as a shell would |
-| `cmd/ext-ledger.c` | The command |
 | `src/recorder.c`, `src/record_*.c` | The `ext.system` recorder: its environment and helpers, and one file per kind of observation |
 | `src/vocabulary.h` | The `ext.system` vocabulary, from `vocabulary.json` |
-| `tests/recorder.c` | Runs `recorder/v1` against the recorder |
-| `src/collect*.c` | The collectors, one file per kind and kernel |
+| `src/collect*.c`, `src/android_resources_jni.c` | The collectors, one file per kind and kernel, plus the Android JNI host-resource binding |
 | `src/supervisor.c` | The supervisor: specs, the lifecycle, projection, leases and recovery |
 | `src/process_posix.c`, `src/process_win32.c` | Starting, waiting for and ending process trees; threads and random IDs |
+| `cmd/ext-ledger.c` | The `ext-ledger` command |
+| `bench/store.c` | The store benchmark, built with `EXT_LEDGER_BENCH`: the file backend against the object layout; results in `bench/results` |
+| `tests/fixtures.c` | Runs `cases.json` and `fingerprints.json` on every built-in backend |
+| `tests/behaviour.c` | What the cases cannot hold: watches, concurrency, rewrites, torn writes, readers |
+| `tests/objects.c` | The object layout: the map and diff vectors of `objects.json`, the shape of maps, stores racing on one backend, checked hashes, collection alone and while stores write, namespaces read on demand, diff and sync |
+| `tests/recorder.c`, `tests/collect.c` | Runs `recorder/v1` against the recorder and exercises the native collectors |
+| `tests/inventory.c`, `tests/resolve.c`, `tests/privilege.c`, `tests/govern.c` | Fixture runners for inventory, capability claims/resolution, `ext.privilege`, and `ext.govern` |
+| `tests/volume.c` | Native private-volume bounds and no-follow checks |
 | `tests/supervisor.c` | Native lifecycle, recovery and containment tests, with the test binary as its own child |
+| `tests/interface.c`, `tests/portable.c` | Verifies the library interface against `interface.json` in full and portable builds |
+| `tests/command.cmake` | Drives `ext-ledger` as a shell would |
 
 Like `lib/pledge`, the tree holds no Go code.
 

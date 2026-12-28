@@ -13,7 +13,7 @@ example manifests. A passing row covers only the flows listed here.
 ## Chromium: automated
 
 Install Chromium or Chrome for Testing and point `CHROMIUM_BINARY` to its
-executable. From this package:
+executable. From `examples/web/extensions`:
 
 ```sh
 CHROMIUM_BINARY='/path/to/Google Chrome for Testing' npm run smoke:chromium
@@ -31,7 +31,7 @@ check requires loading `dist/host` and `dist/guest` through `chrome://extensions
 
 ## Firefox: automated
 
-Point `FIREFOX_BINARY` to Firefox's executable. From this package:
+Point `FIREFOX_BINARY` to Firefox's executable. From `examples/web/extensions`:
 
 ```sh
 FIREFOX_BINARY='/Applications/Firefox.app/Contents/MacOS/firefox' npm run smoke:firefox
@@ -45,7 +45,7 @@ extension installation support.
 
 ## Firefox: manual fallback
 
-Run `npm run build:examples`. Open `about:debugging#/runtime/this-firefox` and
+From `examples/web/extensions`, run `npm run build:examples`. Open `about:debugging#/runtime/this-firefox` and
 load `dist/firefox-host/manifest.json` and `dist/firefox-guest/manifest.json` as
 temporary add-ons. Their fixed IDs are `ext-peer-host@example.org` and
 `ext-peer-guest@example.org`.

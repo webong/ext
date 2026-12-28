@@ -52,6 +52,7 @@ conformance reactor, and runs the test.
 | guest allocation failed or memory cap hit | `EXT_PLEDGE_NOMEM` |
 | trap, `proc_exit`, closed, or a session already ended | `EXT_PLEDGE_CLOSED` |
 | malformed request | `EXT_PLEDGE_INVALID`, and the session stays usable |
+| module refused (not a reactor, forbidden import, does not load) | `EXT_PLEDGE_UNSUPPORTED`, with the reason sent to `diagnostic` |
 
 The backend only returns statuses from `EXT_PLEDGE_OK` through `EXT_PLEDGE_CANCELED`, because the engine's
 host layer (`extension_call` in `src/host.c`) rewrites anything above that range, such as
@@ -62,7 +63,6 @@ a test now checks the status through `ext_pledge_host_invoke`.
 A guest that honours the request deadline (the conformance reactor's `wait` does) may
 answer with its own deadline error just before the host's watchdog fires, so a test of an
 overrunning call should accept either a timeout or that error response.
-| module refused (not a reactor, forbidden import, does not load) | `EXT_PLEDGE_UNSUPPORTED`, with the reason sent to `diagnostic` |
 
 ## Building it
 
@@ -129,12 +129,13 @@ committed until the guest writes to it.
 
 - **Real phones.** Nothing has run on a physical iOS or Android device, so phone speed,
   memory and thermal behaviour are unknown. The interpreter is much slower than a JIT.
-- **Linux and x86_64.** Not built here, so CI's GCC build of the engine has not run with
-  this option; the option is off by default so CI is unaffected. Windows is unsupported.
+- **Standalone Linux/x86_64 GCC and Windows.** The Swift (`pkg/ext-darwin` `ExtPluginWamr`, CI
+  `runtime/darwin/wamr`) and Android (`pkg/ext-android` `extwamrjni`, CI
+  `runtime/android/wamr-jdk` on Linux x86_64 and `runtime/android/wamr-emulator`)
+  bindings wire and test this backend, while the standalone `lib/pledge` GCC CI build
+  keeps `EXT_WITH_WAMR` off by default. Windows is unsupported.
 - **A security review.** The import set and memory cap are enforced and tested, but the
   guest runs inside WAMR's interpreter and its own sandbox, and nobody has reviewed that
   for escapes.
 - **Large frames and many sessions.** Only up to 1 MiB was tried, and one session per
   backend.
-- **Not wired into the language SDKs.** The Swift and Java SDKs do not use this backend
-  yet.

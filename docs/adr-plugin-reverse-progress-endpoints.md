@@ -1,6 +1,10 @@
 # ADR: reverse calls, progress frames and data endpoints
 
-Status: accepted. Ships in `contract`, `cengine` and the umbrella at v0.5.0, as one release: the Go side is implemented, and the C engine refuses it (see "Status in v0.5.0" below).
+Status: accepted and implemented. Originally shipped in v0.5.0 with the Go side
+implemented while the C engine refused it (see "Status in v0.5.0" below); stages
+2–6 are now implemented in `lib/pledge`, `contract` was renamed to `engine`, and
+the pure-Go host moved to test-only `refhost` (production Go hosts run on
+`lib/pledge` through `cengine/pledge`).
 
 ## Problem
 

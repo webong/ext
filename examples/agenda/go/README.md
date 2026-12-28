@@ -9,14 +9,14 @@ transaction. The app creates and removes its own temporary store.
 
 Use Go 1.25 or later and save the [source file](signal-workflow/main.go) as
 `main.go` in an empty directory. You can use GitHub's **Raw** view to download
-the file. The app uses `cengine` v0.3.0 and loads the two shared libraries
+the file. The app uses `cengine` v0.5.0 and loads the two shared libraries
 directly. You can run it without the Ext CLI or a repository checkout.
 
 Download and extract the archives for your Go target from
-[ext-agenda v0.1.0](https://github.com/webong/ext/releases/tag/ext-agenda-v0.1.0)
-and [ext-ledger v0.3.0](https://github.com/webong/ext/releases/tag/ext-ledger-v0.3.0).
-The filenames are `ext-agenda-0.1.0-<target>.tar.gz` and
-`ext-ledger-0.3.0-<target>.tar.gz`. Compare each archive's SHA-256 against the
+[ext-agenda v0.3.0](https://github.com/webong/ext/releases/tag/ext-agenda-v0.3.0)
+and [ext-ledger v0.5.0](https://github.com/webong/ext/releases/tag/ext-ledger-v0.5.0).
+The filenames are `ext-agenda-0.3.0-<target>.tar.gz` and
+`ext-ledger-0.5.0-<target>.tar.gz`. Compare each archive's SHA-256 against the
 `checksums.txt` from its release. Extract the full archives beside `main.go`.
 
 | Platform | Archive target | Agenda path inside its archive | Ledger path inside its archive |
@@ -32,11 +32,11 @@ from the table.
 ```sh
 export GOWORK=off CGO_ENABLED=0
 go mod init example.com/signal-workflow
-go mod edit -require=github.com/webong/ext/pkg/ext-go/cengine@v0.3.0
+go mod edit -require=github.com/webong/ext/pkg/ext-go/cengine@v0.5.0
 go mod tidy
 go run -mod=readonly . \
-  -agenda-library "$PWD/ext-agenda-0.1.0-macos-universal/lib/libext_agenda.1.dylib" \
-  -ledger-library "$PWD/ext-ledger-0.3.0-macos-universal/lib/libext_ledger.0.dylib"
+  -agenda-library "$PWD/ext-agenda-0.3.0-macos-universal/lib/libext_agenda.1.dylib" \
+  -ledger-library "$PWD/ext-ledger-0.5.0-macos-universal/lib/libext_ledger.0.dylib"
 ```
 
 On Windows, run these PowerShell commands. Set `$target` to
@@ -47,9 +47,9 @@ $env:GOWORK = 'off'
 $env:CGO_ENABLED = '0'
 $target = 'windows-x86_64'
 go mod init example.com/signal-workflow
-go mod edit -require=github.com/webong/ext/pkg/ext-go/cengine@v0.3.0
+go mod edit -require=github.com/webong/ext/pkg/ext-go/cengine@v0.5.0
 go mod tidy
-go run -mod=readonly . -agenda-library "$PWD/ext-agenda-0.1.0-$target/bin/ext_agenda.dll" -ledger-library "$PWD/ext-ledger-0.3.0-$target/bin/ext_ledger.dll"
+go run -mod=readonly . -agenda-library "$PWD/ext-agenda-0.3.0-$target/bin/ext_agenda.dll" -ledger-library "$PWD/ext-ledger-0.5.0-$target/bin/ext_ledger.dll"
 ```
 
 Expected output
@@ -58,17 +58,17 @@ Expected output
 Workflow completed after reopening the file store. Signal replay acknowledged at revision 2.
 ```
 
-## Plugin-backed recovery from a checkout
+## Pledge-backed recovery from a checkout
 
 This example opens three shared libraries from paths supplied by the application.
-Agenda proposes graph transactions, Ledger commits them, and Plugin invokes the
+Agenda proposes graph transactions, Ledger commits them, and Pledge invokes the
 example guest. The host commits a claim before invoking `install`. It then
 reopens the store and records the outcome as unknown. A read-only `verify` call
 finds one install marker and the host completes the original claim.
 
 Build the shared libraries using the instructions for
 [Agenda](../../../lib/agenda/README.md), [Ledger](../../../lib/ledger/README.md),
-and [Plugin](../../../lib/pledge/README.md). From the repository root, build
+and [Pledge](../../../lib/pledge/README.md). From the repository root, build
 the two example executables using the Go workspace.
 
 ```sh
@@ -97,3 +97,7 @@ temporary store and marker after verification. An application owns provider
 trust, authorization, timers, and how it reconciles an unknown outcome. The
 cross-language acceptance tests exercise the same boundary with abrupt host
 exit and a WASI guest.
+
+For a full **inspect → propose → approve → execute → verify** action workflow
+with explicit proposal approval and interruption recovery, see
+[approved-action/README.md](approved-action/README.md).

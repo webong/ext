@@ -58,8 +58,10 @@ required. Contract schemas should avoid relying on decoder-specific coercions.
 `healthMethod` and `openStream` consume the same optional contracts as Go. Host
 callbacks use a separately admitted reverse session. Application UI frameworks,
 translations, credentials and process launch policy belong to the embedding
-application. Go's instance manager and package/graph tooling currently live in
-Go; they are not duplicated in this JavaScript package.
+application. The pure-JS `ext-io/plugin` entry point does not duplicate Go's
+instance manager or package/graph tooling; the native `ext-io/plugin/engine`
+subpath exposes the C engine's `PackageStore`, `Instances` and `Streams` (see
+below).
 
 ## Report progress and call the host
 

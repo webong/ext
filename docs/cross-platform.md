@@ -18,8 +18,8 @@ PowerShell implementations where Windows needs them.
 - Adapter API v2.0 discovery, checksum trust, lifecycle commands, and process dispatch.
 - Runtime-independent `supports` declarations for resource kinds such as
   virtualizers and containers, projected into the system graph.
-- Platform-specific `.ctxadapter` archives and checksum-pinned indexes, so Ext
-  with its CTX package can install compiled adapters without a Go toolchain.
+- Platform-specific `.ctxadapter` archives and checksum-pinned indexes, so `ext`
+  can install compiled adapters without a Go toolchain.
 - Computer-runtime adapters for Kubernetes, cloud CLIs, and databases.
 - Browser-provider aggregation, validation, launching, and diagnostics.
 - Atomic, lock-protected `set`, `clear`, and profile configuration mutations.
@@ -27,18 +27,26 @@ PowerShell implementations where Windows needs them.
   Docker, Podman, nerdctl/containerd, and Apple Container endpoints.
 - Windows-native PowerShell providers for the optional browser, Kubernetes, cloud,
   PostgreSQL, and MySQL adapters.
-- Checksum-verified macOS, Linux, and Windows release bundles with
-  separate opt-in adapter catalog assets, GitHub build provenance attestations,
-  and source installers for each platform.
+- Checksum-verified macOS, Linux, and Windows `ext` release archives, GitHub
+  build provenance attestations, and source installers for each platform
+  (adapters ship separately from the [adapter repositories](adapter-repositories.md)).
 - Explicit `EXT_SHELL`/`--shell` selection and dynamic PowerShell completion for
   commands, adapters, profiles, selectors, and discovered context values.
 - Adapters as Ext packages: the installer installs `ext` alone, and `ext source` and
   `ext package` install and trust adapters explicitly.
 
-Build and install Ext with its CTX package locally:
+Build and install `ext` locally (installs `ext` and the engine's C libraries alone):
 
 ~~~sh
 ./install.sh
+ext version
+~~~
+
+Install the standalone product programs (`ctx`, `ctn`, `cto`) beside `ext` from a
+source checkout:
+
+~~~sh
+./scripts/install-product.sh
 ctx version
 ~~~
 
@@ -46,14 +54,12 @@ On Windows, from a source checkout:
 
 ~~~powershell
 .\install.ps1
-ext.exe ctx version
+ext.exe version
+.\scripts\install-product.ps1
+ctx.exe version
 ~~~
 
-## Release readiness
-
-The intended 0.8 command surface is implemented and the native executable is the
-default installer target. Release candidates must still pass real-machine soak
-testing on Windows, macOS, and Linux before a stable tag is published.
+## Architecture
 
 The architecture separates three runtimes—`computer`, `manager`, and
 `browser`—from two interaction surfaces: `shell` and `web`. Individual

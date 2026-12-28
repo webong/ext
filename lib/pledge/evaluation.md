@@ -1,6 +1,16 @@
 # C host prototype evaluation
 
-## Decision
+> **Historical / Superseded (2026-10-05):** This document records the initial October 2026
+> prototype evaluation of the C host engine, when the pure-Go host was still the default.
+> Its "optional implementation alongside Go" conclusion has since been superseded:
+> `lib/pledge` is now the **primary** addon/plugin engine for every language, including Go
+> (through `pkg/ext-go/cengine/pledge` over `purego`, `cgo` or `c2go`; see
+> [the library opener ADR](../../docs/adr-library-opener.md), decision 8). The former
+> pure-Go host session was retired to the test-only harness `engine/plugin/plugintest/refhost`
+> on 2026-12-16. For the current engine design and status, see [`lib/pledge/README.md`](README.md)
+> and [`docs/plugin-engine-parity.md`](../../docs/plugin-engine-parity.md).
+
+## Decision (2026-10-05 prototype)
 
 **The embedding architecture works as an optional implementation alongside Go.**
 

@@ -5,7 +5,7 @@ integration in `src/ctn/inference` serves a provider guest and packages its
 executable. The package store in `pkg/ext-go/cengine/pledge/host/store` (the engine's) verifies sealed
 packages, matches contracts, and selects the executable for the current
 platform. The scoped trust ledger pins reviewed digests; `lib/pledge` owns its format, and Go reads and
-writes it through the engine (`cgoengine/pledge.TrustStateOf`, `TrustRecord` and `TrustRevoke`,
+writes it through the engine (`cengine/pledge.TrustStateOf`, `TrustRecord` and `TrustRevoke`,
 which report a `cengine/pledge/trust.State`).
 ext adapters, CTN inference providers, and Ext commands use separate scopes.
 
@@ -65,8 +65,10 @@ provider credentials are required for live API verification.
 ## Native model backends
 
 `pkg/ext-darwin/int/model` contains a CoreML backend for verified `.mlmodel` artifacts and
-float32 multi-array tensors. Android has an optional TensorFlow Lite backend
+float32 multi-array tensors (served by the external `xallet.app/tab/coreml` adapter guest).
+Android has an optional TensorFlow Lite backend
 for verified `.tflite` artifacts; the host app supplies its interpreter
-runtime. Windows and Linux have an optional bounded ONNX Runtime CPU backend
-with self-contained CTN guests. The Android NNAPI class remains an unavailable
-stub. CTN does not select a native provider automatically.
+runtime. Windows and Linux use an optional bounded ONNX Runtime CPU provider
+guest in the external adapter repository `xallet.app/tab/onnxruntime` (backed
+on Windows by `pkg/ext-windows/int/model`). The Android NNAPI class remains an
+unavailable stub. CTN does not select a native provider automatically.

@@ -36,6 +36,7 @@ An area is named `<workflow>/<name>`, and the workflow it names runs its jobs:
 | --- | --- |
 | `engine/pledge` | `lib/pledge`, the C plugin engine, on every toolchain, and its fuzzer |
 | `engine/ledger` | `lib/ledger`, the C ledger, on every toolchain |
+| `engine/agenda` | `lib/agenda`, the C workflow engine, on every toolchain |
 | `engine/embed` | the static ledger, Agenda and pledge linked into one shared library that exports none of their API, loaded beside Ext's own shared libraries (`tests/embed`) |
 | `engine/c2go` | the ccgo translation of the C libraries to Go, on each platform |
 | `runtime/go` | the Go SDK modules (`pkg/ext-go`) and the Go examples with the race detector (`sdk`); the modules on each OS and the bindings' tests against the real lib/pledge and lib/ledger, `scripts/ext-go-native.sh` (`native`); the host cases on the Go host (`hosts`, `hosts-windows`); and the C ABI guests and host cases without cgo (`purego`) |
@@ -70,7 +71,7 @@ Before the matrix, a **build stage** (`build` in `.github/ci/workflow.yml`) buil
 per runner for the jobs marked `"lib": true`. These are the Runtime language jobs that run the C libraries. Each
 build is `scripts/ci/build-lib.sh`:
 
-- `plugin/` is lib/pledge's Release build with its shared library: the static and shared host
+- `pledge/` is lib/pledge's Release build with its shared library: the static and shared host
   libraries, so one build serves both linkages, and the test programs the suites use as guests.
 - `ledger/` is lib/ledger's Release build with its shared library and tests.
 
@@ -118,9 +119,10 @@ cell already checks: the static linkage where the dynamic one runs (Rust, Zig, E
 Go-engine interop suite, the `ext` command's own tests (`base/cmd`), whose binary `base/ext`
 builds and drives on macOS while `base/cmd` runs the tests on Linux, and the PHP, Lua and .NET hosts,
 which load the engine's shared library on macOS as the Python host does (ctypes) while the Ruby host
-covers a native extension built against it. A push to `main` then runs 22 macOS cells instead of 36,
-18 of them on the self-hosted runner when it is set, so it asks GitHub for 10 hosted macOS runners.
-Starting 36 at once had left some cells waiting long enough for GitHub to cancel them. They run
+covers a native extension built against it. A push to `main` then runs only the non-`on_request`
+macOS cells (22 instead of 39), routing the `self_hosted` subset (12) to the self-hosted runner
+when it is set so it asks GitHub for only the remaining hosted macOS runners (10).
+Starting every macOS cell at once had left some cells waiting long enough for GitHub to cancel them. They run
 with `ci:full`, and a job must keep at least one cell that is not on request (`plan.py --check`).
 
 When GitHub is short of hosted macOS arm64 runners, it cancels a job that no runner picked up ("The
@@ -259,7 +261,7 @@ The jobs, the same for every package:
 | Job | Does |
 | --- | --- |
 | `build` | runs the package's build cells (`scripts/release/<package>/build.sh`, one cell per platform where it has several; the Android emulator where the cell names it) and uploads `release-out/` |
-| `publish` | downloads the build into `dist/`, runs `prepare.sh` (verify the checksums, or for `ctx`, `ctn` and `ext` build and test), attests `dist/*`, and runs `release.sh` (the GitHub release) |
+| `publish` | downloads the build into `dist/`, runs `prepare.sh` (verify the checksums, or for `ext` test and assemble the release), attests `dist/*`, and runs `release.sh` (the GitHub release) |
 | `crates`, `npm`, `pypi`, `nuget` | the registry a package names, in that registry's environment |
 | `distribute` | `distribute.sh`, which pushes the package's `dist/` branch (`ext-ios`, `ext-macos`, `ext-zig`) |
 | `windows-consumer` | for `ext-windows`, the published release in a clean consumer and the interactive surface fixture, on a Windows desktop |

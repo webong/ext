@@ -1,5 +1,13 @@
 # The SDK switch: scope and options
 
+> **Status: historical (2026-11-04 decision note).** The decision recorded below still guides guest SDK alignment, but several details in the snapshot table and prose have since moved on:
+> - Go's production host now runs on `lib/pledge` via `pkg/ext-go/cengine/pledge`, and the pure-Go host session moved to the test-only `engine/plugin/plugintest/refhost` (2026-12-16).
+> - The Rust engine binding is `ext_io::engine` behind the Cargo feature `engine` (not an `ext-io` `pledge` module).
+> - Python (`ext_io.host`), Ruby (`EXT::IO::Host`), PHP (`EXT\IO\Host`), Lua (`ext_io.host`), and .NET (`EXT.IO.Host`) all now provide hosts backed by `lib/pledge`.
+> - C engine and guest ABI symbols use the `ext_pledge_` namespace (`ext_pledge_guest_*`, `ext_pledge_host_*`, etc.) rather than `ext_guest_*`.
+> - `pkg/ext-go/cgoengine` carries no vendored `_csrc` (the direct `ext_cengine` cgo build was removed on 2026-12-17).
+> - Zig CI moved from `plugin-sdk.yml` into `.github/workflows/runtime.yml` (`scripts/ci/jobs/runtime/zig.sh`, with Zig 0.17.0 pinned in `scripts/ci/jobs/lib.sh`).
+
 Status: decided on 2026-11-04 (see [Decision](#decision)); written against `main` at
 `846af9b9`. The parity checklist ([plugin-engine-parity.md](plugin-engine-parity.md)) says the
 common Go implementation is not retired, and the independent language SDKs are not replaced,

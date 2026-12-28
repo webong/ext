@@ -1,26 +1,37 @@
-# ADR: Agent desktops (`ext.system.desktop/v1`)
+# ADR: Desktops of one's own (`ext.system.desktop/v1`)
 
-Status: proposed on 2026-12-28. Nothing here is implemented. Decisions 8 to 11 are open and
-are the user's to make; the rest is the proposal.
+Status: proposed on 2026-12-28. Nothing here is implemented. Decisions 8 to 12 are open and
+are the user's to make; the rest is the proposal. The file keeps its first name,
+`adr-agent-desktop.md`, so links to it hold.
 
 ## Context
 
-An agent that uses graphical apps needs to see a screen and drive its pointer and keyboard.
-Ext already has the per-window half of that.
+Ext extends systems a caller doesn't own, whether that caller is a person or a program. A
+desktop is one such system, and several kinds of caller need one apart from the user's own:
+
+- a person who wants to run an app they don't trust, or keep it away from everything else,
+  in a desktop they can watch, drive and throw away;
+- a person using assistive tools or remote help, who sees and drives a screen through
+  software;
+- a program, such as an agent that uses graphical apps, a UI test, or automation.
+
+The contract doesn't know which kind of caller it serves. They differ in who approves a desktop
+and how it is shown, and both belong to the host.
+
+Ext already has the per-window half of this.
 [`ext.system.surface.session/v1`](../src/ctx/system/capture/surface/session.md) attaches to one
 window the caller selected, captures it as a bounded PNG, sends input addressed to that capture
 and reads its Accessibility tree. Its handles stay tied to the original window, so a focus
 change or a move can never redirect them. The `surface` fixtures in
 `tests/fixtures/system/surface/v1` hold every binding to those rules.
 
-Everything there assumes a desktop that already exists: the user's own. That leaves six gaps
-for an agent:
+Everything there assumes a desktop that already exists: the user's own. That leaves six gaps:
 
-1. **There is no desktop of the agent's own.** `discover` takes the PID of a process that is
-   already running, so the agent always works on the user's real session, next to the
-   user's own windows.
-2. **A session holds one window.** An agent needs every window of its desktop, including the
-   dialogs and popups an app opens on its own.
+1. **There is no desktop of one's own.** `discover` takes the PID of a process that is
+   already running, so every caller works on the user's real session, next to the user's own
+   windows.
+2. **A session holds one window.** A desktop has many, including the dialogs and popups an
+   app opens on its own.
 3. **Input delivery depends on the platform.** The Darwin guest reports
    `keyboard: unsupported` and refuses `pointer-move`, because AppKit can't guarantee a posted
    event reaches the approved window. Wayland sends virtual input to whichever surface has
@@ -32,7 +43,8 @@ for an agent:
    [the sandboxing ADR](adr-sandboxing.md) (filesystem, network, process, devices, resources,
    environment) say nothing about screens or input. No grant can say "this guest may see and
    drive this desktop and no other".
-6. **Capture is one frame per call.** An agent loop has no "what changed" signal to wait on.
+6. **Capture is one frame per call.** A program has no "what changed" signal to wait on, and a
+   person watching has no frames as they change.
 
 What each OS allows:
 
@@ -41,12 +53,16 @@ What each OS allows:
 | Linux | Any compositor (X11 or Wayland) can be replaced | A headless or nested compositor: a real, separate desktop |
 | Windows | DWM can't be replaced | `CreateDesktop` gives a separate input desktop, but capture of a desktop that isn't the input desktop is limited; another logon session or a VM is sturdier |
 | macOS | WindowServer can't be replaced | A dedicated user's Screen Sharing session gives a separate session without a VM, but its protocol is private and its setup needs consent in System Settings or MDM. `CGVirtualDisplay` (private) only adds a monitor to the user's own session. The public, isolated route is a VM through Virtualization.framework |
+| iOS | SpringBoard can't be replaced, and no app can read or drive another | None. An app has only its own windows, shown on the user's screen |
+| Android | SystemUI can't be replaced; reading and driving other apps needs an AccessibilityService | A private `VirtualDisplay` holds the app's own activities off the user's screen. VMs (the Android Virtualization Framework) are a system API |
 
 ## Decision
 
 **A desktop is a resource that a provider creates for one caller, separate from the user's
 session. `ext.system.desktop/v1` creates, observes and destroys it. The existing session
-contract keeps working on its windows unchanged. CTO grants it like any other policy class.**
+contract keeps working on its windows unchanged, and the existing media contract shows it to a
+viewer. CTO grants it like any other policy class. No part of this assumes whether the caller is
+a person or a program.**
 
 ### 1. The contract: `ext.system.desktop/v1`
 
@@ -66,7 +82,8 @@ contract keeps working on its windows unchanged. CTO grants it like any other po
   on the user's desktop may be `available` here.
 - `wait` returns window events (`window-opened`, `window-closed`, `window-moved`,
   `window-focused`) and `damage`: the regions that changed since the cursor, in
-  desktop-global points. That fills gap 6 without a frame stream.
+  desktop-global points. A program waits on it instead of capturing again and again. A
+  person's viewer uses it to know when a frame is worth fetching (section 2).
 - `destroy` ends every process launched in the desktop with a confirmed stop, then the
   desktop itself. Handles to it, and every session on its windows, become `stale`.
 - Every request has bounds (size, scale, limits and timeouts, each with a default and a
@@ -74,13 +91,23 @@ contract keeps working on its windows unchanged. CTO grants it like any other po
   `unsupported`, `timeout`, `unavailable`, `canceled`), following rules 3 and 4 of
   [the architecture ADR](adr-architecture.md).
 
-### 2. Windows go through the session contract, unchanged
+### 2. Windows and viewing go through existing contracts
 
-A provider of `ext.system.desktop/v1` also serves `ext.system.surface.session/v1`, and only
-for windows of the desktops it created. A caller passes a PID from `launch` to `discover`, or
-a `window` handle from `windows` to `bind`, and then uses `capture`, `input`, `ax-*` and
-`close` exactly as on the user's desktop. The session wire doesn't change, so
-`tests/fixtures/system/surface/v1` stays at v1.
+A provider of `ext.system.desktop/v1` also serves two contracts that already exist, and only for
+the desktops it created:
+
+- **`ext.system.surface.session/v1` for its windows.** A caller passes a PID from `launch` to
+  `discover`, or a `window` handle from `windows` to `bind`, and then uses `capture`, `input`,
+  `ax-*` and `close` exactly as on the user's desktop. The session wire doesn't change, so
+  `tests/fixtures/system/surface/v1` stays at v1.
+- **`ext.system.media/v1` for the whole desktop.** Each desktop is a capture endpoint whose
+  kind is `video` and whose format is `jpeg` ([mobile media sessions](mobile-media-sessions.md)).
+  A viewer opens it and reads the latest complete frame, as an app reads ReplayKit or
+  MediaProjection capture today. The media wire bounds a frame to 262,144 bytes, so the
+  provider scales the desktop down to fit. Its other bounds were set for mobile capture, and
+  whether they suit a person watching a desktop is an open question.
+
+That fills gap 6 for both kinds of caller without a new frame stream.
 
 ### 3. Isolation is part of the contract
 
@@ -91,6 +118,9 @@ A desktop's provider guarantees, and the fixtures and live tests check:
   access to the user's Wayland or X11 sockets;
 - clipboard, D-Bus session and accessibility bus are per desktop, and audio is a named device
   that the grant must list.
+
+These guarantees protect whichever session wasn't granted, whoever the caller is: the user's
+session from what runs in the desktop, and the desktop from the user's other software.
 
 `create` reports the `boundary` it was made in (section 1 of the sandboxing ADR).
 
@@ -127,20 +157,22 @@ requested mode is granted when the policy has the same one):
 | `own` | A desktop created for this run, with the isolation of section 3 |
 | `user` | The user's own session |
 
-A grant with `user` is never `sandboxed`, as an `open` network never is. A runner reports
-whether it can enforce `desktop` like every other class, and fails closed when it can't. This
-amends section 2 of [the sandboxing ADR](adr-sandboxing.md); its cases join
-`src/cto/sandbox/testdata`.
+A grant with `user` is never `sandboxed`, as an `open` network never is. That doesn't make
+`user` the lesser mode: an assistive tool needs the user's own session, and so does an agent
+helping with what the user already has open. It only means `user` is a decision for the host,
+never one the sandbox makes. A runner reports whether it can enforce `desktop` like every other
+class, and fails closed when it can't. This amends section 2 of
+[the sandboxing ADR](adr-sandboxing.md); its cases join `src/cto/sandbox/testdata`.
 
 ### 5. Where each piece lives
 
 | Piece | Home |
 | --- | --- |
-| Fixtures | `tests/fixtures/system/desktop/v1` |
+| Fixtures | `tests/fixtures/system/desktop/v1`, plus a desktop endpoint case in `tests/fixtures/system/media/v1` |
 | Go contract (records, validation, fixtures) | `src/ctx/system/device/desktop`, beside `device/image`; ctx owns the system contracts |
 | The `desktop` policy class | `src/cto/sandbox` |
-| Linux provider over a third-party compositor (Sway, Hyprland, GNOME) | Adapters in `xallet/tip` |
-| Ext's own Linux compositor and the guest that serves both contracts | `pkg/ext-linux/act/desktop`, in C |
+| Linux provider over a third-party compositor | Adapters in `xallet/tip`: [`window_sway`](https://github.com/xallet/tip/issues/2), [`window_hyprland`](https://github.com/xallet/tip/issues/3) and [`window_gnome`](https://github.com/xallet/tip/issues/4), each serving the session contract first. GNOME's D-Bus won't list windows to an ordinary program, so `window_gnome` ships a GNOME Shell extension. KWin has no issue yet |
+| Ext's own Linux compositor and the guest that serves its contracts | `pkg/ext-linux/act/desktop`, in C |
 | VM providers (macOS, Windows, Linux) | `workload`'s VM drivers, with a surface session guest inside the VM |
 
 Ext's compositor is a native mechanism of its own, not a selectable external product, so it is
@@ -155,6 +187,9 @@ It is headless and single-purpose, not a desktop shell:
   there is no focus race and no `uinput` privilege;
 - per-surface capture from the client's buffer, so a covered window still captures;
 - `damage` events straight from the compositor.
+
+Headless means it drives no physical screen. A person still sees the desktop through the media
+endpoint of section 2.
 
 ### 7. VMs on macOS and Windows
 
@@ -171,7 +206,7 @@ those spikes didn't check.
 | Route | Desktop | Input reaches only its windows | Capture reads only it | Clipboard, buses | Boundary |
 | --- | --- | --- | --- | --- | --- |
 | Linux, Ext's headless compositor | ✓ one socket per desktop | ✓ the compositor delivers to the bound surface | ✓ from client buffers, covered windows too | ◐ the Wayland clipboard is per compositor; session and accessibility buses need namespaces (section 3) | `confined` |
-| Linux, headless Sway or another wlroots compositor | ✓ | ◐ virtual keyboard and pointer go to the focused surface, though only the agent's windows can have focus | ◐ `ext-image-copy-capture-v1` with the foreign-toplevel source (Sway 1.11 and wlroots 0.19, by third-party reports) | ◐ as above | `confined` |
+| Linux, headless Sway or another wlroots compositor | ✓ | ◐ virtual keyboard and pointer go to the focused surface, though only the desktop's own windows can have focus | ◐ `ext-image-copy-capture-v1` with the foreign-toplevel source (Sway 1.11 and wlroots 0.19, by third-party reports) | ◐ as above | `confined` |
 | Linux, compositor in a VM | ✓ needs no virtual display, since the compositor is headless, so any microVM will do | ✓ | ✓ | ✓ | `kernel` |
 | Windows, `CreateDesktop` | ◐ a separate desktop object in the same window station | ✗ only the input desktop takes `SendInput`, and posted messages aren't real input | ✗ no Desktop Duplication off the input desktop; `PrintWindow` per window, unreliable for GPU content | ✗ the clipboard belongs to the window station, so it is the user's | none: same token |
 | Windows, another logon session | ✓ its own `WinSta0` and DWM | ✓ | ✓ Windows.Graphics.Capture | ✓ unless RDP redirects it | `process` |
@@ -180,7 +215,7 @@ those spikes didn't check.
 | macOS, the user's session (Spaces) | ✗ Spaces are all the user's own session | ✗ | ✗ Screen Recording sees every window | ✗ | none |
 | macOS, `CGVirtualDisplay` (*private*) | ✗ an extra monitor in the user's session, placed beside the built-in display | ✗ the user's cursor and windows can reach it | ✗ ScreenCaptureKit captures it, with the user's menu bar, frontmost app and wallpaper | ✗ the user's | none |
 | macOS, a dedicated user's Screen Sharing session (*private* protocol) | ◐ its own `loginwindow`, display and window list, not visible from the user's session; one WindowServer process serves both | not tested | ✓ ScreenCaptureKit in the session lists only its apps | not tested, likely per session | `process`: another user's authority on a shared WindowServer |
-| macOS, a VM through Virtualization.framework | ✓ | ✓ the guest session belongs to the agent | ✓ ScreenCaptureKit per window | ✓ | `kernel` |
+| macOS, a VM through Virtualization.framework | ✓ | ✓ the guest session belongs to the desktop | ✓ ScreenCaptureKit per window | ✓ | `kernel` |
 | Linux VM on a Mac | ✓ as for a Linux VM | ✓ | ✓ | ✓ with no SPICE agent port | `kernel` |
 
 What that leaves on each OS:
@@ -196,7 +231,7 @@ What that leaves on each OS:
   1. `CGVirtualDisplay` (private SPI) works unsigned, needs no entitlement or prompt, and
      disappears within half a second of its owner being killed. It adds a monitor to the
      user's session, with the same focus, pasteboard and menu bar, so it is never a desktop of
-     the agent's own. At most it aids capture.
+     one's own. At most it aids capture.
   2. A Screen Sharing virtual session for a dedicated user is a real separate GUI session
      without a VM: the account has its own `loginwindow` and display, and is listed as a second
      console login (`onConsole=0`). The user's session sees neither its display nor its windows.
@@ -211,17 +246,54 @@ What that leaves on each OS:
 
      Not tested: input in the session, clipboard separation, whether the session outlives the
      viewer's disconnect, choosing its resolution (it came up at the console's size), how many
-     sessions can run at once, and Accessibility for the agent's account (Screen Recording
+     sessions can run at once, and Accessibility for the dedicated account (Screen Recording
      preflight reported granted).
   3. A VM through Virtualization.framework is public and scriptable. The framework refuses a
      third concurrent macOS guest (`VZErrorDomain` code 6), as the licence requires. Linux
      guests don't count toward that limit. Inside the guest the provider still needs Screen
      Recording and Accessibility in TCC. MDM can pre-approve Accessibility but not Screen
      Recording, so the base image is granted once and each desktop clones it.
+- **Mobile:** neither iOS nor Android lets a store app create an isolated desktop for other
+  apps. The routes that would do it, the Android Virtualization Framework and Android's
+  `VirtualDeviceManager`, are system APIs. What a store app has is shown in the mobile table
+  below.
 - On macOS and Windows the in-VM surface guest owns its whole session, so it can report
   `keyboard` and `pointer-move` as `available` even though it refuses them on the user's
   desktop. The provider has to tell the guest which situation it is in. The guest must not
   guess.
+
+### Mobile
+
+Rows marked *not tested* have had no spike yet. The existing mobile code is the surface
+libraries in `pkg/ext-darwin/act/capture/surface` and `pkg/ext-android/act/capture/surface`
+(each observes only its own app), ReplayKit and MediaProjection capture through
+`ext.system.media/v1` ([mobile media sessions](mobile-media-sessions.md)), and the web
+workspaces in `pkg/ext-darwin/web` and `pkg/ext-android/web`.
+
+| Route | Desktop | Input reaches only its windows | Capture reads only it | Clipboard | Boundary |
+| --- | --- | --- | --- | --- | --- |
+| iOS, the app's own windows | ◐ its own scenes and windows, but on the user's screen | ◐ only through the app's own controls and accessibility actions; iOS has no public API to synthesize touches | ✓ ReplayKit in-app capture and view snapshots record only the app | ◐ a named pasteboard instead of the general one | `in-process` |
+| iOS, other apps | ✗ | ✗ no public API reads or drives another app; XCUITest can, but only from a UI test runner | ◐ a ReplayKit broadcast records the whole screen, needs consent each time and shows an indicator; capture only | ✗ | none |
+| Android, a private `VirtualDisplay` | ✓ a display only its owner sees; no MediaProjection consent for its own content | ✓ for the app's own views (`dispatchTouchEvent`); injecting into other apps needs `INJECT_EVENTS`, a signature permission | ✓ frames from the display's `ImageReader` | ◐ the clipboard is system-wide; since Android 10 a background app can't read it | `in-process`. Another app's activity can be launched there only if it allows embedding (not tested) |
+| Android, an AccessibilityService | ✗ the user's own screen | ✗ `dispatchGesture` reaches whatever is shown | ✗ `takeScreenshot` (Android 11+) reads the whole display | ✗ | none: the `user` mode |
+| Android Virtualization Framework | ✓ a VM with its own kernel | ✓ | ✓ | ✓ | `kernel`, but through a system API that store apps can't call |
+
+What that leaves:
+
+- **The app's own UI.** Android can put it on a private display, separate from the user's
+  screen. iOS can't hide it. On both, a caller can reach only what the app itself contains.
+- **Other apps.** Only Android's AccessibilityService reaches them, and only in the `user`
+  mode. That is what it was made for: people who drive their phone through switch access,
+  voice control or a screen reader use it to reach every app, on their own screen. Google
+  Play's Accessibility API policy requires a declaration and prominent disclosure. Since
+  Android 13, a sideloaded app can't enable the service until the user allows restricted
+  settings. The Android surface library says it doesn't synthesize cross-application input,
+  so serving this would reverse a rule.
+- **Web tasks.** These already have a surface of the caller's own: each web workspace is a
+  WebView the app owns, separate from the user's browser.
+- **A real desktop.** On mobile it is a Linux or VM desktop on another machine, called over
+  Ext. That needs a cross-device transport. The paired session of
+  [mobile peers](adr-mobile-peers.md) binds loopback only.
 
 ## Decisions for the user
 
@@ -239,19 +311,21 @@ What that leaves on each OS:
 
    *Recommendation: support it, started lazily per desktop, and only where the namespaces of
    section 3 exist.* X11 has no isolation between clients, which doesn't matter when every
-   client belongs to the same agent. Its sockets are the risk: they are found by name and
-   through an abstract socket. Without a network namespace, an agent's X server is reachable
-   from the user's session, and the user's from the agent's. Where namespaces are unavailable,
+   client belongs to the same desktop. Its sockets are the risk: they are found by name and
+   through an abstract socket. Without a network namespace, a desktop's X server is reachable
+   from the user's session, and the user's from the desktop. Where namespaces are unavailable,
    `create` reports XWayland as `unsupported` rather than exposing it.
 10. **Who provides the VM desktop.** `workload` owns VM drivers in the sandboxing ADR. It could
     serve `ext.system.desktop/v1` itself, or ext could provide it on top of workload.
 
     *Recommendation: workload serves `create`, `describe` and `destroy`, and forwards the
     rest.* The provider reports the boundary, and `destroy` has to confirm that the VM stopped,
-    so the one who boots the VM should own both. `launch`, `windows`, `wait` and the session
-    calls go over the VM's socket to Ext's guest inside: the Linux compositor's guest,
-    `window_darwin` or `system.surface.windows`. Ext keeps the contract, the fixtures and the
-    in-guest guests, and adds no host-side provider. Because the Linux guest needs no display
+    so the one who boots the VM should own both. `launch`, `windows`, `wait`, the session calls
+    and the media endpoint go over the VM's socket to the surface guest inside it. Ext owns two
+    of those guests, the Linux compositor's guest in `pkg/ext-linux` and
+    `system.surface.windows` in `pkg/ext-windows`. The third, `window_darwin`, is an adapter in
+    `xallet/tip`, so the in-VM mode of section 7 is a change there. Ext keeps the contract and
+    the fixtures, and adds no host-side provider. Because the Linux guest needs no display
     device, every VM driver workload has, microVMs included, can host a Linux desktop.
 11. **A macOS session provider.** Tier 2 above puts a desktop on macOS without a VM, and without
     the limit of two macOS guests, at the cost of a private protocol and one-time consent.
@@ -262,38 +336,60 @@ What that leaves on each OS:
     without notice. It can't meet section 3 until the untested items pass, input and clipboard
     above all. Because it never reports `kernel`, a caller that requires `{kernel}` still gets a
     VM. The VM stays the macOS route of section 7.
+12. **Mobile.** What, if anything, serves the desktop contract on iOS and Android, and whether
+    Android's AccessibilityService becomes the `user` mode there.
+
+    *Recommendation:*
+    - **iOS:** serve no desktop, so `create` returns `unsupported`. Serve the session
+      contract for the app's own windows only. `ExtSurface` already observes them;
+      accessibility actions on the app's own elements would be new.
+    - **Android:** serve `ext.system.desktop/v1` over a private `VirtualDisplay` for the app's
+      own activities and WebViews, reporting `in-process`. `launch` takes components of the
+      same app only, until a spike shows how far embedding another app's activity goes.
+    - **AccessibilityService:** serve the session contract over it as Android's `user` mode,
+      once you lift the Android surface library's rule against cross-application input. It is
+      the one public route on mobile that reaches other apps, and assistive tools need exactly
+      that. It is a public Android API, so it belongs in `pkg/ext-android/act/capture/surface`,
+      not in an adapter. It is never isolated, so the host approves every use, and nothing
+      reports it as `sandboxed`.
+    - **Cross-device desktops:** a transport question for the mobile peers ADR, not this one.
 
 ## Open questions
 
-- An agent that moves between many windows opens one session per window, because a session
-  binds one target permanently. Is that acceptable, or does the desktop contract need a
-  lighter way to switch?
+- A session binds one window permanently, so a caller that moves between many windows opens
+  one session per window. A person's viewer has the same problem in another form: it shows
+  the whole desktop through the media endpoint, but the session contract addresses input to
+  one window's capture. Is a session per window acceptable, or does the desktop contract need
+  input in desktop coordinates?
+- The media wire's bounds were set for mobile capture: a 262,144-byte frame, sessions of up to
+  300,000 ms, and an approval used up when a session ends. Do they suit a person watching a
+  desktop for an hour, or does the desktop endpoint need its own bounds?
 - `CreateDesktop` on Windows: *answered, no provider.* Its clipboard belongs to the window
   station and is therefore the user's, it takes no `SendInput` while it isn't the input
   desktop, and it runs under the same token. It can't meet section 3
   ([Isolation by OS and layer](#isolation-by-os-and-layer)).
 - macOS allows only two additional macOS instances in VMs on one Mac under Apple's licence, so
-  it can host at most two agent desktops at once. `create` reports `limit` for a third. A Linux
-  VM doesn't count toward that limit, so it serves agents that only need Linux apps. A session
+  it can host at most two desktops at once. `create` reports `limit` for a third. A Linux VM
+  doesn't count toward that limit, so it serves callers that only need Linux apps. A session
   provider (decision 11) doesn't count either, but how many such sessions run at once is not
-  tested. Developers
-  report that a slot sometimes stays taken after its guest shuts down. A live test should check
-  that `destroy` frees it.
+  tested. Developers report that a slot sometimes stays taken after its guest shuts down. A
+  live test should check that `destroy` frees it.
 - Ubuntu and other distributions that limit unprivileged user namespaces: does the Linux
   provider ship an AppArmor profile, or does it report `unavailable` there and leave the
   profile to the installer?
 
 ## What ext does not do
 
-- No window manager, shell or approval UI.
-- No remote desktop streaming to a person.
-- No policy. The caller decides who gets a desktop, which apps run in it and what an agent may
+- No viewer, window manager, shell or approval UI. A person's viewer is a consumer of the
+  media and session contracts, as an agent is.
+- No transport to another machine. That belongs to the transports, not to this contract.
+- No policy. The host decides who gets a desktop, which apps run in it and what its caller may
   do there.
 
 ## Phases
 
-1. This ADR, the `desktop/v1` fixtures, the Go contract in `src/ctx/system/device/desktop`, and
-   the `desktop` class with its CTO fixtures.
+1. This ADR, the `desktop/v1` fixtures with the desktop's media endpoint case, the Go contract
+   in `src/ctx/system/device/desktop`, and the `desktop` class with its CTO fixtures.
 2. A Linux provider over headless Sway, through
    [xallet/tip#2](https://github.com/xallet/tip/issues/2), which proves the contract quickly
    with Wayland's focus race documented. It can grant `own` only after CTO's Linux driver
@@ -303,14 +399,22 @@ What that leaves on each OS:
    replaces Sway for confined desktops and runs in CI beside
    `scripts/verify-linux-desktop.sh`.
 4. VM providers through `workload` (decision 10).
+5. Mobile, by decision 12: the Android private-display provider, the iOS session over the
+   app's own windows and, if the rule is lifted, the AccessibilityService's `user` mode.
 
 ## Consequences
 
-- Agents get a desktop of their own, where input goes only to its windows and nothing reaches
-  the user's session.
-- The session contract and its fixtures stay as they are. Every existing guest keeps working.
+- Any caller, a person or a program, gets a desktop of its own, where input goes only to its
+  windows and nothing reaches the user's session. A person watches it through the media
+  contract, and a program waits on its changes.
+- The session and media contracts and their fixtures stay as they are. Every existing guest
+  keeps working.
 - CTO's policy gains a class, so every runner reports one more capability and refuses
   `desktop` until it enforces it.
-- On Linux, Ext carries a compositor and, by decision 8, wlroots. On Windows an agent desktop
-  costs a VM. On macOS it costs a VM unless decision 11 adds the session route, which isolates
-  less and depends on a private protocol.
+- On Linux, Ext carries a compositor and, by decision 8, wlroots. On Windows a desktop of one's
+  own costs a VM. On macOS it costs a VM unless decision 11 adds the session route, which
+  isolates less and depends on a private protocol.
+- On mobile a caller gets the app's own UI (off-screen on Android), its web workspaces, other
+  apps on Android through the `user` mode if decision 12 lifts the rule, and, once a
+  cross-device transport exists, a desktop on another machine. It never gets an isolated
+  desktop holding other apps.

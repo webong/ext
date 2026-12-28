@@ -5,8 +5,9 @@
 #   EXT_CENGINE_LINKAGE    static or dynamic
 #   EXT_CENGINE_BINDINGS   the bindings whose own checks run: go (the cgo binding), rust, zig, node
 #   EXT_CENGINE_HOSTS      the example hosts to build and run against the engine: go rust zig node
-#   EXT_CENGINE_C          1 runs the engine's sanitizer suites, the install check and the
-#                          benchmarks; 0 skips them
+#   EXT_CENGINE_C          1 runs the engine's own checks (the sanitizer suites, the install check
+#                          and the benchmarks); 0 skips them all
+#   EXT_CENGINE_SKIP_SANITIZE 1 skips the sanitizer suites and the install check
 #   EXT_CENGINE_SKIP_BENCH 1 skips the benchmarks
 #   EXT_PLEDGE_BUILD_DIR   an existing Release build of lib/pledge with its shared library
 #                          (EXT_BUILD_SHARED=ON, all targets) to use as $EXT_CENGINE_BUILD_DIR/release
@@ -23,6 +24,7 @@ export ZIG_LOCAL_CACHE_DIR="${ZIG_LOCAL_CACHE_DIR:-$build_dir/zig-local}"
 bindings=" ${EXT_CENGINE_BINDINGS-go rust zig node} "
 hosts=" ${EXT_CENGINE_HOSTS-go rust zig node} "
 run_c="${EXT_CENGINE_C:-1}"
+run_sanitize="$run_c"; if [[ "${EXT_CENGINE_SKIP_SANITIZE:-0}" == 1 ]]; then run_sanitize=0; fi
 for language in $bindings $hosts; do
   case "$language" in go|rust|zig|node) ;; *) echo "unknown C engine language: $language" >&2; exit 2 ;; esac
 done
@@ -93,7 +95,7 @@ export EXT_ENDPOINT_CASES="$PWD/lib/pledge/testdata/v1/endpoint-cases.json"
 # ... and the guest registry tests run the relay guest of the shared registry cases.
 export EXT_REGISTRY_TEST_GUEST="$build_dir/release/ext_registry_test"
 export EXT_REGISTRY_CASES="$PWD/lib/pledge/testdata/v1/registry-cases.json"
-if [[ "$run_c" == 1 ]]; then
+if [[ "$run_sanitize" == 1 ]]; then
   cmake -S lib/pledge -B "$build_dir/sanitize" -DCMAKE_BUILD_TYPE=Debug -DEXT_SANITIZE=ON
   cmake --build "$build_dir/sanitize" -j 4
   "$build_dir/sanitize/ext_pledge_guest_core_test"
@@ -199,7 +201,7 @@ for language in sys.argv[2:]:
  assert rows[1]['error']['code']=='busy' and rows[1]['error']['retryAfterMilliseconds']==10,(language,rows)
 print('These hosts used the same C engine successfully:', ', '.join(sys.argv[2:]) or 'none')
 PY
-if [[ "$run_c" == 1 ]]; then EXT_CENGINE_BUILD_DIR="$build_dir" scripts/pledge-cengine-install.sh; fi
+if [[ "$run_sanitize" == 1 ]]; then EXT_CENGINE_BUILD_DIR="$build_dir" scripts/pledge-cengine-install.sh; fi
 if [[ "${EXT_CENGINE_SKIP_BENCH:-0}" == 1 || "$run_c" != 1 ]]; then
   echo "Conformance artifacts: $build_dir"
   exit 0

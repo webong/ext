@@ -3,7 +3,8 @@
 # store of the shared C engine, the Java classes, and the conformance guest launcher.
 # Usage: scripts/ext-android.sh [build-dir]
 # Leaves <build-dir>/ext-java-guest and <build-dir>/ext-java-frames-guest, launchers the Go
-# cross-language suite runs (the second is the frames guest of docs/plugin-guest-frames.md).
+# cross-language suite runs (the second is the frames guest of docs/plugin-guest-frames.md), and
+# <build-dir>/ext-java-mobile-peer, the driver scripts/mobile-peer-interop.sh runs against Swift.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 command -v javac >/dev/null 2>&1 || { echo 'ext-android.sh needs a JDK (javac)' >&2; exit 1; }
@@ -38,7 +39,8 @@ java -ea -Djava.library.path="$build_dir/native" -cp "$build_dir/classes" \
 
 # The C engine starts a guest with an empty environment, so a launcher names java by absolute path.
 java_bin="$(command -v java)"
-for launcher in "ext-java-guest ConformanceGuest" "ext-java-frames-guest io.ext.guest.FramesGuest"; do
+for launcher in "ext-java-guest ConformanceGuest" "ext-java-frames-guest io.ext.guest.FramesGuest" \
+  "ext-java-mobile-peer io.ext.peer.MobilePeerDriver"; do
   set -- $launcher
   cat >"$build_dir/$1" <<LAUNCHER
 #!/bin/sh

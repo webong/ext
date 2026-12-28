@@ -10,5 +10,13 @@ let package = Package(
             name: "PeerDriver",
             dependencies: [.product(name: "ExtPeer", package: "Ext")]
         ),
+        .executableTarget(
+            name: "MobilePeerDriver",
+            dependencies: [
+                .product(name: "ExtGuest", package: "Ext"),
+                .product(name: "ExtPeer", package: "Ext"),
+                .product(name: "ExtPeerMobile", package: "Ext"),
+            ]
+        ),
     ]
 )

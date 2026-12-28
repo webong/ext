@@ -49,6 +49,8 @@ Handoff envelopes and paired session sockets use **P-256 (ECDH + ECDSA-SHA256 DE
 
 This avoids adding any vendored third-party C cryptographic library to `lib/pledge`, keeps binary size minimal, supports hardware-backed keys on both OSes, and achieves byte-for-byte cross-language interoperability between Swift and Java.
 
+`scripts/mobile-peer-interop.sh` holds the two to that, and `runtime/swift` runs it. A JSON-line `MobilePeerDriver` for each SDK (`tests/crosslang/testdata/peer-swift` and `pkg/ext-android/src/test/java/io/ext/peer`) is driven by `scripts/check-mobile-peer-interop.py` through a handoff and a paired session in every direction, Swift and Java each as caller and as provider and each with itself. Each direction also checks that a replayed handoff is denied and that a client pinning the wrong server key is refused.
+
 ### Handoff wire format (`#ext=<base64url>`)
 
 - Public keys (`senderPub`, `epk`, `publicKey`) are 65-byte uncompressed SEC1 points (`0x04 || X || Y`) encoded as 87-character unpadded base64url.

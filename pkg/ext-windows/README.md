@@ -3,7 +3,7 @@
 The Windows platform package: .NET libraries for the Windows mechanisms ext uses,
 the counterpart of [`ext-darwin`](../ext-darwin/README.md) and
 [`ext-android`](../ext-android/README.md). Each library is usable by a Windows
-application directly and by the Ext resource guests in `src/ctx/system`, which build
+application directly and by the Ext resource guests beside them in `pkg/ext-windows`, which build
 on it.
 
 | Directory | Package | Provides |

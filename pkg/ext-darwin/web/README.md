@@ -1,11 +1,11 @@
 # pkg/ext-darwin/web
 
-The iOS module of [`src/ctx/web`](../README.md): the SwiftPM package `ExtWeb`, the portable rules for
+The iOS module of [`src/ctx/web`](../../../src/ctx/web/docs/OVERVIEW.md): the SwiftPM package `ExtWeb`, the portable rules for
 browser cookies, userscripts and bookmarklets written out in Swift, without the plugin engine.
 It is a package of its own (`Package.swift` here), so it builds and tests with Swift alone; nothing of the
 plugin code can be imported into it.
 
-[`pkg/ext-darwin`](../../../pkg/ext-darwin/README.md) is the package an app adds: it ships these sources beside
+[`pkg/ext-darwin`](../README.md) is the package an app adds: it ships these sources beside
 its plugin code (its `Sources/ExtWeb` is a link to `Sources/ExtWeb` here, and a release stages a real copy).
 Edit the code here, not through the link.
 

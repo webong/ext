@@ -1,6 +1,12 @@
 # What `src/ctx/web` provides, where the extension library lives, and the host module
 
-Status: decided 2026-11-03.
+Status: decided 2026-11-03; historical / superseded in part on 2026-11-28. The
+Go web packages moved into the `src/ctx` module at `src/ctx/web`, native WebView
+libraries moved to `pkg/ext-darwin/web`, `pkg/ext-android/web`, and
+`pkg/ext-windows/web`, shared fixtures moved to `tests/fixtures/web`, and the
+WebAssembly host contract/runtime moved to `pkg/ext-go/core/wasm` and
+`pkg/ext-go/wasm`. The `pkg/ext-web` ownership decision and internal package
+grouping below still stand.
 
 ## The question
 
@@ -82,8 +88,8 @@ the web host module itself has no runtime dependency.
 
 ## Consequences
 
-- This is a release round. `src/ctx/web` is a new module whose first tag is
-  `v0.1.0`; the 23 modules that required `src/ctx/web` required `src/ctx/web` at that
+- This was a release round. `res/web/host` was a new module whose first tag was
+  `v0.1.0`; the 23 modules that required `res/web` required `res/web/host` at that
   version before it was tagged, so a module could not resolve it from the proxy until
   the round pushed the tag. The release scripts take modules as directories and
   needed no change. See [module versioning](module-versioning.md).

@@ -1,7 +1,7 @@
 # clipboard
 
 `github.com/webong/ext/src/ctx/system/capture/clipboard` is the reusable, transport-free
-system clipboard package inside the system shell module.
+system clipboard package inside the `src/ctx/system` package subtree (in module `src/ctx`).
 It defines bounded multi-format snapshots, opaque generations, and conditional write and clear
 operations. The embedding application supplies a policy and native backend.
 

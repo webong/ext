@@ -11,5 +11,5 @@ SHA-256:
 
 CMake builds for Agenda and Pledge derive private symbol prefixes from the
 pinned header. Each library compiles a private copy of the parser so both can
-link alongside another copy of yyjson. [Agenda](../../lib/agenda/README.md)
-and [Pledge](../../lib/pledge/README.md) own their JSON validation rules.
+link alongside another copy of yyjson. `lib/agenda` and `lib/pledge` own their
+JSON validation rules.

@@ -9,9 +9,9 @@ with their owning packages or in `tests/crosslang`.
 | Plugins in Go | [Basic host/guest](plugins/go/plugin), [typed SDK](plugins/go/plugin-sdk), [HashiCorp](plugins/go/plugin-hashicorp), [dynamic runtimes](plugins/go/plugin-runtimes), [Go/TypeScript interoperability](plugins/go/plugin-typescript), [package metadata](plugins/go/plugin-package), [embedded peer publisher](plugins/go/plugin-peer) |
 | Guest SDKs | [Ruby](plugins/ruby/echo), [PHP](plugins/php/echo), [Lua](plugins/lua/echo) |
 | Ledger | [Go consumer with its own graph vocabulary](ledger/go/consumer-shaped) |
-| Agenda | [Embedded Go host that recovers a workflow](agenda/go) |
+| Agenda | [Embedded Go host that recovers a workflow](agenda/go), [signal workflow](agenda/go/signal-workflow), [approved action with recovery](agenda/go/approved-action) |
 | Inventory | [Embedded host keeping an inventory across installers](inventory/go/embedded-host) |
-| Web | [Browser extension host and guest](web/extensions), [selected browser peer](plugins/go/selected-browser-peer), [WASI guest in a WebView](web/go/plugin-webview), [Swift app-owned WebView peer](web/swift/peer-webview) |
+| Web | [Browser extension host and guest](web/extensions), [selected browser peer](plugins/go/selected-browser-peer), [selected browser peer acceptance](web/selected-browser-peer), [WASI guest in a WebView](web/go/plugin-webview), [Swift app-owned WebView peer](web/swift/peer-webview) |
 | Adapters | [Shell](adapters/echo), [Go](plugins/go/adapters/go_echo) |
 | Android | [Consumer application](android-consumer) |
 | Released SDKs | [Clean consumers of a published release](published-consumer) (SwiftPM, AAR, NuGet), run by `scripts/published-consumer.sh <tag>` |
@@ -26,7 +26,7 @@ version-tagged or published as libraries.
 From the repository root:
 
 ```sh
-go test ./examples/plugins/go/... ./examples/ledger/go/... ./examples/web/go/...
+go test ./examples/plugins/go/... ./examples/ledger/go/... ./examples/agenda/go/... ./examples/inventory/go/... ./examples/web/go/...
 go run ./examples/plugins/go/plugin-sdk --backend inprocess
 go run ./examples/plugins/go/plugin-typescript
 ```

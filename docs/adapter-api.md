@@ -19,8 +19,8 @@ the detailed API reference.
 
 ## Entry points and compatibility
 
-`ext` is the only public executable. Adapter management
-runs through `ext package …` and `ext source …`. `ctx …` and `ctn …` consume installed
+`ext` is the engine's CLI and installer (`ext package …`, `ext source …`). `ctx`,
+`ctn`, and `cto` are standalone public programs that consume installed
 capabilities; `ctn adapter ls` lists adapters but does not install them.
 
 `ext package doctor NAME` checks package integrity, trust and target compatibility
@@ -385,7 +385,8 @@ matches the patterns itself, looks for the names it was asked about in each dire
 that matches, and runs nothing. The file is a package artifact, so it is covered by
 the package digest and by trust, and a changed file is untrusted like a changed
 script. A declarative adapter cannot also have an executable, commands, `supports`, an
-`engine` or a selector. `nvm` and `xcode` are declarative.
+`engine` or a selector. First-party installers such as `nvm` and `xcode` now ship
+executables so they can also serve `inventory`.
 
 An installer can also report everything it has installed through the optional
 `inventory` capability. `ext package inventory scan` calls `inventory` with no arguments
@@ -606,7 +607,7 @@ and [Neura Local settings](https://www.neurarelay.com/operators#neura-local-sett
 ## Process protocol
 
 ext adapters also expose a shared library descriptor through
-`github.com/webong/ext/pkg/ext-go.AdapterDescriptor`, using the `ext.adapter`
+`github.com/webong/ext/pkg/ext-go/engine/plugin.AdapterDescriptor`, using the `ext.adapter`
 contract and their native API version. CTX uses the public `plugin` package
 for capability lookup and package integrity checking. The argv and stream
 binding below remains the adapter transport; it does not require a JSON-line
@@ -709,7 +710,8 @@ adapter's `native` directory; it is included in the adapter checksum and runs
 as a separate process. External adapters implement the same protocol in their own
 executable. The helper receives the same invocation as every adapter,
 `share <profile> -- <resource> <operation>` (or `-- management <kind> <action>`),
-and parses it with `plugin.ParseAdapterInvocation` from `pkg/ext-go`; the
+and parses it with `plugin.ParseAdapterInvocation` from `pkg/ext-go/engine/plugin`
+(also re-exported by `pkg/ext-go/cgoengine/pledge`); the
 adapter's shell or PowerShell entry point passes its argv through unchanged.
 CTX core has no browser-specific storage code or provider dispatch.
 Maintained Go adapters use `src/ctx/web/contract` for versioned request,
@@ -861,7 +863,7 @@ ext package remove example
 archive, or an HTTPS archive with `--sha256 <digest>`. Installation never runs
 Go or executes the adapter. The archive has the sealed
 `ext.json`, the platform's executable, and optional runtime assets: exactly the files the
-manifest lists, with the platform recorded on the launcher. ctx rejects archives for another
+manifest lists, with the platform recorded on the launcher. `ext` rejects archives for another
 platform, unsafe paths, links, oversized contents, files that do not match their
 digests or are not listed, and checksum mismatches.
 It installs the package untrusted; review it and run `ext package trust <name>`

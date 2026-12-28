@@ -3,7 +3,7 @@
 Host inventory collection and recording execute in `lib/ledger`, exposed to Go
 through `github.com/webong/ext/pkg/ext-go/cengine/ledger`.
 `src/ctx/system` provides separate operating-system APIs for consumers.
-It works through the installed CTX package without adapter packages.
+It works directly in `ctx` without adapter packages.
 Adapter contexts describe provider capabilities and contexts separately.
 
 ```sh
@@ -148,15 +148,16 @@ that part of the existing inventory, while a non-nil empty slice removes its old
 The schema uses `shell`, `filesystem`, `webview`, `desktop`, `display`, `window`,
 `accessibility-element`, `permission`, `host-resource`, and `host-inventory`
 vertices linked to `machine/local`. The generic graph store owns persistence and transactions;
-`src/ctx/system` owns host discovery; the ledger recorder owns the `ext.system` vocabulary that records it.
+`lib/ledger` owns host discovery (bound in Go through `pkg/ext-go/cengine/ledger`); the ledger recorder owns the `ext.system` vocabulary that records it.
 
 Resource discovery is a local, read-only observation of OS and architecture,
 logical CPUs, effective CPU and memory capacity, container markers, and uptime
 or boot time. Linux applies cgroup v2 and v1 CPU and memory quotas; a missing or
 malformed cgroup file leaves the host value in place with an explicit
 `complete` or `partial` status. A platform that exposes no safe source reports
-`unsupported` instead of inventing a value. Network shape stays in
-`src/ctx/system/service/network` and is not repeated in the resource projection.
+`unsupported` instead of inventing a value. Native network observation lives in
+`pkg/ext-darwin/net`, `pkg/ext-android/net`, `pkg/ext-windows/net`, and
+`pkg/ext-linux/net` and is not repeated in the resource projection.
 
 Desktop discovery is a local, read-only observation. It reports whether this process can see an
 interactive native desktop, local X11 or Wayland endpoints, and recording prerequisites. It does
@@ -169,12 +170,13 @@ owning PID's process generation, so a reused PID or native window number cannot
 silently keep the same identity. The observation cannot be used to capture a
 window or send input.
 
-The Go collector uses Core Graphics on cgo-enabled macOS builds, User32 on
-Windows, and dynamically loaded X11 on cgo-enabled Linux builds. X11 reports
+The `lib/ledger` C collector (`collect_surfaces.c`, bound in Go through
+`pkg/ext-go/cengine/ledger`) uses Core Graphics on macOS, User32 on
+Windows, and dynamically loaded X11 (`dlopen`, never linked) on Linux. X11 reports
 root geometry and visible windows; its display collection is partial because
-the root does not describe monitor partitions. A Wayland-only session and a
-no-cgo desktop build return an explicit `unsupported` status rather than an
-empty-success claim. `ExtSystem` in the
+the root does not describe monitor partitions. A Wayland-only session or a
+platform without a supported windowing collector returns an explicit `unsupported`
+status rather than an empty-success claim. `ExtSystem` in the
 Apple SDK provides the same observation directly on macOS and app-visible
 screens and windows on iOS. The Android binding reports `DisplayManager`
 displays and an optional calling-app `Activity` window; Android public APIs do

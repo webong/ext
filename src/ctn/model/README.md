@@ -21,9 +21,12 @@ implementations can use any language that supports Ext's plugin protocol.
    (`ext package pack --descriptor`, or `SealExecutable` in
    `cengine/pledge/host/store`, both sealed by the engine) and install the
    package with the Ext package store. The executable's entry
-   takes the `run` argument. Ext provides native guests for
-   [Core ML](https://github.com/xallet/tab/tree/main/coreml/README.md) on macOS and [ONNX Runtime](../../../pkg/ext-windows/int/model/README.md)
-   on Windows and [Linux](../contract/model/linux/README.md).
+   takes the `run` argument. Native provider guests live in external adapter
+   repositories rather than Ext:
+   [`xallet.app/tab/coreml`](https://github.com/xallet/tab/blob/main/coreml/README.md) on macOS (backed by
+   [`pkg/ext-darwin/int/model`](../../../pkg/ext-darwin/int/model)) and
+   [`xallet.app/tab/onnxruntime`](https://github.com/xallet/tab/tree/main/onnxruntime) on Windows and Linux (backed by
+   [`pkg/ext-windows/int/model`](../../../pkg/ext-windows/int/model/README.md)).
 2. Use `store.ResolveEntrypoint` with the package ID, `ContractName`,
    `ContractVersion`, `Protocol`, and the consumer's reviewed package digest.
    Open that executable with the Ext host, pass `run`, and supply the host's

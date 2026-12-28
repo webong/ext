@@ -13,7 +13,7 @@ provide their own domain contracts and trust decisions.
 2. Register the handler with `author.Register` and provide guest authorization.
 3. Create a guest with `Registry.Guest`.
 4. Choose a small entry point for the runtime below.
-5. On the host, use `pledge.Open` (`cgoengine/pledge`) with reviewed metadata, verification,
+5. On the host, use `pledge.Open` (`pkg/ext-go/cengine/pledge`) with reviewed metadata, verification,
    authorization, and the chosen backend's `Open` or `Connect` function.
 6. Call the same typed method using `author.Call`.
 
@@ -28,11 +28,11 @@ explicit binding and authorization; loaders do not automatically inject them.
 | --- | --- | --- | --- |
 | Native Go | Export `ExtPlugin(context.Context) (plugin.Backend, error)` | `nativego.Open(ctx, absolutePath)` | Linux, macOS, FreeBSD; cgo and Go plugin build support required |
 | WASI Preview 1 command | `jsonline.ServeStdio(ctx, guest)` | `wasm.Open(ctx, verifiedBytes, options)` | wazero-supported host targets, no cgo required |
-| C shared library | Four C exports backed by `pkg/ext-go/cengine/cguest/guest.Server` or a foreign implementation | `cguest.Open(ctx, absolutePath)` | Linux, macOS, FreeBSD, Windows; cgo and a matching native C toolchain required |
+| C shared library | Four C exports backed by `pkg/ext-go/cengine/cguest/guest.Server` or a foreign implementation | `cguest.Open(ctx, absolutePath)` | Linux, macOS and Windows (amd64, arm64) without cgo via purego; Linux, macOS, FreeBSD and Windows with cgo (exporting a Go `-buildmode=c-shared` guest requires cgo) |
 | Go source (yaegi) | The same `ExtPlugin` factory as native Go, in a package of Go source shipped as a tree artifact (entrypoint runtime `go-source`) | `yaegi.Open(ctx, verifiedDir, digest, options)` or `yaegi.PackageOptions` with a caller-opened C host | Every platform Go builds for, no cgo; imports limited to a host-chosen allow-list; see its [guide](../pkg/ext-go/yaegi/README.md) |
 | HashiCorp | `hashicorp.Plugin` and go-plugin serving | `hashicorp.Connect` | Existing gRPC and net/rpc bindings; see its [guide](../pkg/ext-go/hashicorp/README.md) |
 
-`nativego.Supported()` and `cshared.Supported()` report whether the loader is
+`nativego.Supported()` and `cguest.Supported()` report whether the loader is
 compiled into the current build. Unsupported builds return
 `plugin.ErrUnsupported` without loading code. They do not claim that an arbitrary
 artifact's architecture or dependencies are compatible. The WASI implementation
@@ -93,7 +93,7 @@ factory must have exactly that signature. Each factory invocation must return
 an independent backend and its `Close` must release any owned resources. For a
 guest that owns instance/stream managers, return a backend whose `Close` closes
 those too. The factory context bounds startup and must not become the guest's
-lifetime context; `pledge.Open` cancels its startup context after the handshake.
+lifetime context; `cengine/pledge.Open` cancels its startup context after the handshake.
 
 Loading runs Go package initializers before the Ext handshake. Native Go has no
 isolation from the host. Loader initialization cannot be canceled, handlers
@@ -112,7 +112,7 @@ JSON-line hello/request/response protocol. Stdout is exclusively protocol data.
 
 `wasm.Open` creates a dedicated wazero runtime and persistent command per
 backend. It compiles the supplied verified bytes; Ext does not choose file paths
-or grant permissions from module metadata. `pledge.Open` establishes readiness
+or grant permissions from module metadata. `cengine/pledge.Open` establishes readiness
 through the usual exact handshake, so start failures and protocol mismatches
 fail admission. The backend lifetime is independent of the startup context.
 

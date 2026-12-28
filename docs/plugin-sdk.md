@@ -32,7 +32,7 @@ protocols require an explicit binding or domain translation.
 | `pkg/ext-go/engine/plugin/guest/stream` | Optional, scoped, bounded pull streams |
 | `pkg/ext-go/engine/plugin/package` | Portable manifests, artifact verification, preflight and graph projection |
 | `pkg/ext-go/engine/plugin/plugintest` | Reusable backend conformance tests |
-| `pkg/ext-go` | Go binding to the C engine; static by default, shared optional |
+| `pkg/ext-go` | Umbrella module with no root package or C code (requires `engine`, `cengine`, and `cgoengine`); C engine bindings live in `pkg/ext-go/cengine`, `pkg/ext-go/cgoengine`, and `pkg/ext-go/c2goengine` |
 | `pkg/ext-python` | Standard-library guest SDK (`ext_io.guest`) serving JSON lines on stdin and stdout, and a host SDK (`ext_io.host`) that runs any plugin through the C engine with `ctypes` |
 | `pkg/ext-ruby` | Standard-library Ruby guest SDK (`EXT::IO::Guest`) serving JSON lines on stdin and stdout, and an opt-in host SDK (`EXT::IO::Host`) that runs any plugin through the C engine with a native extension |
 | `pkg/ext-php` | PHP guest SDK (`EXT\IO\Guest`) serving JSON lines on stdin and stdout, and an opt-in host SDK (`EXT\IO\Host`) that runs any plugin through the C engine with PHP FFI |
@@ -62,7 +62,7 @@ artifact revisions are independent. The currently implemented wire version is
   release, after at least 12 months of deprecation and an overlapping release
   supporting both versions. No v1 retirement is scheduled.
 * Go source compatibility follows the containing Go module's release policy;
-  the TypeScript SDK currently has a development `0.1.0` version. Use keyed Go
+  the TypeScript SDK currently has a development `0.2.0` version. Use keyed Go
   option literals. These source APIs and the stable wire format have distinct
   compatibility obligations.
 
@@ -202,18 +202,21 @@ reads it with `Session.CallProgress`. A package author declares host operations 
 take the operations' `Progress` flags in the contracts); a manifest generator writes the
 descriptor's `reverse` list and each operation's `progress` flag. A loopback
 data endpoint is declared with `engine/plugin/endpoint`. See the
-[design record](adr-plugin-reverse-progress-endpoints.md); the C engine and the
-other SDKs do not carry these yet. The rest of this section describes the
-separate-connection approach the other SDKs still use.
+[design record](adr-plugin-reverse-progress-endpoints.md),
+[engine parity](plugin-engine-parity.md), and
+[guest frames](plugin-guest-frames.md): the C engine and the language SDKs carry
+progress frames, reverse calls, and endpoint validation over the same JSON-line
+channel. Hosts that prefer an isolated reverse channel (or transports without a
+frame channel) can also use the separate-connection approach below.
 
 A host composes plugins with a guest registry: a reverse call one plugin makes is
 served by a forward call to another plugin, along an edge the host declares, so an
 edge needs no hand-written case in a `Handle`. In Go, `host.NewRegistry()` (in
-`engine/plugin/host` and `cengine/pledge/host`, with the same API) takes `Register(contract,
+`cengine/pledge/host`) takes `Register(contract,
 process)` for each process that serves a contract and `Route(fromContract,
 fromOperation, toContract, toOperation)` for each edge; a process opened with
 `Options.Registry` (and `Options.Reverse` for its `Authorize` and bounds, with no
-`Handle`) has its reverse calls served by it. In C the same is `ext_registry_*` in
+`Handle`) has its reverse calls served by it. In C the same is `ext_pledge_registry_*` in
 `ext_pledge_host.h`, attached to a source host with `ext_pledge_registry_attach`. The host stays
 the authority: the source's reverse `Authorize` runs first and the target's own
 `Authorize` still applies to the forward call. Deadlines and cancellation carry
@@ -248,10 +251,10 @@ Unlisted files are not authenticated by this function; hosts can use
 `plugin.DirectoryDigest` for an entire protected installation.
 
 `Resolve` rejects missing or ambiguous providers and cycles, returning a
-provider-before-consumer order. `Plan.Graph(namespace)` produces a transaction
-for the existing graph library. Applying the transaction and activating the plan
-remain host-owned. Graph records do not grant permissions; restart generations,
-transactional activation and rollback remain part of the host's composition.
+provider-before-consumer order. Recording or activating a resolved plan in a
+graph store remains host-owned (`packagekit` does not depend on the ledger).
+Graph records do not grant permissions; restart generations, transactional
+activation and rollback remain part of the host's composition.
 
 ```sh
 ext package test examples/plugins/go/plugin-package --manifest plugin.json
@@ -331,22 +334,24 @@ the same boundaries. A Grafana plugin or arbitrary HashiCorp interface still
 needs an explicit domain translation. Source release/tagging and npm publication
 are separate steps; the TypeScript package remains private during development.
 
-### C host embedding prototype
+### Shared C host engine (`lib/pledge`)
 
-`lib/pledge` is an opt-in experiment in sharing one native host engine
-between Go, Rust, Zig and Node.js. It implements the JSON-line subprocess
-backend and preserves the existing guest wire contract. It does not replace
-the Go plugin library or port its other runtimes/capabilities. See the
-[prototype guide](../lib/pledge/README.md) and
-[evaluation](../lib/pledge/evaluation.md) for ownership, scope and measured
-tradeoffs. Ordinary Go builds do not depend on this C engine.
+`lib/pledge` is the primary native host engine shared across every language
+binding (Go, Rust, Zig, TypeScript/Node.js, Python, Ruby, PHP, Lua, .NET,
+Swift, and Java). Go hosts reach it through `pkg/ext-go/cengine/pledge` over
+the purego driver (no cgo required), the linked cgo driver
+(`pkg/ext-go/cgoengine/pledge/linked`), or the ccgo-translated driver
+(`pkg/ext-go/c2goengine`); the pure-Go host session is now the test-only
+`engine/plugin/plugintest/refhost`, while the Go guest SDK and shared data
+model stay pure Go. See the [C engine guide](../lib/pledge/README.md) and
+[engine parity](plugin-engine-parity.md) for architecture, linkage modes, and
+binding details.
 
 
 ### Interoperability across implementations
 
-Go, C and language-native SDK hosts can coexist behind the same contract.
+Hosts and guests across all supported languages coexist behind `ext.io.pc/v1`.
 `pkg/ext-go/engine/plugin/interop` plans explicit direct/bridged routes; `pkg/ext-go/engine/plugin/transport/bridge` exposes a
 verified backend as an Endpoint, and HashiCorp servers can expose relay
 Endpoints. See [interoperability](plugin-interoperability.md)
-for configuration, ownership and the tested host/guest matrix. This extends
-compatibility without replacing the existing Go engine.
+for configuration, ownership and the tested host/guest matrix.

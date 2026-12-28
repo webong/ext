@@ -21,6 +21,8 @@ the scope is an additive `v1alpha2`.
 | `v1alpha1/record.json` | Whole-record validation: target, id, name, source size, revision, match counts |
 | `v1alpha1/revision.json` | Revision digest vectors |
 | `v1alpha1/replay.json` | `ReplaySource`: the registration script byte for byte, and its rejections (`"-"` is a failure with no error code) |
+| `store/record.json` | Stored userscript record serialization fixture shared with Go, Swift and Java workspace stores |
+| `webview-v1/cases.json` | Native WebView userscript registration and capability cases |
 
 Error codes: `invalid_target`, `invalid_id`, `invalid_name`, `invalid_source_size`,
 `revision_mismatch`, `invalid_matches`, `invalid_match_pattern`,
@@ -38,8 +40,8 @@ Compatibility blocker codes are reports rather than `Record` validation errors:
 
 `revision = "sha256:" + hex(sha256(JSON))`, where JSON is the compact UTF-8
 object `{"target","id","name","matches","excludeMatches","source"}` in that key
-order. `<`, `>`, `&`, U+2028 and U+2029 are written as `<`, `>`,
-`&`, ` `, ` `, as Go's `encoding/json` does by default. An absent
+order. `<`, `>`, `&`, U+2028 and U+2029 are written as `\u003c`, `\u003e`,
+`\u0026`, `\u2028`, `\u2029`, as Go's `encoding/json` does by default. An absent
 `excludeMatches` is JSON `null`, not `[]`, and the two have different digests,
 so an implementation must keep the distinction. In `record.json` the revision
 `"auto"` means the digest of the other fields.

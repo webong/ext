@@ -54,9 +54,9 @@ by a new version. Tag a version only after a dry run of it has passed on `main`.
 | `ext-ledger` | `ext-ledger-vX.Y.Z` | `lib/ledger` | the C ledger for Linux, macOS and Windows, with its interface description and citation | none | `project()` `VERSION` in `lib/ledger/CMakeLists.txt` |
 | `ext-agenda` | `ext-agenda-vX.Y.Z` | `lib/agenda` | the C workflow library for Linux, macOS and Windows, with shared and static libraries, headers, a CMake package, an interface description, and a citation | none | `project()` `VERSION` in `lib/agenda/CMakeLists.txt` |
 | `ext-ios` | `ext-ios-vX.Y.Z` | `pkg/ext-darwin` | the Apple SDK for iOS and the iOS Simulator | SwiftPM, through `dist/ext-ios` | the tag |
-| `ext-macos` | `ext-macos-vX.Y.Z` | `pkg/ext-darwin` | the Apple SDK for macOS, and the sealed `system.surface.darwin`, `system.clipboard.macos` and `system.pointer.macos` guests | SwiftPM by branch or revision, through `dist/ext-macos` | the tag |
+| `ext-macos` | `ext-macos-vX.Y.Z` | `pkg/ext-darwin` | the Apple SDK for macOS, and the sealed `system.surface.darwin`, `system.clipboard.macos`, `system.pointer.macos` and `system.audio.macos` guests | SwiftPM by branch or revision, through `dist/ext-macos` | the tag |
 | `ext-android` | `ext-android-vX.Y.Z` | `pkg/ext-android` | the Android AARs `ext-android` and `ext-android-wamr` | none | the tag |
-| `ext-windows` | `ext-windows-vX.Y.Z` | `pkg/ext-windows` | the NuGet packages of the Windows platform libraries, and the sealed Windows clipboard, network, surface and display-pointer guests | NuGet, when configured | the tag |
+| `ext-windows` | `ext-windows-vX.Y.Z` | `pkg/ext-windows` | the NuGet packages of the Windows platform libraries, and the sealed Windows clipboard, network, surface, display-pointer and audio (`system.audio.windows`) guests | NuGet, when configured | the tag |
 | `ext-dotnet` | `ext-dotnet-vX.Y.Z` | `pkg/ext-dotnet` | the NuGet packages `ExtIO` and `ExtIO.Host` | NuGet, when configured | the tag |
 | `ext-zig` | `ext-zig-vX.Y.Z` | `pkg/ext-zig` | the Zig package `ext_io` | none (Zig fetches `dist/ext-zig`) | `.version` in `build.zig.zon` |
 | `ext-web` | `ext-web-vX.Y.Z` | `pkg/ext-web` | the private npm tarball `ext-web`, installed from the release | none | `version` in `package.json` |
@@ -117,9 +117,9 @@ module proxy.
 | --- | --- | --- |
 | `pkg/ext-go/core` | the WebAssembly host contract (`core/wasm`); no root package. Driver selection moved to `cengine/driver` and the directory lock to the engine (2026-12-16) | standard library only |
 | `pkg/ext-go/engine` | the shared plugin model and contracts (`engine/plugin`) and the guest SDK; no host session (the Go session is the test harness `engine/plugin/plugintest/refhost` since 2026-12-16) | standard library only |
-| `pkg/ext-go/cengine` | the C side of every library of `lib/`: loading (`library`), fetching and binding (`fetch`, `bind`, `libcmd`), C ABI guests (`cguest`) and the ledger binding (`ledger`) | `engine`; purego |
+| `pkg/ext-go/cengine` | the C side of every library of `lib/`: driver selection (`driver`), loading (`library`), fetching and binding (`fetch`, `bind`), C ABI guests (`cguest`), and the `pledge`, `ledger` and `agenda` bindings | `engine`; purego |
 | `pkg/ext-go/cgoengine` | the Go entry point to the C plugin engine, through cgo or purego | `engine`, `cengine` |
-| `pkg/ext-go/c2goengine` | the binding of `lib/pledge` translated to Go by ccgo; the translation itself is fetched, not committed | `core`, `engine`, `cengine`; `modernc.org/libc` |
+| `pkg/ext-go/c2goengine` | the binding of `lib/pledge` translated to Go by ccgo; the translation itself is fetched, not committed | `engine`, `cengine`; `modernc.org/libc` |
 | `pkg/ext-go/wasm` | the wazero implementation of `core/wasm` (`runtime`) and its plugin backend | `core`, `engine`; wazero |
 | `pkg/ext-go/hashicorp` | the go-plugin (gRPC) backend | `engine`; go-plugin, gRPC |
 | `pkg/ext-go/yaegi` | the Go source backend, interpreted by yaegi | `engine`; yaegi |
@@ -290,4 +290,4 @@ what lets a Rust host call a Python guest is the protocol version, `ext.io.pc/v1
 
 These names do not change with the packages: the C ABI (`ext_pledge_guest_*`, `ext_pledge_guest.h`), the
 `ext.io.pc/v1` protocol. The Rust engine binding was the unpublished crate `ext-pledge-engine`
-(`pkg/ext-rust/engine`) until 2026-12-21; it is now `ext-io`'s `pledge` module.
+(`pkg/ext-rust/engine`) until 2026-12-21; it is now `ext_io::engine` behind the Cargo feature `engine`.

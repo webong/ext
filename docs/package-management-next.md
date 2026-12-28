@@ -1,5 +1,13 @@
 # Package-management implementation work
 
+> **Status: historical / superseded.** This implementation checklist has been completed or superseded by later architecture decisions:
+> - Products (`ctx`, `ctn`, `cto`) are standalone programs and are no longer bundled with `ext` or dispatched as `ext` commands (decided 2026-12-24; see [products as programs](adr-products-as-programs.md)).
+> - CTX has no adapter or catalog management commands of its own (`ext package` and `ext source` are the sole package and source management commands).
+> - The pure-Go host session and package store were removed on 2026-12-16 (`lib/pledge` is the sole production engine).
+> - The `ext` CLI is implemented solely in C++ under [`bin/cmd`](../bin/cmd/README.md); the Go CLI implementation was removed.
+>
+> For current architecture, authoring, and CLI documentation, see [the command ADR](adr-cli-package-model.md), [package authoring](package-authoring.md), and [`bin/cmd/README.md`](../bin/cmd/README.md).
+
 This tracks the next increments after the unified store. The command and
 ownership decisions are in [the command ADR](adr-cli-package-model.md).
 

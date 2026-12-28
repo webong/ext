@@ -7,7 +7,7 @@ trusts and invokes through its contract. They live in their own repositories:
 | Repository | Adapters |
 | --- | --- |
 | [xallet/tab](https://github.com/xallet/tab) | Browsers (the `chromium` and `firefox` engines, Chrome, Edge, Brave, Safari, Zen and others), AI providers (`anthropic`, `openai`, `gemini`, `ollama`), coding agents (`claude_code`, `codex`) and model runtimes (`coreml`, `onnxruntime`) |
-| [xallet/zip](https://github.com/xallet/zip) | Package and version managers (`homebrew`, `nvm`), language runtimes (`node`, `python`, `jvm`, `php`), toolchains (`git`, `xcode`) and evaluators (`wasm`, `evm`) |
+| [xallet/zip](https://github.com/xallet/zip) | Package and version managers (`homebrew`, `nvm`), language runtimes (`node`, `python`, `jvm`, `php`), toolchains (`git`, `xcode`, `android`) and evaluators (`wasm`, `evm`) |
 | [xallet/vat](https://github.com/xallet/vat) | Containers and virtual machines (`docker`, `podman`, `nerdctl`, `apple`, `orbstack`, `rancher_desktop`, `docker_desktop`), clusters and cloud (`kube`, `aws`, `gcloud`) and databases (`mysql`, `postgres`) |
 | [xallet/tip](https://github.com/xallet/tip) | Audio (`alsa`, `pipewire`, `pulseaudio`), display (`wayland`, `x11`, `window_darwin`), secrets (`keychain`, `secret_service`, `credman`), `systemd` and `ffmpeg` |
 

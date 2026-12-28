@@ -69,20 +69,27 @@ needs no adapter code: `lib/pledge` provides the store, trust check and the adap
 arguments and environment (`adapter_invocation`, `PrepareAdapter` in Go), and
 `src/ctx/web/contract` provides the envelope and its validation.
 
-1. Load the adapter from the adapter store the host manages and run
-   `Store.AssertTrusted` on it. Never start an adapter that is untrusted or
-   changed since it was trusted.
-2. Require `Adapter.HasBrowserManagement("<kind>.<action>")`, which reflects the
-   `browser_management` field of the adapter manifest.
-3. Build the request with `contract.NewRequest(kind, action, input)`. It checks
-   the kind and action, and that `input` is a JSON object of at most
-   `contract.MaxRequestInputBytes`.
-4. Build the command with `Adapter.CommandContext(ctx, adapter.Invocation{
-   Operation: "share", Selection: profile, Arguments: []string{"management",
-   kind, action}})`. The process runs as `<adapter> share <profile> -- management
-   <kind> <action>` with the `EXT_ADAPTER_*` environment, plus one
-   `EXT_ADAPTER_VALUE_<KEY>` per key in `Adapter.ConfigKeys()` that the host
-   supplies through `Invocation.Values`.
+1. Open the package store with `store.New` or `store.NewWithLayout`
+   (`pkg/ext-go/cengine/pledge/host/store`), load and verify the installed
+   package (`Store.Load`), compute its digest (`Installed.Digest` or
+   `pledge.StoreDigest`), and confirm that `pledge.TrustStateOf`
+   (`pkg/ext-go/cengine/pledge`, also re-exported by `pkg/ext-go/cgoengine/pledge`)
+   returns `trust.Trusted` for the adapter trust scope. Never start an adapter
+   that is untrusted or changed since it was trusted.
+2. Check that `<kind>.<action>` is listed in the `browser_management` array of
+   the manifest's `ext.adapter/v1` metadata.
+3. Build the request with `contract.NewRequest(kind, action, input)`
+   (`src/ctx/web/contract`). It checks the kind and action, and that `input` is
+   a JSON object of at most `contract.MaxRequestInputBytes`.
+4. Resolve the executable (`Installed.Executable`) and lay out the invocation
+   with `Library.AdapterCommand` (`pkg/ext-go/cengine/pledge`) or
+   `pledge.PrepareAdapter` (`pkg/ext-go/cgoengine/pledge`), passing
+   `pledge.AdapterCall{Executable: exe, ID: id, Version: "2.0", Operation:
+   "share", Environment: env, Adapter: pledge.AdapterRequest{Selection:
+   &profile, Arguments: []string{"management", kind, action}, Values: values}}`.
+   The process runs as `<adapter> share <profile> -- management <kind> <action>`
+   with the `EXT_ADAPTER_*` environment, plus one `EXT_ADAPTER_VALUE_<KEY>` per
+   configured key supplied in `AdapterRequest.Values`.
 5. Write the encoded request to stdin and close it. Read the single JSON
    `contract.Response` from stdout, but stop reading beyond
    `contract.MaxResponseBytes`. Stderr carries progress and diagnostics.
@@ -298,8 +305,8 @@ without needing an open page, which `session.targets` cannot do when it lists no
 pages. The result is `{"protocol":"cdp","endpoint":"ws://127.0.0.1:PORT/devtools/browser/ID"}`
 with status `ready`. It takes no input.
 
-Support is declared per adapter: a host checks
-`Adapter.HasBrowserManagement("session.endpoint")`. Chrome, Chromium, and Edge
+Support is declared per adapter: a host checks the adapter's
+`browser_management` metadata for `"session.endpoint"`. Chrome, Chromium, and Edge
 declare it; they read the debugging marker the browser publishes in the selected
 user data root, then make one loopback TCP connection to the marker's port (it
 only connects and closes, sends nothing, and follows no redirects) so that a

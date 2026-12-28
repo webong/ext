@@ -19,10 +19,13 @@ The ownership test is:
 
 Calling an OS framework does not make a platform implementation an adapter.
 Core Graphics, Accessibility, ScreenCaptureKit, AVFoundation, User32, GDI and
-WASAPI implementations of `src/ctx/system` contracts stay beside those contracts.
+WASAPI implementations of `src/ctx/system` contracts live in their owning
+platform packages (`pkg/ext-darwin`, `pkg/ext-android`, `pkg/ext-windows`,
+`pkg/ext-linux`) or `lib/ledger` collectors rather than in adapters.
 Likewise, application-owned WKWebView, Android WebView and WebView2
-implementations stay in `src/ctx/web`; browser-profile discovery and product
-installation stay in browser adapters.
+implementations live in `pkg/ext-darwin/web`, `pkg/ext-android/web` and
+`pkg/ext-windows/web` (implementing the portable `src/ctx/web` contract);
+browser-profile discovery and product installation stay in browser adapters.
 
 ## Safety shape
 
@@ -49,25 +52,25 @@ without maintaining another copy of the native implementation.
 
 | Mechanism | Go/macOS | Go/Windows | Apple SDK | .NET/Windows | Android |
 | --- | --- | --- | --- | --- | --- |
-| host/process/filesystem observation | yes | yes | platform subset | — | platform subset |
-| host resource capacity, container, uptime | yes | yes | macOS sysctl | — | physical + effective capacity |
-| surface/accessibility/permission observation | yes | yes | yes | — | app-visible subset |
-| window capture and atomic input | through the installed macOS surface guest | through the installed Windows surface guest | macOS, ScreenCaptureKit/Accessibility | yes | — |
+| host/process/filesystem observation | via `lib/ledger` (`cengine/ledger`) | via `lib/ledger` (`cengine/ledger`) | platform subset | — | platform subset |
+| host resource capacity, container, uptime | via `lib/ledger` (`cengine/ledger`) | via `lib/ledger` (`cengine/ledger`) | macOS sysctl | — | physical + effective capacity |
+| surface/accessibility/permission observation | via `lib/ledger` (`cengine/ledger`) | via `lib/ledger` (`cengine/ledger`) | yes | — | app-visible subset |
+| window capture and atomic input | contract (`src/ctx/system/capture/surface`); via installed macOS surface guest | contract (`src/ctx/system/capture/surface`); via installed Windows surface guest | macOS, ScreenCaptureKit/Accessibility | yes | — |
 | accessibility actions and typed Apple Events | — | — | macOS | — | — |
 | screen/system-audio/microphone capture | — | — | macOS and iOS (ReplayKit) | WASAPI audio | MediaProjection |
 | PCM playback | — | — | macOS and iOS | WASAPI | yes |
 | bounded image crop, annotation and contact sheets | yes | yes | through Go consumers | — | — |
-| bounded volume snapshot/restore | yes | yes | through Go consumers | — | — |
-| bounded private-directory create/remove | yes | yes | through Go consumers | — | — |
+| bounded volume snapshot/restore | yes (`src/ctx/system/device/image`) | yes (`src/ctx/system/device/image`) | through Go consumers | — | — |
+| bounded private-directory create/remove | via `lib/ledger` (`cengine/ledger`) | via `lib/ledger` (`cengine/ledger`) | through Go consumers | — | — |
 | bounded clipboard contracts and native access | contract | macOS and Windows Ext guests | macOS and iOS | Win32 | yes |
 | credential framing/client contract | yes | yes | — | — | — |
-| local interface/address/route/resolver observation | native routes; DNS with cgo | yes | interfaces and addresses; macOS native routes and partial DNS state | — | yes |
+| local interface/address/route/resolver observation | via platform packages (`pkg/ext-darwin/net`, `pkg/ext-linux/net`) | via platform package (`pkg/ext-windows/net`) | interfaces and addresses; macOS native routes and partial DNS state (`pkg/ext-darwin/net`) | yes (`pkg/ext-windows/net`) | yes (`pkg/ext-android/net`) |
 | share and keyboard-extension normalization | contract | — | iOS | — | yes |
 | per-user service definitions and lifecycle | launchd | Task Scheduler | — | — | systemd adapter |
 | audio-device observation and bounded PCM streams | contract | — | playback | WASAPI audio | playback |
 | PipeWire audio device observation and PCM streams | contract (Linux adapter) | — | — | — | — |
 | desktop capture, input, recording via external tools | X11 and Wayland adapters | — | — | — | — |
-| whole-desktop capture, input and held-button pointer sessions | native (Go) | native (Go) | macOS pointer (`ExtSystem`) | — | — |
+| whole-desktop capture, input and held-button pointer sessions | contract (`src/ctx/system/capture/{surface,pointer}`); via installed macOS guests | contract (`src/ctx/system/capture/{surface,pointer}`); via installed Windows guests | macOS pointer (`ExtSystem`) | — | — |
 | desktop recording on macOS and Windows | `ffmpeg` adapter | `ffmpeg` adapter | — | — | — |
 | Wayland bounded recording | explicit wf-recorder adapter | — | — | — | — |
 
@@ -137,9 +140,10 @@ ctx clipboard write --generation <generation> --format CF_UNICODETEXT --text "he
 where launchd and Task Scheduler are the operating system mechanisms. Linux
 lifecycle is intentionally not linked into `ctx`: the `systemctl --user` backend
 is `xallet.app/tip/systemd`, and a product may depend on it without ctx core choosing
-a native tool. `ctx desktop` uses window-scoped native capture and input where
-`src/ctx/system` implements them; Linux desktop tools are the X11 and Wayland
-adapters. `ctx clipboard` invokes the installed `system.clipboard.macos` or
+a native tool. `ctx desktop` observes surfaces and validates process generations via `lib/ledger`
+(`cengine/ledger`) and invokes installed `system.surface` resource guests
+(`system.surface.darwin` on macOS, `system.surface.windows` on Windows); Linux
+desktop tools are the X11 and Wayland adapters. `ctx clipboard` invokes the installed `system.clipboard.macos` or
 `system.clipboard.windows` Ext guest, according to the host platform. Apple
 and Android apps can also use the native clipboard bindings in their SDKs.
 

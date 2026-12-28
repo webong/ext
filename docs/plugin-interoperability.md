@@ -122,17 +122,20 @@ languages with the proper startup/service bindings.
 
 ## Engine embedding and plugin execution
 
-Consumers choosing the experimental C engine get static embedding by default,
-with an optional shared library built from the same implementation. This choice
-is independent of the execution backend. A statically embedded engine can still
-launch a JSON-line guest. A Node addon can contain
+`lib/pledge` is the primary plugin engine for every language binding. Consumers
+can embed it statically or load the shared library built from the same
+implementation. This choice is independent of the execution backend: a statically
+embedded engine can still launch a JSON-line guest, and a Node addon can contain
 the static engine while remaining dynamically loaded by Node.
 
-The C ABI separates host selection/policy from backend configuration. Its current
-built-in backend remains JSON-line subprocess. Runtime extensions may supply
-additional mechanics through a versioned vtable; unknown kinds are unsupported.
-Native Go consumers can continue using the Go implementation without cgo. A
-central engine service is deferred. See the [C embedding guide](../lib/pledge/README.md)
+The C ABI separates host selection/policy from backend configuration. Its built-in
+backend is JSON-line subprocess, and runtime extensions may supply additional
+mechanics through a versioned vtable; unknown kinds are unsupported. Go hosts
+reach `lib/pledge` through `pkg/ext-go/cengine/pledge` using the purego driver
+(loading the shared library without cgo), the linked cgo driver
+(`pkg/ext-go/cgoengine/pledge/linked`), or the ccgo-translated driver
+(`pkg/ext-go/c2goengine`); there is no separate production pure-Go host engine.
+A central engine service is deferred. See the [C embedding guide](../lib/pledge/README.md)
 for packaging, ABI migration and ownership rules.
 
 ## Same-machine peers

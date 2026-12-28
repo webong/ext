@@ -75,7 +75,7 @@ the output is the same bytes wherever it runs. Each generated file names a diges
 from (the sources and every header without their comments, the flags, and the ccgo and libc
 versions). The `c2goengine` workflow translates and tests every supported platform on each change.
 
-`libc` is pinned in three places that must agree: `libcVersion` in `tools/main.go`, `tools/go.mod`
+`libc` is pinned in three places that must agree: `libcVersion` in `tools/generate/shared.go`, `tools/go.mod`
 and this module's `go.mod`. The generator refuses to run when they differ.
 
 ## Windows

@@ -25,20 +25,23 @@ build/ext-cli/ext help
 engine statically for its own use; the shared copy is what it hands to guests as
 `EXT_PLEDGE_LIBRARY`. `-DEXT_VERSION=x.y.z` sets the version `ext version` reports.
 
-The tests are plain C++ (no framework): unit tests for the JSON value, registry, config
-and dispatch; `support_test` (SHA-256 vectors, URL and archive-path rules, HTML-safe JSON
+The tests are plain C++ (no framework): unit tests for the JSON value, registry, config,
+dispatch, governance (`govern_test`) and privilege grants (`privilege_test`); `support_test` (SHA-256 vectors, URL and archive-path rules, HTML-safe JSON
 text); `package_test` and `source_test` against the real engine (sources, catalog import, zip
 round trip, bundle install and resume); and end-to-end scripts on the real binary:
 `tests/e2e.sh` (a real guest process, a Python script on `pkg/ext-python`: install,
 not-run-until-trusted, trust, output and exit codes, pins, interrupt, revoke, remove),
 `tests/e2e_source.sh` (`ext source` and `ext bundle` through the CLI), `tests/e2e_resource.sh`
-(a Python guest serving `ext.resource/v1`, and `install --manifest`) and `tests/e2e_bridge.sh`
-(a relayed guest, the allow list, configuration review, interrupt, backend lifetime) and
+(a Python guest serving `ext.resource/v1`, and `install --manifest`), `tests/e2e_bridge.sh`
+(a relayed guest, the allow list, configuration review, interrupt, backend lifetime),
 `tests/e2e_download.sh` (real TLS to a local server with a self-signed certificate: redirects,
 the https-only redirect rule, the size cap, an untrusted server, no file left on failure), `tests/e2e_peer.sh`
 (serving a contract as a live peer, trust that follows it, graph migration and the command-scope relay),
-`tests/e2e_author.sh` (pack, build, test, doctor and index) and `tests/e2e_library.sh` (gzip and tar decoding
-checked against Python, a library fetched over local TLS, bundle native jobs and `bundle fetch|bind`).
+`tests/e2e_author.sh` (pack, build, test, doctor and index), `tests/e2e_library.sh` (gzip and tar decoding
+checked against Python, a library fetched over local TLS, bundle native jobs and `bundle fetch|bind`),
+`tests/e2e_inventory.sh` (`ext package inventory` scan and view), `tests/e2e_resolve.sh`
+(`ext package claims` and `resolve`), `tests/e2e_launcher.sh` (launcher installation and cleanup),
+and `tests/e2e_products.sh` (confirming products are standalone programs, not `ext` commands).
 CI runs the same build and `ctest` as the `base/cmd` area (`scripts/ci/jobs/base/cmd.sh`), on Linux and macOS.
 
 HTTPS downloads use the system's **libcurl**, found by CMake when it is there (nothing is
@@ -55,14 +58,15 @@ need it.
 | `src/engine.cpp` | the engine's JSON interface and its event pump |
 | `src/package.cpp`, `src/plan.cpp` | store, trust ledger, `ext.command/v1` declarations; dependency plans |
 | `src/discover.cpp`, `src/command_graph.cpp` | registers commands of trusted and bundled packages; runs one on the execution graph |
-| `src/manage.cpp`, `src/author.cpp`, `src/index.cpp`, `src/graph.cpp`, `src/serve.cpp` | `ext package ...` |
+| `src/manage.cpp`, `src/author.cpp`, `src/index.cpp`, `src/graph.cpp`, `src/serve.cpp` | `ext package` lifecycle, authoring, indexing, graph migration and serving |
+| `src/inventory.cpp`, `src/resolve.cpp`, `src/govern.cpp`, `src/privilege.cpp`, `src/launcher.cpp` | `ext package inventory`, `claims`, `resolve`, `govern`, `grant`/`revoke`, and `ext.launcher/v1` shims |
 | `src/peer.cpp`, `src/publication.cpp`, `src/execution.cpp`, `src/ledger.cpp` | live peers, ledger publication, the execution graph |
 | `src/source.cpp`, `src/bundle.cpp`, `src/native.cpp` | `ext source`; `ext bundle` with its resume journal and native jobs |
 | `src/libcmd.cpp`, `src/fetchlib.cpp`, `src/citation.cpp`, `src/targz.cpp`, `src/bindgen.cpp` | `ext bundle fetch \| bind`: library citations, verified downloads, tar.gz reading, binding generation |
 | `src/nativelib.cpp` | finds (or downloads, from the pinned citation) the libraries handed to programs |
 | `src/bridge.cpp`, `src/resource.cpp`, `src/relay.cpp` | `ext bridge`, `ext resource`, the command-scope relay |
 | `src/download.cpp`, `src/url.cpp` | https-only fetch (libcurl), URL resolution and policy |
-| `src/zip.cpp`, `src/sha256.cpp`, `src/fsutil.cpp`, `src/lock.cpp`, `src/json.cpp` | store-zip writer, digest, files and locks, a small ordered JSON value |
+| `src/zip.cpp`, `src/sha256.cpp`, `src/fsutil.cpp`, `src/home.cpp`, `src/lock.cpp`, `src/json.cpp`, `src/canonical.cpp`, `src/text.cpp` | store-zip writer, digest, paths, files and locks, ordered/canonical JSON and text helpers |
 
 ## What it does
 
@@ -100,6 +104,14 @@ need it.
   (a private copy of the approved package, 30 seconds, 4 MiB), and the ledger's C functions validate, key and merge the
   report; the view reads the `ext.inventory.<installer>` namespaces and never runs an adapter. A
   failed, malformed or oversized run records the failure and changes no record.
+- `ext package claims [scan]`, `ext package resolve`: record and query capability claims backed by
+  observed installations, and resolve capability requirements (including version ranges, prereleases
+  and `--package <id>` manifest requirements).
+- `ext package grant | revoke` and `ext package inspect --grants`: record, revoke and inspect
+  per-action elevation grants (`ext.grants/v1`) separately from package trust.
+- `ext package govern <bind|unbind|bindings|drift|audit>`: bind consumer capabilities in
+  `ext.govern`, detect drift against `ext.inventory.*`, and audit package trust, elevation grants,
+  privilege records and bindings together.
 - `ext bundle plan | inspect | install`: the plan, digest and journal; an interrupted install
   resumes. A bundle's `native` jobs lay a pinned C library build out for a Go project under
   `<home>/artifacts/native/<target>`, publishing under a receipt so a destination a user changed

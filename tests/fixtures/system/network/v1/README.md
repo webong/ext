@@ -1,12 +1,14 @@
 # network v1
 
-`cases.json` covers the pure rules of the network observation contract. The three languages each
-observe the machine their own way, so only what they should agree on is here.
+`cases.json` covers the pure rules of the network observation contract. Swift (`pkg/ext-darwin/net`)
+and Java (`pkg/ext-android/net`) run these fixtures, with C and C# implementations in
+`pkg/ext-linux/net` and `pkg/ext-windows/net` (there is no Go `service/network` package). Each
+platform observes the machine its own way, so only what they should agree on is here.
 
 - **Options**: each of `maxInterfaces`, `maxAddresses` and `maxRoutes` is 1 to 65,536, else
-  `invalid`. The defaults are 256, 256 and 4096. A zero is `invalid` in every binding (Go
-  `Options.Validate`). The defaults come from the default constructor: Swift's and Java's, and Go's
-  `DefaultOptions`. A timeout is positive in Go and Java; it is not a case.
+  `invalid`. The defaults are 256, 256 and 4096. A zero is `invalid` in every binding. The
+  defaults come from each binding's default constructor (Swift and Java). A timeout is positive in
+  Java; it is not a case.
 - **Addresses**: an address is built from a literal IPv4 or IPv6 address and a prefix length. Its text
   is the canonical form: IPv4 as dotted decimal, IPv6 as RFC 5952 (lower case, no leading zeros,
   the longest run of two or more zero groups compressed, the first when they tie). A zone, a
@@ -23,5 +25,5 @@ observe the machine their own way, so only what they should agree on is here.
   meaningful. Case is kept.
 
 Not covered, because it is each platform's own observation: the interfaces, routes and resolver
-the system reports, flags, hardware addresses, the order of interfaces and routes, and the
-collection time limit (only Go has one).
+the system reports, flags, hardware addresses, the order of interfaces and routes, and any
+platform-specific collection time limit.

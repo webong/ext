@@ -9,7 +9,7 @@ explicit adapter-owned scope. Install and update take a hashed local or pinned H
 source; remove takes nothing more; run may take `args`. See the [contract ADR](../../../docs/adr-adapter-actions.md)
 and [wire fixtures](../../../tests/fixtures/system/action/v1/cases.json).
 
-## Through the installed CTX product
+## Through the ctx command
 
 Start with `ext package inventory scan` and `ext package inventory --json` to inspect known scopes.
 Write the `ext.io/v1` prepare request, its intent in the chosen installer's scope and package
@@ -49,9 +49,9 @@ ext package inventory --installer NAME --json
 ctx action resume RUN
 ```
 
-`ctx` above denotes the product command supplied by its installed Ext package.
-The only public executable is `ext`; hosts route product commands dynamically.
-These are not new Ext built-ins. Planning is read-only at the installer; it
+`ctx` is a standalone program installed beside `ext`, not an installed Ext
+package or an `ext`-routed command. These are not Ext built-ins. Planning is
+read-only at the installer; it
 persists a proposal in the ledger. Execution requires the exact approved plan,
 unchanged adapter closure, a matching live precondition and pinned input bytes.
 Verification must establish the expected installation in a complete scope (or, for a

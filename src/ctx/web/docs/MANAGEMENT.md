@@ -1,9 +1,9 @@
 # Mobile browser-management protocol
 
-`BrowserManagement` in Swift `ExtWeb` and Java `io.ext.web` ports
-`contract.Request`, `Response`, the operation vocabulary, statuses, and endpoint
-validation. All code lives in `src/ctx/web`; the existing platform SDK source links
-ship it without an extra dependency.
+`BrowserManagement` in Swift `ExtWeb` (`pkg/ext-darwin/web`) and Java
+`io.ext.web` (`pkg/ext-android/web`) ports Go's `contract.Request`, `Response`,
+the operation vocabulary, statuses, and endpoint validation (`src/ctx/web`). The
+platform SDKs ship it without an extra dependency.
 
 Requests carry `version`, `kind`, `action`, and optional object `input`. Responses
 carry matching identity fields, a nonempty status of at most 64 UTF-8 bytes, and
@@ -78,7 +78,7 @@ Do not log wire JSON or backend errors that include payloads.
 
 ## Verification
 
-`testdata/management/v1/protocol.json` is consumed by Go, Swift and Java. It checks
+`tests/fixtures/web/management/v1/protocol.json` is consumed by Go, Swift and Java. It checks
 the operation vocabulary, wire envelopes, statuses, install/activation semantics,
 raw JSON and loopback endpoint constraints against the Go baseline. Platform
 unit tests additionally cover dispatch ordering, backend failures, payload byte

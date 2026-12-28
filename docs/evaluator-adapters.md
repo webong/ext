@@ -17,8 +17,9 @@ support belongs to it: see [`pkg/ext-darwin`](../pkg/ext-darwin/README.md) and
 
 ## Declaration
 
-An evaluator is an adapter, so its manifest is the `plugin.json` of an ext package
-([the adapter API](adapter-api.md#manifest) maps every field). The block below uses
+An evaluator is an adapter, so its manifest is the `ext.json` of an ext package
+(`plugin.json` remains a historical fallback; [the adapter API](adapter-api.md#manifest)
+maps every field). The block below uses
 the compact `key = "value"` notation that page defines, where a list is comma
 separated: `capabilities` are the operations of the `ext.adapter` contract, and the
 other keys belong to the `ext.adapter/v1` metadata object (lists are JSON arrays

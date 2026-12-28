@@ -20,8 +20,8 @@ shell (the committed files were made with 3.50.4):
 `xallet.app/tab/firefox/engine/testdata/cookies.sqlite` are copies of `chromium.db` and
 `firefox.db` for the adapters' tests.
 
-Fuzz with `go test -run '^$' -fuzz FuzzReader -fuzztime 120s -fuzzminimizetime 0 ./sqlite`
-(about 90 000 execs/sec on an Apple M1). Without `-fuzzminimizetime 0` the exec
+Fuzz with `go test -run '^$' -fuzz FuzzReader -fuzztime 120s -fuzzminimizetime 0 ./web/manage/sqlite`
+(from `src/ctx`, or `./manage/sqlite` from `src/ctx/web`; about 90 000 execs/sec on an Apple M1). Without `-fuzzminimizetime 0` the exec
 counter can sit at 0/sec for up to a minute at a time: the Go fuzz engine is
 minimizing a large new input, which counts no execs, and the reader is not
 stuck. `TestNoInputIsSlow` guards the reader's time per input.

@@ -126,16 +126,16 @@ run `go generate ./internal/symbols` after the engine's exported API changes
 
 ## Source boundaries
 
-The backend consumes `engine/plugin` descriptors, errors and endpoint interfaces.
-The published `engine/plugin` aliases retain the same identities, so existing
-interpreted factory signatures continue to work. Guest import allow-lists and
-factory defaults are unchanged; generated exports retain their existing paths.
+The backend consumes `engine/plugin` descriptors, errors, options and endpoint
+interfaces directly. Guest import allow-lists and factory defaults are
+unchanged; generated exports retain their existing paths.
 
 Implementation dependencies remain explicit: `engine/plugin/transport/inprocess`
-owns in-process cancellation, the guest SDK owns guest execution, and
-`PackageOptions` retains `engine.Options`, installed-store and package types.
-Moving those into core would move lifecycle and package implementation with
-them, so they remain at their published paths.
+owns in-process cancellation and `engine/plugin` owns guest execution.
+`PackageOptions` takes a `yaegi.Package` supplied by the caller's store (such as
+`cengine/pledge/host/store.Installed`) and returns `plugin.Options` for a host
+session opened through `cengine/pledge`; this module opens no store of its own
+and never imports `cengine` or `cgoengine`.
 
 Yaegi is a plugin backend (guest execution), not a C-library driver. Driver
-selection and the cgoengine fallback are unaffected.
+selection in `cengine` is unaffected.

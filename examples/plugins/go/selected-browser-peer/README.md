@@ -31,7 +31,7 @@ reviewed extension, with a launcher that runs:
 export EXT_PLEDGE_LIBRARY=/absolute/path/to/libext_pledge_host.dylib
 exec /absolute/path/selected-browser-peer serve \
   --ledger-library /absolute/path/to/libext_ledger.dylib \
-  --ledger /absolute/path/browser-ledger.json \
+  --ledger /absolute/path/browser-ledger \
   --credential-file /absolute/path/credential
 ```
 
@@ -51,7 +51,7 @@ printf '%s\n' '{"handle":"paste-the-selected-handle"}' |
   EXT_PLEDGE_LIBRARY=/absolute/path/to/libext_pledge_host.dylib \
   /absolute/path/selected-browser-peer call \
   --ledger-library /absolute/path/to/libext_ledger.dylib \
-  --ledger /absolute/path/browser-ledger.json \
+  --ledger /absolute/path/browser-ledger \
   --credential-file /absolute/path/credential \
   --operation document.describe
 ```

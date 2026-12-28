@@ -138,9 +138,9 @@ Requests are decoded with `wire.requestFromValue`, which reads a request the way
 does (a member it does not know is refused, a null member is empty); `wire.descriptorFromValue`
 does the same for a descriptor.
 
-**Status:** written without a Zig toolchain, then compiled and run with Zig 0.17.0: the 28 SDK tests pass
-(the three fixtures and the scripted router among them), and the frames suite passes natively through
-the Go session and the C engine, and as a WASI command through the Go session.
+**Status:** tested with Zig 0.17.0: the SDK tests (including the shared fixtures and the scripted
+router) pass, and the frames suite passes natively through the Go test harness and the C engine, and
+as a WASI command.
 
 ## Capability contracts
 

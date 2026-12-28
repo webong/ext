@@ -13,11 +13,15 @@ consumers.
 
 | Module | Purpose |
 | --- | --- |
-| [`ext-go/engine`](ext-go/engine/README.md) | Pure-Go engines using only the standard library |
-| [`ext-go/cgoengine`](ext-go/cgoengine/README.md) | Go bindings for the C engines |
-| [`ext-go/hashicorp`](ext-go/hashicorp/README.md) | HashiCorp go-plugin backend using gRPC |
+| [`ext-go/core`](ext-go/core/README.md) | Protocol-neutral WebAssembly host contract (`core/wasm`) |
+| [`ext-go/engine`](ext-go/engine/README.md) | Shared plugin contracts, guest authoring, transports and test-only `refhost` using only the standard library |
+| [`ext-go/cengine`](ext-go/cengine/README.md) | Primary Go API for `lib/pledge`, `lib/ledger` and `lib/agenda`, driver selection, shared-library opener (`purego`), `fetch`/`bind` and C guest bindings |
+| [`ext-go/cgoengine`](ext-go/cgoengine/README.md) | cgo drivers for `lib/pledge` and `lib/ledger`, plus compatibility forwarding (`cgoengine/pledge`) |
+| [`ext-go/c2goengine`](ext-go/c2goengine/README.md) | Translated-C drivers for `lib/pledge` and `lib/ledger` (no cgo or C compiler in the consuming build) |
+| [`ext-go/hashicorp`](ext-go/hashicorp/README.md) | HashiCorp go-plugin backend using gRPC or net/rpc |
 | [`ext-go/wasm`](ext-go/wasm/README.md) | WebAssembly plugin backend using wazero |
-| [`ext-go`](ext-go/README.md) (umbrella) | Integrations and examples combining multiple modules |
+| [`ext-go/yaegi`](ext-go/yaegi/README.md) | Go-source plugin backend interpreted in-process with yaegi (not required by the umbrella) |
+| [`ext-go`](ext-go/README.md) (umbrella) | Aggregates the core Go modules and cross-module benchmarks |
 
 A consumer that only needs `ext-go/engine` never downloads the C engine, the
 HashiCorp stack or the WASI runtime, and each backend is opt-in. A backend never
@@ -56,16 +60,17 @@ different package: it is for code that runs inside a browser extension, and it i
 that platform the way `ext-darwin` and `ext-android` are named for theirs. It does not use the
 plugin engine.
 
-The Go host binding import is `github.com/webong/ext/pkg/ext-go/cgoengine/pledge`; its package
-name is `plugin`. Go guest C exports use
+The primary Go host binding import is `github.com/webong/ext/pkg/ext-go/cengine/pledge`
+(`cgoengine/pledge` is a compatibility forwarder only). Go guest C exports use
 `github.com/webong/ext/pkg/ext-go/cengine/cguest/guest`.
 
-C embedding examples live in each language's `examples/` directory. HashiCorp's
+Runnable Go, Ruby, PHP and Lua examples live under root [`examples/`](../examples/README.md), while
+Rust, Zig, TypeScript and Android keep package-local examples and fixtures. HashiCorp's
 native runtime integration remains the separate `ext-go/hashicorp` module.
 [`ext-go/wasm`](ext-go/wasm/README.md) runs WebAssembly guests through the plugin
 contract.
 
-This layout does not complete the shared-engine migration. Rust, Zig and
-TypeScript still contain independent SDK implementations, and the native Go
-engine remains the reference. See the
+`lib/pledge` and its shared fixtures are the canonical plugin engine. Rust's
+`ext_io::addon` is guest-only and `ext_io::engine` binds `lib/pledge`; Zig and
+TypeScript still carry independent SDK code alongside their C engine bindings. See the
 [parity requirements](../docs/plugin-engine-parity.md).

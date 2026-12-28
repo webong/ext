@@ -2,12 +2,12 @@
 
 `lib/` holds libext, the portable C libraries every binding in `pkg/` is built on.
 Nothing lives at this level: no source, no build file, no repository-wide policy.
-Agenda and Plugin share portable C sources in the repository's `util/`
+Agenda and Pledge share portable C sources in the repository's `util/`
 directory and compile each utility into their own binaries.
 
 | Library | Built with | Contents |
 | --- | --- | --- |
-| [`plugin`](plugin/README.md) | CMake | Portable plugin engine: contract validation, host sessions, guests, streams, instances, package services and runtime backends, as static and shared libraries with public C headers |
+| [`pledge`](pledge/README.md) | CMake | Portable addon/plugin engine: contract validation, host sessions, guests, streams, instances, package services and runtime backends, as static and shared libraries with public C headers |
 | [`ledger`](ledger/README.md) | CMake | Portable graph store, recorder and supervisor, with host-resource collection and private volumes |
 | [`agenda`](agenda/README.md) | CMake | Workflow definitions, run transitions and claims expressed as Ext graph transactions |
 

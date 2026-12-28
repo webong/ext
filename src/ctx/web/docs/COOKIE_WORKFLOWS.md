@@ -24,7 +24,7 @@ these sources through their existing source links/source sets.
 
 All successful exports and native read results contain credentials. Errors from
 parsing and conversion do not include values. The shared workflow fixture file is
-`testdata/cookie/v2/workflows.json`, run by Go, Swift and Java tests.
+`tests/fixtures/web/cookie/v2/workflows.json`, run by Go, Swift and Java tests.
 
 ## Swift
 

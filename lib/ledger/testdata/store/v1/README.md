@@ -12,6 +12,8 @@ consumer's vocabulary.
 | `objects.json` | The object layout of a durable store over a caller's backend: content-addressed objects, Merkle maps and a head ref moved by compare-and-swap, with map vectors |
 | `cases.json` | The operation cases |
 | `fingerprints.json` | Canonical JSON and SHA-256 of transactions, which idempotency keys bind to |
+| `privilege-cases.json` | Validation, ordering and declined-prompt cases for the `ext.privilege` elevated-action audit namespace |
+| `govern-cases.json` | Consumer capability binding validation and drift-detection cases for the `ext.govern` namespace |
 
 ## Cases
 
@@ -50,7 +52,7 @@ Live delivery is tested by each implementation: a watch delivers later commits i
 closes when its buffer fills, its context ends or the store closes, and closes when its cursor
 falls below the history floor. Concurrent writers, including other processes on one durable store,
 lose no commit. A closed store answers `unavailable`, a canceled context `canceled` and an expired
-one `timeout`, before any other check. In C these are `lib/ledger/tests/behaviour.c`; in Go, `storetest.RunBehaviour` and the
+one `timeout`, before any other check. In C these are `lib/ledger/tests/behaviour.c`; in Go, `ledgertest.RunBehaviour` and the
 multi-process tests of the file store.
 
 ## Canonical JSON
@@ -96,4 +98,4 @@ layout. Its durable recovery and history checks are in
 ## Not covered
 
 Replication, migrations from the retired JSON snapshot store, full-text or attribute queries, and the recorder's `ext.system`
-vocabulary, which is the recorder's own schema (`graph.Schema()`), not part of this contract.
+vocabulary, which is the recorder's own schema (`lib/ledger/testdata/recorder/v1/vocabulary.json`, exposed by `ext_ledger_recorder_vocabulary`), not part of this contract.

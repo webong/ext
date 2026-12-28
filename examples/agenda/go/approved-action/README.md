@@ -1,7 +1,7 @@
 # An action with explicit approval and recovery
 
 This application runs **inspect → propose → approve → execute → verify** using
-Agenda, the C Ledger, and reviewed Plugin snapshots. It has two execution profiles:
+Agenda, the C Ledger, and reviewed Pledge snapshots. It has two execution profiles:
 
 - A JSON-line guest, demonstrated by `../artifact-guest`, stages one reviewed file.
 - An installed Ext adapter performs caller-supplied operations. The adapter owner

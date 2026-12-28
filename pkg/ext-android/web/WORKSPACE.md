@@ -89,18 +89,11 @@ Android SDK and build-tools, with no NDK or plugin engine. The checks exercise
 document-start, document-end and document-idle timing where available, frame
 scope, page overrides, rejected updates, control-view isolation, removal and closure.
 
-Verified locally on 2026-12-12 with `scripts/web-android.sh` (1,221 checks,
-zero failures) and `swift test --package-path pkg/ext-darwin/web` (74 tests,
-four skipped, zero failures). The Swift and Android JVM suites both read the
-shared userscript-profile fixtures. On an Android 14 (API 34) arm64 emulator
-with WebView 161.0.8217.0, `scripts/web-workspace-android.sh --without-androidx`
-passed 141 checks. The AndroidX 1.16 workspace runs passed their attached-view
-document-end/idle timing, frame-scope, rejected-update and removal checks, then
-timed out in the later live-store workspace suite when WebView stopped returning
-JavaScript evaluation callbacks (149 and 152 checks passed before that timeout).
-The minified app-consumer suite passed all 9 tests against the locally built
-`ext-android-0.5.0` AAR with timing support required. This is a local release
-candidate, not a published 0.5.0 artifact.
+To verify portable rules and workspace behavior locally:
+
+- Run `scripts/web-android.sh` (and `swift test --package-path pkg/ext-darwin/web` on macOS) to check the shared userscript-profile fixtures on the host.
+- Run `scripts/web-workspace-android.sh --without-androidx` against an Android emulator or device to verify navigation and the optional-dependency boundary without AndroidX.
+- Run `scripts/web-workspace-android.sh` with `EXT_ANDROIDX_CLASSPATH` pointing at AndroidX WebKit 1.16+ and its runtime dependencies to exercise document-start, document-end, and document-idle timing, frame scope, rejected updates, and removal on a capable WebView provider.
 
 To verify the packaged SDK and its reflection keep rules, pass an AAR and enable
 R8. Supply dependency AARs so their own consumer rules are included alongside

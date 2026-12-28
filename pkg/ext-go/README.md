@@ -7,10 +7,10 @@ module of its own and a program that wants less takes less:
 
 | Module | For |
 | --- | --- |
-| [`core`](core) | shared plugin and ledger contracts, observation types, plugin validation and driver selection |
-| [`engine`](engine) | retiring Go implementations, guest/package helpers, and compatibility exports for core definitions |
-| [`cengine`](cengine) | native loading, fetching, binding generation, C guest mechanics and native ledger bindings |
-| [`cgoengine`](cgoengine) | plugin API: C host and package store through linked cgo or a shared native library |
+| [`core`](core) | protocol-neutral WebAssembly host contract (`core/wasm`) |
+| [`engine`](engine) | shared plugin contracts (`engine/plugin`, `engine/plugin/interop`), guest authoring, transports, validation and test-only `refhost` |
+| [`cengine`](cengine) | primary Go API for `lib/pledge` (`cengine/pledge`), `lib/ledger` (`cengine/ledger`) and `lib/agenda` (`cengine/agenda`), driver selection (`cengine/driver`), library opener (`cengine/library`), `fetch`/`bind` and C guest mechanics |
+| [`cgoengine`](cgoengine) | cgo drivers (`pledge/linked`, `ledger`) and compatibility forwarder (`cgoengine/pledge`) |
 | [`c2goengine`](c2goengine) | translated-C implementations and bindings (no cgo, no C compiler in the consuming build) |
 | [`hashicorp`](hashicorp) | the HashiCorp go-plugin (gRPC) backend |
 | [`yaegi`](yaegi) | independent Go source plugin backend; added separately from the umbrella |
@@ -64,8 +64,8 @@ over a child process the engine starts or a Go backend supplied through
 described event interface; C retains admission and lifecycle ownership. `tests/crosslang` holds lib/pledge's generated binding, with the session
 adapter that holds it to the differential checks cgo and c2go pass.
 
-`cgoengine` and `c2goengine` keep their own APIs until they reach the same interface and register
-with `cengine`; there is no package that chooses between the engines.
+`cgoengine` and `c2goengine` register their drivers with `cengine/library` from `init`;
+`cengine/driver` and `cengine/library.Select` choose among registered drivers and purego (respecting `EXT_ENGINE`).
 
 See [module history](../../docs/module-history.md#migration) for the migration table from the
 earlier import paths.

@@ -15,7 +15,8 @@ the test machine.
 `expected.effects: []` prohibits installer actions, global environment changes, shell-profile
 writes and changes to system defaults. In particular Xcode selection and Homebrew linking
 stay unchanged. The fixture does not authorize installation. Approved installation and
-rescan belong to the separate action workflow, whose network policy is still undecided.
+rescan belong to the separate action workflow ([the adapter actions ADR](../../../../../docs/adr-adapter-actions.md),
+which permits pinned local and pinned HTTPS sources).
 
 Runners compare the status, chosen ID, deciding rule, binding, exclusions and effects, and
 repeat selection with reversed input order. Partial coverage retains the supplied claim;

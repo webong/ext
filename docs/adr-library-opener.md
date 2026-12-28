@@ -1,7 +1,8 @@
 # The library opener: ext-go carries no C
 
 Status: accepted on 2026-11-22, amended on 2026-11-23 (decisions 5 to 7: a project fetches the C
-before it builds; decision 8: Go binds the C libraries, like every other language). Steps 1 and 2 are built; the rest is the order in [Steps](#steps).
+before it builds; decision 8: Go binds the C libraries, like every other language). Steps 1 to 7
+and the adoption sections below are built.
 
 ## Context
 
@@ -208,10 +209,11 @@ CTX uses its current `ledger/` C file store directly. The old `graph.db` importe
 has been removed; existing SQLite files are left untouched and are not read.
 The frozen SQL fixtures and the native SQLite backend were removed on 2026-12-21.
 
-The CLI bundle carries both C libraries. Ext gives private product guests the
-ledger's library path, and standalone Go consumers explicitly load or provide
-the library before calling `Bind`. Installation verifies a CTX graph operation
-using the bundled ledger outside the source workspace.
+The CLI release archive carries all three C libraries (`libext_pledge_host`,
+`libext_ledger`, and `libext_agenda`) under `ext-lib/` and no longer bundles CTX
+(amended 2026-12-15 / 2026-12-24; products are installed separately beside `ext`).
+Standalone Go consumers explicitly load or provide the library before calling
+`Bind`.
 
 ### Authenticated nested shell calls
 

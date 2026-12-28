@@ -2,8 +2,9 @@
 
 Go `bundle.Run`, Swift `ExtWebKit.BundleRunner`, and Java
 `io.ext.web.android.BundleRunner` run an immutable directory of web
-content. All implementations live in `src/ctx/web`; the mobile SDK packages ship
-these sources. They do not depend on the plugin engine, Expo, or product adapters.
+content. The Go implementation lives in `src/ctx/web/engine/bundle`, Swift in
+`pkg/ext-darwin/web`, and Java in `pkg/ext-android/web`. They do not depend on
+the plugin engine, Expo, or product adapters.
 
 The mobile runner owns a WebView and an ephemeral IPv4 loopback HTTP origin.
 Attach the view before starting the run. The shared `bundle/shim.js` is injected

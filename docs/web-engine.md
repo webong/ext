@@ -58,7 +58,8 @@ uses it to host a WASI plugin guest in a browser.
 The page script is one file, `src/ctx/web/engine/bundle/shim.js`, used the same way on every
 transport. The Swift and Java hosts embed a generated copy of it, so after **any** change
 to `shim.js` run `scripts/plugin-mobile-assets.sh` and commit the two files it writes, or
-the Plugin SDK CI job fails (`--check` verifies them). A page sees:
+`scripts/plugin-crosslang.sh` and the darwin/android jobs under `runtime/*` in
+`.github/workflows/runtime.yml` fail (`--check` verifies them). A page sees:
 
 | | |
 | --- | --- |
@@ -156,9 +157,11 @@ opposed to a simulator and an emulator.
 
 The two-way channel (the page answering a host's `ping` with `pong`, then exiting on
 `bye`) ran in Chrome, Safari and Firefox on macOS, in Mobile Safari in the iOS
-Simulator, and in Chrome on an Android emulator. The iOS and Android native
-transports above were checked only by running the page script against mock message
-handlers; no app has used them yet.
+Simulator, and in Chrome on an Android emulator. Both native webview transports
+(`WebViewPluginHost` over `WKWebView` in `pkg/ext-darwin` and over Android `WebView`
+in `pkg/ext-android`) are also verified with the Rust WebAssembly reactor passing
+all 9 conformance checks on macOS, in the iOS 18.3 Simulator, and on an Android 14
+(API 34) emulator (see [the WebAssembly reactor ABI](plugin-reactor-abi.md#hosts-and-what-is-verified)).
 
 ## A second, independent run (reported, not re-run here)
 
@@ -177,10 +180,13 @@ emulator and simulator results only:
 | iOS 18.3 Simulator | outside fetch | blocked |
 | In-app WKWebView (`pkg/ext-darwin`, Rust reactor) | handshake and echo | pass: start-up 8.24 s, handshake 38 ms, Unicode echo 1.9 ms |
 
-Two things worth knowing from it: the first two attempts to open the page in the
+Two things worth knowing from that run: the first two attempts to open the page in the
 simulator's Safari failed with "Operation timed out" (error 60) and the third worked, so
 a host that drives the simulator should retry the open; and closing by the Back button
 was noticed only by the heartbeat timeout, so a closed page can take up to the heartbeat
-period to be reported. Still unverified: physical phones, iOS close detection, the
-Android in-app WebView host, and the full native conformance suite.
+period to be reported. Both in-app `WKWebView` (`pkg/ext-darwin`, macOS and iOS 18.3
+Simulator) and in-app Android `WebView` (`pkg/ext-android`, Android 14 emulator) have
+since been verified against the 9-check Rust reactor suite (see
+[the WebAssembly reactor ABI](plugin-reactor-abi.md#hosts-and-what-is-verified)).
+Still unverified: physical phones and iOS close detection.
 

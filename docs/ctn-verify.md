@@ -1,8 +1,8 @@
 # ctn verify
 
-`ctn verify FILE` runs content through a sandboxed [evaluator](evaluator-adapters.md) and says
-whether it ran cleanly. It is the first consumer of the evaluator contract: it uses an
-evaluator's reported `isolation` to decide whether the content may run at all.
+`ctn verify FILE` runs content through a sandboxed [evaluator](evaluator-adapters.md) admitted by
+CTO and says whether it ran cleanly. It is the first consumer of verified evaluator execution:
+CTN never relies on discovery metadata alone to decide whether untrusted content may run.
 
 ```sh
 ctn verify module.wasm
@@ -10,21 +10,26 @@ ctn verify --timeout 5s --json contract.hex
 ctn verify --engine wasm --selection wasmtime component.wasm
 ```
 
-CTN consumes evaluator capabilities from ext adapters. `ctn verify` and
-the `ctn.Run` Go library use the same implementation and configured adapter home;
-CTX does not need to be running. `ext` is the main installation entry point,
-currently through `ext package install`. `ctn adapter ls` lists installed
-adapters; CTN still applies its own capability and isolation checks before use.
+CTN is a standalone program (`src/ctn`, `package main`) that consumes evaluator capabilities
+from ext adapters in the configured home; CTX does not need to be running. When started by a
+host as an installed Ext package, CTN also serves `ext.content.verify/v1` over `ext.io.pc/v1`
+using the same verification flow. `ext` is the main installation entry point, through
+`ext package install`. `ctn adapter ls` lists installed adapters; CTN still applies its own
+capability, trust, and sandbox-admission checks before use.
 
 ## Rules
 
-- **Only sandboxed evaluators run content.** `ctn` asks the evaluator for its `observe` output
-  and runs the content only if the evaluator reports `isolation: sandboxed`. With
-  `--selection`, that selection's context must be sandboxed. Without one, every context
-  the evaluator offers must be, because the adapter chooses which runs. A `host` evaluator such
-  as `jvm`, a `restricted` one, an evaluator that reports nothing, and output that cannot be
-  read all mean the content is not run.
-- **The evaluator must be trusted**, with `ext package trust NAME`, like any ext adapter.
+- **Only sandboxed evaluators admitted by CTO run content.** `ctn` invokes the evaluator's
+  `run-verified` operation through CTO's `ext.sandbox.admission/v1` contract rather than
+  relying on `observe` reporting `isolation: sandboxed`. Before guest code executes, the
+  evaluator writes its live sandbox report and waits for approval. CTO approves only an
+  accepted boundary (`runtime`, `confined`, `container`, or `kernel`) enforcing every required
+  class with fresh state and no host access.
+- **Both the evaluator and CTO must be installed and trusted**, with `ext package trust NAME`.
+  CTN reaches CTO through `ext.sandbox.admission/v1` (via the host when started as a package,
+  or via the engine's execution graph when run standalone). If no trusted CTO package is
+  installed, or if the evaluator is untrusted or cannot supply accepted sandbox evidence, `ctn`
+  does not run the content and reports `UNSUPPORTED`.
 - **The evaluator is chosen by the file's extension** (`.wasm` is `wasm`; `.evm` and `.hex`
   are `evm`), or named with `--engine`. Anything else needs `--engine`.
 - **`--timeout`** (default 30 seconds) is passed to the evaluator, and `ctn` adds its own
@@ -37,7 +42,7 @@ adapters; CTN still applies its own capability and isolation checks before use.
 | --- | --- | --- |
 | `PASS` | 0 | the content ran and exited 0 |
 | `FAIL` | 1 | the content ran and failed; its own exit status is reported as `exitCode` |
-| `UNSUPPORTED` | 3 | it could not be checked: the evaluator is untrusted or not sandboxed, or it cannot run this input (exit 126 or 127 from the evaluator) |
+| `UNSUPPORTED` | 3 | it could not be checked: CTO or the evaluator is missing or untrusted, sandbox admission was denied, or the evaluator cannot run this input (exit 126 or 127) |
 | `TIMEOUT` | 124 | it did not finish in time |
 | (usage) | 2 | the arguments or file are wrong, or no evaluator adapter is installed |
 
@@ -46,7 +51,7 @@ module, says nothing about whether the content is good.
 
 Every verdict carries the SHA-256 of the file, so a result names exactly what was
 checked. With `--json` it is one object: `verdict`, `file`, `sha256`, `engine`,
-`selection`, `isolation`, `exitCode`, `millis` and `reason`.
+`selection`, `isolation`, `boundary`, `sandbox`, `exitCode`, `millis` and `reason`.
 
 ## What it does not do
 

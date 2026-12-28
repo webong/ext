@@ -1,28 +1,18 @@
 # ext
 
-Ext is a toolkit for building extensible software.
+Ext lets software expose, discover and use capabilities across programs and languages.
+Use the `ext` CLI to inventory, resolve and govern the software on a machine across
+package managers under one trust model, or embed its C libraries and language bindings
+directly in your own applications.
 
-Use it to expose APIs, load plugins, and connect capabilities across implementations
-and languages. Plugins can extend an application, use other plugins, and expose
-extension points of their own.
+See the [product direction](docs/adr-product-direction.md), [architecture](docs/adr-architecture.md),
+and [runnable examples](examples/README.md).
 
-Use the **CLI** to install and run plugins from your shell, or embed the
-**libraries** in your own software. See the [runnable examples](examples/README.md).
+## Manage your machine
 
-## Use ext from the shell
-
-`ext` is the public executable and a host for dynamically discovered command
-plugins. Install packages, inspect what is available, then invoke the commands
-they provide. Plugin-specific usage belongs in each plugin's documentation.
-
-| Command | Purpose |
-| --- | --- |
-| `ext commands` | List available commands |
-| `ext package` | Install, trust, manage, and [serve](docs/plugin-interoperability.md#same-machine-peers) plugin packages |
-| `ext resource` | Discover providers, inspect resources and invoke explicitly declared operations |
-| `ext source` | Manage cached package catalogs without granting execution trust |
-| `ext bundle` | Plan and install pinned package groups; fetch native artifacts and generate bindings |
-| `ext which <command>` | Show which implementation supplies a command |
+`ext` brings software managed by different tools (Homebrew, npm/nvm, pip/python,
+Docker/Podman, Xcode, Android SDK and more) into one inventory with explicit provenance,
+trust and approval—without replacing those managers.
 
 ### Install
 
@@ -35,117 +25,90 @@ curl -fsSL https://webong.dev/ext/install.sh | sh
 On Windows, download and run [install.ps1](https://webong.dev/ext/install.ps1)
 from PowerShell.
 
-Install adapters from an Ext package source. Each adapter can use any language
-that implements its Ext contract. See [package sources](docs/source-management.md).
+The `ext` release archive carries the `ext` executable and the three native engine
+libraries (`pledge`, `ledger` and `agenda`). Products built on Ext (`ctx`, `ctn`, `cto`)
+are standalone programs installed separately with `scripts/install-product.sh` (or
+`scripts/install-product.ps1`).
 
-### Discover and invoke plugins
+### Shell commands
 
-```sh
-ext commands
-ext which <command>
-ext <command> [args]
-```
+| Command | Purpose |
+| --- | --- |
+| `ext package` | Install, trust, verify, pack, seal, serve and manage addon packages |
+| `ext package inventory [scan]` | Scan trusted manager adapters and inspect installed software in the ledger |
+| `ext package claims [scan]` | Record and inspect capability claims backed by observed installations |
+| `ext package resolve` | Resolve capability requirements (`jdk`, `xcode`, `android-ndk`, …) against claims |
+| `ext package govern` | Bind consumer capabilities, detect drift and audit trust and privilege grants |
+| `ext package grant \| revoke` | Manage per-action elevation grants separately from package trust |
+| `ext source` | Manage cached package catalogs without granting execution trust |
+| `ext bundle` | Plan and install pinned package groups; fetch native libraries and generate bindings |
+| `ext resource` | Discover providers, inspect resources and invoke declared operations |
+| `ext bridge --config <path>` | Bridge a reviewed JSON-line addon configuration |
+| `ext commands` / `ext which <cmd>` | List or locate commands supplied by installed addon command packages |
 
-`<command>` is a name supplied by an installed command plugin. The CLI resolves
-and dispatches it through the plugin contract. Installing another compatible
-command package extends the available commands without rebuilding the CLI.
+Install adapters from an Ext package source (see [package sources](docs/source-management.md)).
+Installing a package never grants permission to run it: review and approve packages
+explicitly with `ext package trust`, and approve elevated actions separately with
+`ext package grant`. See [package management](docs/adr-cli-package-model.md) and
+[command dispatch](docs/adr-ext-command.md).
 
-All plugin packages share one default installed store. Legacy command and adapter
-stores are no longer imported. Reinstall reviewed packages into the current store and
-approve them explicitly; existing files are left untouched.
-See [package management](docs/adr-cli-package-model.md) and
-[command dispatch](docs/adr-ext-command.md) for discovery and trust rules.
+## Write an adapter or package
 
-## A network of plugins
-
-Plugins can be both providers and consumers. An adapter may depend on a
-program's contracts; that program can use capabilities provided by other
-adapters. One implementation can serve several consumers.
-
-A **library dependency** is code imported when software is built. A **plugin
-dependency** is a declared requirement fulfilled by another implementation at
-runtime. Collaboration through public plugin contracts does not require
-importing another program's private implementation.
-
-Packages describe implementations and dependencies; hosts resolve compatible
-implementations and apply trust and authorization before use. Installation or
-contract compatibility alone does not grant permission. Hosts retain control
-of selection, routing and lifecycle, including how missing dependencies and
-failures are handled.
-
-## Use ext in software
-
-Embed the libraries you need; using them does not require running the CLI.
-Your application defines its APIs, chooses implementations and owns policy.
-Ext supplies reusable contracts, validation, package integrity, invocation and
-lifecycle mechanisms.
+An **addon** is any program that makes a pledge (a versioned contract) over
+`ext.io.pc/v1`—adapters, resource guests, command packages and products alike.
+Packages can be both providers and consumers, collaborating through declared contracts
+and host-routed execution plans without importing one another's implementation.
 
 | You want to… | Start with |
 | --- | --- |
-| Expose extension points or implement a plugin | [Plugin contract](docs/adr-plugin-contract.md), [runtime authoring](docs/plugin-runtimes.md) |
-| Embed the native plugin engine | [`lib/pledge`](lib/pledge/README.md) |
-| Use Go engines and runtime backends | [`pkg/ext-go`](pkg/ext-go), [engine selection and library loading](docs/adr-library-opener.md) |
-| Use another language or a mobile platform | [SDKs and bindings](pkg/README.md#plugin-language-sdks-and-bindings) |
-| Store a graph, record observations or supervise processes | [`lib/ledger`](lib/ledger/README.md) |
-| Use native OS mechanisms | The platform packages [`ext-darwin`](pkg/ext-darwin/README.md), [`ext-android`](pkg/ext-android/README.md), [`ext-windows`](pkg/ext-windows/README.md) and [`ext-linux`](pkg/ext-linux/README.md); host-resource collection and private volumes in [`lib/ledger`](lib/ledger/README.md) |
-| Expose or consume system capabilities through Ext | [`src/ctx/system`](src/ctx/system/README.md) |
-| Work with web content, WebViews or WebAssembly | [`src/ctx/web`](src/ctx/web/docs/OVERVIEW.md) for contracts and guests; each platform package's `web` library for native WebViews; [`pkg/ext-go/wasm`](pkg/ext-go/wasm) for the Go runtime |
-| Build code that runs inside a browser extension | [`pkg/ext-web`](pkg/ext-web/README.md) |
-| Use intelligence capabilities | [`src/ctn/contract`](src/ctn/contract/README.md) for contracts and guests; each platform package's `int` library for native mechanisms |
+| Author a tool or provider adapter | [Adapter authoring](docs/adapter-authoring.md), [Adapter API](docs/adapter-api.md), [Adapter repositories](docs/adapter-repositories.md) |
+| Pack, seal, test and publish a package | [Package authoring](docs/package-authoring.md), [Source management](docs/source-management.md) |
+| Implement an addon contract or runtime guest | [Plugin contract](docs/adr-plugin-contract.md), [Runtime authoring](docs/plugin-runtimes.md), [Extension author DX](docs/adr-extension-authoring-dx.md) |
+| Expose or consume machine/web/intelligence capabilities | [`src/ctx/system`](src/ctx/system/README.md), [`src/ctx/web`](src/ctx/web/docs/OVERVIEW.md), [`src/ctn/contract`](src/ctn/contract/README.md), [`src/cto/sandbox`](src/cto/sandbox/README.md) |
 
-The portable C libraries (libext) live in `lib/`, and language bindings and platform
-packages live in `pkg/`. Each platform package carries its OS-provided implementations
-for web, intelligence, actions such as clipboard and capture, and networking, in the
-platform's language. `lib/ledger` owns host-resource
-collection and private-volume lifecycle alongside its graph, recorder and
-supervisor.
+Provider- and tool-specific adapters live outside this repository in the
+[adapter repositories](docs/adapter-repositories.md) (`xallet/tab`, `xallet/zip`,
+`xallet/vat`, `xallet/tip`) and release independently as sealed Ext packages.
 
-Each capability is a versioned contract: Go records, rules and provider interfaces owned by
-the product that uses it (`src/ctx/system`, `src/ctx/web`, `src/ctn/contract`), held to the
-language-neutral fixtures in `tests/fixtures` that every platform package runs. Resource
-guests expose a platform library as an installable Ext capability and sit beside that
-library; the native libraries do not depend on the guests. Integrations with
-selectable products and providers are adapters, which live outside ext in the
-[adapter repositories](docs/adapter-repositories.md), and consuming
-applications choose policy.
+## Embed ext
 
-See [package authoring](docs/package-authoring.md) for contract-neutral builds,
-directory packing, static checks and installed-package diagnostics.
+Embed only the libraries you need—no CLI required. Your application defines its APIs,
+chooses implementations and owns policy; Ext supplies contracts, verification, package
+trust, invocation, graph storage and workflow evaluation.
 
-Plugin implementations can use supported process, in-process, WebAssembly,
-HashiCorp or C ABI backends. Shared transport does not make unrelated APIs
-compatible: extensions implement the contracts their host accepts.
+| You want to… | Start with |
+| --- | --- |
+| Embed the portable C engine | [`lib/pledge`](lib/pledge/README.md) (addons & sessions), [`lib/ledger`](lib/ledger/README.md) (graph, recorder, supervisor, host resources), [`lib/agenda`](lib/agenda/README.md) (workflow graphs & approved actions) |
+| Host or author addons in Go | [`pkg/ext-go`](pkg/ext-go/README.md), [library opener & drivers](docs/adr-library-opener.md), [getting started guide](docs/guide.md) |
+| Use another language or mobile SDK | [SDKs and bindings](pkg/README.md) (Rust, Zig, TypeScript, Python, Ruby, PHP, Lua, .NET, Apple/Swift, Android/Java) |
+| Use native OS mechanisms directly | [`ext-darwin`](pkg/ext-darwin/README.md), [`ext-android`](pkg/ext-android/README.md), [`ext-windows`](pkg/ext-windows/README.md), [`ext-linux`](pkg/ext-linux/README.md) |
+| Run WebAssembly addons or sandboxes | [`pkg/ext-go/wasm`](pkg/ext-go/wasm/README.md), [`lib/pledge/wamr`](lib/pledge/wamr/README.md) |
+| Build browser extension peer messaging & helpers | [`pkg/ext-web`](pkg/ext-web/README.md) |
 
-Go libraries are independently versioned modules. Choose only the modules you
-need, and use their published versions; the root `go.work` joins them for
-repository development. Current source paths may precede publication. See
-[module versioning](docs/module-versioning.md) for tags and distribution.
-
-Programs under `src/` also export Go libraries. Their package guests expose
-commands through the same plugin contract; the CLI does not import their
-product modules.
-
-The [extension-author DX ADR](docs/adr-extension-authoring-dx.md) describes the
-next layer of tooling: discovery, scaffolding, application contract tests and
-consistent diagnostics. It distinguishes that direction from implemented
-engine and archive support.
+The portable C libraries (`libext`) live in `lib/`, and every language binding and
+platform package builds on them. Go hosts reach `lib/pledge`, `lib/ledger` and
+`lib/agenda` through `pkg/ext-go/cengine` over `purego`, `cgo` or `c2go` drivers; only
+the Go guest SDK and shared data model stay pure Go. Go libraries are independently
+versioned modules (joined by `go.work` for repository development); see
+[module versioning](docs/module-versioning.md).
 
 ## Repository map
 
 | Directory | Responsibility | Main components |
 | --- | --- | --- |
-| [`lib/`](lib/README.md) | libext: the portable C libraries the bindings build on | `plugin`: C plugin engine; `ledger`: C graph, recorder, supervisor and host-resource mechanics |
-| [`pkg/`](pkg) | Public language SDKs, bindings and platform packages | Go, Rust, Zig, TypeScript, Python, Ruby, PHP, Lua, .NET; Web SDK; Darwin, Android, Windows and Linux platform packages, each with that platform's native mechanisms (`web`, `int`, `act`, `net`) |
-| [`src/`](src) | First-class plugins built on Ext, also available as Go libraries | `ctx`: context, with its system and web contracts; `ctn`: content, with its intelligence contracts; `cto`: control |
-| [`bin/cmd/`](bin/cmd) | The public CLI: `ext`, written in C++ | Package discovery, installation and command dispatch |
-| [Adapter repositories](docs/adapter-repositories.md) | Integrations with specific products, providers, browsers and native tools, kept outside ext | [`xallet/tab`](https://github.com/xallet/tab): browsers and AI; [`zip`](https://github.com/xallet/zip): package managers, runtimes and toolchains; [`vat`](https://github.com/xallet/vat): containers and cloud; [`tip`](https://github.com/xallet/tip): OS and devices |
-| [`tests/`](tests) | Tests and fixtures spanning libraries and languages | `fixtures`: the language-neutral contract fixtures; `crosslang`: cross-language conformance and integration checks |
-| [`docs/`](docs) | Guides, contracts and architecture decisions | [Product direction](docs/adr-product-direction.md), [Architecture](docs/adr-architecture.md), [CI](docs/ci.md), [adapter authoring](docs/adapter-authoring.md) |
+| [`lib/`](lib/README.md) | `libext`: the portable C libraries every binding builds on | [`pledge`](lib/pledge/README.md) (addon engine), [`ledger`](lib/ledger/README.md) (graph, recorder, supervisor, host resources), [`agenda`](lib/agenda/README.md) (workflow graphs) |
+| [`pkg/`](pkg/README.md) | Public language SDKs, bindings and platform packages | Go, Rust, Zig, TypeScript, Python, Ruby, PHP, Lua, .NET; `ext-web`; Darwin, Android, Windows and Linux native mechanisms (`web`, `int`, `act`, `net`) |
+| [`src/`](src) | Standalone products built on Ext (`package main`, not `ext` commands) | `ctx` (context, system & web contracts), `ctn` (content verification & intelligence contracts), `cto` (control & sandbox admission) |
+| [`bin/`](bin/README.md) | Public executables shipped by Ext | [`bin/cmd`](bin/cmd/README.md): the C++ `ext` CLI |
+| [Adapter repositories](docs/adapter-repositories.md) | Product-, browser-, provider- and tool-specific adapters kept outside ext | [`xallet/tab`](https://github.com/xallet/tab) (browsers & AI), [`xallet/zip`](https://github.com/xallet/zip) (package managers & toolchains), [`xallet/vat`](https://github.com/xallet/vat) (containers & cloud), [`xallet/tip`](https://github.com/xallet/tip) (OS & devices) |
+| [`tests/`](tests) | Cross-language tests and contract fixtures | `fixtures` (language-neutral contract fixtures), `crosslang` (cross-language conformance), `embed` (static-link isolation check) |
+| [`examples/`](examples/README.md) | Runnable teaching examples across languages and bindings | `plugins/`, `ledger/`, `agenda/`, `inventory/`, `web/` |
+| [`docs/`](docs) | Guides, contracts and architecture decisions | [Product direction](docs/adr-product-direction.md), [Architecture](docs/adr-architecture.md), [CI](docs/ci.md), [Guide](docs/guide.md) |
 
-`lib`, `pkg`, `src` and `tests` are containers, not one shared package. Libraries
-do not depend on product internals; products collaborate through plugin
-contracts rather than importing one another's implementation.
-Provider-specific behavior stays in adapters, while consumers choose policy.
+`lib`, `pkg`, `src` and `tests` are containers, not one shared package. Libraries do not
+depend on product internals, and products collaborate only through Ext contracts rather
+than importing one another. Provider-specific behavior stays in adapters, while hosts
+choose policy.
 
 ## License
 

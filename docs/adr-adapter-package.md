@@ -1,5 +1,10 @@
 # Adapters are ext packages
 
+Status: accepted and implemented (historical design record). Package sealing
+now lives in `lib/pledge` (`package_seal` / `ext_pledge_package_seal`), and the
+maintained adapters moved out of this repository into `xallet/*` on 2026-11-27
+(see [adapter repositories](adapter-repositories.md)).
+
 An adapter used to have its own manifest, `adapter.toml`: flat `key = "value"`
 lines with no schema, parsed by hand, beside a package manifest, `plugin.json`
 (`ext.io/v1`), that every other ext package has. Two manifests meant two

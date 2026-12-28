@@ -5,7 +5,7 @@
 encoding and lifecycle policy. Capture of system audio or the microphone goes through
 `SystemMediaProjection` in [`capture/surface`](../surface/README.md).
 
-Errors carry the codes of `testdata/codes.json`, as C# and Swift do. A refused packet is a
+Errors carry the codes of `tests/fixtures/system/codes.json`, as C# and Swift do. A refused packet is a
 `PlaybackException` (an `IllegalArgumentException`): `invalid`, or `too_large` with the ceiling in
 its message. A sink that cannot take the packet throws `AudioException` (an `IllegalStateException`):
 `canceled` once it is closed (before the packet is judged), `busy` when the buffer accepts nothing,

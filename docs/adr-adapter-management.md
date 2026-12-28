@@ -17,17 +17,17 @@ calling it from CTN does not turn it into a separate CTN adapter.
 
 ## Current commands
 
-`ext` is the main installer and combined entry point. Adapter management is
-exposed directly through the `adapter` builtin:
+`ext` is the main installer and the engine's command (`ctx`, `ctn`, and `cto` are
+standalone programs, not `ext` commands; decided 2026-12-24). Adapter management
+runs through `ext package` and `ext source`:
 
 | Entry point | Responsibility |
 | --- | --- |
-| `ext package install <source>` | Install an ext adapter |
+| `ext package install <source>` | Install an ext package (including adapters) into the shared package store |
 | `ext package build`, `pack`, `inspect`, `trust`, `verify`, `remove` | Build, package, review, and manage ext adapters |
 | `ctx …` (the ctx program) | Consume capabilities for project contexts |
 | `ctn …` (the ctn program) | Consume capabilities for content workflows |
 | `ctn adapter ls` | List installed adapters and their trust state; read-only |
-| `ext package install <source>` | Install command packages in the command store, not the adapter store |
 
 For example, with a ready-to-run evaluator package:
 
@@ -43,11 +43,13 @@ ctn verify --engine my_evaluator example.wasm
 The evaluator must expose the capabilities and sandbox isolation CTN requires.
 Installation and trust do not bypass those product checks.
 
-CTX and CTN are separate installed packages using the same library mechanisms
-and configured adapter home. CTN does not need CTX running to consume
-an installed adapter, and does not currently provide installation commands.
-With the same home configuration, an adapter installed through either management
-entry point is visible to both products. Different home overrides may deliberately
+CTX and CTN are standalone programs using the same library mechanisms
+and configured adapter home (CTN is also installed as an Ext package for
+`ext.content.verify/v1`, whereas CTX serves no capability contract and is not an
+Ext package). CTN does not need CTX running to consume
+an installed adapter, and does not provide installation commands.
+With the same home configuration, an adapter installed through `ext package`
+is visible to both products. Different home overrides may deliberately
 isolate installations.
 
 ## Storage and compatibility
@@ -65,9 +67,15 @@ because an adapter is an ext adapter and the product that invokes it is only one
 its hosts. CTX and CTN provide their own hooks and listen; they define no `CTX_`
 binding of their own. This is a hard cut: the former `CTX_` names are not read, so an
 adapter installed before the change must be reinstalled. CTX and CTN use the
-same home through Ext. `EXT_EXECUTABLE` names the Ext binary for adapter calls
-from the CTX package. `ext.adapter/v1` metadata and `.ctxadapter`
+same home through Ext. `EXT_EXECUTABLE` names the invoking `ctx` binary for adapter calls
+from CTX. `ext.adapter/v1` metadata and `.ctxadapter`
 suffixes are serialized names and are unchanged.
+
+The shared trust ledger is `EXT_HOME/packages/.package-trust.json`; approval
+scopes remain distinct. Old command/adapter directories and trust files are no
+longer imported. Reinstall reviewed packages into the current store and approve
+them explicitly. A custom `EXT_ADAPTER_HOME` selects an isolated adapter store;
+`ext package` always manages its shared package root.
 
 ## Shared implementation
 
@@ -98,10 +106,3 @@ command, CTN and CTO sealed and trusted as packages, and a changed executable re
 - [Build an ext adapter](adapter-authoring.md)
 - [The ext command](adr-ext-command.md)
 - [Ownership rules](../AGENTS.md#adapter-ownership)
-
-
-The shared trust ledger is `EXT_HOME/packages/.package-trust.json`; approval
-scopes remain distinct. Old command/adapter directories and trust files are no
-longer imported. Reinstall reviewed packages into the current store and approve
-them explicitly. A custom `EXT_ADAPTER_HOME` selects an isolated adapter store;
-`ext package` always manages its shared package root.

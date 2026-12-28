@@ -3,7 +3,6 @@ package app
 import (
 	"fmt"
 	"io"
-	"path/filepath"
 	"regexp"
 	"sort"
 	"strings"
@@ -13,7 +12,7 @@ import (
 )
 
 // A kind (php, jvm) can be supported by several adapters. Which one a caller
-// should use is a preference the user states, per project in .ctx or for the whole
+// should use is a preference the user states, per project in its ctx.toml or for the whole
 // user in config.toml, and resolve reports it; nothing is chosen when none is set.
 
 var kindName = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
@@ -23,7 +22,7 @@ var kindName = regexp.MustCompile(`^[a-z][a-z0-9_]*$`)
 // ctx default ls.
 func kindDefaultCommand(resolver *config.Resolver, args []string, stdout, stderr io.Writer) int {
 	usage := func() int {
-		fmt.Fprintln(stderr, "ctx: default needs <kind> <adapter> [--global], <kind> --clear [--global] or ls")
+		fmt.Fprintln(stderr, "ctx: default needs <kind> <adapter> [--global|--file <name>], <kind> --clear [--global|--file <name>] or ls")
 		return 2
 	}
 	if len(args) == 0 {
@@ -41,18 +40,32 @@ func kindDefaultCommand(resolver *config.Resolver, args []string, stdout, stderr
 		return 2
 	}
 	global, clear := false, false
+	fileName := ""
 	var names []string
-	for _, arg := range args[1:] {
-		switch arg {
-		case "--global":
+	for index := 1; index < len(args); index++ {
+		switch arg := args[index]; {
+		case arg == "--global":
 			global = true
-		case "--clear":
+		case arg == "--clear":
 			clear = true
+		case arg == "--file" && index+1 < len(args) && args[index+1] != "":
+			index++
+			fileName = args[index]
+		case strings.HasPrefix(arg, "--file=") && arg != "--file=":
+			fileName = strings.TrimPrefix(arg, "--file=")
+		case arg == "--file" || arg == "--file=":
+			return usage()
 		default:
 			names = append(names, arg)
 		}
 	}
-	projectFile := filepath.Join(currentDirectory(), ".ctx")
+	if global && fileName != "" {
+		return usage()
+	}
+	projectFile, err := projectFilePath(resolver, fileName, stderr)
+	if err != nil {
+		return reportErrorCode(stderr, err, 2)
+	}
 	key, path := config.KindKey(kind), projectFile
 	if global {
 		key, path = config.KindKey(kind)+"_default", resolver.ConfigPath

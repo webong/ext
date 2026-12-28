@@ -35,7 +35,7 @@ APP_ENV = "development"
 profile = "client"
 podman = "project-podman"
 `)
-	writeFile(t, filepath.Join(project, ".ctx"), `docker = "local-docker"`+"\n")
+	writeFile(t, filepath.Join(project, "ctx.toml"), `docker = "local-docker"`+"\n")
 	if err := os.MkdirAll(child, 0o755); err != nil {
 		t.Fatal(err)
 	}

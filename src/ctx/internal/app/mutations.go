@@ -19,6 +19,11 @@ var profileNamePattern = regexp.MustCompile(`^[A-Za-z0-9._-]+$`)
 var environmentNamePattern = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
 func setContext(resolver *config.Resolver, args []string, stdout, stderr io.Writer) int {
+	fileName, args, err := projectFileFlag(args)
+	if err != nil {
+		fmt.Fprintf(stderr, "ctx: %v\n", err)
+		return 2
+	}
 	if len(args) > 0 {
 		provider, selection, qualified := strings.Cut(args[0], ":")
 		if qualified {
@@ -43,7 +48,10 @@ func setContext(resolver *config.Resolver, args []string, stdout, stderr io.Writ
 		fmt.Fprintln(stderr, "ctx: invalid empty or multiline selection")
 		return 2
 	}
-	projectFile := filepath.Join(currentDirectory(), ".ctx")
+	projectFile, err := projectFilePath(resolver, fileName, stderr)
+	if err != nil {
+		return reportErrorCode(stderr, err, 2)
+	}
 	switch selector {
 	case "browser":
 		if len(options) != 0 {
@@ -146,14 +154,23 @@ func parseAdapterConfigurationValues(candidate *modpkg.Adapter, output string) (
 	return values, nil
 }
 
-func clearContext(args []string, stdout, stderr io.Writer) int {
+func clearContext(resolver *config.Resolver, args []string, stdout, stderr io.Writer) int {
+	fileName, args, err := projectFileFlag(args)
+	if err != nil {
+		fmt.Fprintf(stderr, "ctx: %v\n", err)
+		return 2
+	}
 	if len(args) > 1 {
 		fmt.Fprintln(stderr, "ctx: clear accepts at most one selector")
 		return 2
 	}
-	projectFile := filepath.Join(currentDirectory(), ".ctx")
+	projectFile, err := projectFilePath(resolver, fileName, stderr)
+	if err != nil {
+		return reportErrorCode(stderr, err, 2)
+	}
 	if len(args) == 0 {
-		if err := os.Remove(projectFile); err != nil && !os.IsNotExist(err) {
+		// The selections go; sections the developer wrote, such as [env], stay.
+		if err := config.ClearFlat(projectFile); err != nil {
 			return reportError(stderr, err)
 		}
 		fmt.Fprintf(stdout, "cleared %s\n", projectFile)
@@ -222,6 +239,11 @@ func profileCommand(resolver *config.Resolver, args []string, stdout, stderr io.
 		}
 		return 0
 	case "use":
+		fileName, rest, err := projectFileFlag(args[1:])
+		if err != nil {
+			return profileUsage(stderr, err.Error())
+		}
+		args = append([]string{"use"}, rest...)
 		if len(args) != 2 || !profileNamePattern.MatchString(args[1]) {
 			return profileUsage(stderr, "profile use needs a valid profile name")
 		}
@@ -229,7 +251,10 @@ func profileCommand(resolver *config.Resolver, args []string, stdout, stderr io.
 			fmt.Fprintf(stderr, "ctx: unknown profile %s\n", args[1])
 			return 1
 		}
-		path := filepath.Join(currentDirectory(), ".ctx")
+		path, err := projectFilePath(resolver, fileName, stderr)
+		if err != nil {
+			return reportErrorCode(stderr, err, 2)
+		}
 		if err := config.SetFlat(path, "profile", args[1]); err != nil {
 			return reportError(stderr, err)
 		}
@@ -277,10 +302,15 @@ func profileCommand(resolver *config.Resolver, args []string, stdout, stderr io.
 		fmt.Fprintf(stdout, "profile %s environment: cleared %s\n", args[1], args[2])
 		return 0
 	case "clear":
-		if len(args) != 1 {
+		fileName, rest, err := projectFileFlag(args[1:])
+		if err != nil || len(rest) != 0 {
 			return profileUsage(stderr, "profile clear takes no name")
 		}
-		return clearContext([]string{"profile"}, stdout, stderr)
+		clearArgs := []string{"profile"}
+		if fileName != "" {
+			clearArgs = []string{"--file", fileName, "profile"}
+		}
+		return clearContext(resolver, clearArgs, stdout, stderr)
 	default:
 		fmt.Fprintln(stderr, "ctx: profile requires ls, show, use, set, unset, env, env-unset, or clear")
 		return 2
@@ -318,7 +348,10 @@ func profileUsage(stderr io.Writer, message string) int {
 	return 2
 }
 
+// ensureGitExclude keeps the project file out of git through the repository's
+// own .git/info/exclude: it is the developer's, so the tracked .gitignore stays.
 func ensureGitExclude(projectFile string) {
+	name := filepath.Base(projectFile)
 	command := exec.Command("git", "rev-parse", "--git-path", "info/exclude")
 	command.Dir = filepath.Dir(projectFile)
 	output, err := command.Output()
@@ -331,14 +364,14 @@ func ensureGitExclude(projectFile string) {
 	}
 	contents, _ := os.ReadFile(exclude)
 	for _, line := range strings.Split(strings.ReplaceAll(string(contents), "\r\n", "\n"), "\n") {
-		if strings.TrimSpace(line) == ".ctx" {
+		if strings.TrimSpace(line) == name {
 			return
 		}
 	}
 	_ = os.MkdirAll(filepath.Dir(exclude), 0o700)
 	file, err := os.OpenFile(exclude, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
 	if err == nil {
-		_, _ = io.WriteString(file, "\n.ctx\n")
+		_, _ = io.WriteString(file, "\n"+name+"\n")
 		_ = file.Close()
 	}
 }

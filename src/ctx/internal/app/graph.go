@@ -30,7 +30,8 @@ func graphCommand(args []string, stdout, stderr io.Writer) int {
 	resolver, resolveErr := newResolver()
 	if resolveErr == nil {
 		profile, _, _ := resolver.ActiveProfile()
-		if observeErr := system.ObserveShell(context.Background(), currentDirectory(), profile, observedSelections(resolver)); observeErr != nil {
+		cwd := currentDirectory()
+		if observeErr := system.ObserveShellIn(context.Background(), cwd, resolver.ProjectRoot(cwd), profile, observedSelections(resolver)); observeErr != nil {
 			fmt.Fprintf(stderr, "ctx: warning: could not observe shell for graph query: %v\n", observeErr)
 		}
 	}
@@ -399,7 +400,7 @@ func recordSystemContext(resolver *config.Resolver, stderr io.Writer) {
 	profile, _, _ := resolver.ActiveProfile()
 	cwd := currentDirectory()
 	selections := observedSelections(resolver)
-	if err := system.ObserveShell(context.Background(), cwd, profile, selections); err != nil {
+	if err := system.ObserveShellIn(context.Background(), cwd, resolver.ProjectRoot(cwd), profile, selections); err != nil {
 		fmt.Fprintf(stderr, "ctx: warning: could not record system context: %v\n", err)
 	}
 }

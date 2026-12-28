@@ -6,7 +6,7 @@ PowerShell implementations where Windows needs them.
 
 ## Supported capabilities
 
-- Project `.ctx`, central project map, fallback, and named-profile resolution.
+- The [project file](ctx-project-file.md) (`ctx.toml`, with `[env]`), central project map, fallback, and named-profile resolution.
 - `ctx status`, `ctx resolve`, `ctx explain`, and `ctx version`.
 - Profile environment application through `ctx env`, `ctx run --`, and `ctx shell`.
 - Provider-driven Docker, Podman, nerdctl/containerd, and Apple Container

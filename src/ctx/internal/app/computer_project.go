@@ -40,6 +40,7 @@ func computerHooksCommand(args []string, stdout, stderr io.Writer) int {
 	flags.SetOutput(stderr)
 	eventsFlag := flags.String("events", "", "comma-separated native hook events")
 	handlerFlag := flags.String("handler", "", "project hook handler executable")
+	fileFlag := flags.String("file", "", "project file to record the hooks in, for this command only")
 	if err := flags.Parse(args[2:]); err != nil || len(flags.Args()) != 0 {
 		return 2
 	}
@@ -56,7 +57,14 @@ func computerHooksCommand(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	var events []string
-	projectFile := filepath.Join(currentDirectory(), ".ctx")
+	resolver, err := newResolver()
+	if err != nil {
+		return reportError(stderr, err)
+	}
+	projectFile, err := projectFilePath(resolver, *fileFlag, stderr)
+	if err != nil {
+		return reportErrorCode(stderr, err, 2)
+	}
 	localConfig, err := config.ReadFlat(projectFile)
 	if err != nil {
 		return reportError(stderr, err)

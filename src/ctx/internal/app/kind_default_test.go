@@ -78,11 +78,11 @@ func TestKindDefaultCommandProjectAndUser(t *testing.T) {
 	if code, _, errOut := runDefault(t, "jvm", "graal"); code != 0 {
 		t.Fatalf("project set: %q", errOut)
 	}
-	data, err := os.ReadFile(filepath.Join(project, ".ctx"))
+	data, err := os.ReadFile(filepath.Join(project, "ctx.toml"))
 	if err != nil || !strings.Contains(string(data), `prefer_jvm = "graal"`) {
-		t.Fatalf(".ctx = %q, %v", data, err)
+		t.Fatalf("ctx.toml = %q, %v", data, err)
 	}
-	if code, out, _ := runDefault(t, "ls"); code != 0 || !strings.HasPrefix(out, "jvm\tgraal\t"+filepath.Join(project, ".ctx")) {
+	if code, out, _ := runDefault(t, "ls"); code != 0 || !strings.HasPrefix(out, "jvm\tgraal\t"+filepath.Join(project, "ctx.toml")) {
 		t.Fatalf("ls project = %d %q", code, out)
 	}
 

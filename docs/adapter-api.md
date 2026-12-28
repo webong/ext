@@ -309,8 +309,8 @@ the selected context with its trusted adapter before acting.
 
 Several adapters can support one kind. Nothing ranks them; the user states a
 preference with `ctx default <kind> <adapter>`, which writes `prefer_<kind>` to the
-project's `.ctx` file, or to `config.toml` as `prefer_<kind>_default` with
-`--global`. The nearest `.ctx` wins, then a project map entry or profile, then the
+project's file (`ctx.toml`, see [the ctx project file](ctx-project-file.md)), or to
+`config.toml` as `prefer_<kind>_default` with `--global`. The nearest project file wins, then a project map entry or profile, then the
 user default, the same order as every other setting. With `--supports <kind>`,
 resolve marks the contexts of that adapter `"default": true` and removes nothing, so a
 consumer can still see every candidate. `--pick` (one `--supports` kind) returns only
@@ -562,7 +562,7 @@ print|install|remove <adapter>` previews or manages project hooks in the
 native settings file declared by that adapter. Install preserves unrelated
 settings and records `computer_hook_command`,
 `computer_<adapter>_hooks`, and the exact generated patch in the current
-directory's `.ctx` file. The handler path and event list therefore resolve per
+directory's [project file](ctx-project-file.md). The handler path and event list therefore resolve per
 project when a CLI hook invokes ctx from that directory. Plugin operations
 remain adapter-owned CLI passthroughs, so native project-scope flags and
 configuration are decided by the selected adapter's CLI.
@@ -584,7 +584,7 @@ ctx computer hooks remove claude_code
 
 Claude Code hooks are written to `.claude/settings.local.json`; Codex hooks are
 written to `.codex/hooks.json`. These are project-scoped native config files,
-with the handler and event list also stored in the git-ignored `.ctx` file. The
+with the handler and event list also stored in the git-excluded project file (`ctx.toml`). The
 installer preserves existing JSON keys and other hook entries. The event list
 defaults to `PreToolUse,PermissionRequest`, and a later install without
 `--events` reuses the project-local selection. For plugin operations, ctx
@@ -835,7 +835,7 @@ The process receives `EXT_ADAPTER_API`, `EXT_ADAPTER_NAME`,
 resolved underlying CLI path with ctx's transparent shim excluded. Values for declared
 keys are exported as `EXT_ADAPTER_VALUE_<UPPERCASE_KEY>`. A `configure` operation
 prints tab-separated `key<TAB>value` records for declared keys; ctx validates and
-writes them to `.ctx`. Selections are identifiers, never credentials. Exit status 0
+writes them to the project file (`ctx.toml`). Selections are identifiers, never credentials. Exit status 0
 means success, 1 means validation or runtime failure, 2 means adapter usage error,
 and 127 should identify a missing dependency. Normal data belongs on stdout;
 diagnostics belong on stderr.

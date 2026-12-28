@@ -222,3 +222,31 @@ func TestEntrypointTransport(t *testing.T) {
 		}
 	}
 }
+
+// A package with no entrypoint starts nothing, so it may declare no contracts: a program-only
+// package ships files, such as a program its launchers put on PATH. One with an entrypoint still
+// declares a contract, and so does every descriptor a guest reports.
+func TestProgramOnlyPackage(t *testing.T) {
+	m := manifest("example/a")
+	m.Entrypoints, m.Descriptor.Contracts = nil, nil
+	if err := m.Validate(); err != nil {
+		t.Fatalf("a package with no entrypoint and no contracts: %v", err)
+	}
+	withEntrypoint := manifest("example/a")
+	withEntrypoint.Descriptor.Contracts = nil
+	if err := withEntrypoint.Validate(); err == nil {
+		t.Fatal("a package with an entrypoint and no contracts was accepted")
+	}
+	if err := m.Descriptor.Validate(); err == nil {
+		t.Fatal("a descriptor with no contracts was accepted")
+	}
+	// What Go writes, lib/pledge reads: no "contracts": null.
+	raw, err := json.Marshal(m)
+	if err != nil || strings.Contains(string(raw), "null") {
+		t.Fatalf("wrote %s: %v", raw, err)
+	}
+	var back packagekit.Manifest
+	if err := json.Unmarshal(raw, &back); err != nil || back.Validate() != nil {
+		t.Fatalf("read back %s: %v", raw, err)
+	}
+}

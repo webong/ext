@@ -19,7 +19,8 @@ namespace ext {
 
 namespace {
 
-constexpr std::uint64_t kLauncherLimit = 1 << 20;
+// A launcher may be the package's own program (a product's is): bound it like a package, not a script.
+constexpr std::uint64_t kLauncherLimit = 512ull << 20;
 
 struct Record {
   std::string path;  // the installed file

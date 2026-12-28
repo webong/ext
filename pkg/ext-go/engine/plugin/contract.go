@@ -97,15 +97,23 @@ func (ref ContractRef) Validate() error {
 	return nil
 }
 
-func (d Descriptor) Validate() error {
+func (d Descriptor) Validate() error { return d.validate(1) }
+
+// ValidateOptionalContracts validates d as Validate does but accepts a descriptor that
+// declares no contracts. That is the descriptor of a package manifest with no entrypoint:
+// such a package starts nothing, so it serves nothing, and ships files only, such as a
+// program its launchers put on PATH (lib/pledge's package.validate decides the same).
+func (d Descriptor) ValidateOptionalContracts() error { return d.validate(0) }
+
+func (d Descriptor) validate(minContracts int) error {
 	if d.APIVersion != APIVersion {
 		return fmt.Errorf("%w: unsupported apiVersion", ErrInvalid)
 	}
 	if err := d.Identity.Validate(); err != nil {
 		return err
 	}
-	if len(d.Contracts) == 0 || len(d.Contracts) > 64 {
-		return fmt.Errorf("%w: declare 1..64 contracts", ErrInvalid)
+	if len(d.Contracts) < minContracts || len(d.Contracts) > 64 {
+		return fmt.Errorf("%w: declare %d..64 contracts", ErrInvalid, minContracts)
 	}
 	if err := validateContracts(d.Contracts); err != nil {
 		return err

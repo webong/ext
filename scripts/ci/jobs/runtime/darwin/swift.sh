@@ -25,6 +25,19 @@ done
 ci_import_env
 fi
 
+# iOS Simulator: the mobile peers, whose App Group sockets and app lifecycle differ from macOS
+if [ "$RUNNER_OS" = macOS ]; then
+(
+set -euo pipefail
+# The frameworks were built for every platform by the step above. Pick an installed iPhone simulator.
+device="$(xcrun simctl list devices available | grep -m1 -E 'iPhone' | sed -E 's/^ *(.*) \(([0-9A-F-]{36})\).*/\2/')"
+[[ -n "$device" ]] || { echo 'no iPhone simulator is installed' >&2; exit 1; }
+cd pkg/ext-darwin
+xcodebuild test -scheme Ext-Package -destination "platform=iOS Simulator,id=$device" -only-testing:ExtPeerMobileTests
+)
+ci_import_env
+fi
+
 # Generic iOS ExtNetwork build
 if [ "$RUNNER_OS" = macOS ]; then
 (

@@ -3593,6 +3593,9 @@
           "pr_platform_paths": [
             "src/ctx/system/**/ios/**",
             "pkg/ext-darwin/int/model/**",
+            "pkg/ext-darwin/Sources/ExtPeerMobile/**",
+            "pkg/ext-darwin/Tests/ExtPeerMobileTests/**",
+            "lib/pledge/testdata/v1/mobile-peer-cases.json",
             "scripts/ci/jobs/runtime/darwin/swift.sh",
             "pkg/ext-darwin/act/capture/surface/Sources/ExtSurface/AppleEvent.swift",
             "pkg/ext-darwin/act/capture/surface/Tests/ExtSurfaceTests/AppleEventTests.swift",

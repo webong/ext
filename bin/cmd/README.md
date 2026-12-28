@@ -109,9 +109,11 @@ need it.
   and `--package <id>` manifest requirements).
 - `ext package grant | revoke` and `ext package inspect --grants`: record, revoke and inspect
   per-action elevation grants (`ext.grants/v1`) separately from package trust.
-- `ext package govern <bind|unbind|bindings|drift|audit>`: bind consumer capabilities in
-  `ext.govern`, detect drift against `ext.inventory.*`, and audit package trust, elevation grants,
-  privilege records and bindings together.
+- `ext package govern <bind|unbind|bindings|rule|rules|drift|audit>`: bind consumer capabilities
+  in `ext.govern`, pinned or following updates, set rules that require a pin or a version range
+  (`rule set|unset`, `rules`), detect drift against `ext.inventory.*` and the installation's live
+  paths, and audit package trust, elevation grants, privilege records, rules and bindings together
+  ([govern](../../docs/govern.md)).
 - `ext bundle plan | inspect | install`: the plan, digest and journal; an interrupted install
   resumes. A bundle's `native` jobs lay a pinned C library build out for a Go project under
   `<home>/artifacts/native/<target>`, publishing under a receipt so a destination a user changed

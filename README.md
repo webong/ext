@@ -38,7 +38,7 @@ are standalone programs installed separately with `scripts/install-product.sh` (
 | `ext package inventory [scan]` | Scan trusted manager adapters and inspect installed software in the ledger |
 | `ext package claims [scan]` | Record and inspect capability claims backed by observed installations |
 | `ext package resolve` | Resolve capability requirements (`jdk`, `xcode`, `android-ndk`, …) against claims |
-| `ext package govern` | Bind consumer capabilities, detect drift and audit trust and privilege grants |
+| `ext package govern` | Bind consumer capabilities, set pinning rules, detect drift (versions and live paths) and audit trust and privilege grants |
 | `ext package grant \| revoke` | Manage per-action elevation grants separately from package trust |
 | `ext source` | Manage cached package catalogs without granting execution trust |
 | `ext bundle` | Plan and install pinned package groups; fetch native libraries and generate bindings |

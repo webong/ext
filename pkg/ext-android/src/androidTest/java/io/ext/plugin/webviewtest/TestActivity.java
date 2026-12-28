@@ -16,7 +16,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Runs the ext.conformance/v1 reactor (assets/reactor.wasm) in a real Android WebView,
+ * Runs the ext.conformance/v1 Wasm ABI guest (assets/wasm-guest.wasm) in a real Android WebView,
  * through the real page shim, and reports to logcat under the tag EXTTEST. The same
  * checks as the iOS suite; scripts/ext-android-webview.sh runs it on an emulator.
  */
@@ -24,7 +24,7 @@ public final class TestActivity extends Activity {
     private static final String TAG = "EXTTEST";
     private int passed;
     private int failed;
-    private byte[] reactor;
+    private byte[] guest;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -37,15 +37,15 @@ public final class TestActivity extends Activity {
     }
 
     private void runAll() {
-        try (InputStream in = getAssets().open("reactor.wasm")) {
+        try (InputStream in = getAssets().open("wasm-guest.wasm")) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buffer = new byte[65536];
             for (int n; (n = in.read(buffer)) > 0; ) {
                 out.write(buffer, 0, n);
             }
-            reactor = out.toByteArray();
+            guest = out.toByteArray();
         } catch (Exception e) {
-            Log.e(TAG, "cannot read reactor.wasm: " + e);
+            Log.e(TAG, "cannot read wasm-guest.wasm: " + e);
             Log.i(TAG, "DONE passed=0 failed=1");
             runOnUiThread(this::finish);
             return;
@@ -58,7 +58,7 @@ public final class TestActivity extends Activity {
         run("a guest that honours its deadline answers first", this::honoursDeadline);
         run("a call that overruns destroys the page", this::overrun);
         run("a closed host rejects calls", this::closedHost);
-        run("a module that is not a reactor fails to start", this::notAReactor);
+        run("a module that is not a Wasm ABI module fails to start", this::notAWasmABIModule);
         Log.i(TAG, "DONE passed=" + passed + " failed=" + failed);
         runOnUiThread(this::finish);
     }
@@ -81,7 +81,7 @@ public final class TestActivity extends Activity {
     }
 
     private WebViewPluginHost host() throws Exception {
-        WebViewPluginHost host = new WebViewPluginHost(this, reactor, null, line -> Log.i(TAG, "page: " + line));
+        WebViewPluginHost host = new WebViewPluginHost(this, guest, null, line -> Log.i(TAG, "page: " + line));
         host.start(120_000).get(130, TimeUnit.SECONDS);
         return host;
     }
@@ -208,13 +208,13 @@ public final class TestActivity extends Activity {
         }
     }
 
-    private void notAReactor() throws Exception {
+    private void notAWasmABIModule() throws Exception {
         // A valid module exporting only _start: a command, which the page refuses.
         byte[] command = {0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 7, 10, 1, 6, 95, 115, 116, 97, 114, 116, 0, 0, 10, 4, 1, 2, 0, 11};
         WebViewPluginHost host = new WebViewPluginHost(this, command, null, null);
         try {
             host.start(120_000).get(130, TimeUnit.SECONDS);
-            throw new AssertionError("a command must not start as a reactor");
+            throw new AssertionError("a command must not start as a Wasm ABI guest");
         } catch (ExecutionException e) {
             Failure failure = (Failure) e.getCause();
             require(failure.kind() == Failure.Kind.PAGE, failure.kind().toString());

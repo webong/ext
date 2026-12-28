@@ -9,7 +9,7 @@ import (
 
 // CompilationCache keeps the compiled form of the modules opened with it, so opening the same
 // module again skips compilation, which is most of the cost of Open for a large module. A nil
-// cache in Options, ReactorOptions or CommandOptions compiles every time.
+// cache in Options, ABIOptions or CommandOptions compiles every time.
 //
 // Share one among the sessions of a process, and Close it after they have closed. It is safe for
 // concurrent use. It holds every module it compiles until it is closed, so it is not a budget on

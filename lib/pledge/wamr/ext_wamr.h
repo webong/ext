@@ -1,7 +1,7 @@
-/* A WebAssembly reactor backend for the shared plugin engine, on WAMR.
+/* A backend for Wasm ABI guests in the shared plugin engine, on WAMR.
  *
  * It is the in-process fallback for hosts that cannot use a platform web engine.
- * It loads a reactor (docs/plugin-reactor-abi.md) and drives its ext_pledge_guest_*
+ * It loads a Wasm ABI guest (docs/wasm-abi.md) and drives its ext_pledge_guest_*
  * exports through the engine's extension-backend interface. It is optional and
  * built only with EXT_WITH_WAMR. WAMR itself must be built with its instruction
  * metering and thread manager options on, or deadlines cannot interrupt a guest.
@@ -50,7 +50,7 @@ ext_pledge_status ext_wamr_backend_create(const uint8_t *module, size_t module_l
                                    const ext_wamr_options *options,
                                    ext_pledge_backend_extension_context *out);
 
-/* Lets the guest call its host (ext_pledge.reverse, docs/plugin-reactor-abi.md):
+/* Lets the guest call its host (ext_pledge.reverse, docs/wasm-abi.md):
  * backend_user is out->user from ext_wamr_backend_create, and host the host
  * ext_pledge_host_create made over it. Call it once, after ext_pledge_host_create and before
  * ext_pledge_host_start; offer the services with ext_pledge_host_set_services or

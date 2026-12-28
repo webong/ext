@@ -1,7 +1,7 @@
-# WAMR reactor backend
+# WAMR backend
 
 An optional backend for the shared plugin engine that runs a WebAssembly
-[reactor](../../../docs/plugin-reactor-abi.md) in process, on
+[Wasm ABI guest](../../../docs/wasm-abi.md) in process, on
 [WAMR](https://github.com/bytecodealliance/wasm-micro-runtime)'s interpreter. It is the
 fallback route for mobile hosts that cannot use the platform web engine (see the
 [decision record](../../../docs/adr-mobile-wasm.md)), and it works on desktop too. It is
@@ -14,18 +14,18 @@ ext_pledge_backend_options backend = {sizeof(backend), EXT_PLEDGE_BACKEND_EXTENS
 ext_pledge_host_create(&host_options, &backend, &host);   /* then ext_pledge_host_start, ext_pledge_host_invoke ... */
 ```
 
-A reactor may call its host through `ext_pledge.reverse` ([Calling the
-host](../../../docs/plugin-reactor-abi.md#calling-the-host)). Bind the backend to its host with
+A Wasm ABI guest may call its host through `ext_pledge.reverse` ([Calling the
+host](../../../docs/wasm-abi.md#calling-the-host)). Bind the backend to its host with
 `ext_wamr_backend_bind_host(ext.user, host)` after `ext_pledge_host_create`, then offer services with
 `ext_pledge_host_set_services` or `ext_pledge_registry_attach` as for any host: the backend is created with
 `EXT_PLEDGE_BACKEND_FRAMES`, so the engine admits, refuses and answers each request, and the hooks run
-on the thread inside the call. A reverse call the guest registry routes to another reactor nests
+on the thread inside the call. A reverse call the guest registry routes to another Wasm ABI guest nests
 on that thread; the backend saves and restores WAMR's per-thread exec env around it, which WAMR
 checks when hardware bound checks are on.
 
 See [`ext_wamr.h`](ext_wamr.h) for the options. Build and test it with
 `scripts/plugin-wamr.sh`, which fetches WAMR at the pinned commit, builds the Rust SDK's
-conformance reactor, and runs the test.
+conformance guest, and runs the test.
 
 ## What it enforces
 
@@ -35,7 +35,7 @@ conformance reactor, and runs the test.
   own WASI is off, because it would hand the guest the host's standard input. WAMR links an
   unknown import lazily and only warns, so the backend checks every import after loading and
   refuses a module that imports anything it does not provide, naming it.
-- **A reactor, not a command.** A module exporting `_start`, or missing any `ext_pledge_guest_*`
+- **A Wasm ABI guest, not a command.** A module exporting `_start`, or missing any `ext_pledge_guest_*`
   export, is refused.
 - **Deadlines, cancel and close interrupt a running guest**, from a watchdog that sleeps
   unless a call is running (no idle wake-ups). A guest that is stopped, traps, exits or
@@ -52,7 +52,7 @@ conformance reactor, and runs the test.
 | guest allocation failed or memory cap hit | `EXT_PLEDGE_NOMEM` |
 | trap, `proc_exit`, closed, or a session already ended | `EXT_PLEDGE_CLOSED` |
 | malformed request | `EXT_PLEDGE_INVALID`, and the session stays usable |
-| module refused (not a reactor, forbidden import, does not load) | `EXT_PLEDGE_UNSUPPORTED`, with the reason sent to `diagnostic` |
+| module refused (not a Wasm ABI module, forbidden import, does not load) | `EXT_PLEDGE_UNSUPPORTED`, with the reason sent to `diagnostic` |
 
 The backend only returns statuses from `EXT_PLEDGE_OK` through `EXT_PLEDGE_CANCELED`, because the engine's
 host layer (`extension_call` in `src/host.c`) rewrites anything above that range, such as
@@ -60,7 +60,7 @@ host layer (`extension_call` in `src/host.c`) rewrites anything above that range
 `EXT_PLEDGE_CAPACITY` for an exhausted instruction budget, and applications saw "invalid request";
 a test now checks the status through `ext_pledge_host_invoke`.
 
-A guest that honours the request deadline (the conformance reactor's `wait` does) may
+A guest that honours the request deadline (the conformance guest's `wait` does) may
 answer with its own deadline error just before the host's watchdog fires, so a test of an
 overrunning call should accept either a timeout or that error response.
 
@@ -77,7 +77,7 @@ The CMake file turns on, and these are all required:
   guest cannot be stopped at all: `wasm_runtime_terminate` does nothing without the thread
   manager.
 - **`WAMR_BUILD_REF_TYPES` and `WAMR_BUILD_BULK_MEMORY`.** Current Rust and C toolchains
-  emit both by default, and a reactor built with them does not load without these.
+  emit both by default, and a Wasm ABI guest built with them does not load without these.
 - The fast interpreter only: no JIT or ahead-of-time code, which iOS forbids.
 
 One option is off by default and matters for embedding: **`EXT_WAMR_DISABLE_HW_BOUND_CHECK`**.
@@ -94,7 +94,7 @@ are supported.
 
 ## What was verified
 
-Run, with the Rust SDK's conformance reactor (id `ext/conformance`, contract
+Run, with the Rust SDK's conformance guest (id `ext/conformance`, contract
 `ext.conformance` v1), `scripts/plugin-wamr.sh` and `tests/wamr_test.c`:
 
 | Where | Result |
@@ -120,7 +120,7 @@ platform-specific.
 Timings on all three: a deadline of 300 ms stopped the guest at about 300 ms, cancel and
 close at about 200 ms after being requested.
 
-Measured on macOS only (not a phone), with the 343 KB reactor: connecting (load,
+Measured on macOS only (not a phone), with the 343 KB Wasm ABI guest: connecting (load,
 instantiate, handshake) took 34 to 43 ms, a call's median was about 0.4 ms (99th percentile
 3 to 7 ms), and the process grew to 12 MB, because the ABI's 24 MiB response buffer is not
 committed until the guest writes to it.

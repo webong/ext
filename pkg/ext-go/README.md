@@ -25,7 +25,7 @@ observations through `lib/ledger`. Cross-language conformance lives in
 JSON-line bridging is `ext bridge --config …`, owned by `bin/cmd`.
 
 The `wasm` module implements the protocol-neutral WebAssembly host contract of
-`core/wasm` (inspection, WASI execution and reactor hosting) with wazero, then binds it to
+`core/wasm` (inspection, WASI execution and Wasm ABI guest hosting) with wazero, then binds it to
 `engine/plugin.Backend`. The contract never imports the plugin engine.
 
 Drivers describe how Go accesses canonical C libraries: cgo linking, translated C,

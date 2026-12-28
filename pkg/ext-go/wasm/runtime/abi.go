@@ -13,7 +13,7 @@ import (
 	"github.com/tetratelabs/wazero/imports/wasi_snapshot_preview1"
 )
 
-func validateReactorABI(a ReactorABI) error {
+func validateABI(a ABI) error {
 	if a.Version == 0 || a.MaxMessageBytes == 0 || a.MaxMessageBytes > MaxModuleBytes ||
 		a.VersionExport == "" || a.OpenExport == "" || a.CallExport == "" ||
 		a.CloseExport == "" || a.AllocateExport == "" || a.FreeExport == "" {
@@ -22,12 +22,12 @@ func validateReactorABI(a ReactorABI) error {
 	return nil
 }
 
-// Reactor hosts one request/response WebAssembly reactor. Calls are serialized
+// ABIInstance hosts one request/response Wasm ABI guest. Calls are serialized
 // because a module instance is single-threaded.
-type Reactor struct {
+type ABIInstance struct {
 	runtime wazero.Runtime
 	module  api.Module
-	abi     ReactorABI
+	abi     ABI
 	handle  uint64
 	respPtr uint32
 	lenPtr  uint32
@@ -41,13 +41,13 @@ type Reactor struct {
 	cancel context.CancelFunc
 }
 
-// OpenReactor compiles module, validates the configured ABI exports, and opens
-// one reactor handle. ctx bounds compilation and startup, not the instance.
-func OpenReactor(ctx context.Context, module []byte, abi ReactorABI, opts ReactorOptions) (*Reactor, error) {
+// OpenABI compiles module, validates the configured ABI exports, and opens
+// one Wasm ABI guest handle. ctx bounds compilation and startup, not the instance.
+func OpenABI(ctx context.Context, module []byte, abi ABI, opts ABIOptions) (*ABIInstance, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
-	if err := validateReactorABI(abi); err != nil {
+	if err := validateABI(abi); err != nil {
 		return nil, err
 	}
 	if len(module) == 0 || len(module) > MaxModuleBytes || opts.MemoryLimitPages > 65536 || opts.MaxStderrBytes < 0 {
@@ -67,7 +67,7 @@ func OpenReactor(ctx context.Context, module []byte, abi ReactorABI, opts Reacto
 		return nil, err
 	}
 	runtime := wazero.NewRuntimeWithConfig(ctx, runtimeCfg)
-	fail := func(err error) (*Reactor, error) {
+	fail := func(err error) (*ABIInstance, error) {
 		_ = runtime.Close(context.Background())
 		return nil, err
 	}
@@ -79,20 +79,20 @@ func OpenReactor(ctx context.Context, module []byte, abi ReactorABI, opts Reacto
 	}
 	compiled, err := runtime.CompileModule(ctx, module)
 	if err != nil {
-		return fail(fmt.Errorf("compile WebAssembly reactor: %w", err))
+		return fail(fmt.Errorf("compile Wasm ABI guest: %w", err))
 	}
 	exports := compiled.ExportedFunctions()
 	if abi.DisallowedExport != "" {
 		if _, exists := exports[abi.DisallowedExport]; exists {
-			return fail(fmt.Errorf("%w: reactor exports disallowed function %s", ErrUnsupported, abi.DisallowedExport))
+			return fail(fmt.Errorf("%w: Wasm ABI guest exports disallowed function %s", ErrUnsupported, abi.DisallowedExport))
 		}
 	}
 	for _, name := range []string{abi.VersionExport, abi.OpenExport, abi.CallExport, abi.CloseExport, abi.AllocateExport, abi.FreeExport} {
 		if _, ok := exports[name]; !ok {
-			return fail(fmt.Errorf("%w: reactor does not export %s", ErrUnsupported, name))
+			return fail(fmt.Errorf("%w: Wasm ABI guest does not export %s", ErrUnsupported, name))
 		}
 	}
-	config := wazero.NewModuleConfig().WithName("wasm-reactor").WithStartFunctions().
+	config := wazero.NewModuleConfig().WithName("wasm-abi").WithStartFunctions().
 		WithStdout(&limitedWriter{writer: opts.Stderr, remaining: opts.MaxStderrBytes}).
 		WithStderr(&limitedWriter{writer: opts.Stderr, remaining: opts.MaxStderrBytes}).
 		WithSysWalltime().WithSysNanotime().WithRandSource(rand.Reader)
@@ -108,54 +108,54 @@ func OpenReactor(ctx context.Context, module []byte, abi ReactorABI, opts Reacto
 	moduleInstance, err := runtime.InstantiateModule(runCtx, compiled, config)
 	if err != nil {
 		cancel()
-		return fail(fmt.Errorf("instantiate WebAssembly reactor: %w", err))
+		return fail(fmt.Errorf("instantiate Wasm ABI guest: %w", err))
 	}
-	reactor := &Reactor{
+	guest := &ABIInstance{
 		runtime: runtime, module: moduleInstance, abi: abi, cancel: cancel,
 		call: moduleInstance.ExportedFunction(abi.CallExport), closeFn: moduleInstance.ExportedFunction(abi.CloseExport),
 		alloc: moduleInstance.ExportedFunction(abi.AllocateExport), free: moduleInstance.ExportedFunction(abi.FreeExport),
 		gate: make(chan struct{}, 1), closed: make(chan struct{}), done: make(chan struct{}),
 	}
-	abort := func(err error) (*Reactor, error) {
+	abort := func(err error) (*ABIInstance, error) {
 		cancel()
 		return fail(err)
 	}
 	if abi.InitializeExport != "" {
 		if initialize := moduleInstance.ExportedFunction(abi.InitializeExport); initialize != nil {
 			if _, err := initialize.Call(ctx); err != nil {
-				return abort(fmt.Errorf("initialize WebAssembly reactor: %w", err))
+				return abort(fmt.Errorf("initialize Wasm ABI guest: %w", err))
 			}
 		}
 	}
 	version, err := moduleInstance.ExportedFunction(abi.VersionExport).Call(ctx)
 	if err != nil || len(version) != 1 || uint32(version[0]) != abi.Version {
-		return abort(fmt.Errorf("%w: reactor ABI version is not %d", ErrMismatch, abi.Version))
+		return abort(fmt.Errorf("%w: Wasm ABI version is not %d", ErrMismatch, abi.Version))
 	}
 	opened, err := moduleInstance.ExportedFunction(abi.OpenExport).Call(ctx)
 	if err != nil || len(opened) != 1 || opened[0] == 0 {
-		return abort(fmt.Errorf("%w: reactor could not open a session", ErrClosed))
+		return abort(fmt.Errorf("%w: Wasm ABI guest could not open a session", ErrClosed))
 	}
-	reactor.handle = opened[0]
-	if reactor.respPtr, err = reactor.allocate(ctx, abi.MaxMessageBytes); err != nil {
+	guest.handle = opened[0]
+	if guest.respPtr, err = guest.allocate(ctx, abi.MaxMessageBytes); err != nil {
 		return abort(err)
 	}
-	if reactor.lenPtr, err = reactor.allocate(ctx, 4); err != nil {
+	if guest.lenPtr, err = guest.allocate(ctx, 4); err != nil {
 		return abort(err)
 	}
-	return reactor, nil
+	return guest, nil
 }
 
-func (r *Reactor) allocate(ctx context.Context, size uint32) (uint32, error) {
+func (r *ABIInstance) allocate(ctx context.Context, size uint32) (uint32, error) {
 	out, err := r.alloc.Call(ctx, uint64(size))
 	if err != nil || len(out) != 1 || uint32(out[0]) == 0 {
-		return 0, fmt.Errorf("%w: reactor allocation of %d bytes failed", ErrInvalid, size)
+		return 0, fmt.Errorf("%w: Wasm ABI guest allocation of %d bytes failed", ErrInvalid, size)
 	}
 	return uint32(out[0]), nil
 }
 
 // Call invokes one application-defined operation and returns its raw status and
 // response bytes. The caller owns all protocol encoding and status semantics.
-func (r *Reactor) Call(ctx context.Context, operation uint32, request []byte) (uint32, []byte, error) {
+func (r *ABIInstance) Call(ctx context.Context, operation uint32, request []byte) (uint32, []byte, error) {
 	if len(request) == 0 || uint32(len(request)) > r.abi.MaxMessageBytes {
 		return 0, nil, ErrInvalid
 	}
@@ -175,7 +175,7 @@ func (r *Reactor) Call(ctx context.Context, operation uint32, request []byte) (u
 	return r.callRaw(ctx, operation, request)
 }
 
-func (r *Reactor) callRaw(ctx context.Context, operation uint32, request []byte) (uint32, []byte, error) {
+func (r *ABIInstance) callRaw(ctx context.Context, operation uint32, request []byte) (uint32, []byte, error) {
 	size := uint32(len(request))
 	ptr, err := r.allocate(ctx, size)
 	if err != nil {
@@ -222,7 +222,7 @@ func (r *Reactor) callRaw(ctx context.Context, operation uint32, request []byte)
 }
 
 // Close stops admission and releases the module once an outstanding call exits.
-func (r *Reactor) Close() error {
+func (r *ABIInstance) Close() error {
 	r.once.Do(func() {
 		close(r.closed)
 		go func() {
@@ -238,7 +238,7 @@ func (r *Reactor) Close() error {
 }
 
 // WaitClosed waits for resources to be released after Close.
-func (r *Reactor) WaitClosed(ctx context.Context) error {
+func (r *ABIInstance) WaitClosed(ctx context.Context) error {
 	select {
 	case <-ctx.Done():
 		return ctx.Err()
@@ -278,4 +278,16 @@ func instantiateStubs(ctx context.Context, runtime wazero.Runtime, stubs []StubI
 		}
 	}
 	return nil
+}
+
+// Reactor is the old name of ABIInstance.
+//
+// Deprecated: use ABIInstance.
+type Reactor = ABIInstance
+
+// OpenReactor is the old name of OpenABI.
+//
+// Deprecated: use OpenABI.
+func OpenReactor(ctx context.Context, module []byte, abi ABI, opts ABIOptions) (*ABIInstance, error) {
+	return OpenABI(ctx, module, abi, opts)
 }

@@ -13,7 +13,7 @@
 #include <time.h>
 #include <unistd.h>
 
-/* Runs the WAMR backend against a real reactor: the Rust SDK's conformance guest
+/* Runs the WAMR backend against a real Wasm ABI guest: the Rust SDK's conformance guest
  * (id ext/conformance, contract ext.conformance v1, operations echo, wait,
  * private-error, public-error), given as argv[1]. */
 
@@ -121,7 +121,7 @@ static void *stop_later(void *p) {
   return NULL;
 }
 
-/* ---- reverse calls: a reactor that calls its host (ext_pledge.reverse) ---- */
+/* ---- reverse calls: a Wasm ABI guest that calls its host (ext_pledge.reverse) ---- */
 
 static pthread_t test_thread;
 static int hooks_off_thread, handled;
@@ -181,11 +181,11 @@ static ext_pledge_host *wamr_host(const uint8_t *module, size_t n, int bind, ext
   free(d.data);
   return host;
 }
-/* Calls reactor.test ask and returns the response envelope (freed by the caller). */
+/* Calls wasm.test ask and returns the response envelope (freed by the caller). */
 static char *ask(ext_pledge_host *host, const char *operation, const char *payload) {
   char input[512];
   snprintf(input, sizeof(input),
-           "{\"contract\":{\"name\":\"reactor.test\",\"version\":\"v1\"},\"operation\":\"ask\","
+           "{\"contract\":{\"name\":\"wasm.test\",\"version\":\"v1\"},\"operation\":\"ask\","
            "\"payload\":{\"operation\":\"%s\",\"payload\":%s}}",
            operation, payload);
   ext_pledge_call_options o = {sizeof(o), 10000, NULL, NULL};
@@ -227,7 +227,7 @@ static void test_reverse(const uint8_t *conformance, size_t conformance_len, con
   expect(ask(host, "sign", "null"), "\"code\":\"reverse_unavailable\"");
   ext_pledge_host_close(host);
   ext_pledge_host_destroy(host);
-  /* Guest to guest: the reactor's reverse call is served by another reactor's
+  /* Guest to guest: the Wasm ABI guest's reverse call is served by another Wasm ABI guest's
    * forward call, through the registry. */
   ext_pledge_registry *registry = NULL;
   assert(ext_pledge_registry_create(&registry) == EXT_PLEDGE_OK);
@@ -254,7 +254,7 @@ static void test_reverse(const uint8_t *conformance, size_t conformance_len, con
 int main(int argc, char **argv) {
   setvbuf(stdout, NULL, _IOLBF, 0);
   if (argc != 2 && argc != 3) {
-    fprintf(stderr, "usage: ext_wamr_test reactor.wasm [reverse-reactor.wasm]\n");
+    fprintf(stderr, "usage: ext_wamr_test wasm-guest.wasm [wasm-reverse.wasm]\n");
     return 2;
   }
   size_t n;

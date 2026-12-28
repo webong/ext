@@ -10,7 +10,7 @@ project(ext_pledge_java C)
 # interface for live peers. The default library carries no WebAssembly interpreter.
 #
 # EXT_WAMR_ROOT (a WAMR checkout, see scripts/plugin-wamr-source.sh) also builds
-# libextwamrjni: the host half of the engine with the WAMR reactor backend, a separate
+# libextwamrjni: the host half of the engine with the WAMR backend, a separate
 # library so the default guest SDK carries no interpreter.
 set(EXT_WAMR_ROOT "" CACHE PATH "A WAMR checkout; builds the optional extwamrjni host")
 set(EXT_BUILD_HOST ON CACHE BOOL "The package store needs the host half" FORCE)
@@ -18,7 +18,7 @@ if(EXT_WAMR_ROOT)
   # WAMR's hardware bound checks install signal handlers and probe the native stack, which the
   # JVM and ART own (the JVM aborts with SIGILL at first use), so check in software here.
   set(EXT_WAMR_DISABLE_HW_BOUND_CHECK ON CACHE BOOL "Software bound checks inside a JVM or ART" FORCE)
-  set(EXT_WITH_WAMR ON CACHE BOOL "The WAMR reactor backend" FORCE)
+  set(EXT_WITH_WAMR ON CACHE BOOL "The WAMR backend" FORCE)
 endif()
 add_subdirectory(../../lib/pledge plugin-engine EXCLUDE_FROM_ALL)
 

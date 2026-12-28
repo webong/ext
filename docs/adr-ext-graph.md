@@ -254,7 +254,7 @@ Building the engines in C does not enlarge the embedding application's access.
 | Background work | OS-managed tasks and background modes; continuous execution is not guaranteed. | OS-managed background work and foreground-service restrictions; continuous execution is not guaranteed. |
 
 The [mobile WebAssembly ADR](adr-mobile-wasm.md) continues to select the system
-web engine first and WAMR as the fallback for mobile reactor guests. This decision
+web engine first and WAMR as the fallback for mobile Wasm ABI guests. This decision
 does not replace that backend choice or certify distribution-policy compliance.
 OS execution support and app-store distribution rules require separate review.
 

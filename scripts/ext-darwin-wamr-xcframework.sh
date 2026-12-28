@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the optional WAMR reactor backend and interpreter as an Apple xcframework.
+# Build the optional WAMR backend and interpreter as an Apple xcframework.
 # CExtEngine supplies the full engine on macOS and the guest core and package
 # store on iOS, so only iOS needs extra host objects here. CExtEngine
 # declares the CExtWamr module and header, because two xcframeworks must not ship the same

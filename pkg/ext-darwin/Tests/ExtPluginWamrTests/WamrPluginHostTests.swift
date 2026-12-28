@@ -2,12 +2,12 @@ import ExtPluginWamr
 import Foundation
 import XCTest
 
-/// Runs the shared ext.conformance/v1 reactor (the Rust SDK's shared guest built for
-/// wasm32-wasip1) on the in-process WAMR interpreter. Set EXT_RUST_REACTOR to the module.
+/// Runs the shared ext.conformance/v1 Wasm ABI guest (the Rust SDK's shared guest built for
+/// wasm32-wasip1) on the in-process WAMR interpreter. Set EXT_RUST_WASM_GUEST to the module.
 final class WamrPluginHostTests: XCTestCase {
-    private func reactor() throws -> Data {
-        guard let path = ProcessInfo.processInfo.environment["EXT_RUST_REACTOR"], !path.isEmpty else {
-            throw XCTSkip("set EXT_RUST_REACTOR to the wasm32-wasip1 build of the Rust shared example")
+    private func guest() throws -> Data {
+        guard let path = ProcessInfo.processInfo.environment["EXT_RUST_WASM_GUEST"], !path.isEmpty else {
+            throw XCTSkip("set EXT_RUST_WASM_GUEST to the wasm32-wasip1 build of the Rust shared example")
         }
         return try Data(contentsOf: URL(fileURLWithPath: path))
     }
@@ -15,7 +15,7 @@ final class WamrPluginHostTests: XCTestCase {
     private func started(
         options: WamrPluginHost.Options = .init(), authorize: ((Data) -> Bool)? = nil, diagnostic: ((String) -> Void)? = nil
     ) throws -> WamrPluginHost {
-        let module = try reactor()
+        let module = try guest()
         let descriptor = try WamrPluginHost.descriptor(of: module)
         let host = try WamrPluginHost(module: module, descriptor: descriptor, options: options, authorize: authorize, diagnostic: diagnostic)
         try host.start(timeout: 30)
@@ -34,7 +34,7 @@ final class WamrPluginHostTests: XCTestCase {
     private func text(_ data: Data) -> String { String(decoding: data, as: UTF8.self) }
 
     func testInspectionReturnsTheModulesOwnDescriptor() throws {
-        let descriptor = text(try WamrPluginHost.descriptor(of: try reactor()))
+        let descriptor = text(try WamrPluginHost.descriptor(of: try guest()))
         XCTAssertTrue(descriptor.contains(#""id":"ext/conformance""#), descriptor)
         XCTAssertTrue(descriptor.contains(#""name":"public-error""#), descriptor)
     }
@@ -69,7 +69,7 @@ final class WamrPluginHostTests: XCTestCase {
     }
 
     func testAMismatchedDescriptorIsRefusedAtStart() throws {
-        let module = try reactor()
+        let module = try guest()
         let other = text(try WamrPluginHost.descriptor(of: module)).replacingOccurrences(of: "fixture-1", with: "fixture-2")
         let host = try WamrPluginHost(module: module, descriptor: Data(other.utf8))
         defer { host.close() }
@@ -132,7 +132,7 @@ final class WamrPluginHostTests: XCTestCase {
         XCTAssertLessThan(Date().timeIntervalSince(began), 5)
     }
 
-    func testAModuleThatIsNotAReactorIsRefused() throws {
+    func testAModuleThatIsNotAWasmABIModuleIsRefused() throws {
         // A valid module exporting only _start: a command.
         let command = Data([0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 7, 10, 1, 6, 95, 115, 116, 97, 114, 116, 0, 0, 10, 4, 1, 2, 0, 11])
         XCTAssertThrowsError(try WamrPluginHost.descriptor(of: command)) { error in
@@ -167,20 +167,20 @@ final class WamrPluginHostTests: XCTestCase {
 
     // MARK: - Reverse calls (ext_pledge.reverse) and the guest registry
 
-    private func reverseReactor() throws -> Data {
-        guard let path = ProcessInfo.processInfo.environment["EXT_RUST_REVERSE_REACTOR"], !path.isEmpty else {
-            throw XCTSkip("set EXT_RUST_REVERSE_REACTOR to the wasm32-wasip1 build of the Rust reactor_reverse example")
+    private func reverseGuest() throws -> Data {
+        guard let path = ProcessInfo.processInfo.environment["EXT_RUST_WASM_REVERSE_GUEST"], !path.isEmpty else {
+            throw XCTSkip("set EXT_RUST_WASM_REVERSE_GUEST to the wasm32-wasip1 build of the Rust wasm_reverse example")
         }
         return try Data(contentsOf: URL(fileURLWithPath: path))
     }
 
     private func ask(_ host: WamrPluginHost, _ operation: String, _ payload: String = "null") throws -> String {
-        text(try host.call(contract: "reactor.test", version: "v1", operation: "ask",
+        text(try host.call(contract: "wasm.test", version: "v1", operation: "ask",
                            payload: Data(#"{"operation":"\#(operation)","payload":\#(payload)}"#.utf8)))
     }
 
-    func testAReactorCallsItsHost() throws {
-        let module = try reverseReactor()
+    func testAWasmABIGuestCallsItsHost() throws {
+        let module = try reverseGuest()
         let host = try WamrPluginHost(module: module, descriptor: try WamrPluginHost.descriptor(of: module))
         defer { host.close() }
         let caller = Thread.current
@@ -200,16 +200,16 @@ final class WamrPluginHostTests: XCTestCase {
         XCTAssertEqual(handledOn, [true, true], "the hooks run on the thread inside the call")
     }
 
-    func testAReactorWithoutServicesIsToldUnavailable() throws {
-        let module = try reverseReactor()
+    func testAWasmABIGuestWithoutServicesIsToldUnavailable() throws {
+        let module = try reverseGuest()
         let host = try WamrPluginHost(module: module, descriptor: try WamrPluginHost.descriptor(of: module))
         defer { host.close() }
         try host.start()
         XCTAssertTrue(try ask(host, "sign").contains(#""code":"reverse_unavailable""#))
     }
 
-    func testTheRegistryRoutesOneReactorToAnother() throws {
-        let caller = try reverseReactor(), conformance = try reactor()
+    func testTheRegistryRoutesOneWasmABIGuestToAnother() throws {
+        let caller = try reverseGuest(), conformance = try guest()
         let registry = try WamrRegistry()
         let target = try WamrPluginHost(module: conformance, descriptor: try WamrPluginHost.descriptor(of: conformance))
         defer { target.close() }

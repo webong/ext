@@ -18,7 +18,7 @@ import java.util.Locale;
 import java.util.TimeZone;
 import java.util.concurrent.TimeUnit;
 
-/** What an app does with the SDK: author a guest, and host a reactor in a WebView. */
+/** What an app does with the SDK: author a guest, and host a Wasm ABI guest in a WebView. */
 public final class Roundtrips {
     private Roundtrips() {}
 
@@ -49,8 +49,8 @@ public final class Roundtrips {
         }
     }
 
-    public static byte[] reactor(Context context) throws Exception {
-        try (InputStream in = context.getAssets().open("reactor.wasm")) {
+    public static byte[] wasmModule(Context context) throws Exception {
+        try (InputStream in = context.getAssets().open("wasm-guest.wasm")) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buffer = new byte[65536];
             for (int n; (n = in.read(buffer)) > 0; ) {
@@ -60,9 +60,9 @@ public final class Roundtrips {
         }
     }
 
-    /** Hosts the reactor in a WebView and echoes through it. */
+    /** Hosts the Wasm ABI guest in a WebView and echoes through it. */
     public static String webView(Context context) throws Exception {
-        WebViewPluginHost host = new WebViewPluginHost(context, reactor(context), null, line -> {});
+        WebViewPluginHost host = new WebViewPluginHost(context, wasmModule(context), null, line -> {});
         try {
             host.start(120_000).get(130, TimeUnit.SECONDS);
             host.handshake(10_000).get(15, TimeUnit.SECONDS);

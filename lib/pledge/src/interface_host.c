@@ -579,7 +579,7 @@ ext_pledge_status ext_interface_host_open(yyjson_val *config, ext_interface_host
     }
   } else if (!strcmp(kind, "events")) {
     ext_pledge_backend_extension_context ext = {sizeof ext, EXT_PLEDGE_BACKEND_CONCURRENT | EXT_PLEDGE_BACKEND_FRAMES,
-      h, event_connect, event_invoke, event_close, event_release};
+      h, event_connect, event_invoke, event_close, event_release, NULL};
     ext_pledge_backend_options b = {sizeof b, EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT, &ext, sizeof ext};
     s = ext_pledge_host_create(&options, &b, &h->host);
   } else if (!strcmp(kind, "shared_library")) {

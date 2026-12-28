@@ -65,11 +65,11 @@ func exportingModule(name string) []byte {
 	return append(module, 10, 4, 1, 2, 0, 0x0b)
 }
 
-func TestReactorMapsWebErrors(t *testing.T) {
-	if _, err := OpenReactor(context.Background(), nil, ReactorOptions{}); !errors.Is(err, plugin.ErrInvalid) {
-		t.Fatalf("empty reactor: %v", err)
+func TestABIMapsWebErrors(t *testing.T) {
+	if _, err := OpenABI(context.Background(), nil, ABIOptions{}); !errors.Is(err, plugin.ErrInvalid) {
+		t.Fatalf("empty Wasm ABI guest: %v", err)
 	}
-	if _, err := OpenReactor(context.Background(), exportingModule("_start"), ReactorOptions{}); !errors.Is(err, plugin.ErrUnsupported) {
-		t.Fatalf("command reactor: %v", err)
+	if _, err := OpenABI(context.Background(), exportingModule("_start"), ABIOptions{}); !errors.Is(err, plugin.ErrUnsupported) {
+		t.Fatalf("command module: %v", err)
 	}
 }

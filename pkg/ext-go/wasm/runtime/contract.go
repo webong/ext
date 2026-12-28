@@ -22,8 +22,14 @@ type Options = contract.Options
 type CommandOptions = contract.CommandOptions
 type Inspection = contract.Inspection
 type Target = contract.Target
-type ReactorABI = contract.ReactorABI
+type ABI = contract.ABI
 type StubImport = contract.StubImport
+type ABIOptions = contract.ABIOptions
+
+// Deprecated: use ABI.
+type ReactorABI = contract.ReactorABI
+
+// Deprecated: use ABIOptions.
 type ReactorOptions = contract.ReactorOptions
 
 const (
@@ -46,10 +52,17 @@ func (Engine) RunCommand(ctx context.Context, module []byte, options CommandOpti
 func (Engine) Inspect(ctx context.Context, module []byte) (Inspection, error) {
 	return Inspect(ctx, module)
 }
-func (Engine) OpenReactor(ctx context.Context, module []byte, abi ReactorABI, options ReactorOptions) (contract.Reactor, error) {
-	return OpenReactor(ctx, module, abi, options)
+func (Engine) OpenABI(ctx context.Context, module []byte, abi ABI, options ABIOptions) (contract.ABIInstance, error) {
+	return OpenABI(ctx, module, abi, options)
+}
+
+// OpenReactor is the old name of OpenABI.
+//
+// Deprecated: use OpenABI.
+func (e Engine) OpenReactor(ctx context.Context, module []byte, abi ABI, options ABIOptions) (contract.ABIInstance, error) {
+	return e.OpenABI(ctx, module, abi, options)
 }
 
 var _ contract.Runtime = Engine{}
 var _ contract.Command = (*Command)(nil)
-var _ contract.Reactor = (*Reactor)(nil)
+var _ contract.ABIInstance = (*ABIInstance)(nil)

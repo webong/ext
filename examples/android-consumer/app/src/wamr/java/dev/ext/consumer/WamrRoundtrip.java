@@ -4,12 +4,12 @@ import android.content.Context;
 import io.ext.plugin.WamrPluginHost;
 import java.nio.charset.StandardCharsets;
 
-/** Hosts the reactor in-process on WAMR and echoes through it. */
+/** Hosts the Wasm ABI guest in-process on WAMR and echoes through it. */
 public final class WamrRoundtrip {
     private WamrRoundtrip() {}
 
     public static String echo(Context context) throws Exception {
-        byte[] module = Roundtrips.reactor(context);
+        byte[] module = Roundtrips.wasmModule(context);
         byte[] descriptor = WamrPluginHost.descriptorOf(module, 30_000, null);
         try (WamrPluginHost host = new WamrPluginHost(module, descriptor)) {
             host.start(30_000);

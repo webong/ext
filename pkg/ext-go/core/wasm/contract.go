@@ -85,9 +85,10 @@ type Inspection struct {
 	Web         bool     `json:"web"`
 }
 
-// ReactorABI names the exports of an application-defined request/response
-// reactor. Operation and status values belong to the caller's protocol.
-type ReactorABI struct {
+// ABI names the exports of a module that serves application-defined
+// request/response calls, the shape of Ext's Wasm ABI. Operation and status
+// values belong to the caller's protocol.
+type ABI struct {
 	Version          uint32
 	MaxMessageBytes  uint32
 	SuccessStatus    uint32
@@ -109,17 +110,17 @@ type StubImport struct {
 	Result       uint32
 }
 
-// ReactorOptions configures one reactor instance.
-type ReactorOptions struct {
+// ABIOptions configures one Wasm ABI guest instance.
+type ABIOptions struct {
 	MemoryLimitPages uint32
 	Stderr           io.Writer
 	MaxStderrBytes   int64
 	CompilationCache CompilationCache
 }
 
-// Reactor hosts raw request/response calls. The implementation serializes
+// ABIInstance hosts raw request/response calls. The implementation serializes
 // calls to an instance and owns its lifetime.
-type Reactor interface {
+type ABIInstance interface {
 	Call(context.Context, uint32, []byte) (uint32, []byte, error)
 	Close() error
 	WaitClosed(context.Context) error
@@ -132,5 +133,20 @@ type Runtime interface {
 	Open(context.Context, []byte, Options) (Command, error)
 	RunCommand(context.Context, []byte, CommandOptions) (int, error)
 	Inspect(context.Context, []byte) (Inspection, error)
-	OpenReactor(context.Context, []byte, ReactorABI, ReactorOptions) (Reactor, error)
+	OpenABI(context.Context, []byte, ABI, ABIOptions) (ABIInstance, error)
 }
+
+// ReactorABI is the old name of ABI.
+//
+// Deprecated: use ABI.
+type ReactorABI = ABI
+
+// ReactorOptions is the old name of ABIOptions.
+//
+// Deprecated: use ABIOptions.
+type ReactorOptions = ABIOptions
+
+// Reactor is the old name of ABIInstance.
+//
+// Deprecated: use ABIInstance.
+type Reactor = ABIInstance

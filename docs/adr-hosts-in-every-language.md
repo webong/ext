@@ -38,7 +38,7 @@ cases (`lib/pledge/testdata/v1/host-cases.json`, `scripts/host-cases.sh`).
 - **Backends.** JSON-line child processes (kinds 1, 4 and 5: explicit argv, a scrubbed
   environment, a working directory, bounded stderr capture), in-process guests the caller
   supplies as callbacks (`EXT_PLEDGE_BACKEND_EXTENSION`, `EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT`), and
-  WebAssembly reactors on WAMR (`lib/pledge/wamr`, built with `EXT_WITH_WAMR`).
+  Wasm ABI guests on WAMR (`lib/pledge/wamr`, built with `EXT_WITH_WAMR`).
 - **The connection.** Admission, envelope validation, deadlines, cancellation (`ext_cancel_*`),
   draining, frames, the host half of progress and its rate limit, and reverse calls with
   services the host offers (`ext_pledge_host_set_services`).
@@ -56,7 +56,7 @@ and stream clients.
      and Lua guests work, and it needs nothing native.
    - *A C-ABI shared library* exporting the four symbols of `ext_pledge_guest.h`: C, C++, Rust, Zig,
      Go, Swift, or anything that can export C functions.
-   - *A WebAssembly reactor* ([reactor ABI](plugin-reactor-abi.md)): anything that compiles to it.
+   - *A Wasm ABI guest* ([Wasm ABI](wasm-abi.md)): anything that compiles to it.
 
 2. **Hosts: any language that can call C, by binding the C engine's host.** A new host never
    reimplements admission, validation, progress, reverse calls, packages or trust. A host written
@@ -94,7 +94,7 @@ cases in `lib/pledge/testdata/v1/host-cases.json` run by `scripts/host-cases.sh`
 
 ### 1. A shared-library guest backend in the C engine
 
-Today the engine starts processes and runs reactors but cannot load a C-ABI guest. Go
+Today the engine starts processes and runs Wasm ABI guests but cannot load a C-ABI guest. Go
 (`runtime/cshared`) and Rust (`plugin/native.rs`, removed since) each load one themselves, the other hosts
 cannot load one at all, and [plugin-runtimes.md](plugin-runtimes.md) tells any other host that it "must
 implement CTX selection, validation and admission policy itself". A constructor,

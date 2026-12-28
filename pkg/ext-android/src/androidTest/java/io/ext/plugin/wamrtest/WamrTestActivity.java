@@ -8,7 +8,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 
 /**
- * Runs the ext.conformance/v1 reactor (assets/reactor.wasm) on the in-process WAMR host, the
+ * Runs the ext.conformance/v1 Wasm ABI guest (assets/wasm-guest.wasm) on the in-process WAMR host, the
  * same checks as the desktop suite, and reports to logcat under the tag EXTTEST.
  * scripts/ext-android-wamr.sh runs it on an emulator.
  */
@@ -24,7 +24,7 @@ public final class WamrTestActivity extends Activity {
     private void runAll() {
         int failed = 1;
         int total = 0;
-        try (InputStream in = getAssets().open("reactor.wasm")) {
+        try (InputStream in = getAssets().open("wasm-guest.wasm")) {
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buffer = new byte[65536];
             for (int n; (n = in.read(buffer)) > 0; ) {

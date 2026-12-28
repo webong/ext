@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-var testReactorABI = ReactorABI{
+var testABI = ABI{
 	Version: 1, MaxMessageBytes: 1 << 20, SuccessStatus: 0,
 	VersionExport: "ext_pledge_guest_abi_version", OpenExport: "ext_pledge_guest_open",
 	CallExport: "ext_pledge_guest_call", CloseExport: "ext_pledge_guest_close",
@@ -16,7 +16,7 @@ var testReactorABI = ReactorABI{
 }
 
 // exportingModule returns a valid WebAssembly module with one empty function
-// exported under name, enough to exercise OpenReactor's export checks.
+// exported under name, enough to exercise OpenABI's export checks.
 func exportingModule(name string) []byte {
 	module := []byte{0, 'a', 's', 'm', 1, 0, 0, 0}
 	module = append(module, 1, 4, 1, 0x60, 0, 0) // type: () -> ()
@@ -28,7 +28,7 @@ func exportingModule(name string) []byte {
 	return append(module, 10, 4, 1, 2, 0, 0x0b) // body: end
 }
 
-func TestOpenReactorRejectsWhatIsNotAReactor(t *testing.T) {
+func TestOpenABIRejectsWhatIsNotAWasmABIModule(t *testing.T) {
 	tests := []struct {
 		name   string
 		module []byte
@@ -42,9 +42,9 @@ func TestOpenReactorRejectsWhatIsNotAReactor(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			_, err := OpenReactor(context.Background(), test.module, testReactorABI, ReactorOptions{})
+			_, err := OpenABI(context.Background(), test.module, testABI, ABIOptions{})
 			if err == nil {
-				t.Fatal("accepted a module that is not a reactor")
+				t.Fatal("accepted a module that is not a Wasm ABI module")
 			}
 			if test.want != nil && !errors.Is(err, test.want) {
 				t.Errorf("error = %v, want %v", err, test.want)
@@ -56,14 +56,14 @@ func TestOpenReactorRejectsWhatIsNotAReactor(t *testing.T) {
 	}
 }
 
-func TestOpenReactorHonoursCancellationAndLimits(t *testing.T) {
+func TestOpenABIHonoursCancellationAndLimits(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := OpenReactor(ctx, exportingModule("other"), testReactorABI, ReactorOptions{}); !errors.Is(err, context.Canceled) {
+	if _, err := OpenABI(ctx, exportingModule("other"), testABI, ABIOptions{}); !errors.Is(err, context.Canceled) {
 		t.Errorf("cancelled context: error = %v", err)
 	}
-	for _, opts := range []ReactorOptions{{MemoryLimitPages: 65537}, {MaxStderrBytes: -1}} {
-		if _, err := OpenReactor(context.Background(), exportingModule("other"), testReactorABI, opts); !errors.Is(err, ErrInvalid) {
+	for _, opts := range []ABIOptions{{MemoryLimitPages: 65537}, {MaxStderrBytes: -1}} {
+		if _, err := OpenABI(context.Background(), exportingModule("other"), testABI, opts); !errors.Is(err, ErrInvalid) {
 			t.Errorf("options %+v: error = %v", opts, err)
 		}
 	}

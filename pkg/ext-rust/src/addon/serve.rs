@@ -348,7 +348,7 @@ impl Reverse {
                 deadline,
             ),
             #[cfg(target_arch = "wasm32")]
-            Via::Reactor => reactor_reverse_call(
+            Via::Wasm => wasm_reverse_call(
                 &self.descriptor,
                 &self.parent,
                 contract,
@@ -364,15 +364,15 @@ impl Reverse {
         match &self.via {
             Via::Channel(channel) => channel.threaded,
             #[cfg(target_arch = "wasm32")]
-            Via::Reactor => false,
+            Via::Wasm => false,
         }
     }
-    /// The caller of a WebAssembly reactor's invocation: requests go to the host
-    /// through the ext_pledge.reverse import (docs/plugin-reactor-abi.md).
+    /// The caller of a Wasm ABI guest's invocation: requests go to the host
+    /// through the ext_pledge.reverse import (docs/wasm-abi.md).
     #[cfg(target_arch = "wasm32")]
-    pub(crate) fn reactor(descriptor: Arc<Descriptor>, parent: &str) -> Self {
+    pub(crate) fn wasm(descriptor: Arc<Descriptor>, parent: &str) -> Self {
         Self {
-            via: Via::Reactor,
+            via: Via::Wasm,
             descriptor,
             parent: parent.into(),
             deadline: None,
@@ -385,13 +385,13 @@ impl Reverse {
 enum Via {
     /// The connection of a guest process, as a frame on it.
     Channel(Arc<Channel>),
-    /// A reactor's ext_pledge.reverse import, synchronously.
+    /// A Wasm ABI guest's ext_pledge.reverse import, synchronously.
     #[cfg(target_arch = "wasm32")]
-    Reactor,
+    Wasm,
 }
 
 #[cfg(target_arch = "wasm32")]
-fn reactor_reverse_call(
+fn wasm_reverse_call(
     descriptor: &Descriptor,
     parent: &str,
     contract: &ContractRef,
@@ -417,7 +417,7 @@ fn reactor_reverse_call(
     if frames::validate_reverse_request(&frame).is_err() {
         return Err(Error::Invalid);
     }
-    let answer = crate::addon::cabi::reactor_reverse(&wire::encode(&frame)?)?;
+    let answer = crate::addon::cabi::wasm_reverse(&wire::encode(&frame)?)?;
     let response = wire::decode(&answer).map_err(|_| Error::Protocol)?;
     match frames::validate_reverse_response(&response, &id)? {
         Answer::Error(e) => Err(Error::Remote(e)),

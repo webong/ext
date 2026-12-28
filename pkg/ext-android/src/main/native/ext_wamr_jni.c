@@ -1,5 +1,5 @@
-/* JNI binding for the host half of the shared C engine with the WAMR reactor backend. It hosts
- * a WebAssembly reactor in this process; the optional extwamrjni library, built only when
+/* JNI binding for the host half of the shared C engine with the WAMR backend. It hosts
+ * a Wasm ABI guest in this process; the optional extwamrjni library, built only when
  * EXT_WAMR_ROOT names a WAMR checkout. The engine owns deadlines, limits and sanitizing; Java
  * supplies the verify and authorize policies and receives guest diagnostics. */
 #include <jni.h>

@@ -60,7 +60,7 @@ crate-type = ["cdylib"]
 required-features = ["addon"]
 
 [[example]]
-name = "reactor_reverse"
+name = "wasm_reverse"
 crate-type = ["cdylib"]
 required-features = ["addon"]
 

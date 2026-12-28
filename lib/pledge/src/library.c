@@ -7,6 +7,7 @@
 #define _GNU_SOURCE
 #define _DARWIN_C_SOURCE
 #include "channel.h"
+#include "handshake.h"
 #include "ext_pledge_host.h"
 #include "ext_pledge_guest.h"
 #include "platform.h"
@@ -236,11 +237,15 @@ static ext_pledge_status round_trip(backend *b, uint32_t op, const uint8_t *requ
   return s;
 }
 
-static ext_pledge_status connect_cb(void *user, const ext_pledge_call_options *o, ext_pledge_emit emit,
-                             void *context) {
+/* Loads the library, opens a handle and passes it request, the handshake. */
+static ext_pledge_status start_library(void *user, const uint8_t *request, size_t len,
+                               const ext_pledge_call_options *o, ext_pledge_emit emit,
+                               void *context) {
   backend *b = user;
   if (!o || !o->timeout_ms)
     return EXT_PLEDGE_TIMEOUT;
+  if (!request || !len || len > EXT_PLEDGE_GUEST_MAX_FRAME_BYTES)
+    return EXT_PLEDGE_INVALID;
   ext_pledge_status s = begin(b, NEW);
   if (s)
     return s;
@@ -250,20 +255,22 @@ static ext_pledge_status connect_cb(void *user, const ext_pledge_call_options *o
     if (!b->handle)
       s = EXT_PLEDGE_DENIED;
   }
-  if (!s) {
-    char hello[64], stamp[40];
-    int64_t wall = ext_wall_ms() + o->timeout_ms;
-    time_t seconds = (time_t)(wall / 1000);
-    struct tm t;
-    ext_gmtime(&seconds, &t);
-    strftime(stamp, sizeof(stamp), "%Y-%m-%dT%H:%M:%S", &t);
-    int n = snprintf(hello, sizeof(hello), "{\"deadline\":\"%s.%03lldZ\"}", stamp,
-                     (long long)(wall % 1000));
-    s = round_trip(b, EXT_PLEDGE_GUEST_HANDSHAKE, (const uint8_t *)hello, (size_t)n, o,
-                   emit, context);
-  }
+  if (!s)
+    s = round_trip(b, EXT_PLEDGE_GUEST_HANDSHAKE, request, len, o, emit, context);
   end(b, s, CONNECTED);
   return s;
+}
+
+/* The handshake request is the engine's (handshake.h), the one it sends a backend that takes it. */
+static ext_pledge_status connect_cb(void *user, const ext_pledge_call_options *o, ext_pledge_emit emit,
+                             void *context) {
+  if (!o || !o->timeout_ms)
+    return EXT_PLEDGE_TIMEOUT;
+  char request[EXT_HANDSHAKE_REQUEST_BYTES];
+  int n = ext_handshake_request(ext_wall_ms() + o->timeout_ms, request);
+  if (!n)
+    return EXT_PLEDGE_IO;
+  return start_library(user, (const uint8_t *)request, (size_t)n, o, emit, context);
 }
 
 static ext_pledge_status invoke_cb(void *user, const uint8_t *request, size_t len,
@@ -322,8 +329,12 @@ ext_pledge_status ext_pledge_shared_library_backend_create(const ext_pledge_shar
     free(b);
     return EXT_PLEDGE_IO;
   }
-  *out = (ext_pledge_backend_extension_context){sizeof(*out), 0,        b,
-                                         connect_cb,    invoke_cb, close_cb,
-                                         release_cb};
+  /* The first version of the struct only: a caller built against it (the Python, .NET
+   * and PHP hosts declare it themselves) has no room for handshake. connect writes the
+   * engine's handshake. */
+  ext_pledge_backend_extension_context made = {
+      (uint32_t)EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT_V1_SIZE, 0, b, connect_cb, invoke_cb,
+      close_cb, release_cb, NULL};
+  memcpy(out, &made, EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT_V1_SIZE);
   return EXT_PLEDGE_OK;
 }

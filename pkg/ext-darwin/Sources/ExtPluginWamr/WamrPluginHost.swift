@@ -1,7 +1,7 @@
 import CExtWamr
 import Foundation
 
-/// Hosts an ext.io.pc/v1 WebAssembly reactor (docs/plugin-reactor-abi.md) in this process, on
+/// Hosts an ext.io.pc/v1 Wasm ABI guest (docs/wasm-abi.md) in this process, on
 /// the WAMR interpreter, through the shared engine's host. This is the fallback route of
 /// docs/adr-mobile-wasm.md, for hosts where a web view is unsuitable: it needs no GUI, gives the
 /// guest only the ABI's WASI imports, and enforces a deadline, a memory cap and an optional
@@ -49,7 +49,7 @@ public final class WamrPluginHost: @unchecked Sendable {
     private var registered: [(registry: WamrRegistry, name: String, version: String)] = []
 
     /// - Parameters:
-    ///   - module: the reactor module's bytes.
+    ///   - module: the Wasm ABI module's bytes.
     ///   - descriptor: the descriptor JSON the host expects; the handshake must match it exactly.
     ///     `descriptor(of:)` returns a module's own, for inspection and tests.
     ///   - verify: runs before the module starts, with the descriptor; return false to refuse.

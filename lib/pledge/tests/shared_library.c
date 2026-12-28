@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -245,6 +246,117 @@ static void serves_external(const char *library, const char *descriptor_path) {
   ext_pledge_buffer_free(&d);
 }
 
+/* An extension backend that takes the engine's handshake (handshake set) or writes its own
+ * (connect), with the struct's first version (no handshake) still accepted. */
+static struct {
+  int connects, handshakes;
+  char request[128];
+} seen;
+static ext_pledge_status fake_handshake(void *u, const uint8_t *request, size_t len,
+                                        const ext_pledge_call_options *o, ext_pledge_emit emit, void *c) {
+  (void)u, (void)o;
+  seen.handshakes++;
+  assert(len < sizeof(seen.request));
+  memcpy(seen.request, request, len);
+  seen.request[len] = 0;
+  return emit(c, (const uint8_t *)descriptor, strlen(descriptor));
+}
+static ext_pledge_status fake_connect(void *u, const ext_pledge_call_options *o, ext_pledge_emit emit, void *c) {
+  (void)u, (void)o;
+  seen.connects++;
+  return emit(c, (const uint8_t *)descriptor, strlen(descriptor));
+}
+static ext_pledge_status fake_invoke(void *u, const uint8_t *r, size_t n, const ext_pledge_call_options *o,
+                                     ext_pledge_emit emit, void *c) {
+  (void)u, (void)r, (void)n, (void)o, (void)emit, (void)c;
+  return EXT_PLEDGE_CLOSED;
+}
+static void fake_close(void *u) { (void)u; }
+static void fake_release(void *u) { (void)u; }
+/* Opens and starts a host over ext, passing size as its config_size, then destroys it. */
+static ext_pledge_status start_fake(ext_pledge_backend_extension_context *ext, size_t size) {
+  ext_pledge_backend_options b = {sizeof(b), EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT, ext, size};
+  ext_pledge_host_options o = {EXT_PLEDGE_HOST_ABI_VERSION, sizeof(o), (const uint8_t *)descriptor,
+                               strlen(descriptor), allow, allow, NULL};
+  ext_pledge_host *h = NULL;
+  ext_pledge_status s = ext_pledge_host_create(&o, &b, &h);
+  if (s)
+    return s;
+  s = ext_pledge_host_start(h, 5000);
+  ext_pledge_host_destroy(h);
+  return s;
+}
+/* start_fake for the shared-library backend, whose host owns the backend once created. */
+static ext_pledge_status start_fake_size(ext_pledge_backend_extension_context *ext, size_t size) {
+  ext_pledge_backend_options b = {sizeof(b), EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT, ext, size};
+  ext_pledge_host_options o = {EXT_PLEDGE_HOST_ABI_VERSION, sizeof(o), (const uint8_t *)descriptor,
+                               strlen(descriptor), allow, allow, NULL};
+  ext_pledge_host *h = NULL;
+  ext_pledge_status s = ext_pledge_host_create(&o, &b, &h);
+  if (s) {
+    ext->release(ext->user);
+    return s;
+  }
+  s = ext_pledge_host_start(h, 5000);
+  ext_pledge_host_destroy(h);
+  return s;
+}
+static void sends_the_handshake(void) {
+  ext_pledge_backend_extension_context ext = {sizeof(ext), 0, NULL, NULL, fake_invoke, fake_close,
+                                              fake_release, fake_handshake};
+  /* The engine writes the handshake and the backend gets it as is. */
+  memset(&seen, 0, sizeof(seen));
+  assert(start_fake(&ext, sizeof(ext)) == EXT_PLEDGE_OK);
+  assert(seen.handshakes == 1 && !seen.connects);
+  time_t now = time(NULL);
+  struct tm t;
+#ifdef _WIN32
+  gmtime_s(&t, &now);
+#else
+  gmtime_r(&now, &t);
+#endif
+  char year[48];
+  snprintf(year, sizeof(year), "{\"deadline\":\"%04d-", t.tm_year + 1900);
+  size_t n = strlen(seen.request);
+  assert(!strncmp(seen.request, year, strlen(year)) && n == 39 && !strcmp(seen.request + n - 3, "Z\"}"));
+  /* With both, the engine sends it. */
+  ext.connect = fake_connect;
+  memset(&seen, 0, sizeof(seen));
+  assert(start_fake(&ext, sizeof(ext)) == EXT_PLEDGE_OK);
+  assert(seen.handshakes == 1 && !seen.connects);
+  /* The struct's first version has no handshake: connect writes its own. */
+  ext.struct_size = (uint32_t)EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT_V1_SIZE;
+  memset(&seen, 0, sizeof(seen));
+  assert(start_fake(&ext, EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT_V1_SIZE) == EXT_PLEDGE_OK);
+  assert(seen.connects == 1 && !seen.handshakes);
+  /* Neither way to make the handshake, or a struct that claims more than the caller's room,
+   * is refused. */
+  ext.connect = NULL;
+  assert(start_fake(&ext, EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT_V1_SIZE) == EXT_PLEDGE_INVALID);
+  ext.struct_size = sizeof(ext);
+  ext.handshake = NULL;
+  assert(start_fake(&ext, sizeof(ext)) == EXT_PLEDGE_INVALID);
+  ext.handshake = fake_handshake;
+  assert(start_fake(&ext, EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT_V1_SIZE) == EXT_PLEDGE_INVALID);
+  /* A caller built against the first version passes its smaller struct, and a backend of the
+   * first version fills in no more than that, into a struct of either size. */
+  struct {
+    ext_pledge_backend_extension_context ext;
+    unsigned char guard[16];
+  } shared;
+  memset(&shared, 0xa5, sizeof(shared));
+  ext_pledge_shared_library_options lib = {sizeof(lib), EXT_TEST_GUEST};
+  assert(ext_pledge_shared_library_backend_create(&lib, &shared.ext) == EXT_PLEDGE_OK);
+  assert(shared.ext.struct_size == EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT_V1_SIZE);
+  const unsigned char *rest = (const unsigned char *)&shared.ext + EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT_V1_SIZE;
+  for (size_t i = 0; i < sizeof(shared) - EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT_V1_SIZE; i++)
+    assert(rest[i] == 0xa5); /* nothing written past the first version */
+  assert(start_fake_size(&shared.ext, EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT_V1_SIZE) == EXT_PLEDGE_OK);
+  memset(&shared, 0xa5, sizeof(shared));
+  assert(ext_pledge_shared_library_backend_create(&lib, &shared.ext) == EXT_PLEDGE_OK);
+  assert(start_fake_size(&shared.ext, sizeof(shared.ext)) == EXT_PLEDGE_OK);
+}
+
 int main(int argc, char **argv) {
   if (argc == 3) {
     serves_external(argv[1], argv[2]);
@@ -257,6 +369,7 @@ int main(int argc, char **argv) {
   checks_the_handshake();
   refuses_bad_libraries();
   ends_a_late_call();
+  sends_the_handshake();
   puts("ok");
   return 0;
 }

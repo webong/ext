@@ -57,12 +57,12 @@ else
   rmdir "dist/ext-android-$version" 2>/dev/null || true
 fi
 
-# The reactor module the host tests run.
+# The Wasm ABI module the host tests run.
 CARGO_TARGET_DIR="$work/cargo" cargo build --release --locked \
   --manifest-path pkg/ext-rust/Cargo.toml --target wasm32-wasip1 --example shared
 cp -R examples/android-consumer "$work/app"
 mkdir -p "$work/app/app/src/main/assets"
-cp "$work/cargo/wasm32-wasip1/release/examples/shared.wasm" "$work/app/app/src/main/assets/reactor.wasm"
+cp "$work/cargo/wasm32-wasip1/release/examples/shared.wasm" "$work/app/app/src/main/assets/wasm-guest.wasm"
 printf 'sdk.dir=%s\n' "$sdk" >"$work/app/local.properties"
 
 # A device: the one running, or a headless AVD started for this run.

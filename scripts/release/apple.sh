@@ -24,12 +24,12 @@ apple_stage() {
   ci_import_env
 }
 
-# Build the reactor the host tests run. Sets EXT_RUST_REACTOR.
-apple_reactor() {
+# Build the Wasm ABI guest the host tests run. Sets EXT_RUST_WASM_GUEST.
+apple_wasm_guest() {
   (
     CARGO_TARGET_DIR="$RUNNER_TEMP/cargo" cargo build --release --locked \
       --manifest-path pkg/ext-rust/Cargo.toml --target wasm32-wasip1 --example shared
-    echo "EXT_RUST_REACTOR=$RUNNER_TEMP/cargo/wasm32-wasip1/release/examples/shared.wasm" >>"$GITHUB_ENV"
+    echo "EXT_RUST_WASM_GUEST=$RUNNER_TEMP/cargo/wasm32-wasip1/release/examples/shared.wasm" >>"$GITHUB_ENV"
   )
   ci_import_env
 }

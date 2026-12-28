@@ -22,9 +22,9 @@ protocols require an explicit binding or domain translation.
 | `pkg/ext-go/engine/plugin/transport/jsonline` | Bounded JSON-line transport on a supplied duplex connection |
 | `pkg/ext-go/hashicorp` | Native go-plugin startup and net/rpc or gRPC bindings |
 | `pkg/ext-go/engine/plugin/host/nativego` | Dynamic Go `.so` loading through a standard guest factory |
-| `pkg/ext-go/core/wasm` | Runtime-neutral WebAssembly host contract: inspection, WASI execution, byte streams and raw reactors |
+| `pkg/ext-go/core/wasm` | Runtime-neutral WebAssembly host contract: inspection, WASI execution, byte streams and raw Wasm ABI guests |
 | `pkg/ext-go/wasm/runtime` | Go implementation of that contract through wazero |
-| `pkg/ext-go/wasm` | `engine.Backend`, JSON-line and plugin reactor bindings over the Go runtime |
+| `pkg/ext-go/wasm` | `engine.Backend`, JSON-line and Wasm ABI bindings over the Go runtime |
 | `pkg/ext-go/cengine/cguest/backend` | Dynamic C ABI loading with separate guest handles and owned buffers |
 | `pkg/ext-go/cengine/cguest/guest` | Go guest lifecycle and cgo export bridge for C shared libraries |
 | `pkg/ext-go/engine/plugin/guest/instance` | Configuration revisions, resource leases, replacement and disposal |

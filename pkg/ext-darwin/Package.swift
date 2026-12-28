@@ -25,7 +25,7 @@ let package = Package(
         // Host side, but it spawns nothing, so it ships in CExtEngine.
         .library(name: "ExtPluginStore", targets: ["ExtPluginStore"]),
         .library(name: "ExtPluginPeer", targets: ["ExtPluginPeer"]),
-        // Host a WebAssembly reactor in a hidden web view (docs/plugin-reactor-abi.md).
+        // Host a Wasm ABI guest in a hidden web view (docs/wasm-abi.md).
         .library(name: "ExtPluginWebView", targets: ["ExtPluginWebView"]),
         // Test fixture for the cross-language conformance suite.
         .library(name: "ExtConformancePlugin", type: .dynamic, targets: ["ExtConformancePlugin"]),

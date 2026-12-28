@@ -122,11 +122,11 @@ int main(void) {
     @autoreleasepool {
         TestGuest();
         TestCABI();
-        const char *path = getenv("EXT_RUST_REACTOR");
+        const char *path = getenv("EXT_RUST_WASM_GUEST");
         if (path && *path) {
             TestWebView([NSData dataWithContentsOfFile:[NSString stringWithUTF8String:path]]);
         } else {
-            NSLog(@"web view check skipped: set EXT_RUST_REACTOR");
+            NSLog(@"web view check skipped: set EXT_RUST_WASM_GUEST");
         }
         NSLog(failures == 0 ? @"all Objective-C checks passed" : @"%d Objective-C checks FAILED", failures);
     }

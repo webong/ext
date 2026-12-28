@@ -1,11 +1,11 @@
-// The page side of hosting a WebAssembly reactor (docs/plugin-reactor-abi.md) in a
+// The page side of hosting a Wasm ABI guest (docs/wasm-abi.md) in a
 // web engine: a hidden WKWebView, an Android WebView, or a browser. It instantiates
 // the module and answers handshake and invoke messages, and talks to the native host
 // only through window.ext.host, the transport-neutral page API of the web bundle shim
 // (shim.js). This file is the single source: scripts/plugin-mobile-assets.sh embeds
 // it in the Swift and Java hosts, and fails its --check when they drift.
 //
-// The page defines MODULE_BASE64 (the reactor's bytes) before this script runs.
+// The page defines MODULE_BASE64 (the Wasm ABI guest's bytes) before this script runs.
 // Messages are JSON strings. Host to page:  {"seq":N,"op":1|2,"frame":"<ext.plugin JSON>"}.
 // Page to host: {"seq":N,"status":S,"frame":"<JSON>"} for each reply, and
 // {"kind":"ready"} or {"kind":"failed","reason":"..."} once, after instantiation.
@@ -25,7 +25,7 @@
   const encoder = new TextEncoder();
   const decoder = new TextDecoder("utf-8", { fatal: true });
 
-  // The WASI import set of docs/plugin-reactor-abi.md, and nothing else.
+  // The WASI import set of docs/wasm-abi.md, and nothing else.
   const wasi = {
     clock_time_get(id, _precision, out) {
       const nanoseconds = id === 0
@@ -114,7 +114,7 @@
     } catch (error) {
       // A trap or allocation failure ends the instance; report it as a failed call.
       reply = { status: 3, frame: "" };
-      window.ext.log && window.ext.log("reactor failed: " + error);
+      window.ext.log && window.ext.log("Wasm ABI guest failed: " + error);
     }
     post({ seq: message.seq, status: reply.status, frame: reply.frame });
   };
@@ -124,11 +124,11 @@
       const raw = atob(MODULE_BASE64);
       const module = new Uint8Array(raw.length);
       for (let i = 0; i < raw.length; i++) module[i] = raw.charCodeAt(i);
-      // ext_pledge.reverse (docs/plugin-reactor-abi.md): a web view carries no reverse
+      // ext_pledge.reverse (docs/wasm-abi.md): a web view carries no reverse
       // calls yet, so it answers 2, unavailable.
       const { instance } = await WebAssembly.instantiate(module, { wasi_snapshot_preview1: wasi, ext_pledge: { reverse: () => 2 } });
       exports = instance.exports;
-      if (exports._start) throw new Error("the module is a command (_start), not a reactor");
+      if (exports._start) throw new Error("the module is a command (_start), not a Wasm ABI module");
       for (const name of ["memory", "ext_pledge_guest_abi_version", "ext_pledge_guest_open", "ext_pledge_guest_call", "ext_pledge_guest_close", "ext_pledge_guest_alloc", "ext_pledge_guest_free"]) {
         if (!exports[name]) throw new Error("the module does not export " + name);
       }

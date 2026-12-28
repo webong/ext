@@ -4,7 +4,7 @@ The Go guest (`jsonline.ServeGuest`) can report progress while a call runs and c
 back into its host; the C engine hosts both ([ADR](adr-plugin-reverse-progress-endpoints.md),
 [engine parity](plugin-engine-parity.md)). This is the contract implemented by
 the guests the language SDKs serve over JSON lines: Rust,
-TypeScript, Java, Python, Zig and Swift. The C ABI, WebAssembly reactors and HashiCorp
+TypeScript, Java, Python, Zig and Swift. The C ABI, the Wasm ABI and HashiCorp
 have no frame channel and are out of scope, as are the host sides of these SDKs (they
 would reject a guest's frames). A Swift guest exported through the C ABI (`ExtPluginExports`)
 therefore reports `unsupported`; the frames are for `JSONLine`, which serves a guest as a
@@ -67,7 +67,7 @@ behind one API.
 | the call-scoped caller | present on a call whenever the transport can carry frames |
 | the session-scoped caller | present on a threaded or async guest |
 
-A transport with no frame channel (the C ABI, a reactor, an in-process call) gives
+A transport with no frame channel (the C ABI, a Wasm ABI guest, an in-process call) gives
 the same API with no capability: reporting is `unsupported` and there is no caller, as
 Go's `plugin.ProgressFrom` and `ReverseFrom` behave there.
 

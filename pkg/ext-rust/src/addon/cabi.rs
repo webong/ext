@@ -98,10 +98,10 @@ impl Server {
                     return Err(Error::Invalid);
                 }
                 let request: crate::addon::Request = wire::typed(v)?;
-                // A reactor's guest may call its host while this invocation runs.
+                // A Wasm ABI guest may call its host while this invocation runs.
                 #[cfg(target_arch = "wasm32")]
                 if !e.guest.descriptor().reverse.is_empty() {
-                    let reverse = crate::addon::serve::Reverse::reactor(
+                    let reverse = crate::addon::serve::Reverse::wasm(
                         Arc::new(e.guest.descriptor()),
                         &request.id,
                     );
@@ -170,11 +170,11 @@ impl Server {
         }
     }
 }
-/// Sends one reverse_request frame through the reactor's ext_pledge.reverse import
-/// and returns the reverse_response frame (docs/plugin-reactor-abi.md). A host that
+/// Sends one reverse_request frame through the Wasm ABI guest's ext_pledge.reverse import
+/// and returns the reverse_response frame (docs/wasm-abi.md). A host that
 /// serves no reverse calls here answers status 2, reported as reverse_unavailable.
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn reactor_reverse(frame: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn wasm_reverse(frame: &[u8]) -> Result<Vec<u8>> {
     #[link(wasm_import_module = "ext_pledge")]
     extern "C" {
         fn reverse(
@@ -216,19 +216,19 @@ pub(crate) fn reactor_reverse(frame: &[u8]) -> Result<Vec<u8>> {
 }
 /// Allocate `size` bytes for a WebAssembly host to fill. The pointer is 16-byte
 /// aligned and null on failure or when `size` is zero. The host releases it with
-/// [`reactor_free`] and the same size.
-pub fn reactor_alloc(size: u32) -> *mut u8 {
+/// [`wasm_free`] and the same size.
+pub fn wasm_alloc(size: u32) -> *mut u8 {
     match std::alloc::Layout::from_size_align(size as usize, 16) {
         Ok(layout) if size != 0 => unsafe { std::alloc::alloc(layout) },
         _ => std::ptr::null_mut(),
     }
 }
 
-/// Release memory from [`reactor_alloc`].
+/// Release memory from [`wasm_alloc`].
 ///
 /// # Safety
-/// `ptr` must come from `reactor_alloc(size)` and not have been freed.
-pub unsafe fn reactor_free(ptr: *mut u8, size: u32) {
+/// `ptr` must come from `wasm_alloc(size)` and not have been freed.
+pub unsafe fn wasm_free(ptr: *mut u8, size: u32) {
     if ptr.is_null() {
         return;
     }
@@ -237,9 +237,24 @@ pub unsafe fn reactor_free(ptr: *mut u8, size: u32) {
     }
 }
 
+/// The old name of [`wasm_alloc`].
+#[deprecated(note = "use wasm_alloc")]
+pub fn reactor_alloc(size: u32) -> *mut u8 {
+    wasm_alloc(size)
+}
+
+/// The old name of [`wasm_free`].
+///
+/// # Safety
+/// As for [`wasm_free`].
+#[deprecated(note = "use wasm_free")]
+pub unsafe fn reactor_free(ptr: *mut u8, size: u32) {
+    unsafe { wasm_free(ptr, size) }
+}
+
 /// Export the four ext C ABI symbols. The factory returns an independent Guest.
 /// For wasm32 targets it also exports `ext_pledge_guest_alloc` and `ext_pledge_guest_free`,
-/// which make the module a WebAssembly reactor; see docs/plugin-reactor-abi.md.
+/// which make the module a Wasm ABI guest; see docs/wasm-abi.md.
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __addon_export_guest {
@@ -247,12 +262,12 @@ macro_rules! __addon_export_guest {
         #[cfg(target_arch = "wasm32")]
         #[unsafe(no_mangle)]
         pub extern "C" fn ext_pledge_guest_alloc(size: u32) -> u32 {
-            $crate::addon::cabi::reactor_alloc(size) as usize as u32
+            $crate::addon::cabi::wasm_alloc(size) as usize as u32
         }
         #[cfg(target_arch = "wasm32")]
         #[unsafe(no_mangle)]
         pub unsafe extern "C" fn ext_pledge_guest_free(ptr: u32, size: u32) {
-            unsafe { $crate::addon::cabi::reactor_free(ptr as usize as *mut u8, size) }
+            unsafe { $crate::addon::cabi::wasm_free(ptr as usize as *mut u8, size) }
         }
         fn ext_server() -> &'static $crate::addon::cabi::Server {
             static SERVER: std::sync::OnceLock<$crate::addon::cabi::Server> =

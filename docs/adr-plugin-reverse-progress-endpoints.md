@@ -342,7 +342,7 @@ registered with the engine for as long as its invoke callback runs, so frames fi
 by id and the call waits for the hooks of its requests. A violation returns
 `EXT_PLEDGE_PROTOCOL`, which the backend reports as it reports any failed connection. A
 backend that cannot carry frames (HashiCorp, native Go, the C ABI and the WebAssembly
-reactor) never sends one, as under the Go session; a WebAssembly command speaks JSON
+Wasm ABI guest) never sends one, as under the Go session; a WebAssembly command speaks JSON
 lines through the same client as a process and does carry them. The Go facade supplies what the pure-Go session supplies a backend: the
 progress sink (which tells a plugin in the host's process when the limit dropped an
 event), the `plugin.ReverseHost` that `plugin.ReverseBackend` receives, and the

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Build the optional WAMR reactor backend of lib/pledge and run its test
-# against the Rust SDK's conformance reactor. Needs cmake, a C compiler, git and
-# cargo with the wasm32-wasip1 target. WAMR is not vendored: it is fetched at the
+# Build the optional WAMR backend of lib/pledge and run its test and the
+# bridge cases (lib/pledge/testdata/v1/bridge-cases.json) against the Rust SDK's
+# Wasm ABI guests. Needs cmake, a C compiler, git, python3 and cargo with the
+# wasm32-wasip1 target. WAMR is not vendored: it is fetched at the
 # pinned commit below (override the checkout with EXT_WAMR_ROOT).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -18,12 +19,15 @@ if [[ ! -d "$wamr_root/.git" && -z "${EXT_WAMR_ROOT:-}" ]]; then
 fi
 if [[ -z "${EXT_WAMR_ROOT:-}" ]]; then git -C "$wamr_root" checkout --quiet "$WAMR_COMMIT"; fi
 CARGO_TARGET_DIR="$build_dir/cargo" cargo build --release --locked \
-  --manifest-path pkg/ext-rust/Cargo.toml --target wasm32-wasip1 --example shared --example reactor_reverse
-reactor="$build_dir/cargo/wasm32-wasip1/release/examples/shared.wasm"
-reverse_reactor="$build_dir/cargo/wasm32-wasip1/release/examples/reactor_reverse.wasm"
+  --manifest-path pkg/ext-rust/Cargo.toml --target wasm32-wasip1 --example shared --example wasm_reverse
+guest="$build_dir/cargo/wasm32-wasip1/release/examples/shared.wasm"
+reverse_guest="$build_dir/cargo/wasm32-wasip1/release/examples/wasm_reverse.wasm"
 cmake -S lib/pledge -B "$build_dir/engine" -DCMAKE_BUILD_TYPE=Release \
-  -DEXT_WITH_WAMR=ON -DEXT_WAMR_ROOT="$wamr_root" -DEXT_WAMR_TEST_REACTOR="$reactor" \
-  -DEXT_WAMR_TEST_REVERSE_REACTOR="$reverse_reactor"
+  -DEXT_WITH_WAMR=ON -DEXT_WAMR_ROOT="$wamr_root" -DEXT_WAMR_TEST_GUEST="$guest" \
+  -DEXT_WAMR_TEST_REVERSE_GUEST="$reverse_guest"
 cmake --build "$build_dir/engine" -j 4
-"$build_dir/engine/wamr/ext_wamr_test" "$reactor" "$reverse_reactor"
+"$build_dir/engine/wamr/ext_wamr_test" "$guest" "$reverse_guest"
+python3 scripts/bridge-modules.py --check
+"$build_dir/engine/wamr/ext_wamr_bridge_cases" lib/pledge/testdata/v1 \
+  --conformance "$guest" --reverse "$reverse_guest"
 echo "WAMR backend artifacts: $build_dir"

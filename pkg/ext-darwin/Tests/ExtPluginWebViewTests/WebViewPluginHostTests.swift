@@ -3,9 +3,9 @@ import ExtPluginWebView
 import Foundation
 import XCTest
 
-/// Runs the shared ext.conformance/v1 reactor (the Rust SDK's shared guest built for
+/// Runs the shared ext.conformance/v1 Wasm ABI guest (the Rust SDK's shared guest built for
 /// wasm32-wasip1) inside a real web view, over the real page shim of src/ctx/web/engine/bundle.
-/// Set EXT_RUST_REACTOR to the module; scripts/ext-ios-webview.sh does.
+/// Set EXT_RUST_WASM_GUEST to the module; scripts/ext-ios-webview.sh does.
 @MainActor
 final class WebViewPluginHostTests: XCTestCase {
     private func shim() throws -> String {
@@ -15,9 +15,9 @@ final class WebViewPluginHostTests: XCTestCase {
         return try String(contentsOf: root.appendingPathComponent("src/ctx/web/engine/bundle/shim.js"), encoding: .utf8)
     }
 
-    private func reactor() throws -> Data {
-        guard let path = ProcessInfo.processInfo.environment["EXT_RUST_REACTOR"], !path.isEmpty else {
-            throw XCTSkip("set EXT_RUST_REACTOR to the wasm32-wasip1 build of the Rust shared example")
+    private func guest() throws -> Data {
+        guard let path = ProcessInfo.processInfo.environment["EXT_RUST_WASM_GUEST"], !path.isEmpty else {
+            throw XCTSkip("set EXT_RUST_WASM_GUEST to the wasm32-wasip1 build of the Rust shared example")
         }
         return try Data(contentsOf: URL(fileURLWithPath: path))
     }
@@ -33,7 +33,7 @@ final class WebViewPluginHostTests: XCTestCase {
     /// first two starts each overran 120 s before the third answered at once. In two later
     /// runs the engine answered after 385 s, and after 453 s (a 360 s wait overran and the
     /// retry answered 91 s later). The probe is a command module, which the page refuses with
-    /// its reason, so it proves the page ran without needing the reactor. The first wait is
+    /// its reason, so it proves the page ran without needing the Wasm ABI guest. The first wait is
     /// long and the retries shorter, and the time is printed so a slow image shows in the log
     /// instead of as a failed test.
     private func warmUp() async throws {
@@ -62,7 +62,7 @@ final class WebViewPluginHostTests: XCTestCase {
 
     private func host() async throws -> WebViewPluginHost {
         try await warmUp()
-        let host = WebViewPluginHost(module: try reactor(), bridge: try shim())
+        let host = WebViewPluginHost(module: try guest(), bridge: try shim())
         try await host.start(timeout: 120)
         return host
     }
@@ -86,7 +86,7 @@ final class WebViewPluginHostTests: XCTestCase {
     }
 
     func testTheDefaultBridgeWorksWithoutPassingTheShim() async throws {
-        let module = try reactor()
+        let module = try guest()
         try await warmUp()
         let host = WebViewPluginHost(module: module)
         try await host.start(timeout: 120)
@@ -188,12 +188,12 @@ final class WebViewPluginHostTests: XCTestCase {
         }
     }
 
-    func testAModuleThatIsNotAReactorFailsToStart() async throws {
+    func testAModuleThatIsNotAWasmABIModuleFailsToStart() async throws {
         try await warmUp()
         let host = WebViewPluginHost(module: Self.command, bridge: try shim())
         do {
             try await host.start(timeout: 120)
-            XCTFail("a command must not start as a reactor")
+            XCTFail("a command must not start as a Wasm ABI guest")
         } catch let failure as WebViewPluginHost.Failure {
             guard case .page(let reason) = failure else { return XCTFail("\(failure)") }
             XCTAssertTrue(reason.contains("_start") || reason.contains("export"), reason)

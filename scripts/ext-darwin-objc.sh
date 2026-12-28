@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build and run an Objective-C program against pkg/ext-darwin through its EXT*
-# facades and the ext_pledge_guest_* C ABI. Set EXT_RUST_REACTOR to also check the web-view
+# facades and the ext_pledge_guest_* C ABI. Set EXT_RUST_WASM_GUEST to also check the web-view
 # host (the Rust shared example built for wasm32-wasip1).
 set -euo pipefail
 cd "$(dirname "$0")/.."

@@ -159,9 +159,9 @@ The two-way channel (the page answering a host's `ping` with `pong`, then exitin
 `bye`) ran in Chrome, Safari and Firefox on macOS, in Mobile Safari in the iOS
 Simulator, and in Chrome on an Android emulator. Both native webview transports
 (`WebViewPluginHost` over `WKWebView` in `pkg/ext-darwin` and over Android `WebView`
-in `pkg/ext-android`) are also verified with the Rust WebAssembly reactor passing
+in `pkg/ext-android`) are also verified with the Rust Wasm ABI guest passing
 all 9 conformance checks on macOS, in the iOS 18.3 Simulator, and on an Android 14
-(API 34) emulator (see [the WebAssembly reactor ABI](plugin-reactor-abi.md#hosts-and-what-is-verified)).
+(API 34) emulator (see [the Wasm ABI](wasm-abi.md#hosts-and-what-is-verified)).
 
 ## A second, independent run (reported, not re-run here)
 
@@ -178,7 +178,7 @@ emulator and simulator results only:
 | iOS 18.3 Simulator, Safari 18.3 | WASI plugin guest | pass: instantiate 118 ms, handshake 112 ms, echo 2 ms |
 | iOS 18.3 Simulator | two-way channel | pass: ready 1,480 ms, echo 12.5 ms |
 | iOS 18.3 Simulator | outside fetch | blocked |
-| In-app WKWebView (`pkg/ext-darwin`, Rust reactor) | handshake and echo | pass: start-up 8.24 s, handshake 38 ms, Unicode echo 1.9 ms |
+| In-app WKWebView (`pkg/ext-darwin`, Rust Wasm ABI guest) | handshake and echo | pass: start-up 8.24 s, handshake 38 ms, Unicode echo 1.9 ms |
 
 Two things worth knowing from that run: the first two attempts to open the page in the
 simulator's Safari failed with "Operation timed out" (error 60) and the third worked, so
@@ -186,7 +186,7 @@ a host that drives the simulator should retry the open; and closing by the Back 
 was noticed only by the heartbeat timeout, so a closed page can take up to the heartbeat
 period to be reported. Both in-app `WKWebView` (`pkg/ext-darwin`, macOS and iOS 18.3
 Simulator) and in-app Android `WebView` (`pkg/ext-android`, Android 14 emulator) have
-since been verified against the 9-check Rust reactor suite (see
-[the WebAssembly reactor ABI](plugin-reactor-abi.md#hosts-and-what-is-verified)).
+since been verified against the 9-check Rust Wasm ABI guest suite (see
+[the Wasm ABI](wasm-abi.md#hosts-and-what-is-verified)).
 Still unverified: physical phones and iOS close detection.
 

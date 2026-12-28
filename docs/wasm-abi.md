@@ -1,14 +1,15 @@
-# The WebAssembly reactor ABI
+# The Wasm ABI
 
 A plugin guest that runs inside a WebAssembly host, a phone's web engine or an
-embedded interpreter, is a **reactor**: a module that exports the `ext.plugin` C ABI
+embedded interpreter, is a **Wasm ABI guest**: a module that exports the `ext.plugin` C ABI
 ([`ext_pledge_guest.h`](../lib/pledge/include/ext_pledge_guest.h)) plus two allocation functions.
 It never reads standard input and never loops forever. The host calls its exports
 when it has a frame to deliver, so no Worker, `SharedArrayBuffer` or cross-origin
 isolation is involved. [The mobile decision record](adr-mobile-wasm.md) explains why
-this is the common guest format; this page is the contract.
+this is the common guest format; this page is the contract. It was called the reactor ABI
+until 2026-12-28; the wire did not change ([module history](module-history.md)).
 
-A reactor is the same plugin as a shared-library guest. Source written against
+A Wasm ABI guest is the same plugin as a shared-library guest. Source written against
 `ext_pledge_guest.h` compiles to either target, and the same conformance suite checks both.
 
 ## Exports
@@ -24,7 +25,7 @@ A reactor is the same plugin as a shared-library guest. Source written against
 | `ext_pledge_guest_free` | `(i32 pointer, i32 size) -> ()` | Release memory from `ext_pledge_guest_alloc`, with the same size. |
 | `_initialize` | `() -> ()` | Optional. If present, the host calls it exactly once, first. |
 
-A module that exports `_start` is a command, not a reactor, and a host must refuse it.
+A module that exports `_start` is a command, not a Wasm ABI module, and a host must refuse it.
 The six `ext_pledge_guest_*` functions are required; a host refuses a module missing any.
 
 `ext_pledge_guest_open`, `ext_pledge_guest_call` and `ext_pledge_guest_close` have the semantics, status
@@ -69,7 +70,7 @@ the rules; they are not repeated here. Only the memory model below is new.
 
 ## WASI imports
 
-A reactor may import functions from `wasi_snapshot_preview1`, because standard
+A Wasm ABI guest may import functions from `wasi_snapshot_preview1`, because standard
 libraries pull them in. A host provides the set below and nothing else; a module
 importing anything outside it fails to instantiate.
 
@@ -87,9 +88,9 @@ shared guest imports today; a guest that needs more is outside this ABI.
 
 ## Calling the host
 
-A reactor may call operations its host offers, the ones its descriptor lists under
+A Wasm ABI guest may call operations its host offers, the ones its descriptor lists under
 `reverse`, while one of its invocations runs. It imports one function from the module
-`ext_pledge`, and every reactor host provides it:
+`ext_pledge`, and every Wasm ABI guest host provides it:
 
 | Import | Signature (WebAssembly) | Meaning |
 |---|---|---|
@@ -117,10 +118,10 @@ A reactor may call operations its host offers, the ones its descriptor lists und
 
 A host that does not carry reverse calls provides the import and answers `2`. Today
 the WAMR backend carries them (after `ext_wamr_backend_bind_host`); the wazero host
-(`pkg/ext-go/wasm/runtime`) and the page glue the web views use (`reactor.js`) answer
+(`pkg/ext-go/wasm/runtime`) and the page glue the web views use (`wasm-abi.js`) answer
 `2`.
 
-## Producing a reactor
+## Producing a Wasm ABI module
 
 The Rust SDK's `export_guest!` macro emits the allocation exports on `wasm32`:
 
@@ -136,20 +137,20 @@ module needs no `_start`. Compiling `ext_pledge_guest.h`-style C needs a bump al
 
 | Host | Status |
 |---|---|
-| `wasm.OpenReactor` in `pkg/ext-go/wasm`, over the raw `pkg/ext-go/wasm/runtime` reactor host on wazero | Implemented. The Rust SDK's shared guest, built as a reactor, passes the full cross-language conformance suite through it: round trips, concurrent calls, public and private errors, deadline cancellation, close while a call is blocked. |
-| A hidden `WKWebView`, `WebViewPluginHost` in `pkg/ext-darwin` | Implemented over the page API of `src/ctx/web/engine/bundle` (`shim.js`). The Rust reactor passes its 9 tests on macOS and in the iOS 18.3 Simulator: handshake, echo with Unicode and large numbers, public and sanitized private errors, ordering, a guest that honours its deadline, and destroying the page when a call overruns. Not run on a physical device. |
-| A hidden Android `WebView`, `WebViewPluginHost` in `pkg/ext-android` | Implemented in plain Java over the same page API and the same glue. The Rust reactor passes the same 9 checks in a real `WebView` on an Android 14 (API 34) emulator; not run on a physical device. |
-| WAMR inside `lib/pledge` (optional, `EXT_WITH_WAMR`) | Implemented as the fallback route in [`lib/pledge/wamr`](../lib/pledge/wamr/README.md). The Rust SDK's conformance reactor passes its test on macOS, in the iOS 18.3 Simulator and on an Android 14 emulator; deadline, cancel, close, memory and instruction limits all stop a guest. It needs metering and the thread manager on in WAMR to meet the deadline rules. It carries `ext_pledge.reverse`: the Rust SDK's `reactor_reverse` example calls its host's hooks and, through the guest registry, another reactor, with hardware and with software bound checks, on macOS. Not run on a physical device. |
+| `wasm.OpenABI` in `pkg/ext-go/wasm`, over the raw `pkg/ext-go/wasm/runtime` Wasm ABI guest host on wazero | Implemented. The Rust SDK's shared guest, built as a Wasm ABI guest, passes the full cross-language conformance suite through it: round trips, concurrent calls, public and private errors, deadline cancellation, close while a call is blocked. |
+| A hidden `WKWebView`, `WebViewPluginHost` in `pkg/ext-darwin` | Implemented over the page API of `src/ctx/web/engine/bundle` (`shim.js`). The Rust Wasm ABI guest passes its 9 tests on macOS and in the iOS 18.3 Simulator: handshake, echo with Unicode and large numbers, public and sanitized private errors, ordering, a guest that honours its deadline, and destroying the page when a call overruns. Not run on a physical device. |
+| A hidden Android `WebView`, `WebViewPluginHost` in `pkg/ext-android` | Implemented in plain Java over the same page API and the same glue. The Rust Wasm ABI guest passes the same 9 checks in a real `WebView` on an Android 14 (API 34) emulator; not run on a physical device. |
+| WAMR inside `lib/pledge` (optional, `EXT_WITH_WAMR`) | Implemented as the fallback route in [`lib/pledge/wamr`](../lib/pledge/wamr/README.md). The Rust SDK's conformance guest passes its test on macOS, in the iOS 18.3 Simulator and on an Android 14 emulator; deadline, cancel, close, memory and instruction limits all stop a guest. It needs metering and the thread manager on in WAMR to meet the deadline rules. It carries `ext_pledge.reverse`: the Rust SDK's `wasm_reverse` example calls its host's hooks and, through the guest registry, another Wasm ABI guest, with hardware and with software bound checks, on macOS. Not run on a physical device. |
 | `WamrPluginHost` in `pkg/ext-darwin` and `pkg/ext-android` (optional) | Bindings over the WAMR backend above, built only when the WAMR xcframework or `EXT_WAMR_ROOT` is supplied. The same 12 checks pass on macOS and in the iOS 18.3 Simulator (Swift), and on a desktop JDK and an Android 14 emulator (Java). Inside a JVM or ART the build disables WAMR's hardware bound checks, which otherwise abort the JVM. Both bind reverse calls (`serve`) and the guest registry (`WamrRegistry`, `attach`); their three reverse checks pass on macOS (Swift) and a desktop JDK (Java), and are not yet in the Simulator and emulator runs' results. Not run on a physical device. |
 | wasmi inside `lib/pledge` | Not built; the alternative if startup or memory matter more than avoiding a Rust build. |
 
 ### Memory
 
 The 24 MiB response buffer is not committed up front: a page only pays for what the guest
-writes. Measured with the Rust conformance reactor, once each, on a Mac and on an
+writes. Measured with the Rust conformance guest, once each, on a Mac and on an
 emulator, not on a phone:
 
-| | Before | Reactor loaded, handshake done | After a 4 MB echo |
+| | Before | Wasm ABI guest loaded, handshake done | After a 4 MB echo |
 |---|---|---|---|
 | macOS `WKWebView` content process, footprint | 10 MB (bare page) | 20 MB | 47 MB |
 | Android 14 emulator, WebView renderer process, PSS | none | 36.9 MB | 138.6 MB |
@@ -165,7 +166,7 @@ What this means:
   limit is therefore not practical through the web-engine route on a phone; keep frames
   small, or use a native backend for large data.
 - Part of the Android app-process figure is the WebView itself, which a bare WebView would
-  also pay; a bare-WebView baseline was not measured, so the reactor's share of it is
+  also pay; a bare-WebView baseline was not measured, so the Wasm ABI guest's share of it is
   unknown. Footprint and PSS are different metrics and the figures are not comparable
   across rows.
 
@@ -174,3 +175,39 @@ cold, then 11.7 s, then 3.1 s as it warmed. A host should give `start` a generou
 timeout; device cold start is unmeasured. If it matters, a later ABI version can let a
 guest own the response buffer. Version 1 keeps the C ABI's caller-owned buffers so a
 single source compiles to both targets.
+
+## Bridges and the bridge cases
+
+A **bridge** is a binding's WebAssembly runtime for Wasm ABI guests, plugged into the engine as
+its backend (`ext_pledge_backend_extension_context` with `EXT_PLEDGE_BACKEND_FRAMES`). The
+bridge loads the module, moves frames through its exports and stops it; the engine above
+it owns the session, the handshake check, policy, deadlines and reverse routing. The engine
+also writes the handshake request (`{"deadline":…}`, from the start's deadline): a bridge
+that sets the struct's `handshake` entry receives it and passes it to the guest's
+`ext_pledge_guest_call` as it came. A bridge may instead set only `connect` and write the
+handshake itself, as the struct's first version (`EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT_V1_SIZE`)
+does; WAMR sets both, so code that drives it without a host can still connect. WAMR in
+`lib/pledge/wamr` is the bridge in C; the runtime of each other binding (wazero for Go,
+wasmtime for Rust, the web views for Swift and Java) is a bridge in the same place.
+
+[`lib/pledge/testdata/v1/bridge-cases.json`](../lib/pledge/testdata/v1/bridge-cases.json) is
+what every bridge must do, always observed through the engine's host API:
+
+- round trips: the handshake, exact text and numbers, a 1 MiB frame, 200 calls in a row,
+  domain errors that keep the session;
+- stopping a guest: a deadline the guest ignores, cancel and close during a call, a trap,
+  and a response length past the capacity, each ending the instance;
+- refusing a module: a command (`_start`), an import outside the set above, a missing
+  export, another ABI version and bytes that are not a module;
+- the optional limits (memory pages, an instruction budget) and `ext_pledge.reverse`:
+  answered by the host's hooks, unavailable when nothing serves it, and routed to another
+  Wasm ABI guest through a registry.
+
+A bridge declares which of `memoryLimit`, `instructionLimit`, `diagnostics` and `reverse`
+it has, and a case that needs one it lacks is skipped and reported as skipped. The small
+refusal and failure modules are hand-encoded in `bridge-modules.json` by
+`scripts/bridge-modules.py` (`--check` fails when they drift), so no WebAssembly toolchain
+is needed for them; the two Rust Wasm ABI guests are built as in [Producing a Wasm ABI module](#producing-a-wasm-abi-module).
+The C runner is `lib/pledge/tests/bridge_cases.c`: a bridge gives it a `create` (a backend
+for a module) and, if it carries reverse calls, a `bind`. `scripts/plugin-wamr.sh` runs it
+on WAMR, where all 22 cases pass on macOS.

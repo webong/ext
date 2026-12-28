@@ -1,5 +1,5 @@
-// The page document of the web-engine host. The glue that instantiates a reactor and
-// answers handshake and invoke messages is pkg/ext-go/core/wasm/reactor.js, the one
+// The page document of the web-engine host. The glue that instantiates a Wasm ABI guest and
+// answers handshake and invoke messages is pkg/ext-go/core/wasm/wasm-abi.js, the one
 // source shared with the Android host; see its header for the message protocol.
 
 enum PageGlue {
@@ -14,6 +14,6 @@ enum PageGlue {
         """
     }
 
-    /// pkg/ext-go/core/wasm/reactor.js, embedded by scripts/plugin-mobile-assets.sh.
-    static var script: String { GeneratedAssets.reactorPage }
+    /// pkg/ext-go/core/wasm/wasm-abi.js, embedded by scripts/plugin-mobile-assets.sh.
+    static var script: String { GeneratedAssets.wasmABIPage }
 }

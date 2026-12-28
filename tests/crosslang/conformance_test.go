@@ -175,24 +175,24 @@ func sharedBackend(t *testing.T, path string) func(context.Context) (plugin.Back
 	}
 }
 
-// TestRustReactorGuest runs the conformance suite against the Rust SDK's shared
-// guest compiled to a WebAssembly reactor, hosted by wasm.OpenReactor: the C ABI
-// plus ext_pledge_guest_alloc/ext_pledge_guest_free (docs/plugin-reactor-abi.md). The artifact
-// is optional unless scripts/plugin-crosslang.sh sets EXT_REACTOR_REQUIRED=1.
-// A reactor that calls its host (pkg/ext-rust/examples/reactor_reverse.rs) loads
+// TestRustWasmABIGuest runs the conformance suite against the Rust SDK's shared
+// guest compiled to a Wasm ABI guest, hosted by wasm.OpenABI: the C ABI
+// plus ext_pledge_guest_alloc/ext_pledge_guest_free (docs/wasm-abi.md). The artifact
+// is optional unless scripts/plugin-crosslang.sh sets EXT_WASM_REQUIRED=1.
+// A Wasm ABI guest that calls its host (pkg/ext-rust/examples/wasm_reverse.rs) loads
 // on wazero, which provides ext_pledge.reverse but carries no reverse calls: the
-// guest is told reverse_unavailable (docs/plugin-reactor-abi.md).
-func TestRustReactorCallingItsHostLoadsOnWazero(t *testing.T) {
-	if os.Getenv("EXT_RUST_REVERSE_REACTOR") == "" && os.Getenv("EXT_REACTOR_REQUIRED") != "1" {
-		t.Skip("set EXT_RUST_REVERSE_REACTOR to the wasm32-wasip1 build of the Rust reactor_reverse example")
+// guest is told reverse_unavailable (docs/wasm-abi.md).
+func TestRustWasmABIGuestCallingItsHostLoadsOnWazero(t *testing.T) {
+	if os.Getenv("EXT_RUST_WASM_REVERSE_GUEST") == "" && os.Getenv("EXT_WASM_REQUIRED") != "1" {
+		t.Skip("set EXT_RUST_WASM_REVERSE_GUEST to the wasm32-wasip1 build of the Rust wasm_reverse example")
 	}
-	module, err := os.ReadFile(artifact(t, "RUST_REVERSE_REACTOR"))
+	module, err := os.ReadFile(artifact(t, "RUST_WASM_REVERSE_GUEST"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
-	b, err := wasm.OpenReactor(ctx, module, wasm.ReactorOptions{})
+	b, err := wasm.OpenABI(ctx, module, wasm.ABIOptions{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -201,7 +201,7 @@ func TestRustReactorCallingItsHostLoadsOnWazero(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ref := plugin.ContractRef{Name: "reactor.test", Version: "v1"}
+	ref := plugin.ContractRef{Name: "wasm.test", Version: "v1"}
 	response, err := b.Invoke(ctx, plugin.Request{APIVersion: plugin.APIVersion, ID: "1", Plugin: d.Identity, Contract: ref,
 		Operation: "ask", Deadline: time.Now().Add(10 * time.Second), Payload: []byte(`{"operation":"sign"}`)})
 	if err != nil {
@@ -212,16 +212,16 @@ func TestRustReactorCallingItsHostLoadsOnWazero(t *testing.T) {
 	}
 }
 
-func TestRustReactorGuest(t *testing.T) {
-	if os.Getenv("EXT_RUST_REACTOR") == "" && os.Getenv("EXT_REACTOR_REQUIRED") != "1" {
-		t.Skip("set EXT_RUST_REACTOR to the wasm32-wasip1 build of the Rust shared example")
+func TestRustWasmABIGuest(t *testing.T) {
+	if os.Getenv("EXT_RUST_WASM_GUEST") == "" && os.Getenv("EXT_WASM_REQUIRED") != "1" {
+		t.Skip("set EXT_RUST_WASM_GUEST to the wasm32-wasip1 build of the Rust shared example")
 	}
-	module, err := os.ReadFile(artifact(t, "RUST_REACTOR"))
+	module, err := os.ReadFile(artifact(t, "RUST_WASM_GUEST"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	runGuestConformance(t, func(ctx context.Context) (plugin.Backend, error) {
-		b, err := wasm.OpenReactor(ctx, module, wasm.ReactorOptions{})
+		b, err := wasm.OpenABI(ctx, module, wasm.ABIOptions{})
 		if err != nil {
 			return nil, err
 		}

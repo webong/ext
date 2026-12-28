@@ -1,5 +1,5 @@
-//! A reactor that calls its host (docs/plugin-reactor-abi.md, Calling the host):
-//! `reactor.test/v1` `ask` makes one reverse call of `host.svc/v1`, the operation
+//! A Wasm ABI guest that calls its host (docs/wasm-abi.md, Calling the host):
+//! `wasm.test/v1` `ask` makes one reverse call of `host.svc/v1`, the operation
 //! and payload its input names, and returns how it came out. The WAMR backend's
 //! test (`lib/pledge/wamr/tests`) and the mobile WAMR hosts run it.
 use ext_io::addon::{guest::Registry, *};
@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 fn factory() -> Result<Guest> {
     let mut r = Registry::new(Identity {
-        id: "ext/reactor-reverse".into(),
+        id: "ext/wasm-reverse".into(),
         revision: "fixture-1".into(),
         version: String::new(),
     })?;
@@ -19,7 +19,7 @@ fn factory() -> Result<Guest> {
     let declared = host.clone();
     let ask = Method::<Value, Value>::new(
         ContractRef {
-            name: "reactor.test".into(),
+            name: "wasm.test".into(),
             version: "v1".into(),
         },
         Operation::new("ask"),

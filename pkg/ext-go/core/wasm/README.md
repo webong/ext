@@ -2,7 +2,7 @@
 
 `github.com/webong/ext/pkg/ext-go/core/wasm` defines a runtime-neutral
 WebAssembly host API. It owns limits, errors, inspection results, WASI command
-options, byte-stream and reactor interfaces, and the `Runtime` interface. It
+options, byte-stream and Wasm ABI guest interfaces, and the `Runtime` interface. It
 does not import wazero or the Ext plugin engine and does not select a runtime.
 
 The Go wazero implementation lives in
@@ -12,7 +12,7 @@ to Ext plugin sessions. The installed-executable Wasmtime path remains in
 [`xallet.app/zip/wasm`](https://github.com/xallet/zip/tree/main/wasm); that adapter does not implement
 the in-process `Runtime` interface.
 
-`reactor.js` stays here as page-side glue for the iOS and Android WebView hosts.
+`wasm-abi.js` stays here as page-side glue for the iOS and Android WebView hosts.
 
 ## Cross-language conformance
 

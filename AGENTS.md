@@ -11,9 +11,16 @@ Ext libraries own generic adapter contracts, validation, package trust, and
 invocation. CTX, CTN and CTO are products built on Ext: each is a program of its own with its
 own command line (`ctx`, `ctn`, `cto`), never an ext command, and owns its own selection. ext's
 command line carries no product (decided 2026-12-24): there is no `ext ctx`, `ext ctn`, `ext cto`
-or `ext sandbox`, and no product serves `ext.command/v1`. A product that serves a capability
-contract (CTN `ext.content.verify/v1`, CTO `ext.sandbox.admission/v1`) is also installed as an Ext
-package for it; CTX serves none and is no package. Adapters are ext adapters,
+or `ext sandbox`, and no product serves `ext.command/v1`. Every product is an Ext package that ext
+installs, upgrades, trusts and removes (decided 2026-12-28): CTN and CTO serve their capability
+contracts from theirs (CTN `ext.content.verify/v1`, CTO `ext.sandbox.admission/v1`), and CTX's serves
+none and carries its program. Each declares its program in `ext.launcher/v1`, so trusting the package
+puts `ctx`, `ctn` or `cto` beside `ext`, and each has a release of its own (`ctx-vX.Y.Z`,
+`ctn-vX.Y.Z`, `cto-vX.Y.Z`). A product may also be installed as a program on `PATH` without ext; a
+host routes a contract only to an installed, trusted package, never to a program it merely found.
+The only libraries are the engine's: a host brings a product in as a package or a program, never as a
+library. See [ext installs the products](docs/adr-products-as-programs.md#ext-installs-the-products-decided-2026-12-28),
+whose steps (CTX's package, the launchers, the product releases) land one pull request at a time. Adapters are ext adapters,
 not owned by the interface invoking them. `ext` is the main installer
 and the engine's command; the products consume declared capabilities
 through Ext's libraries. Adapter management is `ext package` and `ext source`; no product has an adapter command of its own, and
@@ -91,8 +98,9 @@ as the installed package (its entrypoint declares `"transport": "socket"`, so `E
 `EXT_COMMAND_TOKEN` are set) it serves the capability contracts it declares over `ext.io.pc/v1`; the
 ext plugin contracts are the product's API, and `ext.command/v1` is not one of them. The code behind
 both is private (`internal/entry` and `internal/app`), and no product exports `Run`. `ext` is the
-main installer and its release archive carries ext and the engine's libraries only;
-`scripts/install-product.sh` installs the products beside it. Its `ext bridge --config` command owns the
+main installer and its release archive carries ext and the engine's libraries only; the products
+come as their own packages, and until their releases exist `scripts/install-product.sh` installs
+them beside it. Its `ext bridge --config` command owns the
 JSON-line transport bridge in `bin/cmd`; it serves JSON lines only, and ext ships no HashiCorp bridge executable
 (a HashiCorp host launches its plugin itself, with no ext command in the path). ext-go
 retains only the reusable transport libraries. A product

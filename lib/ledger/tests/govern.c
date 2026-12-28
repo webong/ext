@@ -90,8 +90,8 @@ static void homebrew(uint64_t store, const char *version, const char *root) {
   call_ok(store, "inventory_record", buf);
 }
 
-static void bind(uint64_t store, const char *consumer, const char *claim, const char *installation,
-                 const char *version, int pinned, const char *constraint, int expect_rc) {
+static void bind_to(uint64_t store, const char *consumer, const char *claim, const char *installation,
+                    const char *version, int pinned, const char *constraint, int expect_rc) {
   char buf[1024], c[300] = "";
   if (constraint)
     snprintf(c, sizeof c, "\"constraint\":\"%s\",", constraint);
@@ -144,7 +144,7 @@ static void schema_upgrade(void) {
   call_ok(store, "register",
           "{\"schema\":{\"namespace\":\"ext.govern\",\"version\":\"1\","
           "\"kinds\":[\"ext.govern/binding\"],\"relationships\":[]}}");
-  bind(store, "repo/old", "java:openjdk17", "openjdk@17", "17.0.13", 1, NULL, EXT_LEDGER_OK);
+  bind_to(store, "repo/old", "java:openjdk17", "openjdk@17", "17.0.13", 1, NULL, EXT_LEDGER_OK);
   lj_value *ns = call_value(0, "govern_namespace", "{}");
   CHECK(!strcmp(rec_field(lj_get(ns, "schema"), "version"), "2"));
   lj_free(ns);
@@ -167,8 +167,8 @@ static void pins_and_rules(void) {
   uint64_t store = 0;
   CHECK(ext_ledger_open(cfg, strlen(cfg), &store) == EXT_LEDGER_OK);
 
-  bind(store, "repo/pinned", "java:openjdk17", "openjdk@17", "17.0.13", 1, ">=17,<22", EXT_LEDGER_OK);
-  bind(store, "repo/loose", "java:openjdk17", "openjdk@17", "17.0.13", 0, ">=17,<18", EXT_LEDGER_OK);
+  bind_to(store, "repo/pinned", "java:openjdk17", "openjdk@17", "17.0.13", 1, ">=17,<22", EXT_LEDGER_OK);
+  bind_to(store, "repo/loose", "java:openjdk17", "openjdk@17", "17.0.13", 0, ">=17,<18", EXT_LEDGER_OK);
 
   /* Before homebrew is scanned: unscanned, which is not drift. */
   expect_drift(store, "repo/pinned", "unscanned", "installer-not-scanned", "unchecked");
@@ -194,8 +194,8 @@ static void pins_and_rules(void) {
   call_ok(store, "govern_rule_set",
           "{\"rule\":{\"consumer\":\"*\",\"capability\":\"jdk\",\"require_pin\":true,"
           "\"set_at\":\"2026-12-28T12:00:00Z\"}}");
-  bind(store, "repo/new", "java:openjdk17", "openjdk@17", "17.0.14", 0, NULL, EXT_LEDGER_DENIED);
-  bind(store, "repo/new", "java:openjdk17", "openjdk@17", "17.0.14", 1, NULL, EXT_LEDGER_OK);
+  bind_to(store, "repo/new", "java:openjdk17", "openjdk@17", "17.0.14", 0, NULL, EXT_LEDGER_DENIED);
+  bind_to(store, "repo/new", "java:openjdk17", "openjdk@17", "17.0.14", 1, NULL, EXT_LEDGER_OK);
   expect_drift(store, "repo/loose", "drifted", "pin-required", NULL);
   expect_drift(store, "repo/new", "ok", "", NULL);
   report = NULL;
@@ -287,9 +287,9 @@ static void live_paths(void) {
            vertex);
   call_ok(store, "claims_record", buf);
 
-  bind(store, "repo/live", "java:openjdk17", vertex, "17.0.13", 1, NULL, EXT_LEDGER_OK);
-  bind(store, "repo/stale", "java:openjdk11", vertex, "17.0.13", 1, NULL, EXT_LEDGER_OK);
-  bind(store, "repo/other", "sdkman:openjdk17", vertex, "17.0.13", 1, NULL, EXT_LEDGER_OK);
+  bind_to(store, "repo/live", "java:openjdk17", vertex, "17.0.13", 1, NULL, EXT_LEDGER_OK);
+  bind_to(store, "repo/stale", "java:openjdk11", vertex, "17.0.13", 1, NULL, EXT_LEDGER_OK);
+  bind_to(store, "repo/other", "sdkman:openjdk17", vertex, "17.0.13", 1, NULL, EXT_LEDGER_OK);
   expect_drift(store, "repo/live", "ok", "", "ok");
   /* The java adapter recorded claims, but not this one. */
   expect_drift(store, "repo/stale", "drifted", "claim-missing", "unclaimed");

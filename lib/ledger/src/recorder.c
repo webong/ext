@@ -196,7 +196,13 @@ char *rec_join(const char *a, const char *b) {
   return c;
 }
 
-int rec_is_abs(const char *p) { return p[0] == '/'; }
+/* Absolute on POSIX (/x), and the forms a Windows caller sends: a drive (C:\x or
+ * C:/x) or a UNC or rooted path (\\server\share). Such a path is recorded as given. */
+int rec_is_abs(const char *p) {
+  if (p[0] == '/' || p[0] == '\\') return 1;
+  return ((p[0] >= 'A' && p[0] <= 'Z') || (p[0] >= 'a' && p[0] <= 'z')) && p[1] == ':' &&
+         (p[2] == '\\' || p[2] == '/');
+}
 
 /* ---- building records ---- */
 

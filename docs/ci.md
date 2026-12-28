@@ -15,7 +15,7 @@ template sits outside `.github/workflows` because GitHub lists every file there 
 
 | Job | Does |
 | --- | --- |
-| `plan` | validates the tables and runs `scripts/ci/plan.py`, which picks the cells to run |
+| `plan` | validates the tables, checks that every repository path and relative link in the Markdown exists (`scripts/check-doc-paths.py`; a deliberate exception goes in its `ALLOW`), and runs `scripts/ci/plan.py`, which picks the cells to run |
 | `build` | builds `lib/pledge` and `lib/ledger` once per runner for the cells that share that build (see below); skipped when none does |
 | `test` | the matrix: one check per cell, such as `runtime/go (sdk, ubuntu-latest)` |
 | `result` | the workflow's one stable check (`Engine result`, `Base result`, `Runtime result`), which passes when the jobs before it did |

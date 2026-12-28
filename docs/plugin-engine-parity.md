@@ -184,8 +184,8 @@ each redirect by hand so every hop is checked; `ArchiveTests` runs every case of
 the run, on a desktop JDK (`scripts/ext-android.sh`), not on a device or an emulator; every AAR ships the same
 two licences. The Zig
 binding binds both as `Store.installArchive` and `receipt` (`pkg/ext-zig/engine/src/archive_tests.zig` runs every
-archive case) and has `download.Downloader` over `std.http.Client`, which `src/download_tests.zig` runs through
-every download case against a local TLS origin (`testdata/origin.py`, Python's `ssl` with a certificate made by
+archive case) and has `download.Downloader` over `std.http.Client`, which `pkg/ext-zig/engine/src/download_tests.zig` runs through
+every download case against a local TLS origin (`pkg/ext-zig/engine/testdata/origin.py`, Python's `ssl` with a certificate made by
 `openssl`). Two forms are refused by both stores on purpose, each pinned by a fixture: a zip in the
 zip64 form (`zip-zip64`; Go's `archive/zip` would read it, so the Go store checks for it) and a tar that stops
 inside a header block (`tar-cut-in-header`, `tar-gz-cut-in-header`; Go's `archive/tar` would take it as the end

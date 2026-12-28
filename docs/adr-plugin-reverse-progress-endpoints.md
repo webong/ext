@@ -252,22 +252,21 @@ carry:
 
 ### The C engine and other SDKs
 
-**Status in v0.5.0: the Go side ships; the C engine refuses.** The pure-Go
-baseline in `pkg/ext-go/contract` implements everything above, and the
+**Status in v0.5.0 (historical: the C engine now carries all of this; see the status above).**
+The Go side shipped and the C engine refused. The pure-Go
+baseline in `pkg/ext-go/contract` (since renamed `engine`) implemented everything above, and the
 pure-Go build of `pkg/ext-go/cengine` (the build used without cgo or without
-the `ext_cengine` tag) inherits it because it opens sessions through `contract`. (2026-12-17: the
+the `ext_cengine` tag) inherited it because it opened sessions through `contract`. (2026-12-17: the
 `ext_cengine` build is gone; Go sessions are the C engine's through `cengine/pledge`.)
-`cengine/host` mirrors `contract/host` exactly (`Options.Reverse`,
-`Process.CallProgress`), as the architecture test requires.
+`cengine/host` mirrored `contract/host` exactly (`Options.Reverse`,
+`Process.CallProgress`), as the architecture test required.
 
-The C engine in `lib/pledge` does not carry these frames yet, so it fails
-closed instead of ignoring them: its descriptor parser rejects the `reverse` and
-`progress` fields, and the C build of `cengine` returns `plugin.ErrUnsupported`
-from `Open` and `OpenProcess` when `Options.Reverse` is set and for an operation
-that declares progress. `Session.Done` and `Session.CallProgress` exist in both
-builds so code compiles against either. The remaining C work, and the Rust, Zig,
-TypeScript, Swift and Java bindings that follow it, is listed in
-[engine parity](plugin-engine-parity.md).
+The C engine in `lib/pledge` did not carry these frames then, so it failed
+closed instead of ignoring them: its descriptor parser rejected the `reverse` and
+`progress` fields, and the C build of `cengine` returned `plugin.ErrUnsupported`
+from `Open` and `OpenProcess` when `Options.Reverse` was set and for an operation
+that declared progress. The stages below added them to the C engine; what other
+bindings still lack is listed in [engine parity](plugin-engine-parity.md).
 
 **Progress in the C engine (c-parity, stage 2).** A host that owns the child's
 pipes (`EXT_PLEDGE_BACKEND_JSONLINE_PROCESS*`) carries `progress` frames. Its `exchange`

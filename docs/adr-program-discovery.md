@@ -307,7 +307,7 @@ Decided in the spike:
   provides no engine and is not a virtualizer. `engines_test.go` checks the vocabulary:
   a virtualizer provides an engine and the reverse. `ctn verify --engine` accepts an
   evaluator, and its JSON field and output line say `engine`.
-  `docs/engine-adapters.md` is `docs/evaluator-adapters.md`.
+  The guide `docs/engine-adapters.md` was renamed [`docs/evaluator-adapters.md`](evaluator-adapters.md).
 Still open:
 
 - Whether an installer should also report programs it knows about but are not

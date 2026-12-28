@@ -8,7 +8,7 @@ import (
 )
 
 func TestAtomicFlatMutations(t *testing.T) {
-	path := filepath.Join(t.TempDir(), ".ctx")
+	path := filepath.Join(t.TempDir(), "ctx.toml")
 	if err := SetFlat(path, "docker", "orbstack"); err != nil {
 		t.Fatal(err)
 	}
@@ -32,7 +32,7 @@ func TestAtomicFlatMutations(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
-		t.Fatalf("empty .ctx was not removed: %v", err)
+		t.Fatalf("empty ctx.toml was not removed: %v", err)
 	}
 }
 

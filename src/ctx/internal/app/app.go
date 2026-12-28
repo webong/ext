@@ -135,7 +135,7 @@ func RunContext(ctx context.Context, args []string, stdout, stderr io.Writer) in
 	case "set":
 		return setContext(resolver, args[1:], stdout, stderr)
 	case "clear":
-		return clearContext(args[1:], stdout, stderr)
+		return clearContext(resolver, args[1:], stdout, stderr)
 	case "profile":
 		return profileCommand(resolver, args[1:], stdout, stderr)
 	case "ls":
@@ -203,9 +203,11 @@ usage:
   ctx resolve <key>
   ctx explain
   ctx env
-  ctx set <adapter>:<selection> [options]
-  ctx set <selector> <name> [options]
-  ctx clear [selector|profile]
+  ctx set [--file <name>] <adapter>:<selection> [options]
+  ctx set [--file <name>] <selector> <name> [options]
+  ctx clear [--file <name>] [selector|profile]
+      selections live in this folder's ctx.toml (or the name CTX_FILE or file = in
+      config.toml gives); --file writes another file for this command only
   ctx profile <ls|show|use|set|unset|env|env-unset|clear> [arguments...]
   ctx computer hooks <print|install|remove> <adapter> [--events <name,...>] [--handler <executable>]
   ctx manager add <name> --provider <adapter> --selection <context>
@@ -216,7 +218,7 @@ usage:
   ctx manager <ls|show|doctor|remove> [name]
   ctx manager apps
   ctx default <kind> <adapter> [--global] | <kind> --clear [--global] | ls
-      prefer one adapter for a kind several adapters support: in this project's .ctx,
+      prefer one adapter for a kind several adapters support: in this project's ctx.toml,
       or for you with --global; graph resolve --supports <kind> marks it and --pick
       returns only it
   ctx program <recognise|forget> <path> [installer]
@@ -401,17 +403,29 @@ func explain(resolver *config.Resolver, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// profileEnvironment is what ctx adds to a command's environment: the [env] of
+// the project files from here up (the nearest wins), then the active profile's
+// env, and never a variable the caller has already set.
 func profileEnvironment(resolver *config.Resolver) (map[string]string, error) {
 	result := map[string]string{}
+	project, err := resolver.Environment()
+	if err != nil {
+		return result, err
+	}
 	_, profile, err := resolver.ActiveProfile()
 	if err != nil {
 		return result, err
 	}
 	if profile != nil {
 		for key, value := range profile.Env {
-			if os.Getenv(key) == "" {
-				result[key] = value
+			if _, set := project[key]; !set {
+				project[key] = value
 			}
+		}
+	}
+	for key, value := range project {
+		if os.Getenv(key) == "" {
+			result[key] = value
 		}
 	}
 	resolvedPath, err := resolver.Resolve("shell_path")

@@ -57,7 +57,7 @@ to group and other users. `--stdin` refuses a terminal to avoid echoed typing.
 The maximum item size is 1 MiB. Copy retains the source, buffers the value only
 for that operation, and requires `--replace` to overwrite a target. It is not
 live synchronization or an atomic two-store transaction. CTX does not save
-values to `.ctx`, its global configuration, or the system graph.
+values to its project file (`ctx.toml`), its global configuration, or the system graph.
 Native stores may impose lower limits: Windows Credential Manager generic
 credential blobs are limited to 2,560 bytes.
 

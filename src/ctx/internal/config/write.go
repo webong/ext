@@ -23,7 +23,7 @@ func SetFlatValues(path string, values map[string]string) error {
 		}
 		sort.Strings(keys)
 		for _, key := range keys {
-			lines = setValue(lines, 0, len(lines), key, values[key])
+			lines = setValue(lines, 0, firstSection(lines), key, values[key])
 		}
 		return lines, false, nil
 	})
@@ -35,23 +35,37 @@ func RemoveFlat(path string, keys ...string) error {
 		wanted[key] = true
 	}
 	return mutate(path, func(lines []string) ([]string, bool, error) {
-		result := make([]string, 0, len(lines))
-		for _, line := range lines {
-			key, _, ok := parseAssignment(strings.TrimSpace(line))
-			if ok && wanted[key] {
-				continue
-			}
-			result = append(result, line)
-		}
-		remove := true
-		for _, line := range result {
-			if _, _, ok := parseAssignment(strings.TrimSpace(line)); ok {
-				remove = false
-				break
-			}
-		}
-		return result, remove, nil
+		return removeTopLevel(lines, func(key string) bool { return wanted[key] })
 	})
+}
+
+// ClearFlat removes every top-level selection of a project file and keeps its
+// sections, such as [env]; the file goes once nothing is left in it.
+func ClearFlat(path string) error {
+	return mutate(path, func(lines []string) ([]string, bool, error) {
+		return removeTopLevel(lines, func(string) bool { return true })
+	})
+}
+
+// removeTopLevel drops the assignments before the first section that drop names,
+// and reports whether the file holds no assignment at all afterwards.
+func removeTopLevel(lines []string, drop func(key string) bool) ([]string, bool, error) {
+	end := firstSection(lines)
+	result := make([]string, 0, len(lines))
+	for _, line := range lines[:end] {
+		key, _, ok := parseAssignment(strings.TrimSpace(line))
+		if ok && drop(key) {
+			continue
+		}
+		result = append(result, line)
+	}
+	result = append(result, lines[end:]...)
+	for _, line := range result {
+		if _, _, ok := parseAssignment(strings.TrimSpace(line)); ok {
+			return result, false, nil
+		}
+	}
+	return result, true, nil
 }
 
 func SetRoot(path, key, value string) error {

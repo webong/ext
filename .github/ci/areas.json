@@ -106,7 +106,6 @@
           ]
         },
         "sanitize": {
-          "lib": true,
           "main_paths": [
             "util/yyjson/**",
             "util/sha256/**",
@@ -162,7 +161,6 @@
           ]
         },
         "bench": {
-          "lib": true,
           "push_only": true,
           "main_paths": [
             "util/yyjson/**",

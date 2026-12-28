@@ -1,6 +1,6 @@
 // Package app is the control product's command. It is the launch step of
 // docs/adr-sandboxing.md: a runner (the
-// plugin engine, workload's local driver, a person) starts `cto exec` with a grant, and
+// plugin engine, another runner's local driver, a person) starts `cto exec` with a grant, and
 // the command confines its own process with src/cto/internal/confine and becomes the guest.
 //
 //	cto exec --grant FILE [--driver NAME] [--accept CLASS,...] [--runner CLASS,...]

@@ -268,8 +268,17 @@ An embedded host calls the same ledger operations and gets the same answer.
 
 1. **Manifest requirement field.** Done (2026-12-23): `capabilityRequirements` in `ext.io/v1`
    manifests (C and Go) and `ext package resolve --package <id>` in `bin/cmd`.
-2. **Capability vocabulary governance.** Who approves new shared names and incompatible
-   revisions beyond the v1 catalog remains open.
+2. **Capability vocabulary governance.** Decided (2026-12-28): a name with a reverse-domain prefix
+   (`app.xallet.zip/ndk-sysroot`) is its owner's, and an adapter uses one without asking anyone. A
+   shared name, one without a prefix that adapters of different owners are meant to claim alike
+   (`jdk`, `xcode`, `android-ndk`), exists only once it is in
+   [`capabilities.json`](../tests/fixtures/system/resolve/v1/capabilities.json), added by a pull request
+   to ext that ext's maintainers approve, with its meaning and, from its family owner, conformance
+   cases. A shared name's meaning only widens compatibly; an incompatible change is a new name, and the
+   old one stays in the catalog marked as replaced, since claims and bindings recorded under it stay
+   valid. `ext package claims` and `ext package resolve` will report a claim under a name that is
+   neither prefixed nor in the catalog as unregistered; core still treats names as opaque and does not
+   refuse them.
 3. **Extended constraint syntax.** Done (2026-12-23): comma-separated ranges (`=`, `>=`, `>`,
    `<=`, `<`, `^`, `~`) and SemVer prereleases (prereleases excluded unless requested by the
    constraint) in `lib/ledger/src/resolve.c` and `bin/cmd/src/resolve.cpp`.

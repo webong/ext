@@ -2,6 +2,8 @@
 
 Status: accepted 2026-12-15. Phase 1 is done in the source; phases 2 and 3 are the direction.
 Amended 2026-12-24: products are not ext commands (decisions 2 and 3, and the section below).
+Amended 2026-12-28: products are released on their own and ext installs them; only the engine is a library
+(decision 2 and [the section below](#ext-installs-the-products-decided-2026-12-28)).
 
 ## Context
 
@@ -22,7 +24,8 @@ second, and made the Go import path a second API next to the Ext contracts.
    `"transport": "socket"`, so the host connects over the command socket (`EXT_COMMAND_ADDR` and
    `EXT_COMMAND_TOKEN`) and the program keeps its own standard streams. There is no second server:
    **the ext plugin contracts are the API**, and `ext.command/v1` is not one of them. CTX serves no
-   contract and is no package.
+   contract; its package carries the program and its launcher only (2026-12-28; until then CTX was no
+   package).
 3. **Products are not ext commands** (2026-12-24; it was "`ext ctx`, `ext ctn`, `ext cto` and
    `ext sandbox` still dispatch through the package store"). A person runs `ctx`, `ctn` or `cto`
    itself; ext's command line names no product and ext's release archive carries none.
@@ -91,6 +94,52 @@ ext is the engine's command and knows no product, so its command line carries no
 - CTN run as a program is the host of its admission call (`graphcall`), which starts the installed,
   trusted CTO on its socket entrypoint.
 
+## ext installs the products (decided 2026-12-28)
+
+ext is a manager, and the first software it manages is its own. CTX, CTN and CTO are programs that ext
+installs, upgrades, trusts and removes like any other package. A program that hosts the engine may
+bring one into its own software too, as a program or a package and never as a library: **the only
+libraries are the engine's** (`lib/pledge`, `lib/ledger`, `lib/agenda` and their bindings in `pkg/`).
+That is why a feature more than one program needs goes down into the engine instead of into a product.
+
+1. **Each product has a release of its own**, tagged `ctx-vX.Y.Z`, `ctn-vX.Y.Z` and `cto-vX.Y.Z` and
+   built by `release.yml` like the engine's libraries. For each target it publishes the sealed package
+   (`ext package seal`, lib/pledge's `package_seal`), an archive of the program alone, and a citation
+   that pins both by digest. The tag is the version. The product's Go module is never tagged
+   ([module versioning](module-versioning.md)); the `src/ctn` and `src/cto` tags made before
+   2026-12-28 stay for the consumers that require them.
+2. **Every product is a package.** CTN and CTO keep serving their contracts. CTX's package serves
+   none: it carries the program and declares it in `ext.launcher/v1`, as CTN and CTO do too, so
+   `ext package trust` puts the program beside `ext` and `untrust` and `remove` take it away.
+3. **Two ways to install, both supported.** From a release, `ext package install` with the product's
+   package, then `ext package trust`. Or the program on its own: the release's program archive, or a
+   build from a checkout with `scripts/install-product.sh`, put on `PATH`. Neither excludes the other,
+   and a launcher never replaces a program ext did not install.
+4. **ext finds a product either way.** Installed as a package, it has an identity, a version, a digest
+   and the person's trust, and only then is it a provider: a host routes a contract
+   (`ext.content.verify/v1`, `ext.sandbox.admission/v1`) to an installed, trusted package and never to a
+   program it merely found, because trust is given to a sealed digest. Found as a program on `PATH`, it
+   still runs as a command line, and ext reports it as found but not managed, with its path, so the
+   person can see which `ctx` they run and install the package to manage it.
+5. **A host brings a product as a package.** It pins the product's release by its citation, the
+   package counterpart of `ext bundle fetch -lib`, installs it into its own store and reaches it over
+   its contract through the engine; or it runs the program. It imports no Go package of a product.
+6. **Contracts are bound, not imported** (decision 4). The `ext` release carries the contract
+   descriptions in `tests/fixtures` beside `ext-lib/`, and `ext bundle bind` generates a binding from one
+   as it does from a library's interface (today `scripts/contractgen.py`, Go only). That is phase 3's
+   way off the product Go packages.
+
+Steps, each with its own pull request:
+
+- `src/ctx/package.json` with `ext.launcher/v1`, and launchers for CTN and CTO; the source installer and
+  the acceptance scripts seal and install all three.
+- Product releases in `release.yml` and the package table of [module versioning](module-versioning.md).
+- Reporting a product found on `PATH` but not installed as a package.
+- `ext bundle fetch` for a package by citation, and `ext bundle bind` for a contract, with the contract
+  descriptions in the `ext` release.
+- Moving the outside importers onto generated bindings (phase 3), with an issue on each adapter
+  repository.
+
 ## Not done yet
 
 **Phase 2: capability contracts as the product API.** CTX, CTN and CTO each serve only
@@ -131,4 +180,7 @@ products (`tests/crosslang`, `examples/`) and the adapters in the xallet
 repositories import `src/ctx/system`, `src/ctx/web`, `src/ctn/contract/*` and `src/cto/sandbox`.
 Each needs the contract written down as schema and fixtures first, then a generated binding in
 place of the import. The packages inside a product can then become private. `src/ctx/internal/arch`
-should enforce it once the last outside importer is gone.
+should enforce it once the last outside importer is gone. The adapters among them are the
+`xallet/tab` providers (`anthropic`, `gemini`, `ollama`, `openai`), which import `src/ctn/inference`, and
+`xallet/zip` (`wasm`, `evm`), which imports `src/cto/sandbox`; they bind with `ext bundle bind` once it
+binds contracts ([above](#ext-installs-the-products-decided-2026-12-28), item 6).

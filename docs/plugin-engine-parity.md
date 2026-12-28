@@ -231,7 +231,10 @@ CGO_LDFLAGS="/tmp/lib/pledge-build/libext_pledge_host.dylib -Wl,-rpath,/tmp/lib/
 ```
 
 `scripts/pledge-cengine.sh` does all of the above plus the sanitizer builds,
-Rust and Zig guests, and the Node addon, then uploads benchmarks. It also
+Rust and Zig guests, and the Node addon, then runs the benchmarks. CI runs its
+parts in separate jobs: the sanitizer builds in `engine/pledge (sanitize)`, the
+benchmarks in `engine/pledge (bench)` on a push to `main`, and each binding in
+its language's job. It also
 requires Zig 0.17.0, which the C-only path above does not.
 
 CI runs on Linux, macOS and Windows through `.github/workflows/engine.yml`,

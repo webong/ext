@@ -105,6 +105,158 @@
             }
           ]
         },
+        "sanitize": {
+          "lib": true,
+          "main_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/**",
+            "pkg/ext-go/**",
+            "examples/plugins/go/**",
+            "scripts/ci/jobs/engine/pledge/**",
+            "scripts/pledge-test.sh",
+            "scripts/pledge-cengine.sh",
+            "scripts/pledge-cengine-install.sh",
+            "tests/crosslang/testdata/go-guest/**",
+            "tests/crosslang/testdata/go-shared/**"
+          ],
+          "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/**",
+            "pkg/ext-go/**",
+            "examples/plugins/go/**",
+            "scripts/ci/jobs/engine/pledge/**",
+            "scripts/pledge-test.sh",
+            "scripts/pledge-cengine.sh",
+            "scripts/pledge-cengine-install.sh",
+            "tests/crosslang/testdata/go-guest/**",
+            "tests/crosslang/testdata/go-shared/**"
+          ],
+          "cells": [
+            {
+              "name": "engine/pledge (sanitize, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/engine/pledge/sanitize.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {
+                "go": "1.27.x",
+                "go_cache": "true"
+              }
+            },
+            {
+              "name": "engine/pledge (sanitize, macos-latest)",
+              "runner": "macos-latest",
+              "script": "scripts/ci/jobs/engine/pledge/sanitize.sh",
+              "vars": {
+                "OS": "macos-latest"
+              },
+              "setup": {
+                "go": "1.27.x",
+                "go_cache": "true"
+              },
+              "self_hosted": true
+            }
+          ]
+        },
+        "bench": {
+          "lib": true,
+          "push_only": true,
+          "main_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/**",
+            "pkg/ext-go/**",
+            "examples/plugins/go/**",
+            "scripts/ci/jobs/engine/pledge/**",
+            "scripts/pledge-test.sh",
+            "scripts/pledge-cengine.sh",
+            "scripts/pledge-cengine-install.sh",
+            "tests/crosslang/testdata/go-guest/**",
+            "tests/crosslang/testdata/go-shared/**"
+          ],
+          "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/**",
+            "pkg/ext-go/**",
+            "examples/plugins/go/**",
+            "scripts/ci/jobs/engine/pledge/**",
+            "scripts/pledge-test.sh",
+            "scripts/pledge-cengine.sh",
+            "scripts/pledge-cengine-install.sh",
+            "tests/crosslang/testdata/go-guest/**",
+            "tests/crosslang/testdata/go-shared/**"
+          ],
+          "cells": [
+            {
+              "name": "engine/pledge (bench, static, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/engine/pledge/bench.sh",
+              "vars": {
+                "OS": "ubuntu-latest",
+                "LINKAGE": "static"
+              },
+              "setup": {
+                "go": "1.27.x",
+                "go_cache": "true"
+              },
+              "artifact": {
+                "name": "cengine-measurements-ubuntu-latest-static",
+                "path": "ci-artifacts/benchmarks.jsonl\nci-artifacts/benchmark-report.md",
+                "always": false,
+                "if_no_files_found": "warn",
+                "retention_days": null
+              },
+              "continue_on_error": true
+            },
+            {
+              "name": "engine/pledge (bench, dynamic, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/engine/pledge/bench.sh",
+              "vars": {
+                "OS": "ubuntu-latest",
+                "LINKAGE": "dynamic"
+              },
+              "setup": {
+                "go": "1.27.x",
+                "go_cache": "true"
+              },
+              "artifact": {
+                "name": "cengine-measurements-ubuntu-latest-dynamic",
+                "path": "ci-artifacts/benchmarks.jsonl\nci-artifacts/benchmark-report.md",
+                "always": false,
+                "if_no_files_found": "warn",
+                "retention_days": null
+              },
+              "continue_on_error": true
+            },
+            {
+              "name": "engine/pledge (bench, static, macos-latest)",
+              "runner": "macos-latest",
+              "script": "scripts/ci/jobs/engine/pledge/bench.sh",
+              "vars": {
+                "OS": "macos-latest",
+                "LINKAGE": "static"
+              },
+              "setup": {
+                "go": "1.27.x",
+                "go_cache": "true"
+              },
+              "self_hosted": true,
+              "artifact": {
+                "name": "cengine-measurements-macos-latest-static",
+                "path": "ci-artifacts/benchmarks.jsonl\nci-artifacts/benchmark-report.md",
+                "always": false,
+                "if_no_files_found": "warn",
+                "retention_days": null
+              },
+              "continue_on_error": true
+            }
+          ]
+        },
         "windows": {
           "cells": [
             {
@@ -3043,13 +3195,6 @@
                 "rust_targets": "wasm32-wasip1",
                 "rust_components": "rustfmt, clippy",
                 "node": "22"
-              },
-              "artifact": {
-                "name": "cengine-measurements-ubuntu-latest-static",
-                "path": "ci-artifacts/benchmarks.jsonl\nci-artifacts/benchmark-report.md",
-                "always": false,
-                "if_no_files_found": "warn",
-                "retention_days": null
               }
             },
             {
@@ -3069,13 +3214,6 @@
                 "rust_components": "rustfmt, clippy",
                 "node": "22"
               },
-              "artifact": {
-                "name": "cengine-measurements-macos-latest-static",
-                "path": "ci-artifacts/benchmarks.jsonl\nci-artifacts/benchmark-report.md",
-                "always": false,
-                "if_no_files_found": "warn",
-                "retention_days": null
-              },
               "on_request": true
             },
             {
@@ -3094,13 +3232,6 @@
                 "rust_targets": "wasm32-wasip1",
                 "rust_components": "rustfmt, clippy",
                 "node": "22"
-              },
-              "artifact": {
-                "name": "cengine-measurements-ubuntu-latest-dynamic",
-                "path": "ci-artifacts/benchmarks.jsonl\nci-artifacts/benchmark-report.md",
-                "always": false,
-                "if_no_files_found": "warn",
-                "retention_days": null
               }
             },
             {
@@ -3119,13 +3250,6 @@
                 "rust_targets": "wasm32-wasip1",
                 "rust_components": "rustfmt, clippy",
                 "node": "22"
-              },
-              "artifact": {
-                "name": "cengine-measurements-macos-latest-dynamic",
-                "path": "ci-artifacts/benchmarks.jsonl\nci-artifacts/benchmark-report.md",
-                "always": false,
-                "if_no_files_found": "warn",
-                "retention_days": null
               }
             }
           ]

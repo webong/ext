@@ -19,7 +19,7 @@ The same native jobs build `ext` itself (`bin/cmd`, C++) for their platform and 
 (`<native>/<os>/<arch>/ext`, `ext.exe` on Windows); the macOS job builds one universal binary for both
 darwin targets. There is no cross-compilation and no Go `ext`. `build-release-ext.sh` copies that binary
 into each archive beside its engine and nothing else: the archive carries no product (2026-12-24;
-ctx, ctn and cto are programs of their own, installed with `scripts/install-product.sh`).
+ctx, ctn and cto are programs of their own, each installed as an Ext package with `scripts/install-product.sh`).
 A release's native job configures `ext` with `EXT_CLI_REQUIRE_HTTPS`, so a missing libcurl fails the build
 (vcpkg's static libcurl on Windows) instead of producing an `ext` that refuses remote archives.
 

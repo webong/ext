@@ -23,6 +23,16 @@
       "os": "windows"
     }
   ],
+  "metadata": {
+    "ext.launcher/v1": {
+      "launchers": [
+        {
+          "name": "ctn",
+          "artifact": "executable"
+        }
+      ]
+    }
+  },
   "entrypoints": [
     {
       "name": "main",

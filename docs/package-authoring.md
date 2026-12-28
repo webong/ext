@@ -51,7 +51,7 @@ ext package seal ./out --os linux --arch amd64 --version 1.4.0
 `seal` replaces the template with the sealed manifest and leaves every other
 file where it is. `--version` (also accepted by `pack`, `build` and `test`)
 records the identity's version, which a template cannot know. `scripts/install-product.sh`
-seals ctn and cto this way, from `src/<product>/package.json`.
+seals ctx, ctn and cto this way, from `src/<product>/package.json`.
 
 ## Builds in any language
 

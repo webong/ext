@@ -1,8 +1,9 @@
 #!/bin/sh
 # End to end for the first-party products beside ext. ctx, ctn and cto are programs, not ext
-# commands: ext lists none of them and dispatches to none of them. ctn and cto serve capability
-# contracts, so each is also sealed by ext package seal from its src/<product>/package.json
-# template and installed as an Ext package; ctx serves none and has no package.
+# commands: ext lists none of them and dispatches to none of them. Each is sealed by ext package
+# seal from its src/<product>/package.json template and installed as an Ext package, and trusting
+# it places the program beside ext through its ext.launcher/v1 launcher. ctn and cto also serve
+# capability contracts; ctx serves none, so its package is its program and launcher only.
 #
 #   tests/e2e_products.sh <ext-binary> <repository-root>
 set -eu
@@ -18,26 +19,25 @@ goos=$(go env GOOS)
 goarch=$(go env GOARCH)
 export EXT_HOME="$work/home"
 export EXT_LEDGER_PATH="$work/ledger"
+export EXT_BIN_DIR="$work/bin"
 
 check() { # <label> <condition>
   if [ "$2" = ok ]; then echo "ok   $1"; else echo "FAIL $1" >&2; fails=$((fails + 1)); fi
 }
 
-mkdir -p "$work/bin"
+mkdir -p "$work/build"
 for product in ctx ctn cto; do
-  if ! (cd "$ROOT" && CGO_ENABLED=0 go build -o "$work/bin/$product" "./src/$product") 2>"$work/build.log"; then
+  if ! (cd "$ROOT" && CGO_ENABLED=0 go build -o "$work/build/$product" "./src/$product") 2>"$work/build.log"; then
     echo "e2e_products: cannot build $product here" >&2
     cat "$work/build.log" >&2
     exit 77
   fi
 done
 
-[ ! -e "$ROOT/src/ctx/package.json" ] && check "ctx has no package manifest" ok || check "ctx has no package manifest" no
-
-for product in cto ctn; do  # cto first: ctn requires the admission it serves
+for product in ctx cto ctn; do  # cto before ctn: ctn requires the admission it serves
   dir="$work/package-$product"
   mkdir -p "$dir"
-  cp "$work/bin/$product" "$dir/$product"
+  cp "$work/build/$product" "$dir/$product"
   cp "$ROOT/src/$product/package.json" "$dir/ext.json"
   "$EXT" package seal "$dir" --os "$goos" --arch "$goarch" --version 0.0.0-test </dev/null >/dev/null
   if "$EXT" package install "$dir" </dev/null >/dev/null 2>&1 && "$EXT" package trust "ext/$product" </dev/null >/dev/null 2>&1; then
@@ -47,7 +47,9 @@ for product in cto ctn; do  # cto first: ctn requires the admission it serves
   fi
   manifest=$("$EXT" package inspect "ext/$product" </dev/null 2>&1) || manifest=""
   case $manifest in *ext.command*) check "ext/$product declares no ext.command" no ;; *) check "ext/$product declares no ext.command" ok ;; esac
+  cmp -s "$work/bin/$product" "$work/build/$product" && check "trusting ext/$product places $product beside ext" ok || check "trusting ext/$product places $product beside ext" no
 done
+case $("$EXT" package inspect ext/ctx </dev/null 2>&1) in *'"entrypoints"'*) check "ext/ctx starts nothing" no ;; *) check "ext/ctx starts nothing" ok ;; esac
 
 commands=$("$EXT" commands </dev/null 2>&1) || true
 for name in ctx ctn cto sandbox; do
@@ -62,6 +64,12 @@ for product in ctx ctn cto; do
   if "$work/bin/$product" $args </dev/null >/dev/null 2>&1; then check "$product runs as its own program" ok
   else check "$product runs as its own program" no; fi
 done
+
+# Untrusting a product takes its program away again; trusting puts it back.
+"$EXT" package untrust ext/ctx </dev/null >/dev/null 2>&1 || true
+[ ! -e "$work/bin/ctx" ] && check "untrusting ext/ctx removes ctx" ok || check "untrusting ext/ctx removes ctx" no
+"$EXT" package trust ext/ctx </dev/null >/dev/null 2>&1 || true
+[ -x "$work/bin/ctx" ] && check "trusting ext/ctx restores ctx" ok || check "trusting ext/ctx restores ctx" no
 
 # A tampered executable is refused: the manifest pins its digest.
 installed=$(find "$EXT_HOME" -type f -name ctn -perm -u+x 2>/dev/null | head -n 1)

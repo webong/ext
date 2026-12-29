@@ -25,6 +25,13 @@ Add `lib` to the load path (`ruby -I pkg/ext-ruby/lib`), build and install the g
 (`gem install --local ext-io-X.Y.Z.gem`; the gems are not on RubyGems yet), or take it with Bundler from
 the `dist/ext-ruby` branch: `gem "ext-io", git: "https://github.com/webong/ext", tag: "ext-ruby-X.Y.Z"`. Requiring `"ext_io"` alone loads no area.
 
+The current release is 0.2.0, the first with source guests (`Engine#source`). With Bundler:
+
+```ruby
+gem "ext-io", git: "https://github.com/webong/ext", tag: "ext-ruby-0.2.0"
+gem "ext-io-host", git: "https://github.com/webong/ext", tag: "ext-ruby-0.2.0" # only for a host
+```
+
 - `EXT::IO::Guest.serve_stdio(descriptor, handler = nil, max_call_seconds: 30, redact_errors: false, &block)`:
   serves until EOF. `descriptor` is a Hash or the path of an `ext.io/v1` `plugin.json` (its
   runtime descriptor is derived from identity and contracts) or a bare descriptor file. The handler is the second argument or the

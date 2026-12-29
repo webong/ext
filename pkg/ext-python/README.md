@@ -22,6 +22,15 @@ file name in your code changes.
 
 Import `ext_io.guest` from this directory (add it to `PYTHONPATH`, or `pip install` it).
 
+The current release is 0.2.0, the first with source guests (`Engine.source`), from the `dist/ext-python`
+branch or the `ext-python-v0.2.0` GitHub release's wheel:
+
+```sh
+pip install "ext-io @ git+https://github.com/webong/ext@ext-python-0.2.0"
+# or
+pip install https://github.com/webong/ext/releases/download/ext-python-v0.2.0/ext_io-0.2.0-py3-none-any.whl
+```
+
 - `serve_stdio(descriptor, handler, max_call_seconds=30, redact_errors=False)`:
   serves until EOF. `descriptor` is a dict or the path of an `ext.io/v1`
   `plugin.json` (its runtime descriptor is derived from identity and contracts) or a bare descriptor file.

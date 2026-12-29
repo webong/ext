@@ -80,17 +80,30 @@ public final class EchoCaller {
     /** Step 5, unary: one Binder transaction each way, up to 256 KiB. */
     public String echo(JSONObject binding, String text)
             throws MobilePeerException, ExtBinderPeerClient.ApprovalRequiredException, JSONException {
+        return echo(binding, text, 1);
+    }
+
+    /**
+     * The text back {@code times} over. A reply larger than one transaction is refused by the
+     * provider with {@code too_large}: the caller's cue to use a session.
+     */
+    public String echo(JSONObject binding, String text, int times)
+            throws MobilePeerException, ExtBinderPeerClient.ApprovalRequiredException, JSONException {
         try (ExtBinderPeerClient client = connect(binding)) {
-            byte[] response = client.invoke(request(binding, "unary", text));
+            byte[] response = client.invoke(request(binding, "unary", text, times));
             return payload(response);
         }
     }
 
     /** Step 5, streaming: a socket pair Android passes over Binder, carrying JSON lines of any size up to the frame limit. */
     public String echoOverSession(JSONObject binding, String text) throws Exception {
+        return echoOverSession(binding, text, 1);
+    }
+
+    public String echoOverSession(JSONObject binding, String text, int times) throws Exception {
         try (ExtBinderPeerClient client = connect(binding);
              ExtBinderPeerClient.BoundJsonLineSession session = client.openSession(new byte[0])) {
-            return payload(session.invoke(request(binding, "session", text)));
+            return payload(session.invoke(request(binding, "session", text, times)));
         }
     }
 
@@ -140,7 +153,7 @@ public final class EchoCaller {
                         .put("supportsFd", true));
     }
 
-    private static byte[] request(JSONObject binding, String id, String text) throws JSONException {
+    private static byte[] request(JSONObject binding, String id, String text, int times) throws JSONException {
         JSONObject identity = binding.getJSONObject("identity");
         return utf8(new JSONObject()
                 .put("apiVersion", "ext.io.pc/v1")
@@ -149,7 +162,7 @@ public final class EchoCaller {
                 .put("contract", new JSONObject().put("name", CONTRACT).put("version", "v1"))
                 .put("operation", "echo")
                 .put("deadline", Instant.now().plusSeconds(30).toString())
-                .put("payload", new JSONObject().put("text", text))
+                .put("payload", new JSONObject().put("text", text).put("times", times))
                 .toString());
     }
 

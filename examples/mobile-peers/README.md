@@ -24,6 +24,8 @@ Its instrumented tests (`EchoCallerTest`) check, across the two packages:
 - one provider is found, chosen and answers an echo;
 - a 300 KiB payload is refused as one Binder transaction (`invalid`) and carried over a socketpair
   session instead;
+- a 300 KiB answer to a 100 KiB question is refused by the provider with `too_large`, which the
+  caller gets as that code, not as `denied`, and is carried over a session instead;
 - a pin to a different certificate is refused before binding (`denied`);
 - after the system kills the provider's process, the next call starts it again. That is what makes
   Binder the transport for a provider that may not be running

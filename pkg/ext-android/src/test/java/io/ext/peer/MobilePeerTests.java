@@ -26,6 +26,7 @@ public final class MobilePeerTests {
         run("handoff roundtrip, replay, expiry, tamper, non-https", MobilePeerTests::handoff);
         run("paired session loopback roundtrip and auth failures", MobilePeerTests::pairedSession);
         run("mobile peer resolver fallback and ambiguity", MobilePeerTests::resolver);
+        run("error codes cross a process by name", MobilePeerTests::codes);
         System.out.println(failures == 0 ? "all Java mobile peer tests passed" : failures + " Java mobile peer tests FAILED");
         System.exit(failures == 0 ? 0 : 1);
     }
@@ -212,6 +213,38 @@ public final class MobilePeerTests {
             throw new AssertionError("expected wasm_local fallback");
         }
         expectStatus(MobilePeerException.AMBIGUOUS, () -> MobilePeerResolver.resolve(List.of(wasmA, wasmB), req, null), "ambiguous");
+    }
+
+    private static void codes() {
+        int[] named = {
+            MobilePeerException.INVALID, MobilePeerException.DENIED, MobilePeerException.MISMATCH,
+            MobilePeerException.UNSUPPORTED, MobilePeerException.CLOSED, MobilePeerException.TIMEOUT,
+            MobilePeerException.IO, MobilePeerException.NOT_FOUND, MobilePeerException.AMBIGUOUS,
+            MobilePeerException.CANCELED, MobilePeerException.EXPIRED, MobilePeerException.CRYPTO,
+            MobilePeerException.BUSY, MobilePeerException.TOO_LARGE,
+        };
+        for (int status : named) {
+            String code = MobilePeerException.codeName(status);
+            if (code.startsWith("status_") || MobilePeerException.fromCode(code) != status) {
+                throw new AssertionError(status + " does not round-trip through " + code);
+            }
+        }
+        if (MobilePeerException.fromCode("operation_failed") != MobilePeerException.IO
+                || MobilePeerException.fromCode(null) != MobilePeerException.IO) {
+            throw new AssertionError("a code outside the vocabulary must be io");
+        }
+        int[][] engine = {
+            {1, MobilePeerException.INVALID}, {2, MobilePeerException.DENIED}, {6, MobilePeerException.TIMEOUT},
+            {8, MobilePeerException.IO}, {9, MobilePeerException.BUSY}, {12, MobilePeerException.CANCELED},
+            {14, MobilePeerException.BUSY}, {16, MobilePeerException.IO}, {17, MobilePeerException.EXPIRED},
+            {-1, MobilePeerException.IO},
+        };
+        for (int[] e : engine) {
+            if (MobilePeerException.fromEngineStatus(e[0]) != e[1]) {
+                throw new AssertionError("engine status " + e[0] + ": want " + e[1]
+                        + ", got " + MobilePeerException.fromEngineStatus(e[0]));
+            }
+        }
     }
 
     @FunctionalInterface

@@ -1,16 +1,16 @@
-# ext for Ruby (`ext-io`): plugin guest SDK
+# ext for Ruby (`ext-io`): plugin guest and host SDK
 
-> **Why `ext-io`:** the bare name `ext` is taken on RubyGems (and on crates.io, PyPI and npm), so `ext-io` is the one gem for all of ext's APIs, one namespace per area. Only `plugin` is built so far; `system`, `web` and `int` are planned.
+> **Why `ext-io`:** the bare name `ext` is taken on RubyGems (and on crates.io, PyPI and npm), so `ext-io` is the one gem for all of ext's APIs, one namespace per area. `EXT::IO::Guest` and `EXT::IO::Host` are built; `system`, `web` and `int` are planned.
 
 Standard-library-only guest for `ext.io.pc/v1` over JSON lines (Ruby 3.1+). It needs no C and no
-native build. Hosts use the Go `pkg/ext-go/engine/plugin/host/process` backend (or any JSON-line client) to run it.
+native build. Hosts use the Go `pkg/ext-go/cengine/pledge` process host (`OpenProcess`, or any JSON-line client) to run it.
 A Ruby program can also host plugins itself with the opt-in [host SDK](#host-sdk-extiohost) on the C engine.
 
 ```ruby
-require "ext_io/plugin"
+require "ext_io/guest"
 
-ExtIO::Plugin.serve_stdio("plugin.json") do |contract, operation, payload|   # or a descriptor Hash
-  raise ExtIO::Plugin::RemoteError.new("busy", "try later", retry_after_ms: 250) if operation == "busy"
+EXT::IO::Guest.serve_stdio("plugin.json") do |contract, operation, payload|   # or a descriptor Hash
+  raise EXT::IO::Guest::RemoteError.new("busy", "try later", retry_after_ms: 250) if operation == "busy"
 
   payload                      # any JSON value: Hash, Array, String, Symbol, Integer, Float, true, false, nil
 end
@@ -25,7 +25,7 @@ Add `lib` to the load path (`ruby -I pkg/ext-ruby/lib`), build and install the g
 (`gem install --local ext-io-X.Y.Z.gem`; the gems are not on RubyGems yet), or take it with Bundler from
 the `dist/ext-ruby` branch: `gem "ext-io", git: "https://github.com/webong/ext", tag: "ext-ruby-X.Y.Z"`. Requiring `"ext_io"` alone loads no area.
 
-- `ExtIO::Plugin.serve_stdio(descriptor, handler = nil, max_call_seconds: 30, redact_errors: false, &block)`:
+- `EXT::IO::Guest.serve_stdio(descriptor, handler = nil, max_call_seconds: 30, redact_errors: false, &block)`:
   serves until EOF. `descriptor` is a Hash or the path of an `ext.io/v1` `plugin.json` (its
   runtime descriptor is derived from identity and contracts) or a bare descriptor file. The handler is the second argument or the
   block: anything that responds to `call(contract, operation, payload)`.
@@ -37,7 +37,7 @@ the `dist/ext-ruby` branch: `gem "ext-io", git: "https://github.com/webong/ext",
   `SystemStackError`) becomes `provider_error` with its message cut to 4096 bytes; that text
   reaches the host, so pass `redact_errors: true` to send a generic `operation_failed` instead.
   Signals, `exit` and `NoMemoryError` still end the guest.
-- `ExtIO::Plugin.current_call`: request id, contract, operation, surface and absolute `deadline`
+- `EXT::IO::Guest.current_call`: request id, contract, operation, surface and absolute `deadline`
   (a `Time`) for the in-flight call. Calls are sequential and cannot be interrupted, so long
   handlers should check `remaining` (seconds, a Float).
 - `load_descriptor(path)`, `validate_descriptor(hash)`: both raise `ArgumentError`. A descriptor
@@ -54,22 +54,22 @@ guest may call are the descriptor's `reverse` list. Both go through `current_cal
 
 ```ruby
 handler = lambda do |contract, operation, payload|
-  call = ExtIO::Plugin.current_call
+  call = EXT::IO::Guest.current_call
   # Events reach the host in order, before the result. DROPPED is routine: the rate limit the
   # host set dropped it and counts it for the next event.
-  call.progress(ExtIO::Plugin::Progress.log("starting"))
-  call.progress(ExtIO::Plugin::Progress.fraction(1, 3))
+  call.progress(EXT::IO::Guest::Progress.log("starting"))
+  call.progress(EXT::IO::Guest::Progress.fraction(1, 3))
   # The host's refusal or error raises RemoteError with its code (denied, busy, too_large,
   # expired, ...).
   call.reverse.call(["host.svc", "v1"], "sign", payload)
 end
 ```
 
-`call.progress` returns `ExtIO::Plugin::SENT` or `DROPPED` and raises `FrameError` whose `code` is
+`call.progress` returns `EXT::IO::Guest::SENT` or `DROPPED` and raises `FrameError` whose `code` is
 `unsupported` (the operation did not declare progress, the host asked for no events, or there is
 no frame channel: stop reporting), `invalid` (the event breaks the rules; nothing is sent) or
 `closed` (the call is over). `call.progress_limits` is the rate the host set, and
-`ExtIO::Plugin.split_progress_text` cuts a long line into events that each fit. This guest reads
+`EXT::IO::Guest.split_progress_text` cuts a long line into events that each fit. This guest reads
 *inline*: it has no reader of its own, so the thread that waits for the host's answer reads the
 connection itself. The host sends nothing but that answer during a call, so this suffices, with
 limits: one reverse call at a time, from the handler's thread (`call.reverse.concurrent` is false
@@ -90,36 +90,36 @@ frames are written compactly with everything outside printable ASCII escaped, by
 the Python SDK writes them. Standard output carries only protocol frames: file descriptor 1 (and
 so `$stdout`, `STDOUT` and child processes) is redirected to standard error.
 
-## Host SDK (`ExtIO::Host`)
+## Host SDK (`EXT::IO::Host`)
 
-`ExtIO::Host` (`require "ext_io/host"`) runs plugins from Ruby through the C engine (`lib/plugin`),
+`EXT::IO::Host` (`require "ext_io/host"`) runs plugins from Ruby through the C engine (`lib/pledge`),
 which does what a host must get right: admission, the handshake check against the descriptor,
 request and response validation, deadlines and the session's lifecycle. It is opt-in and separate
 from the guest, as the gem `ext-io-host` (`ext-io-host.gemspec`): one native extension,
-`ExtIO::Host::Native` (`ext/ext_io_host`), which loads the engine's shared library (`libext_plugin_host`,
-from an `ext-plugin-vX.Y.Z` release or a CMake build of `lib/plugin`) at run time, so it is built
-against the Ruby headers and `ext_plugin_host.h` only. Outside a checkout, install it with
-`gem install ext-io-host -- --with-ext_plugin_host-dir=<unpacked ext-plugin release>` (or set
+`EXT::IO::Host::Native` (`ext/ext_io_host`), which loads the engine's shared library (`libext_pledge_host`,
+from an `ext-pledge-vX.Y.Z` release or a CMake build of `lib/pledge`) at run time, so it is built
+against the Ruby headers and `ext_pledge_host.h` only. Outside a checkout, install it with
+`gem install ext-io-host -- --with-ext_pledge_host-dir=<unpacked ext-pledge release>` (or set
 `EXT_HOST_INCLUDE`). `scripts/ext-ruby-host.sh <dir>` builds the extension into
-`<dir>/ext_io/host/native.<so|bundle>` for `-I <dir>`. Requiring `"ext_io/plugin"` loads neither.
+`<dir>/ext_io/host/native.<so|bundle>` for `-I <dir>`. Requiring `"ext_io/guest"` loads neither.
 
 ```ruby
 require "ext_io/host"
 
-engine = ExtIO::Host::Engine.new        # EXT_HOST_LIBRARY, or libext_plugin_host on the loader path
+engine = EXT::IO::Host::Engine.new        # EXT_HOST_LIBRARY, or libext_pledge_host on the loader path
 engine.process(descriptor, "/opt/plugins/echo/1.0.0/echo") do |host|   # destroyed after the block
   host.start
   host.call({ "name" => "ext.echo", "version" => "v1" }, "echo", { "value" => 7 })  # => {"value"=>7}
 end
 ```
 
-- `Engine.new(path = nil)`: the engine from `path`, `EXT_HOST_LIBRARY`, or `libext_plugin_host` on the
+- `Engine.new(path = nil)`: the engine from `path`, `EXT_HOST_LIBRARY`, or `libext_pledge_host` on the
   loader path; it must have host ABI 2 (`LoadError` otherwise). An engine is never unloaded.
 - `engine.process(descriptor, executable, arguments:, environment:, working_directory:, stderr_bytes:, verify:, authorize:)`:
   a JSON-line guest started as `executable` (an absolute path, no shell); `environment` entries are
   `NAME=value`, added to a scrubbed base of `PATH`.
 - `engine.shared_library(descriptor, path, verify:, authorize:)`: a guest library that exports the C
-  ABI of `ext_plugin_guest.h`, loaded when the host starts, after `verify`, and never unloaded. Its
+  ABI of `ext_pledge_guest.h`, loaded when the host starts, after `verify`, and never unloaded. Its
   native code runs in this process with its full access.
 - `verify` and `authorize` are callables that receive the decoded JSON and return truthy to allow;
   absent allows, and an exception denies. A policy may not use the host it decides for: a call to
@@ -128,8 +128,8 @@ end
   `invoke(envelope, timeout: 3.0)` (JSON strings in and out), `drain(timeout)`, `close`, `state`,
   `stderr`, `destroy`, `destroyed?`. With a block, `process` and `shared_library` yield the host and
   destroy it afterwards; garbage collection frees an unreachable one.
-- A domain error raises `ExtIO::Plugin::RemoteError` (also `ExtIO::Host::RemoteError`); a host
-  failure raises `ExtIO::Host::HostError`, whose `status` is the engine's status by name
+- A domain error raises `EXT::IO::Guest::RemoteError` (also `EXT::IO::Host::RemoteError`); a host
+  failure raises `EXT::IO::Host::HostError`, whose `status` is the engine's status by name
   (`denied`, `closed`, `timeout` ...).
 
 Every call that can block runs on a native helper thread while the calling Ruby thread waits
@@ -141,44 +141,113 @@ runs policies on the thread making the call, the helper, which hands each to the
 thread to run with the lock.
 
 Reverse calls and the guest registry run the hooks the same way, in the engine's caller-thread mode
-(`ext_plugin_host_set_reverse_mode`): a hook runs on the Ruby thread of a call that waits on the host,
+(`ext_pledge_host_set_reverse_mode`): a hook runs on the Ruby thread of a call that waits on the host,
 never on an engine thread.
 
 - `host.serve(authorize:, handle:, timeout:, max_payload_bytes:, max_in_flight:)`, before `start`,
   offers the plugin the operations its descriptor lists under `reverse`. The hooks get an
-  `ExtIO::Host::ReverseCall` (`request`, `remaining`); `handle` returns a JSON value, or raises
+  `EXT::IO::Host::ReverseCall` (`request`, `remaining`); `handle` returns a JSON value, or raises
   `RemoteError` for an error the plugin receives unchanged. A request made between calls waits for
   the next call or `host.serve_reverse(timeout)`, which returns true once it served one.
-- `ExtIO::Host::Registry.new(engine)` composes guests: `host.attach(registry, authorize:)` (in place
+- `EXT::IO::Host::Registry.new(engine)` composes guests: `host.attach(registry, authorize:)` (in place
   of `serve`) makes a host a source whose plugin's reverse calls are served by forward calls to the
   hosts `registry.register(contract, host)` names, along the edges `registry.route(from, to)`
   declares. Undeclared edges are `reverse_undeclared`, unregistered targets `reverse_unavailable`,
   and a call that would re-enter a host on its call chain `denied`. A registry keeps its targets
   alive, and a destroyed host leaves it.
 
+### Source guests in this process
+
+`engine.source(descriptor, directory, digest, verify: nil, authorize: nil)` runs a `ruby-source`
+guest: a package whose artifact is a tree of Ruby source, evaluated in this process instead of a
+child process ([source guests](../../docs/adr-source-guests.md),
+[runtime guide](../../docs/plugin-runtimes.md#source-guests-in-other-interpreters)). The last
+value of the tree's `init.rb` is the same `EXT::IO::Guest::Guest` a JSON-line guest serves over
+stdio:
+
+```ruby
+# init.rb, at the root of the tree
+require_relative "lib/handler"          # lib/handler.rb in the same tree
+
+EXT::IO::Guest::Guest.new(DESCRIPTOR, MyGuest::Handler.new, redact_errors: true)
+```
+
+```ruby
+engine.source(descriptor, "/opt/plugins/echo/1.0.0/tree", digest) { |h| h.start }
+```
+
+- `directory` is the tree's absolute path and `digest` its directory digest, the 64 lowercase
+  hexadecimal digits a manifest records as a tree artifact's `sha256` (`engine.directory_digest(path)`
+  computes it). Pass a tree the host has verified. When the host starts, after `verify`, the tree is
+  read once into memory and held to the digest (`mismatch` otherwise), and its files are evaluated
+  from those bytes: links and special files are refused, and `max_source_bytes` (16 MiB) and
+  `max_source_files` (4096) bound it.
+- Inside the tree, `require_relative` loads the tree's own files, each once. Each file is compiled
+  as a file of its own with a refinement that does this, so `require_relative` everywhere else in
+  the process is Ruby's. `__dir__` names no directory on disk.
+- Ruby has one set of constants. Before a tree is evaluated, its files are parsed for the classes,
+  modules and constants they define and the methods they define at the top level, and a tree
+  that would define one this process already has (from the host or another tree) is refused
+  rather than reopen it. A module that only holds other classes and modules is a namespace trees
+  may share.
+- A tree is evaluated once per process, and every host of it shares its Guest.
+- The guest has this process's full access, shares its gems, is never unloaded, and cannot be
+  stopped at its deadline. Its handler must watch `EXT::IO::Guest.current_call.remaining`. Run
+  in-process only the packages the host has chosen to; one that arrives from elsewhere is better
+  run as a process session, which stays warm while it is open.
+- No frames yet: a descriptor that declares progress or reverse operations is refused.
+
+### Embedded peers
+
+Use `Engine#peer(mode:, **options)` with a C engine that provides the `peer`
+object. The directory of live peers is the caller's: answer each
+`peer_directory` event (`{operation, input}`) with the operation's result (for
+example from a `lib/ledger` file store).
+Pass `namespace:` and `descriptor:` for a server, or the selected
+`advertisement:` and `binding_digest:` for a client. Multiple handles can
+share one engine so an application can publish and consume at the same time.
+For discovery, open `mode: "directory"` and start `operation: "list"` or
+`operation: "select"`. For selection supply `selection:` with exact identity
+and contract, plus an operation or session if needed.
+
+`Peer#start` starts publication or one client exchange. Poll `status` for
+readiness or the result, and use `events(timeout_ms:, max:)` and
+`answer(ticket:, payload: ...)` or `answer(ticket:, error: ...)` on the Ruby
+thread. Answer an approved review or renewal with `payload: nil`. The
+application reviews the provider and decides which operations to run.
+For graceful withdrawal call `stop` and drain events until the server reports
+`closed` before calling `close`. Closing a client releases only its own handle.
+The transport uses same-user Unix sockets on macOS and Linux.
+[Ext peer protocol](https://github.com/webong/ext/blob/main/docs/plugin-interoperability.md#embedded-hosts)
+
 ## Tests
 
 `ruby test/all.rb` here (Minitest, bundled with Ruby) runs:
 
 - `test/test_fixtures.rb`: the shared fixtures
-  (`lib/plugin/testdata/v1/{frame-cases,progress-limiter-cases,model-cases}.json`, computed by the
+  (`lib/pledge/testdata/v1/{frame-cases,progress-limiter-cases,model-cases}.json`, computed by the
   Go contract), with no exceptions;
 - `test/test_guest.rb`, `test/test_capability.rb`, `test/test_serve_frames.rb`: the cases of the
   Python SDK's tests, the router driven by a host on pipes;
 - `test/test_example.rb`: the example plugin and its manifest digest;
-- `test/test_host.rb`: the host SDK, with every case of `lib/plugin/testdata/v1/host-cases.json`
+- `test/test_host.rb`: the host SDK, with every case of `lib/pledge/testdata/v1/host-cases.json`
   on the reference guest as a process and as a C ABI library, then threads, interrupts, policies,
   envelopes and ownership. It needs the extension on the load path, `EXT_HOST_LIBRARY`,
   `EXT_GO_GUEST` and `EXT_GO_SHARED`, and is skipped without them (it fails instead with
   `EXT_HOST_REQUIRED=1`); `scripts/host-cases.sh` builds them all and runs it, on Ruby 3.1, 3.4
-  and 4.0 in CI (the `core/ruby/hosts` job of `.github/ci/areas.json`).
+  and 4.0 in CI (the `runtime/ruby` (`hosts`) job of `.github/ci/areas.json`).
+- `test/test_source.rb`: the same cases on the conformance guest as a `ruby-source` tree
+  (`test/testdata/source_guest`), then the digest, the tree's bounds and links, `require_relative`
+  inside and outside the tree, one evaluation per tree and the refusal of a tree that would
+  redefine what this process has. It needs the extension and `EXT_HOST_LIBRARY`;
+  `scripts/host-cases.sh` runs it too.
 
 `test/frames_guest.rb` is the frames conformance guest of
 [docs/plugin-guest-frames.md](https://github.com/webong/ext/blob/main/docs/plugin-guest-frames.md)
 (it answers the operations that need a reader of its own with the public error `unsupported`).
 The Go suite in `pkg/ext-go/engine/plugin/plugintest` (`TestRubyGuest`, `TestRubyUnitTests`) runs
 `test/conformance_guest.rb` through `process.Start` against the shared conformance fixtures; set
-`EXT_RUBY` to an interpreter's absolute path to choose one. CI (the `ext-ruby` area of `.github/ci/areas.json`) runs
+`EXT_RUBY` to an interpreter's absolute path to choose one. CI (the `runtime/ruby` (`sdk`) job of `.github/ci/areas.json`) runs
 all of this on Ruby 3.1 through the latest.
 
 ### Coordinating package writes
@@ -186,7 +255,7 @@ all of this on Ruby 3.1 through the latest.
 `Engine#package_writer` holds the C engine's cooperating writer for an Ext home:
 
 ```ruby
-engine = ExtIO::Host::Engine.new
+engine = EXT::IO::Host::Engine.new
 result = engine.package_writer("/path/to/ext-home") do
   # Plan, publish and update approval in this scope.
   :done

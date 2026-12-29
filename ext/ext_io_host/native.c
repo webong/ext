@@ -1,13 +1,13 @@
-/* ExtIO::Host::Native: the native extension under the Ruby host (lib/ext_io/host.rb).
+/* EXT::IO::Host::Native: the native extension under the Ruby host (lib/ext_io/host.rb).
  *
- * It loads the C engine's shared library (libext_plugin_host) at run time, so it is built against the
- * Ruby headers and ext_plugin_host.h only and links to no engine. It moves bytes and policy decisions:
+ * It loads the C engine's shared library (libext_pledge_host) at run time, so it is built against the
+ * Ruby headers and ext_pledge_host.h only and links to no engine. It moves bytes and policy decisions:
  * JSON is generated and parsed in Ruby, and every rule a host must get right is the engine's.
  *
  * Every engine call that can block runs on a helper thread while the calling Ruby thread waits
  * without the global VM lock, so other Ruby threads run meanwhile and may call the same host; the
  * engine serializes a host's calls itself. A real interrupt (Thread#raise, Thread#kill, Ctrl-C)
- * signals the call's ext_plugin_cancel, so the call ends and the interrupt is raised; one Ruby only notes,
+ * signals the call's ext_pledge_cancel, so the call ends and the interrupt is raised; one Ruby only notes,
  * such as a child process ending, leaves the call alone (see blocking_status). The engine runs
  * policies and reverse hooks on the thread making the call, the helper, which hands each to the
  * waiting Ruby thread; there it calls its Ruby callable under rb_protect: an exception denies, and
@@ -19,8 +19,8 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define EXT_PLUGIN_HOST_STATIC /* declarations only: every engine function is resolved at run time */
-#include "ext_plugin_host.h"
+#define EXT_PLEDGE_HOST_STATIC /* declarations only: every engine function is resolved at run time */
+#include "ext_pledge_host.h"
 
 #ifdef _WIN32
 #include <windows.h>
@@ -33,35 +33,38 @@
 
 typedef struct {
   uint32_t (*abi_version)(void);
-  ext_plugin_status (*object_open)(const char *, size_t, uint64_t *);
-  ext_plugin_status (*object_close)(uint64_t);
-  ext_plugin_status (*create)(const ext_plugin_host_options *, const ext_plugin_backend_options *, ext_plugin_host **);
-  ext_plugin_status (*start)(ext_plugin_host *, const ext_plugin_call_options *);
-  ext_plugin_status (*call)(ext_plugin_host *, const uint8_t *, size_t, const ext_plugin_call_options *, ext_plugin_buffer *);
-  ext_plugin_status (*invoke)(ext_plugin_host *, const uint8_t *, size_t, const ext_plugin_call_options *, ext_plugin_buffer *);
-  ext_plugin_status (*drain)(ext_plugin_host *, const ext_plugin_call_options *);
-  void (*close)(ext_plugin_host *);
-  void (*destroy)(ext_plugin_host *);
-  ext_plugin_host_state (*state)(ext_plugin_host *);
-  ext_plugin_status (*stderr_copy)(ext_plugin_host *, uint8_t *, size_t, size_t *);
-  void (*buffer_free)(ext_plugin_buffer *);
-  ext_plugin_status (*shared_library)(const ext_plugin_shared_library_options *, ext_plugin_backend_extension_context *);
-  ext_plugin_status (*cancel_create)(ext_plugin_cancel **);
-  void (*cancel_signal)(ext_plugin_cancel *);
-  void (*cancel_destroy)(ext_plugin_cancel *);
-  ext_plugin_status (*set_services)(ext_plugin_host *, const ext_plugin_host_services *);
-  ext_plugin_status (*set_reverse_mode)(ext_plugin_host *, uint32_t);
-  ext_plugin_status (*serve_reverse)(ext_plugin_host *, const ext_plugin_call_options *);
-  ext_plugin_status (*registry_create)(ext_plugin_registry **);
-  ext_plugin_status (*registry_register)(ext_plugin_registry *, const char *, const char *, ext_plugin_host *);
-  ext_plugin_status (*registry_unregister)(ext_plugin_registry *, const char *, const char *);
-  ext_plugin_status (*registry_route)(ext_plugin_registry *, const ext_plugin_registry_edge *);
-  ext_plugin_status (*registry_attach)(ext_plugin_registry *, ext_plugin_host *, const ext_plugin_host_services *);
-  void (*registry_destroy)(ext_plugin_registry *);
+  ext_pledge_status (*object_open)(const char *, size_t, uint64_t *);
+  ext_pledge_status (*object_close)(uint64_t);
+  ext_pledge_status (*object_call)(uint64_t, const char *, const char *, size_t, char **, size_t *);
+  void (*object_free)(void *);
+  ext_pledge_status (*create)(const ext_pledge_host_options *, const ext_pledge_backend_options *, ext_pledge_host **);
+  ext_pledge_status (*start)(ext_pledge_host *, const ext_pledge_call_options *);
+  ext_pledge_status (*call)(ext_pledge_host *, const uint8_t *, size_t, const ext_pledge_call_options *, ext_pledge_buffer *);
+  ext_pledge_status (*invoke)(ext_pledge_host *, const uint8_t *, size_t, const ext_pledge_call_options *, ext_pledge_buffer *);
+  ext_pledge_status (*drain)(ext_pledge_host *, const ext_pledge_call_options *);
+  void (*close)(ext_pledge_host *);
+  void (*destroy)(ext_pledge_host *);
+  ext_pledge_host_state (*state)(ext_pledge_host *);
+  ext_pledge_status (*stderr_copy)(ext_pledge_host *, uint8_t *, size_t, size_t *);
+  void (*buffer_free)(ext_pledge_buffer *);
+  ext_pledge_status (*shared_library)(const ext_pledge_shared_library_options *, ext_pledge_backend_extension_context *);
+  ext_pledge_status (*cancel_create)(ext_pledge_cancel **);
+  void (*cancel_signal)(ext_pledge_cancel *);
+  void (*cancel_destroy)(ext_pledge_cancel *);
+  ext_pledge_status (*set_services)(ext_pledge_host *, const ext_pledge_host_services *);
+  ext_pledge_status (*set_reverse_mode)(ext_pledge_host *, uint32_t);
+  ext_pledge_status (*serve_reverse)(ext_pledge_host *, const ext_pledge_call_options *);
+  ext_pledge_status (*registry_create)(ext_pledge_registry **);
+  ext_pledge_status (*registry_register)(ext_pledge_registry *, const char *, const char *, ext_pledge_host *);
+  ext_pledge_status (*registry_unregister)(ext_pledge_registry *, const char *, const char *);
+  ext_pledge_status (*registry_route)(ext_pledge_registry *, const ext_pledge_registry_edge *);
+  ext_pledge_status (*registry_attach)(ext_pledge_registry *, ext_pledge_host *, const ext_pledge_host_services *);
+  void (*registry_destroy)(ext_pledge_registry *);
+  ext_pledge_status (*directory_digest)(const char *, uint8_t[32]);
 } engine_api;
 
-static VALUE mNative, cEngine, cHost, cRegistry, cWriter, eHostError;
-static ID id_new, id_call, id_policy_key;
+static VALUE mNative, cEngine, cHost, cRegistry, cWriter, cPeer, eHostError;
+static ID id_new, id_call, id_policy_key, id_connect, id_invoke;
 
 static const char *const status_names[] = {
     "ok",       "invalid",  "denied",   "mismatch", "unsupported", "closed",   "timeout",
@@ -70,13 +73,13 @@ static const char *const status_names[] = {
 };
 static const char *const state_names[] = {"created", "ready", "draining", "closed", "failed"};
 
-static const char *status_name(ext_plugin_status s) {
+static const char *status_name(ext_pledge_status s) {
   return s >= 0 && (size_t)s < sizeof status_names / sizeof *status_names ? status_names[s] : "unknown";
 }
 
-/* Raises ExtIO::Host::HostError.new(code, status, action). */
-NORETURN(static void raise_status(ext_plugin_status s, const char *action));
-static void raise_status(ext_plugin_status s, const char *action) {
+/* Raises EXT::IO::Host::HostError.new(code, status, action). */
+NORETURN(static void raise_status(ext_pledge_status s, const char *action));
+static void raise_status(ext_pledge_status s, const char *action) {
   VALUE e = rb_funcall(eHostError, id_new, 3, INT2NUM(s), rb_str_new_cstr(status_name(s)),
                        rb_str_new_cstr(action));
   rb_exc_raise(e);
@@ -89,7 +92,7 @@ typedef struct {
 } engine_t;
 
 static const rb_data_type_t engine_type = {
-    "ExtIO::Host::Native::Engine",
+    "EXT::IO::Host::Native::Engine",
     {NULL, RUBY_TYPED_NEVER_FREE, NULL, NULL, {0}},
     0, 0, RUBY_TYPED_FREE_IMMEDIATELY,
 };
@@ -152,39 +155,42 @@ static VALUE engine_open(VALUE klass, VALUE rpath) {
       rb_raise(rb_eLoadError, "%s is not an ext engine library: %s is missing", path, name);   \
     }                                                                                          \
   } while (0)
-  RESOLVE(abi_version, "ext_plugin_host_abi_version");
-  if (api->abi_version() != EXT_PLUGIN_HOST_ABI_VERSION) {
+  RESOLVE(abi_version, "ext_pledge_host_abi_version");
+  if (api->abi_version() != EXT_PLEDGE_HOST_ABI_VERSION) {
     unsigned got = api->abi_version();
     free(api);
-    rb_raise(rb_eLoadError, "ext engine ABI %u, this extension needs %u", got, (unsigned)EXT_PLUGIN_HOST_ABI_VERSION);
+    rb_raise(rb_eLoadError, "ext engine ABI %u, this extension needs %u", got, (unsigned)EXT_PLEDGE_HOST_ABI_VERSION);
   }
-  RESOLVE(create, "ext_plugin_host_create");
-  RESOLVE(start, "ext_plugin_host_start_with_options");
-  RESOLVE(call, "ext_plugin_host_call");
-  RESOLVE(invoke, "ext_plugin_host_invoke_with_options");
-  RESOLVE(drain, "ext_plugin_host_drain_with_options");
-  RESOLVE(close, "ext_plugin_host_close");
-  RESOLVE(destroy, "ext_plugin_host_destroy");
-  RESOLVE(state, "ext_plugin_host_get_state");
-  RESOLVE(stderr_copy, "ext_plugin_host_process_stderr");
-  RESOLVE(buffer_free, "ext_plugin_buffer_free");
-  RESOLVE(shared_library, "ext_plugin_shared_library_backend_create");
-  RESOLVE(cancel_create, "ext_plugin_cancel_create");
-  RESOLVE(cancel_signal, "ext_plugin_cancel_signal");
-  RESOLVE(cancel_destroy, "ext_plugin_cancel_destroy");
-  RESOLVE(set_services, "ext_plugin_host_set_services");
-  RESOLVE(set_reverse_mode, "ext_plugin_host_set_reverse_mode");
-  RESOLVE(serve_reverse, "ext_plugin_host_serve_reverse");
-  RESOLVE(registry_create, "ext_plugin_registry_create");
-  RESOLVE(registry_register, "ext_plugin_registry_register");
-  RESOLVE(registry_unregister, "ext_plugin_registry_unregister");
-  RESOLVE(registry_route, "ext_plugin_registry_route");
-  RESOLVE(registry_attach, "ext_plugin_registry_attach");
-  RESOLVE(registry_destroy, "ext_plugin_registry_destroy");
+  RESOLVE(create, "ext_pledge_host_create");
+  RESOLVE(start, "ext_pledge_host_start_with_options");
+  RESOLVE(call, "ext_pledge_host_call");
+  RESOLVE(invoke, "ext_pledge_host_invoke_with_options");
+  RESOLVE(drain, "ext_pledge_host_drain_with_options");
+  RESOLVE(close, "ext_pledge_host_close");
+  RESOLVE(destroy, "ext_pledge_host_destroy");
+  RESOLVE(state, "ext_pledge_host_get_state");
+  RESOLVE(stderr_copy, "ext_pledge_host_process_stderr");
+  RESOLVE(buffer_free, "ext_pledge_buffer_free");
+  RESOLVE(shared_library, "ext_pledge_shared_library_backend_create");
+  RESOLVE(cancel_create, "ext_pledge_cancel_create");
+  RESOLVE(cancel_signal, "ext_pledge_cancel_signal");
+  RESOLVE(cancel_destroy, "ext_pledge_cancel_destroy");
+  RESOLVE(set_services, "ext_pledge_host_set_services");
+  RESOLVE(set_reverse_mode, "ext_pledge_host_set_reverse_mode");
+  RESOLVE(serve_reverse, "ext_pledge_host_serve_reverse");
+  RESOLVE(registry_create, "ext_pledge_registry_create");
+  RESOLVE(registry_register, "ext_pledge_registry_register");
+  RESOLVE(registry_unregister, "ext_pledge_registry_unregister");
+  RESOLVE(registry_route, "ext_pledge_registry_route");
+  RESOLVE(registry_attach, "ext_pledge_registry_attach");
+  RESOLVE(registry_destroy, "ext_pledge_registry_destroy");
+  RESOLVE(directory_digest, "ext_pledge_directory_digest");
 #undef RESOLVE
-  /* Optional on older host libraries; only package_writer needs these. */
-  *(void **)(&api->object_open) = library_symbol(lib, "ext_plugin_open");
-  *(void **)(&api->object_close) = library_symbol(lib, "ext_plugin_close");
+  /* Described-object operations are optional on older host libraries. */
+  *(void **)(&api->object_open) = library_symbol(lib, "ext_pledge_open");
+  *(void **)(&api->object_close) = library_symbol(lib, "ext_pledge_close");
+  *(void **)(&api->object_call) = library_symbol(lib, "ext_pledge_call");
+  *(void **)(&api->object_free) = library_symbol(lib, "ext_pledge_free");
   obj = TypedData_Make_Struct(klass, engine_t, &engine_type, e);
   e->api = api;
   return obj;
@@ -200,7 +206,7 @@ static void writer_free(void *ptr) {
   xfree(w);
 }
 static const rb_data_type_t writer_type = {
-  "ExtIO::Host::Native::PackageWriter",
+  "EXT::IO::Host::Native::PackageWriter",
   {NULL, writer_free, NULL, NULL, {0}},
   0, 0, RUBY_TYPED_FREE_IMMEDIATELY,
 };
@@ -208,13 +214,13 @@ static VALUE engine_package_writer(VALUE self, VALUE config) {
   engine_t *e;
   TypedData_Get_Struct(self, engine_t, &engine_type, e);
   if (!e->api->object_open || !e->api->object_close)
-    raise_status(EXT_PLUGIN_UNSUPPORTED, "package writer interface");
+    raise_status(EXT_PLEDGE_UNSUPPORTED, "package writer interface");
   StringValue(config);
   writer_t *w;
   VALUE obj = TypedData_Make_Struct(cWriter, writer_t, &writer_type, w);
   w->api = e->api;
   w->handle = 0;
-  ext_plugin_status status = e->api->object_open(RSTRING_PTR(config), (size_t)RSTRING_LEN(config), &w->handle);
+  ext_pledge_status status = e->api->object_open(RSTRING_PTR(config), (size_t)RSTRING_LEN(config), &w->handle);
   if (status) raise_status(status, "package writer acquire");
   return obj;
 }
@@ -224,9 +230,106 @@ static VALUE writer_close(VALUE self) {
   if (!w->handle) return Qnil;
   uint64_t handle = w->handle;
   w->handle = 0;
-  ext_plugin_status status = w->api->object_close(handle);
+  ext_pledge_status status = w->api->object_close(handle);
   if (status) raise_status(status, "package writer release");
   return Qnil;
+}
+
+typedef struct { const engine_api *api; uint64_t handle; int busy; } peer_t;
+static void peer_free(void *ptr) {
+  peer_t *p = ptr;
+  if (p->handle) p->api->object_close(p->handle);
+  xfree(p);
+}
+static const rb_data_type_t peer_type = {
+  "EXT::IO::Host::Native::Peer",
+  {NULL, peer_free, NULL, NULL, {0}},
+  0, 0, RUBY_TYPED_FREE_IMMEDIATELY,
+};
+static VALUE engine_peer(VALUE self, VALUE config) {
+  engine_t *e;
+  TypedData_Get_Struct(self, engine_t, &engine_type, e);
+  if (!e->api->object_open || !e->api->object_close || !e->api->object_call || !e->api->object_free)
+    raise_status(EXT_PLEDGE_UNSUPPORTED, "peer interface");
+  StringValue(config);
+  peer_t *p;
+  VALUE obj = TypedData_Make_Struct(cPeer, peer_t, &peer_type, p);
+  p->api = e->api;
+  p->handle = 0;
+  p->busy = 0;
+  ext_pledge_status status = p->api->object_open(RSTRING_PTR(config), (size_t)RSTRING_LEN(config), &p->handle);
+  if (status) raise_status(status, "peer open");
+  return obj;
+}
+
+/* The engine does not call Ruby. Events are answered by the Ruby caller after
+ * each exchange. Copy inputs before releasing the GVL, and ensure ownership
+ * is restored when a Ruby thread is interrupted while waiting. */
+typedef struct {
+  peer_t *peer;
+  char *operation, *input, *output;
+  size_t input_len, output_len;
+  int close;
+  ext_pledge_status status;
+} peer_exchange;
+static void *peer_exchange_native(void *data) {
+  peer_exchange *call = data;
+  peer_t *p = call->peer;
+  if (call->close) {
+    call->status = p->api->object_close(p->handle);
+    p->handle = 0;
+  } else {
+    call->status = p->api->object_call(p->handle, call->operation, call->input, call->input_len,
+                                      &call->output, &call->output_len);
+  }
+  return NULL;
+}
+static VALUE peer_exchange_run(VALUE value) {
+  peer_exchange *call = (peer_exchange *)value;
+  rb_thread_call_without_gvl(peer_exchange_native, call, NULL, NULL);
+  if (call->status) raise_status(call->status, call->close ? "peer close" : call->operation);
+  if (call->close) return Qnil;
+  return rb_utf8_str_new(call->output ? call->output : "null", call->output ? (long)call->output_len : 4);
+}
+static VALUE peer_exchange_cleanup(VALUE value) {
+  peer_exchange *call = (peer_exchange *)value;
+  free(call->operation);
+  free(call->input);
+  if (call->output) call->peer->api->object_free(call->output);
+  call->peer->busy = 0;
+  return Qnil;
+}
+static VALUE peer_call(VALUE self, VALUE operation, VALUE input) {
+  peer_t *p;
+  TypedData_Get_Struct(self, peer_t, &peer_type, p);
+  if (p->busy) raise_status(EXT_PLEDGE_DRAINING, "peer busy");
+  if (!p->handle) raise_status(EXT_PLEDGE_CLOSED, "peer call");
+  StringValue(input);
+  const char *op = StringValueCStr(operation);
+  peer_exchange call = {.peer = p, .input_len = (size_t)RSTRING_LEN(input)};
+  call.operation = strdup(op);
+  call.input = malloc(call.input_len ? call.input_len : 1);
+  if (!call.operation || !call.input) {
+    free(call.operation);
+    free(call.input);
+    rb_raise(rb_eNoMemError, "out of memory");
+  }
+  memcpy(call.input, RSTRING_PTR(input), call.input_len);
+  p->busy = 1;
+  VALUE result = rb_ensure(peer_exchange_run, (VALUE)&call, peer_exchange_cleanup, (VALUE)&call);
+  RB_GC_GUARD(self);
+  return result;
+}
+static VALUE peer_close(VALUE self) {
+  peer_t *p;
+  TypedData_Get_Struct(self, peer_t, &peer_type, p);
+  if (p->busy) raise_status(EXT_PLEDGE_DRAINING, "peer busy");
+  if (!p->handle) return Qnil;
+  peer_exchange call = {.peer = p, .close = 1};
+  p->busy = 1;
+  VALUE result = rb_ensure(peer_exchange_run, (VALUE)&call, peer_exchange_cleanup, (VALUE)&call);
+  RB_GC_GUARD(self);
+  return result;
 }
 
 /* ---- hosts ---- */
@@ -237,7 +340,7 @@ static VALUE writer_close(VALUE self) {
 typedef struct registration registration;
 typedef struct {
   const engine_api *api;
-  ext_plugin_registry *handle;
+  ext_pledge_registry *handle;
   long refs;
   registration *entries; /* the contracts registered, with their hosts */
 } registry_ref;
@@ -258,16 +361,20 @@ static void registry_release(registry_ref *r) {
 
 struct host_t {
   const engine_api *api;
-  ext_plugin_host *handle;
+  ext_pledge_host *handle;
   VALUE self;
   VALUE verify, authorize; /* callables, or Qnil to allow */
   long active;             /* engine calls in flight, counted under the lock */
   /* Reverse services: callables, or Qnil. The hooks run on the thread of a call that waits on
-   * this host (EXT_PLUGIN_HOST_REVERSE_CALLER_THREAD), never on an engine thread. */
+   * this host (EXT_PLEDGE_HOST_REVERSE_CALLER_THREAD), never on an engine thread. */
   VALUE reverse_authorize, reverse_handle;
   VALUE source_of;          /* the Native::Registry this host is a source of, or Qnil */
   registry_ref *source_ref; /* its native registry, counted */
   registration *registrations;
+  /* An extension backend served by a Ruby object (Engine#extension), or Qnil: the engine calls
+   * its connect and invoke on the Ruby thread waiting for the engine call. */
+  VALUE backend;
+  volatile int backend_closing;
 };
 
 static void host_mark(void *p) {
@@ -277,6 +384,7 @@ static void host_mark(void *p) {
   rb_gc_mark(h->reverse_authorize);
   rb_gc_mark(h->reverse_handle);
   rb_gc_mark(h->source_of);
+  rb_gc_mark(h->backend);
 }
 
 static void unlink_from_registry(registration *e) {
@@ -317,7 +425,7 @@ static void host_free(void *p) {
 }
 
 static const rb_data_type_t host_type = {
-    "ExtIO::Host::Native::Host",
+    "EXT::IO::Host::Native::Host",
     {host_mark, host_free, NULL, NULL, {0}},
     0, 0, 0,
 };
@@ -398,15 +506,15 @@ static VALUE new_host(const engine_api *api, VALUE verify, VALUE authorize, host
   h->self = obj;
   h->verify = verify;
   h->authorize = authorize;
-  h->reverse_authorize = h->reverse_handle = h->source_of = Qnil;
+  h->reverse_authorize = h->reverse_handle = h->source_of = h->backend = Qnil;
   *out = h;
   return obj;
 }
 
-static ext_plugin_status create_host(host_t *h, VALUE descriptor, const ext_plugin_backend_options *backend) {
-  ext_plugin_host_options options;
+static ext_pledge_status create_host(host_t *h, VALUE descriptor, const ext_pledge_backend_options *backend) {
+  ext_pledge_host_options options;
   memset(&options, 0, sizeof options);
-  options.abi_version = EXT_PLUGIN_HOST_ABI_VERSION;
+  options.abi_version = EXT_PLEDGE_HOST_ABI_VERSION;
   options.struct_size = (uint32_t)sizeof options;
   options.descriptor = (const uint8_t *)RSTRING_PTR(descriptor);
   options.descriptor_len = (size_t)RSTRING_LEN(descriptor);
@@ -441,12 +549,12 @@ static VALUE engine_process(VALUE self, VALUE descriptor, VALUE executable, VALU
                             VALUE environment, VALUE working, VALUE stderr_bytes, VALUE verify,
                             VALUE authorize) {
   engine_t *e = get_engine(self);
-  ext_plugin_jsonline_process_launch launch;
-  ext_plugin_backend_options backend;
+  ext_pledge_jsonline_process_launch launch;
+  ext_pledge_backend_options backend;
   VALUE keep_args = Qnil, keep_env = Qnil, obj;
   unsigned long bytes = NIL_P(stderr_bytes) ? 4096ul : NUM2ULONG(stderr_bytes);
   host_t *h;
-  ext_plugin_status s;
+  ext_pledge_status s;
   StringValue(descriptor);
   if (bytes > 0xFFFFFFFFul) rb_raise(rb_eArgError, "stderr_bytes is out of range");
   memset(&launch, 0, sizeof launch);
@@ -458,7 +566,7 @@ static VALUE engine_process(VALUE self, VALUE descriptor, VALUE executable, VALU
   launch.stderr_bytes = (uint32_t)bytes;
   memset(&backend, 0, sizeof backend);
   backend.struct_size = (uint32_t)sizeof backend;
-  backend.kind = EXT_PLUGIN_BACKEND_JSONLINE_PROCESS_LAUNCH;
+  backend.kind = EXT_PLEDGE_BACKEND_JSONLINE_PROCESS_LAUNCH;
   backend.config = &launch;
   backend.config_size = sizeof launch;
   obj = new_host(e->api, verify, authorize, &h);
@@ -473,12 +581,12 @@ static VALUE engine_process(VALUE self, VALUE descriptor, VALUE executable, VALU
 /* engine.shared_library(descriptor, path, verify, authorize) -> host */
 static VALUE engine_shared_library(VALUE self, VALUE descriptor, VALUE path, VALUE verify, VALUE authorize) {
   engine_t *e = get_engine(self);
-  ext_plugin_shared_library_options options;
-  ext_plugin_backend_extension_context ext;
-  ext_plugin_backend_options backend;
+  ext_pledge_shared_library_options options;
+  ext_pledge_backend_extension_context ext;
+  ext_pledge_backend_options backend;
   host_t *h;
   VALUE obj;
-  ext_plugin_status s;
+  ext_pledge_status s;
   StringValue(descriptor);
   options.struct_size = (uint32_t)sizeof options;
   options.path = StringValueCStr(path);
@@ -488,7 +596,7 @@ static VALUE engine_shared_library(VALUE self, VALUE descriptor, VALUE path, VAL
   if (s) raise_status(s, "shared library");
   memset(&backend, 0, sizeof backend);
   backend.struct_size = (uint32_t)sizeof backend;
-  backend.kind = EXT_PLUGIN_BACKEND_EXTENSION_CONTEXT;
+  backend.kind = EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT;
   backend.config = &ext;
   backend.config_size = sizeof ext;
   s = create_host(h, descriptor, &backend);
@@ -499,6 +607,125 @@ static VALUE engine_shared_library(VALUE self, VALUE descriptor, VALUE path, VAL
     raise_status(s, "create");
   }
   return obj;
+}
+
+/* ---- extension backends served by a Ruby object ---- */
+
+/* engine.extension(descriptor, backend, verify, authorize) -> host: the engine's extension
+ * backend, served by backend.connect -> String | Integer and backend.invoke(request) -> String |
+ * Integer, each called on the Ruby thread waiting for the engine call (as a policy is). A String
+ * is what the call emits (the descriptor for connect, the response envelope for invoke), an
+ * Integer the engine status it fails with. An exception fails connect with invalid and invoke
+ * with protocol; it never unwinds into the engine. close only refuses further calls: Ruby code
+ * in flight runs to its end. */
+typedef struct {
+  host_t *host;
+  int connect;
+  const uint8_t *data;
+  size_t len;
+  ext_pledge_emit emit;
+  void *context;
+  ext_pledge_status status;
+} backend_call;
+
+static VALUE backend_invoke_ruby(VALUE arg) {
+  backend_call *c = (backend_call *)arg;
+  VALUE result = c->connect ? rb_funcall(c->host->backend, id_connect, 0)
+                            : rb_funcall(c->host->backend, id_invoke, 1, rb_str_new((const char *)c->data, (long)c->len));
+  if (RB_INTEGER_TYPE_P(result)) {
+    c->status = (ext_pledge_status)NUM2INT(result);
+    return Qnil;
+  }
+  StringValue(result);
+  c->status = c->emit(c->context, (const uint8_t *)RSTRING_PTR(result), (size_t)RSTRING_LEN(result));
+  RB_GC_GUARD(result);
+  return Qnil;
+}
+
+static void *backend_with_gvl(void *arg) {
+  backend_call *c = (backend_call *)arg;
+  int state = 0;
+  rb_protect(backend_invoke_ruby, (VALUE)c, &state);
+  if (state) {
+    rb_set_errinfo(Qnil);
+    c->status = c->connect ? EXT_PLEDGE_INVALID : EXT_PLEDGE_PROTOCOL;
+  }
+  return NULL;
+}
+
+static ext_pledge_status backend_run(host_t *h, int connect, const uint8_t *data, size_t len, ext_pledge_emit emit,
+                                     void *context) {
+  backend_call c;
+  if (h->backend_closing) return EXT_PLEDGE_CLOSED;
+  memset(&c, 0, sizeof c);
+  c.host = h;
+  c.connect = connect;
+  c.data = data;
+  c.len = len;
+  c.emit = emit;
+  c.context = context;
+  with_ruby(backend_with_gvl, &c);
+  return c.status;
+}
+
+static ext_pledge_status backend_connect(void *user, const ext_pledge_call_options *o, ext_pledge_emit emit,
+                                         void *context) {
+  (void)o;
+  return backend_run((host_t *)user, 1, NULL, 0, emit, context);
+}
+
+static ext_pledge_status backend_invoke(void *user, const uint8_t *request, size_t len,
+                                        const ext_pledge_call_options *o, ext_pledge_emit emit, void *context) {
+  (void)o;
+  return backend_run((host_t *)user, 0, request, len, emit, context);
+}
+
+static void backend_close(void *user) { ((host_t *)user)->backend_closing = 1; }
+
+static void backend_release(void *user) { (void)user; /* the host owns the Ruby object */ }
+
+static VALUE engine_extension(VALUE self, VALUE descriptor, VALUE backend_obj, VALUE verify, VALUE authorize) {
+  engine_t *e = get_engine(self);
+  ext_pledge_backend_extension_context ext;
+  ext_pledge_backend_options backend;
+  host_t *h;
+  VALUE obj;
+  ext_pledge_status s;
+  StringValue(descriptor);
+  obj = new_host(e->api, verify, authorize, &h);
+  h->backend = backend_obj;
+  memset(&ext, 0, sizeof ext);
+  ext.struct_size = (uint32_t)EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT_V1_SIZE;
+  ext.user = h;
+  ext.connect = backend_connect;
+  ext.invoke = backend_invoke;
+  ext.close = backend_close;
+  ext.release = backend_release;
+  memset(&backend, 0, sizeof backend);
+  backend.struct_size = (uint32_t)sizeof backend;
+  backend.kind = EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT;
+  backend.config = &ext;
+  backend.config_size = sizeof ext;
+  s = create_host(h, descriptor, &backend);
+  RB_GC_GUARD(descriptor);
+  if (s) raise_status(s, "create");
+  return obj;
+}
+
+/* engine.directory_digest(path) -> the directory digest of a tree on disk, as lowercase hex */
+static VALUE engine_directory_digest(VALUE self, VALUE path) {
+  static const char digits[] = "0123456789abcdef";
+  engine_t *e = get_engine(self);
+  uint8_t digest[32];
+  char hex[64];
+  int i;
+  ext_pledge_status s = e->api->directory_digest(StringValueCStr(path), digest);
+  if (s) raise_status(s, "directory digest");
+  for (i = 0; i < 32; i++) {
+    hex[2 * i] = digits[digest[i] >> 4];
+    hex[2 * i + 1] = digits[digest[i] & 15];
+  }
+  return rb_usascii_str_new(hex, 64);
 }
 
 /* ---- calls without the lock ---- */
@@ -513,8 +740,8 @@ static host_t *get_host(VALUE self) {
  * inside one of its own policies. */
 static host_t *enter(VALUE self, const char *action) {
   host_t *h = get_host(self);
-  if (!h->handle) raise_status(EXT_PLUGIN_CLOSED, "destroyed");
-  if (rb_thread_local_aref(rb_thread_current(), id_policy_key) == self) raise_status(EXT_PLUGIN_INVALID, action);
+  if (!h->handle) raise_status(EXT_PLEDGE_CLOSED, "destroyed");
+  if (rb_thread_local_aref(rb_thread_current(), id_policy_key) == self) raise_status(EXT_PLEDGE_INVALID, action);
   return h;
 }
 
@@ -574,9 +801,9 @@ typedef struct {
   int op;
   uint8_t *data; /* a copy: the Ruby String may move while hooks run Ruby */
   size_t len;
-  ext_plugin_call_options options;
-  ext_plugin_buffer out;
-  ext_plugin_status status;
+  ext_pledge_call_options options;
+  ext_pledge_buffer out;
+  ext_pledge_status status;
   call_lock mu;
   call_cond changed;
   int done;    /* the engine call returned */
@@ -593,7 +820,7 @@ static __thread blocking_call *helper_call;
 
 static void run_engine_call(blocking_call *c) {
   const engine_api *api = c->host->api;
-  ext_plugin_host *handle = c->host->handle;
+  ext_pledge_host *handle = c->host->handle;
   helper_call = c;
   switch (c->op) {
   case OP_START: c->status = api->start(handle, &c->options); break;
@@ -703,7 +930,7 @@ static int serve_call(blocking_call *c) {
       rb_protect(check_interrupts, Qnil, &state);
       if (state) {
         interrupted = state;
-        c->host->api->cancel_signal((ext_plugin_cancel *)c->options.cancel);
+        c->host->api->cancel_signal((ext_pledge_cancel *)c->options.cancel);
       }
     }
   }
@@ -712,17 +939,17 @@ static int serve_call(blocking_call *c) {
 /* Runs one engine call off the lock and returns its response (or Qnil), raising its failure, or
  * the interrupt that canceled it. */
 static VALUE blocking_status(VALUE self, int op, VALUE data, VALUE timeout, const char *action,
-                             ext_plugin_status *status);
+                             ext_pledge_status *status);
 static VALUE blocking(VALUE self, int op, VALUE data, VALUE timeout, const char *action) {
   return blocking_status(self, op, data, timeout, action, NULL);
 }
 /* As blocking; with status, the call's status is stored there instead of raised. */
 static VALUE blocking_status(VALUE self, int op, VALUE data, VALUE timeout, const char *action,
-                             ext_plugin_status *status) {
+                             ext_pledge_status *status) {
   host_t *h = enter(self, action);
   blocking_call c;
-  ext_plugin_cancel *cancel = NULL;
-  ext_plugin_status s;
+  ext_pledge_cancel *cancel = NULL;
+  ext_pledge_status s;
   helper_t helper;
   VALUE response = Qnil;
   memset(&c, 0, sizeof c);
@@ -751,7 +978,7 @@ static VALUE blocking_status(VALUE self, int op, VALUE data, VALUE timeout, cons
     interrupted = serve_call(&c);
     helper_join(helper);
   } else {
-    c.status = EXT_PLUGIN_NOMEM;
+    c.status = EXT_PLEDGE_NOMEM;
   }
   h->active--;
   h->api->cancel_destroy(cancel); /* the call has joined */
@@ -776,7 +1003,7 @@ static VALUE host_start(VALUE self, VALUE timeout) {
   return Qnil;
 }
 
-/* host.call_json(request, timeout, action) -> response envelope: ext_plugin_host_call, with
+/* host.call_json(request, timeout, action) -> response envelope: ext_pledge_host_call, with
  * {contract, operation, payload?} in. */
 static VALUE host_call_json(VALUE self, VALUE request, VALUE timeout, VALUE action) {
   VALUE response = blocking(self, OP_CALL, request, timeout, StringValueCStr(action));
@@ -798,14 +1025,14 @@ static VALUE host_drain(VALUE self, VALUE timeout) {
 /* host.close: aborts the session; thread-safe, and harmless after destroy. */
 static VALUE host_close(VALUE self) {
   host_t *h = get_host(self);
-  if (rb_thread_local_aref(rb_thread_current(), id_policy_key) == self) raise_status(EXT_PLUGIN_INVALID, "close");
+  if (rb_thread_local_aref(rb_thread_current(), id_policy_key) == self) raise_status(EXT_PLEDGE_INVALID, "close");
   if (h->handle) h->api->close(h->handle);
   return Qnil;
 }
 
 static VALUE host_state(VALUE self) {
   host_t *h = enter(self, "state");
-  ext_plugin_host_state s = h->api->state(h->handle);
+  ext_pledge_host_state s = h->api->state(h->handle);
   return rb_str_new_cstr((int)s >= 0 && (size_t)s < sizeof state_names / sizeof *state_names ? state_names[s] : "unknown");
 }
 
@@ -813,7 +1040,7 @@ static VALUE host_stderr(VALUE self) {
   host_t *h = enter(self, "stderr");
   size_t len = 0;
   VALUE buf = rb_str_buf_new(STDERR_CAPACITY);
-  ext_plugin_status s = h->api->stderr_copy(h->handle, (uint8_t *)RSTRING_PTR(buf), STDERR_CAPACITY, &len);
+  ext_pledge_status s = h->api->stderr_copy(h->handle, (uint8_t *)RSTRING_PTR(buf), STDERR_CAPACITY, &len);
   if (s) raise_status(s, "stderr");
   rb_str_set_len(buf, (long)(len < STDERR_CAPACITY ? len : STDERR_CAPACITY));
   return buf;
@@ -822,11 +1049,11 @@ static VALUE host_stderr(VALUE self) {
 /* host.destroy: frees the host once; again is harmless. Refused while calls are in flight. */
 static VALUE host_destroy(VALUE self) {
   host_t *h = get_host(self);
-  if (rb_thread_local_aref(rb_thread_current(), id_policy_key) == self) raise_status(EXT_PLUGIN_INVALID, "destroy");
+  if (rb_thread_local_aref(rb_thread_current(), id_policy_key) == self) raise_status(EXT_PLEDGE_INVALID, "destroy");
   if (!h->handle) return Qnil;
   if (h->active > 0) {
     h->api->close(h->handle); /* the calls end; destroy again once they have returned */
-    raise_status(EXT_PLUGIN_INVALID, "destroy with calls in flight");
+    raise_status(EXT_PLEDGE_INVALID, "destroy with calls in flight");
   }
   host_teardown(h);
   h->verify = h->authorize = h->reverse_authorize = h->reverse_handle = h->source_of = Qnil;
@@ -878,7 +1105,7 @@ static void *reverse_with_gvl(void *arg) {
       if (r->data) {
         memcpy(r->data, RSTRING_PTR(body), n);
         r->data_len = n;
-        r->kind = RTEST(rb_ary_entry(result, 0)) ? EXT_PLUGIN_HOST_REVERSE_PUBLIC_ERROR : EXT_PLUGIN_HOST_REVERSE_PAYLOAD;
+        r->kind = RTEST(rb_ary_entry(result, 0)) ? EXT_PLEDGE_HOST_REVERSE_PUBLIC_ERROR : EXT_PLEDGE_HOST_REVERSE_PAYLOAD;
         r->answered = 1;
       }
     }
@@ -889,7 +1116,7 @@ static void *reverse_with_gvl(void *arg) {
 }
 
 /* The hooks run on the thread of a call made without the lock (caller-thread mode). */
-static int32_t reverse_authorize_cb(void *user, const ext_plugin_call_options *o, const uint8_t *json, size_t len) {
+static int32_t reverse_authorize_cb(void *user, const ext_pledge_call_options *o, const uint8_t *json, size_t len) {
   host_t *h = (host_t *)user;
   reverse_call_t r;
   memset(&r, 0, sizeof r);
@@ -903,11 +1130,11 @@ static int32_t reverse_authorize_cb(void *user, const ext_plugin_call_options *o
   return r.allowed ? 0 : 1;
 }
 
-static ext_plugin_status reverse_handle_cb(void *user, const ext_plugin_call_options *o, const uint8_t *json, size_t len,
-                                    ext_plugin_reverse_emit emit, void *sink) {
+static ext_pledge_status reverse_handle_cb(void *user, const ext_pledge_call_options *o, const uint8_t *json, size_t len,
+                                    ext_pledge_reverse_emit emit, void *sink) {
   host_t *h = (host_t *)user;
   reverse_call_t r;
-  ext_plugin_status s;
+  ext_pledge_status s;
   memset(&r, 0, sizeof r);
   r.host = h;
   r.callable = h->reverse_handle;
@@ -915,17 +1142,17 @@ static ext_plugin_status reverse_handle_cb(void *user, const ext_plugin_call_opt
   r.len = len;
   r.remaining_ms = o->timeout_ms;
   r.handle = 1;
-  if (NIL_P(r.callable)) return EXT_PLUGIN_IO;
+  if (NIL_P(r.callable)) return EXT_PLEDGE_IO;
   with_ruby(reverse_with_gvl, &r);
-  if (!r.answered) return EXT_PLUGIN_IO; /* the plugin sees operation_failed */
+  if (!r.answered) return EXT_PLEDGE_IO; /* the plugin sees operation_failed */
   s = emit(sink, r.kind, (const uint8_t *)r.data, r.data_len);
   free(r.data);
   return s;
 }
 
-static ext_plugin_host_services reverse_services(host_t *h, VALUE timeout_ms, VALUE max_payload, VALUE max_in_flight,
+static ext_pledge_host_services reverse_services(host_t *h, VALUE timeout_ms, VALUE max_payload, VALUE max_in_flight,
                                           int with_handle) {
-  ext_plugin_host_services services;
+  ext_pledge_host_services services;
   memset(&services, 0, sizeof services);
   services.struct_size = (uint32_t)sizeof services;
   services.user = h;
@@ -943,8 +1170,8 @@ static ext_plugin_host_services reverse_services(host_t *h, VALUE timeout_ms, VA
 static VALUE host_serve(VALUE self, VALUE authorize, VALUE handle, VALUE timeout_ms, VALUE max_payload,
                         VALUE max_in_flight) {
   host_t *h = enter(self, "serve");
-  ext_plugin_host_services services = reverse_services(h, timeout_ms, max_payload, max_in_flight, 1);
-  ext_plugin_status s = h->api->set_reverse_mode(h->handle, EXT_PLUGIN_HOST_REVERSE_CALLER_THREAD);
+  ext_pledge_host_services services = reverse_services(h, timeout_ms, max_payload, max_in_flight, 1);
+  ext_pledge_status s = h->api->set_reverse_mode(h->handle, EXT_PLEDGE_HOST_REVERSE_CALLER_THREAD);
   if (!s) s = h->api->set_services(h->handle, &services);
   if (s) raise_status(s, "serve");
   h->reverse_authorize = authorize;
@@ -954,9 +1181,9 @@ static VALUE host_serve(VALUE self, VALUE authorize, VALUE handle, VALUE timeout
 
 /* host.serve_reverse(timeout) -> true when it served a request, false when none came in time. */
 static VALUE host_serve_reverse(VALUE self, VALUE timeout) {
-  ext_plugin_status s = EXT_PLUGIN_OK;
+  ext_pledge_status s = EXT_PLEDGE_OK;
   blocking_status(self, OP_SERVE, Qnil, timeout, "serve_reverse", &s);
-  if (s == EXT_PLUGIN_TIMEOUT) return Qfalse;
+  if (s == EXT_PLEDGE_TIMEOUT) return Qfalse;
   if (s) raise_status(s, "serve_reverse");
   return Qtrue;
 }
@@ -973,7 +1200,7 @@ static void registry_free(void *p) {
   xfree(holder);
 }
 static const rb_data_type_t registry_type = {
-    "ExtIO::Host::Native::Registry",
+    "EXT::IO::Host::Native::Registry",
     {registry_mark, registry_free, NULL, NULL, {0}},
     0, 0, 0,
 };
@@ -988,7 +1215,7 @@ static VALUE engine_registry(VALUE self) {
   const engine_api *api = get_engine(self)->api;
   registry_ref **holder;
   registry_ref *r;
-  ext_plugin_status s;
+  ext_pledge_status s;
   VALUE obj = TypedData_Make_Struct(cRegistry, registry_ref *, &registry_type, holder);
   r = ALLOC(registry_ref);
   memset(r, 0, sizeof *r);
@@ -1015,7 +1242,7 @@ static char *copy_cstr(VALUE v) {
 static VALUE registry_register(VALUE self, VALUE name, VALUE version, VALUE host) {
   registry_ref *r = get_registry(self);
   host_t *h = enter(host, "register");
-  ext_plugin_status s = r->api->registry_register(r->handle, StringValueCStr(name), StringValueCStr(version), h->handle);
+  ext_pledge_status s = r->api->registry_register(r->handle, StringValueCStr(name), StringValueCStr(version), h->handle);
   registration *e;
   if (s) raise_status(s, "register");
   e = ALLOC(registration);
@@ -1037,7 +1264,7 @@ static VALUE registry_register(VALUE self, VALUE name, VALUE version, VALUE host
 static VALUE registry_unregister(VALUE self, VALUE name, VALUE version) {
   registry_ref *r = get_registry(self);
   const char *n = StringValueCStr(name), *v = StringValueCStr(version);
-  ext_plugin_status s = r->api->registry_unregister(r->handle, n, v);
+  ext_pledge_status s = r->api->registry_unregister(r->handle, n, v);
   if (s) raise_status(s, "unregister");
   for (registration **at = &r->entries; *at; at = &(*at)->next_in_registry) {
     registration *e = *at;
@@ -1061,8 +1288,8 @@ static VALUE registry_unregister(VALUE self, VALUE name, VALUE version) {
 /* registry.route(from_name, from_version, from_operation, to_name, to_version, to_operation) */
 static VALUE registry_route(int argc, VALUE *argv, VALUE self) {
   registry_ref *r = get_registry(self);
-  ext_plugin_registry_edge edge;
-  ext_plugin_status s;
+  ext_pledge_registry_edge edge;
+  ext_pledge_status s;
   if (argc != 6) rb_raise(rb_eArgError, "route takes six names");
   memset(&edge, 0, sizeof edge);
   edge.struct_size = (uint32_t)sizeof edge;
@@ -1083,8 +1310,8 @@ static VALUE host_attach(VALUE self, VALUE registry, VALUE authorize, VALUE time
                          VALUE max_in_flight) {
   host_t *h = enter(self, "attach");
   registry_ref *r = get_registry(registry);
-  ext_plugin_host_services services = reverse_services(h, timeout_ms, max_payload, max_in_flight, 0);
-  ext_plugin_status s = h->api->set_reverse_mode(h->handle, EXT_PLUGIN_HOST_REVERSE_CALLER_THREAD);
+  ext_pledge_host_services services = reverse_services(h, timeout_ms, max_payload, max_in_flight, 0);
+  ext_pledge_status s = h->api->set_reverse_mode(h->handle, EXT_PLEDGE_HOST_REVERSE_CALLER_THREAD);
   if (!s) s = r->api->registry_attach(r->handle, h->handle, &services);
   if (s) raise_status(s, "attach");
   h->reverse_authorize = authorize;
@@ -1096,17 +1323,20 @@ static VALUE host_attach(VALUE self, VALUE registry, VALUE authorize, VALUE time
 }
 
 RUBY_FUNC_EXPORTED void Init_native(void) {
-  VALUE mExtIO = rb_define_module("ExtIO");
-  VALUE mHost = rb_define_module_under(mExtIO, "Host");
+  VALUE mEXT = rb_define_module("EXT");
+  VALUE mIO = rb_define_module_under(mEXT, "IO");
+  VALUE mHost = rb_define_module_under(mIO, "Host");
   VALUE names = rb_ary_new();
   size_t i;
   id_new = rb_intern("new");
   id_call = rb_intern("call");
   id_policy_key = rb_intern("__ext_io_host_policy");
+  id_connect = rb_intern("connect");
+  id_invoke = rb_intern("invoke");
   eHostError = rb_const_get(mHost, rb_intern("HostError")); /* defined by lib/ext_io/host.rb */
   rb_gc_register_mark_object(eHostError);
   mNative = rb_define_module_under(mHost, "Native");
-  rb_define_const(mNative, "ABI_VERSION", INT2NUM(EXT_PLUGIN_HOST_ABI_VERSION));
+  rb_define_const(mNative, "ABI_VERSION", INT2NUM(EXT_PLEDGE_HOST_ABI_VERSION));
   for (i = 0; i < sizeof status_names / sizeof *status_names; i++) rb_ary_push(names, rb_str_new_cstr(status_names[i]));
   rb_define_const(mNative, "STATUS_NAMES", rb_ary_freeze(names));
 
@@ -1115,7 +1345,14 @@ RUBY_FUNC_EXPORTED void Init_native(void) {
   rb_define_singleton_method(cEngine, "open", engine_open, 1);
   rb_define_method(cEngine, "process", engine_process, 8);
   rb_define_method(cEngine, "shared_library", engine_shared_library, 4);
+  rb_define_method(cEngine, "extension", engine_extension, 4);
+  rb_define_method(cEngine, "directory_digest", engine_directory_digest, 1);
   rb_define_method(cEngine, "package_writer", engine_package_writer, 1);
+  rb_define_method(cEngine, "peer", engine_peer, 1);
+  cPeer = rb_define_class_under(mNative, "Peer", rb_cObject);
+  rb_undef_alloc_func(cPeer);
+  rb_define_method(cPeer, "call", peer_call, 2);
+  rb_define_method(cPeer, "close", peer_close, 0);
   cWriter = rb_define_class_under(mNative, "PackageWriter", rb_cObject);
   rb_undef_alloc_func(cWriter);
   rb_define_method(cWriter, "close", writer_close, 0);

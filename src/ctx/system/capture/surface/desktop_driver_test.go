@@ -80,6 +80,15 @@ func TestSendDesktopInputValidatesOnce(t *testing.T) {
 	if err = SendDesktopInput(context.Background(), driver, SurfaceInput{Kind: "unknown"}, InputOptions{}); err == nil {
 		t.Fatal("unknown input kind was accepted")
 	}
+	// A keyboard-only desktop driver (such as a Wayland adapter without pointer synthesis)
+	// refuses pointer operations explicitly instead of emulating them.
+	driver.inputErr = ErrDesktopUnavailable
+	if err = SendDesktopInput(context.Background(), driver, SurfaceInput{Kind: SurfaceInputClick, Point: SurfacePoint{X: 1, Y: 2}}, InputOptions{}); !errors.Is(err, ErrDesktopUnavailable) {
+		t.Fatalf("pointer refusal = %v, want ErrDesktopUnavailable", err)
+	}
+	if err = SendDesktopInput(context.Background(), nil, SurfaceInput{Kind: SurfaceInputText, Text: "x"}, InputOptions{}); !errors.Is(err, ErrDesktopUnavailable) {
+		t.Fatalf("nil driver = %v, want ErrDesktopUnavailable", err)
+	}
 }
 
 func TestRecordDesktopValidatesOptionsAndStream(t *testing.T) {

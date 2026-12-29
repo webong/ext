@@ -84,8 +84,14 @@ func TestSurfaceResourceGuest(t *testing.T) {
 		t.Fatal(err)
 	}
 	var cases struct {
-		Capture json.RawMessage `json:"capture"`
-		Input   json.RawMessage `json:"input"`
+		Capture  json.RawMessage `json:"capture"`
+		Input    json.RawMessage `json:"input"`
+		Requests []struct {
+			Name      string          `json:"name"`
+			Operation string          `json:"operation"`
+			Request   json.RawMessage `json:"request"`
+			Code      *string         `json:"code"`
+		} `json:"requests"`
 	}
 	if err := json.Unmarshal(data, &cases); err != nil {
 		t.Fatal(err)
@@ -94,6 +100,14 @@ func TestSurfaceResourceGuest(t *testing.T) {
 		_, err := session.Call(ctx, ref, operation, input)
 		if err == nil {
 			t.Errorf("%s accepted a nonexistent window", operation)
+		}
+	}
+	for _, c := range cases.Requests {
+		if c.Code == nil {
+			continue
+		}
+		if _, err := session.Call(ctx, ref, c.Operation, c.Request); err == nil {
+			t.Errorf("%s (%s) was accepted by the guest, want %s", c.Name, c.Operation, *c.Code)
 		}
 	}
 }

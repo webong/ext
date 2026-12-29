@@ -39,6 +39,13 @@ capture (the surface controller, pointer and media capture).
 
 `session.json` covers the request and response wire rules for the separate
 [`ext.system.surface.session/v1` contract](../../../../../src/ctx/system/capture/surface/session.md).
-The session cases exercise handle syntax, wire bounds, capture geometry, the scoped Accessibility
-result, and stable errors for stateful operations. Live tests supply the actual native windows,
-focus and element replacements.
+The session cases exercise handle syntax, wire bounds, capture geometry, feature profiles
+(including Darwin's user-desktop `keyboard: unsupported` with click/drag/scroll pointer kinds),
+the scoped Accessibility result, and stable errors for stateful operations. Go, Swift and C#
+run it. Live tests supply the actual native windows, focus and element replacements.
+
+`control.json` covers the stateless `ext.system.surface/v1` control contract: the top-level
+`capture` and `input` requests target a nonexistent window that guests must reject, `requests`
+exercises valid and invalid wire bounds for both operations, and `darwin_unsupported` records
+the input kinds (`pointer-move`, `keyboard-text`, `keyboard-key`) that Darwin's user-desktop
+controller refuses with `unsupported`.

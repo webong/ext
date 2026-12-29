@@ -86,25 +86,42 @@ public struct SurfaceControlOptions: Equatable, Sendable {
     }
 }
 
-public enum SurfacePointerButton: String, Codable, Sendable {
-    case left, right, middle
-}
-
-public struct SurfacePoint: Codable, Equatable, Sendable {
-    public let x: Int
-    public let y: Int
-
-    public init(x: Int, y: Int) {
-        self.x = x
-        self.y = y
-    }
-}
-
 /// Local capture and window-addressed pointer input primitives for observed macOS
 /// windows. It owns no allowlist, approval UI, remote protocol, or long-lived
 /// input session. Every call revalidates the opaque surface and process start.
 @MainActor
 public final class SystemSurfaceController {
+    /// The input kinds `SystemSurfaceController` supports on the user's own macOS desktop.
+    /// Standalone pointer moves and keyboard events are refused (`unsupported`) because AppKit
+    /// cannot guarantee they stay on the approved window.
+    public static let userDesktopInputKinds: [SurfaceInputKind] = [
+        .pointerClick, .pointerDrag, .pointerScroll,
+    ]
+
+    /// Builds the `ext.system.surface.session/v1` feature profile for `SystemSurfaceController`
+    /// on the user's own macOS desktop, where `keyboard` is always `unsupported`.
+    public static func userDesktopFeatures(
+        capture: SurfaceSessionFeatureStatus,
+        pointer: SurfaceSessionFeatureStatus,
+        accessibility: SurfaceSessionFeatureStatus
+    ) -> SurfaceSessionFeatures {
+        SurfaceSessionFeatures(
+            capture: capture,
+            pointer: pointer,
+            keyboard: .unsupported,
+            accessibility: accessibility,
+            inputKinds: pointer == .unsupported ? nil : userDesktopInputKinds
+        )
+    }
+
+    /// Checks whether `kind` is supported on the user's own macOS desktop, throwing
+    /// `SurfaceControlError.unsupported` for `pointer-move`, `keyboard-text`, and `keyboard-key`.
+    public static func requireUserDesktopSupport(for kind: SurfaceInputKind) throws {
+        guard userDesktopInputKinds.contains(kind) else {
+            throw SurfaceControlError.unsupported
+        }
+    }
+
     private struct NativeWindow {
         let info: WindowInfo
         let windowID: CGWindowID

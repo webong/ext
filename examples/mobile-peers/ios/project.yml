@@ -1,0 +1,53 @@
+# Two iOS apps of one team that share an App Group and talk over Ext's ios_app_group transport.
+# XcodeGen (https://github.com/yonaskolb/XcodeGen) generates the Xcode project from this file;
+# Run `xcodegen` here and open MobilePeers.xcodeproj, or let scripts/mobile-peers-ios.sh generate it
+# and run both apps on the Simulator.
+name: MobilePeers
+options:
+  deploymentTarget:
+    iOS: "16.0"
+packages:
+  Ext:
+    path: ../../../pkg/ext-darwin
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    GENERATE_INFOPLIST_FILE: YES
+    INFOPLIST_KEY_UILaunchScreen_Generation: YES
+    # The Simulator needs no team: an ad hoc signature carries the App Group entitlement.
+    # A device needs a team whose membership includes App Groups (free personal teams do not).
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+targets:
+  Provider:
+    type: application
+    platform: iOS
+    sources: [Provider, Shared]
+    dependencies:
+      - package: Ext
+        product: ExtPeerMobile
+      - package: Ext
+        product: ExtPeer
+      - package: Ext
+        product: ExtGuest
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.ext.peers.provider
+        CODE_SIGN_ENTITLEMENTS: Provider/Provider.entitlements
+        INFOPLIST_KEY_CFBundleDisplayName: Echo provider
+  Caller:
+    type: application
+    platform: iOS
+    sources: [Caller, Shared]
+    dependencies:
+      - package: Ext
+        product: ExtPeerMobile
+      - package: Ext
+        product: ExtPeer
+      - package: Ext
+        product: ExtGuest
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.ext.peers.caller
+        CODE_SIGN_ENTITLEMENTS: Caller/Caller.entitlements
+        INFOPLIST_KEY_CFBundleDisplayName: Echo caller

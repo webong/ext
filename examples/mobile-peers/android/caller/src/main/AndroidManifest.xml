@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- From Android 11 an app sees only the packages it declares. A caller that finds peers
+         declares the peer action, which makes every app serving it visible, and nothing else. -->
+    <queries>
+        <intent>
+            <action android:name="io.ext.action.PEER_V1" />
+        </intent>
+    </queries>
+    <application android:label="Ext echo caller" android:allowBackup="false" />
+</manifest>

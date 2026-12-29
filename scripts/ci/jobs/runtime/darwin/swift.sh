@@ -38,6 +38,17 @@ xcodebuild test -scheme Ext-Package -destination "platform=iOS Simulator,id=$dev
 ci_import_env
 fi
 
+# iOS Simulator: two apps of one App Group talking over Ext, and losing each other when iOS ends
+# the provider's background time (examples/mobile-peers/ios)
+if [ "$RUNNER_OS" = macOS ]; then
+(
+set -euo pipefail
+command -v xcodegen >/dev/null || brew install xcodegen
+scripts/mobile-peers-ios.sh
+)
+ci_import_env
+fi
+
 # Generic iOS ExtNetwork build
 if [ "$RUNNER_OS" = macOS ]; then
 (

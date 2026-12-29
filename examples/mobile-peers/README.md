@@ -1,0 +1,100 @@
+# Mobile peers: two apps
+
+Two apps, on each platform, that talk to each other over Ext's [mobile peer transports](../../docs/adr-mobile-peers.md),
+built against the SDK the way an application builds against it.
+
+## Android
+
+`android/` holds two apps signed by one developer:
+
+- **`provider`** (`dev.ext.peers.provider`) serves `example.echo/v1` from `EchoPeerService`, an
+  exported bound service built on `ExtBinderPeerService`. It admits callers signed with its own
+  certificate, and Android tells it who the caller is: `PeerCaller` is derived from the caller's uid,
+  never from what the caller sends.
+- **`caller`** (`dev.ext.peers.caller`) does what any caller does, in `EchoCaller`:
+  1. It discovers the services that answer `io.ext.action.PEER_V1`. Its manifest declares that
+     action in `<queries>`, which is what makes them visible.
+  2. It pins each one to a certificate it trusts and connects.
+  3. It records a `MobilePeerBinding` from the descriptor and what Android verified.
+  4. It lets `mobile.peer.select` choose.
+  5. It calls the provider.
+
+Its instrumented tests (`EchoCallerTest`) check, across the two packages:
+
+- one provider is found, chosen and answers an echo;
+- a 300 KiB payload is refused as one Binder transaction (`invalid`) and carried over a socketpair
+  session instead;
+- a pin to a different certificate is refused before binding (`denied`);
+- after the system kills the provider's process, the next call starts it again. That is what makes
+  Binder the transport for a provider that may not be running
+  ([who must be running](../../docs/mobile-peer-lifetime.md)).
+
+Run them on an emulator or a connected device:
+
+```sh
+scripts/mobile-peers-android.sh            # builds the AAR first
+scripts/mobile-peers-android.sh --aar dist/ext-android-<version>/ext-android-<version>.aar
+```
+
+It needs what `scripts/ext-android-consumer.sh` needs (Android SDK and NDK, JDK 17, Gradle 8).
+It starts the first AVD when no device is attached, and uninstalls both apps when it is done.
+
+The two apps trust each other because one developer signs both. A caller of another developer's
+app pins the certificate from a binding it recorded first-hand, or one a directory introduced
+([`ext.peer.directory/v1`](../../docs/peer-directory.md)), never from discovery. A provider
+serving other developers answers an unknown caller with `Decision.requireApproval` and a
+`PendingIntent` to its own approval screen.
+
+## iOS
+
+`ios/` holds two apps of one team that share the App Group `group.dev.ext.peers`, described for
+[XcodeGen](https://github.com/yonaskolb/XcodeGen) in `project.yml`:
+
+- **`Provider`** (`dev.ext.peers.provider`) serves `example.echo/v1` over an `AppGroupSocketServer`
+  and records its `ios_app_group` binding in the App Group's `AppGroupLedger`. When it leaves the
+  screen it asks for background time. When that runs out, it stops listening and reports it,
+  rather than leave a socket that accepts nothing.
+- **`Caller`** (`dev.ext.peers.caller`) acts each time it comes to the front:
+  1. it reads the ledger and lets `mobile.peer.select` choose a binding;
+  2. it finds the provider's socket from the binding (`AppGroupSocketClient.sockets(in:)`);
+  3. it checks the descriptor against the binding's digest;
+  4. it calls, with a bound on how long it waits.
+
+`scripts/mobile-peers-ios.sh` runs them on the iOS Simulator and checks the lifetime rules
+([who must be running](../../docs/mobile-peer-lifetime.md)):
+
+1. **The call is answered.** With the caller just brought to the front and the provider in its
+   background time, the caller gets the provider's echo back.
+2. **Then it isn't.** iOS ends the provider's background time in one of two ways, and the caller
+   must find it unreachable after either:
+   - after about 30 seconds iOS calls the expiration handler, and the provider stops listening;
+   - iOS ends the process without calling it, which happens after a fresh boot. Its socket file
+     stays behind and refuses connections.
+3. **The binding is still in the ledger.** It records where the provider serves when it runs, not
+   that it is running.
+
+```sh
+brew install xcodegen
+scripts/ext-darwin-xcframework.sh && scripts/ext-darwin-ledger-xcframework.sh
+scripts/mobile-peers-ios.sh
+```
+
+To open them in Xcode, run `xcodegen` in `ios/` and open `MobilePeers.xcodeproj`, which is not
+checked in.
+
+The Simulator needs no signing team, because an ad hoc signature carries the App Group
+entitlement. A device needs a team whose membership includes App Groups; free personal teams
+don't. The Simulator's App Group container lies under the Mac's home directory, and its path is
+too long for a Unix socket, so there the sockets go to a short directory under `/tmp`
+(`EchoPeer.socketBase`). The ledger stays in the container. The real container path is the one
+thing only a device checks.
+
+## Not here yet
+
+- **Universal and App Link handoff.** Both platforms need a domain that serves
+  `apple-app-site-association` and `assetlinks.json`.
+- **A paired session between two apps.**
+- **A run on a real iPhone.** It needs a paid team for the App Group.
+
+`ExtPeerMobileTests` (`pkg/ext-darwin`) and `scripts/mobile-peer-interop.sh` exercise those
+transports inside one process and between Swift and Java.

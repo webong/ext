@@ -156,6 +156,19 @@ never on an engine thread.
   and a call that would re-enter a host on its call chain `denied`. A registry keeps its targets
   alive, and a destroyed host leaves it.
 
+### Source guests in this process (planned)
+
+`ruby-source` will run a guest shipped as Ruby source in this host's own interpreter, without a child
+process: the entry file at the root of the package's tree gives the host the same `EXT::IO::Guest::Guest` the JSON-line
+guest serves over stdio, and the engine still runs the session (policies, the handshake check,
+validation and deadlines) through an extension backend. It is decided and not built yet; see
+[source guests](../../docs/adr-source-guests.md) and the
+[runtime guide](../../docs/plugin-runtimes.md#source-guests-in-other-interpreters).
+A Ruby source guest has this process's full access, cannot be unloaded or stopped at its
+deadline unless it returns, and shares the VM's constants, so two packages that bundle
+different versions of one gem cannot both be loaded. A package that arrives from elsewhere is
+better run as a process session, which stays warm while it is open.
+
 ### Embedded peers
 
 Use `Engine#peer(mode:, **options)` with a C engine that provides the `peer`

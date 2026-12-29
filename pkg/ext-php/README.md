@@ -176,6 +176,19 @@ so their hooks are FFI callbacks too, inside the FFI call of an engine call that
   and a call that would re-enter a host on its call chain `denied`. A destroyed host leaves the
   registry.
 
+### Source guests in this process (planned)
+
+`php-source` will run a guest shipped as PHP source in this host's own interpreter, without a child
+process: the entry file at the root of the package's tree gives the host the same `EXT\IO\Guest\Guest` the JSON-line
+guest serves over stdio, and the engine still runs the session (policies, the handshake check,
+validation and deadlines) through an extension backend. It is decided and not built yet; see
+[source guests](../../docs/adr-source-guests.md) and the
+[runtime guide](../../docs/plugin-runtimes.md#source-guests-in-other-interpreters).
+A PHP source guest has this process's full access, cannot be unloaded, cannot be stopped at
+its deadline unless it returns, and cannot declare a class this process already declared, so
+two packages that bundle different versions of one library cannot both be loaded. A package
+that arrives from elsewhere is better run as a process session, which stays warm while it is open.
+
 ### Embedded peers
 
 Use `Engine::peer($mode, $options)` with a C engine that provides the `peer`

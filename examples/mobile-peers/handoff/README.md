@@ -89,6 +89,9 @@ verification against a domain that answers, not a bypass. What it checked on iOS
   a browser. So a request never lands in a browser's history, and a passing run shows the link
   went from app to app.
 
+On CI, the Android run is part of `runtime/android (peers-emulator)` (a pull request labelled
+`platform:android` that changes it), and the iOS run is part of `runtime/darwin (swift)`.
+
 ## Running with your domain
 
 Upload the two files `association.py` writes, then:

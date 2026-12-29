@@ -53,7 +53,7 @@ An area is named `<workflow>/<name>`, and the workflow it names runs its jobs:
 | `base/cmd` | the C++ `ext` command (`bin/cmd`): a CMake build against `lib/pledge` and `lib/ledger`, its unit tests and its end-to-end scripts on the real binary, on Linux (and on macOS with `ci:full`) |
 | `base/cto` | control (`src/cto`, with its sandbox contract `src/cto/sandbox`) |
 | `runtime/darwin` | `pkg/ext-darwin` on Apple platforms: the iOS builds and Swift tests of the native libraries and the CoreML adapter through CTN (`swift`), the iOS and macOS packages with the web module, its port checked against Go's answers, and the WebKit workspace (`package`), and the WAMR host on Apple platforms (`wamr`) |
-| `runtime/android` | `pkg/ext-android`: the portable and Android Java contracts on the JVM (`java`), the Android package with the web module (`package`), and the WAMR host on the JDK (`wamr-jdk`) and in the Android emulator (`wamr-emulator`), and the two-app mobile peer example in the emulator (`peers-emulator`) |
+| `runtime/android` | `pkg/ext-android`: the portable and Android Java contracts on the JVM (`java`), the Android package with the web module (`package`), and the WAMR host on the JDK (`wamr-jdk`) and in the Android emulator (`wamr-emulator`), and the two-app mobile peer examples, over Binder and by App Link, in the emulator (`peers-emulator`) |
 | `runtime/windows` | `pkg/ext-windows`: the network and clipboard guests and the ONNX guest through CTN (`guests`), the system and WebView2 libraries with the interactive pointer check (`desktop`), every .NET library's tests and NuGet packages (`libraries`), and the sealed surface and WebView2 peer guests driven through ext on a desktop (`peer`) |
 | `runtime/linux` | `pkg/ext-linux`: the network library and guest, the .NET ML library and the ONNX guest through CTN (`guests`), and the real desktop session (`desktop`) |
 | `runtime/web` | `pkg/ext-web`, the browser extension library |
@@ -112,9 +112,9 @@ is slow or needs a real device session: the C engine fuzzer, the real PipeWire a
 session, the Android emulator suite and the iOS Simulator suite. It runs only when a pull request or
 a manual run carries `ci:full`, never on a push to `main`. A job marked `"push_only": true` (the
 standalone-module check, which needs published sibling versions) runs only on a push to `main`.
-The Android emulator also runs the two-app mobile peer example, but as a job of its own that is not
+The Android emulator also runs the two-app mobile peer examples (Binder, and the App Link handoff), but as a job of its own that is not
 on request (`runtime/android (peers-emulator)`): like any Android cell it runs only with
-`platform:android` (or `ci:full`, or a push to `main`), and only when the example, the SDK's peer or
+`platform:android` (or `ci:full`, or a push to `main`), and only when an example, the SDK's peer or
 guest code, or the engine's peer services change, so a mobile peer change can be checked on a device
 without running every platform.
 

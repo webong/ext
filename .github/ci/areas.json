@@ -3959,6 +3959,8 @@
           "pr_paths": [
             "examples/mobile-peers/android/**",
             "scripts/mobile-peers-android.sh",
+            "examples/mobile-peers/handoff/android/**",
+            "scripts/mobile-peers-handoff-android.sh",
             "pkg/ext-android/src/main/java/io/ext/peer/**",
             "pkg/ext-android/src/android/java/io/ext/peer/**",
             "pkg/ext-android/src/main/java/io/ext/guest/**",
@@ -3970,6 +3972,8 @@
           "main_paths": [
             "examples/mobile-peers/android/**",
             "scripts/mobile-peers-android.sh",
+            "examples/mobile-peers/handoff/android/**",
+            "scripts/mobile-peers-handoff-android.sh",
             "pkg/ext-android/src/main/java/io/ext/peer/**",
             "pkg/ext-android/src/android/java/io/ext/peer/**",
             "pkg/ext-android/src/main/java/io/ext/guest/**",

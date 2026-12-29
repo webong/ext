@@ -3,7 +3,7 @@
 `ext_linux_desktop` is a headless Wayland compositor as a C library: one desktop with its own
 windows, pixels and input, and no screen. It is Ext's own Linux provider for the
 [desktop ADR](../../../../docs/adr-agent-desktop.md) (section 6). The API is
-[`include/ext_desktop.h`](include/ext_desktop.h).
+[`include/ext_desktop.h`](include/ext_desktop.h), and [`guest`](guest/README.md) serves it to Ext.
 
 - **Input reaches the window it names.** Pointer events, text and keys go to that window's surface,
   whatever has focus. Text is any script, through keymaps made for the characters in it.
@@ -15,11 +15,11 @@ windows, pixels and input, and no screen. It is Ext's own Linux provider for the
 - **Destroy stops everything the desktop started**, including processes that left their session,
   and reports it if one could not be stopped.
 
-It is not a sandbox. Programs run as the calling user with that user's files, network and D-Bus
-sockets; the library only leaves the session's variables out of their environment. Confinement
-is the caller's.
+The library is not a sandbox. Programs run as the calling user with that user's files, network and
+D-Bus sockets; it only leaves the session's variables out of their environment. Isolation is the
+caller's, and the guest adds it.
 
-There is no XWayland yet, so X11 programs don't run, and no Ext guest serves the library yet.
+There is no XWayland yet, so X11 programs don't run.
 A process holds one desktop at a time and becomes the subreaper of its programs, so a program with
 other children gives the desktop a process of its own.
 

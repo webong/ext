@@ -52,21 +52,25 @@ static bool process_stat(pid_t pid, char *state, pid_t *parent, char start[24]) 
   return false;
 }
 
-void ext_desktop_start_id(pid_t pid, char out[24]) {
+void ext_desktop_process_start_id(pid_t pid, char out[24]) {
   char state;
   pid_t parent;
   if (!process_stat(pid, &state, &parent, out)) out[0] = 0;
 }
 
-static bool descends(pid_t pid) {
+/* Whether pid is this process or below it, and not below one of keep. */
+static bool descends_except(pid_t pid, const pid_t keep[], size_t count) {
   pid_t self = getpid();
   char state, start[24];
   for (int depth = 0; depth < 256 && pid > 1; depth++) {
     if (pid == self) return true;
+    for (size_t i = 0; i < count; i++) if (pid == keep[i]) return false;
     if (!process_stat(pid, &state, &pid, start)) return false;
   }
   return false;
 }
+
+static bool descends(pid_t pid) { return descends_except(pid, NULL, 0); }
 
 /* Clients. */
 
@@ -275,7 +279,7 @@ int ext_desktop_reap(int signal, void *data) {
 /* Signals every descendant that is still running and returns how many there were, or -1 when /proc
  * can't be read. An orphan becomes this process's child, so none escapes the walk by leaving its
  * parent, session or process group. */
-static int signal_descendants(int signal) {
+static int signal_descendants(int signal, const pid_t keep[], size_t count) {
   DIR *proc = opendir("/proc");
   if (!proc) return -1;
   pid_t self = getpid();
@@ -285,7 +289,7 @@ static int signal_descendants(int signal) {
     if (!isdigit((unsigned char)entry->d_name[0])) continue;
     pid_t pid = (pid_t)atol(entry->d_name), parent;
     char state, start[24];
-    if (pid == self || !process_stat(pid, &state, &parent, start) || state == 'Z' || state == 'X' || !descends(pid)) continue;
+    if (pid == self || !process_stat(pid, &state, &parent, start) || state == 'Z' || state == 'X' || !descends_except(pid, keep, count)) continue;
     kill(pid, signal);
     found++;
   }
@@ -298,7 +302,7 @@ bool ext_desktop_stop_processes(ext_desktop *d, int grace_ms) {
   bool asked = false;
   for (;;) {
     int64_t now = ext_desktop_now_ms();
-    int left = signal_descendants(now >= grace ? SIGKILL : asked ? 0 : SIGTERM);
+    int left = signal_descendants(now >= grace ? SIGKILL : asked ? 0 : SIGTERM, NULL, 0);
     asked = true;
     reap();
     if (left == 0) return true;
@@ -307,4 +311,14 @@ bool ext_desktop_stop_processes(ext_desktop *d, int grace_ms) {
     wl_display_flush_clients(d->display);
     wl_event_loop_dispatch(d->loop, 10);
   }
+}
+
+ext_desktop_status ext_desktop_stop_orphans(const pid_t keep[], size_t count) {
+  for (int64_t limit = ext_desktop_now_ms() + 5000; ext_desktop_now_ms() < limit;) {
+    int left = signal_descendants(SIGKILL, keep, count);
+    if (left == 0) return EXT_DESKTOP_OK;
+    if (left < 0) break;
+    nanosleep(&(struct timespec){.tv_nsec = 5000000}, NULL);
+  }
+  return EXT_DESKTOP_UNAVAILABLE;
 }

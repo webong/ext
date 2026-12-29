@@ -54,6 +54,7 @@ struct ext_desktop {
   struct wlr_scene_output *scene_output;
   struct wlr_output *output;
   struct wlr_buffer *frame; /* the last one drawn */
+  uint64_t frames;
   struct wlr_seat *seat;
   struct wlr_keyboard keyboard;
   struct xkb_context *xkb;
@@ -80,7 +81,6 @@ void ext_desktop_socket_close(ext_desktop *d);
 int ext_desktop_reap(int signal, void *data);
 bool ext_desktop_stop_processes(ext_desktop *d, int grace_ms);
 pid_t ext_desktop_client_pid(ext_desktop *d, struct wl_client *client);
-void ext_desktop_start_id(pid_t pid, char out[24]);
 int64_t ext_desktop_now_ms(void);
 
 /* input.c */

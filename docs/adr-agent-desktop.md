@@ -1,8 +1,8 @@
 # ADR: Desktops of one's own (`ext.system.desktop/v1`)
 
 Status: accepted, partly implemented. Proposed on 2026-12-28; decision 10 was taken that day and
-decisions 8, 9, 11 and 12 on 2026-12-29. [Phases](#phases) says what exists. No provider has
-created a real desktop yet. The file keeps its first name, `adr-agent-desktop.md`, so links to it
+decisions 8, 9, 11 and 12 on 2026-12-29. [Phases](#phases) says what exists. The Linux
+provider creates real desktops; the VM providers have not yet. The file keeps its first name, `adr-agent-desktop.md`, so links to it
 hold.
 
 ## Context
@@ -464,17 +464,21 @@ What that leaves:
 2. *CTO's half is done; the provider is not started.* CTO's Linux driver enforces `desktop.own`
    with private mount and network namespaces. The provider over headless Sway is an adapter,
    [xallet/tip#2](https://github.com/xallet/tip/issues/2). Phase 3 doesn't wait for it.
-3. *The compositor is written; nothing serves it yet.* `pkg/ext-linux/act/desktop` is a C library,
-   by decision 8, with Wayland windows, input, events, per-window capture and teardown.
-   `scripts/linux-desktop.sh` tests it with real programs, in CI too. Still missing, in this order:
-   - the guest that serves the desktop, session and media contracts over it, and reads the
-     Accessibility tree;
-   - running it inside the desktop's own namespaces, then XWayland, by decision 9.
+3. *A Linux desktop works end to end, for Wayland programs.* `pkg/ext-linux/act/desktop` is the
+   compositor, a C library by decision 8, and its `guest` serves the desktop, session and media
+   contracts. The guest makes the namespaces of section 3 itself, with Landlock so that no program
+   reaches the user's sockets through another process, and reports `unavailable` where it can't.
+   `scripts/linux-desktop.sh` tests both with real programs, in CI too. Still missing, in this order:
+   - a sealed package in a release, so `ext package install` can install the guest;
+   - XWayland, by decision 9;
+   - a session bus and an accessibility bus per desktop, and with them the Accessibility tree. Until
+     then a desktop has neither bus, and `accessibility` is `unsupported`;
+   - network access as a choice. A desktop has none, because its network namespace is empty.
 4. *The host side is written; no desktop works end to end.* The providers in
    `pkg/ext-darwin/act/desktop` and `pkg/ext-windows/act/desktop` pass the fixtures, and their
    lifecycle tests use a fake VM. Still missing:
    - the agent inside the VM that answers `launch`, `windows` and `wait` on the VM's socket. The
-     Linux one is phase 3's guest, so a Linux VM is the first desktop to finish;
+     Linux one is phase 3's guest served on that socket, so a Linux VM is the first desktop to finish;
    - the session calls and the media endpoint, which neither provider forwards yet;
    - a live test that boots a VM and confirms that `destroy` stops it and frees its slot.
 5. Mobile, by decision 12: the Android private-display provider, then the iOS session over the

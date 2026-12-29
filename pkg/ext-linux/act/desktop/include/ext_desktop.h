@@ -59,6 +59,11 @@ ext_desktop_status ext_desktop_create(const ext_desktop_options *options, ext_de
  * none remains. UNAVAILABLE means one could not be stopped. The desktop is gone either way. */
 ext_desktop_status ext_desktop_destroy(ext_desktop *desktop, int grace_ms);
 
+/* For a program that runs each desktop in a child process and is a subreaper itself: kills every
+ * descendant but the processes in keep and theirs, which is what a child that died left behind.
+ * Returns once none remains, or UNAVAILABLE. */
+ext_desktop_status ext_desktop_stop_orphans(const pid_t keep[], size_t count);
+
 int ext_desktop_fd(ext_desktop *desktop);
 /* Serves clients for up to timeout_ms, or until something happened. */
 ext_desktop_status ext_desktop_dispatch(ext_desktop *desktop, int timeout_ms);
@@ -67,6 +72,9 @@ ext_desktop_status ext_desktop_dispatch(ext_desktop *desktop, int timeout_ms);
  * variables that lead to another session's display, bus or audio. UNAVAILABLE sets errno when the
  * program can't start. */
 ext_desktop_status ext_desktop_launch(ext_desktop *desktop, char *const argv[], char *const env[], pid_t *pid);
+
+/* Field 22 of /proc/<pid>/stat, or an empty string when there is no such process. */
+void ext_desktop_process_start_id(pid_t pid, char out[24]);
 
 typedef struct {
   uint64_t id; /* never reused */
@@ -111,6 +119,8 @@ typedef struct {
 ext_desktop_status ext_desktop_capture_window(ext_desktop *desktop, uint64_t window, int max_pixels, ext_desktop_image *out);
 /* The whole desktop as it was last drawn. */
 ext_desktop_status ext_desktop_capture(ext_desktop *desktop, int max_pixels, ext_desktop_image *out);
+/* How many times it has been drawn, so a viewer knows whether a new capture would differ. */
+uint64_t ext_desktop_frames(ext_desktop *desktop);
 
 /* Input goes to the named window and no other, whichever has focus. Positions are points from the
  * window's top left and must be inside it. A click, a drag, text and a key also raise and focus it. */

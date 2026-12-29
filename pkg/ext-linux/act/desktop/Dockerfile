@@ -2,7 +2,7 @@
 # are new enough for the pinned wlroots, and the wlroots build. scripts/linux-desktop.sh runs it.
 FROM ubuntu:26.04
 RUN apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-    build-essential ca-certificates cmake curl hwdata libdrm-dev libpixman-1-dev libwayland-dev \
+    build-essential ca-certificates cmake curl hwdata libdrm-dev libjpeg-dev libpixman-1-dev libpng-dev libwayland-dev \
     libxcb-composite0-dev libxcb-ewmh-dev libxcb-icccm4-dev libxcb-render-util0-dev libxcb-res0-dev \
     libxcb-xfixes0-dev libxkbcommon-dev meson ninja-build pkg-config python3 wayland-protocols \
     xwayland foot fonts-dejavu-core x11-apps libasan8 \

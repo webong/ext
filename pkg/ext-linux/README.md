@@ -8,7 +8,7 @@ counterpart of [`ext-darwin`](../ext-darwin/README.md),
 | Directory | Provides |
 | --- | --- |
 | [`net`](net/README.md) | Local interface, address, route and resolver observation, without opening a remote connection |
-| [`act/desktop`](act/desktop/README.md) | A headless Wayland compositor: a desktop of its own, with per-window input and capture |
+| [`act/desktop`](act/desktop/README.md) | A headless Wayland compositor: a desktop of its own, with per-window input and capture, and the guest that serves it |
 
 The Linux network resource guest in `pkg/ext-linux/net/guest`
 compiles `net` for its native read, and its tests run the shared

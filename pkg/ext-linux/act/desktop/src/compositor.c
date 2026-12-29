@@ -138,7 +138,7 @@ size_t ext_desktop_windows(ext_desktop *d, ext_desktop_window *windows, size_t c
   wl_list_for_each(w, &d->windows, link) {
     if (n < capacity) {
       windows[n] = (ext_desktop_window){.id = w->id, .pid = w->pid, .bounds = w->bounds, .focused = w == d->focused};
-      ext_desktop_start_id(w->pid, windows[n].process_start_id);
+      ext_desktop_process_start_id(w->pid, windows[n].process_start_id);
     }
     n++;
   }
@@ -451,6 +451,7 @@ static void output_frame(struct wl_listener *listener, void *data) {
       if (state.committed & WLR_OUTPUT_STATE_BUFFER) {
         if (d->frame) wlr_buffer_unlock(d->frame);
         d->frame = wlr_buffer_lock(state.buffer);
+        d->frames++;
       }
       if (state.committed & WLR_OUTPUT_STATE_DAMAGE) emit_damage(d, &state.damage);
     }
@@ -493,6 +494,8 @@ static ext_desktop_status read_buffer(struct wlr_buffer *buffer, ext_desktop_ima
   *out = (ext_desktop_image){buffer->width, buffer->height, pixels};
   return EXT_DESKTOP_OK;
 }
+
+uint64_t ext_desktop_frames(ext_desktop *d) { return d->frames; }
 
 ext_desktop_status ext_desktop_capture(ext_desktop *d, int max_pixels, ext_desktop_image *out) {
   if (max_pixels < 1) return EXT_DESKTOP_INVALID;

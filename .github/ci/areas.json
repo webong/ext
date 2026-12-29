@@ -4159,6 +4159,11 @@
         "compositor": {
           "pr_paths": [
             "pkg/ext-linux/act/desktop/**",
+            "lib/pledge/include/**",
+            "lib/pledge/src/**",
+            "util/**",
+            "tests/fixtures/system/desktop/**",
+            "tests/fixtures/system/surface/**",
             "scripts/linux-desktop.sh",
             "scripts/ci/jobs/runtime/linux/compositor.sh"
           ],

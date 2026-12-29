@@ -3,7 +3,7 @@ using System.Text.Json.Nodes;
 using EXT.IO.Guest;
 using Webong.Ext.System.Windows;
 
-internal sealed class WindowSession(WindowSurface surface)
+internal sealed class WindowSession(WindowSurface surface, bool isolatedDesktop = false)
 {
     internal const string Contract = "ext.system.surface.session";
     private readonly Dictionary<string, WindowReference> candidates = new(StringComparer.Ordinal);
@@ -90,13 +90,16 @@ internal sealed class WindowSession(WindowSurface surface)
     private JsonObject Description(WindowReference window, string handle)
     {
         var result = Window(window, handle);
+        var foreground = surface.IsForeground(window) ? "available" : "denied";
         result["features"] = new JsonObject
         {
             ["capture"] = surface.CanCapture(window) ? "available" : "denied",
-            ["pointer"] = surface.IsForeground(window) ? "available" : "denied",
-            ["keyboard"] = "unsupported",
+            ["pointer"] = foreground,
+            ["keyboard"] = isolatedDesktop ? foreground : "unsupported",
             ["accessibility"] = "unsupported",
-            ["input_kinds"] = new JsonArray("pointer-click")
+            ["input_kinds"] = isolatedDesktop
+                ? new JsonArray("pointer-move", "pointer-click", "pointer-drag", "pointer-scroll", "keyboard-text", "keyboard-key")
+                : new JsonArray("pointer-click")
         };
         return result;
     }
@@ -134,21 +137,59 @@ internal sealed class WindowSession(WindowSurface surface)
         var maxRunes = Integer(request, "max_text_runes", 1, 1_000_000);
         var timeout = CallTimeout(request, remaining);
         var input = request["input"]?.AsObject() ?? throw new ArgumentException("Input is required.");
-        var (kind, point, button) = ReadInput(input, maxRunes);
+        var parsed = ReadInput(input, maxRunes);
         var window = Resolve(handle);
         if (capture != captureHandle) throw Stale();
-        if (kind != "pointer-click")
+        if (!isolatedDesktop && parsed.Kind != "pointer-click")
             throw new RemoteError("unsupported", "This input kind cannot be routed to the selected Windows window.");
 
-        surface.ClickWindow(window, point, button, timeout);
+        using var deadline = new CancellationTokenSource(timeout);
+        switch (parsed.Kind)
+        {
+            case "pointer-click":
+                surface.ClickWindow(window, parsed.Point, parsed.Button, timeout);
+                break;
+            case "pointer-move":
+                surface.Move(window, parsed.Point, deadline.Token);
+                break;
+            case "pointer-drag":
+                surface.Drag(window, parsed.Point, parsed.End, deadline.Token);
+                break;
+            case "pointer-scroll":
+                surface.Scroll(window, parsed.Point, parsed.DeltaX, parsed.DeltaY, deadline.Token);
+                break;
+            case "keyboard-text":
+                surface.TypeText(window, parsed.Text!, new InputOptions(maxRunes, timeout), deadline.Token);
+                break;
+            case "keyboard-key":
+                surface.PressKey(window, parsed.Key!, parsed.Modifiers, deadline.Token);
+                break;
+            default:
+                throw new RemoteError("unsupported", "This input kind cannot be routed to the selected Windows window.");
+        }
         return new JsonObject();
     }
 
-    private static (string Kind, SurfacePoint Point, PointerButton Button) ReadInput(JsonObject input, int maxRunes)
+    private readonly record struct ParsedInput(
+        string Kind,
+        SurfacePoint Point,
+        SurfacePoint End,
+        PointerButton Button,
+        int DeltaX,
+        int DeltaY,
+        string? Text,
+        string? Key,
+        string[] Modifiers);
+
+    private static ParsedInput ReadInput(JsonObject input, int maxRunes)
     {
         var kind = String(input, "kind");
         SurfacePoint point = default;
+        SurfacePoint end = default;
         PointerButton button = default;
+        int deltaX = 0, deltaY = 0;
+        string? text = null, key = null;
+        string[] modifiers = [];
         switch (kind)
         {
             case "pointer-click":
@@ -164,36 +205,41 @@ internal sealed class WindowSession(WindowSurface surface)
             case "pointer-move":
             case "pointer-scroll":
             case "pointer-drag":
-                _ = Point(input["point"]);
-                if (kind == "pointer-drag") _ = Point(input["end"]);
+                point = Point(input["point"]);
+                if (kind == "pointer-drag") end = Point(input["end"]);
                 if (kind == "pointer-scroll")
                 {
-                    foreach (var axis in new[] { "delta_x", "delta_y" })
-                        if (input[axis] is not null) _ = Integer(input, axis, -1_000_000, 1_000_000);
+                    if (input["delta_x"] is not null) deltaX = Integer(input, "delta_x", -1_000_000, 1_000_000);
+                    if (input["delta_y"] is not null) deltaY = Integer(input, "delta_y", -1_000_000, 1_000_000);
                 }
                 break;
             case "keyboard-text":
+                text = String(input, "text");
                 var runes = 0;
-                foreach (var rune in String(input, "text").EnumerateRunes())
+                foreach (var rune in text.EnumerateRunes())
                     if (++runes > maxRunes) throw new ArgumentException("Input exceeds the text limit.");
                 break;
             case "keyboard-key":
-                if (String(input, "key").Trim().Length == 0) throw new ArgumentException("Invalid key.");
-                if (input["modifiers"] is { } modifiers)
+                key = String(input, "key").Trim();
+                if (key.Length == 0) throw new ArgumentException("Invalid key.");
+                if (input["modifiers"] is { } modNode)
                 {
                     var seen = new HashSet<string>(StringComparer.Ordinal);
-                    foreach (var value in modifiers.AsArray())
+                    var list = new List<string>();
+                    foreach (var value in modNode.AsArray())
                     {
                         var modifier = value?.GetValue<string>().Trim().ToLowerInvariant();
                         if (modifier is not ("command" or "control" or "alt" or "shift") || !seen.Add(modifier))
                             throw new ArgumentException("Invalid key modifier.");
+                        list.Add(modifier);
                     }
+                    modifiers = list.ToArray();
                 }
                 break;
             default:
                 throw new ArgumentException("Invalid input kind.");
         }
-        return (kind, point, button);
+        return new ParsedInput(kind, point, end, button, deltaX, deltaY, text, key, modifiers);
     }
 
     private JsonObject Close(string handle)

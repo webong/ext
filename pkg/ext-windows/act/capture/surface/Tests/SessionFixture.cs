@@ -100,7 +100,29 @@ internal static class SessionFixture
         var closing = Request(Call(closed, "bind", DiscoverFirst(closed))["window"]!.GetValue<string>());
         native.Gone = true;
         Reject("stale", closed, "describe", closing);
-        Console.WriteLine("PASS Windows session contract, handle scope, bounded capture, target-only clicks and cleanup");
+
+        // Explicit isolated-desktop (in-VM) mode advertises full input and routes move and keyboard.
+        native.Gone = false;
+        native.PressError = null;
+        native.AfterWindowPress = null;
+        native.Focus = 42;
+        native.Hit = true;
+        native.Events.Clear();
+        var isolated = new WindowSession(surface, isolatedDesktop: true);
+        var isoBound = Call(isolated, "bind", DiscoverFirst(isolated));
+        var isoHandle = isoBound["window"]!.GetValue<string>();
+        Check(isoBound["features"]?["keyboard"]?.GetValue<string>() == "available" &&
+            isoBound["features"]?["input_kinds"]?.AsArray().Count == 6,
+            "isolated desktop session advertises all six input kinds and keyboard support");
+        var isoReceipt = Call(isolated, "capture", CaptureRequest(isoHandle))["capture"]!.GetValue<string>();
+        Call(isolated, "input", InputRequest(isoHandle, isoReceipt,
+            new JsonObject { ["kind"] = "pointer-move", ["point"] = new JsonObject { ["x"] = 2, ["y"] = 3 } }));
+        Call(isolated, "input", InputRequest(isoHandle, isoReceipt,
+            new JsonObject { ["kind"] = "keyboard-text", ["text"] = "Hi" }));
+        Call(isolated, "input", InputRequest(isoHandle, isoReceipt,
+            new JsonObject { ["kind"] = "keyboard-key", ["key"] = "enter" }));
+        Check(native.Events.Count > 0, "isolated desktop session delivered move and keyboard events");
+        Console.WriteLine("PASS Windows session contract, handle scope, bounded capture, target-only clicks, isolated-desktop mode and cleanup");
     }
 
     private static JsonObject DiscoverFirst(WindowSession session) =>

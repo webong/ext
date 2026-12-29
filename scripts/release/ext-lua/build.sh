@@ -19,7 +19,10 @@ if [[ "$REF_TYPE" == tag ]]; then version="${REF_NAME#ext-lua-v}"; else version=
 [[ "$declared" == "$version" ]] || { echo "pkg/ext-lua's rockspecs say $declared but the release is $version" >&2; exit 1; }
 for spec in "pkg/ext-lua/ext-io-$version-1.rockspec" "pkg/ext-lua/ext-io-host-$version-1.rockspec"; do
   [[ -f "$spec" ]] || { echo "$spec does not exist" >&2; exit 1; }
-  grep -q "tag = \"ext-lua-v$version\"" "$spec" || { echo "$spec: source.tag is not ext-lua-v$version" >&2; exit 1; }
+  # The source is this release's own archive (below), not a clone of the repository.
+  grep -qF "url = \"https://github.com/webong/ext/releases/download/ext-lua-v$version/ext-lua-$version.tar.gz\"," "$spec" &&
+    grep -qF "dir = \"ext-lua-$version/pkg/ext-lua\"," "$spec" ||
+    { echo "$spec: source is not ext-lua-$version.tar.gz from the ext-lua-v$version release" >&2; exit 1; }
 done
 grep -q "\"ext-io == $version\"" "pkg/ext-lua/ext-io-host-$version-1.rockspec" ||
   { echo "ext-io-host-$version-1.rockspec must depend on ext-io == $version" >&2; exit 1; }
@@ -60,7 +63,8 @@ git archive --format=tar.gz --prefix="ext-lua-$VERSION/" -o "$out/ext-lua-$VERSI
 ci_import_env
 
 # The dist/ branch's tree: pkg/ext-lua without its tests, with the engine header in include/ and
-# rockspecs that fetch the branch's tag, so LuaRocks installs both rocks from it
+# rockspecs that fetch GitHub's archive of the branch's tag (the tree alone, not the repository), so
+# LuaRocks installs both rocks from it
 (
 set -euo pipefail
 tree="$(mktemp -d)/ext-lua"
@@ -68,11 +72,13 @@ mkdir -p "$tree/include"
 git archive --format=tar HEAD:pkg/ext-lua -- . ':!tests' | tar -x -C "$tree"
 cp lib/pledge/include/ext_pledge_host.h "$tree/include/"
 for spec in "$tree"/*.rockspec; do
-  sed -e "s|tag = \"ext-lua-v$VERSION\"|tag = \"ext-lua-$VERSION\"|" \
-      -e '/^  dir = "ext\/pkg\/ext-lua",$/d' \
+  archive="https://github.com/webong/ext/archive/refs/tags/ext-lua-$VERSION.tar.gz"
+  sed -e "s|^  url = \"https://github.com/webong/ext/releases/download/ext-lua-v$VERSION/ext-lua-$VERSION.tar.gz\",\$|  url = \"$archive\",|" \
+      -e "s|^  dir = \"ext-lua-$VERSION/pkg/ext-lua\",\$|  dir = \"ext-ext-lua-$VERSION\",|" \
       -e 's|incdirs = { "../../lib/pledge/include" }|incdirs = { "include" }|' "$spec" >"$spec.new"
   mv "$spec.new" "$spec"
-  grep -q "tag = \"ext-lua-$VERSION\"" "$spec" && ! grep -qE '^ *(dir = "ext/pkg/ext-lua"|incdirs = \{ "\.\./\.\./)' "$spec" ||
+  grep -qF "url = \"$archive\"," "$spec" && grep -qF "dir = \"ext-ext-lua-$VERSION\"," "$spec" &&
+    ! grep -qE '^ *(dir = "ext-lua-|incdirs = \{ "\.\./\.\./)' "$spec" ||
     { echo "$spec: could not point it at the dist/ext-lua tag" >&2; exit 1; }
 done
 work="$(mktemp -d)"

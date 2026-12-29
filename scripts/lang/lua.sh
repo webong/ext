@@ -21,8 +21,11 @@ lang_cmd_rock() {
     luarocks lint "${specs[0]}" &&
     luarocks lint "${host_specs[0]}" &&
     luarocks make --tree "$tree" "${specs[0]}")
+  # Only the tree's own directories, for the Lua version luarocks installed for, so the check loads
+  # the installed rock and nothing else.
   (cd "$tree/.." &&
-    LUA_PATH="$tree/share/lua/5.4/?.lua;$tree/share/lua/5.4/?/init.lua" \
+    v="$(luarocks config lua_version)" &&
+    LUA_PATH="$tree/share/lua/$v/?.lua;$tree/share/lua/$v/?/init.lua" \
       lua -e 'local p = require("ext_io.guest"); assert(p.API_VERSION == "ext.io.pc/v1" and p.capability.Router)')
 }
 

@@ -34,6 +34,13 @@ final class GuestTests: XCTestCase {
         XCTAssertTrue(json.contains(#""name":"echo""#), json)
     }
 
+    func testDescriptorIsTheSameBytesInEveryProcess() throws {
+        // Callers pin the digest of these bytes, so they may not depend on JSONEncoder's key order,
+        // which is different in each process.
+        XCTAssertEqual(try text(guest().descriptorJSON()),
+                       #"{"apiVersion":"ext.io.pc/v1","contracts":[{"name":"test","operations":[{"name":"echo"},{"name":"boom"},{"name":"busy"},{"name":"wait"}],"version":"v1"}],"identity":{"id":"swift/test","revision":"r1"}}"#)
+    }
+
     func testEchoReturnsThePayloadWithoutReencodingNumbers() throws {
         let payload = #"{"n":1.10,"big":12345678901234567890,"s":"é\n","list":[1,{"x":null}]}"#
         let response = try text(guest().invoke(request("echo", payload: payload)))

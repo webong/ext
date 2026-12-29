@@ -41,8 +41,7 @@ rather than keep its own, so this belongs to Ext.
    JSON-line guest, with the same descriptor and handler. The tree holds one entry file at its root,
    and evaluating it gives the host the guest; each SDK's guide fixes the file's name and how it
    gives the guest, as yaegi fixes the `ExtPlugin` factory. One source tree can be shipped under
-   both a process entrypoint and a source entrypoint, as Gateway's combined packages carry two
-   entrypoints today.
+   both a process entrypoint and a source entrypoint.
 
 3. **The engine still runs the session.** The host opens an ordinary engine host session whose
    backend is an extension (`EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT` in `ext_pledge_host.h`): connect
@@ -107,8 +106,8 @@ rather than keep its own, so this belongs to Ext.
 
 1. Lua first, because it can enforce both an allow-list and a deadline, and so is the one runtime
    that matches yaegi's limits.
-2. PHP next, for Gateway's Planner, so that Planner's `static` mode can become a source guest
-   selected by Planner rather than a registry of its own.
+2. PHP next, for a host that already runs handlers in its own PHP process, so that it can select
+   them as source guests rather than keep a registry of its own.
 3. Ruby and Python after, each as its host needs it.
 
 .NET is not on this list: its guests are compiled, and a collectible `AssemblyLoadContext` would be

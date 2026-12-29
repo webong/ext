@@ -28,6 +28,8 @@ public final class MobilePeerTests {
         run("mobile peer resolver fallback and ambiguity", MobilePeerTests::resolver);
         run("error codes cross a process by name", MobilePeerTests::codes);
         run("a kept P-256 key pair is an identity key; any other is invalid", MobilePeerTests::keptKey);
+        run("ext.peer.directory/v1 contract fixtures", MobilePeerTests::directoryFixtures);
+        run("a directory introduces peers and select keeps first-hand ones", MobilePeerTests::directory);
         System.out.println(failures == 0 ? "all Java mobile peer tests passed" : failures + " Java mobile peer tests FAILED");
         System.exit(failures == 0 ? 0 : 1);
     }
@@ -273,6 +275,104 @@ public final class MobilePeerTests {
         rsa.initialize(2048);
         expectStatus(MobilePeerException.INVALID, () -> new HandoffCrypto.IdentityKey(rsa.generateKeyPair()), "RSA pair");
         expectStatus(MobilePeerException.INVALID, () -> new HandoffCrypto.IdentityKey((java.security.KeyPair) null), "null pair");
+    }
+
+    private static void directoryFixtures() throws Exception {
+        Path path = Path.of("tests/fixtures/peer/directory/v1/cases.json");
+        Map<String, Object> doc = PeerJson.asObject(PeerJson.parse(Files.readAllBytes(path)));
+        byte[] directory = PeerJson.encodeBytes(doc.get("directory"));
+        int n = 0;
+        for (Object item : PeerJson.asArray(doc.get("request"))) {
+            Map<String, Object> c = PeerJson.asObject(item);
+            directoryCase(c, () -> MobilePeerServices.validateDirectoryRequest(PeerJson.encodeBytes(c.get("request"))));
+            n++;
+        }
+        for (Object item : PeerJson.asArray(doc.get("result"))) {
+            Map<String, Object> c = PeerJson.asObject(item);
+            directoryCase(c, () -> PeerDirectory.introductions(
+                    PeerJson.encodeBytes(c.get("result")), directory, PeerJson.encodeBytes(c.get("request"))));
+            n++;
+        }
+        if (n < 20) throw new AssertionError("expected >= 20 directory cases, got " + n);
+    }
+
+    private static void directoryCase(Map<String, Object> c, Check check) throws Exception {
+        String code = PeerJson.asString(c.get("code"));
+        String want = code == null ? "ok" : code;
+        String got = "ok";
+        try {
+            check.run();
+        } catch (MobilePeerException e) {
+            got = MobilePeerException.codeName(e.status());
+        }
+        if (!want.equals(got)) {
+            throw new AssertionError(c.get("name") + ": want " + want + ", got " + got);
+        }
+    }
+
+    private static byte[] utf8(String s) {
+        return s.getBytes(StandardCharsets.UTF_8);
+    }
+
+    private static String binderBinding(String id, String cert, String introducedBy) {
+        return "{\"version\":1,\"identity\":{\"id\":\"" + id + "\",\"revision\":\"1\"},"
+                + "\"descriptorDigest\":\"" + "a".repeat(64) + "\","
+                + "\"contracts\":[{\"name\":\"example.echo\",\"version\":\"v1\",\"operations\":[{\"name\":\"echo\"}]}],"
+                + "\"transport\":{\"kind\":\"android_binder\",\"packageName\":\"org.example.peer\","
+                + "\"serviceClass\":\"org.example.peer.ExtService\",\"signingCertSha256\":[\"" + cert + "\"]}"
+                + (introducedBy == null ? "" : ",\"introducedBy\":" + introducedBy) + "}";
+    }
+
+    private static Map<String, Object> listOver(Guest guest, String payload) throws Exception {
+        String deadline = Instant.now().plusSeconds(30).toString();
+        byte[] req = utf8("{\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"dir-1\","
+                + "\"plugin\":{\"id\":\"example.dir/host\",\"revision\":\"2\"},"
+                + "\"contract\":{\"name\":\"ext.peer.directory\",\"version\":\"v1\"},"
+                + "\"operation\":\"list\",\"deadline\":\"" + deadline + "\",\"payload\":" + payload + "}");
+        return PeerJson.asObject(PeerJson.parse(guest.invoke(req)));
+    }
+
+    private static void directory() throws Exception {
+        String self = "{\"id\":\"example.dir/host\",\"revision\":\"2\"}";
+        // The directory knows one peer, recorded by someone else: it introduces it in its own name.
+        List<byte[]> known = List.of(utf8(binderBinding("example.alpha/svc", "d".repeat(64),
+                "{\"id\":\"example.other/dir\",\"revision\":\"1\"}")));
+        Guest guest = new Guest(
+                new Descriptor(new Identity("example.dir/host", "2"), List.of(PeerDirectory.contract())),
+                PeerDirectory.handler(utf8(self), null, () -> known));
+        try {
+            String request = "{\"contract\":{\"name\":\"example.echo\",\"version\":\"v1\"},\"operation\":\"echo\"}";
+            Map<String, Object> response = listOver(guest, request);
+            if (response.containsKey("error")) throw new AssertionError("list failed: " + response.get("error"));
+            byte[] result = PeerJson.encodeBytes(response.get("payload"));
+            // The consumer's own binding to the directory names it; that identity is what it checks.
+            PeerDirectory.Introductions got = PeerDirectory.introductions(result, utf8(self), utf8(request));
+            if (got.records().size() != 1 || got.truncated()) throw new AssertionError("want one record, not truncated");
+            Map<String, Object> introduced = PeerJson.asObject(PeerJson.parse(got.records().get(0)));
+            if (!PeerJson.asObject(PeerJson.parse(utf8(self))).equals(introduced.get("introducedBy"))) {
+                throw new AssertionError("not introduced in the directory's name: " + introduced.get("introducedBy"));
+            }
+            // Asked about another directory's answer, the same result is refused.
+            expectStatus(MobilePeerException.MISMATCH, () -> PeerDirectory.introductions(
+                    result, utf8("{\"id\":\"example.dir/other\",\"revision\":\"1\"}"), utf8(request)), "another directory");
+            // Beside a first-hand binding of the same peer with other pins, select refuses to choose.
+            byte[] requirement = utf8("{\"contract\":{\"name\":\"example.echo\",\"version\":\"v1\"},\"operation\":\"echo\"}");
+            byte[] firstHand = utf8(binderBinding("example.alpha/svc", "c".repeat(64), null));
+            expectStatus(MobilePeerException.MISMATCH,
+                    () -> MobilePeerServices.selectPeer(List.of(firstHand, got.records().get(0)), requirement, null), "rival pins");
+            // Alone, the introduction can be chosen once the consumer has checked it first-hand.
+            MobilePeerServices.selectPeer(List.of(got.records().get(0)), requirement, null);
+            // The directory refuses a request too large or malformed, and the consumer sees why.
+            String big = "{\"identity\":{\"id\":\"" + "x".repeat(5000) + "\",\"revision\":\"1\"}}";
+            for (String[] c : new String[][] {{big, "too_large"}, {"{\"limit\":0}", "invalid"}}) {
+                Map<String, Object> error = PeerJson.asObject(listOver(guest, c[0]).get("error"));
+                if (error == null || !c[1].equals(error.get("code"))) {
+                    throw new AssertionError("want " + c[1] + ", got " + error);
+                }
+            }
+        } finally {
+            guest.close();
+        }
     }
 
     @FunctionalInterface

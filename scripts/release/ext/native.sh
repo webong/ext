@@ -77,6 +77,9 @@ if [ -n "$guest_arch" ]; then
   "$python" scripts/release/pack-resource-guest.py \
     pkg/ext-linux/net/guest/ext.json "$build/network-linux" "$package" linux "$guest_arch"
   rm -rf "$package"
+  package="release-out/system.desktop.linux-$guest_arch"
+  scripts/linux-desktop.sh "$package" "$guest_arch"
+  rm -rf "$package"
 fi
 )
 ci_import_env

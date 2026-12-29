@@ -41,5 +41,16 @@ loopback. Run code you don't trust in a VM.
 ## Build
 
 It builds from a checkout, with libjpeg and libpng besides the compositor's dependencies.
-`scripts/linux-desktop.sh` builds and tests both in a container. `ext.json` is the package template;
-no release ships the package yet.
+`scripts/linux-desktop.sh` builds and tests both in a container.
+
+The `ext` release ships it sealed as `system.desktop.linux-<arch>.zip`, from the next release on:
+
+```sh
+ext package install ./system.desktop.linux-amd64.zip
+ext package inspect system.desktop.linux
+ext package trust system.desktop.linux
+```
+
+The released program needs glibc 2.38 and the distribution's Wayland server (1.24 or later), xkbcommon,
+pixman, libdrm and XCB libraries, among them the ewmh, icccm, res and composite ones. `desktop-linux
+licenses` prints the notices of what is linked into it.

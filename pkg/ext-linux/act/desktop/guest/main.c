@@ -339,8 +339,10 @@ static bool hello(const char *line, size_t size, const char *described, bool *ok
 }
 
 int main(int argc, char **argv) {
+  extern const char desktop_licenses[];
+  if (argc == 2 && !strcmp(argv[1], "licenses")) return fputs(desktop_licenses, stdout) < 0;
   if (argc != 2 || strcmp(argv[1], "run")) {
-    fprintf(stderr, "usage: desktop-linux run\n");
+    fprintf(stderr, "usage: desktop-linux run|licenses\n");
     return 2;
   }
   for (size_t i = 0; i < MAX_DESKTOPS; i++) slots[i].fd = -1;

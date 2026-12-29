@@ -28,7 +28,7 @@ ci_import_env
 
 # Create checksums
 (
-(cd dist && sha256sum ext-* system.network.*.zip > checksums.txt)
+(cd dist && sha256sum ext-* system.*.zip > checksums.txt)
 )
 ci_import_env
 

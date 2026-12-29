@@ -469,7 +469,6 @@ What that leaves:
    contracts. The guest makes the namespaces of section 3 itself, with Landlock so that no program
    reaches the user's sockets through another process, and reports `unavailable` where it can't.
    `scripts/linux-desktop.sh` tests both with real programs, in CI too. Still missing, in this order:
-   - a sealed package in a release, so `ext package install` can install the guest;
    - XWayland, by decision 9;
    - a session bus and an accessibility bus per desktop, and with them the Accessibility tree. Until
      then a desktop has neither bus, and `accessibility` is `unsupported`;

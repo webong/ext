@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Plugin;
+namespace EXT\IO\Guest;
 
 /** A contract by name and exact version, as ReverseCaller::call() names the host's. */
 final class ContractRef

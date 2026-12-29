@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Plugin;
+namespace EXT\IO\Guest;
 
 /**
  * The sender's rate limit: a token bucket counted in events and bytes of text, with a burst of

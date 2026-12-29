@@ -1,6 +1,6 @@
 {
     "name": "webong/ext-io",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "description": "ext for PHP: the plugin guest SDK for ext.io.pc/v1 over JSON lines (needs only ext-json), and a host SDK on the ext C engine through FFI",
     "type": "library",
     "license": "MIT",
@@ -20,14 +20,14 @@
         "ext-json": "*"
     },
     "suggest": {
-        "ext-ffi": "for the host SDK (ExtIO\\Host), which runs plugins through the ext C engine's shared library, libext_plugin_host"
+        "ext-ffi": "for the host SDK (EXT\\IO\\Host), which runs plugins through the ext C engine's shared library, libext_pledge_host"
     },
     "autoload": {
         "psr-4": {
-            "ExtIO\\": "src/"
+            "EXT\\IO\\": "src/"
         },
         "files": [
-            "src/Plugin/functions.php"
+            "src/Guest/functions.php"
         ]
     },
     "scripts": {

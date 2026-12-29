@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Plugin;
+namespace EXT\IO\Guest;
 
 /**
  * Strict JSON with the Go decoder's rules, and the encoding every frame uses.

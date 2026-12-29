@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Plugin;
+namespace EXT\IO\Guest;
 
 /** @internal The identifier and revision syntax of ext.io.pc/v1. */
 final class Pattern

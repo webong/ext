@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Plugin;
+namespace EXT\IO\Guest;
 
 /**
  * Details of the call being handled, for handlers that need them.

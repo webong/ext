@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Plugin;
+namespace EXT\IO\Guest;
 
 /**
  * A progress or reverse-call operation failed locally (a host's refusal is a RemoteError).

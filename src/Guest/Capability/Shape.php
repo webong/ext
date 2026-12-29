@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Plugin\Capability;
+namespace EXT\IO\Guest\Capability;
 
-use ExtIO\Plugin\Json;
-use ExtIO\Plugin\JsonInteger;
-use ExtIO\Plugin\Text;
+use EXT\IO\Guest\Json;
+use EXT\IO\Guest\JsonInteger;
+use EXT\IO\Guest\Text;
 
 /**
  * Typed definitions of the SDK's optional capability contracts, with the same wire shapes and

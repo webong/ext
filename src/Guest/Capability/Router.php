@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Plugin\Capability;
+namespace EXT\IO\Guest\Capability;
 
-use ExtIO\Plugin\RemoteError;
+use EXT\IO\Guest\RemoteError;
 
 /**
  * A handler for serveStdio() that dispatches (contract, operation) to registered functions,
@@ -13,7 +13,7 @@ use ExtIO\Plugin\RemoteError;
  * plugin's own bug.
  *
  *     $router = (new Router())->health(fn () => ['status' => 'healthy', 'ready' => true]);
- *     ExtIO\Plugin\serveStdio('plugin.json', $router);
+ *     EXT\IO\Guest\serveStdio('plugin.json', $router);
  */
 final class Router
 {

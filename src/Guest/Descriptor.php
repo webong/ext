@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Plugin;
+namespace EXT\IO\Guest;
 
 /** @internal Loading and validating ext.io.pc/v1 descriptors. */
 final class Descriptor

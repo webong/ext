@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Plugin;
+namespace EXT\IO\Guest;
 
 /** @internal UTF-8 helpers that need neither mbstring nor iconv. */
 final class Text

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Plugin;
+namespace EXT\IO\Guest;
 
 /**
  * Calls an operation the host offers (declared in the descriptor's "reverse" list) and waits for

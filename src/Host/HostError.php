@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Host;
+namespace EXT\IO\Host;
 
 /**
  * A host failure: the engine's status by name ($status: "denied", "closed" ...), its number

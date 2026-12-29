@@ -5,11 +5,11 @@ declare(strict_types=1);
 /*
  * Guest SDK for ext.io.pc/v1 over bounded JSON lines (needs only ext-json).
  *
- *     use ExtIO\Plugin;
+ *     use EXT\IO\Guest;
  *
- *     Plugin\serveStdio('plugin.json', function (string $contract, string $operation, mixed $payload): mixed {
+ *     Guest\serveStdio('plugin.json', function (string $contract, string $operation, mixed $payload): mixed {
  *         if ($operation === 'busy') {
- *             throw new Plugin\RemoteError('busy', 'try later', 250);
+ *             throw new Guest\RemoteError('busy', 'try later', 250);
  *         }
  *         return $payload;
  *     });
@@ -19,7 +19,7 @@ declare(strict_types=1);
  * output except protocol frames.
  */
 
-namespace ExtIO\Plugin;
+namespace EXT\IO\Guest;
 
 const API_VERSION = 'ext.io.pc/v1';
 const MAX_FRAME_BYTES = 24 << 20;

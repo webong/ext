@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace ExtIO\Plugin;
+namespace EXT\IO\Guest;
 
 /** @internal RFC 3339 deadlines as seconds since the epoch. */
 final class Time

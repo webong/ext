@@ -1,4 +1,6 @@
-# Two iOS apps of one team that share an App Group and talk over Ext's ios_app_group transport.
+# Two iOS apps of one team that share an App Group and talk over Ext's ios_app_group transport,
+# and a third of another vendor that shares nothing with them and reaches the provider through a
+# service the user signed up to (relay-service/relay.py), which wakes it with a push.
 # XcodeGen (https://github.com/yonaskolb/XcodeGen) generates the Xcode project from this file;
 # Run `xcodegen` here and open MobilePeers.xcodeproj, or let scripts/mobile-peers-ios.sh generate it
 # and run both apps on the Simulator.
@@ -14,15 +16,16 @@ settings:
     SWIFT_VERSION: "5.9"
     GENERATE_INFOPLIST_FILE: YES
     INFOPLIST_KEY_UILaunchScreen_Generation: YES
-    # The Simulator needs no team: an ad hoc signature carries the App Group entitlement.
-    # A device needs a team whose membership includes App Groups (free personal teams do not).
+    # The Simulator needs no team: an ad hoc signature carries the App Group and push entitlements.
+    # A device needs a team whose membership includes App Groups and push (free personal teams
+    # have neither).
     CODE_SIGN_STYLE: Manual
     CODE_SIGN_IDENTITY: "-"
 targets:
   Provider:
     type: application
     platform: iOS
-    sources: [Provider, Shared]
+    sources: [Provider, Shared, Relay]
     dependencies:
       - package: Ext
         product: ExtPeerMobile
@@ -35,6 +38,16 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: dev.ext.peers.provider
         CODE_SIGN_ENTITLEMENTS: Provider/Provider.entitlements
         INFOPLIST_KEY_CFBundleDisplayName: Echo provider
+    # Merged with the generated Info.plist. A push wakes only an app that declares
+    # remote-notification. The Simulator turns `simctl push` of a content-available notification
+    # into a background fetch launch, which needs fetch as well. Local networking lets it reach
+    # the example's service over plain HTTP on the loopback interface.
+    info:
+      path: Provider/Info.plist
+      properties:
+        UIBackgroundModes: [remote-notification, fetch]
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
   Caller:
     type: application
     platform: iOS
@@ -51,3 +64,24 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: dev.ext.peers.caller
         CODE_SIGN_ENTITLEMENTS: Caller/Caller.entitlements
         INFOPLIST_KEY_CFBundleDisplayName: Echo caller
+  # Another vendor's app: no App Group, no ledger, only the service's SDK and Ext.
+  Visitor:
+    type: application
+    platform: iOS
+    sources: [Visitor, Relay]
+    dependencies:
+      - package: Ext
+        product: ExtPeerMobile
+      - package: Ext
+        product: ExtPeer
+      - package: Ext
+        product: ExtGuest
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.other.visitor
+        INFOPLIST_KEY_CFBundleDisplayName: Echo visitor
+    info:
+      path: Visitor/Info.plist
+      properties:
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true

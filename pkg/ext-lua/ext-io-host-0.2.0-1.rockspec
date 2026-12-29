@@ -13,7 +13,8 @@ source = {
 description = {
   summary = "ext for Lua: the host SDK for ext.io.pc/v1 on the ext C engine",
   detailed = [[
-    Runs ext plugins (JSON-line processes and C ABI libraries) from Lua through the ext C engine,
+    Runs ext plugins (JSON-line processes, C ABI libraries and lua-source trees, each in a Lua
+    state of its own) from Lua through the ext C engine,
     which does admission, handshake checks, validation, deadlines and the session lifecycle. Needs
     the engine's shared library, libext_pledge_host, from an ext-pledge release or a CMake build.
   ]],
@@ -30,6 +31,7 @@ build = {
   type = "builtin",
   modules = {
     ["ext_io.host"] = "ext_io/host/init.lua",
+    ["ext_io.source"] = "ext_io/source.lua",
     ["ext_io.host.core"] = {
       sources = { "ext_io/host/core.c" },
       incdirs = { "../../lib/pledge/include" },

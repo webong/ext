@@ -63,6 +63,15 @@ final class Engine
           void (*release)(void *);
         } ext_pledge_backend_extension_context;
         typedef struct { uint32_t struct_size; const char *path; } ext_pledge_shared_library_options;
+        typedef ext_pledge_status (*ext_pledge_emit)(void *context, const char *data, size_t len);
+        typedef struct {
+          uint32_t struct_size; uint32_t flags; void *user;
+          ext_pledge_status (*connect)(void *, const ext_pledge_call_options *, ext_pledge_emit, void *);
+          ext_pledge_status (*invoke)(void *, const uint8_t *, size_t, const ext_pledge_call_options *, ext_pledge_emit, void *);
+          void (*close)(void *);
+          void (*release)(void *);
+        } ext_pledge_source_backend;
+        ext_pledge_status ext_pledge_directory_digest(const char *root, uint8_t *out);
         uint32_t ext_pledge_host_abi_version(void);
         ext_pledge_status ext_pledge_open(const char *, size_t, uint64_t *);
         ext_pledge_status ext_pledge_call(uint64_t, const char *, const char *, size_t, char **, size_t *);
@@ -219,6 +228,64 @@ final class Engine
         }
         $backend = $this->backend(self::BACKEND_EXTENSION_CONTEXT, $ext);
         return new Host($this, self::encode($descriptor), $backend, $verify, $authorize, $ext);
+    }
+
+    /**
+     * A host for a php-source guest (docs/adr-source-guests.md): a tree of PHP source run in this
+     * process. $directory is the tree's absolute path and $digest its directory digest (64
+     * lowercase hexadecimal digits, a tree artifact's sha256). When the host starts, after
+     * $verify, the tree is read once into memory, held to the digest, and its init.php included
+     * from those bytes through the ext-source:// stream wrapper; init.php returns the
+     * EXT\IO\Guest\Guest this host serves. The guest has this process's access, shares its
+     * classes, is never unloaded and must watch its own deadline; a tree that would declare a
+     * class, function or constant this process already has is refused. A tree is included once
+     * per process, and every host of it shares its Guest.
+     *
+     * @param array<mixed>|\stdClass|string $descriptor
+     */
+    public function source(
+        array|\stdClass|string $descriptor,
+        string $directory,
+        string $digest,
+        ?callable $verify = null,
+        ?callable $authorize = null,
+        int $maxSourceBytes = Source::MAX_SOURCE_BYTES,
+        int $maxSourceFiles = Source::MAX_SOURCE_FILES,
+    ): Host {
+        $absolute = str_starts_with($directory, '/') || preg_match('~^([A-Za-z]:[\\\\/]|\\\\\\\\)~', $directory) === 1;
+        if (!$absolute) {
+            throw new \InvalidArgumentException('the tree must be an absolute path');
+        }
+        if (preg_match('/^[0-9a-f]{64}$/', $digest) !== 1) {
+            throw new \InvalidArgumentException('the digest must be 64 lowercase hexadecimal digits');
+        }
+        if ($maxSourceBytes <= 0 || $maxSourceBytes > 1 << 30 || $maxSourceFiles <= 0 || $maxSourceFiles > 1000000) {
+            throw new \InvalidArgumentException('the bounds are out of range');
+        }
+        $source = new Source($directory, $digest, $maxSourceBytes, $maxSourceFiles);
+        $callbacks = [$source->connect(...), $source->invoke(...), $source->close(...), $source->release(...)];
+        $ext = $this->ffi->new('ext_pledge_source_backend');
+        $ext->struct_size = \FFI::sizeof($ext);
+        $ext->flags = 0;
+        $ext->user = null;
+        [$ext->connect, $ext->invoke, $ext->close, $ext->release] = $callbacks;
+        $backend = $this->backend(self::BACKEND_EXTENSION_CONTEXT, $ext);
+        return new Host($this, self::encode($descriptor), $backend, $verify, $authorize, null, [$source, $ext, $callbacks]);
+    }
+
+    /**
+     * The directory digest of a tree on disk, as the engine computes it: 64 lowercase hexadecimal
+     * digits, what a manifest records as a tree artifact's sha256.
+     */
+    public function directoryDigest(string $directory): string
+    {
+        $keep = [];
+        $out = $this->ffi->new('uint8_t[32]');
+        $status = $this->ffi->ext_pledge_directory_digest($this->cString($directory, $keep), $out);
+        if ($status !== 0) {
+            throw HostError::of($status, 'directory digest');
+        }
+        return bin2hex(\FFI::string($out, 32));
     }
 
     private function backend(int $kind, \FFI\CData $config): \FFI\CData

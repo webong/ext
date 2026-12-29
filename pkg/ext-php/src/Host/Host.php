@@ -36,6 +36,8 @@ final class Host
         ?callable $verify,
         ?callable $authorize,
         ?\FFI\CData $extension,
+        /** What the backend needs alive as long as the host (a source backend and its callbacks). */
+        private readonly mixed $keep = null,
     ) {
         $this->ffi = $engine->ffi;
         $this->callbacks = [$this->policy($verify), $this->policy($authorize)];

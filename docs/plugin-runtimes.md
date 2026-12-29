@@ -215,15 +215,22 @@ applies to all C ABI guests, including Go `c-shared` libraries.
 A source guest is shipped as source and runs in the host's own interpreter instead of a child
 process. Go's is yaegi (`go-source`, above). Ext owns the same route for the interpreted SDKs:
 `lua-source`, `php-source`, `ruby-source` and `python-source`, each in its language's SDK beside
-its host. They are decided in [source guests](adr-source-guests.md) and not built yet; Lua comes
-first. The products and any other host use these runtimes rather than keep their own.
+its host, decided in [source guests](adr-source-guests.md) and built: `engine:source` in Lua's
+`ext_io.host`, `Engine::source()` in PHP's `EXT\IO\Host`, `Engine#source` in Ruby's
+`EXT::IO::Host` and `Engine.source` in Python's `ext_io.host` (each SDK's guide: [Lua](../pkg/ext-lua/README.md#source-guests-in-this-process),
+[PHP](../pkg/ext-php/README.md#source-guests-in-this-process), [Ruby](../pkg/ext-ruby/README.md#source-guests-in-this-process),
+[Python](../pkg/ext-python/README.md#source-guests-in-this-process)). The products and any other
+host use these runtimes rather than keep their own.
 
 How one works, in every language:
 
 - **The package.** An entrypoint whose runtime is `<language>-source` names a tree artifact. Its
   root holds one entry file, and evaluating it gives the host the guest: the same SDK `Guest`, with
-  the same descriptor and handler, that the language's JSON-line guest serves over stdio. One tree
-  can be shipped under a process entrypoint and a source entrypoint both.
+  the same descriptor and handler, that the language's JSON-line guest serves over stdio. Lua's
+  `init.lua` and PHP's `init.php` return it, Ruby's `init.rb` ends with it, and Python's
+  `__init__.py` sets `GUEST` to it. The tree's other files are loaded from the same verified bytes
+  (Lua's `require`, PHP's `require __DIR__ . '/...'`, Ruby's `require_relative`, Python's relative
+  imports). One tree can be shipped under a process entrypoint and a source entrypoint both.
 - **The host.** The host opens an ordinary engine session whose backend is an extension
   (`EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT`): connect evaluates the entry file and answers with the
   guest's `handshake()`, invoke calls its `invoke(request)`. The engine still runs the policies,
@@ -241,9 +248,9 @@ What a source guest cannot have:
 | | Go (`go-source`) | Lua (`lua-source`) | PHP, Ruby, Python |
 | --- | --- | --- | --- |
 | Limits on what the guest reaches | an import allow-list | an environment table holding only what the host grants | none: the guest has the host's access |
-| Stopping a call at its deadline | stops the interpreter | a count hook, except in LuaJIT's compiled traces | only if the guest returns |
-| Two versions of one library | separate interpreters | separate states | no: one copy of each class or module per process |
-| Unloading | the interpreter goes with its session | a closed state is freed | no |
+| Stopping a call at its deadline | stops the interpreter | a count hook (on LuaJIT the guest's state runs with its compiler off), except inside a C function | only if the guest returns |
+| Two versions of one library | separate interpreters | separate states | no: one copy of each class or module per process. PHP and Ruby refuse a tree that would declare what the process has; Python names each tree's modules under a package of its own |
+| Unloading | the interpreter goes with its session | a closed state is freed | no: a tree is loaded once per process, and its hosts share its guest |
 
 Progress and reverse calls come later: the first extension backends declare no frames, so the
 engine refuses a descriptor that lists them, as it does for a C ABI guest.
@@ -258,8 +265,8 @@ Declare the runtime from the backend profile:
 - `nativego`
 - `wasm/wasi-preview1`
 - `cshared`
-- `go-source`, and `lua-source`, `php-source`, `ruby-source` and `python-source` as their hosts
-  gain them ([source guests](adr-source-guests.md))
+- `go-source`, `lua-source`, `php-source`, `ruby-source` and `python-source`
+  ([source guests](adr-source-guests.md))
 - Existing `inprocess`, `jsonline`, `hashicorp/grpc`, `hashicorp/netrpc`
 
 All currently advertise `ext.io.pc/v1`. Add supported profiles explicitly to

@@ -153,21 +153,50 @@ same file the Go host is held to, on the reference guest as a child process and 
 library, and the reverse services and the shared registry cases (`registry-cases.json`) against
 the engine's scripted guests (`EXT_REVERSE_TEST_GUEST`, `EXT_REGISTRY_TEST_GUEST`). `scripts/host-cases.sh` builds the engine and both guests and runs it, on Linux, macOS and
 Windows (the engine built with MinGW-w64 or MSVC).
+`tests/test_source.py` runs the same cases on the conformance guest as a `python-source` tree
+(`tests/testdata/source_guest`), then the digest, the tree's bounds and links, the package a tree
+is imported as and one import per tree; it needs `EXT_HOST_LIBRARY`, and `scripts/host-cases.sh`
+runs it too.
 
 
-### Source guests in this process (planned)
+### Source guests in this process
 
-`python-source` will run a guest shipped as Python source in this host's own interpreter, without a child
-process: the entry file at the root of the package's tree gives the host the same `Guest` the JSON-line
-guest serves over stdio, and the engine still runs the session (policies, the handshake check,
-validation and deadlines) through an extension backend. It is decided and not built yet; see
-[source guests](../../docs/adr-source-guests.md) and the
-[runtime guide](../../docs/plugin-runtimes.md#source-guests-in-other-interpreters).
-A Python source guest has this process's full access (subinterpreters are not a security
-boundary), cannot be unloaded or stopped at its deadline unless it returns, and shares
-`sys.modules`, so two packages that bundle different versions of one library cannot both be
-loaded. A package that arrives from elsewhere is better run as a process session, which stays
-warm while it is open.
+`engine.source(descriptor, directory, digest, verify=None, authorize=None)` runs a `python-source`
+guest: a package whose artifact is a tree of Python source, imported in this process instead of a
+child process ([source guests](../../docs/adr-source-guests.md),
+[runtime guide](../../docs/plugin-runtimes.md#source-guests-in-other-interpreters)). The tree's
+root `__init__.py` sets `GUEST` to the same `Guest` a JSON-line guest serves over stdio:
+
+```python
+# __init__.py, at the root of the tree
+from ext_io import guest
+from .handler import handle            # handler.py in the same tree
+
+GUEST = guest.Guest(DESCRIPTOR, handle, redact_errors=True)
+```
+
+```python
+with engine.source(descriptor, "/opt/plugins/echo/1.0.0/tree", digest) as h:
+    h.start()
+```
+
+- `directory` is the tree's absolute path and `digest` its directory digest, the 64 lowercase
+  hexadecimal digits a manifest records as a tree artifact's `sha256` (`engine.directory_digest(path)`
+  computes it). Pass a tree the host has verified. When the host starts, after `verify`, the tree is
+  read once into memory and held to the digest (`mismatch` otherwise), and its modules are imported
+  from those bytes, never from disk: links and special files are refused, and
+  `max_source_bytes` (16 MiB) and `max_source_files` (4096) bound it.
+- The tree is imported as a package of its own (`_ext_source_<digest prefix>`), so its modules
+  import each other relatively and two trees with modules of the same name do not collide.
+  Libraries outside the tree are this process's: one copy each, shared with the host and every
+  other guest.
+- A tree is imported once per process, and every host of it shares its `GUEST`.
+- Python has no boundary inside a process: the guest has this process's full access
+  (subinterpreters are not a security boundary), is never unloaded, and cannot be stopped at its
+  deadline. Its handler must watch `guest.current_call().remaining()`. Run in-process only the
+  packages the host has chosen to; one that arrives from elsewhere is better run as a process
+  session, which stays warm while it is open.
+- No frames yet: a descriptor that declares progress or reverse operations is refused.
 
 ### Coordinating package writes
 

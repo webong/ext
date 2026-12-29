@@ -1,7 +1,10 @@
 # Source guests in the host's interpreter
 
-Status: accepted (2026-12-28). Go is implemented (`pkg/ext-go/yaegi`, runtime `go-source`). The
-Lua, PHP, Ruby and Python runtimes are decided here and not yet built.
+Status: accepted (2026-12-28) and implemented. Go's runtime is `pkg/ext-go/yaegi` (`go-source`); Lua's,
+PHP's, Ruby's and Python's are each host's `source` (2026-12-29): `engine:source` in `pkg/ext-lua`'s
+`ext_io.host` (`lua-source`), `Engine::source()` in `pkg/ext-php`'s `EXT\IO\Host` (`php-source`),
+`Engine#source` in `pkg/ext-ruby`'s `EXT::IO::Host` (`ruby-source`) and `Engine.source` in
+`pkg/ext-python`'s `ext_io.host` (`python-source`).
 
 ## Context
 
@@ -74,7 +77,8 @@ rather than keep its own, so this belongs to Ext.
    ABI guest does. Where the language can enforce a limit, the runtime enforces it and the host
    chooses it: yaegi limits imports to an allow-list, and the Lua runtime evaluates the guest in an
    environment table holding only what the host grants, with `io`, `os`, `debug`, `package`,
-   `require`, `load`, `loadfile` and `dofile` left out unless granted. PHP, Ruby and Python have no
+   `load`, `loadfile` and `dofile` left out unless granted, and a `require` that loads only the
+   guest SDK and the tree's own modules unless the standard one is granted. PHP, Ruby and Python have no
    such mechanism, and their runtimes do not claim one: Python subinterpreters separate module
    state but are not a security boundary, and Ruby's `load(path, true)` keeps only the file's own
    top-level constants out of `Object`.
@@ -82,15 +86,20 @@ rather than keep its own, so this belongs to Ext.
 7. **The limits are part of each runtime's guide.**
    - *One copy per process.* PHP cannot declare a class twice, and Ruby constants and Python's
      `sys.modules` are shared, so two guests that bundle different versions of one library cannot
-     both be loaded, and neither can a guest whose library conflicts with the host's. Each runtime
-     refuses a second package that would redefine what a loaded one defined, rather than let the
-     language fail later.
+     both be loaded, and neither can a guest whose library conflicts with the host's. The PHP and
+     Ruby runtimes scan a tree before evaluating it (PHP's tokens; Ruby's parse, through Ripper)
+     and refuse one that would declare a class, function, constant or top-level method the
+     process already has, from the host or a loaded tree, rather than let the language fail
+     later. Python imports each tree as a package of its own, so the modules a tree ships never
+     collide with another tree's; what it imports from outside the tree is the process's.
    - *No unloading.* Loaded code stays until the process ends, as for a C ABI guest; replacing a
      package's revision means a new process (Gateway reloads Planner after a static companion
-     changes).
+     changes). A tree is evaluated once per process, and every host of it shares its guest.
    - *Deadlines.* The engine stops waiting at the deadline and closes the session, but cannot stop
      interpreted code that does not return. Lua can: a count hook (`lua_sethook`) raises an error in
-     the guest at its deadline, except inside LuaJIT's compiled traces. PHP, Ruby and Python
+     the guest at its deadline, and at every instruction after, so the guest cannot catch it. LuaJIT
+     runs no hooks inside compiled traces, so the guest's state runs with its compiler off. Neither
+     stops a call inside a C function (`string.rep`, a pattern match). PHP, Ruby and Python
      guests must cooperate, as a C ABI guest must.
    - *No frames at first.* An extension created without `EXT_PLEDGE_BACKEND_FRAMES` serves no
      progress or reverse operations, and the engine refuses a descriptor that declares them, as it
@@ -99,8 +108,10 @@ rather than keep its own, so this belongs to Ext.
      offers its bindings (`backend_progress`, `backend_reverse`).
 
 8. **Held to the same cases.** Each source runtime runs its language's conformance guest as a
-   source guest and as a process guest, and both must answer the same; the shared host cases
-   (`lib/pledge/testdata/v1/host-cases.json`) gain cases for a source entrypoint.
+   source guest and as a process guest, and both must answer the same: every case of the shared
+   host cases (`lib/pledge/testdata/v1/host-cases.json`) runs on the conformance guest as a source
+   tree (`test_source` in each SDK's tests, from `scripts/host-cases.sh`), beside the cases the
+   reference guests answer as a process and a C ABI library.
 
 ## Order
 
@@ -109,6 +120,8 @@ rather than keep its own, so this belongs to Ext.
 2. PHP next, for a host that already runs handlers in its own PHP process, so that it can select
    them as source guests rather than keep a registry of its own.
 3. Ruby and Python after, each as its host needs it.
+
+All four were built together (2026-12-29).
 
 .NET is not on this list: its guests are compiled, and a collectible `AssemblyLoadContext` would be
 a separate decision, since it is the one route here that could unload.

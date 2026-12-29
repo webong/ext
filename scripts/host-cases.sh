@@ -132,16 +132,23 @@ if wants_host python; then
   echo "== the Python host ($("$python" --version 2>&1))"
   "$python" -I -m unittest discover -s pkg/ext-python/tests -p 'test_host.py' -v
   "$python" -I -m unittest discover -s pkg/ext-python/tests -p 'test_writer.py' -v
+  # python-source guests: the same cases on a tree of Python source imported in this process.
+  "$python" -I -m unittest discover -s pkg/ext-python/tests -p 'test_source.py' -v
 fi
 if wants_host ruby; then
   echo "== the Ruby host ($("${EXT_RUBY:-ruby}" -v))"
   EXT_RUBY="${EXT_RUBY:-ruby}" scripts/ext-ruby-host.sh "$build_dir/ruby"
   (cd pkg/ext-ruby && RUBYLIB="$build_dir/ruby" "${EXT_RUBY:-ruby}" -w test/test_host.rb)
+  # ruby-source guests: the same cases on a tree of Ruby source evaluated in this process.
+  (cd pkg/ext-ruby && RUBYLIB="$build_dir/ruby" "${EXT_RUBY:-ruby}" -w test/test_source.rb)
 fi
 if wants_host lua; then
   echo "== the Lua host ($("${EXT_LUA:-lua}" -v 2>&1 | head -1))"
   CC="${EXT_LUA_CC:-${CC:-}}" scripts/ext-lua-host.sh "$build_dir/lua"
-  LUA_CPATH="$build_dir/lua/?.$([[ -n "$windows" ]] && echo dll || echo so)" "${EXT_LUA:-lua}" pkg/ext-lua/tests/run.lua test_host
+  lua_cpath="$build_dir/lua/?.$([[ -n "$windows" ]] && echo dll || echo so)"
+  LUA_CPATH="$lua_cpath" "${EXT_LUA:-lua}" pkg/ext-lua/tests/run.lua test_host
+  # lua-source guests: the same cases on a tree of Lua source in a state of its own.
+  LUA_CPATH="$lua_cpath" "${EXT_LUA:-lua}" pkg/ext-lua/tests/run.lua test_source
 fi
 if wants_host php; then
   echo "== the PHP host ($("${EXT_PHP:-php}" -r 'echo PHP_VERSION;'))"
@@ -150,6 +157,8 @@ if wants_host php; then
   php_path="$PATH"
   if [[ -n "$windows" ]]; then php_path="$(cygpath -u "$(dirname "$EXT_HOST_LIBRARY")"):$PATH"; fi
   (cd pkg/ext-php && PATH="$php_path" "${EXT_PHP:-php}" tests/run.php HostTest)
+  # php-source guests: the same cases on a tree of PHP source included in this process.
+  (cd pkg/ext-php && PATH="$php_path" "${EXT_PHP:-php}" tests/run.php SourceTest)
 fi
 if wants_host csharp; then
   echo "== the .NET host ($("${EXT_DOTNET:-dotnet}" --version))"

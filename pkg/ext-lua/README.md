@@ -217,17 +217,51 @@ so their hooks run there too, on the Lua thread of the engine call that waits:
   that would re-enter a host on its call chain `denied`. A registry holds its targets until they
   leave, by `unregister` or their own `destroy`.
 
-### Source guests in this process (planned)
+### Source guests in this process
 
-`lua-source` will run a guest shipped as Lua source in this host's own interpreter, without a child
-process: the entry file at the root of the package's tree gives the host the same `Guest` the JSON-line
-guest serves over stdio, and the engine still runs the session (policies, the handshake check,
-validation and deadlines) through an extension backend. It is decided and not built yet; see
-[source guests](../../docs/adr-source-guests.md) and the
-[runtime guide](../../docs/plugin-runtimes.md#source-guests-in-other-interpreters).
-Lua is the one interpreter here that can hold a guest to limits: it runs in an environment
-table holding only what the host grants, as text only, and a count hook stops a call at its
-deadline (except inside LuaJIT's compiled traces). It is the first of these runtimes to be built.
+`engine:source(descriptor, directory, digest, opts)` runs a `lua-source` guest: a package whose
+artifact is a tree of Lua source, run in this process in a Lua state of its own instead of a child
+process ([source guests](../../docs/adr-source-guests.md),
+[runtime guide](../../docs/plugin-runtimes.md#source-guests-in-other-interpreters)). The tree's
+`init.lua` returns the same `Guest` a JSON-line guest serves over stdio, and one tree can ship
+under both entrypoints:
+
+```lua
+-- init.lua, at the root of the tree
+local plugin = require("ext_io.guest")
+local handler = require("echo.handler")          -- echo/handler.lua in the same tree
+return plugin.Guest(descriptor, handler, { redact_errors = true })
+```
+
+```lua
+local h <close> = engine:source(descriptor, "/opt/plugins/echo/1.0.0/tree", digest, { grant = { "os" } })
+h:start()
+```
+
+- `directory` is the tree's absolute path and `digest` its directory digest, the 64 lowercase
+  hexadecimal digits a manifest records as a tree artifact's `sha256` (`engine:directory_digest(path)`
+  computes it). Pass a tree the host has verified. When the host starts, after `verify`, the tree is
+  read once into memory and held to the digest (`mismatch` otherwise), and only those bytes are
+  evaluated, as text: bytecode is refused, and so are links and special files in the tree.
+  `opts.max_source_bytes` (default 16 MiB) and `opts.max_source_files` (default 4096) bound it.
+- The guest's environment holds the base functions that reach nothing outside its state, copies of
+  `string`, `table`, `math`, `coroutine` and `utf8`, and a `require` that loads the guest SDK
+  (`ext_io.guest`, `ext_io.guest.*`, `ext_io.json`) and the tree's own modules, each once, never a
+  file outside the tree or a C module. `opts.grant` adds by name any of `io`, `os`, `debug`,
+  `package`, `require` (the standard one), `load`, `loadstring`, `loadfile`, `dofile`, `print` and
+  `collectgarbage`. The guest's state finds the SDK where this host loaded `ext_io.source` and
+  `ext_io.guest` from.
+- A call that runs past its deadline, is canceled, or is still running when the host closes is
+  stopped by a count hook, which raises at every instruction from then on, so a guest's `pcall`
+  cannot keep it going. The host is then `timeout`, `canceled` or `closed`, and the guest takes no
+  further calls. On LuaJIT the guest's state runs with its compiler off, since compiled traces run
+  no hooks. A long call inside a C function (`string.rep`, a pattern match) is not stopped.
+- Each guest has its own state, so two guests share no globals or modules, and destroying the host
+  frees the state. The state is the boundary of what a guest can name, not of what it can use up:
+  nothing bounds its memory, and it runs with this process's privileges. Run in-process only the
+  packages the host has chosen to.
+- No frames yet: a descriptor that declares progress or reverse operations is refused, as for a C
+  ABI guest.
 
 ### Embedded peers
 
@@ -277,5 +311,8 @@ CI (the `runtime/lua` (`sdk`) job of `.github/ci/areas.json`) runs that script o
 the reference guest as a process and as a C ABI library, then policies, envelopes, reentry and
 ownership. It needs the C module on `package.cpath`, `EXT_HOST_LIBRARY`, `EXT_GO_GUEST` and
 `EXT_GO_SHARED`, and is skipped without them (it fails instead with `EXT_HOST_REQUIRED=1`).
-`scripts/host-cases.sh` builds them all and runs it, and CI (the `runtime/lua` (`hosts`) job of `.github/ci/areas.json`) runs that
+`tests/test_source.lua` runs the same cases on the conformance guest as a `lua-source` tree
+(`tests/source_guest`), then the digest, text-only loading, the environment and its grants, and the
+deadline hook; it needs the C module and `EXT_HOST_LIBRARY`. `scripts/host-cases.sh` builds them all
+and runs both, and CI (the `runtime/lua` (`hosts`) job of `.github/ci/areas.json`) runs that
 on Lua 5.1, 5.4, 5.5 and LuaJIT.

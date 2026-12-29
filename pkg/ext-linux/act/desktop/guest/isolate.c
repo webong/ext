@@ -30,6 +30,16 @@ static bool mask(const char *path) {
   return !mount("tmpfs", path, "tmpfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, "size=4k,mode=0555");
 }
 
+/* Gives the desktop an X11 socket directory of its own. It can only cover one that is there, so where
+ * no X server ever ran this makes it as an X server would. */
+static bool own_x11(const char *owner) {
+  static const char path[] = "/tmp/.X11-unix";
+  struct stat info;
+  if (!mkdir(path, 01777)) chmod(path, 01777); /* whatever the umask is */
+  if (lstat(path, &info) || !S_ISDIR(info.st_mode)) return true; /* then nothing runs X11 programs */
+  return !mount("tmpfs", path, "tmpfs", MS_NOSUID | MS_NODEV | MS_NOEXEC, owner);
+}
+
 /* A program of the same user could otherwise reach the masked sockets through /proc/<pid>/root of a
  * process outside, because Linux allows that wherever it allows ptrace. A Landlock domain limits
  * ptrace to itself whatever it handles, so this handles as little as it can: on ABI 6 only the
@@ -71,7 +81,7 @@ const char *isolate(const char *runtime_dir) {
   snprintf(user_dir, sizeof user_dir, "/run/user/%u", uid);
   snprintf(options, sizeof options, "mode=0700,uid=%u,gid=%u", uid, gid);
   const char *display = getenv("WAYLAND_DISPLAY");
-  if (!mask(getenv("XDG_RUNTIME_DIR")) || !mask(user_dir) || !mask("/tmp/.X11-unix") ||
+  if (!mask(getenv("XDG_RUNTIME_DIR")) || !mask(user_dir) || !own_x11(options) ||
       (display && *display == '/' && !access(display, F_OK) && mount("/dev/null", display, "", MS_BIND, "")) ||
       mount("tmpfs", runtime_dir, "tmpfs", MS_NOSUID | MS_NODEV, options))
     return "the user's session could not be hidden";

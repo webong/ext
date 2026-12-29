@@ -145,21 +145,32 @@ size_t ext_desktop_windows(ext_desktop *d, ext_desktop_window *windows, size_t c
   return n;
 }
 
+struct wlr_surface *ext_desktop_surface(struct window *w) {
+  return w->x11 ? ext_desktop_x11_surface(w) : w->toplevel->base->surface;
+}
+
+static void activate(struct window *w, bool active) {
+  if (w->x11) ext_desktop_x11_activate(w, active);
+  else wlr_xdg_toplevel_set_activated(w->toplevel, active);
+}
+
 void ext_desktop_focus(ext_desktop *d, struct window *w) {
   if (w) {
     wl_list_remove(&w->link);
     wl_list_insert(&d->windows, &w->link);
     wlr_scene_node_raise_to_top(&w->tree->node);
+    if (w->x11) ext_desktop_x11_raise(w);
+    if (w->popup) return;
   }
   if (d->focused != w) {
-    if (d->focused) wlr_xdg_toplevel_set_activated(d->focused->toplevel, false);
+    if (d->focused) activate(d->focused, false);
     d->focused = w;
     if (w) {
-      wlr_xdg_toplevel_set_activated(w->toplevel, true);
+      activate(w, true);
       ext_desktop_emit(d, EXT_DESKTOP_WINDOW_FOCUSED, w);
     }
   }
-  if (w) wlr_seat_keyboard_notify_enter(d->seat, w->toplevel->base->surface, NULL, 0, &d->keyboard.modifiers);
+  if (w) wlr_seat_keyboard_notify_enter(d->seat, ext_desktop_surface(w), NULL, 0, &d->keyboard.modifiers);
   else wlr_seat_keyboard_notify_clear_focus(d->seat);
 }
 
@@ -168,20 +179,20 @@ static int clamp(int value, int size, int limit) {
   return value < 0 ? 0 : value;
 }
 
+void ext_desktop_keep_inside(ext_desktop *d, ext_desktop_box *box) {
+  box->x = clamp(box->x, box->width, d->width);
+  box->y = clamp(box->y, box->height, d->height);
+}
+
 /* A dialog is centred on its parent. Other windows cascade, and stay on the desktop when they fit. */
-static void place(ext_desktop *d, struct window *w) {
-  struct window *parent = NULL, *other;
-  if (w->toplevel->parent)
-    wl_list_for_each(other, &d->windows, link) if (other->toplevel == w->toplevel->parent) parent = other;
+void ext_desktop_place(ext_desktop *d, const struct window *parent, ext_desktop_box *box) {
   if (parent) {
-    w->bounds.x = parent->bounds.x + (parent->bounds.width - w->bounds.width) / 2;
-    w->bounds.y = parent->bounds.y + (parent->bounds.height - w->bounds.height) / 2;
+    box->x = parent->bounds.x + (parent->bounds.width - box->width) / 2;
+    box->y = parent->bounds.y + (parent->bounds.height - box->height) / 2;
   } else {
-    w->bounds.x = w->bounds.y = 32 * (int)(d->placed++ % 8);
+    box->x = box->y = 32 * (int)(d->placed++ % 8);
   }
-  w->bounds.x = clamp(w->bounds.x, w->bounds.width, d->width);
-  w->bounds.y = clamp(w->bounds.y, w->bounds.height, d->height);
-  w->placed = true;
+  ext_desktop_keep_inside(d, box);
 }
 
 /* Reads the window's size, and puts a window that covers the desktop at its corner. */
@@ -189,27 +200,37 @@ static bool update_bounds(ext_desktop *d, struct window *w) {
   ext_desktop_box old = w->bounds;
   w->bounds.width = w->toplevel->base->geometry.width;
   w->bounds.height = w->toplevel->base->geometry.height;
-  if (!w->placed) place(d, w);
+  if (!w->placed) {
+    struct window *parent = NULL, *other;
+    wl_list_for_each(other, &d->windows, link) if (other->toplevel && other->toplevel == w->toplevel->parent) parent = other;
+    ext_desktop_place(d, parent, &w->bounds);
+    w->placed = true;
+  }
   if (w->toplevel->current.maximized || w->toplevel->current.fullscreen) w->bounds.x = w->bounds.y = 0;
   wlr_scene_node_set_position(&w->tree->node, w->bounds.x, w->bounds.y);
   return memcmp(&old, &w->bounds, sizeof old) != 0;
 }
 
-static void window_map(struct wl_listener *listener, void *data) {
-  struct window *w = wl_container_of(listener, w, map);
+void ext_desktop_window_opened(struct window *w) {
   ext_desktop *d = w->desktop;
-  (void)data;
   w->id = ++d->next_window;
   w->mapped = true;
-  w->placed = false;
-  update_bounds(d, w);
   wl_list_insert(&d->windows, &w->link);
   wlr_scene_node_set_enabled(&w->tree->node, true);
   ext_desktop_emit(d, EXT_DESKTOP_WINDOW_OPENED, w);
   ext_desktop_focus(d, w);
 }
 
-static void window_gone(struct window *w) {
+static void window_map(struct wl_listener *listener, void *data) {
+  struct window *w = wl_container_of(listener, w, map);
+  ext_desktop *d = w->desktop;
+  (void)data;
+  w->placed = false;
+  update_bounds(d, w);
+  ext_desktop_window_opened(w);
+}
+
+void ext_desktop_window_gone(struct window *w) {
   ext_desktop *d = w->desktop;
   if (!w->mapped) return;
   w->mapped = false;
@@ -217,7 +238,8 @@ static void window_gone(struct window *w) {
   wlr_scene_node_set_enabled(&w->tree->node, false);
   ext_desktop_emit(d, EXT_DESKTOP_WINDOW_CLOSED, w);
   if (d->focused == w) {
-    struct window *next = wl_list_empty(&d->windows) ? NULL : wl_container_of(d->windows.next, next, link);
+    struct window *next = NULL, *other;
+    wl_list_for_each(other, &d->windows, link) if (!next && !other->popup) next = other;
     d->focused = NULL;
     ext_desktop_focus(d, next);
   }
@@ -226,7 +248,7 @@ static void window_gone(struct window *w) {
 static void window_unmap(struct wl_listener *listener, void *data) {
   struct window *w = wl_container_of(listener, w, unmap);
   (void)data;
-  window_gone(w);
+  ext_desktop_window_gone(w);
 }
 
 static void window_commit(struct wl_listener *listener, void *data) {
@@ -273,7 +295,7 @@ static void window_fullscreen(struct wl_listener *listener, void *data) {
 static void window_destroy(struct wl_listener *listener, void *data) {
   struct window *w = wl_container_of(listener, w, destroy);
   (void)data;
-  window_gone(w);
+  ext_desktop_window_gone(w);
   wl_list_remove(&w->map.link);
   wl_list_remove(&w->unmap.link);
   wl_list_remove(&w->commit.link);
@@ -283,7 +305,7 @@ static void window_destroy(struct wl_listener *listener, void *data) {
   free(w);
 }
 
-static void listen(struct wl_signal *signal, struct wl_listener *listener, wl_notify_func_t notify) {
+void ext_desktop_listen(struct wl_signal *signal, struct wl_listener *listener, wl_notify_func_t notify) {
   listener->notify = notify;
   wl_signal_add(signal, listener);
 }
@@ -300,7 +322,7 @@ static void new_toplevel(struct wl_listener *listener, void *data) {
   w->desktop = d;
   w->toplevel = toplevel;
   w->pid = ext_desktop_client_pid(d, toplevel->base->client->client);
-  w->tree = wlr_scene_xdg_surface_create(&d->scene->tree, toplevel->base);
+  w->tree = wlr_scene_xdg_surface_create(d->window_layer, toplevel->base);
   if (!w->tree) {
     free(w);
     wl_client_post_no_memory(toplevel->base->client->client);
@@ -308,12 +330,12 @@ static void new_toplevel(struct wl_listener *listener, void *data) {
   }
   toplevel->base->data = w->tree;
   wlr_scene_node_set_enabled(&w->tree->node, false);
-  listen(&toplevel->base->surface->events.map, &w->map, window_map);
-  listen(&toplevel->base->surface->events.unmap, &w->unmap, window_unmap);
-  listen(&toplevel->base->surface->events.commit, &w->commit, window_commit);
-  listen(&toplevel->events.destroy, &w->destroy, window_destroy);
-  listen(&toplevel->events.request_maximize, &w->maximize, window_maximize);
-  listen(&toplevel->events.request_fullscreen, &w->fullscreen, window_fullscreen);
+  ext_desktop_listen(&toplevel->base->surface->events.map, &w->map, window_map);
+  ext_desktop_listen(&toplevel->base->surface->events.unmap, &w->unmap, window_unmap);
+  ext_desktop_listen(&toplevel->base->surface->events.commit, &w->commit, window_commit);
+  ext_desktop_listen(&toplevel->events.destroy, &w->destroy, window_destroy);
+  ext_desktop_listen(&toplevel->events.request_maximize, &w->maximize, window_maximize);
+  ext_desktop_listen(&toplevel->events.request_fullscreen, &w->fullscreen, window_fullscreen);
 }
 
 struct popup {
@@ -332,7 +354,7 @@ static void popup_commit(struct wl_listener *listener, void *data) {
   while (root && root->role == WLR_XDG_SURFACE_ROLE_POPUP && root->popup)
     root = root->popup->parent ? wlr_xdg_surface_try_from_wlr_surface(root->popup->parent) : NULL;
   struct window *w = NULL, *other;
-  wl_list_for_each(other, &p->desktop->windows, link) if (root && other->toplevel->base == root) w = other;
+  wl_list_for_each(other, &p->desktop->windows, link) if (root && other->toplevel && other->toplevel->base == root) w = other;
   if (!w) {
     wlr_xdg_surface_schedule_configure(p->popup->base);
     return;
@@ -369,8 +391,8 @@ static void new_popup(struct wl_listener *listener, void *data) {
   p->desktop = d;
   p->popup = popup;
   popup->base->data = wlr_scene_xdg_surface_create(parent->data, popup->base);
-  listen(&popup->base->surface->events.commit, &p->commit, popup_commit);
-  listen(&popup->events.destroy, &p->destroy, popup_destroy);
+  ext_desktop_listen(&popup->base->surface->events.commit, &p->commit, popup_commit);
+  ext_desktop_listen(&popup->events.destroy, &p->destroy, popup_destroy);
 }
 
 /* The clipboard and drags stay in this compositor, so they are the desktop's own. */
@@ -378,12 +400,14 @@ static void set_selection(struct wl_listener *listener, void *data) {
   ext_desktop *d = wl_container_of(listener, d, set_selection);
   struct wlr_seat_request_set_selection_event *event = data;
   wlr_seat_set_selection(d->seat, event->source, event->serial);
+  ext_desktop_x11_wake(d);
 }
 
 static void set_primary(struct wl_listener *listener, void *data) {
   ext_desktop *d = wl_container_of(listener, d, set_primary);
   struct wlr_seat_request_set_primary_selection_event *event = data;
   wlr_seat_set_primary_selection(d->seat, event->source, event->serial);
+  ext_desktop_x11_wake(d);
 }
 
 static void request_drag(struct wl_listener *listener, void *data) {
@@ -433,9 +457,9 @@ static void new_decoration(struct wl_listener *listener, void *data) {
   (void)listener;
   if (!x) return;
   x->decoration = decoration;
-  listen(&decoration->toplevel->base->surface->events.commit, &x->commit, decoration_commit);
-  listen(&decoration->events.request_mode, &x->mode, decoration_mode);
-  listen(&decoration->events.destroy, &x->destroy, decoration_destroy);
+  ext_desktop_listen(&decoration->toplevel->base->surface->events.commit, &x->commit, decoration_commit);
+  ext_desktop_listen(&decoration->events.request_mode, &x->mode, decoration_mode);
+  ext_desktop_listen(&decoration->events.destroy, &x->destroy, decoration_destroy);
   decoration_configure(x);
 }
 
@@ -540,12 +564,14 @@ ext_desktop_status ext_desktop_capture_window(ext_desktop *d, uint64_t id, int m
   struct wlr_buffer *buffer = wlr_allocator_create_buffer(d->allocator, (int)wide, (int)high, &format);
   if (!buffer) return EXT_DESKTOP_LIMIT;
   ext_desktop_status status = EXT_DESKTOP_UNAVAILABLE;
-  struct draw draw = {.desktop = d, .geometry = w->toplevel->base->geometry};
+  struct draw draw = {.desktop = d};
+  if (w->toplevel) draw.geometry = w->toplevel->base->geometry;
   draw.pass = wlr_renderer_begin_buffer_pass(d->renderer, buffer, NULL);
   if (draw.pass) {
     wlr_render_pass_add_rect(draw.pass, &(struct wlr_render_rect_options){
                                             .box = {0, 0, (int)wide, (int)high}, .blend_mode = WLR_RENDER_BLEND_MODE_NONE});
-    wlr_xdg_surface_for_each_surface(w->toplevel->base, draw_surface, &draw);
+    if (w->toplevel) wlr_xdg_surface_for_each_surface(w->toplevel->base, draw_surface, &draw);
+    else wlr_surface_for_each_surface(ext_desktop_surface(w), draw_surface, &draw);
     if (wlr_render_pass_submit(draw.pass)) status = read_buffer(buffer, out);
   }
   wlr_buffer_drop(buffer);
@@ -576,6 +602,7 @@ static void drop(struct wl_listener *listener) {
 static void teardown(ext_desktop *d) {
   if (d->socket_source) wl_event_source_remove(d->socket_source);
   ext_desktop_socket_close(d);
+  ext_desktop_x11_finish(d);
   if (d->display) wl_display_destroy_clients(d->display);
   if (d->child_source) wl_event_source_remove(d->child_source);
   drop(&d->output_frame);
@@ -605,7 +632,7 @@ ext_desktop_status ext_desktop_destroy(ext_desktop *d, int grace_ms) {
   return stopped ? EXT_DESKTOP_OK : EXT_DESKTOP_UNAVAILABLE;
 }
 
-static bool start(ext_desktop *d) {
+static bool start(ext_desktop *d, bool x11) {
   if (!(d->display = wl_display_create())) return false;
   d->loop = wl_display_get_event_loop(d->display);
   wl_display_set_default_max_buffer_size(d->display, CLIENT_BACKLOG_BYTES);
@@ -614,7 +641,8 @@ static bool start(ext_desktop *d) {
   if (!wlr_renderer_init_wl_shm(d->renderer, d->display)) return false;
   if (!(d->allocator = wlr_allocator_autocreate(d->backend, d->renderer))) return false;
 
-  if (!wlr_compositor_create(d->display, 6, d->renderer) || !wlr_subcompositor_create(d->display) ||
+  struct wlr_compositor *compositor = wlr_compositor_create(d->display, 6, d->renderer);
+  if (!compositor || !wlr_subcompositor_create(d->display) ||
       !wlr_data_device_manager_create(d->display) || !wlr_primary_selection_v1_device_manager_create(d->display) ||
       !wlr_viewporter_create(d->display) || !wlr_single_pixel_buffer_manager_v1_create(d->display) ||
       !wlr_fractional_scale_manager_v1_create(d->display, 1) || !wlr_cursor_shape_manager_v1_create(d->display, 1))
@@ -629,11 +657,13 @@ static bool start(ext_desktop *d) {
   if (!d->scene || !layout || !wlr_xdg_output_manager_v1_create(d->display, layout)) return false;
   const float grey[4] = {0.2f, 0.2f, 0.2f, 1};
   if (!wlr_scene_rect_create(&d->scene->tree, d->width, d->height, grey)) return false;
+  if (!(d->window_layer = wlr_scene_tree_create(&d->scene->tree)) || !(d->popup_layer = wlr_scene_tree_create(&d->scene->tree)))
+    return false;
 
   d->output = wlr_headless_add_output(d->backend, (unsigned)lround(d->width * d->scale), (unsigned)lround(d->height * d->scale));
   if (!d->output || !wlr_output_init_render(d->output, d->allocator, d->renderer)) return false;
   wlr_output_lock_attach_render(d->output, true); /* keep our own copy of every frame */
-  listen(&d->output->events.frame, &d->output_frame, output_frame);
+  ext_desktop_listen(&d->output->events.frame, &d->output_frame, output_frame);
   struct wlr_output_layout_output *place = wlr_output_layout_add(layout, d->output, 0, 0);
   struct wlr_scene_output_layout *scene_layout = wlr_scene_attach_output_layout(d->scene, layout);
   d->scene_output = wlr_scene_output_create(d->scene, d->output);
@@ -643,13 +673,14 @@ static bool start(ext_desktop *d) {
   struct wlr_xdg_shell *shell = wlr_xdg_shell_create(d->display, 6);
   struct wlr_xdg_decoration_manager_v1 *decorations = wlr_xdg_decoration_manager_v1_create(d->display);
   if (!shell || !decorations || !ext_desktop_input_init(d)) return false;
-  listen(&shell->events.new_toplevel, &d->new_toplevel, new_toplevel);
-  listen(&shell->events.new_popup, &d->new_popup, new_popup);
-  listen(&decorations->events.new_toplevel_decoration, &d->new_decoration, new_decoration);
-  listen(&d->seat->events.request_set_selection, &d->set_selection, set_selection);
-  listen(&d->seat->events.request_set_primary_selection, &d->set_primary, set_primary);
-  listen(&d->seat->events.request_start_drag, &d->request_drag, request_drag);
+  ext_desktop_listen(&shell->events.new_toplevel, &d->new_toplevel, new_toplevel);
+  ext_desktop_listen(&shell->events.new_popup, &d->new_popup, new_popup);
+  ext_desktop_listen(&decorations->events.new_toplevel_decoration, &d->new_decoration, new_decoration);
+  ext_desktop_listen(&d->seat->events.request_set_selection, &d->set_selection, set_selection);
+  ext_desktop_listen(&d->seat->events.request_set_primary_selection, &d->set_primary, set_primary);
+  ext_desktop_listen(&d->seat->events.request_start_drag, &d->request_drag, request_drag);
 
+  if (x11) ext_desktop_x11_init(d, compositor);
   if (d->runtime_dir && !ext_desktop_socket_open(d)) return false;
   if (!(d->child_source = wl_event_loop_add_signal(d->loop, SIGCHLD, ext_desktop_reap, d))) return false;
   if (!wlr_backend_start(d->backend)) return false;
@@ -682,8 +713,9 @@ ext_desktop_status ext_desktop_create(const ext_desktop_options *options, ext_de
   d->damage.events = calloc(DAMAGE_EVENTS, sizeof(ext_desktop_event));
   if (options->runtime_dir) d->runtime_dir = realpath(options->runtime_dir, NULL);
   wlr_log_init(WLR_ERROR, NULL);
+  signal(SIGPIPE, SIG_IGN); /* libxcb writes to an X server that may just have died */
   if (!d->window_events.events || !d->damage.events || (options->runtime_dir && !d->runtime_dir) ||
-      prctl(PR_SET_CHILD_SUBREAPER, 1) || !start(d)) {
+      prctl(PR_SET_CHILD_SUBREAPER, 1) || !start(d, options->x11)) {
     teardown(d);
     return EXT_DESKTOP_UNAVAILABLE;
   }

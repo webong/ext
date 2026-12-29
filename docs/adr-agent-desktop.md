@@ -464,12 +464,12 @@ What that leaves:
 2. *CTO's half is done; the provider is not started.* CTO's Linux driver enforces `desktop.own`
    with private mount and network namespaces. The provider over headless Sway is an adapter,
    [xallet/tip#2](https://github.com/xallet/tip/issues/2). Phase 3 doesn't wait for it.
-3. *A Linux desktop works end to end, for Wayland programs.* `pkg/ext-linux/act/desktop` is the
+3. *A Linux desktop works end to end, for Wayland and X11 programs.* `pkg/ext-linux/act/desktop` is the
    compositor, a C library by decision 8, and its `guest` serves the desktop, session and media
    contracts. The guest makes the namespaces of section 3 itself, with Landlock so that no program
-   reaches the user's sockets through another process, and reports `unavailable` where it can't.
+   reaches the user's sockets through another process, and reports `unavailable` where it can't. X11
+   programs run through an XWayland of each desktop's own, by decision 9.
    `scripts/linux-desktop.sh` tests both with real programs, in CI too. Still missing, in this order:
-   - XWayland, by decision 9;
    - a session bus and an accessibility bus per desktop, and with them the Accessibility tree. Until
      then a desktop has neither bus, and `accessibility` is `unsupported`;
    - network access as a choice. A desktop has none, because its network namespace is empty.

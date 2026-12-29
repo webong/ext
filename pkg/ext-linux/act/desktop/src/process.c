@@ -211,10 +211,10 @@ static void child(const char *path, char *const argv[], char *const env[], int w
 ext_desktop_status ext_desktop_launch(ext_desktop *d, char *const argv[], char *const env[], pid_t *pid) {
   if (!argv || !argv[0] || !argv[0][0] || !env) return EXT_DESKTOP_INVALID;
   int pair[2] = {-1, -1}, report[2] = {-1, -1}, error = 0;
-  char *runtime = NULL, *path = NULL;
+  char *runtime = NULL, *display = NULL, *path = NULL;
   size_t count = 0, n = 0;
   while (env[count]) count++;
-  char **clean = calloc(count + 5, sizeof *clean);
+  char **clean = calloc(count + 6, sizeof *clean);
   if (!clean) return EXT_DESKTOP_LIMIT;
   for (size_t i = 0; i < count; i++) {
     if (!strchr(env[i], '=') || env[i][0] == '=') {
@@ -224,6 +224,10 @@ ext_desktop_status ext_desktop_launch(ext_desktop *d, char *const argv[], char *
     if (!is_foreign(env[i])) clean[n++] = env[i];
   }
   clean[n++] = "XDG_SESSION_TYPE=wayland";
+  if (ext_desktop_x11_display(d)) {
+    if (asprintf(&display, "DISPLAY=%s", ext_desktop_x11_display(d)) < 0) display = NULL, error = ENOMEM;
+    else clean[n++] = display;
+  }
   if (d->runtime_dir) {
     if (asprintf(&runtime, "XDG_RUNTIME_DIR=%s", d->runtime_dir) < 0) runtime = NULL, error = ENOMEM;
     clean[n++] = runtime;
@@ -253,6 +257,7 @@ ext_desktop_status ext_desktop_launch(ext_desktop *d, char *const argv[], char *
   if (!error && pair[0] >= 0 && !client_add(d, pair[0], started)) error = ENOMEM;
   else if (error && pair[0] >= 0) close(pair[0]);
   free(runtime);
+  free(display);
   free(path);
   free(clean);
   if (error) {
@@ -276,10 +281,22 @@ int ext_desktop_reap(int signal, void *data) {
   return 0;
 }
 
+/* wlroots starts the X server so that it becomes this process's own child. */
+static bool is_x_server(pid_t pid, pid_t parent) {
+  char path[64], name[16] = "";
+  if (parent != getpid()) return false;
+  snprintf(path, sizeof path, "/proc/%d/comm", (int)pid);
+  int fd = open(path, O_RDONLY | O_CLOEXEC);
+  if (fd < 0) return false;
+  ssize_t n = read(fd, name, sizeof name - 1);
+  close(fd);
+  return n > 0 && !strcmp(name, "Xwayland\n");
+}
+
 /* Signals every descendant that is still running and returns how many there were, or -1 when /proc
- * can't be read. An orphan becomes this process's child, so none escapes the walk by leaving its
+ * can't be read. With servers, it counts X servers there instead of signalling them. An orphan becomes this process's child, so none escapes the walk by leaving its
  * parent, session or process group. */
-static int signal_descendants(int signal, const pid_t keep[], size_t count) {
+static int signal_descendants(int signal, const pid_t keep[], size_t count, int *servers) {
   DIR *proc = opendir("/proc");
   if (!proc) return -1;
   pid_t self = getpid();
@@ -290,6 +307,10 @@ static int signal_descendants(int signal, const pid_t keep[], size_t count) {
     pid_t pid = (pid_t)atol(entry->d_name), parent;
     char state, start[24];
     if (pid == self || !process_stat(pid, &state, &parent, start) || state == 'Z' || state == 'X' || !descends_except(pid, keep, count)) continue;
+    if (servers && is_x_server(pid, parent)) {
+      ++*servers;
+      continue;
+    }
     kill(pid, signal);
     found++;
   }
@@ -302,7 +323,13 @@ bool ext_desktop_stop_processes(ext_desktop *d, int grace_ms) {
   bool asked = false;
   for (;;) {
     int64_t now = ext_desktop_now_ms();
-    int left = signal_descendants(now >= grace ? SIGKILL : asked ? 0 : SIGTERM, NULL, 0);
+    /* X11 programs lose their windows with the X server, so it goes after them. */
+    int servers = 0;
+    int left = signal_descendants(now >= grace ? SIGKILL : asked ? 0 : SIGTERM, NULL, 0, &servers);
+    if (!left || now >= grace) {
+      ext_desktop_x11_finish(d);
+      if (servers) left = signal_descendants(SIGKILL, NULL, 0, NULL);
+    }
     asked = true;
     reap();
     if (left == 0) return true;
@@ -315,7 +342,7 @@ bool ext_desktop_stop_processes(ext_desktop *d, int grace_ms) {
 
 ext_desktop_status ext_desktop_stop_orphans(const pid_t keep[], size_t count) {
   for (int64_t limit = ext_desktop_now_ms() + 5000; ext_desktop_now_ms() < limit;) {
-    int left = signal_descendants(SIGKILL, keep, count);
+    int left = signal_descendants(SIGKILL, keep, count, NULL);
     if (left == 0) return EXT_DESKTOP_OK;
     if (left < 0) break;
     nanosleep(&(struct timespec){.tv_nsec = 5000000}, NULL);

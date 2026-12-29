@@ -509,7 +509,7 @@ void desktop_serve(int fd, uint64_t prefix, const char *runtime_dir, int width, 
     refuse(fd, "unavailable", problem);
     return;
   }
-  ext_desktop_options options = {width, height, scale, runtime_dir};
+  ext_desktop_options options = {width, height, scale, runtime_dir, true};
   ext_desktop_status status = ext_desktop_create(&options, &s.desktop);
   if (status != EXT_DESKTOP_OK) {
     refuse(fd, ext_desktop_code(status), "the compositor could not start");

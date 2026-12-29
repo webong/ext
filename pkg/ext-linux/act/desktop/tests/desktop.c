@@ -20,7 +20,7 @@
     }                                                                       \
   } while (0)
 
-static const char *program;
+static const char *program, *x11_program;
 static char dir[] = "/tmp/ext-desktop-test-XXXXXX";
 static ext_desktop *d;
 
@@ -108,18 +108,18 @@ static uint32_t shown(int x, int y) {
 static bool alive(pid_t pid) { return !kill(pid, 0); }
 
 static void create(int width, int height, double scale, bool socket) {
-  ext_desktop_options options = {width, height, scale, socket ? dir : NULL};
+  ext_desktop_options options = {width, height, scale, socket ? dir : NULL, false};
   CHECK(ext_desktop_create(&options, &d) == EXT_DESKTOP_OK);
 }
 
 static void test_options(void) {
-  ext_desktop_options bad[] = {{0, 100, 1, NULL}, {100, 8193, 1, NULL}, {100, 100, 0.5, NULL}, {100, 100, 5, NULL}};
+  ext_desktop_options bad[] = {{0, 100, 1, NULL, false}, {100, 8193, 1, NULL, false}, {100, 100, 0.5, NULL, false}, {100, 100, 5, NULL, false}};
   for (int i = 0; i < 4; i++) CHECK(ext_desktop_create(&bad[i], &d) == EXT_DESKTOP_INVALID);
-  ext_desktop_options open = {100, 100, 1, "/tmp"}; /* others can enter it */
+  ext_desktop_options open = {100, 100, 1, "/tmp", false}; /* others can enter it */
   CHECK(ext_desktop_create(&open, &d) == EXT_DESKTOP_UNAVAILABLE);
   create(100, 100, 1, true);
   ext_desktop *second;
-  ext_desktop_options good = {100, 100, 1, NULL};
+  ext_desktop_options good = {100, 100, 1, NULL, false};
   CHECK(ext_desktop_create(&good, &second) == EXT_DESKTOP_LIMIT);
   pid_t pid;
   char *missing[] = {"no-such-program", NULL}, *directory[] = {"/tmp", NULL}, *broken[] = {"=x", NULL};
@@ -325,15 +325,147 @@ static void test_terminal(void) {
   CHECK(ext_desktop_destroy(d, 1000) == EXT_DESKTOP_OK);
 }
 
+static void create_x11(double scale) {
+  ext_desktop_options options = {800, 600, scale, dir, true};
+  CHECK(ext_desktop_create(&options, &d) == EXT_DESKTOP_OK);
+}
+static ext_desktop_window open_x11(const char *name, const char *color, const char *mode) {
+  ext_desktop_window windows[8];
+  size_t before = ext_desktop_windows(d, windows, 8);
+  pid_t pid;
+  char *argv[] = {(char *)x11_program, path(name), (char *)color, "400", "300", (char *)mode, NULL};
+  CHECK(ext_desktop_launch(d, argv, env, &pid) == EXT_DESKTOP_OK);
+  UNTIL(ext_desktop_windows(d, windows, 8) == before + 1);
+  CHECK(windows[0].pid == pid && windows[0].focused && windows[0].process_start_id[0]);
+  return windows[0];
+}
+static ext_desktop_box bounds(uint64_t id) {
+  ext_desktop_window windows[8];
+  size_t n = ext_desktop_windows(d, windows, 8);
+  for (size_t i = 0; i < n; i++) if (windows[i].id == id) return windows[i].bounds;
+  return (ext_desktop_box){0};
+}
+static int x_servers(void) {
+  FILE *f = popen("pgrep -xc Xwayland -P $PPID", "r"); /* this process's own */
+  int n = -1;
+  CHECK(f && fscanf(f, "%d", &n) == 1);
+  pclose(f);
+  return n;
+}
+
+static void test_x11(void) {
+  create_x11(2);
+  ext_desktop_window wayland = open_window("wayland", "ff00ff00", "400", "300", NULL, NULL);
+  CHECK(strstr(slurp("wayland"), "env DISPLAY=:") && x_servers() == 0); /* the first X11 program starts it */
+  ext_desktop_window red = open_x11("xred", "ff0000", NULL), blue = open_x11("xblue", "0000ff", NULL);
+  CHECK(x_servers() == 1 && logged("xred", "screen 800 600"));
+  CHECK(red.bounds.width == 400 && red.bounds.height == 300 && blue.bounds.x != red.bounds.x);
+
+  /* Drawn where it says it is, and captured alone while blue covers it. */
+  UNTIL(shown((blue.bounds.x + 10) * 2, (blue.bounds.y + 10) * 2) == 0xff0000ff);
+  CHECK(captured(red.id, 799, 599) == 0xffff0000 && captured(red.id, 200, 200) == 0xffff0000);
+
+  /* Input goes to the window it names, across both kinds. */
+  clear("xred"), clear("xblue");
+  CHECK(ext_desktop_move(d, red.id, 50, 60) == EXT_DESKTOP_OK);
+  UNTIL(logged("xred", "enter 50 60") || logged("xred", "motion 50 60"));
+  CHECK(!strstr(slurp("xblue"), "motion"));
+  const char *plain = "Hello, X11!\n{}|~ 0123456789 ABCXYZ", *text = "wörld ñ 漢字 😀 mixed";
+  for (int round = 0; round < 5; round++) {
+    clear("xred"), clear("xblue"), clear("wayland");
+    CHECK(ext_desktop_text(d, red.id, plain) == EXT_DESKTOP_OK && ext_desktop_text(d, blue.id, text) == EXT_DESKTOP_OK);
+    CHECK(ext_desktop_text(d, wayland.id, text) == EXT_DESKTOP_OK && ext_desktop_text(d, red.id, "z") == EXT_DESKTOP_OK);
+    UNTIL(strstr(slurp("xred"), "text z\n") && typed("xblue", text) && typed("wayland", text));
+    char want[128];
+    snprintf(want, sizeof want, "%sz", plain);
+    CHECK(typed("xred", want));
+  }
+  static char longer[5001];
+  for (int i = 0; i < 5000; i++) longer[i] = (char)('!' + i % 94);
+  clear("xblue");
+  CHECK(ext_desktop_text(d, blue.id, longer) == EXT_DESKTOP_OK);
+  UNTIL(typed("xblue", longer));
+  clear("xblue");
+  CHECK(ext_desktop_key(d, blue.id, "a", EXT_DESKTOP_CONTROL) == EXT_DESKTOP_OK && ext_desktop_key(d, blue.id, "f5", 0) == EXT_DESKTOP_OK);
+  UNTIL(logged("xblue", "key control+a") && logged("xblue", "key F5"));
+
+  clear("xred");
+  CHECK(ext_desktop_click(d, red.id, 10, 20, EXT_DESKTOP_RIGHT) == EXT_DESKTOP_OK);
+  UNTIL(logged("xred", "button 3 1") && logged("xred", "button 3 0"));
+  CHECK(ext_desktop_scroll(d, red.id, 10, 20, 0, 45) == EXT_DESKTOP_OK);
+  UNTIL(logged("xred", "button 5 1"));
+  CHECK(ext_desktop_drag(d, red.id, 10, 20, 110, 220) == EXT_DESKTOP_OK);
+  UNTIL(logged("xred", "motion 60 120") && logged("xred", "motion 110 220") && logged("xred", "button 1 0"));
+
+  /* It may move itself, stay inside the desktop, cover it, and go back. */
+  CHECK(ext_desktop_key(d, red.id, "f2", 0) == EXT_DESKTOP_OK);
+  UNTIL(bounds(red.id).x == 300 && bounds(red.id).y == 200 && bounds(red.id).width == 150 && bounds(red.id).height == 90);
+  CHECK(ext_desktop_key(d, red.id, "f3", 0) == EXT_DESKTOP_OK);
+  UNTIL(bounds(red.id).x == 0 && bounds(red.id).width == 800 && bounds(red.id).height == 600 && logged("xred", "size 800 600"));
+  CHECK(ext_desktop_key(d, red.id, "f3", 0) == EXT_DESKTOP_OK);
+  UNTIL(bounds(red.id).x == 300 && bounds(red.id).width == 150);
+
+  /* A menu is a window above the others that takes no focus from its owner. */
+  ext_desktop_window owner = open_x11("xmenu", "ffffff", "menu"), windows[8];
+  size_t before = ext_desktop_windows(d, windows, 8);
+  CHECK(ext_desktop_click(d, owner.id, 380, 290, EXT_DESKTOP_LEFT) == EXT_DESKTOP_OK);
+  UNTIL(ext_desktop_windows(d, windows, 8) == before + 1);
+  ext_desktop_window menu = windows[0];
+  CHECK(menu.pid == owner.pid && !menu.focused && windows[1].id == owner.id && windows[1].focused);
+  CHECK(menu.bounds.x == owner.bounds.x + 380 && menu.bounds.y == owner.bounds.y + 290 && menu.bounds.width == 120);
+  CHECK(ext_desktop_key(d, owner.id, "down", 0) == EXT_DESKTOP_OK); /* raises the owner, under its menu */
+  UNTIL(shown((menu.bounds.x + 5) * 2, (menu.bounds.y + 5) * 2) == 0xff0000ff && captured(menu.id, 5, 5) == 0xff0000ff);
+  clear("xmenu");
+  CHECK(ext_desktop_key(d, menu.id, "up", 0) == EXT_DESKTOP_OK);
+  UNTIL(logged("xmenu", "key Up"));
+  CHECK(ext_desktop_click(d, menu.id, 5, 6, EXT_DESKTOP_LEFT) == EXT_DESKTOP_OK);
+  UNTIL(logged("xmenu", "menu button 1 1") && ext_desktop_windows(d, windows, 8) == before);
+  CHECK(ext_desktop_click(d, menu.id, 5, 6, EXT_DESKTOP_LEFT) == EXT_DESKTOP_STALE);
+
+  /* Losing the X server closes its windows and nothing else. */
+  CHECK(!system("pkill -KILL -x Xwayland -P $PPID"));
+  UNTIL(ext_desktop_windows(d, windows, 8) == 1);
+  CHECK(windows[0].id == wayland.id && windows[0].focused);
+  CHECK(ext_desktop_destroy(d, 1000) == EXT_DESKTOP_OK && x_servers() == 0);
+
+  /* An X11 program that ignores the request to stop is killed, and so is its server. */
+  create_x11(1);
+  ext_desktop_window stubborn = open_x11("xstubborn", "ff0000", "stubborn");
+  double began = seconds();
+  CHECK(ext_desktop_destroy(d, 300) == EXT_DESKTOP_OK && !alive(stubborn.pid) && x_servers() == 0 && seconds() - began < 3);
+}
+
+static void test_xterm(void) {
+  if (access("/usr/bin/xterm", X_OK)) {
+    printf("xterm is not installed: skipped\n");
+    return;
+  }
+  create_x11(1);
+  char script[256];
+  snprintf(script, sizeof script, "read -r line; printf 'text %%s\\n' \"$line\" >%s; exec sleep 60", path("xterm"));
+  char *argv[] = {"xterm", "-u8", "-e", "sh", "-c", script, NULL};
+  char *const terminal[] = {"PATH=/usr/bin:/bin", "HOME=/tmp", "LC_ALL=C.UTF-8", NULL};
+  pid_t pid;
+  CHECK(ext_desktop_launch(d, argv, terminal, &pid) == EXT_DESKTOP_OK);
+  ext_desktop_window window;
+  UNTIL(ext_desktop_windows(d, &window, 1) == 1);
+  CHECK(window.pid == pid);
+  const char *line = "grüße 漢字 {}|~ \"quoted\" $HOME";
+  CHECK(ext_desktop_text(d, window.id, line) == EXT_DESKTOP_OK && ext_desktop_key(d, window.id, "enter", 0) == EXT_DESKTOP_OK);
+  UNTIL(typed("xterm", line));
+  CHECK(ext_desktop_destroy(d, 1000) == EXT_DESKTOP_OK);
+}
+
 int main(int argc, char **argv) {
-  CHECK((argc == 2 || argc == 3) && mkdtemp(dir)); /* CLIENT [TEST] */
-  program = argv[1];
+  CHECK((argc == 3 || argc == 4) && mkdtemp(dir)); /* CLIENT X11 [TEST] */
+  program = argv[1], x11_program = argv[2];
   struct { const char *name; void (*run)(void); } tests[] = {
       {"options", test_options}, {"windows", test_windows}, {"input", test_input},
-      {"menu", test_menu}, {"events", test_events}, {"isolation", test_isolation}, {"terminal", test_terminal}};
+      {"menu", test_menu}, {"events", test_events}, {"isolation", test_isolation}, {"terminal", test_terminal},
+      {"x11", test_x11}, {"xterm", test_xterm}};
   bool ran = false;
   for (size_t i = 0; i < sizeof tests / sizeof *tests; i++) {
-    if (argc == 3 && strcmp(argv[2], tests[i].name)) continue;
+    if (argc == 4 && strcmp(argv[3], tests[i].name)) continue;
     double began = seconds();
     ran = true;
     tests[i].run();

@@ -34,7 +34,7 @@ docker run --rm --init --network none --security-opt seccomp=unconfined --securi
     XDG_RUNTIME_DIR=$directory WAYLAND_DISPLAY=wayland-0 exec /tmp/build/desktop/desktop_client "$directory/outsider" ff0000ff 10 10
   ) &
   ctest --test-dir /tmp/build --output-on-failure --parallel 4
-  [[ -z $RELEASE ]] || python3 /ext/'"$source"'/guest/test.py /tmp/release/desktop-linux /tmp/build/desktop/desktop_client /ext/tests/fixtures/system
+  [[ -z $RELEASE ]] || python3 /ext/'"$source"'/guest/test.py /tmp/release/desktop-linux /tmp/build/desktop/desktop_client /ext/tests/fixtures/system /tmp/build/desktop/desktop_x11
 '
 # With them, the guest must refuse to create a desktop rather than share the user's session.
 docker run --rm --init --network none -v "$PWD/$source/guest:/guest:ro" -v "$output:/output:ro" "$image" \

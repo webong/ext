@@ -1,6 +1,6 @@
 """Drives the desktop guest as a host does, over ext.io.pc/v1 JSON lines, with real programs.
 
-test.py GUEST CLIENT FIXTURES            the contract's fixtures and a live desktop
+test.py GUEST CLIENT FIXTURES X11        the contract's fixtures and a live desktop
 test.py --refused GUEST                  a system without private namespaces: create is unavailable
 """
 import base64
@@ -8,6 +8,7 @@ import datetime
 import json
 import os
 import signal
+import socket
 import struct
 import subprocess
 import sys
@@ -155,7 +156,7 @@ def fixtures(guest, folder):
     print(f"fixtures ok: {ran} cases")
 
 
-def live(binary, client):
+def live(binary, client, x11):
     folder = tempfile.mkdtemp(prefix="ext-guest-test-")
     # The user's session, which no program of a desktop may reach.
     session = os.path.join(folder, "session")
@@ -245,7 +246,7 @@ def live(binary, client):
 
     # What the program got, and what it can reach.
     text = read(log("red"))
-    assert "env DISPLAY=(unset)" in text and "env KEEP=(unset)" in text
+    assert "env DISPLAY=:" in text and "env KEEP=(unset)" in text
     outside = subprocess.Popen(["sleep", "60"])  # a process of the user's, outside every desktop
     probe = f"""exec >{log('probe')} 2>&1
 echo "given=$GIVEN kept=$KEPT"
@@ -263,6 +264,23 @@ echo done"""
     assert "CapBnd:\t0000000000000000" in text and outside.poll() is None, text
     outside.kill()
     outside.wait()
+
+    # X11 programs run too, on an X server of the desktop's own that nothing outside reaches.
+    drawn = launch(desktop, x11, log("x11"), "ff8000", "120", "90")
+    item = until(lambda: next((w for w in guest.call(DESKTOP, "windows", {"desktop": desktop, "limit": 16})["windows"]
+                               if w["pid"] == drawn["pid"]), None))
+    guest.call(SESSION, "bind", {"window": item["window"]})
+    shot = guest.call(SESSION, "capture", {**capture, "window": item["window"]})
+    guest.call(SESSION, "input", {"window": item["window"], "capture": shot["capture"], "input": {"kind": "keyboard-text", "text": "x11 ok"},
+                                  "max_text_runes": 100, "timeout_ms": 5000})
+    until(lambda: "text k" in read(log("x11")))
+    display = read(log("x11")).split("env DISPLAY=:")[1].split()[0]
+    for address in (f"\0/tmp/.X11-unix/X{display}", f"/tmp/.X11-unix/X{display}"):
+        with socket.socket(socket.AF_UNIX) as probe:
+            assert probe.connect_ex(address), "the desktop's X server is reachable from outside"
+    launch(other, "sh", "-c", f"ls /tmp/.X11-unix >{log('sockets')}; DISPLAY=:{display} {x11} {log('other')} 0 9 9")
+    until(lambda: "refused" in read(log("other")))
+    assert read(log("sockets")).split() != [f"X{display}"], "two desktops share an X server"
 
     # A desktop whose process dies has ended, and its programs with it.
     lost = launch(other, client, log("lost"), "ffffffff", "50", "50", "stubborn")
@@ -314,5 +332,5 @@ if __name__ == "__main__":
         guest = Guest(sys.argv[1])
         fixtures(guest, sys.argv[3])
         assert guest.close() == 0
-        live(sys.argv[1], sys.argv[2])
+        live(sys.argv[1], sys.argv[2], sys.argv[4])
         killed(sys.argv[1], sys.argv[2])

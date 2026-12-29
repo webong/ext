@@ -55,6 +55,6 @@ endif()
 if(BUILD_TESTING)
   find_package(Python3 REQUIRED COMPONENTS Interpreter)
   add_test(NAME guest COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test.py
-    $<TARGET_FILE:desktop-linux> $<TARGET_FILE:desktop_client> ${REPOSITORY}/tests/fixtures/system)
+    $<TARGET_FILE:desktop-linux> $<TARGET_FILE:desktop_client> ${REPOSITORY}/tests/fixtures/system $<TARGET_FILE:desktop_x11>)
   set_tests_properties(guest PROPERTIES TIMEOUT 120)
 endif()

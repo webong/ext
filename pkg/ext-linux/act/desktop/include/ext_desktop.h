@@ -4,8 +4,8 @@
  * windows, their pixels and their input. It drives no screen and reads no input device.
  *
  * A process holds one desktop at a time and belongs to it. ext_desktop_create makes the process the
- * subreaper of everything the desktop starts, and ext_desktop_destroy stops every descendant, so a
- * program that starts processes of its own gives the desktop a process apart.
+ * subreaper of everything the desktop starts and has it ignore SIGPIPE, and ext_desktop_destroy stops
+ * every descendant, so a program that starts processes of its own gives the desktop a process apart.
  *
  * Call every function from one thread. Nothing happens between calls: the caller polls
  * ext_desktop_fd and runs ext_desktop_dispatch. Sizes and positions are in points, and pixels are
@@ -51,6 +51,10 @@ typedef struct {
    * NULL opens no socket by name: each program then gets one connection, through WAYLAND_SOCKET,
    * which is all a program that may not create a socket can use. */
   const char *runtime_dir;
+  /* Runs X11 programs too, when the system has XWayland; the first one starts it. The X server
+   * listens in /tmp/.X11-unix and on an abstract socket and lets in whoever reaches them, so ask for
+   * it only in a mount namespace with a private /tmp/.X11-unix and a private network namespace. */
+  bool x11;
 } ext_desktop_options;
 
 ext_desktop_status ext_desktop_create(const ext_desktop_options *options, ext_desktop **out);
@@ -115,7 +119,8 @@ typedef struct {
   uint8_t *pixels;
 } ext_desktop_image;
 
-/* The window's own content, whatever covers it, with its popups where they overlap its bounds. */
+/* The window's own content, whatever covers it, with its popups where they overlap its bounds. An
+ * X11 program's menus are windows of their own instead: listed, never focused, above the others. */
 ext_desktop_status ext_desktop_capture_window(ext_desktop *desktop, uint64_t window, int max_pixels, ext_desktop_image *out);
 /* The whole desktop as it was last drawn. */
 ext_desktop_status ext_desktop_capture(ext_desktop *desktop, int max_pixels, ext_desktop_image *out);

@@ -19,7 +19,24 @@ The library is not a sandbox. Programs run as the calling user with that user's 
 D-Bus sockets; it only leaves the session's variables out of their environment. Isolation is the
 caller's, and the guest adds it.
 
-There is no XWayland yet, so X11 programs don't run.
+## X11 programs
+
+With `x11` set in its options, the desktop runs X11 programs through the system's XWayland, which the
+first of them starts and which ends when they have been gone for ten seconds. Without XWayland on the
+system, programs get no `DISPLAY`. The X server lets in every process that reaches its sockets, in
+`/tmp/.X11-unix` and in the network namespace, so a caller sets `x11` only where both are private.
+
+X11 windows are listed, captured and driven like the others, with two differences:
+
+- a menu or tooltip is a window of its own, above the others, that never has the focus. A Wayland
+  program's menu is part of its window;
+- text with characters that a US keyboard lacks takes 100 ms more for each 47 different ones, because
+  an X11 program looks characters up in the keymap of the moment.
+
+An X11 program is drawn at a scale of 1 and enlarged on a desktop with a larger scale.
+
+## Processes
+
 A process holds one desktop at a time and becomes the subreaper of its programs, so a program with
 other children gives the desktop a process of its own.
 
@@ -41,4 +58,4 @@ scripts/linux-desktop.sh
 
 It builds the container in [`Dockerfile`](Dockerfile) (a few minutes the first time) and runs the
 tests with AddressSanitizer and UndefinedBehaviorSanitizer. They drive real Wayland programs, among
-them the foot terminal, and check what those programs received and drew.
+them the foot terminal, and X11 ones, among them xterm, and check what those programs received and drew.

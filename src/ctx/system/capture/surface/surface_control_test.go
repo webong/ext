@@ -87,9 +87,17 @@ func TestSurfaceControlWireFixture(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	type controlCase struct {
+		Name      string          `json:"name"`
+		Operation string          `json:"operation"`
+		Request   json.RawMessage `json:"request"`
+		Code      *string         `json:"code"`
+	}
 	var cases struct {
-		Capture CaptureRequest `json:"capture"`
-		Input   InputRequest   `json:"input"`
+		Capture           CaptureRequest `json:"capture"`
+		Input             InputRequest   `json:"input"`
+		Requests          []controlCase  `json:"requests"`
+		DarwinUnsupported []controlCase  `json:"darwin_unsupported"`
 	}
 	if err := json.Unmarshal(data, &cases); err != nil {
 		t.Fatal(err)
@@ -99,5 +107,47 @@ func TestSurfaceControlWireFixture(t *testing.T) {
 	}
 	if err := cases.Input.Validate(); err != nil {
 		t.Fatalf("input fixture: %v", err)
+	}
+	if len(cases.Requests) == 0 || len(cases.DarwinUnsupported) == 0 {
+		t.Fatal("missing control request or darwin_unsupported fixtures")
+	}
+	for _, c := range cases.Requests {
+		t.Run("request/"+c.Name, func(t *testing.T) {
+			var err error
+			switch c.Operation {
+			case "capture":
+				var req CaptureRequest
+				if err = json.Unmarshal(c.Request, &req); err == nil {
+					err = req.Validate()
+				}
+			case "input":
+				var req InputRequest
+				if err = json.Unmarshal(c.Request, &req); err == nil {
+					err = req.Validate()
+				}
+			default:
+				t.Fatalf("unknown control operation %q", c.Operation)
+			}
+			if c.Code == nil && err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if c.Code != nil && err == nil {
+				t.Fatalf("expected %s, got nil", *c.Code)
+			}
+		})
+	}
+	for _, c := range cases.DarwinUnsupported {
+		t.Run("darwin_unsupported/"+c.Name, func(t *testing.T) {
+			if c.Code == nil || *c.Code != SessionCodeUnsupported {
+				t.Fatalf("code = %v, want unsupported", c.Code)
+			}
+			var req InputRequest
+			if err := json.Unmarshal(c.Request, &req); err != nil {
+				t.Fatalf("decode: %v", err)
+			}
+			if err := req.Validate(); err != nil {
+				t.Fatalf("request must be wire-valid before platform refusal: %v", err)
+			}
+		})
 	}
 }

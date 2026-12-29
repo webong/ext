@@ -49,5 +49,27 @@ final class SystemControlTests: XCTestCase {
         XCTAssertNil(object["captureId"])
         XCTAssertNil(object["expiresAt"])
     }
+
+    @MainActor
+    func testExplicitIsolatedDesktopScopeAndKeyMapping() throws {
+        let userController = SystemSurfaceController()
+        XCTAssertEqual(userController.controlScope, .userDesktop)
+        XCTAssertFalse(userController.keyboardSupported)
+        XCTAssertEqual(userController.supportedInputKinds, ["pointer-click", "pointer-drag", "pointer-scroll"])
+
+        let isolated = SystemSurfaceController(scope: .isolatedDesktop)
+        XCTAssertEqual(isolated.controlScope, .isolatedDesktop)
+        XCTAssertTrue(isolated.keyboardSupported)
+        XCTAssertEqual(isolated.supportedInputKinds, [
+            "pointer-move", "pointer-click", "pointer-drag",
+            "pointer-scroll", "keyboard-text", "keyboard-key",
+        ])
+
+        XCTAssertEqual(SystemSurfaceController.virtualKeyCode(for: "enter"), 36)
+        XCTAssertEqual(SystemSurfaceController.virtualKeyCode(for: "ESCAPE"), 53)
+        XCTAssertNil(SystemSurfaceController.virtualKeyCode(for: "unknown"))
+        XCTAssertEqual(SystemSurfaceController.modifierFlags(for: ["command", "SHIFT"]), [.maskCommand, .maskShift])
+        XCTAssertNil(SystemSurfaceController.modifierFlags(for: ["meta"]))
+    }
 #endif
 }

@@ -86,6 +86,13 @@ public struct SurfaceControlOptions: Equatable, Sendable {
     }
 }
 
+/// Declares whether `SystemSurfaceController` runs on the user's own macOS desktop (the default)
+/// or inside an isolated desktop/VM session that its provider owns (`docs/adr-agent-desktop.md`).
+/// The provider must opt into `.isolatedDesktop` explicitly; the controller never guesses.
+public enum SurfaceControlScope: String, Equatable, Sendable {
+    case userDesktop = "user-desktop"
+    case isolatedDesktop = "isolated-desktop"
+}
 /// Local capture and window-addressed pointer input primitives for observed macOS
 /// windows. It owns no allowlist, approval UI, remote protocol, or long-lived
 /// input session. Every call revalidates the opaque surface and process start.
@@ -128,17 +135,36 @@ public final class SystemSurfaceController {
     }
 
     private let options: SurfaceControlOptions
+    private let scope: SurfaceControlScope
     private let beforeDelivery: (() throws -> Void)?
     private let processStart: ((Int) -> String?)?
 
     /// `beforeDelivery` can enforce a caller deadline immediately before input submission.
     public init(options: SurfaceControlOptions = try! SurfaceControlOptions(),
+                scope: SurfaceControlScope = .userDesktop,
                 beforeDelivery: (() throws -> Void)? = nil,
                 processStart: ((Int) -> String?)? = nil) {
         self.options = options
+        self.scope = scope
         self.beforeDelivery = beforeDelivery
         self.processStart = processStart
     }
+
+    /// The scope this controller was explicitly configured with.
+    public var controlScope: SurfaceControlScope { scope }
+
+    /// The portable input kinds available under this controller's scope.
+    public var supportedInputKinds: [String] {
+        switch scope {
+        case .userDesktop:
+            return ["pointer-click", "pointer-drag", "pointer-scroll"]
+        case .isolatedDesktop:
+            return ["pointer-move", "pointer-click", "pointer-drag", "pointer-scroll", "keyboard-text", "keyboard-key"]
+        }
+    }
+
+    /// Whether keyboard input is supported under this controller's scope.
+    public var keyboardSupported: Bool { scope == .isolatedDesktop }
 
     /// Lists up to `limit` on-screen windows owned by the specified running process.
     public func windows(pid: Int, limit: Int = 256) throws -> [WindowInfo] {
@@ -207,12 +233,23 @@ public final class SystemSurfaceController {
         return SurfaceCapture(format: "image/png", width: image.width, height: image.height, data: data)
     }
 
-    /// Validates the selected window and point. AppKit can forward one posted mouse move to
-    /// multiple windows in the process, so a standalone move returns `unsupported`.
+    /// Moves the pointer to a window-local point. On `.userDesktop` this returns `unsupported`
+    /// because AppKit can forward one posted move to multiple windows; on `.isolatedDesktop`
+    /// (explicitly configured by an isolated desktop or VM provider) it posts to
+    /// `kCGSessionEventTap`, never `kCGHIDEventTap`.
     public func move(window: WindowInfo, x: Int, y: Int) throws {
         let native = try requireFocusedWindow(window)
-        _ = try point(native.info, x: x, y: y)
-        throw SurfaceControlError.unsupported
+        let location = try point(native.info, x: x, y: y)
+        guard scope == .isolatedDesktop else {
+            throw SurfaceControlError.unsupported
+        }
+        guard CGPreflightPostEventAccess() else { throw SurfaceControlError.permissionDenied }
+        if let beforeDelivery { try beforeDelivery() }
+        guard let event = CGEvent(mouseEventSource: nil, mouseType: .mouseMoved,
+                                  mouseCursorPosition: location, mouseButton: .left) else {
+            throw SurfaceControlError.nativeFailure
+        }
+        event.post(tap: .cgSessionEventTap)
     }
 
     /// Clicks the selected window at a window-local point. The window must be the focused window
@@ -333,24 +370,87 @@ public final class SystemSurfaceController {
         try post([(event, CGPoint(x: x, y: y))], to: native)
     }
 
-    /// Validates the selected window. macOS does not guarantee exact-window key delivery.
+    /// Types text into the selected window. On `.userDesktop` this returns `unsupported`; on
+    /// `.isolatedDesktop` it posts Unicode key events through `kCGSessionEventTap` (never HID).
     public func type(window: WindowInfo, text: String) throws {
         _ = try requireFocusedWindow(window)
         guard !text.isEmpty, text.count <= options.maxTextLength else {
             throw SurfaceControlError.invalidInput
         }
-        try refuseUnaddressableKeyboardInput()
+        guard scope == .isolatedDesktop else {
+            try refuseUnaddressableKeyboardInput()
+        }
+        guard CGPreflightPostEventAccess() else { throw SurfaceControlError.permissionDenied }
+        if let beforeDelivery { try beforeDelivery() }
+        for scalar in text.unicodeScalars {
+            let units = Array(String(scalar).utf16)
+            guard let down = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true),
+                  let up = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false) else {
+                throw SurfaceControlError.nativeFailure
+            }
+            units.withUnsafeBufferPointer { buf in
+                guard let base = buf.baseAddress else { return }
+                down.keyboardSetUnicodeString(stringLength: buf.count, unicodeString: base)
+                up.keyboardSetUnicodeString(stringLength: buf.count, unicodeString: base)
+            }
+            down.post(tap: .cgSessionEventTap)
+            up.post(tap: .cgSessionEventTap)
+        }
     }
 
-    /// Validates the selected window. macOS does not guarantee exact-window key delivery.
+    /// Presses one named key with optional modifiers. On `.userDesktop` this returns
+    /// `unsupported`; on `.isolatedDesktop` it posts through `kCGSessionEventTap` (never HID).
     public func press(window: WindowInfo, key: String, modifiers: Set<String> = []) throws {
         _ = try requireFocusedWindow(window)
-        let keys = ["enter", "tab", "escape", "space", "left", "right", "down", "up", "backspace", "delete"]
-        let allowedModifiers = ["command", "control", "alt", "shift"]
-        guard keys.contains(key.lowercased()), modifiers.allSatisfy({ allowedModifiers.contains($0.lowercased()) }) else {
+        guard let virtualKey = Self.virtualKeyCode(for: key),
+              let flags = Self.modifierFlags(for: modifiers) else {
             throw SurfaceControlError.invalidInput
         }
-        try refuseUnaddressableKeyboardInput()
+        guard scope == .isolatedDesktop else {
+            try refuseUnaddressableKeyboardInput()
+        }
+        guard CGPreflightPostEventAccess() else { throw SurfaceControlError.permissionDenied }
+        if let beforeDelivery { try beforeDelivery() }
+        guard let down = CGEvent(keyboardEventSource: nil, virtualKey: virtualKey, keyDown: true),
+              let up = CGEvent(keyboardEventSource: nil, virtualKey: virtualKey, keyDown: false) else {
+            throw SurfaceControlError.nativeFailure
+        }
+        down.flags = flags
+        up.flags = flags
+        down.post(tap: .cgSessionEventTap)
+        up.post(tap: .cgSessionEventTap)
+    }
+
+    /// Maps portable `ext.system.surface` key names to macOS hardware-independent virtual keycodes.
+    static func virtualKeyCode(for key: String) -> CGKeyCode? {
+        switch key.lowercased() {
+        case "enter": return 36
+        case "tab": return 48
+        case "space": return 49
+        case "backspace": return 51
+        case "escape": return 53
+        case "delete": return 117
+        case "left": return 123
+        case "right": return 124
+        case "down": return 125
+        case "up": return 126
+        default: return nil
+        }
+    }
+
+    /// Maps portable modifier names to `CGEventFlags`.
+    static func modifierFlags(for modifiers: Set<String>) -> CGEventFlags? {
+        var flags: CGEventFlags = []
+        for modifier in modifiers {
+            switch modifier.lowercased() {
+            case "command": flags.insert(.maskCommand)
+            case "control": flags.insert(.maskControl)
+            case "alt": flags.insert(.maskAlternate)
+            case "shift": flags.insert(.maskShift)
+            default: return nil
+            }
+        }
+        return flags
     }
 
     private func refuseUnaddressableKeyboardInput() throws -> Never {

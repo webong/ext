@@ -1,0 +1,16 @@
+# macOS desktop VM resource guest
+
+`ExtDesktopGuest` is a private Ext package executable (`system.desktop.darwin`) that serves
+`ext.system.desktop/v1` over `ext.io.pc/v1` JSON lines using `ExtDesktop` and Apple's
+`Virtualization.framework`.
+
+## Configuration
+
+The caller selects the base VM image explicitly through environment variables:
+
+- **macOS guest (Apple Silicon):** set `EXT_DESKTOP_MACOS_BUNDLE` to a prepared VM bundle
+  directory containing `disk.img`, `aux.img`, and `hardware-model.bin`.
+- **Linux guest:** set `EXT_DESKTOP_LINUX_KERNEL` and `EXT_DESKTOP_LINUX_DISK` (optionally
+  `EXT_DESKTOP_LINUX_INITRD` and `EXT_DESKTOP_LINUX_CMDLINE`).
+
+The executable must be signed with `com.apple.security.virtualization` before launching live VMs.

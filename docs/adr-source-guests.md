@@ -1,7 +1,8 @@
 # Source guests in the host's interpreter
 
-Status: accepted (2026-12-28). Go is implemented (`pkg/ext-go/yaegi`, runtime `go-source`). The
-Lua, PHP, Ruby and Python runtimes are decided here and not yet built.
+Status: accepted (2026-12-28). Go is implemented (`pkg/ext-go/yaegi`, runtime `go-source`), and
+Lua (`engine:source` in `pkg/ext-lua`'s `ext_io.host`, runtime `lua-source`, 2026-12-29). The PHP,
+Ruby and Python runtimes are decided here and not yet built.
 
 ## Context
 
@@ -74,7 +75,8 @@ rather than keep its own, so this belongs to Ext.
    ABI guest does. Where the language can enforce a limit, the runtime enforces it and the host
    chooses it: yaegi limits imports to an allow-list, and the Lua runtime evaluates the guest in an
    environment table holding only what the host grants, with `io`, `os`, `debug`, `package`,
-   `require`, `load`, `loadfile` and `dofile` left out unless granted. PHP, Ruby and Python have no
+   `load`, `loadfile` and `dofile` left out unless granted, and a `require` that loads only the
+   guest SDK and the tree's own modules unless the standard one is granted. PHP, Ruby and Python have no
    such mechanism, and their runtimes do not claim one: Python subinterpreters separate module
    state but are not a security boundary, and Ruby's `load(path, true)` keeps only the file's own
    top-level constants out of `Object`.
@@ -90,7 +92,9 @@ rather than keep its own, so this belongs to Ext.
      changes).
    - *Deadlines.* The engine stops waiting at the deadline and closes the session, but cannot stop
      interpreted code that does not return. Lua can: a count hook (`lua_sethook`) raises an error in
-     the guest at its deadline, except inside LuaJIT's compiled traces. PHP, Ruby and Python
+     the guest at its deadline, and at every instruction after, so the guest cannot catch it. LuaJIT
+     runs no hooks inside compiled traces, so the guest's state runs with its compiler off. Neither
+     stops a call inside a C function (`string.rep`, a pattern match). PHP, Ruby and Python
      guests must cooperate, as a C ABI guest must.
    - *No frames at first.* An extension created without `EXT_PLEDGE_BACKEND_FRAMES` serves no
      progress or reverse operations, and the engine refuses a descriptor that declares them, as it
@@ -105,7 +109,9 @@ rather than keep its own, so this belongs to Ext.
 ## Order
 
 1. Lua first, because it can enforce both an allow-list and a deadline, and so is the one runtime
-   that matches yaegi's limits.
+   that matches yaegi's limits. Built: its tests run the shared host cases on the conformance guest
+   as a source guest (`pkg/ext-lua/tests/test_source.lua`, from `scripts/host-cases.sh`) on every
+   Lua the host builds for.
 2. PHP next, for a host that already runs handlers in its own PHP process, so that it can select
    them as source guests rather than keep a registry of its own.
 3. Ruby and Python after, each as its host needs it.

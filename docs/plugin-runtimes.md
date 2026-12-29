@@ -215,8 +215,10 @@ applies to all C ABI guests, including Go `c-shared` libraries.
 A source guest is shipped as source and runs in the host's own interpreter instead of a child
 process. Go's is yaegi (`go-source`, above). Ext owns the same route for the interpreted SDKs:
 `lua-source`, `php-source`, `ruby-source` and `python-source`, each in its language's SDK beside
-its host. They are decided in [source guests](adr-source-guests.md) and not built yet; Lua comes
-first. The products and any other host use these runtimes rather than keep their own.
+its host. They are decided in [source guests](adr-source-guests.md). Lua's is built: `ext_io.host`'s
+`engine:source` ([its guide](../pkg/ext-lua/README.md#source-guests-in-this-process)); PHP comes
+next, then Ruby and Python. The products and any other host use these runtimes rather than keep
+their own.
 
 How one works, in every language:
 
@@ -241,7 +243,7 @@ What a source guest cannot have:
 | | Go (`go-source`) | Lua (`lua-source`) | PHP, Ruby, Python |
 | --- | --- | --- | --- |
 | Limits on what the guest reaches | an import allow-list | an environment table holding only what the host grants | none: the guest has the host's access |
-| Stopping a call at its deadline | stops the interpreter | a count hook, except in LuaJIT's compiled traces | only if the guest returns |
+| Stopping a call at its deadline | stops the interpreter | a count hook (on LuaJIT the guest's state runs with its compiler off), except inside a C function | only if the guest returns |
 | Two versions of one library | separate interpreters | separate states | no: one copy of each class or module per process |
 | Unloading | the interpreter goes with its session | a closed state is freed | no |
 
@@ -258,8 +260,8 @@ Declare the runtime from the backend profile:
 - `nativego`
 - `wasm/wasi-preview1`
 - `cshared`
-- `go-source`, and `lua-source`, `php-source`, `ruby-source` and `python-source` as their hosts
-  gain them ([source guests](adr-source-guests.md))
+- `go-source` and `lua-source`, and `php-source`, `ruby-source` and `python-source` as their
+  hosts gain them ([source guests](adr-source-guests.md))
 - Existing `inprocess`, `jsonline`, `hashicorp/grpc`, `hashicorp/netrpc`
 
 All currently advertise `ext.io.pc/v1`. Add supported profiles explicitly to

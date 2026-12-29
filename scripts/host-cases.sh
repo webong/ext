@@ -141,7 +141,10 @@ fi
 if wants_host lua; then
   echo "== the Lua host ($("${EXT_LUA:-lua}" -v 2>&1 | head -1))"
   CC="${EXT_LUA_CC:-${CC:-}}" scripts/ext-lua-host.sh "$build_dir/lua"
-  LUA_CPATH="$build_dir/lua/?.$([[ -n "$windows" ]] && echo dll || echo so)" "${EXT_LUA:-lua}" pkg/ext-lua/tests/run.lua test_host
+  lua_cpath="$build_dir/lua/?.$([[ -n "$windows" ]] && echo dll || echo so)"
+  LUA_CPATH="$lua_cpath" "${EXT_LUA:-lua}" pkg/ext-lua/tests/run.lua test_host
+  # lua-source guests: the same cases on a tree of Lua source in a state of its own.
+  LUA_CPATH="$lua_cpath" "${EXT_LUA:-lua}" pkg/ext-lua/tests/run.lua test_source
 fi
 if wants_host php; then
   echo "== the PHP host ($("${EXT_PHP:-php}" -r 'echo PHP_VERSION;'))"

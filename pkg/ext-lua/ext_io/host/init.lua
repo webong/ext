@@ -14,8 +14,9 @@
 --- loads the engine's shared library (libext_pledge_host) at run time. Requiring ext_io.guest (the
 --- guest) never loads either.
 ---
---- Guests may be JSON-line child processes (Engine:process) or libraries that export the C ABI of
---- ext_pledge_guest.h (Engine:shared_library). Native code in a shared library runs inside this process
+--- Guests may be JSON-line child processes (Engine:process), libraries that export the C ABI of
+--- ext_pledge_guest.h (Engine:shared_library), or trees of Lua source run in a Lua state of their own
+--- (Engine:source, runtime lua-source). Native code in a shared library runs inside this process
 --- with its full access.
 local core = require("ext_io.host.core")
 local json = require("ext_io.json")
@@ -198,6 +199,81 @@ function Engine:shared_library(descriptor, path, opts)
   opts = opts or {}
   return wrap(guard(self._engine.shared_library, self._engine, encode(descriptor), path,
     policy(opts.verify), policy(opts.authorize)))
+end
+
+-- package.path for a source guest's state: the directories this SDK's ext_io.source and
+-- ext_io.guest were found in (one directory in a checkout, the same tree once both rocks are
+-- installed), so the guest's state finds them there and nowhere else.
+local function module_root(name, file)
+  local found = package.searchpath and package.searchpath(name, package.path)
+  if not found then
+    for template in package.path:gmatch("[^;]+") do
+      local candidate = template:gsub("%?", (name:gsub("%.", "/")))
+      local f = io.open(candidate, "rb")
+      if f then
+        f:close()
+        found = candidate
+        break
+      end
+    end
+  end
+  if not found then error(name .. " is not on package.path", 4) end
+  local root = found:gsub("[/\\]", "/"):gsub(file .. "$", "")
+  return root
+end
+
+local function sdk_path()
+  local roots = { module_root("ext_io.source", "ext_io/source%.lua") }
+  local guest = module_root("ext_io.guest", "ext_io/guest/init%.lua")
+  if guest ~= roots[1] then roots[2] = guest end
+  local templates = {}
+  for _, root in ipairs(roots) do
+    templates[#templates + 1] = root .. "?.lua"
+    templates[#templates + 1] = root .. "?/init.lua"
+  end
+  return table.concat(templates, ";")
+end
+
+--- A host for a lua-source guest (docs/adr-source-guests.md): a package whose artifact is a tree
+--- of Lua source with init.lua at its root, run in this process in a Lua state of its own.
+--- directory is the tree's absolute path and digest its directory digest (64 lowercase
+--- hexadecimal digits, the manifest's sha256 for a tree artifact). When the host starts, after
+--- verify, the tree is read once into memory and held to the digest, and only those bytes are
+--- evaluated, as text, never bytecode. init.lua returns an ext_io.guest Guest:
+---
+---     local plugin = require("ext_io.guest")
+---     return plugin.Guest(descriptor, function(contract, operation, payload) return payload end)
+---
+--- The guest's environment holds the base functions that reach nothing outside its state,
+--- string, table, math, coroutine and utf8, and a require of the guest SDK and the tree's own
+--- modules. opts.grant lists what else it gets by name: io, os, debug, package, require (the
+--- standard one, which reads package.path), load, loadstring, loadfile, dofile, print and
+--- collectgarbage. A call that runs past its deadline, is canceled or outlives Host:close is
+--- stopped by a count hook, and the guest takes no further calls; on LuaJIT the guest's state
+--- runs with its compiler off, since compiled traces run no hooks. A long call into a C function
+--- (string.rep, a pattern match) is not interrupted. opts.max_source_bytes (default 16 MiB) and opts.max_source_files (default
+--- 4096) bound the tree; opts.verify and opts.authorize are as for Engine:process. The guest
+--- runs in this process: the state is the boundary of what it can name, not of what it can use
+--- up (memory, time inside C functions).
+local GRANTABLE = {
+  io = true, os = true, debug = true, package = true, require = true, load = true,
+  loadstring = true, loadfile = true, dofile = true, print = true, collectgarbage = true,
+}
+
+function Engine:source(descriptor, directory, digest, opts)
+  opts = opts or {}
+  for _, name in ipairs(opts.grant or {}) do
+    if not GRANTABLE[name] then error("cannot grant " .. tostring(name) .. " to a lua-source guest", 2) end
+  end
+  return wrap(guard(self._engine.source, self._engine, encode(descriptor), directory, digest,
+    opts.grant, sdk_path(), opts.max_source_bytes, opts.max_source_files,
+    policy(opts.verify), policy(opts.authorize)))
+end
+
+--- The directory digest of a tree on disk, as 64 lowercase hexadecimal digits: what a manifest
+--- records as a tree artifact's sha256.
+function Engine:directory_digest(directory)
+  return guard(self._engine.directory_digest, self._engine, directory)
 end
 
 --- Starts the guest and checks its handshake against the descriptor. timeout is in seconds

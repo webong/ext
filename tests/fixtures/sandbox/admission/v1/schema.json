@@ -48,6 +48,26 @@
         "desktop.user"
       ]
     },
+    "RefusalClass": {
+      "type": "string",
+      "enum": [
+        "filesystem",
+        "network",
+        "process",
+        "devices",
+        "environment",
+        "resources.memoryBytes",
+        "resources.milliCpu",
+        "resources.pids",
+        "resources.cpuTimeMs",
+        "resources.wallTimeMs",
+        "resources.openFiles",
+        "resources.writeBytes",
+        "lifecycle",
+        "desktop"
+      ],
+      "description": "The policy class a refusal names. Network, lifecycle and desktop refusals name the class, not a mode; a resource refusal names its bound."
+    },
     "Path": {
       "type": "object",
       "properties": {
@@ -318,7 +338,7 @@
       "type": "object",
       "properties": {
         "class": {
-          "$ref": "#/$defs/Class"
+          "$ref": "#/$defs/RefusalClass"
         },
         "path": {
           "type": "string"

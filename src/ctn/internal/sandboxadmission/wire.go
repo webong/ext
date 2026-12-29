@@ -70,6 +70,26 @@ const (
 	ClassDesktopUser                 Class = "desktop.user"
 )
 
+// RefusalClass: The policy class a refusal names. Network, lifecycle and desktop refusals name the class, not a mode; a resource refusal names its bound.
+type RefusalClass string
+
+const (
+	RefusalClassFilesystem           RefusalClass = "filesystem"
+	RefusalClassNetwork              RefusalClass = "network"
+	RefusalClassProcess              RefusalClass = "process"
+	RefusalClassDevices              RefusalClass = "devices"
+	RefusalClassEnvironment          RefusalClass = "environment"
+	RefusalClassResourcesMemoryBytes RefusalClass = "resources.memoryBytes"
+	RefusalClassResourcesMilliCPU    RefusalClass = "resources.milliCpu"
+	RefusalClassResourcesPids        RefusalClass = "resources.pids"
+	RefusalClassResourcesCPUTimeMs   RefusalClass = "resources.cpuTimeMs"
+	RefusalClassResourcesWallTimeMs  RefusalClass = "resources.wallTimeMs"
+	RefusalClassResourcesOpenFiles   RefusalClass = "resources.openFiles"
+	RefusalClassResourcesWriteBytes  RefusalClass = "resources.writeBytes"
+	RefusalClassLifecycle            RefusalClass = "lifecycle"
+	RefusalClassDesktop              RefusalClass = "desktop"
+)
+
 // Path: Access to one absolute path and everything below it.
 type Path struct {
 	// Absolute and slash-separated, with no empty, '.' or '..' component.
@@ -148,12 +168,12 @@ type Policy struct {
 }
 
 type Refusal struct {
-	Class  Class    `json:"class"`
-	Path   string   `json:"path,omitempty"`
-	Access []Access `json:"access,omitempty"`
-	Host   Host     `json:"host,omitzero"`
-	Port   int      `json:"port,omitempty"`
-	Name   string   `json:"name,omitempty"`
+	Class  RefusalClass `json:"class"`
+	Path   string       `json:"path,omitempty"`
+	Access []Access     `json:"access,omitempty"`
+	Host   Host         `json:"host,omitzero"`
+	Port   int          `json:"port,omitempty"`
+	Name   string       `json:"name,omitempty"`
 }
 
 // Report: What the prepared runner reports: where it ran, what it granted and what it actually enforced.

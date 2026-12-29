@@ -75,6 +75,7 @@ type fixtureFile struct {
 	Boundaries   []Boundary         `json:"boundaries"`
 	Classes      []string           `json:"classes"`
 	Reasons      []string           `json:"reasons"`
+	Refusals     []string           `json:"refusalClasses"`
 	Accept       []acceptCase       `json:"accept"`
 	Validate     []validateCase     `json:"validate"`
 	Grant        []grantCase        `json:"grant"`
@@ -196,6 +197,9 @@ func TestFixtureVocabulary(t *testing.T) {
 	}
 	if !reflect.DeepEqual(file.Classes, Classes) {
 		t.Errorf("classes %v, want %v", file.Classes, Classes)
+	}
+	if !reflect.DeepEqual(file.Refusals, RefusalClasses) {
+		t.Errorf("refusal classes %v, want %v", file.Refusals, RefusalClasses)
 	}
 	if want := []string{ReasonUnsupported, ReasonPermission, ReasonToolMissing}; !reflect.DeepEqual(file.Reasons, want) {
 		t.Errorf("reasons %v, want %v", file.Reasons, want)

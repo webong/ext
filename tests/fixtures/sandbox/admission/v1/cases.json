@@ -290,6 +290,46 @@
         },
         "exitCode": 0
       }
+    },
+    {
+      "name": "passed-with-refusals",
+      "result": {
+        "report": {
+          "boundary": "confined",
+          "driver": "landlock",
+          "grant": {
+            "network": {
+              "mode": "none"
+            },
+            "lifecycle": {
+              "mode": "fresh"
+            }
+          },
+          "refused": [
+            {
+              "class": "network"
+            },
+            {
+              "class": "resources.pids"
+            },
+            {
+              "class": "lifecycle"
+            },
+            {
+              "class": "desktop"
+            }
+          ],
+          "enforced": [
+            "filesystem",
+            "network.none",
+            "process",
+            "devices",
+            "environment",
+            "lifecycle.fresh"
+          ]
+        },
+        "exitCode": 0
+      }
     }
   ]
 }

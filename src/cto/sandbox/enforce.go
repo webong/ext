@@ -204,18 +204,26 @@ func (r Report) Validate() error {
 	return nil
 }
 
-func knownRefusalClass(class string) bool {
-	switch class {
-	case "filesystem", "network", "process", "devices", "environment", "lifecycle", "desktop":
-		return true
-	}
-	for _, field := range (Resources{}).fields() {
-		if class == "resources."+field.name {
-			return true
-		}
-	}
-	return false
+// RefusalClasses are the classes a Refusal names: the policy class, without a mode for network,
+// lifecycle and desktop, and the bound for resources.
+var RefusalClasses = []string{
+	"filesystem",
+	"network",
+	"process",
+	"devices",
+	"environment",
+	"resources.memoryBytes",
+	"resources.milliCpu",
+	"resources.pids",
+	"resources.cpuTimeMs",
+	"resources.wallTimeMs",
+	"resources.openFiles",
+	"resources.writeBytes",
+	"lifecycle",
+	"desktop",
 }
+
+func knownRefusalClass(class string) bool { return contains(RefusalClasses, class) }
 
 // Sandboxed reports whether a launch meets the evaluator isolation "sandboxed"
 // (docs/evaluator-adapters.md): its boundary is confined, runtime, container or kernel, every

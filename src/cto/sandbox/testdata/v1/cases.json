@@ -21,6 +21,11 @@
     "lifecycle.fresh", "lifecycle.workspace", "lifecycle.snapshot.filesystem", "lifecycle.snapshot.memory",
     "desktop.own", "desktop.user"
   ],
+  "refusalClasses": [
+    "filesystem", "network", "process", "devices", "environment",
+    "resources.memoryBytes", "resources.milliCpu", "resources.pids", "resources.cpuTimeMs", "resources.wallTimeMs", "resources.openFiles", "resources.writeBytes",
+    "lifecycle", "desktop"
+  ],
   "reasons": ["unsupported", "permission", "tool_missing"],
 
   "accept": [
@@ -452,6 +457,7 @@
      "result": {"report": {"boundary": "runtime", "grant": {}, "enforced": ["filesystem", "network.none", "process", "devices", "environment", "lifecycle.fresh"]}, "exitCode": 7, "stdout": "YXNzZXJ0aW9uIGZhaWxlZAo=", "stderr": "Ym9vbQo="}},
     {"name": "timed-out-after-admission",
      "result": {"report": {"boundary": "kernel", "grant": {}, "enforced": ["filesystem", "network.none", "process", "devices", "environment", "lifecycle.fresh"]}, "exitCode": -1, "timedOut": true}},
-    {"name": "own-desktop-enforced", "result": {"report": {"boundary": "confined", "grant": {"desktop": {"mode": "own"}}, "enforced": ["filesystem", "network.none", "process", "devices", "environment", "lifecycle.fresh", "desktop.own"]}, "exitCode": 0}}
+    {"name": "own-desktop-enforced", "result": {"report": {"boundary": "confined", "grant": {"desktop": {"mode": "own"}}, "enforced": ["filesystem", "network.none", "process", "devices", "environment", "lifecycle.fresh", "desktop.own"]}, "exitCode": 0}},
+    {"name": "passed-with-refusals", "result": {"report": {"boundary": "confined", "driver": "landlock", "grant": {"network": {"mode": "none"}, "lifecycle": {"mode": "fresh"}}, "refused": [{"class": "network"}, {"class": "resources.pids"}, {"class": "lifecycle"}, {"class": "desktop"}], "enforced": ["filesystem", "network.none", "process", "devices", "environment", "lifecycle.fresh"]}, "exitCode": 0}}
   ]
 }

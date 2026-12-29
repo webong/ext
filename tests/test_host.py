@@ -1,7 +1,7 @@
 """The host SDK (ext_io.host) on the C engine.
 
 It needs the engine's shared library (EXT_HOST_LIBRARY) and runs the shared host cases
-(lib/plugin/testdata/v1/host-cases.json) against the reference guest: EXT_GO_GUEST, the
+(lib/pledge/testdata/v1/host-cases.json) against the reference guest: EXT_GO_GUEST, the
 JSON-line Go guest, and EXT_GO_SHARED, the same guest as a C ABI library. Without them the
 tests are skipped, or fail when EXT_HOST_REQUIRED=1. scripts/ext-python-host.sh builds all
 three and runs this file."""
@@ -13,9 +13,9 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
-from ext_io import plugin  # noqa: E402
+from ext_io import guest  # noqa: E402
 
-FIXTURES = os.path.join(HERE, "..", "..", "..", "lib", "plugin", "testdata", "v1")
+FIXTURES = os.path.join(HERE, "..", "..", "..", "lib", "pledge", "testdata", "v1")
 REQUIRED = os.environ.get("EXT_HOST_REQUIRED") == "1"
 
 
@@ -45,7 +45,7 @@ class GuestImportTest(unittest.TestCase):
         # The guest stays dependency free: importing it does not import the host.
         import subprocess
 
-        code = "import sys; sys.path.insert(0, %r); from ext_io import plugin; print('ext_io.host' in sys.modules)" % os.path.join(HERE, "..")
+        code = "import sys; sys.path.insert(0, %r); from ext_io import guest; print('ext_io.host' in sys.modules)" % os.path.join(HERE, "..")
         out = subprocess.run([sys.executable, "-c", code], capture_output=True, check=True, text=True)
         self.assertEqual(out.stdout.strip(), "False")
 
@@ -53,7 +53,7 @@ class GuestImportTest(unittest.TestCase):
         from ext_io import host
 
         with self.assertRaises(OSError):
-            host.Engine("/does/not/exist/libext_plugin_host.so")
+            host.Engine("/does/not/exist/libext_pledge_host.so")
 
 
 class HostCasesTest(unittest.TestCase):
@@ -102,7 +102,7 @@ class HostCasesTest(unittest.TestCase):
         outcome, value = "result", None
         try:
             value = h.call(contract, step["call"], step.get("payload"), step.get("timeoutMs", 3000) / 1000.0)
-        except plugin.RemoteError as e:
+        except guest.RemoteError as e:
             outcome, value = "error", e
         except host.HostError as e:
             outcome, value = "status", e.status
@@ -146,7 +146,7 @@ class HostTest(unittest.TestCase):
         with self.eng.process(self.descriptor, self.guest, verify=verify, authorize=authorize) as h:
             h.start()
             self.assertEqual(h.call(self.contract, "echo", {"value": 1}), {"value": 1})
-        self.assertEqual(seen, {"verify": "ctx/conformance", "authorize": ("echo", {"value": 1})})
+        self.assertEqual(seen, {"verify": "ext/conformance", "authorize": ("echo", {"value": 1})})
 
     def test_a_raising_policy_denies(self):
         def authorize(_):
@@ -220,7 +220,7 @@ RUN = {"name": "reverse.test", "version": "v1"}
 
 class ReverseServicesTest(unittest.TestCase):
     """Reverse calls through Host.serve, against the C engine's scripted guest
-    (lib/plugin/tests/reverse.c; EXT_REVERSE_TEST_GUEST is the built ext_reverse_test)."""
+    (lib/pledge/tests/reverse.c; EXT_REVERSE_TEST_GUEST is the built ext_reverse_test)."""
 
     def setUp(self):
         self.host_module, self.engine = engine()
@@ -243,7 +243,7 @@ class ReverseServicesTest(unittest.TestCase):
         if operation == "empty":
             return None
         if operation == "errok":
-            raise plugin.RemoteError("policy", "refused for you", retry_after_ms=5)
+            raise guest.RemoteError("policy", "refused for you", retry_after_ms=5)
         raise RuntimeError("a private failure")
 
     def run_mode(self, mode, serve=True):
@@ -277,7 +277,7 @@ class ReverseServicesTest(unittest.TestCase):
 
 class RegistryTest(unittest.TestCase):
     """The guest registry: the shared cases (registry-cases.json) against the C engine's relay
-    guest (lib/plugin/tests/registry.c; EXT_REGISTRY_TEST_GUEST is the built ext_registry_test)."""
+    guest (lib/pledge/tests/registry.c; EXT_REGISTRY_TEST_GUEST is the built ext_registry_test)."""
 
     def setUp(self):
         self.host_module, self.engine = engine()

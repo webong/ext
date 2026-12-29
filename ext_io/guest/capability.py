@@ -3,9 +3,9 @@ wire shapes and limits as the Go library: ``ext.health``, ``ext.configuration``
 and ``ext.stream``. ``Router`` is a handler for ``serve_stdio`` that checks each
 payload and result against them before and after your function runs.
 
-    router = plugin.capability.Router()
+    router = guest.capability.Router()
     router.health(lambda: {"status": "healthy", "ready": True})
-    plugin.serve_stdio("plugin.json", router)
+    guest.serve_stdio("plugin.json", router)
 """
 
 import json

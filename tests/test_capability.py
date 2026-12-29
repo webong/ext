@@ -4,8 +4,8 @@ import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
-from ext_io import plugin  # noqa: E402
-from ext_io.plugin import capability as cap  # noqa: E402
+from ext_io import guest  # noqa: E402
+from ext_io.guest import capability as cap  # noqa: E402
 
 IDENT = {"id": "example/p", "revision": "r1"}
 DESC = {
@@ -46,7 +46,7 @@ class CapabilityTest(unittest.TestCase):
             lambda id_, seq, limit: {"items": [{"v": seq}] * min(limit, 2), "done": seq >= 2},
             lambda id_: self.closed.append(id_),
         )
-        self.guest = plugin.Guest(DESC, self.router)
+        self.guest = guest.Guest(DESC, self.router)
 
     def call(self, contract, operation, payload, surface=""):
         return self.guest.invoke(request(contract, operation, payload, surface))
@@ -59,7 +59,7 @@ class CapabilityTest(unittest.TestCase):
 
     def test_health_result_is_validated(self):
         bad = cap.Router().health(lambda: {"status": "great", "ready": True})
-        r = plugin.Guest(DESC, bad).invoke(request("ext.health", "check", {}, "observation"))
+        r = guest.Guest(DESC, bad).invoke(request("ext.health", "check", {}, "observation"))
         self.assertIn("error", r)
         self.assertNotEqual(r["error"]["code"], "invalid_request")
 
@@ -116,7 +116,7 @@ class CapabilityTest(unittest.TestCase):
 
     def test_unregistered_operation_and_duplicates(self):
         router = cap.Router()
-        with self.assertRaises(plugin.RemoteError):
+        with self.assertRaises(guest.RemoteError):
             router("ext.health", "check", {})
         router.health(lambda: {"status": "healthy", "ready": True})
         with self.assertRaises(ValueError):

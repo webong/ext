@@ -1,13 +1,13 @@
 """Guest SDK for ext.io.pc/v1 over bounded JSON lines (stdlib only).
 
-    from ext_io import plugin
+    from ext_io import guest
 
     def handler(contract, operation, payload):
         if operation == "busy":
-            raise plugin.RemoteError("busy", "try later", retry_after_ms=250)
+            raise guest.RemoteError("busy", "try later", retry_after_ms=250)
         return payload
 
-    plugin.serve_stdio("plugin.json", handler)
+    guest.serve_stdio("plugin.json", handler)
 
 The module answers ``session.hello`` with the descriptor, validates every request
 the way the Go ``plugin.ValidateRequest`` does, and calls the handler

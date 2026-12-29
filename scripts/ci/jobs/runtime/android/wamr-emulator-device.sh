@@ -6,4 +6,3 @@ cd "$(dirname "$0")/../../../../.."
 scripts/ext-android-wamr-device.sh
 scripts/ext-android-consumer.sh
 scripts/ext-android-consumer.sh --with-wamr
-scripts/mobile-peers-android.sh

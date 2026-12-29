@@ -40,6 +40,9 @@ scripts/mobile-peers-android.sh --aar dist/ext-android-<version>/ext-android-<ve
 
 It needs what `scripts/ext-android-consumer.sh` needs (Android SDK and NDK, JDK 17, Gradle 8).
 It starts the first AVD when no device is attached, and uninstalls both apps when it is done.
+On CI it is the `runtime/android (peers-emulator)` job: a pull request labelled `platform:android`
+that changes the example, the SDK's peer or guest code, or the engine's peer services runs it, and so
+does a push to `main` that changes them.
 
 The two apps trust each other because one developer signs both. A caller of another developer's
 app pins the certificate from a binding it recorded first-hand, or one a directory introduced

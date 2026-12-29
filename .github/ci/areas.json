@@ -3902,9 +3902,7 @@
             "scripts/ext-android-consumer.sh",
             "scripts/ext-android-release.sh",
             "scripts/ci/jobs/runtime/android/wamr-emulator.sh",
-            "scripts/ci/jobs/runtime/android/wamr-emulator-device.sh",
-            "examples/mobile-peers/**",
-            "scripts/mobile-peers-android.sh"
+            "scripts/ci/jobs/runtime/android/wamr-emulator-device.sh"
           ],
           "main_paths": [
             "examples/android-consumer/**",
@@ -3924,9 +3922,7 @@
             "scripts/ext-android-consumer.sh",
             "scripts/ext-android-release.sh",
             "scripts/ext-darwin-xcframework.sh",
-            "scripts/plugin-*wamr*.sh",
-            "examples/mobile-peers/**",
-            "scripts/mobile-peers-android.sh"
+            "scripts/plugin-*wamr*.sh"
           ],
           "cells": [
             {
@@ -3946,6 +3942,51 @@
               "timeout": 60,
               "wamr_cache": true,
               "android_emulator": "scripts/ci/jobs/runtime/android/wamr-emulator-device.sh"
+            }
+          ]
+        },
+        "peers-emulator": {
+          "platform": "android",
+          "tools": [
+            "c",
+            "java"
+          ],
+          "pr_paths": [
+            "examples/mobile-peers/android/**",
+            "scripts/mobile-peers-android.sh",
+            "pkg/ext-android/src/main/java/io/ext/peer/**",
+            "pkg/ext-android/src/android/java/io/ext/peer/**",
+            "pkg/ext-android/src/main/java/io/ext/guest/**",
+            "lib/pledge/src/services.c",
+            "lib/pledge/testdata/v1/mobile-peer-cases.json",
+            "scripts/ci/jobs/runtime/android/peers-emulator.sh",
+            "scripts/ci/jobs/runtime/android/peers-emulator-device.sh"
+          ],
+          "main_paths": [
+            "examples/mobile-peers/android/**",
+            "scripts/mobile-peers-android.sh",
+            "pkg/ext-android/src/main/java/io/ext/peer/**",
+            "pkg/ext-android/src/android/java/io/ext/peer/**",
+            "pkg/ext-android/src/main/java/io/ext/guest/**",
+            "lib/pledge/src/services.c",
+            "lib/pledge/testdata/v1/mobile-peer-cases.json",
+            "scripts/ci/jobs/runtime/android/peers-emulator.sh",
+            "scripts/ci/jobs/runtime/android/peers-emulator-device.sh"
+          ],
+          "cells": [
+            {
+              "name": "runtime/android (peers-emulator, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/runtime/android/peers-emulator.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {
+                "java": "17",
+                "gradle": "8.14.3"
+              },
+              "timeout": 30,
+              "android_emulator": "scripts/ci/jobs/runtime/android/peers-emulator-device.sh"
             }
           ]
         }

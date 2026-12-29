@@ -69,6 +69,18 @@ type Driver interface {
 // nothing.
 func Drivers() []Driver { return platformDrivers() }
 
+// DesktopIsolation names the per-desktop socket directories a Linux provider supplies when
+// Grant.Desktop.Mode is "own". The Linux driver isolates the guest in a private mount namespace
+// (masking host runtime and X11 socket directories) and scopes abstract Unix sockets per desktop.
+type DesktopIsolation struct {
+	// RuntimeDir is the directory holding only this desktop's Wayland, D-Bus and AT-SPI sockets.
+	RuntimeDir string `json:"runtime_dir,omitempty"`
+	// X11Dir is the optional directory holding only this desktop's X11 sockets, bind-mounted
+	// over /tmp/.X11-unix when that directory exists on the host. When empty, /tmp/.X11-unix is
+	// masked with an empty read-only tmpfs.
+	X11Dir string `json:"x11_dir,omitempty"`
+}
+
 // Launch is one confined start.
 type Launch struct {
 	// Grant is what the guest may touch, already the overlap of a request and a policy
@@ -94,6 +106,8 @@ type Launch struct {
 	Secrets map[string]string
 	// Dir is the working directory; empty keeps the launcher's.
 	Dir string
+	// Desktop supplies the per-desktop socket directories when Grant.Desktop.Mode is "own".
+	Desktop *DesktopIsolation `json:"desktop,omitempty"`
 }
 
 // Status is the one line Exec writes to the status writer before it starts the guest: the
@@ -129,6 +143,17 @@ func prepare(l Launch) (plan, Driver, error) {
 			return plan{}, nil, sandbox.ErrInvalid
 		}
 	}
+	if l.Desktop != nil {
+		if l.Grant.Desktop.Mode != sandbox.DesktopOwn {
+			return plan{}, nil, sandbox.ErrInvalid
+		}
+		if !validAbsPath(l.Desktop.RuntimeDir) {
+			return plan{}, nil, sandbox.ErrInvalid
+		}
+		if l.Desktop.X11Dir != "" && !validAbsPath(l.Desktop.X11Dir) {
+			return plan{}, nil, sandbox.ErrInvalid
+		}
+	}
 	driver, err := pick(l.Driver)
 	if err != nil {
 		return plan{}, nil, err
@@ -161,7 +186,36 @@ func prepare(l Launch) (plan, Driver, error) {
 	if len(l.Grant.Devices) > 0 {
 		return plan{report: report}, nil, fmt.Errorf("%w: no driver grants a named device", sandbox.ErrUnsupported)
 	}
-	return plan{Launch: l, report: report, env: env}, driver, nil
+	p := plan{Launch: l, report: report, env: env}
+	if driverEnforcesDesktopOwn(p) {
+		if l.Desktop == nil || l.Desktop.RuntimeDir == "" {
+			return plan{report: report}, nil, sandbox.ErrInvalid
+		}
+	}
+	if checker, ok := driver.(planChecker); ok {
+		if err := checker.checkPlan(p); err != nil {
+			return plan{report: report}, nil, err
+		}
+	}
+	return p, driver, nil
+}
+
+type planChecker interface {
+	checkPlan(plan) error
+}
+
+type isolatedRunner interface {
+	runIsolated(plan, io.Writer) (int, error, bool)
+}
+
+func validAbsPath(p string) bool {
+	return p != "" && filepath.IsAbs(p) && !strings.ContainsRune(p, 0)
+}
+
+func driverEnforcesDesktopOwn(p plan) bool {
+	return p.Grant.Desktop.Mode == sandbox.DesktopOwn &&
+		slices.Contains(p.report.Enforced, "desktop.own") &&
+		!slices.Contains(p.Runner, "desktop.own")
 }
 
 func pick(name string) (Driver, error) {
@@ -255,6 +309,11 @@ func Exec(l Launch, status io.Writer) (int, error) {
 	if err != nil {
 		writeStatus(status, Status{Code: Code(err)})
 		return 0, err
+	}
+	if runner, ok := driver.(isolatedRunner); ok {
+		if code, err, handled := runner.runIsolated(p, status); handled {
+			return code, err
+		}
 	}
 	if err := driver.confine(p); err != nil {
 		writeStatus(status, Status{Code: Code(err)})

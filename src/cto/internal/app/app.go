@@ -79,6 +79,8 @@ func execCommand(name string, args []string, stderr io.Writer) int {
 	accept := flags.String("accept", "", "classes to run without, comma-separated")
 	runner := flags.String("runner", "", "classes the caller enforces itself, comma-separated")
 	dir := flags.String("dir", "", "the guest's working directory")
+	desktopRuntimeDir := flags.String("desktop-runtime-dir", "", "per-desktop socket directory for desktop: own on Linux")
+	desktopX11Dir := flags.String("desktop-x11-dir", "", "optional per-desktop X11 socket directory for desktop: own on Linux")
 	if err := flags.Parse(args); err != nil {
 		return ExitUsage
 	}
@@ -116,6 +118,9 @@ func execCommand(name string, args []string, stderr io.Writer) int {
 		}
 		launch.Path, launch.Args = flags.Arg(0), flags.Args()[1:]
 		launch.Driver, launch.Accept, launch.Runner, launch.Dir = *driver, list(*accept), list(*runner), *dir
+		if *desktopRuntimeDir != "" || *desktopX11Dir != "" {
+			launch.Desktop = &confine.DesktopIsolation{RuntimeDir: *desktopRuntimeDir, X11Dir: *desktopX11Dir}
+		}
 		if path := os.Getenv("PATH"); path != "" {
 			launch.Env = []string{"PATH=" + path}
 		}

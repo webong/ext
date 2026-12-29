@@ -28,7 +28,10 @@ func TestMain(m *testing.M) {
 			fmt.Fprintln(os.Stderr, "bad launch:", err)
 			os.Exit(2)
 		}
-		_, err := Exec(l, os.Stderr)
+		code, err := Exec(l, os.Stderr)
+		if err == nil {
+			os.Exit(code)
+		}
 		fmt.Fprintln(os.Stderr, "exec failed:", Code(err))
 		os.Exit(126)
 	case "guest":
@@ -221,6 +224,9 @@ func TestRefusedLaunches(t *testing.T) {
 		{"an unknown driver", Launch{Grant: grant, Runner: []string{"lifecycle.fresh"}, Driver: "nope"}, "unsupported"},
 		{"a secret without a value", Launch{Grant: withSecret(grant), Runner: []string{"lifecycle.fresh"}}, "invalid"},
 		{"a named device", Launch{Grant: withDevice(grant), Runner: []string{"lifecycle.fresh"}}, "unsupported"},
+		{"desktop isolation without desktop.own", Launch{Grant: grant, Runner: []string{"lifecycle.fresh"}, Desktop: &DesktopIsolation{RuntimeDir: dir}}, "invalid"},
+		{"desktop isolation with relative runtime dir", Launch{Grant: withDesktopOwn(grant), Runner: []string{"lifecycle.fresh"}, Desktop: &DesktopIsolation{RuntimeDir: "relative/run"}}, "invalid"},
+		{"desktop isolation with relative x11 dir", Launch{Grant: withDesktopOwn(grant), Runner: []string{"lifecycle.fresh"}, Desktop: &DesktopIsolation{RuntimeDir: dir, X11Dir: "relative/x11"}}, "invalid"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -254,5 +260,10 @@ func withSecret(p sandbox.Policy) sandbox.Policy {
 
 func withDevice(p sandbox.Policy) sandbox.Policy {
 	p.Devices = []string{"gpu/0"}
+	return p
+}
+
+func withDesktopOwn(p sandbox.Policy) sandbox.Policy {
+	p.Desktop = sandbox.Desktop{Mode: sandbox.DesktopOwn}
 	return p
 }

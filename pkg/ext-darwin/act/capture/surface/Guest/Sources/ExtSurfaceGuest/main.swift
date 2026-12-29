@@ -82,9 +82,11 @@ private func onMain<T>(_ body: @escaping @MainActor () async throws -> T) throws
     return try value.get()
 }
 
+private var surfaceControlScope: SurfaceControlScope = .userDesktop
+
 @MainActor private func controller(maxTextRunes: Int = 4_096) throws -> SystemSurfaceController {
     let options = try SurfaceControlOptions(maxTextLength: maxTextRunes)
-    return SystemSurfaceController(options: options, processStart: { pid in
+    return SystemSurfaceController(options: options, scope: surfaceControlScope, processStart: { pid in
         try? LedgerProcessIdentity.startID(pid: pid)
     })
 }
@@ -183,7 +185,14 @@ private func handle(_ call: Call) throws -> Data {
     }
 }
 
-guard CommandLine.arguments.count == 2, CommandLine.arguments[1] == "run" else { exit(2) }
+let args = Array(CommandLine.arguments.dropFirst())
+if args == ["run"] {
+    surfaceControlScope = .userDesktop
+} else if args == ["run", "--isolated-desktop"] {
+    surfaceControlScope = .isolatedDesktop
+} else {
+    exit(2)
+}
 do {
     let binary = URL(fileURLWithPath: CommandLine.arguments[0])
     let revision = SHA256.hash(data: try Data(contentsOf: binary)).map { String(format: "%02x", $0) }.joined()

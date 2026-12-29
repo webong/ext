@@ -56,10 +56,10 @@ swift test
 ci_import_env
 fi
 
-# Swift tests (ExtShare, ExtAudio and the clipboard; runtime/swift runs the whole pkg/ext-darwin package, ExtHostResources included)
+# Swift tests (ExtShare, ExtAudio, ExtDesktop and the clipboard; runtime/swift runs the whole pkg/ext-darwin package, ExtHostResources included)
 if [ "$RUNNER_OS" = macOS ]; then
 (
-for package in act/share act/capture/audio; do
+for package in act/share act/capture/audio act/desktop; do
   swift test --package-path "pkg/ext-darwin/$package"
 done
 swift test --package-path pkg/ext-darwin/act/clipboard

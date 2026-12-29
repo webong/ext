@@ -130,16 +130,19 @@ jobs:
           PACKAGE: ${{ inputs.package }}
           VERSION: ${{ inputs.version }}
           TAG: ${{ inputs.tag }}
+          # The self-hosted macOS runner's labels (repository variable; unset keeps every cell hosted).
+          # A release run is a tag push or a manual run, which only the repository's writers start.
+          SELF_HOSTED_MACOS: ${{ vars.CI_SELF_HOSTED_MACOS }}
         run: |
           if [[ -n "$TAG" ]]; then
             # Route into a scratch file and pass the outputs on only once the package matches.
-            GITHUB_OUTPUT="$RUNNER_TEMP/route.out" python3 -I scripts/ci/release_plan.py --event push --ref-name "$TAG"
+            GITHUB_OUTPUT="$RUNNER_TEMP/route.out" python3 -I scripts/ci/release_plan.py --event push --ref-name "$TAG" --self-hosted "$SELF_HOSTED_MACOS"
             routed=$(sed -n 's/^package=//p' "$RUNNER_TEMP/route.out")
             [[ "$routed" == "$PACKAGE" ]] || { echo "tag $TAG belongs to $routed, not $PACKAGE" >&2; exit 1; }
             cat "$RUNNER_TEMP/route.out" >>"$GITHUB_OUTPUT"
           else
             python3 -I scripts/ci/release_plan.py --event "$EVENT" --ref-name "$REF_NAME" \
-              --package "$PACKAGE" --version "$VERSION"
+              --package "$PACKAGE" --version "$VERSION" --self-hosted "$SELF_HOSTED_MACOS"
           fi
 
   # Every build cell of the chosen packages: build, test and stage what the release ships.
@@ -151,7 +154,7 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.route.outputs.build) }}
-    runs-on: ${{ matrix.runner }}
+    runs-on: ${{ matrix.runs_on || matrix.runner }}
     timeout-minutes: ${{ matrix.timeout || 360 }}
     outputs:
       version: ${{ steps.version.outputs.version }}

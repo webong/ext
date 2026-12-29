@@ -171,6 +171,7 @@
         {
           "name": "ext-pledge build (macos-universal)",
           "runner": "macos-latest",
+          "self_hosted": true,
           "script": "scripts/release/ext-pledge/build.sh",
           "vars": {
             "OS": "macos-latest",
@@ -249,6 +250,7 @@
         {
           "name": "ext-pledge c2go (darwin-arm64)",
           "runner": "macos-latest",
+          "self_hosted": true,
           "script": "scripts/release/ext-pledge/c2go.sh",
           "vars": {
             "GOARCH": "arm64",
@@ -365,6 +367,7 @@
         {
           "name": "ext-ledger build (macos-universal)",
           "runner": "macos-latest",
+          "self_hosted": true,
           "script": "scripts/release/ext-ledger/build.sh",
           "vars": {
             "OS": "macos-latest",
@@ -446,6 +449,7 @@
         {
           "name": "ext-agenda build (macos-universal)",
           "runner": "macos-latest",
+          "self_hosted": true,
           "script": "scripts/release/ext-agenda/build.sh",
           "vars": {
             "OS": "macos-latest",
@@ -722,6 +726,7 @@
         {
           "name": "ext CLI engine (macos-universal)",
           "runner": "macos-latest",
+          "self_hosted": true,
           "script": "scripts/release/ext/native.sh",
           "vars": {
             "OS": "macos-latest",

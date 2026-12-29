@@ -303,7 +303,7 @@ def main():
         changed = [os.fsdecode(path) for path in entries if path]
     self_hosted = tuple(l.strip() for l in args.self_hosted.split(",") if l.strip())
     planned, areas, tools, platforms, full = plan(table, args.event, labels, changed, args.workflow, self_hosted)
-    release_cells, packages = release_plan.dry_run_cells(releases, args.workflow, labels)
+    release_cells, packages = release_plan.dry_run_cells(releases, args.workflow, labels, self_hosted)
     cells = planned + release_cells
     builds = lib_builds(cells, args.workflow)
     others, macos = split_macos(cells)

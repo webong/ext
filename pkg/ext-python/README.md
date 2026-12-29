@@ -155,6 +155,20 @@ the engine's scripted guests (`EXT_REVERSE_TEST_GUEST`, `EXT_REGISTRY_TEST_GUEST
 Windows (the engine built with MinGW-w64 or MSVC).
 
 
+### Source guests in this process (planned)
+
+`python-source` will run a guest shipped as Python source in this host's own interpreter, without a child
+process: the entry file at the root of the package's tree gives the host the same `Guest` the JSON-line
+guest serves over stdio, and the engine still runs the session (policies, the handshake check,
+validation and deadlines) through an extension backend. It is decided and not built yet; see
+[source guests](../../docs/adr-source-guests.md) and the
+[runtime guide](../../docs/plugin-runtimes.md#source-guests-in-other-interpreters).
+A Python source guest has this process's full access (subinterpreters are not a security
+boundary), cannot be unloaded or stopped at its deadline unless it returns, and shares
+`sys.modules`, so two packages that bundle different versions of one library cannot both be
+loaded. A package that arrives from elsewhere is better run as a process session, which stays
+warm while it is open.
+
 ### Coordinating package writes
 
 With a C library that exposes `package_writer`, hold a native writer across your

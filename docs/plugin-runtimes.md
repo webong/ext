@@ -210,6 +210,47 @@ the host. No loaded library is unloaded, including on ABI failure, because its
 initializers may already have created runtimes or callbacks. This lifetime rule
 applies to all C ABI guests, including Go `c-shared` libraries.
 
+## Source guests in other interpreters
+
+A source guest is shipped as source and runs in the host's own interpreter instead of a child
+process. Go's is yaegi (`go-source`, above). Ext owns the same route for the interpreted SDKs:
+`lua-source`, `php-source`, `ruby-source` and `python-source`, each in its language's SDK beside
+its host. They are decided in [source guests](adr-source-guests.md) and not built yet; Lua comes
+first. The products and any other host use these runtimes rather than keep their own.
+
+How one works, in every language:
+
+- **The package.** An entrypoint whose runtime is `<language>-source` names a tree artifact. Its
+  root holds one entry file, and evaluating it gives the host the guest: the same SDK `Guest`, with
+  the same descriptor and handler, that the language's JSON-line guest serves over stdio. One tree
+  can be shipped under a process entrypoint and a source entrypoint both.
+- **The host.** The host opens an ordinary engine session whose backend is an extension
+  (`EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT`): connect evaluates the entry file and answers with the
+  guest's `handshake()`, invoke calls its `invoke(request)`. The engine still runs the policies,
+  checks the handshake against the descriptor, validates requests and responses and applies
+  deadlines. It calls invoke on the thread that called the session, so the callbacks are like the
+  policy callbacks each host already takes.
+- **Verification.** The host re-verifies the installed package and runs its verify policy, then
+  reads the tree once, holds it to the artifact's digest and evaluates what it read.
+- **Selection.** A host lists `<language>-source` among the runtimes it gives entrypoint
+  selection only for packages it will run in its own process. The default is a process session,
+  which stays warm across calls while it is open.
+
+What a source guest cannot have:
+
+| | Go (`go-source`) | Lua (`lua-source`) | PHP, Ruby, Python |
+| --- | --- | --- | --- |
+| Limits on what the guest reaches | an import allow-list | an environment table holding only what the host grants | none: the guest has the host's access |
+| Stopping a call at its deadline | stops the interpreter | a count hook, except in LuaJIT's compiled traces | only if the guest returns |
+| Two versions of one library | separate interpreters | separate states | no: one copy of each class or module per process |
+| Unloading | the interpreter goes with its session | a closed state is freed | no |
+
+Progress and reverse calls come later: the first extension backends declare no frames, so the
+engine refuses a descriptor that lists them, as it does for a C ABI guest.
+
+Run in-process only what you would link into the host. Code that arrives as a package belongs in a
+process session unless the host has decided otherwise for that package.
+
 ## Package metadata
 
 Declare the runtime from the backend profile:
@@ -217,6 +258,8 @@ Declare the runtime from the backend profile:
 - `nativego`
 - `wasm/wasi-preview1`
 - `cshared`
+- `go-source`, and `lua-source`, `php-source`, `ruby-source` and `python-source` as their hosts
+  gain them ([source guests](adr-source-guests.md))
 - Existing `inprocess`, `jsonline`, `hashicorp/grpc`, `hashicorp/netrpc`
 
 All currently advertise `ext.io.pc/v1`. Add supported profiles explicitly to

@@ -217,6 +217,18 @@ so their hooks run there too, on the Lua thread of the engine call that waits:
   that would re-enter a host on its call chain `denied`. A registry holds its targets until they
   leave, by `unregister` or their own `destroy`.
 
+### Source guests in this process (planned)
+
+`lua-source` will run a guest shipped as Lua source in this host's own interpreter, without a child
+process: the entry file at the root of the package's tree gives the host the same `Guest` the JSON-line
+guest serves over stdio, and the engine still runs the session (policies, the handshake check,
+validation and deadlines) through an extension backend. It is decided and not built yet; see
+[source guests](../../docs/adr-source-guests.md) and the
+[runtime guide](../../docs/plugin-runtimes.md#source-guests-in-other-interpreters).
+Lua is the one interpreter here that can hold a guest to limits: it runs in an environment
+table holding only what the host grants, as text only, and a count hook stops a call at its
+deadline (except inside LuaJIT's compiled traces). It is the first of these runtimes to be built.
+
 ### Embedded peers
 
 Use `engine:peer(config)` with a C engine that provides the `peer` object.

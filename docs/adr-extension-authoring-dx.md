@@ -6,11 +6,11 @@ be designed against consumers.
 
 ## Context
 
-Ext helps software authors make their applications extensible. Kvlite, fslite
-and gateway are existing ecosystem consumers identified by the user; CTX, CTN
-and CTO are also consumers. Ext's purpose extends beyond its own products.
-This ADR does not assert which extension points those external repositories
-currently implement; inspecting their actual integration is the first step.
+Ext helps software authors make their applications extensible. Applications
+outside this repository already consume Ext, and CTX, CTN and CTO are consumers
+too. Ext's purpose extends beyond its own products. This ADR does not assert
+which extension points those applications currently implement; inspecting their
+actual integration is the first step.
 
 Kubernetes offers useful developer-experience ideas: discoverable extension
 points, declarative registration, versioned schemas, consistent inspection,
@@ -129,7 +129,7 @@ Applications own their API vocabulary, resource schemas, hook ordering,
 selection, authentication, grants, failure policy and approval. Ext owns generic
 contracts, validation, invocation, package mechanics and reusable tooling.
 Product/provider-specific integrations stay in their adapters. No shared
-library switches on `kvlite`, `fslite`, `gateway` or another consumer's name.
+library switches on a consumer's name.
 
 This decision does not build a Kubernetes API server, scheduler, cluster
 orchestrator, universal REST gateway or CRD clone. It does not make existing
@@ -143,7 +143,7 @@ depend on product-private code.
 
 ## Delivery and acceptance
 
-1. Inspect kvlite, fslite and gateway's current integrations. Record existing
+1. Inspect the current integrations of the applications that consume Ext. Record existing
    contracts, author steps, duplicated tooling and concrete gaps. Select one
    real extension point with its consumer's owner; do not invent a replacement
    API for that application.

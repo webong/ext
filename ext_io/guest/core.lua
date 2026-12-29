@@ -113,7 +113,7 @@ core.RemoteError = RemoteError
 
 --- `code` must match the identifier syntax, `message` is UTF-8 of at most 4096 bytes, and
 --- `retry_after_ms` is nil or a whole number of milliseconds in [0, one year]. Raise the result
---- with error(): error(plugin.remote_error("busy", "try later", 250)).
+--- with error(): error(guest.remote_error("busy", "try later", 250)).
 function core.remote_error(code, message, retry_after_ms)
   if not core.is_identifier(code) then
     error("error code must match [a-z0-9][a-z0-9._/-]{0,255}", 2)

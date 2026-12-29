@@ -3,11 +3,11 @@
 --- for serve_stdio that checks each payload and result against them before and after your
 --- function runs.
 ---
----     local router = plugin.capability.Router()
+---     local router = guest.capability.Router()
 ---     router:health(function() return { status = "healthy", ready = true } end)
----     plugin.serve_stdio("plugin.json", router)
+---     guest.serve_stdio("plugin.json", router)
 local json = require("ext_io.json")
-local core = require("ext_io.plugin.core")
+local core = require("ext_io.guest.core")
 
 local capability = {}
 

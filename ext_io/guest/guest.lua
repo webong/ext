@@ -1,8 +1,8 @@
 --- The guest: descriptor validation, request validation, the handler boundary and the serve loop.
 local json = require("ext_io.json")
-local core = require("ext_io.plugin.core")
-local frames = require("ext_io.plugin.frames")
-local default_clock = require("ext_io.plugin.clock")
+local core = require("ext_io.guest.core")
+local frames = require("ext_io.guest.frames")
+local default_clock = require("ext_io.guest.clock")
 
 local guest = {}
 
@@ -24,7 +24,7 @@ local CallInfo = {}
 CallInfo.__index = CallInfo
 guest.CallInfo = CallInfo
 
---- Seconds left before the call's deadline (on the guest's clock; see ext_io.plugin.clock).
+--- Seconds left before the call's deadline (on the guest's clock; see ext_io.guest.clock).
 function CallInfo:remaining()
   return self.deadline - self.clock.now()
 end
@@ -230,7 +230,7 @@ end
 --- An immutable descriptor plus a domain handler.
 ---
 --- `handler(contract_name, operation, payload)` returns a JSON value (nil is null), or raises a
---- RemoteError (error(plugin.remote_error(...))) for a deliberate public failure. Any other error
+--- RemoteError (error(guest.remote_error(...))) for a deliberate public failure. Any other error
 --- becomes a "provider_error" carrying tostring(err) cut to 4096 bytes; pass
 --- `redact_errors = true` to send a generic "operation_failed" instead, so internal text never
 --- reaches the host. Calls are sequential.
@@ -240,7 +240,7 @@ guest.Guest = Guest
 
 --- `descriptor` is a table or the path of a plugin.json or descriptor file. `opts` holds
 --- `max_call_seconds` (default 30), `redact_errors` (default false) and `clock`, a function
---- returning epoch seconds (default: see ext_io.plugin.clock).
+--- returning epoch seconds (default: see ext_io.guest.clock).
 function Guest.new(descriptor, handler, opts)
   opts = opts or {}
   if type(descriptor) == "string" then

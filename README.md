@@ -1,23 +1,23 @@
-# ext for Lua (`ext-io`): plugin guest SDK
+# ext for Lua (`ext-io`): plugin guest and host SDK
 
-> **Why `ext-io`:** the bare name `ext` is taken on crates.io, PyPI and npm, so `ext-io` is the one package for all of ext's APIs, one namespace per area. Only `plugin` is built so far; `system`, `web` and `int` are planned.
+> **Why `ext-io`:** the bare name `ext` is taken on crates.io, PyPI and npm, so `ext-io` is the one package for all of ext's APIs, one namespace per area. `ext_io.guest` and `ext_io.host` are built; `system`, `web` and `int` are planned.
 
 Pure-Lua guest for `ext.io.pc/v1` over JSON lines: no C modules and no native build, on Lua 5.1 to
 5.5 and LuaJIT. It brings its own strict JSON module (`ext_io.json`). Hosts use the Go
-`pkg/ext-go/engine/plugin/host/process` backend (or any JSON-line client) to run it. A Lua program can
+`pkg/ext-go/cengine/pledge` process host (`OpenProcess`, or any JSON-line client) to run it. A Lua program can
 also host plugins itself with the opt-in [host SDK](#host-sdk-ext_iohost) on the C engine.
 
 ```lua
-local plugin = require("ext_io.plugin")
+local guest = require("ext_io.guest")
 
 local function handler(contract, operation, payload)
   if operation == "busy" then
-    error(plugin.remote_error("busy", "try later", 250))
+    error(guest.remote_error("busy", "try later", 250))
   end
   return payload                        -- any JSON value; nil is null
 end
 
-plugin.serve_stdio("plugin.json", handler)   -- or a descriptor table
+guest.serve_stdio("plugin.json", handler)   -- or a descriptor table
 ```
 
 The example uses `plugin.json`; callers choose the manifest filename. `serve_stdio` accepts the manifest or a bare descriptor file by
@@ -56,7 +56,7 @@ https://raw.githubusercontent.com/webong/ext/ext-lua-X.Y.Z/ext-io-X.Y.Z-1.rocksp
 | --- | --- |
 | object | table with metatable `json.object_mt`; the decoded key order is kept and written back |
 | array | table with metatable `json.array_mt`, elements `1..n` |
-| null | the sentinel `json.null` (also `plugin.null`) inside tables; a null or absent top-level payload is `nil` |
+| null | the sentinel `json.null` (also `guest.null`) inside tables; a null or absent top-level payload is `nil` |
 | number | an integer when the text has no fraction or exponent and it fits (Lua 5.3+), else a float; Lua 5.1, 5.2 and LuaJIT have only floats |
 | string, true, false | string (UTF-8), booleans |
 
@@ -84,11 +84,11 @@ may call are the descriptor's `reverse` list. Both go through `current_call()`:
 
 ```lua
 local function handler(contract, operation, payload)
-  local call = plugin.current_call()
+  local call = guest.current_call()
   -- Events reach the host in order, before the result. DROPPED is routine: the rate limit the
   -- host set dropped it and counts it for the next event.
-  call:progress(plugin.Progress.log("starting"))
-  call:progress(plugin.Progress.fraction(1, 3))
+  call:progress(guest.Progress.log("starting"))
+  call:progress(guest.Progress.fraction(1, 3))
   -- The host's refusal or error raises a RemoteError with its code (denied, busy, too_large,
   -- expired, ...).
   return call.reverse:call({ "host.svc", "v1" }, "sign", payload)
@@ -112,17 +112,17 @@ host is given). A frame the host may not send ends the session with a ProtocolEr
 the call is answered and the session ends. `guest:invoke(request)` on its own has no frames:
 `call.reverse` is nil.
 
-`plugin.capability.Router()` is a handler for the optional `ext.health`, `ext.configuration` and
+`guest.capability.Router()` is a handler for the optional `ext.health`, `ext.configuration` and
 `ext.stream` contracts that checks each payload and result against them (`router:health(check)`,
 `router:configuration(update)`, `router:stream(open, read, close)`, `router:on(...)`).
 
 ## Time
 
 Deadlines are epoch seconds on the wall clock. Standard Lua has no sub-second wall clock and this
-package loads no C module, so `ext_io.plugin.clock` picks its source once: on LuaJIT the built-in
+package loads no C module, so `ext_io.guest.clock` picks its source once: on LuaJIT the built-in
 FFI calls `clock_gettime` (`GetSystemTimeAsFileTime` and `QueryPerformanceCounter` on Windows);
 elsewhere it is `os.time()`, whole seconds, so a deadline is honoured to within a second and the
-progress rate limit refills once a second. `plugin.clock.source` says which. A guest with a better
+progress rate limit refills once a second. `guest.clock.source` says which. A guest with a better
 clock passes it: `{ clock = require("socket").gettime }` (LuaSocket) or any function returning
 epoch seconds.
 
@@ -142,32 +142,32 @@ epoch seconds.
 
 ## Host SDK (`ext_io.host`)
 
-`ext_io.host` runs plugins from Lua through the C engine (`lib/plugin`), which does what a host must
+`ext_io.host` runs plugins from Lua through the C engine (`lib/pledge`), which does what a host must
 get right: admission, the handshake check against the descriptor, request and response validation,
 deadlines and the session's lifecycle. It is opt-in and separate from the guest: one C module,
-`ext_io.host.core`, which loads the engine's shared library (`libext_plugin_host`, from an `ext-plugin-vX.Y.Z`
-release or a CMake build of `lib/plugin`) at run time, so it is built against the Lua headers and
-`ext_plugin_host.h` only. Requiring `ext_io.plugin` loads neither. The rock is `ext-io-host`
-(`ext-io-host-0.1.0-1.rockspec`, built from a checkout); `scripts/ext-lua-host.sh <dir>` builds the
+`ext_io.host.core`, which loads the engine's shared library (`libext_pledge_host`, from an `ext-pledge-vX.Y.Z`
+release or a CMake build of `lib/pledge`) at run time, so it is built against the Lua headers and
+`ext_pledge_host.h` only. Requiring `ext_io.guest` loads neither. The rock is `ext-io-host`
+(`ext-io-host-0.2.0-1.rockspec`, built from a checkout); `scripts/ext-lua-host.sh <dir>` builds the
 module for one interpreter into `<dir>/ext_io/host/core.so` (`core.dll` on Windows, where it links
 against the interpreter's Lua library and is built by gcc from MSYS2 or, with `CC=cl`, by MSVC).
 
 ```lua
 local host = require("ext_io.host")
 
-local engine = host.Engine()          -- EXT_HOST_LIBRARY, or libext_plugin_host on the loader path
+local engine = host.Engine()          -- EXT_HOST_LIBRARY, or libext_pledge_host on the loader path
 local h <close> = engine:process(descriptor, "/opt/plugins/echo/1.0.0/echo")   -- Lua 5.4+
 h:start()
 print(h:call({ name = "ext.echo", version = "v1" }, "echo", { value = 7 }).value)
 ```
 
-- `Engine(path)`: the engine from `path`, `EXT_HOST_LIBRARY`, or `libext_plugin_host` on the loader path; it
+- `Engine(path)`: the engine from `path`, `EXT_HOST_LIBRARY`, or `libext_pledge_host` on the loader path; it
   must have host ABI 2. An engine is never unloaded.
 - `engine:process(descriptor, executable, opts)`: a JSON-line guest started as `executable` (an
   absolute path, no shell). `opts` holds `arguments`, `environment` (`NAME=value` entries added to a
   scrubbed base of `PATH`), `working_directory`, `stderr_bytes` (default 4096) and the policies.
 - `engine:shared_library(descriptor, path, opts)`: a guest library that exports the C ABI of
-  `ext_plugin_guest.h`, loaded when the host starts, after `verify`, and never unloaded. Its native code
+  `ext_pledge_guest.h`, loaded when the host starts, after `verify`, and never unloaded. Its native code
   runs in this process with its full access.
 - `opts.verify(descriptor)` and `opts.authorize(request)` receive decoded JSON and return true to
   allow; absent allows. An error denies, and so does a yield.
@@ -202,7 +202,7 @@ is only a cleanup fallback, and abrupt termination leaves a lock requiring delib
 recovery. Existing locks are never recovered by age. Older engines without the described
 writer object report `unsupported`.
 
-Reverse calls and the guest registry use the engine's caller-thread mode (`ext_plugin_host_set_reverse_mode`),
+Reverse calls and the guest registry use the engine's caller-thread mode (`ext_pledge_host_set_reverse_mode`),
 so their hooks run there too, on the Lua thread of the engine call that waits:
 
 - `h:serve(authorize, handle, opts)`, before `start`, offers the plugin the operations its
@@ -217,6 +217,75 @@ so their hooks run there too, on the Lua thread of the engine call that waits:
   that would re-enter a host on its call chain `denied`. A registry holds its targets until they
   leave, by `unregister` or their own `destroy`.
 
+### Source guests in this process
+
+`engine:source(descriptor, directory, digest, opts)` runs a `lua-source` guest: a package whose
+artifact is a tree of Lua source, run in this process in a Lua state of its own instead of a child
+process ([source guests](../../docs/adr-source-guests.md),
+[runtime guide](../../docs/plugin-runtimes.md#source-guests-in-other-interpreters)). The tree's
+`init.lua` returns the same `Guest` a JSON-line guest serves over stdio, and one tree can ship
+under both entrypoints:
+
+```lua
+-- init.lua, at the root of the tree
+local plugin = require("ext_io.guest")
+local handler = require("echo.handler")          -- echo/handler.lua in the same tree
+return plugin.Guest(descriptor, handler, { redact_errors = true })
+```
+
+```lua
+local h <close> = engine:source(descriptor, "/opt/plugins/echo/1.0.0/tree", digest, { grant = { "os" } })
+h:start()
+```
+
+- `directory` is the tree's absolute path and `digest` its directory digest, the 64 lowercase
+  hexadecimal digits a manifest records as a tree artifact's `sha256` (`engine:directory_digest(path)`
+  computes it). Pass a tree the host has verified. When the host starts, after `verify`, the tree is
+  read once into memory and held to the digest (`mismatch` otherwise), and only those bytes are
+  evaluated, as text: bytecode is refused, and so are links and special files in the tree.
+  `opts.max_source_bytes` (default 16 MiB) and `opts.max_source_files` (default 4096) bound it.
+- The guest's environment holds the base functions that reach nothing outside its state, copies of
+  `string`, `table`, `math`, `coroutine` and `utf8`, and a `require` that loads the guest SDK
+  (`ext_io.guest`, `ext_io.guest.*`, `ext_io.json`) and the tree's own modules, each once, never a
+  file outside the tree or a C module. `opts.grant` adds by name any of `io`, `os`, `debug`,
+  `package`, `require` (the standard one), `load`, `loadstring`, `loadfile`, `dofile`, `print` and
+  `collectgarbage`. The guest's state finds the SDK where this host loaded `ext_io.source` and
+  `ext_io.guest` from.
+- A call that runs past its deadline, is canceled, or is still running when the host closes is
+  stopped by a count hook, which raises at every instruction from then on, so a guest's `pcall`
+  cannot keep it going. The host is then `timeout`, `canceled` or `closed`, and the guest takes no
+  further calls. On LuaJIT the guest's state runs with its compiler off, since compiled traces run
+  no hooks. A long call inside a C function (`string.rep`, a pattern match) is not stopped.
+- Each guest has its own state, so two guests share no globals or modules, and destroying the host
+  frees the state. The state is the boundary of what a guest can name, not of what it can use up:
+  nothing bounds its memory, and it runs with this process's privileges. Run in-process only the
+  packages the host has chosen to.
+- No frames yet: a descriptor that declares progress or reverse operations is refused, as for a C
+  ABI guest.
+
+### Embedded peers
+
+Use `engine:peer(config)` with a C engine that provides the `peer` object.
+Set `mode` and its mode-specific fields. A server takes `namespace`
+and `descriptor`. A client takes the selected `advertisement` and
+`binding_digest`. The directory of live peers is the caller's: answer each
+`peer_directory` event (`{operation, input}`) with the operation's result (for
+example from a `lib/ledger` file store). Multiple handles can share one engine
+so an application can publish and consume at the same time.
+For discovery, set `mode = "directory"` and start `operation = "list"` or
+`operation = "select"`. For selection pass a `selection` table with exact
+identity and contract, plus an operation or session if needed.
+
+`peer:start(options)` starts publication or one client exchange. Poll
+`peer:status()` for readiness or the result. Read `peer:events(timeout_ms, max)`
+on the Lua thread and pass a table to `peer:answer` with the `ticket` and one
+of `payload` or a structured `error`. Set `payload` to `require("ext_io.json").null`
+to approve a review or renewal. For graceful
+withdrawal, call `peer:stop()` and drain events until the server reports
+`closed` before calling `peer:close()`. Closing a client releases its own
+handle. The transport uses same-user Unix sockets on macOS and Linux.
+[Ext peer protocol](https://github.com/webong/ext/blob/main/docs/plugin-interoperability.md#embedded-hosts)
+
 ## Behavior
 
 Behavior matches the Go `jsonline` server: `session.hello` is required first and answered with the
@@ -228,7 +297,7 @@ mismatch returns `invalid_request`. Frames are written byte for byte as the Pyth
 ## Tests
 
 `lua tests/run.lua` here (no dependencies; `lua tests/run.lua test_guest` runs one file). The tests
-reproduce the shared fixtures (`lib/plugin/testdata/v1/{frame-cases,progress-limiter-cases,model-cases}.json`,
+reproduce the shared fixtures (`lib/pledge/testdata/v1/{frame-cases,progress-limiter-cases,model-cases}.json`,
 computed by the Go contract) with no exceptions, and cover the router with a scripted host in a
 coroutine. `scripts/ext-lua.sh` (with `EXT_LUA` naming the interpreter) runs them, then
 `TestLuaGuest` in `pkg/ext-go/engine/plugin/plugintest`, which runs `tests/conformance_guest.lua` through
@@ -236,11 +305,14 @@ coroutine. `scripts/ext-lua.sh` (with `EXT_LUA` naming the interpreter) runs the
 `tests/crosslang`, which runs `tests/frames_guest.lua`, the frames conformance guest of
 [docs/plugin-guest-frames.md](https://github.com/webong/ext/blob/main/docs/plugin-guest-frames.md)
 (it answers the operations that need a reader of its own with the public error `unsupported`).
-CI (the `ext-lua` area of `.github/ci/areas.json`) runs that script on Lua 5.1, 5.2, 5.3, 5.4, 5.5 and LuaJIT.
+CI (the `runtime/lua` (`sdk`) job of `.github/ci/areas.json`) runs that script on Lua 5.1, 5.2, 5.3, 5.4, 5.5 and LuaJIT.
 
-`tests/test_host.lua` checks the host SDK: every case of `lib/plugin/testdata/v1/host-cases.json` on
+`tests/test_host.lua` checks the host SDK: every case of `lib/pledge/testdata/v1/host-cases.json` on
 the reference guest as a process and as a C ABI library, then policies, envelopes, reentry and
 ownership. It needs the C module on `package.cpath`, `EXT_HOST_LIBRARY`, `EXT_GO_GUEST` and
 `EXT_GO_SHARED`, and is skipped without them (it fails instead with `EXT_HOST_REQUIRED=1`).
-`scripts/host-cases.sh` builds them all and runs it, and CI (the `core/lua/hosts` job of `.github/ci/areas.json`) runs that
+`tests/test_source.lua` runs the same cases on the conformance guest as a `lua-source` tree
+(`tests/source_guest`), then the digest, text-only loading, the environment and its grants, and the
+deadline hook; it needs the C module and `EXT_HOST_LIBRARY`. `scripts/host-cases.sh` builds them all
+and runs both, and CI (the `runtime/lua` (`hosts`) job of `.github/ci/areas.json`) runs that
 on Lua 5.1, 5.4, 5.5 and LuaJIT.

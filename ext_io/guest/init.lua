@@ -1,24 +1,24 @@
 --- Guest SDK for ext.io.pc/v1 over bounded JSON lines (pure Lua, no C modules).
 ---
----     local plugin = require("ext_io.plugin")
+---     local guest = require("ext_io.guest")
 ---
 ---     local function handler(contract, operation, payload)
 ---       if operation == "busy" then
----         error(plugin.remote_error("busy", "try later", 250))
+---         error(guest.remote_error("busy", "try later", 250))
 ---       end
 ---       return payload
 ---     end
 ---
----     plugin.serve_stdio("plugin.json", handler)
+---     guest.serve_stdio("plugin.json", handler)
 ---
 --- The module answers session.hello with the descriptor, validates every request the way the Go
 --- plugin.ValidateRequest does, and calls the handler sequentially. It never writes to standard
 --- output except protocol frames.
 local json = require("ext_io.json")
-local core = require("ext_io.plugin.core")
-local frames = require("ext_io.plugin.frames")
-local guest = require("ext_io.plugin.guest")
-local clock = require("ext_io.plugin.clock")
+local core = require("ext_io.guest.core")
+local frames = require("ext_io.guest.frames")
+local guest = require("ext_io.guest.guest")
+local clock = require("ext_io.guest.clock")
 
 local plugin = {
   json = json,
@@ -52,11 +52,11 @@ local plugin = {
   serve_stdio = guest.serve_stdio,
 }
 
--- The capability module loads on first use: plugin.capability.Router().
+-- The capability module loads on first use: guest.capability.Router().
 setmetatable(plugin, {
   __index = function(t, k)
     if k == "capability" then
-      local m = require("ext_io.plugin.capability")
+      local m = require("ext_io.guest.capability")
       rawset(t, k, m)
       return m
     end

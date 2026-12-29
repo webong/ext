@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:label="Ext handoff provider" android:allowBackup="false">
+        <!-- The provider claims https://<domain>/provider/. With autoVerify, Android fetches
+             https://<domain>/.well-known/assetlinks.json at install and, if it names this package and
+             its signing certificate, opens these links in this app and never in a browser. The
+             activity shows nothing: it answers and hands the answer to the caller's link. -->
+        <activity
+            android:name=".HandoffActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="${handoffDomain}" android:pathPrefix="/provider/" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

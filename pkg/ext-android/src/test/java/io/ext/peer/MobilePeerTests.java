@@ -27,6 +27,7 @@ public final class MobilePeerTests {
         run("paired session loopback roundtrip and auth failures", MobilePeerTests::pairedSession);
         run("mobile peer resolver fallback and ambiguity", MobilePeerTests::resolver);
         run("error codes cross a process by name", MobilePeerTests::codes);
+        run("a kept P-256 key pair is an identity key; any other is invalid", MobilePeerTests::keptKey);
         System.out.println(failures == 0 ? "all Java mobile peer tests passed" : failures + " Java mobile peer tests FAILED");
         System.exit(failures == 0 ? 0 : 1);
     }
@@ -245,6 +246,33 @@ public final class MobilePeerTests {
                         + ", got " + MobilePeerException.fromEngineStatus(e[0]));
             }
         }
+    }
+
+    private static void keptKey() throws Exception {
+        java.security.KeyPairGenerator ec = java.security.KeyPairGenerator.getInstance("EC");
+        ec.initialize(new java.security.spec.ECGenParameterSpec("secp256r1"));
+        java.security.KeyPair pair = ec.generateKeyPair();
+        // Stored as PKCS#8 and X.509, and read back, as an app would across restarts.
+        java.security.KeyFactory factory = java.security.KeyFactory.getInstance("EC");
+        java.security.KeyPair restored = new java.security.KeyPair(
+                factory.generatePublic(new java.security.spec.X509EncodedKeySpec(pair.getPublic().getEncoded())),
+                factory.generatePrivate(new java.security.spec.PKCS8EncodedKeySpec(pair.getPrivate().getEncoded())));
+        HandoffCrypto.IdentityKey first = new HandoffCrypto.IdentityKey(pair);
+        HandoffCrypto.IdentityKey again = new HandoffCrypto.IdentityKey(restored);
+        if (!first.publicKeyBase64URL().equals(again.publicKeyBase64URL()) || first.publicKeyBase64URL().length() != 87) {
+            throw new AssertionError("a restored key must keep its public key");
+        }
+        // It seals and opens like a generated one.
+        HandoffCrypto.IdentityKey sender = new HandoffCrypto.IdentityKey();
+        String expires = Instant.now().plusSeconds(30).truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString();
+        HandoffCrypto.OuterEnvelope env = HandoffCrypto.seal("request", "kept-1", HandoffCrypto.randomToken(18), expires,
+                "https://caller.example/cb", "{}".getBytes(StandardCharsets.UTF_8), sender, again.publicKeyBase64URL());
+        byte[] opened = HandoffCrypto.open(env, first, sender.publicKeyBase64URL(), null, null);
+        if (!"{}".equals(new String(opened, StandardCharsets.UTF_8))) throw new AssertionError("restored key must open");
+        java.security.KeyPairGenerator rsa = java.security.KeyPairGenerator.getInstance("RSA");
+        rsa.initialize(2048);
+        expectStatus(MobilePeerException.INVALID, () -> new HandoffCrypto.IdentityKey(rsa.generateKeyPair()), "RSA pair");
+        expectStatus(MobilePeerException.INVALID, () -> new HandoffCrypto.IdentityKey((java.security.KeyPair) null), "null pair");
     }
 
     @FunctionalInterface

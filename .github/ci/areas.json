@@ -3609,7 +3609,12 @@
             "scripts/pointer-provider.sh",
             "scripts/surface-click-darwin.sh",
             "examples/mobile-peers/ios/**",
-            "scripts/mobile-peers-ios.sh"
+            "scripts/mobile-peers-ios.sh",
+            "pkg/ext-darwin/Sources/ExtGuest/**",
+            "pkg/ext-darwin/Sources/ExtPeer/**",
+            "examples/mobile-peers/handoff/ios/**",
+            "examples/mobile-peers/handoff/*.py",
+            "scripts/mobile-peers-handoff-ios.sh"
           ],
           "tools": [
             "swift"

@@ -1,0 +1,73 @@
+# Two iOS apps that share nothing (no App Group, no team in common needed on the Simulator) and talk
+# over Universal Links on the developer's own domain, with Ext's handoff envelopes in the links.
+# XcodeGen (https://github.com/yonaskolb/XcodeGen) generates the Xcode project from this file. Run
+# `xcodegen` here and open Handoff.xcodeproj, or let scripts/mobile-peers-handoff-ios.sh generate it
+# and run both apps on the Simulator.
+#
+# The domain and the team are build settings, so a run gives its own:
+#   EXT_HANDOFF_DOMAIN     the domain the apps claim and whose links they open
+#   EXT_HANDOFF_TEAM       the Apple Team ID in the domain's apple-app-site-association
+#   EXT_HANDOFF_LINK_MODE  empty, or ?mode=developer to have iOS fetch the file from the domain
+#                          itself rather than through Apple's CDN (development builds only)
+name: Handoff
+options:
+  deploymentTarget:
+    iOS: "16.0"
+packages:
+  Ext:
+    path: ../../../../pkg/ext-darwin
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    GENERATE_INFOPLIST_FILE: YES
+    INFOPLIST_KEY_UILaunchScreen_Generation: YES
+    EXT_HANDOFF_DOMAIN: peers.example.com
+    EXT_HANDOFF_TEAM: EXTEXAMPLE
+    EXT_HANDOFF_LINK_MODE: ""
+    # The Simulator: an ad hoc signature carries the Associated Domains entitlement, with the
+    # identifiers a profile would otherwise supply. A device needs a paid team, whose profile
+    # grants Associated Domains: set DEVELOPMENT_TEAM, CODE_SIGN_STYLE Automatic and drop the
+    # identity, and EXT_HANDOFF_TEAM to the same team.
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+targets:
+  Provider:
+    type: application
+    platform: iOS
+    sources: [Provider, Shared]
+    info:
+      path: Provider/Info.plist
+      properties:
+        ExtHandoffDomain: $(EXT_HANDOFF_DOMAIN)
+    dependencies:
+      - package: Ext
+        product: ExtPeerMobile
+      - package: Ext
+        product: ExtPeer
+      - package: Ext
+        product: ExtGuest
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.ext.handoff.provider
+        CODE_SIGN_ENTITLEMENTS: Provider/Provider.entitlements
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": Provider/Provider.simulator.entitlements
+        INFOPLIST_KEY_CFBundleDisplayName: Handoff provider
+  Caller:
+    type: application
+    platform: iOS
+    sources: [Caller, Shared]
+    info:
+      path: Caller/Info.plist
+      properties:
+        ExtHandoffDomain: $(EXT_HANDOFF_DOMAIN)
+    dependencies:
+      - package: Ext
+        product: ExtPeerMobile
+      - package: Ext
+        product: ExtGuest
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: dev.ext.handoff.caller
+        CODE_SIGN_ENTITLEMENTS: Caller/Caller.entitlements
+        "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]": Caller/Caller.simulator.entitlements
+        INFOPLIST_KEY_CFBundleDisplayName: Handoff caller

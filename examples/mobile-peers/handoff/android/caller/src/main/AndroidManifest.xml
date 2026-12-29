@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:label="Ext handoff caller" android:allowBackup="false">
+        <!-- The caller claims https://<domain>/caller/, where the provider sends its answer. -->
+        <activity
+            android:name=".CallbackActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="${handoffDomain}" android:pathPrefix="/caller/" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

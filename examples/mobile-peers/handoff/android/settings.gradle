@@ -1,0 +1,20 @@
+// Two apps that talk to each other by Universal Link / App Link handoff: the caller opens an https
+// link to the provider with the request sealed in its fragment, and the provider answers with a link
+// back. Both claim paths on one domain the developer owns, given as -PhandoffDomain. Built from a
+// temporary copy by scripts/mobile-peers-handoff-android.sh, which passes it and -PaarDir, -PaarName.
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        flatDir { dirs providers.gradleProperty('aarDir').get() }
+    }
+}
+rootProject.name = 'ext-mobile-peers-handoff'
+include ':provider', ':caller'

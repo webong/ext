@@ -1,9 +1,9 @@
 # ADR: Desktops of one's own (`ext.system.desktop/v1`)
 
-Status: proposed on 2026-12-28. Nothing here is implemented. Decision 10 was taken on
-2026-12-28; decisions 8, 9, 11 and 12 are open and are the user's to make; the rest is the
-proposal. The file keeps its first name,
-`adr-agent-desktop.md`, so links to it hold.
+Status: accepted, partly implemented. Proposed on 2026-12-28; decision 10 was taken that day and
+decisions 8, 9, 11 and 12 on 2026-12-29. [Phases](#phases) says what exists. No provider has
+created a real desktop yet. The file keeps its first name, `adr-agent-desktop.md`, so links to it
+hold.
 
 ## Context
 
@@ -145,10 +145,10 @@ desktop's display, session bus and accessibility bus are all Unix sockets:
 So a Linux provider runs each desktop's processes in a private mount namespace, whose runtime
 directory and X11 socket directory hold only that desktop's sockets, and in their own network
 namespace, which scopes abstract sockets per desktop. Seccomp then allows `AF_UNIX`. This is
-still the `confined` boundary, since it is OS policy on the host kernel, but the driver needs
-namespace support it doesn't have yet. Some distributions limit unprivileged user namespaces
-(Ubuntu since 23.10, through AppArmor), so the provider reports `unavailable` where it can't
-create them, and never falls back to sharing the user's sockets.
+still the `confined` boundary, since it is OS policy on the host kernel, and CTO's Linux driver
+creates these namespaces for a grant of `own`. Some distributions limit unprivileged user
+namespaces (Ubuntu since 23.10, through AppArmor), so the provider reports `unavailable` where it
+can't create them, and never falls back to sharing the user's sockets.
 
 ### 4. CTO grants a desktop
 
@@ -220,7 +220,7 @@ those spikes didn't check.
 | Route | Desktop | Input reaches only its windows | Capture reads only it | Clipboard, buses | Boundary |
 | --- | --- | --- | --- | --- | --- |
 | Linux, Ext's headless compositor | ✓ one socket per desktop | ✓ the compositor delivers to the bound surface | ✓ from client buffers, covered windows too | ◐ the Wayland clipboard is per compositor; session and accessibility buses need namespaces (section 3) | `confined` |
-| Linux, headless Sway or another wlroots compositor | ✓ | ◐ virtual keyboard and pointer go to the focused surface, though only the desktop's own windows can have focus | ◐ `ext-image-copy-capture-v1` with the foreign-toplevel source (Sway 1.11 and wlroots 0.19, by third-party reports) | ◐ as above | `confined` |
+| Linux, headless Sway or another wlroots compositor | ✓ | ◐ virtual keyboard and pointer go to the focused surface, though only the desktop's own windows can have focus | ◐ `ext-image-copy-capture-v1` with the foreign-toplevel source (wlroots 0.20 or later: 0.19 has no foreign-toplevel source) | ◐ as above | `confined` |
 | Linux, compositor in a VM | ✓ needs no virtual display, since the compositor is headless, so any microVM will do | ✓ | ✓ | ✓ | `kernel` |
 | Windows, `CreateDesktop` | ◐ a separate desktop object in the same window station | ✗ only the input desktop takes `SendInput`, and posted messages aren't real input | ✗ no Desktop Duplication off the input desktop; `PrintWindow` per window, unreliable for GPU content | ✗ the clipboard belongs to the window station, so it is the user's | none: same token |
 | Windows, another logon session | ✓ its own `WinSta0` and DWM | ✓ | ✓ Windows.Graphics.Capture | ✓ unless RDP redirects it | `process` |
@@ -343,26 +343,32 @@ What that leaves:
   Ext. That needs a cross-device transport. The paired session of
   [mobile peers](adr-mobile-peers.md) binds loopback only.
 
-## Decisions for the user
+## Decisions
 
-8. **wlroots.** Ext's compositor would build on wlroots, a third-party C library that breaks its
-   API between 0.x releases. Ext would pin one version. Taking it on is your decision.
-
-   *Recommendation: take it, pinned, built with only the headless backend and the pixman
-   renderer.* A headless compositor with no shell uses a small part of the API, so each upgrade
-   is contained. wlroots already has the capture protocols, foreign-toplevel handles and an
-   XWayland helper. Phase 2 runs on Sway, which is wlroots, so the two providers behave the
-   same. Writing the compositor directly on libwayland-server would avoid the dependency, but
-   Ext would then own xdg-shell, buffers and the seat itself.
-9. **XWayland.** Many apps are still X11-only. Supporting them means running XWayland inside
-   each desktop.
-
-   *Recommendation: support it, started lazily per desktop, and only where the namespaces of
-   section 3 exist.* X11 has no isolation between clients, which doesn't matter when every
-   client belongs to the same desktop. Its sockets are the risk: they are found by name and
-   through an abstract socket. Without a network namespace, a desktop's X server is reachable
-   from the user's session, and the user's from the desktop. Where namespaces are unavailable,
-   `create` reports XWayland as `unsupported` rather than exposing it.
+8. **wlroots.** *Decided on 2026-12-29: take it, pinned to one 0.20.x release.*
+   - Ext's compositor builds on wlroots with only the headless backend and the pixman renderer.
+     The version and SHA-256 are pinned beside the compositor's build, with the licence, and the
+     source stays unmodified. The first pin is the newest 0.20.x release when phase 3 starts.
+   - 0.20 is the minimum. It is the first release with the foreign-toplevel source for
+     `ext-image-capture-source-v1`, which captures one window rather than the output.
+   - wlroots breaks its API between 0.x releases. A headless compositor with no shell uses little
+     of it, so an upgrade is a contained change made on purpose, never a floating version.
+   - It is a dependency of `pkg/ext-linux/act/desktop` alone. The engine's libraries in `lib/`
+     don't link it.
+   - Rejected: writing directly on libwayland-server, because Ext would then own xdg-shell,
+     buffers and the seat.
+9. **XWayland.** *Decided on 2026-12-29: support it, started lazily per desktop, and only inside
+   the desktop's own namespaces.*
+   - X11 has no isolation between clients, which doesn't matter when all of them belong to one
+     desktop. Its sockets are the risk, because they are found by name and through an abstract
+     socket.
+   - So the compositor and its X server run inside the desktop's mount and network namespaces, not
+     only the launched apps. Otherwise the abstract socket would be in the user's network
+     namespace.
+   - Where namespaces or the XWayland program are missing, the provider starts no X server and
+     sets no `DISPLAY`. Wayland apps still run where the desktop can be created, and an X11 app
+     fails to start. It never falls back to the user's X server. The contract doesn't change.
+   - XWayland is not bundled: it is found on the host, and wlroots starts it.
 10. **Who serves a VM desktop.** *Decided on 2026-12-28: Ext ships VM providers on the
     hypervisor each OS includes, and third-party hypervisors are adapters.*
     - Virtualization.framework (macOS) and Hyper-V's Host Compute Service (Windows) are public
@@ -387,35 +393,30 @@ What that leaves:
     `xallet/tip`, so the in-VM mode of section 7 is a change there. The Linux guest needs no
     display device, so any hypervisor can host a Linux desktop, microVMs included. The fixtures
     hold every provider to the same rules, so a caller never needs to know which one it got.
-11. **A macOS session provider.** Tier 2 above puts a desktop on macOS without a VM, and without
-    the limit of two macOS guests, at the cost of a private protocol and one-time consent.
-
-    *Recommendation: don't grant `own` on it yet. If it is built, build it as an adapter in
-    `xallet/tip` that reports `process`.* Screen Sharing is a native service with an
-    undocumented protocol, which the adapter boundary is for, and a macOS update can break it
-    without notice. Input meets section 3 through the session event tap, and the HID event tap is
-    excluded. It can't meet section 3 until the remaining untested items pass, the clipboard
-    above all. Its `destroy` runs as root, so the adapter declares it as an elevated operation
-    under [the privilege ADR](adr-privilege.md), approved separately from trusting the
-    adapter. Because it never reports `kernel`, a caller that requires `{kernel}` still gets a
-    VM. The VM stays the macOS route of section 7.
-12. **Mobile.** What, if anything, serves the desktop contract on iOS and Android, and whether
-    Android's AccessibilityService becomes the `user` mode there.
-
-    *Recommendation:*
-    - **iOS:** serve no desktop, so `create` returns `unsupported`. Serve the session
-      contract for the app's own windows only. `ExtSurface` already observes them;
-      accessibility actions on the app's own elements would be new.
-    - **Android:** serve `ext.system.desktop/v1` over a private `VirtualDisplay` for the app's
-      own activities and WebViews, reporting `in-process`. `launch` takes components of the
-      same app only, until a spike shows how far embedding another app's activity goes.
-    - **AccessibilityService:** serve the session contract over it as Android's `user` mode,
-      once you lift the Android surface library's rule against cross-application input. It is
-      the one public route on mobile that reaches other apps, and assistive tools need exactly
-      that. It is a public Android API, so it belongs in `pkg/ext-android/act/capture/surface`,
-      not in an adapter. It is never isolated, so the host approves every use, and nothing
-      reports it as `sandboxed`.
-    - **Cross-device desktops:** a transport question for the mobile peers ADR, not this one.
+11. **A macOS session provider.** *Decided on 2026-12-29: don't build it now. The VM is the macOS
+    route.* Tier 2 above avoids the VM and the limit of two macOS guests, but it depends on an
+    undocumented protocol that a macOS update can break, and clipboard separation is untested.
+    - Nothing grants `own` on it.
+    - If someone builds it, it is an adapter in `xallet/tip` that reports `process`, uses the
+      session event tap and never the HID event tap, and declares its root `destroy` as an
+      elevated operation under [the privilege ADR](adr-privilege.md).
+    - It can meet section 3 only once the untested items pass, the clipboard above all.
+12. **Mobile.** *Decided on 2026-12-29:*
+    - **iOS** serves no desktop, so `create` returns `unsupported`. The session contract covers the
+      app's own windows only.
+    - **Android** serves `ext.system.desktop/v1` over a private `VirtualDisplay` for the app's own
+      activities and WebViews, reporting `in-process`. `launch` takes components of the same app
+      only. This comes first.
+    - **AccessibilityService** may serve the session contract as Android's `user` mode. The
+      surface library's rule against cross-application input is lifted for this one route, since it
+      is the only public one that reaches other apps and assistive tools need it. The limits:
+      - It is opt-in. It ships apart from the default AAR, and the app declares the service in its
+        own manifest, because Google Play's declaration and disclosure rules apply to every app
+        that carries one.
+      - The person enables it in Android's settings, the host approves every use, and nothing
+        reports it as `sandboxed`.
+      - Until it is built, the rule in the surface library's README stands.
+    - **Cross-device desktops** are a transport question for the mobile peers ADR, not this one.
 
 ## Open questions
 
@@ -437,9 +438,9 @@ What that leaves:
   provider (decision 11) doesn't count either, but how many such sessions run at once is not
   tested. Developers report that a slot sometimes stays taken after its guest shuts down. A
   live test should check that `destroy` frees it.
-- Ubuntu and other distributions that limit unprivileged user namespaces: does the Linux
-  provider ship an AppArmor profile, or does it report `unavailable` there and leave the
-  profile to the installer?
+- Ubuntu and other distributions that limit unprivileged user namespaces: *answered in part.* CTO's
+  driver probes for them and reports `desktop.own` as not enforced, with the reason `permission`.
+  Whether the Linux provider's package should also offer an AppArmor profile is still open.
 - Should a grant of `desktop: none` need a `desktop.none` class? Landlock with `network: none`
   could report it enforced, since seccomp then refuses every socket, but no driver reports it
   for any other network mode, and Seatbelt doesn't yet deny the window server. Until a runner
@@ -457,20 +458,23 @@ What that leaves:
 
 ## Phases
 
-1. This ADR, the `desktop/v1` fixtures with the desktop's media endpoint case, the Go contract
-   in `src/ctx/system/device/desktop`, and the `desktop` class with its CTO fixtures.
-2. A Linux provider over headless Sway, through
-   [xallet/tip#2](https://github.com/xallet/tip/issues/2), which proves the contract quickly
-   with Wayland's focus race documented. It can grant `own` only after CTO's Linux driver
-   gains the mount and network namespaces of section 3. Until then it reports `process`, which
-   is never `sandboxed`.
-3. Ext's compositor in `pkg/ext-linux/act/desktop`, once decisions 8 and 9 are made. It
-   replaces Sway for confined desktops and runs in CI beside
-   `scripts/verify-linux-desktop.sh`.
-4. VM providers (decision 10): Ext's on Virtualization.framework and Hyper-V, adapters for
-   third-party hypervisors, and the in-VM mode of the surface session guests.
-5. Mobile, by decision 12: the Android private-display provider, the iOS session over the
-   app's own windows and, if the rule is lifted, the AccessibilityService's `user` mode.
+1. *Done.* The `desktop/v1` fixtures with the desktop's media endpoint case, the Go contract in
+   `src/ctx/system/device/desktop`, and the `desktop` class with its CTO fixtures.
+2. *CTO's half is done; the provider is not started.* CTO's Linux driver enforces `desktop.own`
+   with private mount and network namespaces. The provider over headless Sway is an adapter,
+   [xallet/tip#2](https://github.com/xallet/tip/issues/2). Phase 3 doesn't wait for it.
+3. *Next.* Ext's compositor in `pkg/ext-linux/act/desktop`, by decisions 8 and 9, in this order:
+   Wayland windows, input and per-window capture; then the guest that serves the desktop, session
+   and media contracts; then XWayland. It runs in CI beside `scripts/verify-linux-desktop.sh`.
+4. *The host side is written; no desktop works end to end.* The providers in
+   `pkg/ext-darwin/act/desktop` and `pkg/ext-windows/act/desktop` pass the fixtures, and their
+   lifecycle tests use a fake VM. Still missing:
+   - the agent inside the VM that answers `launch`, `windows` and `wait` on the VM's socket. The
+     Linux one is phase 3's guest, so a Linux VM is the first desktop to finish;
+   - the session calls and the media endpoint, which neither provider forwards yet;
+   - a live test that boots a VM and confirms that `destroy` stops it and frees its slot.
+5. Mobile, by decision 12: the Android private-display provider, then the iOS session over the
+   app's own windows, then the opt-in AccessibilityService route.
 
 ## Consequences
 
@@ -484,9 +488,8 @@ What that leaves:
 - Ext drives the hypervisor macOS and Windows ship, though it writes no VM monitor and runs no
   containers. Third-party hypervisors stay adapters.
 - On Linux, Ext carries a compositor and, by decision 8, wlroots. On Windows a desktop of one's
-  own costs a VM. On macOS it costs a VM unless decision 11 adds the session route, which
-  isolates less and depends on a private protocol.
+  own costs a VM. On macOS it costs a VM (decision 11).
 - On mobile a caller gets the app's own UI (off-screen on Android), its web workspaces, other
-  apps on Android through the `user` mode if decision 12 lifts the rule, and, once a
+  apps on Android through the opt-in `user` mode, and, once a
   cross-device transport exists, a desktop on another machine. It never gets an isolated
   desktop holding other apps.

@@ -59,11 +59,16 @@ if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then die "tag $tag alr
 if [ -n "$(git ls-remote --tags "$remote" "refs/tags/$tag")" ]; then die "tag $tag already exists on $remote"; fi
 echo "$tag at $short ($message)"
 
-# 3. A passed dry run of the package on this commit.
+# 3. A passed dry run of the package on this commit: a run that holds one of the package's own build
+# cells, by the names releases.json gives them (ext's are "ext CLI engine (...)", not "ext build").
+cells=$(python3 -I -c '
+import json, sys
+print("\n".join(c["name"] for c in json.load(open(".github/ci/releases.json"))["packages"][sys.argv[1]]["build"]))' "$package")
+[ -n "$cells" ] || die "$package has no build cells; its dry run is a pull request label, release:$package"
 dry=
 for run in $(gh api "repos/$repo/actions/workflows/release.yml/runs?event=workflow_dispatch&head_sha=$rev&status=success&per_page=50" \
   -q '.workflow_runs[].id'); do
-  if gh api "repos/$repo/actions/runs/$run/jobs?per_page=100" -q '.jobs[].name' | grep -q "^$package build"; then
+  if gh api "repos/$repo/actions/runs/$run/jobs?per_page=100" -q '.jobs[].name' | grep -qxF "$cells"; then
     dry=$run
     break
   fi

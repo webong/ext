@@ -59,6 +59,14 @@ func seccompAvailable() bool {
 func (landlock) Capabilities() sandbox.Capabilities {
 	enforced := sandbox.Support{Enforced: true}
 	missing := sandbox.Support{Reason: sandbox.ReasonUnsupported}
+	desktopOwn := missing
+	if landlockABI() >= 1 && seccompAvailable() {
+		if enforced, reason := probeDesktopNamespaces(); enforced {
+			desktopOwn = sandbox.Support{Enforced: true}
+		} else {
+			desktopOwn = sandbox.Support{Reason: reason}
+		}
+	}
 	classes := map[string]sandbox.Support{
 		"filesystem":                    enforced,
 		"network.none":                  enforced, // seccomp refuses every socket; socketpair stays allowed
@@ -79,8 +87,8 @@ func (landlock) Capabilities() sandbox.Capabilities {
 		"lifecycle.workspace":           missing,
 		"lifecycle.snapshot.filesystem": missing,
 		"lifecycle.snapshot.memory":     missing,
-		"desktop.own":                   missing, // a desktop needs mount and network namespaces (docs/adr-agent-desktop.md)
-		"desktop.user":                  missing, // the user's session is the host's decision, never confined
+		"desktop.own":                   desktopOwn, // private user, mount and network namespaces (docs/adr-agent-desktop.md)
+		"desktop.user":                  missing,    // the user's session is the host's decision, never confined
 	}
 	if landlockABI() < 1 {
 		classes["filesystem"] = missing
@@ -92,6 +100,13 @@ func (landlock) Capabilities() sandbox.Capabilities {
 		}
 	}
 	return sandbox.Capabilities{Boundary: sandbox.Confined, Driver: "landlock", Classes: classes}
+}
+
+func (landlock) checkPlan(p plan) error {
+	if driverEnforcesDesktopOwn(p) && p.Grant.Network.Mode == sandbox.NetworkOpen && landlockABI() < 6 {
+		return fmt.Errorf("%w: desktop.own with network.open needs Landlock ABI 6 to scope abstract Unix sockets", sandbox.ErrUnsupported)
+	}
+	return nil
 }
 
 func (landlock) confine(p plan) error {
@@ -110,7 +125,7 @@ func (landlock) confine(p plan) error {
 	if err := unix.Prctl(unix.PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0); err != nil {
 		return fmt.Errorf("%w: no_new_privs", ErrDriver)
 	}
-	if err := applyLandlock(p.Grant, p.Path); err != nil {
+	if err := applyLandlock(p.Grant, p.Path, p.Desktop); err != nil {
 		return err
 	}
 	return applySeccomp(p.Grant)
@@ -172,14 +187,22 @@ func handledRights(abi int) uint64 {
 	return r
 }
 
-func applyLandlock(grant sandbox.Policy, guestPath string) error {
+func applyLandlock(grant sandbox.Policy, guestPath string, desktop *DesktopIsolation) error {
 	abi := landlockABI()
 	if abi < 1 {
 		return fmt.Errorf("%w: landlock", ErrDriver)
 	}
 	handled := handledRights(abi)
 	attr := unix.LandlockRulesetAttr{Handled_access_fs: handled}
-	fd, _, errno := unix.Syscall(unix.SYS_LANDLOCK_CREATE_RULESET, uintptr(unsafe.Pointer(&attr)), unsafe.Sizeof(attr.Handled_access_fs), 0)
+	attrSize := unsafe.Sizeof(attr.Handled_access_fs)
+	if grant.Desktop.Mode == sandbox.DesktopOwn && grant.Network.Mode == sandbox.NetworkOpen {
+		if abi < 6 {
+			return fmt.Errorf("%w: landlock_abi_6", ErrDriver)
+		}
+		attr.Scoped = unix.LANDLOCK_SCOPE_ABSTRACT_UNIX_SOCKET
+		attrSize = unsafe.Offsetof(attr.Scoped) + unsafe.Sizeof(attr.Scoped)
+	}
+	fd, _, errno := unix.Syscall(unix.SYS_LANDLOCK_CREATE_RULESET, uintptr(unsafe.Pointer(&attr)), attrSize, 0)
 	if errno != 0 {
 		return fmt.Errorf("%w: landlock_create_ruleset", ErrDriver)
 	}
@@ -228,6 +251,19 @@ func applyLandlock(grant sandbox.Policy, guestPath string) error {
 	for _, entry := range grant.Filesystem {
 		if err := add(entry.Path, entry.Access); err != nil {
 			return err
+		}
+	}
+	if desktop != nil {
+		if err := add(desktop.RuntimeDir, []sandbox.Access{sandbox.Read, sandbox.Write}); err != nil {
+			return err
+		}
+		if desktop.X11Dir != "" {
+			if err := add(desktop.X11Dir, []sandbox.Access{sandbox.Read, sandbox.Write}); err != nil {
+				return err
+			}
+			if err := add("/tmp/.X11-unix", []sandbox.Access{sandbox.Read, sandbox.Write}); err != nil {
+				return err
+			}
 		}
 	}
 	if _, _, errno := unix.Syscall(unix.SYS_LANDLOCK_RESTRICT_SELF, uintptr(ruleset), 0, 0); errno != 0 {

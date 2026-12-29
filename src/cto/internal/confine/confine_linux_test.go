@@ -3,9 +3,16 @@
 package confine
 
 import (
+	"bufio"
+	"bytes"
+	"encoding/json"
+	"fmt"
 	"net"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
+	"strings"
 	"testing"
 
 	"golang.org/x/sys/unix"
@@ -18,6 +25,12 @@ func platformGuest(args []string) (error, bool) {
 	switch args[0] {
 	case "unix":
 		c, err := net.Dial("unix", args[1])
+		if err == nil {
+			c.Close()
+		}
+		return err, true
+	case "abstract":
+		c, err := net.Dial("unix", "@"+args[1])
 		if err == nil {
 			c.Close()
 		}
@@ -115,5 +128,150 @@ func TestSeccompFilterShape(t *testing.T) {
 	g := seccompFilter(sandbox.Policy{Network: sandbox.Network{Mode: sandbox.NetworkOpen}, Process: sandbox.ProcessPolicy{Children: true}})
 	if refused(g, unix.SYS_SOCKET) || refused(g, unix.SYS_CLONE3) || !refused(g, unix.SYS_PTRACE) {
 		t.Error("an open network with children must allow socket and clone3 but still refuse ptrace")
+	}
+	d := seccompFilter(sandbox.Policy{Network: sandbox.Network{Mode: sandbox.NetworkNone}, Desktop: sandbox.Desktop{Mode: sandbox.DesktopOwn}})
+	if refused(d, unix.SYS_SOCKET) {
+		t.Error("desktop.own with network.none must inspect socket domain instead of refusing every socket unconditionally")
+	}
+	if !refused(d, unix.SYS_CLONE3) || !refused(d, unix.SYS_PTRACE) || !refused(d, unix.SYS_UNSHARE) {
+		t.Error("desktop.own must still refuse clone3, ptrace and unshare")
+	}
+	hasAFUnixCheck := false
+	for i := 0; i+4 < len(d); i++ {
+		if d[i].Code == unix.BPF_JMP|unix.BPF_JEQ|unix.BPF_K && d[i].K == unix.SYS_SOCKET &&
+			d[i+4].Code == unix.BPF_JMP|unix.BPF_JEQ|unix.BPF_K && d[i+4].K == unix.AF_UNIX {
+			hasAFUnixCheck = true
+			break
+		}
+	}
+	if !hasAFUnixCheck {
+		t.Error("desktop.own with network.none must gate SYS_SOCKET on AF_UNIX")
+	}
+}
+
+func TestLinuxDesktopNamespace(t *testing.T) {
+	available(t)
+	caps := (landlock{}).Capabilities()
+	support := caps.Classes["desktop.own"]
+	readable, writable := resolved(t, t.TempDir()), resolved(t, t.TempDir())
+	desktopRun := resolved(t, t.TempDir())
+	grant := baseGrant(t, readable, writable)
+	grant.Desktop = sandbox.Desktop{Mode: sandbox.DesktopOwn}
+
+	if !support.Enforced {
+		if support.Reason != sandbox.ReasonPermission && support.Reason != sandbox.ReasonUnsupported {
+			t.Fatalf("desktop.own unsupported reason = %q, want permission or unsupported", support.Reason)
+		}
+		l := Launch{
+			Grant:   grant,
+			Runner:  []string{"lifecycle.fresh"},
+			Path:    resolved(t, os.Args[0]),
+			Desktop: &DesktopIsolation{RuntimeDir: desktopRun},
+		}
+		if _, err := Prepare(l); Code(err) != "unsupported" {
+			t.Fatalf("desktop.own without namespace support should fail closed with unsupported, got %q (%v)", Code(err), err)
+		}
+		t.Skipf("unprivileged user/mount namespaces unavailable on this host (%s); fail-closed verified", support.Reason)
+	}
+
+	// Missing DesktopIsolation must be rejected before exec when the driver enforces desktop.own.
+	if _, err := Prepare(Launch{Grant: grant, Runner: []string{"lifecycle.fresh"}, Path: resolved(t, os.Args[0])}); Code(err) != "invalid" {
+		t.Fatalf("missing DesktopIsolation = %q, want invalid", Code(err))
+	}
+
+	hostRun := resolved(t, t.TempDir())
+	t.Setenv("XDG_RUNTIME_DIR", hostRun)
+
+	hostSock := filepath.Join(hostRun, "wayland-0")
+	desktopSock := filepath.Join(desktopRun, "wayland-0")
+	abstractName := fmt.Sprintf("ext-cto-host-abstract-%d", os.Getpid())
+
+	listenUnix := func(addr string) net.Listener {
+		t.Helper()
+		ln, err := net.Listen("unix", addr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { ln.Close() })
+		go func() {
+			for {
+				c, err := ln.Accept()
+				if err != nil {
+					return
+				}
+				c.Close()
+			}
+		}()
+		return ln
+	}
+	listenUnix(hostSock)
+	listenUnix(desktopSock)
+	listenUnix("@" + abstractName)
+
+	tcpLn, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer tcpLn.Close()
+
+	outside := resolved(t, t.TempDir())
+	if err := os.WriteFile(filepath.Join(outside, "secret"), []byte("no"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	launch := Launch{
+		Grant:   grant,
+		Runner:  []string{"lifecycle.fresh"},
+		Desktop: &DesktopIsolation{RuntimeDir: desktopRun},
+	}
+	runWithHostEnv := func(args ...string) (Status, string) {
+		t.Helper()
+		self := resolved(t, os.Args[0])
+		l := launch
+		l.Path = self
+		l.Args = args
+		l.Env = append(l.Env, "EXT_CONFINE_ROLE=guest")
+		encoded, _ := json.Marshal(l)
+		cmd := exec.Command(self)
+		cmd.Env = []string{
+			"EXT_CONFINE_ROLE=launch",
+			"EXT_CONFINE_LAUNCH=" + string(encoded),
+			"XDG_RUNTIME_DIR=" + hostRun,
+		}
+		var stdout, stderr bytes.Buffer
+		cmd.Stdout, cmd.Stderr = &stdout, &stderr
+		_ = cmd.Run()
+		var status Status
+		line, _, _ := bufio.NewReader(bytes.NewReader(stderr.Bytes())).ReadLine()
+		if err := json.Unmarshal(line, &status); err != nil {
+			t.Fatalf("no status line: %q (stdout %q)", stderr.String(), stdout.String())
+		}
+		return status, strings.TrimSpace(stdout.String())
+	}
+
+	cases := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"reaches desktop unix socket", []string{"unix", desktopSock}, "ok"},
+		{"cannot reach host runtime unix socket", []string{"unix", hostSock}, "refused"},
+		{"cannot reach host abstract unix socket", []string{"abstract", abstractName}, "refused"},
+		{"cannot reach tcp network", []string{"connect", tcpLn.Addr().String()}, "refused"},
+		{"cannot read outside landlock grant", []string{"read", filepath.Join(outside, "secret")}, "refused"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			status, out := runWithHostEnv(c.args...)
+			if status.Report == nil || status.Report.Driver != "landlock" || status.Report.Boundary != sandbox.Confined {
+				t.Fatalf("status %+v", status)
+			}
+			if !slices.Contains(status.Report.Enforced, "desktop.own") {
+				t.Fatalf("desktop.own not in enforced: %v", status.Report.Enforced)
+			}
+			if out != c.want {
+				t.Errorf("guest printed %q, want %q", out, c.want)
+			}
+		})
 	}
 }

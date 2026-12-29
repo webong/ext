@@ -34,9 +34,12 @@ var highRisk = []uint32{
 // through another architecture's system call table (the usual way around a filter), refuses
 // the high-risk calls, then:
 //
-//   - with no network, refuses socket() for every domain, AF_UNIX included: Landlock does not
-//     mediate connecting to a named Unix socket, so allowing it would reach local daemons.
-//     socketpair() stays allowed; its sockets have no name and reach nothing.
+//   - with no network and no desktop, refuses socket() for every domain, AF_UNIX included:
+//     Landlock does not mediate connecting to a named Unix socket, so allowing it would reach
+//     local daemons. socketpair() stays allowed; its sockets have no name and reach nothing.
+//   - with no network and desktop.own (whose private mount and network namespaces hide every
+//     host socket), allows socket(AF_UNIX, ...) so the app can reach its desktop's Wayland,
+//     D-Bus, AT-SPI and X11 sockets, while still refusing every other domain.
 //   - without children, refuses fork and vfork, clone3 with ENOSYS (so the C library falls back
 //     to clone), and clone unless it makes a thread (CLONE_THREAD).
 //
@@ -74,7 +77,22 @@ func seccompFilter(grant sandbox.Policy) []unix.SockFilter {
 		refuse(nr, unix.EPERM)
 	}
 	if grant.Network.Mode != sandbox.NetworkOpen {
-		refuse(unix.SYS_SOCKET, unix.EACCES)
+		if grant.Desktop.Mode == sandbox.DesktopOwn {
+			// Allow socket(AF_UNIX, ...) only; check both halves of args[0] so upper bits
+			// cannot smuggle another domain. If nr != SYS_SOCKET, skip all 6 instructions
+			// so the accumulator still holds nr for the process checks below.
+			f = append(f,
+				jump(equal, unix.SYS_SOCKET, 0, 6),
+				stmt(load, 20),
+				jump(equal, 0, 0, 2),
+				stmt(load, 16),
+				jump(equal, unix.AF_UNIX, 1, 0),
+				stmt(ret, errno(unix.EACCES)),
+				stmt(ret, unix.SECCOMP_RET_ALLOW),
+			)
+		} else {
+			refuse(unix.SYS_SOCKET, unix.EACCES)
+		}
 	}
 	if !grant.Process.Children {
 		for _, nr := range forkCalls {

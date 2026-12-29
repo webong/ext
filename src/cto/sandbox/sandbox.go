@@ -1,12 +1,12 @@
-// Package sandbox is the portable sandbox contract that ext and github.com/webong/workload
-// share (docs/adr-sandboxing.md): the boundary levels, the policy and lifecycle vocabulary,
+// Package sandbox is the portable sandbox contract that ext and any runner a consumer chooses
+// implement (docs/adr-sandboxing.md): the boundary levels, the policy and lifecycle vocabulary,
 // the rules that turn a request and a policy into a grant, the check of a grant against what a
 // runner can enforce, and the report every launch returns.
 //
 // It is data and rules only. It confines nothing, starts nothing and imports nothing but the
 // standard library, so a runner that must stay on the standard library can depend on it. The
 // mechanisms that enforce a grant live elsewhere: src/cto/internal/confine for one local
-// process, workload's drivers for containers and VMs.
+// process, runners outside ext for containers and VMs.
 //
 // The behaviour is fixed by the fixtures under testdata/v1, which every implementation runs.
 // Where this package and a fixture disagree, the fixture is right.

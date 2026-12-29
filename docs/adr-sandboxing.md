@@ -1,9 +1,13 @@
-# ADR: Sandbox contracts for ext and workload
+# ADR: Sandbox contracts
 
 Status: accepted on 2026-11-19 and revised on 2026-11-22. The sandbox contract
 and local launch work belong to CTO. Later phases remain planned. Amended on
-2026-12-21 for workload's one-time runs and its Rust core
-([#324](https://github.com/webong/ext/issues/324)); the decision is unchanged.
+2026-12-21 ([#324](https://github.com/webong/ext/issues/324)); the decision is unchanged.
+Amended on 2026-12-28: the contract names no runner. Ext is agnostic of whatever runs
+containers, VMs or long-running instances; any runner a consumer chooses implements the
+contract and is held to its fixtures (section 8, decisions 1, 3 and 6). Amended the same day
+so that Ext may drive the hypervisor an OS ships ([the agent desktop ADR](adr-agent-desktop.md),
+decision 10).
 
 ## Context
 
@@ -24,36 +28,23 @@ A tight policy inside a weak boundary is still a weak sandbox, and a strong boun
 a loose policy can still leak the workspace over the network. Most failures in agent
 systems are policy leaks, not kernel escapes.
 
-### Who runs workloads
+### Who runs code
 
 ext is not the only place that runs code:
 
-- [`github.com/webong/workload`](https://github.com/webong/workload) runs long-running
-  instances and owns leases, readiness, restarts, taking over processes that are still
-  running, and confirmed stop. It returns an error for a resource limit a driver cannot
-  enforce, rather than ignoring it. It also runs a program once and returns its result
-  ([workload ADR 0002](https://github.com/webong/workload/blob/main/docs/adr/0002-run-programs-and-choose-interpreters.md)):
-  it chooses an interpreter from the ones the caller lists, stops the run at its deadline
-  with a confirmed stop, and is still not a queue, since it never records, retries or
-  replays runs. Today it is a Go module on the standard library, with local processes
-  under its companion `workload-supervisor`, containers through its `oci` library and
-  Kubernetes pods.
-  [Workload ADR 0003](https://github.com/webong/workload/blob/main/docs/adr/0003-rust-core-shipped-as-a-library.md)
-  (proposed 2026-12-14) moves its core to Rust on Ext's libraries, shipped as a library
-  and a program: section 8 describes what that core builds on.
-- [Xallet](https://github.com/xallet/pos) plans to adopt workload through its own Package
-  adapters ([xallet/pos#1](https://github.com/xallet/pos/issues/1)) and keeps grants,
-  approvals, placement and its Host Broker. Xallet also has code workload does not yet
-  cover: VMs (QEMU, Apple Virtualization, UTM) with snapshots, and Windows process
-  handling. [webong/workload#1](https://github.com/webong/workload/issues/1) moves restart
-  decisions to the host.
 - ext's own guests are sessions of `lib/pledge`'s host, which speak `ext.io.pc/v1`; ext
-  launches them itself. That no longer rests on workload lacking one-time runs: workload
-  runs ordinary programs, not guests written against a host protocol (its ADR 0002, section
-  7), and the only guests it hosts are its own drivers.
+  launches them itself.
+- **Runners outside ext** run ordinary programs: process supervisors, container runtimes and
+  their managers, VM monitors and orchestrators. A consumer chooses one. Some run long-lived
+  instances with leases, restarts and confirmed stop, and some run a program once and
+  return its result.
+- **Consumers** such as [Xallet](https://github.com/xallet/pos) keep grants, approvals,
+  placement and their own brokers, and may carry runner code of their own (Xallet has VMs
+  through QEMU, Apple Virtualization and UTM with snapshots, and Windows process handling).
 
 If each of these invents its own words for boundary and policy, a consumer cannot state a
-requirement once and have it mean the same thing on every path.
+requirement once and have it mean the same thing on every path. Ext can't depend on any one
+runner either: the contract has to hold whichever one a consumer picks.
 
 ### What ext has today
 
@@ -76,19 +67,23 @@ Other relevant facts:
 
 ## Decision
 
-**CTO defines the sandbox contract. workload, Ext's plugin engine, and any other runner
-implement it. Consumers such as ctx, ctn, Xallet and Cymonkey choose the policy.**
+**CTO defines the sandbox contract. Ext's plugin engine and any runner a consumer chooses
+implement it. Consumers such as ctx, ctn, Xallet and Cymonkey choose the policy. Ext names no
+runner and depends on none.**
 
 | Layer | Owns |
 | --- | --- |
 | **CTO: contract** | The boundary levels, the policy and lifecycle vocabulary, the grant and enforcement rules, capability reporting, error codes and fixtures (sections 1 to 3) |
 | **CTO: local confinement** | Confining one local process on each OS and its egress proxy (section 4) |
 | **Ext libraries** | Boundary reporting in the plugin engine, WebAssembly policy, and recorded evidence in `lib/ledger` (sections 5 to 7) |
-| **workload** | Drivers that implement the contract for long-running instances and one-time runs: confined local processes, containers (including gVisor and Kata through the runtime or `RuntimeClass` setting), and VMs. Also leases, restarts, taking over running processes, snapshots and confirmed stop (section 8) |
+| **Runners outside ext** | Whatever implements the contract for containers (including gVisor and Kata), VMs and long-running instances, with its own leases, restarts, snapshots and confirmed stop. Each is held to the contract's fixtures (section 8) |
 | **Consumers** | What each package or assignment is granted, approval, placement and audit |
 
 This keeps containers and VM monitors out of ext, as decided on 2026-11-04, while still
-giving them one shared vocabulary.
+giving them one shared vocabulary. *Amended 2026-12-28:* Ext may drive the hypervisor an OS
+ships (Virtualization.framework on macOS, Hyper-V on Windows) as a platform mechanism, first
+for desktops ([the agent desktop ADR](adr-agent-desktop.md), decision 10). It still writes no
+VM monitor and runs no containers, and third-party hypervisors are adapters.
 
 ### 1. Boundary levels
 
@@ -97,11 +92,11 @@ Every launch reports one **boundary**, whichever runner performed it:
 | Boundary | Meaning | Examples |
 | --- | --- | --- |
 | `in-process` | Shares the host's address space and authority | yaegi, native Go, cshared, inprocess |
-| `process` | A separate process with the user's full authority | ext `process`, go-plugin, workload `local` today |
-| `confined` | A separate process on the host kernel, restricted by OS policy | ext `process` with a policy (section 4); workload `local` with confinement |
+| `process` | A separate process with the user's full authority | ext `process`, go-plugin, a local runner with no confinement |
+| `confined` | A separate process on the host kernel, restricted by OS policy | ext `process` with a policy (section 4); any local runner that starts its process through `cto exec` |
 | `runtime` | No syscall ABI; only the imports the host supplies | WASI |
-| `container` | A process in namespaces on the host kernel, managed by a container runtime | workload `docker`, `kubernetes` |
-| `kernel` | Syscalls are served by a separate kernel: a userspace kernel or a guest kernel behind hardware virtualization | workload with gVisor, Kata, or a VM driver |
+| `container` | A process in namespaces on the host kernel, managed by a container runtime | a runner over Docker, Podman or Kubernetes |
+| `kernel` | Syscalls are served by a separate kernel: a userspace kernel or a guest kernel behind hardware virtualization | a runner over gVisor, Kata or a VM monitor |
 
 The boundaries are not a ranking: they move the attack surface. A consumer states the set
 it accepts, for example `{runtime, confined, kernel}` for code it does not trust, or
@@ -131,7 +126,7 @@ A **policy** is data with these classes:
 - **process**: whether children may be created. No-new-privileges is always on.
 - **devices**: none unless named. GPU passthrough is a named device and is reported as such.
 - **resources**: CPU time, wall time, memory, process count, open files and bytes written.
-  workload's `ResourceLimits` (memory, CPU, process count) are a subset with the same meaning.
+  A runner's own limits map onto these with the same meaning.
 - **environment**: the scrubbed base plus granted entries. A secret is passed as a
   reference that the runner resolves at start, never as a value in the policy.
 
@@ -148,7 +143,7 @@ too. A volume restore is not a VM restore, and a consumer can tell which it got.
 The contract defines the rules every runner applies, so they behave the same everywhere:
 
 - **Request**: what a package or definition needs, from a manifest entrypoint's `requests`
-  (section 5) or a workload definition. A request never grants anything.
+  (section 5) or a runner's own definition. A request never grants anything.
 - **Policy**: what the consumer allows.
 - **Grant**: the overlap of the two. The classes that were requested but refused are
   returned before launch, so a guest does not fail confusingly partway through.
@@ -159,7 +154,8 @@ The contract defines the rules every runner applies, so they behave the same eve
   with `unsupported`, and nothing runs with weaker protection. A caller may pass an
   explicit list of classes it accepts unenforced.
 - **Report**: every launch returns its boundary, the grant, and the classes actually
-  enforced. ext records it (section 7), and workload puts it in each `Observation`.
+  enforced. ext records it (section 7), and a runner outside ext returns it with each launch
+  or observation.
 
 ### Where the contract lives
 
@@ -209,7 +205,7 @@ Linux and Windows have one driver each today (`landlock` and `appcontainer`). Th
 seam takes another driver later without changing the contract.
 
 **One launch step, `cto exec`.** Go's `os/exec` cannot run code between fork and
-exec, the C engine launches processes as well, and workload's supervisor launches its own.
+exec, the C engine launches processes as well, and other runners launch their own.
 So none of them confines a process directly. Each runs a launch step in a separate
 process:
 - A runner starts `cto exec` with the grant on a file descriptor or handle,
@@ -235,9 +231,9 @@ A runner only needs a command line for the launch step and the report format, wh
 fixture:
 - A host that confines a process invokes the standalone `cto` executable (`cto exec`).
 - Non-Go hosts, such as the Python or Ruby hosts, configure the path to `cto`.
-- workload configures it as an absolute path plus arguments, the way its Go module
-  configures `workload-supervisor` today; its Rust core passes that launch step to ledger's
-  supervisor (section 8). Either way workload links no confinement code.
+- A runner outside ext configures it as an absolute path plus arguments, or passes it to
+  `lib/ledger`'s supervisor as the command to start (section 8). Either way the runner links
+  no confinement code.
 
 The `app-sandbox` driver is the exception: `cto` cannot sign itself into App Sandbox
 without confining the whole `cto` executable. A consumer that chooses it builds a small helper that
@@ -272,8 +268,8 @@ general routing service:
 - it has bounds on connections, bytes and time.
 
 The consumer supplies the list, and the guest gets the address as `HTTPS_PROXY` and
-`HTTP_PROXY`. workload's container and VM drivers can run the same proxy on the network
-they create for an instance, so `network: proxy` means the same thing everywhere.
+`HTTP_PROXY`. A container or VM runner can run the same proxy on the network it creates for
+an instance, so `network: proxy` means the same thing everywhere.
 
 **WebAssembly** stays wazero's runtime boundary. ext adds:
 - a deadline on each host call, separate from the call's own deadline, since a blocking
@@ -297,52 +293,45 @@ The article is blunt: "sandboxes without telemetry become incident-response thea
 - how the run ended.
 
 The vocabulary lands as fixtures under `lib/ledger/testdata`, and the recorder is
-`lib/ledger`'s. workload does not
-write to the ledger: it returns reports, and the consumer, or ext when it hosts workload,
-records them.
+`lib/ledger`'s. A runner outside ext need not write to the ledger: it returns reports, and
+the consumer, or ext when it hosts the runner, records them.
 
-### 8. What workload builds on this
+### 8. What any runner does
 
-This section is direction for workload, not an ext decision. Its work is tracked in that
-repository. It follows workload's ADR 0002 (one-time runs, accepted) and ADR 0003 (a Rust
-core on Ext's libraries, proposed); whether workload depends on Ext at all is still open
-there. The Ext side is done: the issues below were all closed on 2026-12-21, so what remains
-is workload's.
+The contract is what a runner implements; ext doesn't know which runner a consumer uses, and
+nothing in ext depends on one. To be admitted by a consumer, or by CTO (section 9), a runner:
 
-- **The core builds on Ext's C libraries**, linked statically with hidden symbols so that
-  only workload's own interface is exported ([#321](https://github.com/webong/ext/issues/321)),
-  through the Rust binding in `pkg/ext-rust` ([#320](https://github.com/webong/ext/issues/320)):
-  - `lib/ledger` holds its state, finds interpreters with `program_scan`, and its
-    supervisor is the local driver. The supervisor adopts processes that outlive their
-    host ([#322](https://github.com/webong/ext/issues/322)), which replaces
-    `workload-supervisor`.
-  - `lib/pledge` hosts its driver guests behind `workload.driver/v1`, on Linux, macOS and
-    Windows ([#323](https://github.com/webong/ext/issues/323)).
-  - The two keep separate process lifecycles, one for local instances and runs, one for
-    driver guests. Each contains the tree it starts in a process group (a job object on
-    Windows) and ends it as one; neither library depends on the other
-    ([#325](https://github.com/webong/ext/issues/325)).
-- **Hold to the contract's fixtures.** The sandbox contract is its fixtures in
-  `src/cto/sandbox/testdata`; the Rust core describes each driver by its boundary and
-  capabilities in those words, as the Go `src/cto/sandbox` package does, rather than
-  importing Go.
-- **`local`**: becomes `confined` when given a grant, by starting the worker through
-  `cto exec` under ledger's supervisor. One-time runs are direct launches too and
-  take the same grant; a run is a plain process group with no lease or recovery, stopped
-  TERM then KILL at its deadline.
-- **Container and Kubernetes drivers are adapters** that speak `workload.driver/v1`, such
-  as those in `xallet/vat` for Docker, Podman and Apple Container, and must pass
-  workload's conformance kit. They report `container`, or `kernel` when gVisor or Kata is
-  selected through the runtime or `RuntimeClass`, translate the grant into mounts, the
-  network and limits, and refuse what they cannot express. Container runs confirm their
-  stop and remove.
-- **VM drivers** are adapters too: QEMU and Apple Virtualization (the candidates from
-  Xallet), then libkrun and Firecracker. They report `kernel` and declare `snapshot` with
-  `memory` where the VM monitor supports it.
-- **Observations and run results** carry the report of section 3.
-- **Restart decisions** stay with the host, as in webong/workload#1: the core raises them
-  as events the host answers. Restarts are not retries; retrying a workflow step belongs to
-  Agenda or the host. Both are lifecycle ownership, not sandbox policy.
+- **Holds to the contract's fixtures** in `src/cto/sandbox/testdata`, in its own language,
+  describing each of its drivers by boundary and capabilities in those words. A Go runner
+  may import `src/cto/sandbox`; any other reads the fixtures.
+- **Reports honestly.** Each launch returns the report of section 3: the boundary it
+  enforced, the grant, and the classes actually enforced. A container runner reports
+  `container`, or `kernel` with gVisor or Kata; a VM runner reports `kernel` and declares
+  `snapshot` with `memory` where its VM monitor supports it.
+- **Fails closed.** It translates the grant into what its boundary offers (mounts, the
+  network, limits) and refuses with `unsupported` what it can't express.
+- **Confines local processes through `cto exec`** (section 4) when it reports `confined`,
+  rather than linking confinement code of its own.
+- **Keeps its own rules.** Leases, restarts, retries and placement are the runner's or the
+  host's. They are lifecycle ownership, not sandbox policy.
+
+A runner may build on Ext's libraries, as any program may, and then gets these from ext,
+done on 2026-12-21:
+
+- static linking of Ext's C libraries with hidden symbols, so that a program exports only its
+  own interface ([#321](https://github.com/webong/ext/issues/321)), and the Rust binding in
+  `pkg/ext-rust` ([#320](https://github.com/webong/ext/issues/320));
+- `lib/ledger`'s supervisor as a local driver, which adopts processes that outlive their host
+  ([#322](https://github.com/webong/ext/issues/322)), and its `program_scan` to find
+  interpreters;
+- `lib/pledge` hosting a runner's own driver guests on Linux, macOS and Windows
+  ([#323](https://github.com/webong/ext/issues/323));
+- separate process lifecycles in the two libraries, each containing the tree it starts in a
+  process group (a job object on Windows) and ending it as one, with neither library
+  depending on the other ([#325](https://github.com/webong/ext/issues/325)).
+
+A runner may also reach container runtimes through Ext adapters, such as those in
+`xallet/vat` for Docker, Podman and Apple Container.
 
 ### 9. Admission through CTO (`ext.sandbox.admission/v1`)
 
@@ -389,11 +378,14 @@ CTO admits the runner's own evidence; it does not confine the runner. Wrapping a
 ## What ext does not do
 
 - **Choose a policy.** Consumers decide what is granted, and the approval UI is theirs.
-- **Run containers or VMs.** Those are workload drivers.
+- **Run containers or write a VM monitor.** Containers are runners outside ext, chosen by the
+  consumer. A VM on the OS's own hypervisor is a platform mechanism (amended 2026-12-28);
+  third-party hypervisors are adapters or runners outside ext.
+- **Know or depend on a runner.** The contract and its fixtures are the only interface.
 - **Own the rules for long-running instances.** Assignments, leases, replacement and restart
-  decisions are workload's. `lib/ledger`'s supervisor supplies the mechanism (process trees,
-  readiness and health reports, leases, adoption) and decides nothing; workload's Rust core
-  uses it as its local driver (section 8).
+  decisions belong to the runner or the host. `lib/ledger`'s supervisor supplies the
+  mechanism (process trees, readiness and health reports, leases, adoption) and decides
+  nothing; any runner may use it as its local driver (section 8).
 - **Mint credentials.** Issuing short-lived, scoped tokens is provider-specific and
   belongs to that provider's adapter or to the consumer.
 - **Claim a boundary it did not enforce.** `in-process` stays `in-process` however it is
@@ -406,31 +398,32 @@ CTO admits the runner's own evidence; it does not confine the runner. Wrapping a
 Taken by the user on 2026-11-19.
 
 1. **The contract is CTO's nested module, `src/cto/sandbox`,** using only the standard library and
-   importing nothing else in ext. Workload can depend on that module without taking
+   importing nothing else in ext. A runner can depend on that module without taking
    `src/ctx/system` or the plugin engine.
    *Amended 2026-12-03:* CTO is one module, and `src/cto/sandbox` is a package of it, still on
    the standard library. CTN and CTO never import each other; CTN follows the admission wire and
-   the fixtures. Workload requires `src/cto` to use the Go package.
-   *Amended 2026-12-21:* workload's Rust core (its ADR 0003) holds to the package's fixtures
-   in `src/cto/sandbox/testdata` instead of importing Go; its Go reference may still import
-   the package.
+   the fixtures. A Go runner requires `src/cto` to use the package.
+   *Amended 2026-12-21:* a runner in another language holds to the package's fixtures in
+   `src/cto/sandbox/testdata` instead of importing Go.
+   *Amended 2026-12-28:* the contract names no runner, and ext depends on none.
 2. **The launch step is CTO code.** `src/cto/internal/confine`
    exports `confine.Exec` within CTO, and the standalone `cto` executable provides `cto exec`.
    Linux and Windows need no cgo; macOS calls `sandbox_init` through purego or cgo. A
    separate `ext-confine` executable in `src/ctx/system` was rejected because the capability contracts hold no
    commands, and C in `lib/` because it would have had no Go reference.
 3. **macOS gets both mechanisms, as drivers:** `seatbelt` and `app-sandbox`, chosen by the
-   consumer (section 4). workload's Apple Virtualization or libkrun driver remains the
-   `kernel` option.
+   consumer (section 4). A VM runner (Apple Virtualization, libkrun) remains the `kernel`
+   option.
 4. **The egress proxy lives in `src/cto/internal/confine`.** It exists only as part of a
    grant and never as a general routing service, so network observation
    (`ext.system.network/v1`, in each platform package's `net`) keeps exposing local state only.
 5. **WebAssembly CPU is bounded by wall time only,** stated as non-deterministic, until a
    consumer needs deterministic limits. Instrumenting modules, or another runtime with
    fuel, can be decided then.
-6. **Xallet's VM and Windows process code moves into workload drivers,** through workload's
-   own issues, not into ext. Process identity is collected by `lib/ledger` and
-   is reused through its library interface.
+6. **Xallet's VM and Windows process code stays out of ext.** Process identity is collected
+   by `lib/ledger` and is reused through its library interface.
+   *Amended 2026-12-28:* where that code goes is Xallet's choice; the contract holds it to the
+   same fixtures whichever runner it becomes part of.
 7. **CTO admits runners for other products** (2026-12-03, section 9). CTN asks CTO over Ext
    through `ext.sandbox.admission/v1`; CTO reads the runner's report and decides with
    `src/cto/sandbox`. CTO admits; confining the runner as well was deferred.
@@ -455,14 +448,14 @@ Where each stands, as of 2026-12-28:
      reports.
    - `boundary` in `BackendProfile`, in C then Go.
    - CTN checks the boundary as well as the isolation attribute.
-   - No behaviour changes, but every launch becomes honest about what it is, and workload
+   - No behaviour changes, but every launch becomes honest about what it is, and any runner
      can start reporting in the same words.
 2. **Confinement.**
    - `src/cto/internal/confine` and `cto exec` on Linux,
      macOS and Windows.
    - Filesystem, process and resources first; network as `none` only.
    - The engines' process launch takes a grant.
-   - workload's `local` driver can use it from here on.
+   - Any local runner can use it from here on.
 3. **Egress, requests and evidence.**
    - The proxy and `network: proxy`.
    - Manifest `requests`, in C then Go.
@@ -470,17 +463,18 @@ Where each stands, as of 2026-12-28:
 4. **WebAssembly policy.** Per-host-call deadlines, declared imports, and the optional
    confined runtime.
 
-workload's driver work runs in parallel from phase 1 on, in its own repository.
+Runners outside ext do their own driver work in their own repositories, from phase 1 on.
 
 ## Consequences
 
-- One vocabulary covers ext's guests, workload's instances and Xallet's adoption of
-  workload. A consumer can require a boundary and a grant without knowing the runner, the
-  driver or the OS, and can show the user what was enforced.
+- One vocabulary covers ext's guests and whatever runner a consumer chooses. A consumer can
+  require a boundary and a grant without knowing the runner, the driver or the OS, and can
+  show the user what was enforced.
 - Package trust and confinement become separate questions: trust decides whether something
   may run, and the grant decides what it can do.
-- ext stays free of container and VM code. workload keeps the rules, and its container
-  and VM drivers are adapters it loads through Ext.
+- ext stays free of container code and of any runner, and writes no VM monitor: it drives
+  only the hypervisor an OS ships (amended 2026-12-28). Runners keep their own rules, and ext
+  neither knows nor depends on which one a consumer uses.
 - CTO adds its sandbox module and local confinement package; Ext owns command
   dispatch in `bin/cmd`, one field in `BackendProfile`, and one in the manifest's entrypoints. The engine and
   manifest changes land in C first, under the rule in `AGENTS.md`.

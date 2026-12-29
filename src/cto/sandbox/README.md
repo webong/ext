@@ -1,6 +1,6 @@
 # src/cto/sandbox
 
-The sandbox contract that ext and [workload](https://github.com/webong/workload) share, from
+The sandbox contract that ext and any runner a consumer chooses implement, from
 [the sandboxing ADR](../../../docs/adr-sandboxing.md). A sandbox is three decisions: the
 **boundary** (where isolation is enforced), the **policy** (what code can touch) and the
 **lifecycle** (what survives between runs).
@@ -11,7 +11,8 @@ nothing, and it uses only the standard library and nothing else in ext. It also 
 `tests/fixtures/sandbox/admission/v1`), which the CTO package
 serves so that products that must not import CTO (CTN) can have a runner admitted over Ext. Mechanisms live elsewhere:
 - `src/cto/internal/confine` confines one local process, through `cto exec`;
-- workload's drivers run containers and VMs.
+- runners outside ext run containers, and VMs on third-party hypervisors; ext names and depends on none.
+  A VM on the OS's own hypervisor is a platform mechanism in `pkg/ext-darwin` or `pkg/ext-windows`.
 
 ```go
 import "github.com/webong/ext/src/cto/sandbox"

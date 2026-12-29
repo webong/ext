@@ -40,6 +40,7 @@ Rules that hold at every layer:
 - Packages, products included, reach each other only through Ext: declared requirements, routed by the package plan, never by importing or launching one another by name.
 - Trust and the ledger run through every layer. Installing never grants permission to run, and the host keeps policy, selection and lifecycle.
 - Anything specific to a product, provider, browser or native tool belongs in its adapter. Shared Ext libraries own contracts and mechanics; hosts own selection and policy.
+- A contract never assumes whether its caller is a person or a program. A person reaches Ext through an app or the CLI, and a program (an agent, a test, automation) through the same contracts; both get the same consent, boundary reporting and capability reporting. Who approves a call, and how its results are shown, belongs to the host.
 
 ### Keep identity and authority precise
 

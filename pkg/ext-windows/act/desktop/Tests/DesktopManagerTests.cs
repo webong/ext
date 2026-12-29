@@ -1,3 +1,5 @@
+using System.Net;
+using System.Net.Sockets;
 using System.Text.Json.Nodes;
 using Webong.Ext.Desktop.Windows;
 
@@ -5,6 +7,7 @@ internal static class DesktopManagerTests
 {
     private sealed class FakeVmInstance : IDesktopVmInstance
     {
+        public string Desktop { get; } = NewHandle();
         public DesktopGuestOs GuestOs { get; }
         public string Boundary => "kernel";
         public DesktopState State { get; set; } = DesktopState.Running;
@@ -14,6 +17,9 @@ internal static class DesktopManagerTests
         public List<(IReadOnlyList<string> Argv, IReadOnlyDictionary<string, string> Env)> Launched { get; } = [];
         public List<DesktopWindow> FakeWindows { get; set; } = [];
         public bool Stopped { get; private set; }
+        public bool RefusesToStop { get; set; }
+        public Dictionary<string, string> Answers { get; } = [];
+        public List<string> Forwarded { get; } = [];
 
         public FakeVmInstance(DesktopVmSpec spec, int eventCapacity = 8)
         {
@@ -39,19 +45,28 @@ internal static class DesktopManagerTests
             Events = new DesktopEventLog(eventCapacity);
         }
 
-        public DesktopLaunchResponse Launch(IReadOnlyList<string> argv, IReadOnlyDictionary<string, string> environment, long timeoutMs)
+        public DesktopLaunchResponse Launch(IReadOnlyList<string> argv, IReadOnlyDictionary<string, string> environment, long timeoutMs, long withinMs)
         {
             Launched.Add((argv, environment));
             return new DesktopLaunchResponse { Pid = 4242, ProcessStartId = "hcs-gen-1" };
         }
 
-        public IReadOnlyList<DesktopWindow> Windows(int limit) => FakeWindows.Take(limit).ToList();
+        public IReadOnlyList<DesktopWindow> Windows(int limit, long withinMs) => FakeWindows.Take(limit).ToList();
 
-        public DesktopWaitResponse Wait(string after, IReadOnlyList<string> events, int limit, long timeoutMs) =>
+        public DesktopWaitResponse Wait(string after, IReadOnlyList<string> events, int limit, long timeoutMs, long withinMs) =>
             Events.Read(after, events, limit);
+
+        public DesktopState CurrentState(long withinMs) => State;
+
+        public JsonObject Forward(string contract, string operation, JsonObject payload, long withinMs)
+        {
+            Forwarded.Add(operation);
+            return JsonNode.Parse(Answers.GetValueOrDefault(operation, "{}"))!.AsObject();
+        }
 
         public void Stop()
         {
+            if (RefusesToStop) throw new DesktopException(DesktopErrorCode.Timeout, "the desktop's VM did not stop");
             Stopped = true;
             State = DesktopState.Ended;
         }
@@ -76,6 +91,8 @@ internal static class DesktopManagerTests
     {
         TestLifecycleAndEnvForwarding();
         TestQuotaAndSlotRelease();
+        TestForwarding();
+        TestLink();
         TestEventLogDropped();
         TestHcsConfigAndHResultMapping();
         Console.WriteLine("PASS Windows DesktopManager, event ring, HCS v2 config and HRESULT mapping");
@@ -165,8 +182,113 @@ internal static class DesktopManagerTests
         var first = manager.Create(req);
         _ = manager.Create(req);
         ExpectError("limit", () => manager.Create(req));
+        backend.Created[0].RefusesToStop = true;
+        ExpectError("timeout", () => manager.Destroy(new DesktopHandleRequest { Desktop = first.Desktop }));
+        ExpectError("limit", () => manager.Create(req));
+        backend.Created[0].RefusesToStop = false;
         _ = manager.Destroy(new DesktopHandleRequest { Desktop = first.Desktop });
         _ = manager.Create(req);
+    }
+
+    private static string NewHandle() => Guid.NewGuid().ToString("D");
+
+    private static void TestForwarding()
+    {
+        const string session = DesktopWire.SessionContract, media = DesktopWire.MediaContract;
+        var backend = new FakeVmBackend(DesktopGuestOs.Linux);
+        using var manager = new DesktopManager(backend);
+        JsonObject Call(string contract, string operation, string payload) => manager.Forward(contract, operation, JsonNode.Parse(payload), 1_000);
+        Check(Call(session, "discover", """{"pid":7,"limit":4}""")["windows"]!.AsArray().Count == 0, "no desktop, no windows");
+        ExpectError("unavailable", () => Call(media, "endpoints", "{}"));
+
+        var request = new DesktopCreateRequest { Width = 800, Height = 600, Scale = 1, TimeoutMs = 60_000 };
+        _ = manager.Create(request);
+        _ = manager.Create(request);
+        var ordered = backend.Created.OrderBy(vm => vm.Desktop, StringComparer.Ordinal).ToList();
+        var (first, second) = (ordered[0], ordered[1]);
+        string window = NewHandle(), other = NewHandle(), opened = NewHandle();
+
+        // Both have the PID, and the second one also claims the first one's window.
+        first.Answers["discover"] = $$"""{"windows":[{"window":"{{window}}"}]}""";
+        second.Answers["discover"] = $$"""{"windows":[{"window":"{{window}}"},{"window":"{{other}}"}]}""";
+        Check(Call(session, "discover", """{"pid":7,"limit":2}""")["windows"]!.AsArray().Count == 2, "discover is limited");
+        _ = Call(session, "bind", $$"""{"window":"{{window}}"}""");
+        _ = Call(session, "capture", $$"""{"window":"{{other}}"}""");
+        Check(first.Forwarded.SequenceEqual(["discover", "bind"]) && second.Forwarded.SequenceEqual(["discover", "capture"]),
+            "a handle stays with the VM that issued it");
+
+        second.Answers["open"] = $$"""{"session":"{{opened}}"}""";
+        _ = Call(media, "open", $$"""{"endpoint":"{{second.Desktop}}"}""");
+        _ = Call(media, "read", $$"""{"session":"{{opened}}"}""");
+        Check(second.Forwarded.TakeLast(2).SequenceEqual(["open", "read"]), "media follows the desktop");
+
+        ExpectError("invalid", () => Call(session, "bind", """{"window":"nothing"}"""));
+        ExpectError("invalid", () => Call(session, "bind", "[]"));
+        ExpectError("stale", () => Call(session, "bind", $$"""{"window":"{{NewHandle()}}"}"""));
+        _ = manager.Destroy(new DesktopHandleRequest { Desktop = second.Desktop });
+        ExpectError("stale", () => Call(media, "read", $$"""{"session":"{{opened}}"}"""));
+    }
+
+    private const string Hello = """{"id":"hello","payload":{"identity":{"id":"g","revision":"r"},"contracts":[{"name":"c","version":"v1","operations":[{"name":"go","surface":"action"}]}]}}""";
+
+    /// <summary>A link to a peer that answers each request with the next of <paramref name="answers"/>, then falls silent.</summary>
+    private static DesktopLink Link(List<string>? requests, params string[] answers)
+    {
+        using var listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        listener.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        listener.Listen(1);
+        var ours = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        ours.Connect(listener.LocalEndPoint!);
+        var theirs = listener.Accept();
+        new Thread(() =>
+        {
+            try
+            {
+                using var stream = new NetworkStream(theirs, ownsSocket: true);
+                using var reader = new StreamReader(stream);
+                for (int i = 0; reader.ReadLine() is { } line; i++)
+                {
+                    if (requests is not null)
+                        lock (requests) requests.Add(line);
+                    if (i < answers.Length) stream.Write(System.Text.Encoding.UTF8.GetBytes(answers[i] + "\n"));
+                }
+            }
+            catch (IOException) { }
+        }) { IsBackground = true }.Start();
+        return new DesktopLink(ours, 5_000);
+    }
+
+    private static void TestLink()
+    {
+        List<string> requests = [];
+        using (var link = Link(requests, Hello, """{"id":"c1","payload":{"a":1}}""", """{"id":"c2","error":{"code":"stale","message":"gone"}}""",
+            """{"id":"c3","error":{"code":"operation_failed","message":"no"}}"""))
+        {
+            Check(link.Call("c", "go", new JsonObject { ["timeout_ms"] = 30_000 }, 5_000)["a"]!.GetValue<int>() == 1, "answer");
+            JsonNode sent;
+            lock (requests) sent = JsonNode.Parse(requests[^1])!;
+            Check(sent["surface"]!.GetValue<string>() == "action" && sent["plugin"]!["id"]!.GetValue<string>() == "g", "the call names the guest");
+            Check(sent["payload"]!["timeout_ms"]!.GetValue<int>() == 4_500, "the guest must answer before the caller gives up");
+            ExpectError("stale", () => link.Call("c", "go", [], 1_000));
+            ExpectError("unavailable", () => link.Call("c", "go", [], 1_000));
+            ExpectError("unsupported", () => link.Call("c", "stop", [], 1_000));
+            Check(link.IsOpen, "a refusal keeps the desktop");
+        }
+        using (var silent = Link(null, Hello))
+        {
+            ExpectError("timeout", () => silent.Call("c", "go", [], 50));
+            Check(!silent.IsOpen, "a late answer ends the desktop");
+            ExpectError("unavailable", () => silent.Call("c", "go", [], 50));
+        }
+        foreach (var answer in new[] { """{"id":"c9","payload":{}}""", "nonsense", """{"id":"c1"}""" })
+        {
+            using var wrong = Link(null, Hello, answer);
+            ExpectError("unavailable", () => wrong.Call("c", "go", [], 1_000));
+            Check(!wrong.IsOpen, "a wrong answer ends the desktop");
+        }
+        using (var endless = Link(null, Hello, new string('x', DesktopLink.MaxFrameBytes + (1 << 20))))
+            ExpectError("limit", () => endless.Call("c", "go", [], 20_000));
+        ExpectError("unavailable", () => Link(null, """{"id":"hello","payload":{}}"""));
     }
 
     private static void TestEventLogDropped()
@@ -194,6 +316,10 @@ internal static class DesktopManagerTests
             linuxSpec, @"C:\tmp\linux.vhdx"))!.AsObject();
         Check(linuxJson["VirtualMachine"]?["Chipset"]?["LinuxKernelDirect"]?["KernelFilePath"]?.GetValue<string>() == @"C:\images\vmlinux",
             "Linux uses LinuxKernelDirect");
+        Check(linuxJson["VirtualMachine"]?["Chipset"]?["LinuxKernelDirect"]?["KernelCmdLine"]?.GetValue<string>() ==
+            HcsImageConfig.LinuxCommandLine + " ext.port=5001", "the guest gets its port");
+        Check(linuxJson["ShouldTerminateOnLastHandleClosed"]?.GetValue<bool>() == true, "the VM ends with this process");
+        Check(new HcsImageConfig(DesktopGuestOs.Linux, "").ControlServiceId == new Guid("00001389-facb-11e6-bd58-64006a7986d3"), "vsock port 5001");
 
         Check(HcsVmBackend.MapHResult(unchecked((int)0x80070005), "op").Code == "denied", "E_ACCESSDENIED -> denied");
         Check(HcsVmBackend.MapHResult(unchecked((int)0x800705B4), "op").Code == "timeout", "ERROR_TIMEOUT -> timeout");

@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 
+bool wire_from_vm_host;
 const char *const wire_events[5] = {"window-opened", "window-closed", "window-moved", "window-focused", "damage"};
 
 void handle_write(char out[HANDLE_SIZE], uint64_t prefix, unsigned kind, uint64_t id) {
@@ -161,6 +162,16 @@ static const char *check_input(yyjson_val *p) {
   return "the input kind is unknown";
 }
 
+/* The values of the variables a launch names, which only the provider that booted this VM sends. */
+static const char *check_values(yyjson_val *values) {
+  yyjson_obj_iter iter = yyjson_obj_iter_with(values);
+  yyjson_val *key;
+  if (!yyjson_is_obj(values) || yyjson_obj_size(values) > 256) return "values must be an object of at most 256 variables";
+  while ((key = yyjson_obj_iter_next(&iter)))
+    if (!env_name(key) || !text(values, yyjson_get_str(key))) return "values must give each variable as text";
+  return NULL;
+}
+
 /* What each operation takes, and the field that names its desktop. */
 static const struct {
   const char *contract, *operation, *fields, *handle;
@@ -188,7 +199,9 @@ const char *wire_check(const char *contract, const char *operation, yyjson_val *
   *handle = NULL;
   for (size_t i = 0; i < sizeof rules / sizeof *rules; i++) {
     if (strcmp(rules[i].contract, contract) || strcmp(rules[i].operation, operation)) continue;
-    if (!yyjson_is_obj(p) || !only(p, rules[i].fields)) return "the request has a field the contract does not define";
+    yyjson_val *values = wire_from_vm_host && !strcmp(operation, "launch") ? yyjson_obj_get(p, "values") : NULL;
+    if (values && check_values(values)) return check_values(values);
+    if (!yyjson_is_obj(p) || !only(p, values ? " desktop argv environment timeout_ms values " : rules[i].fields)) return "the request has a field the contract does not define";
     if (rules[i].handle && !named(p, rules[i].handle, handle)) return "a handle must be a lowercase UUID";
     if (rules[i].max_timeout && !in_range(p, "timeout_ms", 1, rules[i].max_timeout)) return "the timeout is out of range";
     if (!strcmp(operation, "create")) {

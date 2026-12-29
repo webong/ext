@@ -1,6 +1,5 @@
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
-using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 
@@ -12,20 +11,21 @@ public sealed record HcsImageConfig(
     string BaseDiskPath,
     string? KernelPath = null,
     string? InitrdPath = null,
-    string KernelCommandLine = "console=ttyS0 root=/dev/sda rw",
+    string KernelCommandLine = HcsImageConfig.LinuxCommandLine,
     int ProcessorCount = 2,
     int MemoryMb = 4096,
-    Guid? ControlServiceId = null)
+    uint ControlPort = 5001)
 {
-    /// <summary>Default Hyper-V socket service GUID for the in-VM desktop control agent.</summary>
-    public static readonly Guid DefaultControlServiceId = new("d7c0e2a4-5b88-4f4f-9b0c-1e7e9d3b5001");
+    /// <summary>Boots the image that <c>scripts/linux-desktop-vm.sh --hyper-v</c> builds.</summary>
+    public const string LinuxCommandLine = "root=/dev/sda rw quiet panic=-1 init=/sbin/ext-init";
 
-    public Guid EffectiveControlServiceId => ControlServiceId ?? DefaultControlServiceId;
+    /// <summary>The Hyper-V socket service that a Linux guest sees as vsock port <see cref="ControlPort"/>.</summary>
+    public Guid ControlServiceId => new($"{ControlPort:x8}-facb-11e6-bd58-64006a7986d3");
 }
 
 /// <summary>
 /// Ext's Windows VM desktop provider built directly on the Hyper-V Host Compute Service
-/// (<c>vmcompute.dll</c>, HCS schema v2; <c>docs/adr-agent-desktop.md</c>, decision 10).
+/// (<c>computecore.dll</c>, HCS schema v2; <c>docs/adr-agent-desktop.md</c>, decision 10).
 /// </summary>
 public sealed class HcsVmBackend : IDesktopVmBackend
 {
@@ -72,7 +72,7 @@ public sealed class HcsVmBackend : IDesktopVmBackend
             var linux = new JsonObject
             {
                 ["KernelFilePath"] = image.KernelPath,
-                ["KernelParams"] = image.KernelCommandLine,
+                ["KernelCmdLine"] = $"{image.KernelCommandLine} ext.port={image.ControlPort}",
             };
             if (!string.IsNullOrWhiteSpace(image.InitrdPath))
                 linux["InitRdPath"] = image.InitrdPath;
@@ -128,9 +128,9 @@ public sealed class HcsVmBackend : IDesktopVmBackend
 
         var doc = new JsonObject
         {
-            ["SchemaVersion"] = new JsonObject { ["Major"] = 2, ["Minor"] = 1 },
+            ["SchemaVersion"] = new JsonObject { ["Major"] = 2, ["Minor"] = 2 },
             ["Owner"] = "Ext.Desktop.Windows",
-            ["ShouldTerminateOnLastHandleClose"] = true,
+            ["ShouldTerminateOnLastHandleClosed"] = true,
             ["VirtualMachine"] = vm,
         };
         return doc.ToJsonString();
@@ -143,16 +143,20 @@ public sealed class HcsVmBackend : IDesktopVmBackend
         string message = string.IsNullOrWhiteSpace(detail)
             ? $"{context} failed (0x{code:X8})"
             : $"{context}: {detail}";
-        return code switch
+        var error = code switch
         {
             0x80070005 => new DesktopException(DesktopErrorCode.Denied, message),         // E_ACCESSDENIED
             0x80070057 => new DesktopException(DesktopErrorCode.Invalid, message),        // E_INVALIDARG
             0x800705B4 => new DesktopException(DesktopErrorCode.Timeout, message),        // ERROR_TIMEOUT
+            0x80370118 => new DesktopException(DesktopErrorCode.Timeout, message),        // HCS_E_OPERATION_TIMEOUT
+            0x8037011B => new DesktopException(DesktopErrorCode.Denied, message),         // HCS_E_ACCESS_DENIED
             0x800704C7 => new DesktopException(DesktopErrorCode.Canceled, message),       // ERROR_CANCELLED
             0x8037010E => new DesktopException(DesktopErrorCode.Stale, message),          // HCS_E_SYSTEM_NOT_FOUND
             0x8007000E => new DesktopException(DesktopErrorCode.Limit, message),          // E_OUTOFMEMORY
             _ => new DesktopException(DesktopErrorCode.Unavailable, message),
         };
+        error.HResult = hr;
+        return error;
     }
 
     public IDesktopVmInstance CreateVm(DesktopVmSpec spec)
@@ -175,81 +179,77 @@ public sealed class HcsVmBackend : IDesktopVmBackend
             throw new DesktopException(DesktopErrorCode.Unavailable, $"failed to clone VM disk: {ex.Message}");
         }
 
-        string configJson;
-        try
-        {
-            configJson = BuildComputeSystemConfig(imageConfig, spec, clonedDisk);
-        }
-        catch
-        {
-            TryDeleteDirectory(instanceDir);
-            throw;
-        }
-
-        nint systemHandle = 0;
-        try
-        {
-            systemHandle = CreateAndStartSystem(spec.Handle, configJson, spec.TimeoutMs);
-        }
-        catch
-        {
-            if (systemHandle != 0) HcsNative.HcsCloseComputeSystem(systemHandle);
-            TryDeleteDirectory(instanceDir);
-            throw;
-        }
-
-        return new HcsVmInstance(
-            systemHandle,
-            Guid.Parse(spec.Handle),
-            imageConfig.EffectiveControlServiceId,
-            spec,
-            instanceDir);
-    }
-
-    private static nint CreateAndStartSystem(string id, string configJson, long timeoutMs)
-    {
-        nint op = HcsNative.HcsCreateOperation(0, 0);
-        if (op == 0)
-            throw new DesktopException(DesktopErrorCode.Unavailable, "HcsCreateOperation failed");
         nint system = 0;
+        HcsVmInstance? instance = null;
         try
         {
-            int hr = HcsNative.HcsCreateComputeSystem(id, configJson, op, 0, out system);
-            if (hr < 0 && hr != HcsNative.HcsPending)
-                throw MapHResult(hr, "HcsCreateComputeSystem");
-            WaitOperation(op, timeoutMs, "HcsCreateComputeSystem");
+            // The VM's account gets access to its files, so it is given copies and the image's own stay as they are.
+            var image = imageConfig with { KernelPath = CopyFor(imageConfig.KernelPath, instanceDir), InitrdPath = CopyFor(imageConfig.InitrdPath, instanceDir) };
+            string configJson = BuildComputeSystemConfig(image, spec, clonedDisk);
+            foreach (var file in new[] { clonedDisk, image.KernelPath, image.InitrdPath })
+                if (file is not null) Check(HcsNative.HcsGrantVmAccess(spec.Handle, file), "HcsGrantVmAccess");
+            long deadline = Environment.TickCount64 + spec.TimeoutMs;
+            Run(op => HcsNative.HcsCreateComputeSystem(spec.Handle, configJson, op, 0, out system), Left(deadline), "HcsCreateComputeSystem");
+            Run(op => HcsNative.HcsStartComputeSystem(system, op, null), Left(deadline), "HcsStartComputeSystem");
+            instance = new HcsVmInstance(system, spec, instanceDir);
+            instance.Open(imageConfig.ControlServiceId, deadline);
+            return instance;
         }
-        finally
+        catch (Exception error)
         {
-            HcsNative.HcsCloseOperation(op);
-        }
-
-        nint startOp = HcsNative.HcsCreateOperation(0, 0);
-        if (startOp == 0)
-        {
-            HcsNative.HcsCloseComputeSystem(system);
-            throw new DesktopException(DesktopErrorCode.Unavailable, "HcsCreateOperation failed");
-        }
-        try
-        {
-            int hr = HcsNative.HcsStartComputeSystem(system, startOp, null);
-            if (hr < 0 && hr != HcsNative.HcsPending)
-                throw MapHResult(hr, "HcsStartComputeSystem");
-            WaitOperation(startOp, timeoutMs, "HcsStartComputeSystem");
-            return system;
-        }
-        catch
-        {
-            HcsNative.HcsCloseComputeSystem(system);
-            throw;
-        }
-        finally
-        {
-            HcsNative.HcsCloseOperation(startOp);
+            if (instance is not null)
+            {
+                try { instance.Stop(); } catch (DesktopException) { }
+            }
+            else
+            {
+                // The system ends with its last handle.
+                if (system != 0) HcsNative.HcsCloseComputeSystem(system);
+                TryDeleteDirectory(instanceDir);
+            }
+            throw error switch
+            {
+                DesktopException => error,
+                DllNotFoundException or EntryPointNotFoundException =>
+                    new DesktopException(DesktopErrorCode.Unavailable, "this Windows has no Host Compute Service"),
+                _ => new DesktopException(DesktopErrorCode.Unavailable, $"failed to start the desktop's VM: {error.Message}"),
+            };
         }
     }
 
-    internal static void WaitOperation(nint operation, long timeoutMs, string context)
+    internal static long Left(long deadline) => Math.Max(1, deadline - Environment.TickCount64);
+
+    private static string? CopyFor(string? file, string directory)
+    {
+        if (string.IsNullOrWhiteSpace(file)) return null;
+        string copy = Path.Combine(directory, Path.GetFileName(file));
+        File.Copy(file, copy);
+        return copy;
+    }
+
+    private static void Check(int hr, string context)
+    {
+        if (hr < 0) throw MapHResult(hr, context);
+    }
+
+    /// <summary>Starts an operation, waits for it and returns its result document.</summary>
+    internal static string? Run(Func<nint, int> start, long timeoutMs, string context)
+    {
+        nint operation = HcsNative.HcsCreateOperation(0, 0);
+        if (operation == 0)
+            throw new DesktopException(DesktopErrorCode.Unavailable, "HcsCreateOperation failed");
+        try
+        {
+            Check(start(operation), context);
+            return WaitOperation(operation, timeoutMs, context);
+        }
+        finally
+        {
+            HcsNative.HcsCloseOperation(operation);
+        }
+    }
+
+    private static string? WaitOperation(nint operation, long timeoutMs, string context)
     {
         uint waitMs = timeoutMs > int.MaxValue ? uint.MaxValue - 1 : (uint)Math.Max(1, timeoutMs);
         int hr = HcsNative.HcsWaitForOperationResult(operation, waitMs, out nint resultDoc);
@@ -257,10 +257,11 @@ public sealed class HcsVmBackend : IDesktopVmBackend
         if (resultDoc != 0)
         {
             detail = Marshal.PtrToStringUni(resultDoc);
-            Marshal.FreeCoTaskMem(resultDoc);
+            Marshal.FreeHGlobal(resultDoc) /* LocalFree */;
         }
         if (hr < 0)
             throw MapHResult(hr, context, detail);
+        return detail;
     }
 
     internal static void TryDeleteDirectory(string path)
@@ -276,172 +277,138 @@ public sealed class HcsVmBackend : IDesktopVmBackend
 internal sealed class HcsVmInstance : IDesktopVmInstance
 {
     private readonly object gate = new();
-    private nint systemHandle;
-    private readonly Guid vmId;
-    private readonly Guid serviceId;
     private readonly string instanceDir;
-    private DesktopState state = DesktopState.Running;
+    private readonly DesktopVmSpec spec;
+    private nint system;
+    private DesktopLink? link;
 
-    public DesktopGuestOs GuestOs { get; }
+    public string Desktop { get; private set; } = "";
+    public DesktopGuestOs GuestOs => spec.GuestOs;
     public string Boundary => "kernel";
-    public IReadOnlyList<DesktopDisplayInfo> Displays { get; }
-    public DesktopFeatures Features { get; }
+    public IReadOnlyList<DesktopDisplayInfo> Displays { get; private set; } = [];
+    public DesktopFeatures Features { get; private set; } = new();
+    public DesktopState State => link is { IsOpen: true } ? DesktopState.Running : DesktopState.Ended;
 
-    public DesktopState State
+    public HcsVmInstance(nint system, DesktopVmSpec spec, string instanceDir)
     {
-        get { lock (gate) return state; }
-    }
-
-    public HcsVmInstance(nint systemHandle, Guid vmId, Guid serviceId, DesktopVmSpec spec, string instanceDir)
-    {
-        this.systemHandle = systemHandle;
-        this.vmId = vmId;
-        this.serviceId = serviceId;
+        this.system = system;
+        this.spec = spec;
         this.instanceDir = instanceDir;
-        GuestOs = spec.GuestOs;
-        Displays =
-        [
-            new DesktopDisplayInfo
+    }
+
+    /// <summary>Connects to the guest in the VM once it has booted, and has it make the desktop.</summary>
+    public void Open(Guid service, long deadline)
+    {
+        // The socket's address is the VM's runtime ID, which Hyper-V chooses.
+        var properties = JsonNode.Parse(HcsVmBackend.Run(op => HcsNative.HcsGetComputeSystemProperties(system, op, null),
+            HcsVmBackend.Left(deadline), "HcsGetComputeSystemProperties") ?? "{}");
+        if (!Guid.TryParse(properties?["RuntimeId"]?.GetValue<string>(), out var vm))
+            throw new DesktopException(DesktopErrorCode.Unavailable, "the desktop's VM has no runtime ID");
+        while (link is null)
+        {
+            var socket = new Socket((AddressFamily)34 /* AF_HYPERV */, SocketType.Stream, (ProtocolType)1 /* HV_PROTOCOL_RAW */);
+            try
             {
-                Id = "display:0",
-                Bounds = new DesktopBounds(0, 0, spec.Width, spec.Height),
-                Scale = spec.Scale,
-                Primary = true,
-            },
-        ];
-        // Inside an isolated VM the in-VM surface guest owns the whole session, so every
-        // input kind (including pointer-move and keyboard) is supported.
-        Features = new DesktopFeatures
+                socket.Connect(new HvSocketEndPoint(vm, service));
+            }
+            catch (SocketException)
+            {
+                // Nothing listens until the guest has started.
+                socket.Dispose();
+                if (Environment.TickCount64 >= deadline)
+                    throw new DesktopException(DesktopErrorCode.Timeout, "the desktop's VM did not boot in time");
+                Thread.Sleep(50);
+                continue;
+            }
+            link = new DesktopLink(socket, HcsVmBackend.Left(deadline));
+        }
+        var made = Call<DesktopCreateResponse>("create", new JsonObject
         {
-            Capture = "available",
-            Pointer = "available",
-            Keyboard = "available",
-            Accessibility = "unsupported",
-            InputKinds = ["pointer-move", "pointer-click", "pointer-drag", "pointer-scroll", "keyboard-text", "keyboard-key"],
-        };
+            ["width"] = spec.Width,
+            ["height"] = spec.Height,
+            ["scale"] = spec.Scale,
+            ["timeout_ms"] = Math.Max(1, HcsVmBackend.Left(deadline) - 500),
+        }, HcsVmBackend.Left(deadline));
+        Desktop = made.Desktop ?? "";
+        Displays = made.Displays ?? [];
+        Features = made.Features ?? new();
     }
 
-    public DesktopLaunchResponse Launch(IReadOnlyList<string> argv, IReadOnlyDictionary<string, string> environment, long timeoutMs)
+    public DesktopState CurrentState(long withinMs)
     {
-        var req = new JsonObject
+        try
         {
-            ["operation"] = "launch",
-            ["argv"] = new JsonArray(argv.Select(a => JsonValue.Create(a)).ToArray()),
-            ["environment"] = new JsonObject(environment.Select(kv => new KeyValuePair<string, JsonNode?>(kv.Key, JsonValue.Create(kv.Value)))),
+            return State == DesktopState.Running &&
+                Call<DesktopDescribeResponse>("describe", new JsonObject { ["desktop"] = Desktop }, withinMs).State == "running"
+                ? DesktopState.Running : DesktopState.Ended;
+        }
+        catch (DesktopException)
+        {
+            return DesktopState.Ended;
+        }
+    }
+
+    public DesktopLaunchResponse Launch(IReadOnlyList<string> argv, IReadOnlyDictionary<string, string> environment, long timeoutMs, long withinMs) =>
+        Call<DesktopLaunchResponse>("launch", new JsonObject
+        {
+            ["desktop"] = Desktop,
+            ["argv"] = Strings(argv),
+            ["environment"] = Strings(environment.Keys),
+            // The variables' values are the host's, which the guest can't look up.
+            ["values"] = new JsonObject(environment.Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, JsonValue.Create(pair.Value)))),
             ["timeout_ms"] = timeoutMs,
-        };
-        return CallAgent<DesktopLaunchResponse>(req, timeoutMs);
-    }
+        }, withinMs);
 
-    public IReadOnlyList<DesktopWindow> Windows(int limit)
-    {
-        var req = new JsonObject { ["operation"] = "windows", ["limit"] = limit };
-        var resp = CallAgent<DesktopWindowsResponse>(req, DesktopWire.MaxTimeoutMs);
-        return resp.Windows ?? [];
-    }
+    public IReadOnlyList<DesktopWindow> Windows(int limit, long withinMs) =>
+        Call<DesktopWindowsResponse>("windows", new JsonObject { ["desktop"] = Desktop, ["limit"] = limit }, withinMs).Windows ?? [];
 
-    public DesktopWaitResponse Wait(string after, IReadOnlyList<string> events, int limit, long timeoutMs)
-    {
-        var req = new JsonObject
+    public DesktopWaitResponse Wait(string after, IReadOnlyList<string> events, int limit, long timeoutMs, long withinMs) =>
+        Call<DesktopWaitResponse>("wait", new JsonObject
         {
-            ["operation"] = "wait",
+            ["desktop"] = Desktop,
             ["after"] = after,
-            ["events"] = new JsonArray(events.Select(e => JsonValue.Create(e)).ToArray()),
+            ["events"] = Strings(events),
             ["limit"] = limit,
             ["timeout_ms"] = timeoutMs,
-        };
-        return CallAgent<DesktopWaitResponse>(req, timeoutMs);
-    }
+        }, withinMs);
+
+    public JsonObject Forward(string contract, string operation, JsonObject payload, long withinMs) =>
+        (link ?? throw new DesktopException(DesktopErrorCode.Unavailable, "the desktop's VM is gone")).Call(contract, operation, payload, withinMs);
 
     public void Stop()
     {
-        nint handle;
         lock (gate)
         {
-            handle = systemHandle;
-            systemHandle = 0;
-            state = DesktopState.Ended;
-        }
-        try
-        {
-            if (handle != 0)
+            link?.Dispose();
+            if (system == 0) return;
+            try
             {
-                TerminateSystem(handle);
-                HcsNative.HcsCloseComputeSystem(handle);
+                HcsVmBackend.Run(op => HcsNative.HcsTerminateComputeSystem(system, op, null), 15_000, "HcsTerminateComputeSystem");
             }
+            catch (DesktopException error) when (error.HResult == unchecked((int)0x80370110))
+            {
+                // HCS_E_SYSTEM_ALREADY_STOPPED
+            }
+            HcsNative.HcsCloseComputeSystem(system);
+            system = 0;
         }
-        finally
-        {
-            HcsVmBackend.TryDeleteDirectory(instanceDir);
-        }
+        HcsVmBackend.TryDeleteDirectory(instanceDir);
     }
 
     public void Dispose() => Stop();
 
-    private static void TerminateSystem(nint handle)
+    private static JsonArray Strings(IEnumerable<string> values) => new(values.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
+
+    private T Call<T>(string operation, JsonObject payload, long withinMs)
     {
-        nint op = HcsNative.HcsCreateOperation(0, 0);
-        if (op == 0) return;
         try
         {
-            int hr = HcsNative.HcsTerminateComputeSystem(handle, op, null);
-            if (hr >= 0 || hr == HcsNative.HcsPending)
-                HcsVmBackend.WaitOperation(op, 15_000, "HcsTerminateComputeSystem");
+            return Forward(DesktopWire.ContractName, operation, payload, withinMs).Deserialize<T>(DesktopWire.JsonOptions)!;
         }
-        catch { }
-        finally
+        catch (JsonException)
         {
-            HcsNative.HcsCloseOperation(op);
+            throw new DesktopException(DesktopErrorCode.Unavailable, "the desktop's VM broke the protocol");
         }
-    }
-
-    private T CallAgent<T>(JsonObject request, long timeoutMs)
-    {
-        if (State != DesktopState.Running)
-            throw new DesktopException(DesktopErrorCode.Unavailable, "desktop VM is not running");
-
-        int timeout = (int)Math.Clamp(timeoutMs, 1, int.MaxValue);
-        using var socket = new Socket((AddressFamily)34 /* AF_HYPERV */, SocketType.Stream, (ProtocolType)1 /* HV_PROTOCOL_RAW */);
-        socket.SendTimeout = timeout;
-        socket.ReceiveTimeout = timeout;
-        try
-        {
-            socket.Connect(new HvSocketEndPoint(vmId, serviceId));
-        }
-        catch (SocketException ex)
-        {
-            throw new DesktopException(DesktopErrorCode.Unavailable, $"failed connecting to VM control socket: {ex.Message}");
-        }
-
-        byte[] frame = Encoding.UTF8.GetBytes(request.ToJsonString() + "\n");
-        socket.Send(frame);
-
-        using var stream = new NetworkStream(socket, ownsSocket: false);
-        using var reader = new StreamReader(stream, Encoding.UTF8, detectEncodingFromByteOrderMarks: false, bufferSize: 4096, leaveOpen: true);
-        string? line = reader.ReadLine();
-        if (string.IsNullOrEmpty(line))
-            throw new DesktopException(DesktopErrorCode.Unavailable, "VM control agent closed connection without response");
-
-        var envelope = JsonNode.Parse(line)?.AsObject()
-            ?? throw new DesktopException(DesktopErrorCode.Unavailable, "invalid VM control response");
-        if (envelope["ok"]?.GetValue<bool>() == true && envelope["payload"] is { } payload)
-        {
-            return payload.Deserialize<T>(DesktopWire.JsonOptions)
-                ?? throw new DesktopException(DesktopErrorCode.Unavailable, "empty VM control payload");
-        }
-        string code = envelope["code"]?.GetValue<string>() ?? "unavailable";
-        string message = envelope["message"]?.GetValue<string>() ?? "VM control call failed";
-        throw code switch
-        {
-            "invalid" => new DesktopException(DesktopErrorCode.Invalid, message),
-            "stale" => new DesktopException(DesktopErrorCode.Stale, message),
-            "limit" => new DesktopException(DesktopErrorCode.Limit, message),
-            "denied" => new DesktopException(DesktopErrorCode.Denied, message),
-            "unsupported" => new DesktopException(DesktopErrorCode.Unsupported, message),
-            "timeout" => new DesktopException(DesktopErrorCode.Timeout, message),
-            "canceled" => new DesktopException(DesktopErrorCode.Canceled, message),
-            _ => new DesktopException(DesktopErrorCode.Unavailable, message),
-        };
     }
 
     private sealed class HvSocketEndPoint(Guid vmId, Guid serviceId) : System.Net.EndPoint
@@ -467,16 +434,13 @@ internal sealed class HcsVmInstance : IDesktopVmInstance
 
 internal static class HcsNative
 {
-    // E_PENDING (0x8000000A) / HCS_S_PENDING indicates async operation in progress.
-    internal const int HcsPending = unchecked((int)0x8000000A);
-
-    [DllImport("vmcompute.dll", ExactSpelling = true)]
+    [DllImport("computecore.dll", ExactSpelling = true)]
     internal static extern nint HcsCreateOperation(nint context, nint callback);
 
-    [DllImport("vmcompute.dll", ExactSpelling = true)]
+    [DllImport("computecore.dll", ExactSpelling = true)]
     internal static extern void HcsCloseOperation(nint operation);
 
-    [DllImport("vmcompute.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    [DllImport("computecore.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
     internal static extern int HcsCreateComputeSystem(
         string id,
         string configuration,
@@ -484,15 +448,21 @@ internal static class HcsNative
         nint securityDescriptor,
         out nint computeSystem);
 
-    [DllImport("vmcompute.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    [DllImport("computecore.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
     internal static extern int HcsStartComputeSystem(nint computeSystem, nint operation, string? options);
 
-    [DllImport("vmcompute.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    [DllImport("computecore.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
     internal static extern int HcsTerminateComputeSystem(nint computeSystem, nint operation, string? options);
 
-    [DllImport("vmcompute.dll", ExactSpelling = true)]
+    [DllImport("computecore.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    internal static extern int HcsGetComputeSystemProperties(nint computeSystem, nint operation, string? propertyQuery);
+
+    [DllImport("computecore.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+    internal static extern int HcsGrantVmAccess(string vmId, string filePath);
+
+    [DllImport("computecore.dll", ExactSpelling = true)]
     internal static extern void HcsCloseComputeSystem(nint computeSystem);
 
-    [DllImport("vmcompute.dll", ExactSpelling = true)]
+    [DllImport("computecore.dll", ExactSpelling = true)]
     internal static extern int HcsWaitForOperationResult(nint operation, uint timeoutMs, out nint resultDocument);
 }

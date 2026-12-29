@@ -6,6 +6,10 @@ public enum DesktopWire {
     public static let contractVersion = "v1"
     public static let protocolName = "\(contractName)/\(contractVersion)"
 
+    /// The contracts that the guest inside a desktop's VM serves beside this one.
+    public static let sessionContract = "ext.system.surface.session"
+    public static let mediaContract = "ext.system.media"
+
     public static let maxPoints = 8192
     public static let maxScale: Double = 4
     public static let maxDisplays = 16

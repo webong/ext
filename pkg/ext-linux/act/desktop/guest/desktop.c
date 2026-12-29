@@ -159,13 +159,14 @@ static void op_describe(struct state *s, struct call *c) {
 
 static void op_launch(struct state *s, struct call *c) {
   yyjson_val *argv = yyjson_obj_get(c->request, "argv"), *names = yyjson_obj_get(c->request, "environment"), *item;
+  yyjson_val *values = yyjson_obj_get(c->request, "values"); /* from the host of this VM, whose environment it is */
   char *args[257] = {0}, *env[257] = {0}, start[24];
   size_t i, n, count = 0;
   pid_t pid;
   yyjson_arr_foreach(argv, i, n, item) args[i] = (char *)yyjson_get_str(item);
   yyjson_arr_foreach(names, i, n, item) {
-    const char *value = getenv(yyjson_get_str(item));
-    if (value && asprintf(&env[count], "%s=%s", yyjson_get_str(item), value) >= 0) count++;
+    const char *name = yyjson_get_str(item), *value = values ? yyjson_get_str(yyjson_obj_get(values, name)) : getenv(name);
+    if (value && asprintf(&env[count], "%s=%s", name, value) >= 0) count++;
   }
   ext_desktop_status status = ext_desktop_launch(s->desktop, args, env, &pid);
   int error = errno;

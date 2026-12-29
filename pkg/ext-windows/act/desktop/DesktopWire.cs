@@ -43,6 +43,10 @@ public static class DesktopWire
     public const string ContractVersion = "v1";
     public const string Protocol = ContractName + "/" + ContractVersion;
 
+    /// <summary>The contracts that the guest inside a desktop's VM serves beside this one.</summary>
+    public const string SessionContract = "ext.system.surface.session";
+    public const string MediaContract = "ext.system.media";
+
     public const int MaxPoints = 8192;
     public const double MaxScale = 4;
     public const int MaxDisplays = 16;

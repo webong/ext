@@ -29,15 +29,25 @@ public struct DesktopVMSpec: Equatable, Sendable {
 
 /// One live (or ended) virtual machine backing an `ext.system.desktop/v1` handle.
 public protocol DesktopVMInstance: AnyObject {
+    /// The desktop's handle, which the guest inside the VM issued. Everything it hands out later names
+    /// the same desktop, so the provider passes handles on as they are.
+    var desktop: String { get }
     var guestOS: DesktopGuestOS { get }
     var boundary: String { get }
     var state: DesktopState { get }
     var displays: [DesktopDisplayInfo] { get }
     var features: DesktopFeatures { get }
 
-    func launch(argv: [String], environment: [String: String], timeoutMS: Int64) throws -> DesktopLaunchResponse
-    func windows(limit: Int) throws -> [DesktopWindow]
-    func wait(after: String, events: [String], limit: Int, timeoutMS: Int64) throws -> DesktopWaitResponse
+    /// Asks the VM for the desktop's state, which is `ended` too when the VM runs on without it.
+    func currentState(withinMS: Int64) -> DesktopState
+    // `timeoutMS` is the request's own; the caller gives up after `withinMS`.
+    func launch(argv: [String], environment: [String: String], timeoutMS: Int64, withinMS: Int64) throws -> DesktopLaunchResponse
+    func windows(limit: Int, withinMS: Int64) throws -> [DesktopWindow]
+    func wait(after: String, events: [String], limit: Int, timeoutMS: Int64, withinMS: Int64) throws -> DesktopWaitResponse
+    /// Passes a call of the session or media contract to the guest in the VM. `payload` and the result
+    /// are JSON objects.
+    func forward(contract: String, operation: String, payload: Data, withinMS: Int64) throws -> Data
+    /// Stops the VM and returns once it has stopped.
     func stop() throws
 }
 
@@ -120,6 +130,8 @@ public final class DesktopManager {
     private let maxLinuxDesktops: Int
     private let hostEnvironment: () -> [String: String]
     private var desktops: [String: DesktopVMInstance] = [:]
+    /// The desktop of each window and media session a VM has named.
+    private var owners: [String: String] = [:]
 
     public init(
         backend: DesktopVMBackend,
@@ -131,7 +143,7 @@ public final class DesktopManager {
         self.hostEnvironment = hostEnvironment
     }
 
-    public func create(_ request: DesktopCreateRequest) throws -> DesktopCreateResponse {
+    public func create(_ request: DesktopCreateRequest, withinMS: Int64 = DesktopWire.maxCreateTimeoutMS) throws -> DesktopCreateResponse {
         try request.validate()
         let guestOS = backend.guestOS
 
@@ -150,44 +162,49 @@ public final class DesktopManager {
             width: request.width,
             height: request.height,
             scale: request.scale,
-            timeoutMS: request.timeoutMS,
+            timeoutMS: min(request.timeoutMS, withinMS),
             guestOS: guestOS
         )
         let instance = try backend.createVM(spec: spec)
         let response = DesktopCreateResponse(
-            desktop: handle,
+            desktop: instance.desktop,
             displays: instance.displays,
             boundary: instance.boundary,
             features: instance.features
         )
-        try request.validateResponse(response)
+        do {
+            try request.validateResponse(response)
+        } catch {
+            try? instance.stop()
+            throw error
+        }
 
         lock.lock()
         // Re-check quota under lock in case concurrent create calls raced.
         let countAfter = desktops.values.filter { $0.guestOS == guestOS }.count
-        if countAfter >= quota {
+        if countAfter >= quota || desktops[instance.desktop] != nil {
             lock.unlock()
             try? instance.stop()
             throw DesktopError.limit("desktop limit reached for \(guestOS.rawValue) guests")
         }
-        desktops[handle] = instance
+        desktops[instance.desktop] = instance
         lock.unlock()
         return response
     }
 
-    public func describe(_ request: DesktopHandleRequest) throws -> DesktopDescribeResponse {
+    public func describe(_ request: DesktopHandleRequest, withinMS: Int64 = DesktopWire.maxTimeoutMS) throws -> DesktopDescribeResponse {
         try request.validate()
         let instance = try lookup(request.desktop)
         let response = DesktopDescribeResponse(
             displays: instance.displays,
             features: instance.features,
-            state: instance.state
+            state: instance.currentState(withinMS: withinMS)
         )
         try response.validate()
         return response
     }
 
-    public func launch(_ request: DesktopLaunchRequest) throws -> DesktopLaunchResponse {
+    public func launch(_ request: DesktopLaunchRequest, withinMS: Int64 = DesktopWire.maxTimeoutMS) throws -> DesktopLaunchResponse {
         try request.validate()
         let instance = try requireRunning(request.desktop)
         let hostEnv = hostEnvironment()
@@ -197,41 +214,43 @@ public final class DesktopManager {
                 forwarded[name] = value
             }
         }
-        let response = try instance.launch(argv: request.argv, environment: forwarded, timeoutMS: request.timeoutMS)
+        let response = try instance.launch(argv: request.argv, environment: forwarded, timeoutMS: request.timeoutMS, withinMS: withinMS)
         try response.validate()
         return response
     }
 
-    public func windows(_ request: DesktopWindowsRequest) throws -> DesktopWindowsResponse {
+    public func windows(_ request: DesktopWindowsRequest, withinMS: Int64 = DesktopWire.maxTimeoutMS) throws -> DesktopWindowsResponse {
         try request.validate()
         let instance = try requireRunning(request.desktop)
-        let response = DesktopWindowsResponse(windows: try instance.windows(limit: request.limit))
+        let response = DesktopWindowsResponse(windows: try instance.windows(limit: request.limit, withinMS: withinMS))
         try request.validateResponse(response)
+        own(response.windows.map { $0.window }, by: request.desktop)
         return response
     }
 
-    public func wait(_ request: DesktopWaitRequest) throws -> DesktopWaitResponse {
+    public func wait(_ request: DesktopWaitRequest, withinMS: Int64 = DesktopWire.maxTimeoutMS) throws -> DesktopWaitResponse {
         try request.validate()
         let instance = try requireRunning(request.desktop)
         let response = try instance.wait(
             after: request.after,
             events: request.events,
             limit: request.limit,
-            timeoutMS: request.timeoutMS
+            timeoutMS: request.timeoutMS,
+            withinMS: withinMS
         )
         try request.validateResponse(response)
+        own(response.events.compactMap { $0.window }, by: request.desktop)
         return response
     }
 
     public func destroy(_ request: DesktopHandleRequest) throws -> DesktopDestroyResponse {
         try request.validate()
-        lock.lock()
-        guard let instance = desktops.removeValue(forKey: request.desktop) else {
-            lock.unlock()
-            throw DesktopError.stale("unknown or destroyed desktop handle")
+        // A VM that did not stop keeps its handle and its slot, so destroy can be tried again.
+        try lookup(request.desktop).stop()
+        lock.withLock {
+            desktops[request.desktop] = nil
+            owners = owners.filter { $0.value != request.desktop }
         }
-        lock.unlock()
-        try instance.stop()
         return DesktopDestroyResponse()
     }
 
@@ -240,9 +259,77 @@ public final class DesktopManager {
         lock.lock()
         let active = Array(desktops.values)
         desktops.removeAll()
+        owners.removeAll()
         lock.unlock()
         for instance in active {
             try? instance.stop()
+        }
+    }
+
+    // MARK: - The session and media contracts
+
+    /// Serves a call of `ext.system.surface.session/v1` or `ext.system.media/v1` with the VM that the
+    /// handle in it belongs to. The guest there checks the request.
+    public func forward(contract: String, operation: String, payload: Data, withinMS: Int64) throws -> Data {
+        guard let fields = try? JSONSerialization.jsonObject(with: payload.isEmpty ? Data("{}".utf8) : payload) as? [String: Any] else {
+            throw DesktopError.invalid("the request must be an object")
+        }
+        switch (contract, operation) {
+        case (DesktopWire.mediaContract, "endpoints"):
+            return try gather(contract, operation, payload, "endpoints", limit: .max, withinMS: withinMS)
+        case (DesktopWire.sessionContract, "discover"):
+            // Every VM numbers its processes itself, so more than one may have the PID.
+            return try gather(contract, operation, payload, "windows", limit: fields["limit"] as? Int ?? 0, withinMS: withinMS)
+        default:
+            let named = fields[operation == "open" ? "endpoint" : contract == DesktopWire.mediaContract ? "session" : "window"]
+            guard let handle = named as? String, (try? DesktopWire.validateHandle(handle)) != nil else {
+                throw DesktopError.invalid("a handle must be a lowercase UUID")
+            }
+            let owner: String? = operation == "open" ? handle : lock.withLock { owners[handle] }
+            guard let desktop = owner else { throw DesktopError.stale("the handle names nothing that is open") }
+            let answer = try requireRunning(desktop).forward(contract: contract, operation: operation, payload: payload, withinMS: withinMS)
+            if operation == "open", let opened = (try JSONSerialization.jsonObject(with: answer) as? [String: Any])?["session"] as? String {
+                own([opened], by: desktop)
+            }
+            return answer
+        }
+    }
+
+    /// Asks every running desktop and joins their lists.
+    private func gather(_ contract: String, _ operation: String, _ payload: Data, _ list: String, limit: Int, withinMS: Int64) throws -> Data {
+        let running = lock.withLock { desktops.filter { $0.value.state == .running } }.sorted { $0.key < $1.key }
+        guard !running.isEmpty else {
+            guard list == "windows" else { throw DesktopError.unavailable("there is no desktop") }
+            return Data(#"{"windows":[]}"#.utf8)
+        }
+        let deadline = DispatchTime.now().uptimeNanoseconds + UInt64(max(1, withinMS)) * 1_000_000
+        var joined: [String: Any] = [:]
+        var items: [Any] = []
+        for (desktop, instance) in running {
+            let answer: Data
+            let now = DispatchTime.now().uptimeNanoseconds
+            guard now < deadline else { throw DesktopError.timeout("the desktops did not all answer in time") }
+            do {
+                answer = try instance.forward(contract: contract, operation: operation, payload: payload, withinMS: Int64((deadline - now) / 1_000_000))
+            } catch where instance.state != .running {
+                continue
+            }
+            guard let fields = try JSONSerialization.jsonObject(with: answer) as? [String: Any], let some = fields[list] as? [[String: Any]] else {
+                throw DesktopError.unavailable("the desktop's VM broke the protocol")
+            }
+            own(some.compactMap { $0["window"] as? String }, by: desktop)
+            joined = fields
+            items += some as [Any]
+        }
+        joined[list] = Array(items.prefix(limit))
+        return try JSONSerialization.data(withJSONObject: joined)
+    }
+
+    /// A VM can't take over a handle that another one issued.
+    private func own(_ handles: [String], by desktop: String) {
+        lock.withLock {
+            guard desktops[desktop] != nil else { return }
+            for handle in handles where owners[handle] == nil { owners[handle] = desktop }
         }
     }
 

@@ -18,6 +18,7 @@
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
+#include <linux/vm_sockets.h>
 #include <unistd.h>
 
 #define MAX_DESKTOPS 8
@@ -338,13 +339,39 @@ static bool hello(const char *line, size_t size, const char *described, bool *ok
   return is;
 }
 
+/* Inside a VM: waits on a vsock port for the provider that booted it, and makes that connection this
+ * process's standard streams. Programs in the VM can reach the port too, and only the host is let in. */
+static bool take_host(const char *number) {
+  char *end;
+  unsigned long port = strtoul(number, &end, 10);
+  struct sockaddr_vm address = {.svm_family = AF_VSOCK, .svm_cid = VMADDR_CID_ANY, .svm_port = (unsigned)port}, peer;
+  int listener = socket(AF_VSOCK, SOCK_STREAM | SOCK_CLOEXEC, 0), connection = -1;
+  if (*end || !port || port >= VMADDR_PORT_ANY || listener < 0 || bind(listener, (struct sockaddr *)&address, sizeof address) ||
+      listen(listener, 1)) {
+    fprintf(stderr, "desktop guest: cannot listen on vsock port %s: %s\n", number, strerror(errno));
+    return false;
+  }
+  while (connection < 0) {
+    socklen_t size = sizeof peer;
+    connection = accept(listener, (struct sockaddr *)&peer, &size);
+    if (connection >= 0 && peer.svm_cid != VMADDR_CID_HOST) close(connection), connection = -1;
+    else if (connection < 0 && errno != EINTR && errno != ECONNABORTED) return false;
+  }
+  close(listener);
+  bool ok = dup2(connection, 0) == 0 && dup2(connection, 1) == 1;
+  close(connection);
+  return ok;
+}
+
 int main(int argc, char **argv) {
   extern const char desktop_licenses[];
   if (argc == 2 && !strcmp(argv[1], "licenses")) return fputs(desktop_licenses, stdout) < 0;
-  if (argc != 2 || strcmp(argv[1], "run")) {
-    fprintf(stderr, "usage: desktop-linux run|licenses\n");
+  wire_from_vm_host = argc == 3 && !strcmp(argv[1], "serve");
+  if (!wire_from_vm_host && (argc != 2 || strcmp(argv[1], "run"))) {
+    fprintf(stderr, "usage: desktop-linux run|serve VSOCK_PORT|licenses\n");
     return 2;
   }
+  if (wire_from_vm_host && !take_host(argv[2])) return 1;
   for (size_t i = 0; i < MAX_DESKTOPS; i++) slots[i].fd = -1;
   /* A desktop's process that dies leaves its programs to this one, which stops them. */
   if (prctl(PR_SET_CHILD_SUBREAPER, 1)) return 1;

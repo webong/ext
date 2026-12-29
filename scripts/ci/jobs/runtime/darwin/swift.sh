@@ -73,6 +73,7 @@ if [ "$RUNNER_OS" = macOS ]; then
 for package in act/share act/capture/audio act/desktop; do
   swift test --package-path "pkg/ext-darwin/$package"
 done
+swift build --package-path pkg/ext-darwin/act/desktop/Guest
 swift test --package-path pkg/ext-darwin/act/clipboard
 scripts/clipboard-macos.sh
 scripts/audio-macos.sh

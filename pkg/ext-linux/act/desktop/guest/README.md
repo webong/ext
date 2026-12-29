@@ -28,7 +28,8 @@ Where the system allows none of this, `create` returns `unavailable`. Ubuntu res
 `kernel.apparmor_restrict_unprivileged_userns`, and Docker with its default seccomp profile.
 
 **Programs still have the user's files**, and the system bus. They have **no network**, not even
-loopback. Run code you don't trust in a VM.
+loopback. Run code you don't trust in [a VM](../vm/README.md),
+which this guest serves too.
 
 ## Behaviour
 

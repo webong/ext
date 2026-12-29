@@ -2,7 +2,7 @@
 
 Status: accepted, partly implemented. Proposed on 2026-12-28; decision 10 was taken that day and
 decisions 8, 9, 11 and 12 on 2026-12-29. [Phases](#phases) says what exists. The Linux
-provider creates real desktops; the VM providers have not yet. The file keeps its first name, `adr-agent-desktop.md`, so links to it
+provider creates real desktops, and so does the macOS VM provider with a Linux guest. The file keeps its first name, `adr-agent-desktop.md`, so links to it
 hold.
 
 ## Context
@@ -473,13 +473,15 @@ What that leaves:
    - a session bus and an accessibility bus per desktop, and with them the Accessibility tree. Until
      then a desktop has neither bus, and `accessibility` is `unsupported`;
    - network access as a choice. A desktop has none, because its network namespace is empty.
-4. *The host side is written; no desktop works end to end.* The providers in
-   `pkg/ext-darwin/act/desktop` and `pkg/ext-windows/act/desktop` pass the fixtures, and their
-   lifecycle tests use a fake VM. Still missing:
-   - the agent inside the VM that answers `launch`, `windows` and `wait` on the VM's socket. The
-     Linux one is phase 3's guest served on that socket, so a Linux VM is the first desktop to finish;
-   - the session calls and the media endpoint, which neither provider forwards yet;
-   - a live test that boots a VM and confirms that `destroy` stops it and frees its slot.
+4. *A Linux desktop in a VM works end to end on a Mac.* `scripts/linux-desktop-vm.sh` builds a kernel
+   and disk around phase 3's guest, which serves the VM's socket. `pkg/ext-darwin/act/desktop` boots it
+   in about two seconds, and passes on the calls of all three contracts.
+   `scripts/linux-desktop-vm-macos.sh` checks that with real programs, on a Mac that can run VMs. CI's
+   hosted Macs can't, so there the provider meets only its unit tests. Still missing:
+   - a boot on Hyper-V. `pkg/ext-windows/act/desktop` speaks to the same guest, and its tests cover
+     that, but no Windows machine has run a VM with it yet;
+   - macOS and Windows guests. Their VMs need an image, and a guest in it that serves the same three
+     contracts on the VM's socket.
 5. Mobile, by decision 12: the Android private-display provider, then the iOS session over the
    app's own windows, then the opt-in AccessibilityService route.
 

@@ -30,11 +30,11 @@ host rock builds (`luarocks make ext-io-host-X.Y.Z-1.rockspec`). The `dist/ext-l
 at its root, with rockspecs that fetch its `ext-lua-X.Y.Z` tag, so `luarocks install
 https://raw.githubusercontent.com/webong/ext/ext-lua-X.Y.Z/ext-io-X.Y.Z-1.rockspec` works as well. [`examples/echo`](../../examples/plugins/lua/echo) is a complete guest.
 
-The current release is 0.2.0, the first with source guests (`engine:source`):
+The current release is 0.2.1 (source guests, `engine:source`, arrived in 0.2.0):
 
 ```sh
-luarocks install https://raw.githubusercontent.com/webong/ext/ext-lua-0.2.0/ext-io-0.2.0-1.rockspec
-luarocks install https://raw.githubusercontent.com/webong/ext/ext-lua-0.2.0/ext-io-host-0.2.0-1.rockspec
+luarocks install https://raw.githubusercontent.com/webong/ext/ext-lua-0.2.1/ext-io-0.2.1-1.rockspec
+luarocks install https://raw.githubusercontent.com/webong/ext/ext-lua-0.2.1/ext-io-host-0.2.1-1.rockspec
 ```
 
 - `serve_stdio(descriptor, handler, opts)`: serves until the input ends. `descriptor` is a table or

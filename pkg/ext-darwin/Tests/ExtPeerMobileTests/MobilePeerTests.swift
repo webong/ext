@@ -186,11 +186,50 @@ final class MobilePeerTests: XCTestCase {
         let payload = respObj["payload"] as! [String: Bool]
         XCTAssertEqual(payload["ok"], true)
 
+        // A caller finds the server's socket from the binding's directory alone.
+        XCTAssertEqual(AppGroupSocketClient.sockets(in: dir), [server.socketPath])
+
+        // A server that stopped (as a provider does when iOS is about to suspend it)
+        // leaves nothing to find, and its old path refuses.
+        let gone = server.socketPath
+        server.stop()
+        XCTAssertEqual(AppGroupSocketClient.sockets(in: dir), [])
+        XCTAssertThrowsError(try AppGroupSocketClient.descriptor(socketPath: gone)) { err in
+            XCTAssertEqual(err as? MobilePeerError, .io)
+        }
+
         // Overlong socket path must be rejected against Darwin sun_path limit.
         let longDir = "/" + String(repeating: "a", count: 105)
         XCTAssertThrowsError(try AppGroupSocketServer(baseDirectory: longDir, service: service)) { err in
             XCTAssertEqual(err as? MobilePeerError, .invalid)
         }
+    }
+
+    func testAppGroupClientTimesOutOnASilentListener() throws {
+        // A suspended provider still listens but accepts and answers nothing.
+        let temporary = FileManager.default.temporaryDirectory.path
+        let root = temporary.utf8.count + 32 < AppGroupSocketServer.darwinMaxSunPath ? temporary : "/tmp"
+        let dir = "\(root)/es-\(UUID().uuidString.prefix(8))"
+        try FileManager.default.createDirectory(atPath: "\(dir)/0badf00d", withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(atPath: dir) }
+        let path = "\(dir)/0badf00d/s"
+        let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+        defer { Darwin.close(fd) }
+        var addr = sockaddr_un()
+        addr.sun_family = sa_family_t(AF_UNIX)
+        _ = withUnsafeMutableBytes(of: &addr.sun_path) { raw in path.utf8CString.withUnsafeBytes { raw.copyMemory(from: $0) } }
+        let bound = withUnsafePointer(to: &addr) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
+        }
+        XCTAssertEqual(bound, 0)
+        XCTAssertEqual(Darwin.listen(fd, 4), 0)
+        XCTAssertEqual(AppGroupSocketClient.sockets(in: dir), [path])
+
+        let started = Date()
+        XCTAssertThrowsError(try AppGroupSocketClient.descriptor(socketPath: path, timeout: 0.5)) { err in
+            XCTAssertEqual(err as? MobilePeerError, .timeout)
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(started), 5)
     }
 
     func testPairedSessionRoundtripAndAuthFailures() async throws {

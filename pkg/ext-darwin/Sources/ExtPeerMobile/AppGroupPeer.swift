@@ -335,19 +335,42 @@ public final class AppGroupSocketServer: @unchecked Sendable {
 
 /// Client for `AppGroupSocketServer`.
 public enum AppGroupSocketClient {
-    public static func descriptor(socketPath: String) throws -> Data {
-        let req = try JSONSerialization.data(withJSONObject: ["op": "descriptor"], options: [])
-        return try exchange(socketPath: socketPath, payload: req)
+    /// How long an exchange may wait on a peer by default. A provider that iOS
+    /// suspended while it still listens accepts nothing, and without a bound the
+    /// caller would wait for it forever.
+    public static let defaultTimeout: TimeInterval = 10
+
+    /// The sockets `AppGroupSocketServer` instances listen on under `baseDirectory`
+    /// (each server binds `<baseDirectory>/<8 hex>/s`), newest first. A listed
+    /// socket may belong to a server that has since been suspended or killed:
+    /// connecting tells, and a caller tries the next one.
+    public static func sockets(in baseDirectory: String) -> [String] {
+        guard let entries = try? FileManager.default.contentsOfDirectory(atPath: baseDirectory) else { return [] }
+        var found: [(path: String, modified: Date)] = []
+        for entry in entries where entry.utf8.count == 8 && entry.allSatisfy(\.isHexDigit) {
+            let path = "\(baseDirectory)/\(entry)/s"
+            var info = stat()
+            guard lstat(path, &info) == 0, (info.st_mode & S_IFMT) == S_IFSOCK else { continue }
+            let modified = Date(timeIntervalSince1970: TimeInterval(info.st_mtimespec.tv_sec))
+            found.append((path, modified))
+        }
+        return found.sorted { $0.modified > $1.modified }.map(\.path)
     }
 
-    public static func call(socketPath: String, request: Data) throws -> Data {
+    public static func descriptor(socketPath: String, timeout: TimeInterval = defaultTimeout) throws -> Data {
+        let req = try JSONSerialization.data(withJSONObject: ["op": "descriptor"], options: [])
+        return try exchange(socketPath: socketPath, payload: req, timeout: timeout)
+    }
+
+    public static func call(socketPath: String, request: Data, timeout: TimeInterval = defaultTimeout) throws -> Data {
         let reqObj = try JSONSerialization.jsonObject(with: request)
         let envelope = try JSONSerialization.data(withJSONObject: ["op": "call", "request": reqObj], options: [])
-        return try exchange(socketPath: socketPath, payload: envelope)
+        return try exchange(socketPath: socketPath, payload: envelope, timeout: timeout)
     }
 
-    private static func exchange(socketPath: String, payload: Data) throws -> Data {
-        guard socketPath.hasPrefix("/"), socketPath.utf8.count < AppGroupSocketServer.darwinMaxSunPath else {
+    private static func exchange(socketPath: String, payload: Data, timeout: TimeInterval) throws -> Data {
+        guard socketPath.hasPrefix("/"), socketPath.utf8.count < AppGroupSocketServer.darwinMaxSunPath,
+              timeout > 0 else {
             throw MobilePeerError.invalid
         }
         let fd = socket(AF_UNIX, SOCK_STREAM, 0)
@@ -355,6 +378,9 @@ public enum AppGroupSocketClient {
         defer { Darwin.close(fd) }
         var one: Int32 = 1
         _ = setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, socklen_t(MemoryLayout<Int32>.size))
+        var bound = timeval(tv_sec: Int(timeout), tv_usec: Int32((timeout - timeout.rounded(.down)) * 1_000_000))
+        _ = setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &bound, socklen_t(MemoryLayout<timeval>.size))
+        _ = setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &bound, socklen_t(MemoryLayout<timeval>.size))
         guard connectUnixSocket(fd: fd, path: socketPath) else {
             throw MobilePeerError.io
         }
@@ -418,6 +444,8 @@ private func writeExact(fd: Int32, data: Data) throws {
             let n = Darwin.write(fd, base.advanced(by: written), total - written)
             if n < 0 {
                 if errno == EINTR { continue }
+                // SO_SNDTIMEO ran out.
+                if errno == EAGAIN || errno == EWOULDBLOCK { throw MobilePeerError.timeout }
                 throw MobilePeerError.io
             }
             if n == 0 { throw MobilePeerError.closed }
@@ -435,6 +463,8 @@ private func readExact(fd: Int32, count: Int) throws -> Data {
         }
         if n < 0 {
             if errno == EINTR { continue }
+            // SO_RCVTIMEO ran out.
+            if errno == EAGAIN || errno == EWOULDBLOCK { throw MobilePeerError.timeout }
             throw MobilePeerError.io
         }
         if n == 0 { throw MobilePeerError.closed }

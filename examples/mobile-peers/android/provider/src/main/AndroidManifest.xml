@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:label="Ext echo provider" android:allowBackup="false">
+        <!-- An Ext peer on Android is an exported bound service answering io.ext.action.PEER_V1.
+             Exported means any app may bind; EchoPeerService decides who may call. -->
+        <service
+            android:name=".EchoPeerService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="io.ext.action.PEER_V1" />
+            </intent-filter>
+            <!-- A hint for discovery only: callers check the descriptor itself. -->
+            <meta-data android:name="io.ext.peer.CONTRACTS" android:value="example.echo/v1" />
+        </service>
+    </application>
+</manifest>

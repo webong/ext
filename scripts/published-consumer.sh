@@ -109,7 +109,7 @@ print(next(x["udid"] for k,v in d.items() if "iOS" in k for x in v if x["name"].
   ext-android-v*)
     version="${tag#ext-android-v}"
     sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/Library/Android/sdk}}"
-    gradle="${GRADLE:-$(command -v gradle || find "$HOME/.gradle/wrapper/dists" -type f -path '*/gradle-8.*/bin/gradle' 2>/dev/null | sort -V | tail -1)}"
+    gradle="${GRADLE:-$(command -v gradle || { find "$HOME/.gradle/wrapper/dists" -type f -path '*/gradle-8.*/bin/gradle' 2>/dev/null || true; } | sort -V | tail -1)}"
     [[ -x "$gradle" ]] || { echo 'need Gradle 8: set GRADLE or put gradle on PATH' >&2; exit 1; }
     cp -R "$templates/android" "$work/app"
     printf 'sdk.dir=%s\n' "$sdk" >"$work/app/local.properties"

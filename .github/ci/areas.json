@@ -3607,7 +3607,9 @@
             "tests/fixtures/system/pointer/**",
             "tests/crosslang/pointer_provider_test.go",
             "scripts/pointer-provider.sh",
-            "scripts/surface-click-darwin.sh"
+            "scripts/surface-click-darwin.sh",
+            "examples/mobile-peers/ios/**",
+            "scripts/mobile-peers-ios.sh"
           ],
           "tools": [
             "swift"
@@ -3900,7 +3902,9 @@
             "scripts/ext-android-consumer.sh",
             "scripts/ext-android-release.sh",
             "scripts/ci/jobs/runtime/android/wamr-emulator.sh",
-            "scripts/ci/jobs/runtime/android/wamr-emulator-device.sh"
+            "scripts/ci/jobs/runtime/android/wamr-emulator-device.sh",
+            "examples/mobile-peers/**",
+            "scripts/mobile-peers-android.sh"
           ],
           "main_paths": [
             "examples/android-consumer/**",
@@ -3920,7 +3924,9 @@
             "scripts/ext-android-consumer.sh",
             "scripts/ext-android-release.sh",
             "scripts/ext-darwin-xcframework.sh",
-            "scripts/plugin-*wamr*.sh"
+            "scripts/plugin-*wamr*.sh",
+            "examples/mobile-peers/**",
+            "scripts/mobile-peers-android.sh"
           ],
           "cells": [
             {

@@ -14,6 +14,7 @@ with their owning packages or in `tests/crosslang`.
 | Web | [Browser extension host and guest](web/extensions), [selected browser peer](plugins/go/selected-browser-peer), [selected browser peer acceptance](web/selected-browser-peer), [WASI guest in a WebView](web/go/plugin-webview), [Swift app-owned WebView peer](web/swift/peer-webview) |
 | Adapters | [Shell](adapters/echo), [Go](plugins/go/adapters/go_echo) |
 | Android | [Consumer application](android-consumer) |
+| Mobile peers | [Two Android apps over Binder, two iOS apps over an App Group](mobile-peers) |
 | Released SDKs | [Clean consumers of a published release](published-consumer) (SwiftPM, AAR, NuGet), run by `scripts/published-consumer.sh <tag>` |
 
 ## Go consumers

@@ -102,7 +102,7 @@ the desktops it created:
   `ax-*` and `close` exactly as on the user's desktop. The session wire doesn't change, so
   `tests/fixtures/system/surface/v1` stays at v1.
 - **`ext.system.media/v1` for the whole desktop.** Each desktop is a capture endpoint whose
-  kind is `video` and whose format is `jpeg` ([mobile media sessions](mobile-media-sessions.md)).
+  id is the desktop's handle, whose kind is `video` and whose format is `jpeg` ([mobile media sessions](mobile-media-sessions.md)).
   A viewer opens it and reads the latest complete frame, as an app reads ReplayKit or
   MediaProjection capture today. The media wire bounds a frame to 262,144 bytes, so the
   provider scales the desktop down to fit. Its other bounds were set for mobile capture, and
@@ -164,8 +164,10 @@ requested mode is granted when the policy has the same one):
 A grant with `user` is never `sandboxed`, as an `open` network never is. That doesn't make
 `user` the lesser mode: an assistive tool needs the user's own session, and so does an agent
 helping with what the user already has open. It only means `user` is a decision for the host,
-never one the sandbox makes. A runner reports whether it can enforce `desktop` like every other
-class, and fails closed when it can't. This amends section 2 of
+never one the sandbox makes. A runner reports whether it can enforce `desktop.own` and
+`desktop.user` like every other class, and fails closed when it can't. A grant of `none` needs
+no desktop class for now: no runner proves today that code it confines can't reach a display,
+and whether `none` becomes a class every runner must enforce is an open question. This amends section 2 of
 [the sandboxing ADR](adr-sandboxing.md); its cases join `src/cto/sandbox/testdata`.
 
 ### 5. Where each piece lives
@@ -438,7 +440,10 @@ What that leaves:
 - Ubuntu and other distributions that limit unprivileged user namespaces: does the Linux
   provider ship an AppArmor profile, or does it report `unavailable` there and leave the
   profile to the installer?
-
+- Should a grant of `desktop: none` need a `desktop.none` class? Landlock with `network: none`
+  could report it enforced, since seccomp then refuses every socket, but no driver reports it
+  for any other network mode, and Seatbelt doesn't yet deny the window server. Until a runner
+  can prove it, a grant without a desktop needs no desktop class (section 4).
 - Ext's VM providers start with desktops. Should the same mechanism also be a `kernel` runner
   for CTO, so any guest, not just a desktop, can run in a VM on the OS's own hypervisor?
 

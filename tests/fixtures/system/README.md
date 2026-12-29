@@ -44,10 +44,11 @@ case.
 | `audio` | v1 | Go (all sections); Swift, Java and C# (the playback packet rule) |
 | `capability` | v1 | Go (`surface`, `inventory`, `audio`), Swift (`ExtNetwork`, `ExtHostResources`, `ExtSurface`), Java (`io.ext.network`, `io.ext.resources`, `io.ext.surface`), C# (`ClipboardStatus`, `AudioStatus`) |
 | `clipboard` | v1 | Go, Swift, Java, C# |
+| `desktop` | v1 | Go (`src/ctx/system/device/desktop`) |
 | `host` | v1 | Swift, Java |
 | `inventory` | v1 | Go (`src/ctx/system/service/inventory`) |
 | `keyboard` | v1 | Swift, Java |
-| `media` | v1 | Go (`src/ctx/system/capture/media`) |
+| `media` | v1 | Go (`src/ctx/system/capture/media`; its `desktop` section, `src/ctx/system/device/desktop`) |
 | `network` | v1 | Swift, Java, C (`pkg/ext-linux/net`) |
 | `pointer` | v1 | Go (`src/ctx/system/capture/pointer`), Swift (`pkg/ext-darwin`), C# (`pkg/ext-windows`) |
 | `resolve` | v1 | C (`lib/ledger`), Go (`pkg/ext-go/cengine/ledger`) |

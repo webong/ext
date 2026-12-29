@@ -154,26 +154,32 @@ func (d SessionWindowDescription) Validate() error {
 	if err := d.SessionWindow.Validate(); err != nil {
 		return err
 	}
-	for _, status := range []SessionFeatureStatus{d.Features.Capture, d.Features.Pointer, d.Features.Keyboard, d.Features.Accessibility} {
+	return d.Features.Validate()
+}
+
+// Validate checks that every status is known and that each input kind has the mechanism it
+// needs. ext.system.desktop/v1 reports a desktop's features in the same record.
+func (f SessionFeatures) Validate() error {
+	for _, status := range []SessionFeatureStatus{f.Capture, f.Pointer, f.Keyboard, f.Accessibility} {
 		switch status {
 		case SessionFeatureAvailable, SessionFeatureDenied, SessionFeatureUnsupported:
 		default:
 			return invalid("window feature status is unknown")
 		}
 	}
-	seen := make(map[SurfaceInputKind]bool, len(d.Features.InputKinds))
-	for _, kind := range d.Features.InputKinds {
+	seen := make(map[SurfaceInputKind]bool, len(f.InputKinds))
+	for _, kind := range f.InputKinds {
 		if seen[kind] {
 			return invalid("duplicate supported input kind")
 		}
 		seen[kind] = true
 		switch kind {
 		case SurfaceInputMove, SurfaceInputClick, SurfaceInputDrag, SurfaceInputScroll:
-			if d.Features.Pointer == SessionFeatureUnsupported {
+			if f.Pointer == SessionFeatureUnsupported {
 				return invalid("pointer input kinds require a pointer mechanism")
 			}
 		case SurfaceInputText, SurfaceInputKey:
-			if d.Features.Keyboard == SessionFeatureUnsupported {
+			if f.Keyboard == SessionFeatureUnsupported {
 				return invalid("keyboard input kinds require a keyboard mechanism")
 			}
 		default:

@@ -129,6 +129,10 @@ A **policy** is data with these classes:
   A runner's own limits map onto these with the same meaning.
 - **environment**: the scrubbed base plus granted entries. A secret is passed as a
   reference that the runner resolves at start, never as a value in the policy.
+- **desktop**: `none` (no display, the default), `own` (a desktop created for this run) or
+  `user` (the user's own session), granted only when the policy names the same mode. A grant
+  with `user` is never `sandboxed`, and a grant of `none` needs no desktop class. See
+  [the desktop ADR](adr-agent-desktop.md), section 4.
 
 A **lifecycle** is one of:
 - `fresh`: a new temporary state, deleted afterwards.

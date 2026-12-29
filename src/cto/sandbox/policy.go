@@ -111,6 +111,24 @@ const (
 	LifecycleSnapshot = "snapshot"
 )
 
+// The desktop modes. An empty mode is None. The modes are not a ranking: a grant has the mode
+// its policy names, or none (docs/adr-agent-desktop.md, section 4).
+const (
+	// DesktopNone gives the code no display.
+	DesktopNone = "none"
+	// DesktopOwn gives the code a desktop created for this run, separate from the user's
+	// session.
+	DesktopOwn = "own"
+	// DesktopUser gives the code the user's own session. A grant with it is never sandboxed:
+	// whether code may work in the user's session is the host's decision, not the sandbox's.
+	DesktopUser = "user"
+)
+
+// Desktop is the display the code gets.
+type Desktop struct {
+	Mode string `json:"mode,omitempty"`
+}
+
 // The scopes a snapshot restores.
 const (
 	// RestoreFilesystem restores files only.
@@ -138,6 +156,7 @@ type Policy struct {
 	Resources   Resources     `json:"resources,omitzero"`
 	Environment Environment   `json:"environment,omitzero"`
 	Lifecycle   Lifecycle     `json:"lifecycle,omitzero"`
+	Desktop     Desktop       `json:"desktop,omitzero"`
 }
 
 // Validate checks the shape and bounds of p. It does not decide whether p is acceptable: that
@@ -174,7 +193,26 @@ func (p Policy) Validate() error {
 	if err := p.Environment.validate(); err != nil {
 		return err
 	}
-	return p.Lifecycle.validate()
+	if err := p.Lifecycle.validate(); err != nil {
+		return err
+	}
+	return p.Desktop.validate()
+}
+
+func (d Desktop) validate() error {
+	switch d.Mode {
+	case "", DesktopNone, DesktopOwn, DesktopUser:
+		return nil
+	}
+	return ErrInvalid
+}
+
+// granted reports the mode a desktop grants, with an empty mode as none.
+func (d Desktop) granted() string {
+	if d.Mode == "" {
+		return DesktopNone
+	}
+	return d.Mode
 }
 
 func (n Network) validate() error {

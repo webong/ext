@@ -43,8 +43,30 @@
         "lifecycle.fresh",
         "lifecycle.workspace",
         "lifecycle.snapshot.filesystem",
-        "lifecycle.snapshot.memory"
+        "lifecycle.snapshot.memory",
+        "desktop.own",
+        "desktop.user"
       ]
+    },
+    "RefusalClass": {
+      "type": "string",
+      "enum": [
+        "filesystem",
+        "network",
+        "process",
+        "devices",
+        "environment",
+        "resources.memoryBytes",
+        "resources.milliCpu",
+        "resources.pids",
+        "resources.cpuTimeMs",
+        "resources.wallTimeMs",
+        "resources.openFiles",
+        "resources.writeBytes",
+        "lifecycle",
+        "desktop"
+      ],
+      "description": "The policy class a refusal names. Network, lifecycle and desktop refusals name the class, not a mode; a resource refusal names its bound."
     },
     "Path": {
       "type": "object",
@@ -254,6 +276,22 @@
       },
       "additionalProperties": false
     },
+    "Desktop": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "none",
+            "own",
+            "user"
+          ],
+          "description": "An empty mode is none. own is a desktop created for this run; user is the user's own session, and a grant with it is never sandboxed."
+        }
+      },
+      "additionalProperties": false,
+      "description": "The display the code gets (docs/adr-agent-desktop.md, section 4)."
+    },
     "Policy": {
       "type": "object",
       "properties": {
@@ -288,6 +326,9 @@
         },
         "lifecycle": {
           "$ref": "#/$defs/Lifecycle"
+        },
+        "desktop": {
+          "$ref": "#/$defs/Desktop"
         }
       },
       "additionalProperties": false,
@@ -297,7 +338,7 @@
       "type": "object",
       "properties": {
         "class": {
-          "$ref": "#/$defs/Class"
+          "$ref": "#/$defs/RefusalClass"
         },
         "path": {
           "type": "string"

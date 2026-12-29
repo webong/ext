@@ -2,7 +2,8 @@ package sandbox
 
 // The classes a runner reports it can enforce. A grant needs a fixed set of them (Required):
 // denying the filesystem, process creation and devices, and scrubbing the environment, always;
-// the class of its network mode; the class of its lifecycle; and one class per resource bound.
+// the class of its network mode; the class of its lifecycle; one class per resource bound; and
+// the class of its desktop when it has one. A grant without a desktop needs no desktop class.
 var Classes = []string{
 	"filesystem",
 	"network.none",
@@ -23,6 +24,8 @@ var Classes = []string{
 	"lifecycle.workspace",
 	"lifecycle.snapshot.filesystem",
 	"lifecycle.snapshot.memory",
+	"desktop.own",
+	"desktop.user",
 }
 
 // The reasons a class is not enforced (docs/adr-architecture.md, rule 2).
@@ -58,6 +61,9 @@ func Required(grant Policy) ([]string, error) {
 		need["lifecycle.workspace"] = true
 	case LifecycleSnapshot:
 		need["lifecycle.snapshot."+grant.Lifecycle.Restore] = true
+	}
+	if mode := grant.Desktop.granted(); mode != DesktopNone {
+		need["desktop."+mode] = true
 	}
 	var out []string
 	for _, class := range Classes {
@@ -198,23 +204,31 @@ func (r Report) Validate() error {
 	return nil
 }
 
-func knownRefusalClass(class string) bool {
-	switch class {
-	case "filesystem", "network", "process", "devices", "environment", "lifecycle":
-		return true
-	}
-	for _, field := range (Resources{}).fields() {
-		if class == "resources."+field.name {
-			return true
-		}
-	}
-	return false
+// RefusalClasses are the classes a Refusal names: the policy class, without a mode for network,
+// lifecycle and desktop, and the bound for resources.
+var RefusalClasses = []string{
+	"filesystem",
+	"network",
+	"process",
+	"devices",
+	"environment",
+	"resources.memoryBytes",
+	"resources.milliCpu",
+	"resources.pids",
+	"resources.cpuTimeMs",
+	"resources.wallTimeMs",
+	"resources.openFiles",
+	"resources.writeBytes",
+	"lifecycle",
+	"desktop",
 }
+
+func knownRefusalClass(class string) bool { return contains(RefusalClasses, class) }
 
 // Sandboxed reports whether a launch meets the evaluator isolation "sandboxed"
 // (docs/evaluator-adapters.md): its boundary is confined, runtime, container or kernel, every
-// required class was enforced, and its network is not open. A report that fails Validate is
-// never sandboxed.
+// required class was enforced, its network is not open and it does not have the user's desktop.
+// A report that fails Validate is never sandboxed.
 func Sandboxed(r Report) bool {
 	if r.Validate() != nil {
 		return false
@@ -224,7 +238,7 @@ func Sandboxed(r Report) bool {
 	default:
 		return false
 	}
-	return len(r.Unenforced) == 0 && r.Grant.Network.Mode != NetworkOpen
+	return len(r.Unenforced) == 0 && r.Grant.Network.Mode != NetworkOpen && r.Grant.Desktop.Mode != DesktopUser
 }
 
 // Plan is the whole decision before a launch: accept the boundary, compute the grant and check

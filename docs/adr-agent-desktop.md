@@ -102,7 +102,7 @@ the desktops it created:
   `ax-*` and `close` exactly as on the user's desktop. The session wire doesn't change, so
   `tests/fixtures/system/surface/v1` stays at v1.
 - **`ext.system.media/v1` for the whole desktop.** Each desktop is a capture endpoint whose
-  kind is `video` and whose format is `jpeg` ([mobile media sessions](mobile-media-sessions.md)).
+  id is the desktop's handle, whose kind is `video` and whose format is `jpeg` ([mobile media sessions](mobile-media-sessions.md)).
   A viewer opens it and reads the latest complete frame, as an app reads ReplayKit or
   MediaProjection capture today. The media wire bounds a frame to 262,144 bytes, so the
   provider scales the desktop down to fit. Its other bounds were set for mobile capture, and
@@ -164,8 +164,10 @@ requested mode is granted when the policy has the same one):
 A grant with `user` is never `sandboxed`, as an `open` network never is. That doesn't make
 `user` the lesser mode: an assistive tool needs the user's own session, and so does an agent
 helping with what the user already has open. It only means `user` is a decision for the host,
-never one the sandbox makes. A runner reports whether it can enforce `desktop` like every other
-class, and fails closed when it can't. This amends section 2 of
+never one the sandbox makes. A runner reports whether it can enforce `desktop.own` and
+`desktop.user` like every other class, and fails closed when it can't. A grant of `none` needs
+no desktop class for now: no runner proves today that code it confines can't reach a display,
+and whether `none` becomes a class every runner must enforce is an open question. This amends section 2 of
 [the sandboxing ADR](adr-sandboxing.md); its cases join `src/cto/sandbox/testdata`.
 
 ### 5. Where each piece lives
@@ -175,7 +177,7 @@ class, and fails closed when it can't. This amends section 2 of
 | Fixtures | `tests/fixtures/system/desktop/v1`, plus a desktop endpoint case in `tests/fixtures/system/media/v1` |
 | Go contract (records, validation, fixtures) | `src/ctx/system/device/desktop`, beside `device/image`; ctx owns the system contracts |
 | The `desktop` policy class | `src/cto/sandbox` |
-| Linux provider over a third-party compositor | Adapters in `xallet/tip`: [`window_sway`](https://github.com/xallet/tip/issues/2), [`window_hyprland`](https://github.com/xallet/tip/issues/3) and [`window_gnome`](https://github.com/xallet/tip/issues/4), each serving the session contract first. GNOME's D-Bus won't list windows to an ordinary program, so `window_gnome` ships a GNOME Shell extension. KWin has no issue yet |
+| Linux provider over a third-party compositor | Adapters in `xallet/tip`: [`window_sway`](https://github.com/xallet/tip/issues/2), [`window_hyprland`](https://github.com/xallet/tip/issues/3), [`window_gnome`](https://github.com/xallet/tip/issues/4) and [`window_kwin`](https://github.com/xallet/tip/issues/5), each serving the session contract first. GNOME's D-Bus won't list windows to an ordinary program, so `window_gnome` ships a GNOME Shell extension; KWin shows windows only to its own scripts, so `window_kwin` ships a KWin script |
 | Ext's own Linux compositor and the guest that serves its contracts | `pkg/ext-linux/act/desktop`, in C |
 | VM providers on the OS's own hypervisor | Ext's, as platform mechanisms: Virtualization.framework in `pkg/ext-darwin` (macOS and Linux guests) and Hyper-V's Host Compute Service in `pkg/ext-windows` (Windows and Linux guests), each with a guest beside it that serves `ext.system.desktop/v1` (decision 10) |
 | VM providers on third-party hypervisors | Adapters: QEMU, UTM or Parallels, and on Linux a VM monitor such as Firecracker or Cloud Hypervisor over KVM. Any other installed package that serves the contract is a provider too. The surface session guest inside the VM is Ext's or an adapter's |
@@ -438,7 +440,10 @@ What that leaves:
 - Ubuntu and other distributions that limit unprivileged user namespaces: does the Linux
   provider ship an AppArmor profile, or does it report `unavailable` there and leave the
   profile to the installer?
-
+- Should a grant of `desktop: none` need a `desktop.none` class? Landlock with `network: none`
+  could report it enforced, since seccomp then refuses every socket, but no driver reports it
+  for any other network mode, and Seatbelt doesn't yet deny the window server. Until a runner
+  can prove it, a grant without a desktop needs no desktop class (section 4).
 - Ext's VM providers start with desktops. Should the same mechanism also be a `kernel` runner
   for CTO, so any guest, not just a desktop, can run in a VM on the OS's own hypervisor?
 

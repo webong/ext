@@ -19,5 +19,28 @@
       "sampleRate": 48000,
       "channels": 2
     }
+  },
+  "desktop": {
+    "about": "A desktop of ext.system.desktop/v1 as a capture endpoint: its id is the desktop's handle, its only kind is video and its only format jpeg. The provider scales a frame down to fit maxSampleBytes.",
+    "endpoints": {
+      "endpoints": [
+        { "id": "6f1c2a3e-8d4b-4c5a-9e7f-0a1b2c3d4e5f", "name": "Desktop", "kinds": ["video"], "formats": ["jpeg"] }
+      ],
+      "maxSampleBytes": 262144,
+      "maxDurationMs": 300000,
+      "idleTimeoutMs": 2000
+    },
+    "open": { "endpoint": "6f1c2a3e-8d4b-4c5a-9e7f-0a1b2c3d4e5f", "kinds": ["video"], "durationMs": 300000 },
+    "read": {
+      "sample": {
+        "kind": "video",
+        "format": "jpeg",
+        "sequence": 1,
+        "timestampUs": 0,
+        "bytes": "/9j/2Q==",
+        "width": 1280,
+        "height": 800
+      }
+    }
   }
 }

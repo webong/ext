@@ -79,6 +79,8 @@ func (landlock) Capabilities() sandbox.Capabilities {
 		"lifecycle.workspace":           missing,
 		"lifecycle.snapshot.filesystem": missing,
 		"lifecycle.snapshot.memory":     missing,
+		"desktop.own":                   missing, // a desktop needs mount and network namespaces (docs/adr-agent-desktop.md)
+		"desktop.user":                  missing, // the user's session is the host's decision, never confined
 	}
 	if landlockABI() < 1 {
 		classes["filesystem"] = missing

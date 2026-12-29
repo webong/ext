@@ -112,6 +112,31 @@ func TestContractDeclaration(t *testing.T) {
 	}
 }
 
+// The schema's enums are the sandbox contract's lists: a class the Go code reports, enforces or
+// refuses is one the wire accepts, and no other.
+func TestSchemaVocabularyMatchesSandbox(t *testing.T) {
+	dir := contractDir(t)
+	var document struct {
+		Defs map[string]struct {
+			Enum []string `json:"enum"`
+		} `json:"$defs"`
+	}
+	readJSON(t, filepath.Join(dir, "schema.json"), &document)
+	boundaries := make([]string, len(sandbox.Boundaries))
+	for i, b := range sandbox.Boundaries {
+		boundaries[i] = string(b)
+	}
+	for name, want := range map[string][]string{
+		"Boundary":     boundaries,
+		"Class":        sandbox.Classes,
+		"RefusalClass": sandbox.RefusalClasses,
+	} {
+		if got := document.Defs[name].Enum; !slices.Equal(got, want) {
+			t.Errorf("schema %s = %v, sandbox has %v", name, got, want)
+		}
+	}
+}
+
 func TestContractCasesMatchSchemaAndImplementation(t *testing.T) {
 	dir := contractDir(t)
 	var cases contractCases

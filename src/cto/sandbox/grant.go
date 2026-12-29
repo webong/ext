@@ -30,9 +30,12 @@ type Refusal struct {
 //     request's names, and the names of its own entries and secrets, whose values are never
 //     used); a name the policy does not supply is refused;
 //   - lifecycle: the policy's, which must name its workspace or snapshot; a requested mode or
-//     restore scope that differs is refused.
+//     restore scope that differs is refused;
+//   - desktop: a requested mode is granted when the policy has the same mode; anything else is
+//     refused and the grant has no display. Neither mode covers the other.
 //
-// The grant states the network and lifecycle modes explicitly. Grant returns ErrInvalid when
+// The grant states the network and lifecycle modes explicitly, and leaves out a desktop of
+// none. Grant returns ErrInvalid when
 // either input fails Validate, or when the policy's workspace or snapshot has no name.
 func Grant(request, policy Policy) (Policy, []Refusal, error) {
 	if request.Validate() != nil || policy.Validate() != nil {
@@ -131,6 +134,13 @@ func Grant(request, policy Policy) (Policy, []Refusal, error) {
 	if want := request.Lifecycle; want.Mode != "" {
 		if want.Mode != grant.Lifecycle.Mode || (want.Mode == LifecycleSnapshot && want.Restore != grant.Lifecycle.Restore) {
 			refused = append(refused, Refusal{Class: "lifecycle"})
+		}
+	}
+	if want := request.Desktop.granted(); want != DesktopNone {
+		if want == policy.Desktop.granted() {
+			grant.Desktop.Mode = want
+		} else {
+			refused = append(refused, Refusal{Class: "desktop"})
 		}
 	}
 	return grant, refused, nil

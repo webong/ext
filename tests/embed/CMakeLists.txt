@@ -14,7 +14,7 @@ add_subdirectory("${root}/lib/pledge" pledge EXCLUDE_FROM_ALL)
 add_subdirectory("${root}/lib/ledger" ledger EXCLUDE_FROM_ALL)
 add_subdirectory("${root}/lib/agenda" agenda EXCLUDE_FROM_ALL)
 
-# The consumer: like libworkload or libworkflow, it carries Ext inside and exports ext_embed_check only.
+# The consumer: like any shared library that carries Ext inside, it exports ext_embed_check only.
 add_library(ext_embed_consumer SHARED consumer.c)
 target_link_libraries(ext_embed_consumer PRIVATE EXT::host_static EXT::ledger_static EXT::agenda_static)
 set_target_properties(ext_embed_consumer PROPERTIES C_VISIBILITY_PRESET hidden)

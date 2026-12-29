@@ -4156,6 +4156,25 @@
             }
           ]
         },
+        "compositor": {
+          "pr_paths": [
+            "pkg/ext-linux/act/desktop/**",
+            "scripts/linux-desktop.sh",
+            "scripts/ci/jobs/runtime/linux/compositor.sh"
+          ],
+          "cells": [
+            {
+              "name": "runtime/linux (compositor, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/runtime/linux/compositor.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {},
+              "timeout": 20
+            }
+          ]
+        },
         "desktop": {
           "on_request": true,
           "pr_paths": [

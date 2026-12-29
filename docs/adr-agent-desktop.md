@@ -189,7 +189,8 @@ not an adapter. A desktop on any OS is a sandbox boundary, so CTO decides who ge
 
 It is headless and single-purpose, not a desktop shell:
 - no hardware display output, no physical input devices, no panels or animations;
-- one Wayland socket per desktop, passed only to the processes `launch` starts;
+- one Wayland socket per desktop, in a directory only the user can enter. A client that does not
+  descend from the compositor is refused, so having the path is not enough;
 - keyboard and pointer events delivered by the compositor to the bound window's surface, so
   there is no focus race and no `uinput` privilege;
 - per-surface capture from the client's buffer, so a covered window still captures;
@@ -348,9 +349,9 @@ What that leaves:
 8. **wlroots.** *Decided on 2026-12-29: take it, pinned to one 0.20.x release.*
    - Ext's compositor builds on wlroots with only the headless backend and the pixman renderer.
      The version and SHA-256 are pinned beside the compositor's build, with the licence, and the
-     source stays unmodified. The first pin is the newest 0.20.x release when phase 3 starts.
-   - 0.20 is the minimum. It is the first release with the foreign-toplevel source for
-     `ext-image-capture-source-v1`, which captures one window rather than the output.
+     source stays unmodified. The first pin is 0.20.3.
+   - 0.20 is the newest release line, and Ubuntu 26.04's libraries are new enough to build it.
+     The compositor reads its clients' buffers itself, so it needs no capture protocol from wlroots.
    - wlroots breaks its API between 0.x releases. A headless compositor with no shell uses little
      of it, so an upgrade is a contained change made on purpose, never a floating version.
    - It is a dependency of `pkg/ext-linux/act/desktop` alone. The engine's libraries in `lib/`
@@ -463,9 +464,12 @@ What that leaves:
 2. *CTO's half is done; the provider is not started.* CTO's Linux driver enforces `desktop.own`
    with private mount and network namespaces. The provider over headless Sway is an adapter,
    [xallet/tip#2](https://github.com/xallet/tip/issues/2). Phase 3 doesn't wait for it.
-3. *Next.* Ext's compositor in `pkg/ext-linux/act/desktop`, by decisions 8 and 9, in this order:
-   Wayland windows, input and per-window capture; then the guest that serves the desktop, session
-   and media contracts; then XWayland. It runs in CI beside `scripts/verify-linux-desktop.sh`.
+3. *The compositor is written; nothing serves it yet.* `pkg/ext-linux/act/desktop` is a C library,
+   by decision 8, with Wayland windows, input, events, per-window capture and teardown.
+   `scripts/linux-desktop.sh` tests it with real programs, in CI too. Still missing, in this order:
+   - the guest that serves the desktop, session and media contracts over it, and reads the
+     Accessibility tree;
+   - running it inside the desktop's own namespaces, then XWayland, by decision 9.
 4. *The host side is written; no desktop works end to end.* The providers in
    `pkg/ext-darwin/act/desktop` and `pkg/ext-windows/act/desktop` pass the fixtures, and their
    lifecycle tests use a fake VM. Still missing:

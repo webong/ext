@@ -53,7 +53,6 @@ ALLOW = [
     "tests/fixtures/intelligence/",
     "docs/adr-agent-desktop.md:tests/fixtures/system/desktop/",
     "docs/adr-agent-desktop.md:src/ctx/system/device/desktop",
-    "docs/adr-agent-desktop.md:pkg/ext-linux/act/desktop",
     # Version tags, not paths.
     "docs/module-versioning.md:pkg/ext-go/engine/v0.7.0",
     "docs/module-versioning.md:src/ctn/v",

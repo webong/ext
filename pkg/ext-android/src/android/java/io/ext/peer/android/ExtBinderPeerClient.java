@@ -183,7 +183,7 @@ public final class ExtBinderPeerClient implements Closeable {
                 throw new ApprovalRequiredException(PendingIntent.CREATOR.createFromParcel(reply));
             }
             if (status != ExtPeerContract.STATUS_OK) {
-                throw new MobilePeerException(MobilePeerException.DENIED);
+                throw refused(reply, status);
             }
             byte[] out = reply.createByteArray();
             if (out == null) throw new MobilePeerException(MobilePeerException.INVALID);
@@ -212,7 +212,7 @@ public final class ExtBinderPeerClient implements Closeable {
                 throw new ApprovalRequiredException(PendingIntent.CREATOR.createFromParcel(reply));
             }
             if (status != ExtPeerContract.STATUS_OK) {
-                throw new MobilePeerException(MobilePeerException.DENIED);
+                throw refused(reply, status);
             }
             byte[] out = reply.createByteArray();
             if (out == null) throw new MobilePeerException(MobilePeerException.INVALID);
@@ -238,7 +238,7 @@ public final class ExtBinderPeerClient implements Closeable {
                 throw new ApprovalRequiredException(PendingIntent.CREATOR.createFromParcel(reply));
             }
             if (status != ExtPeerContract.STATUS_OK) {
-                throw new MobilePeerException(MobilePeerException.DENIED);
+                throw refused(reply, status);
             }
             ParcelFileDescriptor fd = ParcelFileDescriptor.CREATOR.createFromParcel(reply);
             return new BoundJsonLineSession(fd);
@@ -248,6 +248,18 @@ public final class ExtBinderPeerClient implements Closeable {
             reply.recycle();
             data.recycle();
         }
+    }
+
+    /**
+     * The provider's refusal with the code it gave (denied, too_large, busy...), so a caller can
+     * tell "not allowed" from "use a session" or "try again"; a status the transport does not
+     * define is invalid.
+     */
+    private static MobilePeerException refused(Parcel reply, int status) {
+        if (status != ExtPeerContract.STATUS_ERROR) {
+            return new MobilePeerException(MobilePeerException.INVALID);
+        }
+        return new MobilePeerException(MobilePeerException.fromCode(reply.readString()));
     }
 
     @Override

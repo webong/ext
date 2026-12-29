@@ -57,6 +57,22 @@ public final class EchoCallerTest {
     }
 
     @Test
+    public void theProvidersRefusalArrivesWithItsCode() throws Exception {
+        JSONObject chosen = caller.select(caller.bindings(), true);
+        String part = repeat('y', 100 * 1024);
+        // The question fits in one transaction and the 300 KiB answer does not, so the provider
+        // refuses it with too_large, which tells the caller to use a session rather than that it
+        // is not allowed.
+        try {
+            caller.echo(chosen, part, 3);
+            fail("a 300 KiB answer must not fit in one Binder transaction");
+        } catch (MobilePeerException e) {
+            assertEquals(MobilePeerException.codeName(e.status()), MobilePeerException.TOO_LARGE, e.status());
+        }
+        assertEquals(part + part + part, caller.echoOverSession(chosen, part, 3));
+    }
+
+    @Test
     public void aWrongPinIsRefusedBeforeBinding() throws Exception {
         JSONObject chosen = caller.select(caller.bindings(), false);
         String service = chosen.getJSONObject("transport").getString("serviceClass");

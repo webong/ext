@@ -11,7 +11,8 @@ Kotlin calls it directly.
 - **Mobile peers** (`io.ext.peer`, `io.ext.peer.android`): product-agnostic app-to-app peer
   transports — Android Bound Service (`ExtBinderPeerService`, `ExtBinderPeerClient`,
   `ExtBinderDiscovery`) with signing-cert verification, BAL-safe `PendingIntent` consent, and
-  `ParcelFileDescriptor` `JsonLine` socketpair upgrade; encrypted `#ext=` App Link / Universal
+  `ParcelFileDescriptor` `JsonLine` socketpair upgrade; a provider's refusal reaches the caller
+  as its `MobilePeerException` code (`denied`, `too_large`, `busy`, `timeout`, ...); encrypted `#ext=` App Link / Universal
   Link handoff (`HandoffPeer`, `HandoffCrypto`); mutual-auth paired loopback sessions
   (`PairedSessionPeer`); and policy-driven peer selection (`MobilePeerResolver`). See
   [mobile peers](../../docs/adr-mobile-peers.md).

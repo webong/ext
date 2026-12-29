@@ -12,6 +12,7 @@ import android.os.RemoteException;
 import io.ext.guest.Guest;
 import io.ext.guest.GuestException;
 import io.ext.guest.JsonLine;
+import io.ext.peer.MobilePeerException;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -48,11 +49,16 @@ public abstract class ExtBinderPeerService extends Service {
             return new Decision(ExtPeerContract.STATUS_APPROVAL_REQUIRED, approvalIntent, "denied", "approval required");
         }
 
+        /**
+         * Refuses the call with {@code code}, one of {@link MobilePeerException}'s codes
+         * ({@code denied} when it is null or not one of them), which the caller gets as its status.
+         */
         public static Decision deny(String code, String message) {
+            boolean known = code != null && MobilePeerException.codeName(MobilePeerException.fromCode(code)).equals(code);
             return new Decision(
                     ExtPeerContract.STATUS_ERROR,
                     null,
-                    code == null ? "denied" : code,
+                    known ? code : "denied",
                     message == null ? "peer call denied" : message);
         }
     }
@@ -97,7 +103,7 @@ public abstract class ExtBinderPeerService extends Service {
                     reply.writeInt(ExtPeerContract.STATUS_OK);
                     reply.writeByteArray(desc);
                 } catch (GuestException e) {
-                    writeError(reply, "io", "failed to read descriptor");
+                    writeError(reply, engineCode(e), "failed to read descriptor");
                 }
                 return true;
             }
@@ -124,7 +130,7 @@ public abstract class ExtBinderPeerService extends Service {
                         reply.writeByteArray(response);
                     }
                 } catch (GuestException e) {
-                    writeError(reply, "operation_failed", "guest invocation failed");
+                    writeError(reply, engineCode(e), "guest invocation failed");
                 }
                 return true;
             }
@@ -172,6 +178,11 @@ public abstract class ExtBinderPeerService extends Service {
         } else {
             writeError(reply, decision.code, decision.message);
         }
+    }
+
+    /** The engine's refusal as a code of the shared vocabulary, so the caller sees what happened. */
+    private static String engineCode(GuestException e) {
+        return MobilePeerException.codeName(MobilePeerException.fromEngineStatus(e.status()));
     }
 
     private static void writeError(Parcel reply, String code, String message) {

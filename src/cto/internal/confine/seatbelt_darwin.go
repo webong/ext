@@ -59,6 +59,8 @@ func (seatbelt) Capabilities() sandbox.Capabilities {
 		"lifecycle.workspace":           missing,
 		"lifecycle.snapshot.filesystem": missing,
 		"lifecycle.snapshot.memory":     missing,
+		"desktop.own":                   missing, // a desktop is its provider's (docs/adr-agent-desktop.md)
+		"desktop.user":                  missing, // the user's session is the host's decision, never confined
 	}
 	if !seatbeltAvailable {
 		for class := range classes {

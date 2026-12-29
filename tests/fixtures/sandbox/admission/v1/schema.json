@@ -43,7 +43,9 @@
         "lifecycle.fresh",
         "lifecycle.workspace",
         "lifecycle.snapshot.filesystem",
-        "lifecycle.snapshot.memory"
+        "lifecycle.snapshot.memory",
+        "desktop.own",
+        "desktop.user"
       ]
     },
     "Path": {
@@ -254,6 +256,22 @@
       },
       "additionalProperties": false
     },
+    "Desktop": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "none",
+            "own",
+            "user"
+          ],
+          "description": "An empty mode is none. own is a desktop created for this run; user is the user's own session, and a grant with it is never sandboxed."
+        }
+      },
+      "additionalProperties": false,
+      "description": "The display the code gets (docs/adr-agent-desktop.md, section 4)."
+    },
     "Policy": {
       "type": "object",
       "properties": {
@@ -288,6 +306,9 @@
         },
         "lifecycle": {
           "$ref": "#/$defs/Lifecycle"
+        },
+        "desktop": {
+          "$ref": "#/$defs/Desktop"
         }
       },
       "additionalProperties": false,

@@ -66,6 +66,8 @@ const (
 	ClassLifecycleWorkspace          Class = "lifecycle.workspace"
 	ClassLifecycleSnapshotFilesystem Class = "lifecycle.snapshot.filesystem"
 	ClassLifecycleSnapshotMemory     Class = "lifecycle.snapshot.memory"
+	ClassDesktopOwn                  Class = "desktop.own"
+	ClassDesktopUser                 Class = "desktop.user"
 )
 
 // Path: Access to one absolute path and everything below it.
@@ -127,6 +129,12 @@ type Lifecycle struct {
 	Restore string `json:"restore,omitempty"`
 }
 
+// Desktop: The display the code gets (docs/adr-agent-desktop.md, section 4).
+type Desktop struct {
+	// An empty mode is none. own is a desktop created for this run; user is the user's own session, and a grant with it is never sandboxed.
+	Mode string `json:"mode,omitempty"`
+}
+
 // Policy: What code can touch inside a boundary: a request, a policy or a grant. Everything not listed is denied.
 type Policy struct {
 	Filesystem  []Path        `json:"filesystem,omitempty"`
@@ -136,6 +144,7 @@ type Policy struct {
 	Resources   Resources     `json:"resources,omitzero"`
 	Environment Environment   `json:"environment,omitzero"`
 	Lifecycle   Lifecycle     `json:"lifecycle,omitzero"`
+	Desktop     Desktop       `json:"desktop,omitzero"`
 }
 
 type Refusal struct {

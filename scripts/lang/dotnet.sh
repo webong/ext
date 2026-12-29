@@ -8,11 +8,13 @@
 lang_cmd_test() {
   dotnet run --project pkg/ext-windows/act/capture/audio/Tests/Ext.Audio.Windows.Tests.csproj
   dotnet run --project pkg/ext-windows/act/clipboard/Tests/Ext.Clipboard.Windows.Tests.csproj
+  dotnet run --project pkg/ext-windows/act/desktop/Tests/Ext.Desktop.Windows.Tests.csproj
   dotnet run --project pkg/ext-windows/act/capture/surface/Tests/Ext.System.Windows.Tests.csproj
   dotnet run --project pkg/ext-windows/net/Tests/Ext.Network.Windows.Tests.csproj
   dotnet run --project pkg/ext-windows/int/model/Tests/Ext.ML.Windows.Tests.csproj
   dotnet run --project pkg/ext-windows/web/Tests/Ext.Web.Windows.Tests.csproj
   dotnet build pkg/ext-windows/act/clipboard/Guest/Ext.System.Clipboard.Guest.csproj
+  dotnet build pkg/ext-windows/act/desktop/Guest/Ext.System.Desktop.Guest.csproj
   dotnet build pkg/ext-windows/net/Guest/Ext.System.Network.Guest.csproj
 }
 
@@ -23,6 +25,7 @@ lang_cmd_pack() {
   for project in \
     pkg/ext-windows/act/capture/audio/Ext.Audio.Windows.csproj \
     pkg/ext-windows/act/clipboard/Ext.Clipboard.Windows.csproj \
+    pkg/ext-windows/act/desktop/Ext.Desktop.Windows.csproj \
     pkg/ext-windows/act/capture/surface/Ext.System.Windows.csproj \
     pkg/ext-windows/net/Ext.Network.Windows.csproj \
     pkg/ext-windows/web/Ext.Web.Windows.csproj \

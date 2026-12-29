@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>Ext.System.Desktop.Guest</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="ext.json" LogicalName="ext.json" />
+    <ProjectReference Include="../Ext.Desktop.Windows.csproj" />
+    <ProjectReference Include="../../../../ext-dotnet/ExtIO/ExtIO.csproj" />
+  </ItemGroup>
+</Project>

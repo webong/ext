@@ -1,0 +1,6 @@
+bin/
+obj/
+Guest/bin/
+Guest/obj/
+Tests/bin/
+Tests/obj/

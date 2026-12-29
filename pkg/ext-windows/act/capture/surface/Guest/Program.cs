@@ -4,7 +4,8 @@ using System.Text.Json.Nodes;
 using EXT.IO.Guest;
 using Webong.Ext.System.Windows;
 
-if (args is not ([] or ["run"]) || !OperatingSystem.IsWindows() ||
+bool isolatedDesktop = args is ["run", "--isolated-desktop"];
+if ((args is not ([] or ["run"]) && !isolatedDesktop) || !OperatingSystem.IsWindows() ||
     Environment.ProcessPath is not { } binary)
     return 2;
 
@@ -24,7 +25,7 @@ var descriptor = new JsonObject
     ["contracts"] = manifest["contracts"]!.DeepClone(),
 };
 
-var session = new WindowSession(new WindowSurface());
+var session = new WindowSession(new WindowSurface(), isolatedDesktop);
 new Guest(descriptor, (contract, operation, payload) => contract == WindowSession.Contract
     ? session.Call(operation, payload, Guest.CurrentCall!.Remaining)
     : Handle(contract, operation, payload), maxCall: TimeSpan.FromHours(1), redactErrors: true).ServeStdio();

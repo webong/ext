@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Ext.Desktop.Windows.csproj" />
+    <None Include="../../../../../tests/fixtures/system/desktop/v1/cases.json" Link="cases.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../tests/fixtures/system/codes.json" Link="codes.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

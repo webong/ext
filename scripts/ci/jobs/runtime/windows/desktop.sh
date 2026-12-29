@@ -14,6 +14,11 @@ dotnet build pkg/ext-windows/act/clipboard/Ext.Clipboard.Windows.csproj
 dotnet run --project pkg/ext-windows/act/clipboard/Tests/Ext.Clipboard.Windows.Tests.csproj
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 dotnet build pkg/ext-windows/act/clipboard/Guest/Ext.System.Clipboard.Guest.csproj
+dotnet build pkg/ext-windows/act/desktop/Ext.Desktop.Windows.csproj
+dotnet run --project pkg/ext-windows/act/desktop/Tests/Ext.Desktop.Windows.Tests.csproj
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+dotnet build pkg/ext-windows/act/desktop/Guest/Ext.System.Desktop.Guest.csproj
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 dotnet build pkg/ext-windows/net/Guest/Ext.System.Network.Guest.csproj
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 dotnet run --project pkg/ext-windows/act/capture/surface/Tests/Ext.System.Windows.Tests.csproj -- --require-pointer-interactive
@@ -37,6 +42,7 @@ $out = Join-Path $env:RUNNER_TEMP 'nupkg'
 foreach ($project in @(
     'pkg/ext-windows/act/capture/audio/Ext.Audio.Windows.csproj',
     'pkg/ext-windows/act/clipboard/Ext.Clipboard.Windows.csproj',
+    'pkg/ext-windows/act/desktop/Ext.Desktop.Windows.csproj',
     'pkg/ext-windows/act/capture/surface/Ext.System.Windows.csproj',
     'pkg/ext-windows/net/Ext.Network.Windows.csproj',
     'pkg/ext-windows/web/Ext.Web.Windows.csproj',
@@ -44,7 +50,7 @@ foreach ($project in @(
   dotnet pack $project -c Release -p:Version=0.0.0-ci -o $out
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
-if ((Get-ChildItem $out -Filter *.nupkg).Count -ne 6) { throw 'expected six packages' }
+if ((Get-ChildItem $out -Filter *.nupkg).Count -ne 7) { throw 'expected seven packages' }
 PWSH
 )
 ci_import_env

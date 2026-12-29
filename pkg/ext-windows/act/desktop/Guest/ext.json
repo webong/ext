@@ -1,0 +1,58 @@
+{
+  "apiVersion": "ext.io/v1",
+  "kind": "package",
+  "identity": {
+    "id": "system.desktop.windows",
+    "revision": "",
+    "version": "1.0.0"
+  },
+  "artifacts": [
+    {
+      "name": "main",
+      "path": "Ext.System.Desktop.Guest.exe",
+      "sha256": ""
+    }
+  ],
+  "entrypoints": [
+    {
+      "name": "main",
+      "runtime": "argv",
+      "artifact": "main",
+      "protocols": [
+        "ext.system.desktop/v1"
+      ]
+    }
+  ],
+  "contracts": [
+    {
+      "name": "ext.system.desktop",
+      "version": "v1",
+      "operations": [
+        {
+          "name": "create",
+          "surface": "action"
+        },
+        {
+          "name": "describe",
+          "surface": "observation"
+        },
+        {
+          "name": "launch",
+          "surface": "action"
+        },
+        {
+          "name": "windows",
+          "surface": "observation"
+        },
+        {
+          "name": "wait",
+          "surface": "observation"
+        },
+        {
+          "name": "destroy",
+          "surface": "action"
+        }
+      ]
+    }
+  ]
+}

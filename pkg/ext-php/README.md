@@ -176,18 +176,45 @@ so their hooks are FFI callbacks too, inside the FFI call of an engine call that
   and a call that would re-enter a host on its call chain `denied`. A destroyed host leaves the
   registry.
 
-### Source guests in this process (planned)
+### Source guests in this process
 
-`php-source` will run a guest shipped as PHP source in this host's own interpreter, without a child
-process: the entry file at the root of the package's tree gives the host the same `EXT\IO\Guest\Guest` the JSON-line
-guest serves over stdio, and the engine still runs the session (policies, the handshake check,
-validation and deadlines) through an extension backend. It is decided and not built yet; see
-[source guests](../../docs/adr-source-guests.md) and the
-[runtime guide](../../docs/plugin-runtimes.md#source-guests-in-other-interpreters).
-A PHP source guest has this process's full access, cannot be unloaded, cannot be stopped at
-its deadline unless it returns, and cannot declare a class this process already declared, so
-two packages that bundle different versions of one library cannot both be loaded. A package
-that arrives from elsewhere is better run as a process session, which stays warm while it is open.
+`$engine->source($descriptor, $directory, $digest, $verify, $authorize)` runs a `php-source`
+guest: a package whose artifact is a tree of PHP source, included in this process instead of a
+child process ([source guests](../../docs/adr-source-guests.md),
+[runtime guide](../../docs/plugin-runtimes.md#source-guests-in-other-interpreters)). The tree's
+`init.php` returns the same `EXT\IO\Guest\Guest` a JSON-line guest serves over stdio:
+
+```php
+<?php // init.php, at the root of the tree
+require __DIR__ . '/lib/Handler.php';   // lib/Handler.php in the same tree
+
+return new EXT\IO\Guest\Guest($descriptor, new MyGuest\Handler(), redactErrors: true);
+```
+
+```php
+$h = $engine->source($descriptor, '/opt/plugins/echo/1.0.0/tree', $digest);
+$h->start();
+```
+
+- `$directory` is the tree's absolute path and `$digest` its directory digest, the 64 lowercase
+  hexadecimal digits a manifest records as a tree artifact's `sha256`
+  (`$engine->directoryDigest($path)` computes it). Pass a tree the host has verified. When the
+  host starts, after `$verify`, the tree is read once into memory and held to the digest
+  (`mismatch` otherwise): links and special files are refused, and `$maxSourceBytes` (16 MiB)
+  and `$maxSourceFiles` (4096) bound it.
+- The tree's files are included from those bytes through the `ext-source://` stream wrapper, so
+  `__DIR__` inside the tree is `ext-source://<digest>/...` and `require __DIR__ . '/...'` reads the
+  tree's own files, never ones on disk.
+- PHP cannot declare a class twice. Before a tree is included, its files are scanned for the
+  classes, interfaces, traits, enums, functions and constants they declare, and a tree that would
+  declare one this process already has (from the host or another tree) is refused, rather than let
+  PHP fail later.
+- A tree is included once per process, and every host of it shares its Guest.
+- The guest has this process's full access, is never unloaded, and cannot be stopped at its
+  deadline. Its handler must watch `Guest::currentCall()->remaining()`. Run in-process only the
+  packages the host has chosen to; one that arrives from elsewhere is better run as a process
+  session, which stays warm while it is open.
+- No frames yet: a descriptor that declares progress or reverse operations is refused.
 
 ### Embedded peers
 
@@ -229,6 +256,10 @@ the reference guest as a process and as a C ABI library, then policies, envelope
 ownership. It needs FFI, `EXT_HOST_LIBRARY`, `EXT_GO_GUEST` and `EXT_GO_SHARED`; without them it
 says so and runs nothing (it fails instead with `EXT_HOST_REQUIRED=1`). `scripts/host-cases.sh`
 builds them all and runs it, on PHP 8.1 and 8.4 in CI (the `runtime/php` (`hosts`) job of `.github/ci/areas.json`).
+`tests/SourceTest.php` runs the same cases on the conformance guest as a `php-source` tree
+(`tests/testdata/source_guest`), then the digest, the tree's bounds and links, the stream wrapper,
+one include per tree, the declaration scan and the refusal of a tree that would redeclare what this
+process has. It needs FFI and `EXT_HOST_LIBRARY`; `scripts/host-cases.sh` runs it too.
 
 ### Coordinating package writes
 

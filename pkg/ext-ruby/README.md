@@ -156,18 +156,46 @@ never on an engine thread.
   and a call that would re-enter a host on its call chain `denied`. A registry keeps its targets
   alive, and a destroyed host leaves it.
 
-### Source guests in this process (planned)
+### Source guests in this process
 
-`ruby-source` will run a guest shipped as Ruby source in this host's own interpreter, without a child
-process: the entry file at the root of the package's tree gives the host the same `EXT::IO::Guest::Guest` the JSON-line
-guest serves over stdio, and the engine still runs the session (policies, the handshake check,
-validation and deadlines) through an extension backend. It is decided and not built yet; see
-[source guests](../../docs/adr-source-guests.md) and the
-[runtime guide](../../docs/plugin-runtimes.md#source-guests-in-other-interpreters).
-A Ruby source guest has this process's full access, cannot be unloaded or stopped at its
-deadline unless it returns, and shares the VM's constants, so two packages that bundle
-different versions of one gem cannot both be loaded. A package that arrives from elsewhere is
-better run as a process session, which stays warm while it is open.
+`engine.source(descriptor, directory, digest, verify: nil, authorize: nil)` runs a `ruby-source`
+guest: a package whose artifact is a tree of Ruby source, evaluated in this process instead of a
+child process ([source guests](../../docs/adr-source-guests.md),
+[runtime guide](../../docs/plugin-runtimes.md#source-guests-in-other-interpreters)). The last
+value of the tree's `init.rb` is the same `EXT::IO::Guest::Guest` a JSON-line guest serves over
+stdio:
+
+```ruby
+# init.rb, at the root of the tree
+require_relative "lib/handler"          # lib/handler.rb in the same tree
+
+EXT::IO::Guest::Guest.new(DESCRIPTOR, MyGuest::Handler.new, redact_errors: true)
+```
+
+```ruby
+engine.source(descriptor, "/opt/plugins/echo/1.0.0/tree", digest) { |h| h.start }
+```
+
+- `directory` is the tree's absolute path and `digest` its directory digest, the 64 lowercase
+  hexadecimal digits a manifest records as a tree artifact's `sha256` (`engine.directory_digest(path)`
+  computes it). Pass a tree the host has verified. When the host starts, after `verify`, the tree is
+  read once into memory and held to the digest (`mismatch` otherwise), and its files are evaluated
+  from those bytes: links and special files are refused, and `max_source_bytes` (16 MiB) and
+  `max_source_files` (4096) bound it.
+- Inside the tree, `require_relative` loads the tree's own files, each once. Each file is compiled
+  as a file of its own with a refinement that does this, so `require_relative` everywhere else in
+  the process is Ruby's. `__dir__` names no directory on disk.
+- Ruby has one set of constants. Before a tree is evaluated, its files are parsed for the classes,
+  modules and constants they define and the methods they define at the top level, and a tree
+  that would define one this process already has (from the host or another tree) is refused
+  rather than reopen it. A module that only holds other classes and modules is a namespace trees
+  may share.
+- A tree is evaluated once per process, and every host of it shares its Guest.
+- The guest has this process's full access, shares its gems, is never unloaded, and cannot be
+  stopped at its deadline. Its handler must watch `EXT::IO::Guest.current_call.remaining`. Run
+  in-process only the packages the host has chosen to; one that arrives from elsewhere is better
+  run as a process session, which stays warm while it is open.
+- No frames yet: a descriptor that declares progress or reverse operations is refused.
 
 ### Embedded peers
 
@@ -208,6 +236,11 @@ The transport uses same-user Unix sockets on macOS and Linux.
   `EXT_GO_GUEST` and `EXT_GO_SHARED`, and is skipped without them (it fails instead with
   `EXT_HOST_REQUIRED=1`); `scripts/host-cases.sh` builds them all and runs it, on Ruby 3.1, 3.4
   and 4.0 in CI (the `runtime/ruby` (`hosts`) job of `.github/ci/areas.json`).
+- `test/test_source.rb`: the same cases on the conformance guest as a `ruby-source` tree
+  (`test/testdata/source_guest`), then the digest, the tree's bounds and links, `require_relative`
+  inside and outside the tree, one evaluation per tree and the refusal of a tree that would
+  redefine what this process has. It needs the extension and `EXT_HOST_LIBRARY`;
+  `scripts/host-cases.sh` runs it too.
 
 `test/frames_guest.rb` is the frames conformance guest of
 [docs/plugin-guest-frames.md](https://github.com/webong/ext/blob/main/docs/plugin-guest-frames.md)

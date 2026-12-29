@@ -16,9 +16,10 @@
 # loads the engine's shared library (libext_pledge_host) at run time and releases the global VM lock
 # around every call that can block. Requiring "ext_io/guest" (the guest) never loads either.
 #
-# Guests may be JSON-line child processes (Engine#process) or libraries that export the C ABI of
-# ext_pledge_guest.h (Engine#shared_library). Native code in a shared library runs inside this process
-# with its full access.
+# Guests may be JSON-line child processes (Engine#process), libraries that export the C ABI of
+# ext_pledge_guest.h (Engine#shared_library), or trees of Ruby source run in this process
+# (Engine#source, runtime ruby-source). Native code in a shared library and Ruby in a source tree
+# run inside this process with its full access.
 
 require "json"
 require "ext_io/guest" # the ext-io gem, or lib/ beside this file in a checkout
@@ -42,6 +43,7 @@ module EXT
       end
 
       require "ext_io/host/native"
+      require "ext_io/host/source"
 
       ABI_VERSION = Native::ABI_VERSION
       STATUS_NAMES = Native::STATUS_NAMES
@@ -135,6 +137,36 @@ module EXT
         def shared_library(descriptor, path, verify: nil, authorize: nil, &block)
           native = @engine.shared_library(Host.encode(descriptor), path.to_s, Host.policy(verify), Host.policy(authorize))
           Host.open(native, &block)
+        end
+
+        # A host for a ruby-source guest (docs/adr-source-guests.md): a tree of Ruby source run in
+        # this process. +directory+ is the tree's absolute path and +digest+ its directory digest
+        # (64 lowercase hexadecimal digits, a tree artifact's sha256). When the host starts, after
+        # +verify+, the tree is read once into memory, held to the digest, and its init.rb
+        # evaluated from those bytes; its last value is the EXT::IO::Guest::Guest this host serves,
+        # and require_relative inside the tree reads the tree's own files. The guest has this
+        # process's access, shares its classes and gems, is never unloaded and must watch its own
+        # deadline; a tree that would define a class, module, constant or top-level method this
+        # process already has is refused. A tree is evaluated once per process, and every host of
+        # it shares its Guest.
+        def source(descriptor, directory, digest, verify: nil, authorize: nil,
+                   max_source_bytes: Source::MAX_SOURCE_BYTES, max_source_files: Source::MAX_SOURCE_FILES, &block)
+          directory = directory.to_s
+          raise ArgumentError, "the tree must be an absolute path" unless File.absolute_path?(directory)
+          raise ArgumentError, "the digest must be 64 lowercase hexadecimal digits" unless digest.to_s.match?(/\A[0-9a-f]{64}\z/)
+          unless max_source_bytes.between?(1, 1 << 30) && max_source_files.between?(1, 1_000_000)
+            raise ArgumentError, "the bounds are out of range"
+          end
+
+          backend = Source::Backend.new(directory, digest.to_s, max_source_bytes, max_source_files)
+          native = @engine.extension(Host.encode(descriptor), backend, Host.policy(verify), Host.policy(authorize))
+          Host.open(native, &block)
+        end
+
+        # The directory digest of a tree on disk, as the engine computes it: 64 lowercase
+        # hexadecimal digits, what a manifest records as a tree artifact's sha256.
+        def directory_digest(directory)
+          @engine.directory_digest(directory.to_s)
         end
 
         # @private

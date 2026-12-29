@@ -13,9 +13,11 @@ session's lifecycle. This module only moves bytes and policy decisions across
 ``ctypes``, so it is standard library only, but it needs the engine's shared
 library, ``libext_pledge_host``. Importing ``ext_io.guest`` (the guest) never loads it.
 
-Guests may be JSON-line child processes (``Engine.process``) or libraries that
-export the C ABI of ``ext_pledge_guest.h`` (``Engine.shared_library``). Native code in a
-shared library runs inside this process with its full access.
+Guests may be JSON-line child processes (``Engine.process``), libraries that
+export the C ABI of ``ext_pledge_guest.h`` (``Engine.shared_library``), or trees of
+Python source run in this process (``Engine.source``, runtime ``python-source``). Native
+code in a shared library and Python in a source tree run inside this process with its
+full access.
 """
 
 import ctypes
@@ -26,6 +28,7 @@ import sys
 import weakref
 
 from ..guest import RemoteError
+from . import _source
 
 __all__ = [
     "Engine", "Host", "HostError", "PackageWriter", "Peer", "Registry", "RemoteError",
@@ -55,6 +58,7 @@ class HostError(Exception):
 
 _POLICY = ctypes.CFUNCTYPE(ctypes.c_int32, ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint8), ctypes.c_size_t)
 _RELEASE = ctypes.CFUNCTYPE(None, ctypes.c_void_p)
+_EMIT = ctypes.CFUNCTYPE(ctypes.c_int32, ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint8), ctypes.c_size_t)
 _REVERSE_PAYLOAD, _REVERSE_PUBLIC_ERROR = 0, 1
 
 
@@ -105,6 +109,9 @@ class _CallOptions(ctypes.Structure):
     ]
 
 
+_CONNECT = ctypes.CFUNCTYPE(ctypes.c_int32, ctypes.c_void_p, ctypes.POINTER(_CallOptions), _EMIT, ctypes.c_void_p)
+_INVOKE = ctypes.CFUNCTYPE(ctypes.c_int32, ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint8), ctypes.c_size_t,
+                           ctypes.POINTER(_CallOptions), _EMIT, ctypes.c_void_p)
 _CONTEXT_POLICY = ctypes.CFUNCTYPE(ctypes.c_int32, ctypes.c_void_p, ctypes.POINTER(_CallOptions),
                                    ctypes.POINTER(ctypes.c_uint8), ctypes.c_size_t)
 _REVERSE_EMIT = ctypes.CFUNCTYPE(ctypes.c_int32, ctypes.c_void_p, ctypes.c_uint32,
@@ -253,6 +260,8 @@ class Engine:
         lib.ext_pledge_registry_attach.restype = I
         lib.ext_pledge_registry_destroy.argtypes = [ctypes.c_void_p]
         lib.ext_pledge_registry_destroy.restype = None
+        lib.ext_pledge_directory_digest.argtypes = [ctypes.c_char_p, P(ctypes.c_uint8)]
+        lib.ext_pledge_directory_digest.restype = I
 
     def process(self, descriptor, executable, arguments=(), environment=(), working_directory=None,
                 stderr_bytes=4096, verify=None, authorize=None):
@@ -287,6 +296,43 @@ class Engine:
         except HostError:
             _RELEASE(ext.release)(ext.user)  # ownership stays with the caller on a failed create
             raise
+
+    def source(self, descriptor, directory, digest, verify=None, authorize=None,
+               max_source_bytes=_source.MAX_SOURCE_BYTES, max_source_files=_source.MAX_SOURCE_FILES):
+        """A host for a ``python-source`` guest (docs/adr-source-guests.md): a tree of Python
+        source run in this process.
+
+        ``directory`` is the tree's absolute path and ``digest`` its directory digest (64
+        lowercase hexadecimal digits, a tree artifact's ``sha256``). When the host starts, after
+        ``verify``, the tree is read once into memory, held to the digest, and its root
+        ``__init__.py`` imported from those bytes as a package of its own; its ``GUEST`` is the
+        ``ext_io.guest.Guest`` this host serves. The guest has this process's access, shares
+        its libraries, is never unloaded, and must watch its own deadline. A tree is imported
+        once per process; every host of it shares its ``GUEST``."""
+        directory = os.fspath(directory)
+        if not os.path.isabs(directory):
+            raise ValueError("the tree must be an absolute path")
+        if not isinstance(digest, str) or len(digest) != 64 or digest.strip("0123456789abcdef"):
+            raise ValueError("the digest must be 64 lowercase hexadecimal digits")
+        if not (0 < max_source_bytes <= 1 << 30) or not (0 < max_source_files <= 1000000):
+            raise ValueError("the bounds are out of range")
+        src = _source.Source(directory, digest, max_source_bytes, max_source_files, _CONNECT, _INVOKE, _RELEASE)
+        connect, invoke, close, release = src.callbacks
+        ext = _Extension(ctypes.sizeof(_Extension), 0, None, ctypes.cast(connect, ctypes.c_void_p),
+                         ctypes.cast(invoke, ctypes.c_void_p), ctypes.cast(close, ctypes.c_void_p),
+                         ctypes.cast(release, ctypes.c_void_p))
+        backend = _BackendOptions(ctypes.sizeof(_BackendOptions), _BACKEND_EXTENSION_CONTEXT,
+                                  ctypes.cast(ctypes.byref(ext), ctypes.c_void_p), ctypes.sizeof(ext))
+        return Host(self, descriptor, backend, verify, authorize, (ext, src))
+
+    def directory_digest(self, directory):
+        """The directory digest of a tree on disk, as the engine computes it: 64 lowercase
+        hexadecimal digits, what a manifest records as a tree artifact's ``sha256``."""
+        out = (ctypes.c_uint8 * 32)()
+        status = self._lib.ext_pledge_directory_digest(os.fsencode(directory), out)
+        if status:
+            raise HostError(status, "directory digest")
+        return bytes(out).hex()
 
 
 class Host:

@@ -60,10 +60,11 @@ typedef struct {
   ext_pledge_status (*registry_route)(ext_pledge_registry *, const ext_pledge_registry_edge *);
   ext_pledge_status (*registry_attach)(ext_pledge_registry *, ext_pledge_host *, const ext_pledge_host_services *);
   void (*registry_destroy)(ext_pledge_registry *);
+  ext_pledge_status (*directory_digest)(const char *, uint8_t[32]);
 } engine_api;
 
 static VALUE mNative, cEngine, cHost, cRegistry, cWriter, cPeer, eHostError;
-static ID id_new, id_call, id_policy_key;
+static ID id_new, id_call, id_policy_key, id_connect, id_invoke;
 
 static const char *const status_names[] = {
     "ok",       "invalid",  "denied",   "mismatch", "unsupported", "closed",   "timeout",
@@ -183,6 +184,7 @@ static VALUE engine_open(VALUE klass, VALUE rpath) {
   RESOLVE(registry_route, "ext_pledge_registry_route");
   RESOLVE(registry_attach, "ext_pledge_registry_attach");
   RESOLVE(registry_destroy, "ext_pledge_registry_destroy");
+  RESOLVE(directory_digest, "ext_pledge_directory_digest");
 #undef RESOLVE
   /* Described-object operations are optional on older host libraries. */
   *(void **)(&api->object_open) = library_symbol(lib, "ext_pledge_open");
@@ -369,6 +371,10 @@ struct host_t {
   VALUE source_of;          /* the Native::Registry this host is a source of, or Qnil */
   registry_ref *source_ref; /* its native registry, counted */
   registration *registrations;
+  /* An extension backend served by a Ruby object (Engine#extension), or Qnil: the engine calls
+   * its connect and invoke on the Ruby thread waiting for the engine call. */
+  VALUE backend;
+  volatile int backend_closing;
 };
 
 static void host_mark(void *p) {
@@ -378,6 +384,7 @@ static void host_mark(void *p) {
   rb_gc_mark(h->reverse_authorize);
   rb_gc_mark(h->reverse_handle);
   rb_gc_mark(h->source_of);
+  rb_gc_mark(h->backend);
 }
 
 static void unlink_from_registry(registration *e) {
@@ -499,7 +506,7 @@ static VALUE new_host(const engine_api *api, VALUE verify, VALUE authorize, host
   h->self = obj;
   h->verify = verify;
   h->authorize = authorize;
-  h->reverse_authorize = h->reverse_handle = h->source_of = Qnil;
+  h->reverse_authorize = h->reverse_handle = h->source_of = h->backend = Qnil;
   *out = h;
   return obj;
 }
@@ -600,6 +607,125 @@ static VALUE engine_shared_library(VALUE self, VALUE descriptor, VALUE path, VAL
     raise_status(s, "create");
   }
   return obj;
+}
+
+/* ---- extension backends served by a Ruby object ---- */
+
+/* engine.extension(descriptor, backend, verify, authorize) -> host: the engine's extension
+ * backend, served by backend.connect -> String | Integer and backend.invoke(request) -> String |
+ * Integer, each called on the Ruby thread waiting for the engine call (as a policy is). A String
+ * is what the call emits (the descriptor for connect, the response envelope for invoke), an
+ * Integer the engine status it fails with. An exception fails connect with invalid and invoke
+ * with protocol; it never unwinds into the engine. close only refuses further calls: Ruby code
+ * in flight runs to its end. */
+typedef struct {
+  host_t *host;
+  int connect;
+  const uint8_t *data;
+  size_t len;
+  ext_pledge_emit emit;
+  void *context;
+  ext_pledge_status status;
+} backend_call;
+
+static VALUE backend_invoke_ruby(VALUE arg) {
+  backend_call *c = (backend_call *)arg;
+  VALUE result = c->connect ? rb_funcall(c->host->backend, id_connect, 0)
+                            : rb_funcall(c->host->backend, id_invoke, 1, rb_str_new((const char *)c->data, (long)c->len));
+  if (RB_INTEGER_TYPE_P(result)) {
+    c->status = (ext_pledge_status)NUM2INT(result);
+    return Qnil;
+  }
+  StringValue(result);
+  c->status = c->emit(c->context, (const uint8_t *)RSTRING_PTR(result), (size_t)RSTRING_LEN(result));
+  RB_GC_GUARD(result);
+  return Qnil;
+}
+
+static void *backend_with_gvl(void *arg) {
+  backend_call *c = (backend_call *)arg;
+  int state = 0;
+  rb_protect(backend_invoke_ruby, (VALUE)c, &state);
+  if (state) {
+    rb_set_errinfo(Qnil);
+    c->status = c->connect ? EXT_PLEDGE_INVALID : EXT_PLEDGE_PROTOCOL;
+  }
+  return NULL;
+}
+
+static ext_pledge_status backend_run(host_t *h, int connect, const uint8_t *data, size_t len, ext_pledge_emit emit,
+                                     void *context) {
+  backend_call c;
+  if (h->backend_closing) return EXT_PLEDGE_CLOSED;
+  memset(&c, 0, sizeof c);
+  c.host = h;
+  c.connect = connect;
+  c.data = data;
+  c.len = len;
+  c.emit = emit;
+  c.context = context;
+  with_ruby(backend_with_gvl, &c);
+  return c.status;
+}
+
+static ext_pledge_status backend_connect(void *user, const ext_pledge_call_options *o, ext_pledge_emit emit,
+                                         void *context) {
+  (void)o;
+  return backend_run((host_t *)user, 1, NULL, 0, emit, context);
+}
+
+static ext_pledge_status backend_invoke(void *user, const uint8_t *request, size_t len,
+                                        const ext_pledge_call_options *o, ext_pledge_emit emit, void *context) {
+  (void)o;
+  return backend_run((host_t *)user, 0, request, len, emit, context);
+}
+
+static void backend_close(void *user) { ((host_t *)user)->backend_closing = 1; }
+
+static void backend_release(void *user) { (void)user; /* the host owns the Ruby object */ }
+
+static VALUE engine_extension(VALUE self, VALUE descriptor, VALUE backend_obj, VALUE verify, VALUE authorize) {
+  engine_t *e = get_engine(self);
+  ext_pledge_backend_extension_context ext;
+  ext_pledge_backend_options backend;
+  host_t *h;
+  VALUE obj;
+  ext_pledge_status s;
+  StringValue(descriptor);
+  obj = new_host(e->api, verify, authorize, &h);
+  h->backend = backend_obj;
+  memset(&ext, 0, sizeof ext);
+  ext.struct_size = (uint32_t)EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT_V1_SIZE;
+  ext.user = h;
+  ext.connect = backend_connect;
+  ext.invoke = backend_invoke;
+  ext.close = backend_close;
+  ext.release = backend_release;
+  memset(&backend, 0, sizeof backend);
+  backend.struct_size = (uint32_t)sizeof backend;
+  backend.kind = EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT;
+  backend.config = &ext;
+  backend.config_size = sizeof ext;
+  s = create_host(h, descriptor, &backend);
+  RB_GC_GUARD(descriptor);
+  if (s) raise_status(s, "create");
+  return obj;
+}
+
+/* engine.directory_digest(path) -> the directory digest of a tree on disk, as lowercase hex */
+static VALUE engine_directory_digest(VALUE self, VALUE path) {
+  static const char digits[] = "0123456789abcdef";
+  engine_t *e = get_engine(self);
+  uint8_t digest[32];
+  char hex[64];
+  int i;
+  ext_pledge_status s = e->api->directory_digest(StringValueCStr(path), digest);
+  if (s) raise_status(s, "directory digest");
+  for (i = 0; i < 32; i++) {
+    hex[2 * i] = digits[digest[i] >> 4];
+    hex[2 * i + 1] = digits[digest[i] & 15];
+  }
+  return rb_usascii_str_new(hex, 64);
 }
 
 /* ---- calls without the lock ---- */
@@ -1205,6 +1331,8 @@ RUBY_FUNC_EXPORTED void Init_native(void) {
   id_new = rb_intern("new");
   id_call = rb_intern("call");
   id_policy_key = rb_intern("__ext_io_host_policy");
+  id_connect = rb_intern("connect");
+  id_invoke = rb_intern("invoke");
   eHostError = rb_const_get(mHost, rb_intern("HostError")); /* defined by lib/ext_io/host.rb */
   rb_gc_register_mark_object(eHostError);
   mNative = rb_define_module_under(mHost, "Native");
@@ -1217,6 +1345,8 @@ RUBY_FUNC_EXPORTED void Init_native(void) {
   rb_define_singleton_method(cEngine, "open", engine_open, 1);
   rb_define_method(cEngine, "process", engine_process, 8);
   rb_define_method(cEngine, "shared_library", engine_shared_library, 4);
+  rb_define_method(cEngine, "extension", engine_extension, 4);
+  rb_define_method(cEngine, "directory_digest", engine_directory_digest, 1);
   rb_define_method(cEngine, "package_writer", engine_package_writer, 1);
   rb_define_method(cEngine, "peer", engine_peer, 1);
   cPeer = rb_define_class_under(mNative, "Peer", rb_cObject);

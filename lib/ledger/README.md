@@ -94,7 +94,7 @@ reader and writer, SHA-256 and CRC-32 are the library's own.
 
 The static library is position-independent and exports nothing: `EXT::ledger_static` defines
 `EXT_LEDGER_STATIC` for its consumers, which leaves `EXT_LEDGER_API` empty, so a shared library that
-links it in (as workload and workflow do) keeps the ledger's API to itself. Manual consumers of the
+links it in, as a program that carries Ext inside does, keeps the ledger's API to itself. Manual consumers of the
 archive define `EXT_LEDGER_STATIC`. `scripts/embed-test.sh` checks it with Agenda and pledge.
 
 ## The API

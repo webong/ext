@@ -76,7 +76,7 @@ knowing whether CTX, CTN, or CTO exists.
 | `ext.action/v1` (`src/ctx/system/service/action`) | `ext.action/v1` (unchanged name) | `lib/agenda` + `lib/ledger` | `tests/fixtures/system/action/v1` | Installer adapters; driven by any host |
 | `src/ctx/system`, `src/ctx/web` | `ext.system.*`, `ext.web.*` | `lib/pledge` + `lib/ledger` | `tests/fixtures/system/`, `tests/fixtures/web/` | Platform packages & addons |
 | `src/ctn/contract/*` (`inference.provider`, `model.tensor`, `intelligence.perception`, `intelligence.realtime`) | `ext.intelligence.*` (or keep agnostic names with fixtures outside `src/ctn`) | `lib/pledge` (schema/route) | `tests/fixtures/intelligence/` | Model/inference adapters |
-| `src/cto/sandbox` | `ext.sandbox/v1` | `lib/pledge` (schema/route) | `tests/fixtures/sandbox/` | CTO, `webong/workload`, sandbox addons |
+| `src/cto/sandbox` | `ext.sandbox/v1` | `lib/pledge` (schema/route) | `tests/fixtures/sandbox/` | CTO, or any runner or sandbox addon |
 
 Third-party consumer contracts (such as Cymonkey's `content.provider/v1`,
 `device.provider/v1`, `display.engine/v1`) remain owned by their external consumers and

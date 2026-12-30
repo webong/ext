@@ -86,13 +86,18 @@ public final class VisitorTest {
             // Doze cuts the provider off the network, the service included, so the push's allowance
             // is what lets it answer. The visitor is not cut off: it runs as the instrumented process,
             // which Android ranks with a foreground service. It plays a caller on another device.
-            // Android applies the block a moment after the device goes idle.
+            // Android applies the block a moment after the device goes idle, and a slow emulator
+            // takes several seconds.
             String blocked = networkBlock(PROVIDER);
-            for (int i = 0; i < 50 && blocked != null && !blocked.contains("effective=DOZE"); i++) {
+            for (int i = 0; i < 200 && blocked != null && !blocked.contains("effective=DOZE"); i++) {
                 Thread.sleep(100);
                 blocked = networkBlock(PROVIDER);
             }
-            if (blocked != null) assertTrue("Doze blocks the provider: " + blocked, blocked.contains("effective=DOZE"));
+            if (blocked != null) {
+                assertTrue("Doze blocks the provider: " + blocked + "; network policy " + grep(shell("dumpsys netpolicy"), "Device idle")
+                                + "; deviceidle " + grep(shell("dumpsys deviceidle"), "mState=", "mForceIdle", "mDeepEnabled"),
+                        blocked.contains("effective=DOZE"));
+            }
             visitor.ask("woken in doze");
             assertEquals("woken in doze", visitor.collect(WAIT_SECONDS));
         } finally {
@@ -134,6 +139,20 @@ public final class VisitorTest {
             return line.substring(at2).trim();
         }
         return null;
+    }
+
+    /** The lines of a dump that contain any of the given words, joined. */
+    private static String grep(String dump, String... words) {
+        StringBuilder out = new StringBuilder();
+        for (String line : dump.split("\n")) {
+            for (String word : words) {
+                if (line.contains(word)) {
+                    out.append(line.trim()).append(" | ");
+                    break;
+                }
+            }
+        }
+        return out.toString();
     }
 
     private static String pid() throws IOException {

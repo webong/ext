@@ -12,14 +12,26 @@ VM on Hyper-V. The same Linux guest and the same protocol work in the
 - `HcsBackend.cs` writes the HCS v2 document and boots a VM from a copy of the disk, over UEFI for
   Windows or straight from a kernel for Linux. Enhanced session mode is off, so the clipboard is not
   shared. The VM ends with the provider's process.
-- `DesktopLink.cs` speaks `ext.io.pc/v1` to the guest in the VM over a Hyper-V socket, which a Linux
-  guest sees as vsock. A desktop whose guest does not answer in time has ended.
+- `DesktopGuest.cs` calls the guest in the VM through Ext's engine ([`ExtIO.Host`](../../../ext-dotnet/ExtIO.Host/README.md)),
+  over a Hyper-V socket, which a Linux guest sees as vsock. A desktop whose guest does not answer in time has ended.
 - `DesktopManager.cs` answers `create`, `describe` and `destroy`, and passes everything else on: the
   rest of `ext.system.surface.desktop/v1`, `ext.system.surface.session/v1` and `ext.system.media/v1`.
 - `destroy` returns once the VM has stopped. If it does not stop, the handle and its slot stay.
 
-## Testing
+## The engine
+
+The package carries the engine, `ext_pledge_host.dll`, beside its executable; without it `create` is
+`unavailable`. Name the DLL of an `ext-pledge` release, or of a build of `lib/pledge`, when publishing:
 
 ```powershell
+dotnet publish pkg/ext-windows/act/desktop/Guest/Ext.System.Desktop.Guest.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:ExtPledgeLibrary=C:\path\to\ext_pledge_host.dll
+```
+
+## Testing
+
+The tests host their scripted guest in the engine too, so name its library:
+
+```powershell
+$env:EXT_HOST_LIBRARY = 'C:\path\to\ext_pledge_host.dll'
 dotnet run --project pkg/ext-windows/act/desktop/Tests/Ext.Desktop.Windows.Tests.csproj
 ```

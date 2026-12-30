@@ -11,6 +11,9 @@
     <PackageTags>ext;windows;desktop;hyperv;hcs</PackageTags>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../../../ext-dotnet/ExtIO.Host/ExtIO.Host.csproj" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Ext.Desktop.Windows.Tests" />
     <InternalsVisibleTo Include="Ext.System.Desktop.Guest" />
     <Compile Remove="Tests/**/*.cs" />

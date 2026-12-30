@@ -166,6 +166,62 @@ fail:
   ext_command_socket_destroy(c);
   return EXT_PLEDGE_IO;
 }
+static int not_connected(void) {
+#ifdef _WIN32
+  return WSAGetLastError() == WSAENOTCONN;
+#else
+  return errno == ENOTCONN;
+#endif
+}
+ext_pledge_status ext_command_socket_adopt(intptr_t socket,
+                                           ext_command_socket **out) {
+#ifdef _WIN32
+  WSADATA data;
+  if (WSAStartup(MAKEWORD(2, 2), &data))
+    return EXT_PLEDGE_IO;
+#endif
+  socket_t fd = (socket_t)socket;
+  int type = 0;
+#ifdef _WIN32
+  int size = sizeof type;
+#else
+  socklen_t size = sizeof type;
+#endif
+  ext_command_socket *c = NULL;
+  ext_pledge_status status = EXT_PLEDGE_INVALID;
+  if (getsockopt(fd, SOL_SOCKET, SO_TYPE, (void *)&type, &size) ||
+      type != SOCK_STREAM)
+    goto fail;
+  /* A peer that has already left is for the handshake to find; some systems
+   * then name no peer either, with another error. */
+  struct sockaddr_storage peer;
+  size = sizeof peer;
+  if (getpeername(fd, (struct sockaddr *)&peer, &size) && not_connected())
+    goto fail;
+  status = EXT_PLEDGE_NOMEM;
+  if (!(c = calloc(1, sizeof *c)))
+    goto fail;
+  status = EXT_PLEDGE_IO;
+  if (!nonblocking(fd) || pthread_mutex_init(&c->mu, NULL))
+    goto fail;
+  c->listener = BAD;
+  c->socket = fd;
+  c->authenticated = 1;
+  *out = c;
+  return EXT_PLEDGE_OK;
+fail:
+  free(c);
+#ifdef _WIN32
+  WSACleanup();
+#endif
+  return status;
+}
+void ext_command_socket_disown(ext_command_socket *c) {
+  pthread_mutex_lock(&c->mu);
+  c->stopped = 1;
+  c->socket = BAD;
+  pthread_mutex_unlock(&c->mu);
+}
 char *const *ext_command_socket_environment(ext_command_socket *c) {
   return c->environment;
 }

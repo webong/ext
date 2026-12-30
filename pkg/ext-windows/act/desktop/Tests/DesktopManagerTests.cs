@@ -92,7 +92,7 @@ internal static class DesktopManagerTests
         TestLifecycleAndEnvForwarding();
         TestQuotaAndSlotRelease();
         TestForwarding();
-        TestLink();
+        TestGuest();
         TestEventLogDropped();
         TestHcsConfigAndHResultMapping();
         Console.WriteLine("PASS Windows DesktopManager, event ring, HCS v2 config and HRESULT mapping");
@@ -229,10 +229,10 @@ internal static class DesktopManagerTests
         ExpectError("stale", () => Call(media, "read", $$"""{"session":"{{opened}}"}"""));
     }
 
-    private const string Hello = """{"id":"hello","payload":{"identity":{"id":"g","revision":"r"},"contracts":[{"name":"c","version":"v1","operations":[{"name":"go","surface":"action"}]}]}}""";
+    private const string Hello = """{"apiVersion":"ext.io.pc/v1","id":"hello","payload":{"apiVersion":"ext.io.pc/v1","identity":{"id":"g","revision":"r"},"contracts":[{"name":"c","version":"v1","operations":[{"name":"go","surface":"action"}]}]}}""";
 
-    /// <summary>A link to a peer that answers each request with the next of <paramref name="answers"/>, then falls silent.</summary>
-    private static DesktopLink Link(List<string>? requests, params string[] answers)
+    /// <summary>A guest played by a peer that answers each request with the next of <paramref name="answers"/>, then falls silent.</summary>
+    private static DesktopGuest Guest(List<string>? requests, params string[] answers)
     {
         using var listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
         listener.Bind(new IPEndPoint(IPAddress.Loopback, 0));
@@ -255,40 +255,38 @@ internal static class DesktopManagerTests
             }
             catch (IOException) { }
         }) { IsBackground = true }.Start();
-        return new DesktopLink(ours, 5_000);
+        return new DesktopGuest(ours, 5_000);
     }
 
-    private static void TestLink()
+    private static void TestGuest()
     {
         List<string> requests = [];
-        using (var link = Link(requests, Hello, """{"id":"c1","payload":{"a":1}}""", """{"id":"c2","error":{"code":"stale","message":"gone"}}""",
-            """{"id":"c3","error":{"code":"operation_failed","message":"no"}}"""))
+        using (var guest = Guest(requests, Hello, """{"apiVersion":"ext.io.pc/v1","id":"1","payload":{"a":1}}""", """{"apiVersion":"ext.io.pc/v1","id":"2","error":{"code":"stale","message":"gone"}}""",
+            """{"apiVersion":"ext.io.pc/v1","id":"3","error":{"code":"operation_failed","message":"no"}}"""))
         {
-            Check(link.Call("c", "go", new JsonObject { ["timeout_ms"] = 30_000 }, 5_000)["a"]!.GetValue<int>() == 1, "answer");
+            Check(guest.Call("c", "go", new JsonObject { ["timeout_ms"] = 30_000 }, 5_000)["a"]!.GetValue<int>() == 1, "answer");
             JsonNode sent;
             lock (requests) sent = JsonNode.Parse(requests[^1])!;
             Check(sent["surface"]!.GetValue<string>() == "action" && sent["plugin"]!["id"]!.GetValue<string>() == "g", "the call names the guest");
             Check(sent["payload"]!["timeout_ms"]!.GetValue<int>() == 4_500, "the guest must answer before the caller gives up");
-            ExpectError("stale", () => link.Call("c", "go", [], 1_000));
-            ExpectError("unavailable", () => link.Call("c", "go", [], 1_000));
-            ExpectError("unsupported", () => link.Call("c", "stop", [], 1_000));
-            Check(link.IsOpen, "a refusal keeps the desktop");
+            ExpectError("stale", () => guest.Call("c", "go", [], 1_000));
+            ExpectError("unavailable", () => guest.Call("c", "go", [], 1_000));
+            ExpectError("unsupported", () => guest.Call("c", "stop", [], 1_000));
+            Check(guest.IsOpen, "a refusal keeps the desktop");
         }
-        using (var silent = Link(null, Hello))
+        using (var silent = Guest(null, Hello))
         {
             ExpectError("timeout", () => silent.Call("c", "go", [], 50));
             Check(!silent.IsOpen, "a late answer ends the desktop");
             ExpectError("unavailable", () => silent.Call("c", "go", [], 50));
         }
-        foreach (var answer in new[] { """{"id":"c9","payload":{}}""", "nonsense", """{"id":"c1"}""" })
+        foreach (var answer in new[] { """{"apiVersion":"ext.io.pc/v1","id":"9","payload":{}}""", "nonsense", """{"apiVersion":"ext.io.pc/v1","id":"1"}""" })
         {
-            using var wrong = Link(null, Hello, answer);
+            using var wrong = Guest(null, Hello, answer);
             ExpectError("unavailable", () => wrong.Call("c", "go", [], 1_000));
             Check(!wrong.IsOpen, "a wrong answer ends the desktop");
         }
-        using (var endless = Link(null, Hello, new string('x', DesktopLink.MaxFrameBytes + (1 << 20))))
-            ExpectError("limit", () => endless.Call("c", "go", [], 20_000));
-        ExpectError("unavailable", () => Link(null, """{"id":"hello","payload":{}}"""));
+        ExpectError("unavailable", () => Guest(null, """{"apiVersion":"ext.io.pc/v1","id":"hello","payload":{}}"""));
     }
 
     private static void TestEventLogDropped()

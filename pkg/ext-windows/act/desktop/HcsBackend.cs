@@ -280,14 +280,14 @@ internal sealed class HcsVmInstance : IDesktopVmInstance
     private readonly string instanceDir;
     private readonly DesktopVmSpec spec;
     private nint system;
-    private DesktopLink? link;
+    private DesktopGuest? guest;
 
     public string Desktop { get; private set; } = "";
     public DesktopGuestOs GuestOs => spec.GuestOs;
     public string Boundary => "kernel";
     public IReadOnlyList<DesktopDisplayInfo> Displays { get; private set; } = [];
     public DesktopFeatures Features { get; private set; } = new();
-    public DesktopState State => link is { IsOpen: true } ? DesktopState.Running : DesktopState.Ended;
+    public DesktopState State => guest is { IsOpen: true } ? DesktopState.Running : DesktopState.Ended;
 
     public HcsVmInstance(nint system, DesktopVmSpec spec, string instanceDir)
     {
@@ -304,7 +304,7 @@ internal sealed class HcsVmInstance : IDesktopVmInstance
             HcsVmBackend.Left(deadline), "HcsGetComputeSystemProperties") ?? "{}");
         if (!Guid.TryParse(properties?["RuntimeId"]?.GetValue<string>(), out var vm))
             throw new DesktopException(DesktopErrorCode.Unavailable, "the desktop's VM has no runtime ID");
-        while (link is null)
+        while (guest is null)
         {
             var socket = new Socket((AddressFamily)34 /* AF_HYPERV */, SocketType.Stream, (ProtocolType)1 /* HV_PROTOCOL_RAW */);
             try
@@ -320,7 +320,7 @@ internal sealed class HcsVmInstance : IDesktopVmInstance
                 Thread.Sleep(50);
                 continue;
             }
-            link = new DesktopLink(socket, HcsVmBackend.Left(deadline));
+            guest = new DesktopGuest(socket, HcsVmBackend.Left(deadline));
         }
         var made = Call<DesktopCreateResponse>("create", new JsonObject
         {
@@ -373,13 +373,13 @@ internal sealed class HcsVmInstance : IDesktopVmInstance
         }, withinMs);
 
     public JsonObject Forward(string contract, string operation, JsonObject payload, long withinMs) =>
-        (link ?? throw new DesktopException(DesktopErrorCode.Unavailable, "the desktop's VM is gone")).Call(contract, operation, payload, withinMs);
+        (guest ?? throw new DesktopException(DesktopErrorCode.Unavailable, "the desktop's VM is gone")).Call(contract, operation, payload, withinMs);
 
     public void Stop()
     {
         lock (gate)
         {
-            link?.Dispose();
+            guest?.Dispose();
             if (system == 0) return;
             try
             {

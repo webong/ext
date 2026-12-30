@@ -508,12 +508,14 @@ ext_pledge_status ext_interface_host_open(yyjson_val *config, ext_interface_host
   const char *kind = yyjson_get_str(yyjson_obj_get(backend, "kind"));
   if (!mode_of(config, "verify", &h->verify_event) || !mode_of(config, "authorize", &h->authorize_event) ||
       !uint32_of(config, "event_timeout_ms", &h->event_timeout_ms) || !kind ||
-      !(descriptor = written(yyjson_obj_get(config, "descriptor"), &descriptor_len)))
+      (!(descriptor = written(yyjson_obj_get(config, "descriptor"), &descriptor_len)) && strcmp(kind, "socket")))
     goto fail;
   if (!h->event_timeout_ms)
     h->event_timeout_ms = 30000;
   yyjson_val *requirements = yyjson_obj_get(config, "requirements");
   if (requirements) {
+    if (!descriptor)
+      goto fail;
     size_t rn = 0;
     char *r = written(requirements, &rn);
     char *check = r ? malloc(descriptor_len + rn + 48) : NULL;
@@ -577,6 +579,16 @@ ext_pledge_status ext_interface_host_open(yyjson_val *config, ext_interface_host
       }
       s = ext_host_command_config(h->host, handles, fds, count);
     }
+  } else if (!strcmp(kind, "socket")) {
+    int64_t socket;
+    yyjson_val *own_clock = yyjson_obj_get(backend, "own_clock");
+    if (!ext_int64(yyjson_obj_get(backend, "socket"), &socket) || socket < 0 || (uint64_t)socket > INTPTR_MAX ||
+        (own_clock && !yyjson_is_bool(own_clock)))
+      goto fail;
+    ext_pledge_jsonline_socket_options over = {sizeof over, yyjson_is_true(own_clock) ? EXT_PLEDGE_SOCKET_OWN_CLOCK : 0,
+                                               (intptr_t)socket};
+    ext_pledge_backend_options b = {sizeof b, EXT_PLEDGE_BACKEND_JSONLINE_SOCKET, &over, sizeof over};
+    s = ext_pledge_host_create(&options, &b, &h->host);
   } else if (!strcmp(kind, "events")) {
     ext_pledge_backend_extension_context ext = {sizeof ext, EXT_PLEDGE_BACKEND_CONCURRENT | EXT_PLEDGE_BACKEND_FRAMES,
       h, event_connect, event_invoke, event_close, event_release, NULL};
@@ -632,6 +644,8 @@ fail:
   free(descriptor);
   free(arguments);
   free(environment);
+  if (h->host)
+    ext_host_disown(h->host); /* a socket stays the caller's when open fails */
   ext_interface_host_free(h);
   return s;
 }

@@ -107,6 +107,7 @@ if [[ "$run_sanitize" == 1 ]]; then
   "$build_dir/sanitize/ext_reverse_test"
   "$build_dir/sanitize/ext_registry_test" lib/pledge/testdata/v1/registry-cases.json
   "$build_dir/sanitize/ext_backend_test"
+  "$build_dir/sanitize/ext_socket_test"
   "$build_dir/sanitize/ext_shared_library_test"
   # The same Go-built C ABI guest the Go loader runs, through the engine's shared-library backend.
   case "$(uname -s)" in Darwin) shared_ext=dylib ;; *) shared_ext=so ;; esac
@@ -137,6 +138,7 @@ if [[ "$run_sanitize" == 1 ]]; then
   "$build_dir/thread-sanitize/ext_reverse_test"
   "$build_dir/thread-sanitize/ext_registry_test" lib/pledge/testdata/v1/registry-cases.json
   "$build_dir/thread-sanitize/ext_backend_test"
+  "$build_dir/thread-sanitize/ext_socket_test"
   "$build_dir/thread-sanitize/ext_shared_library_test"
   "$build_dir/thread-sanitize/ext_endpoint_test" lib/pledge/testdata/v1/endpoint-cases.json
   "$build_dir/thread-sanitize/ext_fixtures_test" lib/pledge/testdata/v1

@@ -39,6 +39,7 @@ cmake --build "$build/plugin" -j 4
 echo "== native tests"
 "$build/plugin/ext_pledge_guest_core_test$exe"
 "$build/plugin/ext_backend_test$exe"
+"$build/plugin/ext_socket_test$exe"
 "$build/plugin/ext_frames_test$exe"
 "$build/plugin/ext_reverse_test$exe"
 "$build/plugin/ext_registry_test$exe" "$(winpath "$root/lib/pledge/testdata/v1/registry-cases.json")"

@@ -12,7 +12,7 @@ from a prepared bundle, but nothing yet serves its desktop from inside, so `crea
 - `VirtualizationBackend.swift` boots the VM from a copy-on-write clone of the disk. A Linux VM has no
   display or input device, and its disk has no name once it runs, so nothing is left behind however the
   provider ends.
-- `DesktopLink.swift` speaks `ext.io.pc/v1` to the guest in the VM over vsock, one call at a time. A
+- `DesktopGuest.swift` calls the guest in the VM over vsock through Ext's engine (`ExtHost`), one call at a time. A
   desktop whose guest does not answer in time has ended.
 - `DesktopManager.swift` answers `create`, `describe` and `destroy`, and passes everything else on: the
   rest of `ext.system.surface.desktop/v1`, `ext.system.surface.session/v1` and `ext.system.media/v1`. Handles
@@ -24,6 +24,6 @@ from a prepared bundle, but nothing yet serves its desktop from inside, so `crea
 ## Testing
 
 ```sh
-swift test --package-path pkg/ext-darwin/act/desktop   # the fixtures, the link and a fake VM
+swift test --package-path pkg/ext-darwin/act/desktop   # the fixtures, a scripted guest and a fake VM
 scripts/linux-desktop-vm-macos.sh IMAGE                # boots real VMs; not in CI
 ```

@@ -5,6 +5,13 @@
 typedef struct ext_command_socket ext_command_socket;
 ext_pledge_status ext_command_socket_open(char *const *environment,
                                           ext_command_socket **out);
+/* A connected stream socket the caller opened, taken over as if its peer had
+ * authenticated: the caller vouches for who is at the other end. The caller keeps
+ * the socket when this fails. */
+ext_pledge_status ext_command_socket_adopt(intptr_t socket,
+                                           ext_command_socket **out);
+/* Gives an adopted socket back: destroy then leaves it open. */
+void ext_command_socket_disown(ext_command_socket *c);
 char *const *ext_command_socket_environment(ext_command_socket *c);
 ext_pledge_status ext_command_socket_wait(ext_command_socket *c, int write,
                                           int timeout);

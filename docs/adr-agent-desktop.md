@@ -398,7 +398,8 @@ What that leaves:
     Every VM provider, Ext's or not, boots the VM, so it serves `create`, `describe` and
     `destroy`: it reports `kernel`, and
     `destroy` confirms that the VM stopped. It forwards `launch`, `windows`, `wait`, the session
-    calls and the media endpoint over the VM's socket to the surface guest inside it. Ext owns
+    calls and the media endpoint over the VM's socket to the surface guest inside it, which Ext's own providers host with the engine's
+    socket backend (`lib/pledge`). Ext owns
     two of those guests, the Linux compositor's guest in `pkg/ext-linux` and
     `system.surface.windows` in `pkg/ext-windows`. The third, `window_darwin`, is an adapter in
     `xallet/tip`, so the in-VM mode of section 7 is a change there. The Linux guest needs no

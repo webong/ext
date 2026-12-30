@@ -492,6 +492,27 @@ done:
   return status;
 }
 
+ext_pledge_status ext_channel_adopt(intptr_t socket, ext_channel **out) {
+  ext_channel *c = calloc(1, sizeof(*c));
+  if (!c)
+    return EXT_PLEDGE_NOMEM;
+  if (pthread_mutex_init(&c->mu, NULL) || pthread_cond_init(&c->cv, NULL)) {
+    free(c);
+    return EXT_PLEDGE_IO;
+  }
+  ext_pledge_status s = ext_command_socket_adopt(socket, &c->command);
+  if (s) {
+    ext_channel_destroy(c);
+    return s;
+  }
+  *out = c;
+  return EXT_PLEDGE_OK;
+}
+
+void ext_channel_disown(ext_channel *c) {
+  ext_command_socket_disown(c->command);
+}
+
 ext_pledge_status ext_channel_wait(ext_channel *c, int write, int timeout_ms) {
   if (c->command)
     return ext_command_socket_wait(c->command, write, timeout_ms);

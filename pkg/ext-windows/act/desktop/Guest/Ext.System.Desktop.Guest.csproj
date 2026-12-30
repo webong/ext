@@ -11,4 +11,8 @@
     <ProjectReference Include="../Ext.Desktop.Windows.csproj" />
     <ProjectReference Include="../../../../ext-dotnet/ExtIO/ExtIO.csproj" />
   </ItemGroup>
+  <!-- The engine the package carries beside its executable. -->
+  <ItemGroup Condition="'$(ExtPledgeLibrary)' != ''">
+    <None Include="$(ExtPledgeLibrary)" Link="ext_pledge_host.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
 </Project>

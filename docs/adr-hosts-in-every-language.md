@@ -20,7 +20,7 @@ at all.)*
 | Rust (`pkg/ext-rust`) | Yes (`ext_io::addon`) | `ext_io::engine` binds every library of the engine through the shared interface, so a host, the registry and the store are `lib/pledge` objects; its own host was removed on 2026-12-21 | The C engine (`lib/pledge`) |
 | Zig (`pkg/ext-zig`) | Yes | `pkg/ext-zig/engine` binds `ext_pledge_host` | The C engine (`lib/pledge`) |
 | TypeScript (`pkg/ext-ts`) | Yes | Node addon (`engine/addon.c`) binds `ext_pledge_host` | The C engine (`lib/pledge`) |
-| Swift (`pkg/ext-darwin`) | Yes | WebView and WAMR hosts, store | The C engine (`lib/pledge`) |
+| Swift (`pkg/ext-darwin`) | Yes | WebView, WAMR and socket hosts, store | The C engine (`lib/pledge`) |
 | Java (`pkg/ext-android`) | Yes | WAMR host, store | The C engine (`lib/pledge`) |
 | Python (`pkg/ext-python`) | Yes, standard library only | Yes (`ext_io.host` via `ctypes`) | The C engine (`lib/pledge`) |
 | Ruby (`pkg/ext-ruby`) | Yes, no native code | Yes (`EXT::IO::Host` via native extension) | The C engine (`lib/pledge`) |

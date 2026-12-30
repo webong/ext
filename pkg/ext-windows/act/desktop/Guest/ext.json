@@ -11,6 +11,11 @@
       "name": "main",
       "path": "Ext.System.Desktop.Guest.exe",
       "sha256": ""
+    },
+    {
+      "name": "engine",
+      "path": "ext_pledge_host.dll",
+      "sha256": ""
     }
   ],
   "entrypoints": [

@@ -251,10 +251,11 @@ private final class VirtualizationVMInstance: NSObject, DesktopVMInstance, VZVir
     private let controlPort: UInt32
     private let stateLock = NSLock()
     private var ended = false
-    private var link: DesktopLink?
+    private var guest: DesktopGuest?
+    private var connection: VZVirtioSocketConnection?
 
     var state: DesktopState {
-        !stateLock.withLock { ended } && link?.isOpen == true ? .running : .ended
+        !stateLock.withLock { ended } && guest?.isOpen == true ? .running : .ended
     }
 
     init(vm: VZVirtualMachine, queue: DispatchQueue, spec: DesktopVMSpec, instanceDir: URL, controlPort: UInt32) {
@@ -278,16 +279,16 @@ private final class VirtualizationVMInstance: NSObject, DesktopVMInstance, VZVir
         guard let started else { throw DesktopError.timeout("the desktop's VM did not start in time") }
         if case .failure(let error) = started { throw mapVirtualizationError(error) }
 
-        while link == nil {
+        while guest == nil {
             if stateLock.withLock({ ended }) { throw DesktopError.unavailable("the desktop's VM stopped while it booted\(console())") }
             guard deadline.timeIntervalSinceNow > 0 else {
                 throw DesktopError.timeout("the desktop's VM did not boot in time\(console())")
             }
             // The VM refuses the connection until its guest listens.
             if let connection = connect(withinMS: left()) {
-                link = try DesktopLink(descriptor: connection.fileDescriptor, timeoutMS: left()) { [queue] in
-                    queue.async { connection.close() }
-                }
+                // The connection closes its own descriptor, and the engine closes the one it is given.
+                self.connection = connection
+                guest = try DesktopGuest(socket: dup(connection.fileDescriptor), timeoutMS: left())
             } else {
                 Thread.sleep(forTimeInterval: 0.05)
             }
@@ -326,13 +327,17 @@ private final class VirtualizationVMInstance: NSObject, DesktopVMInstance, VZVir
     }
 
     func forward(contract: String, operation: String, payload: Data, withinMS: Int64) throws -> Data {
-        guard let link else { throw DesktopError.unavailable("the desktop's VM is gone") }
+        guard let guest else { throw DesktopError.unavailable("the desktop's VM is gone") }
         let fields = try JSONSerialization.jsonObject(with: payload.isEmpty ? Data("{}".utf8) : payload) as? [String: Any]
-        return try link.call(contract: contract, operation: operation, payload: fields ?? [:], timeoutMS: withinMS)
+        return try guest.call(contract: contract, operation: operation, payload: fields ?? [:], timeoutMS: withinMS)
     }
 
     func stop() throws {
-        link?.close()
+        guest?.end()
+        queue.sync {
+            connection?.close()
+            connection = nil
+        }
         let deadline = Date().addingTimeInterval(15)
         var asked = false
         while !queue.sync(execute: { vm.state == .stopped || vm.state == .error }) {
@@ -369,8 +374,8 @@ private final class VirtualizationVMInstance: NSObject, DesktopVMInstance, VZVir
     // MARK: - The guest in the VM
 
     private func call<Response: Decodable>(_ type: Response.Type, _ operation: String, _ payload: [String: Any], withinMS: Int64) throws -> Response {
-        guard let link else { throw DesktopError.unavailable("the desktop's VM is gone") }
-        let answer = try link.call(contract: DesktopWire.contractName, operation: operation, payload: payload, timeoutMS: withinMS)
+        guard let guest else { throw DesktopError.unavailable("the desktop's VM is gone") }
+        let answer = try guest.call(contract: DesktopWire.contractName, operation: operation, payload: payload, timeoutMS: withinMS)
         do {
             return try JSONDecoder().decode(type, from: answer)
         } catch {

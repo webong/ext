@@ -1,7 +1,7 @@
 #ifndef EXT_CHANNEL_H
 #define EXT_CHANNEL_H
 /* Internal platform layer under the host: one child process and the byte
- * stream to it. host.c owns the protocol, deadlines, cancellation and state;
+ * stream to it, or a connected socket and no child. host.c owns the protocol, deadlines, cancellation and state;
  * a channel only spawns the child, moves bytes and kills or reaps it.
  * Implemented by channel_posix.c (socket pair, poll) and channel_win32.c
  * (anonymous pipes with a reader and a writer thread). */
@@ -33,6 +33,11 @@ int ext_path_is_absolute(const char *path);
  * EXT_PLEDGE_INVALID for a path that is not a regular file,
  * EXT_PLEDGE_UNSUPPORTED for a working directory the platform cannot honor. */
 ext_pledge_status ext_channel_open(const ext_launch *launch, ext_channel **out);
+/* A channel over a connected stream socket and no child: kill shuts it down and
+ * destroy closes it. The caller keeps the socket when this fails. */
+ext_pledge_status ext_channel_adopt(intptr_t socket, ext_channel **out);
+/* Gives the socket of ext_channel_adopt back, for destroy to leave it open. */
+void ext_channel_disown(ext_channel *c);
 /* EXT_PLEDGE_OK when the stream can be read (write == 0) or written (write !=
  * 0) without blocking, EXT_PLEDGE_TIMEOUT when timeout_ms passes first,
  * EXT_PLEDGE_IO on error or hangup. May return EXT_PLEDGE_TIMEOUT early;

@@ -3,9 +3,10 @@
 `pkg/ext-darwin` is the Ext SDK for Apple platforms. Its plugin, web, clipboard,
 system observation, and network observation libraries are SwiftPM products.
 
-- **Plugin** (`ExtGuest`, `ExtGuestABI`, `ExtWasmWebView`, `ExtWasmWamr`, `ExtPackageStore`, `ExtPeer`, `ExtPeerMobile`): author an
+- **Plugin** (`ExtGuest`, `ExtGuestABI`, `ExtHost`, `ExtWasmWebView`, `ExtWasmWamr`, `ExtPackageStore`, `ExtPeer`, `ExtPeerMobile`): author an
   `ext.io.pc/v1` plugin in Swift, and Objective-C through the C headers, on the guest half of the
-  shared [C engine](../../lib/pledge/README.md); host a Wasm ABI guest in a web view or in WAMR;
+  shared [C engine](../../lib/pledge/README.md); host a Wasm ABI guest in a web view or in WAMR, or a guest at the other end of a socket the app
+  connected, such as one in a virtual machine (`ExtHost`);
   keep installed `ext.io/v1` packages in the engine's package store and
   [publish or consume peer capabilities](#embedded-peer-hosts). `ExtPeerMobile` adds mobile
   app-to-app transports (encrypted `#ext=` Universal Link handoff, App Group ledger and compact
@@ -111,6 +112,23 @@ from selected-window input, and closes the host on owner disconnect. Native
 sessions live in `ExtSurface`; the macOS release also ships the sealed
 `system.pointer.macos` provider. See the
 [versioned pointer contract](../../src/ctx/system/capture/pointer/README.md).
+
+## Hosting a guest over a socket
+
+`ExtHost` runs the engine's host on a stream socket the app connected, such as a virtual machine's
+vsock. The host takes the socket over once it is made, and closing the host ends a waiting call.
+
+```swift
+import ExtHost
+
+let host = try SocketHost(socket: descriptor, ownClock: true) { guest in approved(guest) }
+try host.start(timeoutMS: 5_000)
+let answer = try host.call(contract: "example.greeter", version: "v1", operation: "greet",
+                           payload: Data(#"{"name":"Ada"}"#.utf8), timeoutMS: 5_000)
+```
+
+The engine authenticates nobody: the closure sees the guest's own descriptor before any call and
+decides. `ownClock` is for a guest whose clock is not this machine's.
 
 ## System observation
 

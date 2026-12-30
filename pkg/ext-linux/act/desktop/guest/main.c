@@ -3,9 +3,7 @@
 #define _GNU_SOURCE
 #include "guest.h"
 
-#include "ext_pledge_author.h"
 #include "ext_pledge_surface.h"
-#include "sha256.h"
 
 #include <errno.h>
 #include <poll.h>
@@ -23,8 +21,6 @@
 #include <unistd.h>
 
 #define MAX_DESKTOPS 8
-#define PLUGIN_ID "system.desktop.linux"
-#define VERSION "1.0.0"
 
 struct slot {
   uint64_t prefix; /* 0 when free */
@@ -34,28 +30,6 @@ struct slot {
 };
 static struct slot slots[MAX_DESKTOPS];
 static bool from_vm_host; /* the caller is the host of the VM this runs in */
-
-struct sink {
-  ext_pledge_guest_emit emit;
-  void *to;
-};
-static ext_pledge_status reply(struct sink *sink, uint32_t kind, const char *body, size_t size) {
-  return sink->emit(sink->to, kind == REPLY_ERROR ? EXT_PLEDGE_GUEST_PUBLIC_ERROR : EXT_PLEDGE_GUEST_PAYLOAD, (const uint8_t *)body, size);
-}
-static ext_pledge_status refuse(struct sink *sink, const char *code, const char *message) {
-  char *body = error_json(code, message);
-  ext_pledge_status status = body ? reply(sink, REPLY_ERROR, body, strlen(body)) : EXT_PLEDGE_NOMEM;
-  free(body);
-  return status;
-}
-static ext_pledge_status reply_doc(struct sink *sink, yyjson_mut_doc *doc) {
-  size_t size;
-  char *body = yyjson_mut_write(doc, 0, &size);
-  ext_pledge_status status = body ? reply(sink, REPLY_PAYLOAD, body, size) : EXT_PLEDGE_NOMEM;
-  free(body);
-  yyjson_mut_doc_free(doc);
-  return status;
-}
 
 /* Collects every child that ended. A desktop's PID is forgotten here and nowhere else, so none is
  * used after the system may have given it to another process. */
@@ -143,7 +117,7 @@ static ext_pledge_status create(struct sink *sink, yyjson_val *payload, uint32_t
   }
   if (kind == REPLY_ERROR) {
     reap(slot);
-    ext_pledge_status status = reply(sink, kind, body, size);
+    ext_pledge_status status = reply(sink, kind == REPLY_ERROR, body, size);
     free(body);
     return status;
   }
@@ -168,7 +142,7 @@ static ext_pledge_status destroy(struct sink *sink, struct slot *slot, uint32_t 
   free(body);
   stopped = reap(slot) && stopped;
   *slot = (struct slot){.fd = -1};
-  return stopped ? reply(sink, REPLY_PAYLOAD, "{}", 2) : refuse(sink, "unavailable", "a program of the desktop could not be stopped");
+  return stopped ? reply(sink, false, "{}", 2) : refuse(sink, "unavailable", "a program of the desktop could not be stopped");
 }
 
 /* What describe says of a desktop that ended on its own. */
@@ -188,7 +162,7 @@ static ext_pledge_status forward(struct sink *sink, struct slot *slot, const uin
   char *body;
   bool late = false;
   if (slot->pid && frame_write(slot->fd, remaining, request, (uint32_t)length) && receive(slot, remaining, &kind, &body, &size, &late)) {
-    ext_pledge_status status = reply(sink, kind, body, size);
+    ext_pledge_status status = reply(sink, kind == REPLY_ERROR, body, size);
     free(body);
     return status;
   }
@@ -228,11 +202,11 @@ static ext_pledge_status discover(struct sink *sink, const uint8_t *request, siz
       continue;
     }
     bool found = kind == REPLY_ERROR || !strstr(body, "\"windows\":[]");
-    ext_pledge_status status = found ? reply(sink, kind, body, size) : EXT_PLEDGE_OK;
+    ext_pledge_status status = found ? reply(sink, kind == REPLY_ERROR, body, size) : EXT_PLEDGE_OK;
     free(body);
     if (found) return status;
   }
-  return reply(sink, REPLY_PAYLOAD, "{\"windows\":[]}", 14);
+  return reply(sink, false, "{\"windows\":[]}", 14);
 }
 
 static ext_pledge_status dispatch(struct sink *sink, yyjson_val *root, const uint8_t *request, size_t length, uint32_t remaining) {
@@ -277,76 +251,6 @@ static ext_pledge_status handle(void *user, void *call_user, const uint8_t *requ
   return status;
 }
 
-static bool own_digest(char out[65]) {
-  uint8_t block[65536], digest[32];
-  ext_hash hash;
-  FILE *file = fopen("/proc/self/exe", "rb");
-  if (!file) return false;
-  ext_hash_init(&hash);
-  for (size_t n; (n = fread(block, 1, sizeof block, file)) > 0;) ext_hash_update(&hash, block, n);
-  bool ok = !ferror(file);
-  fclose(file);
-  ext_hash_finish(&hash, digest);
-  ext_hash_hex(digest, out);
-  return ok;
-}
-
-static char *descriptor(void) {
-  static const struct {
-    const char *name, *operations; /* an observation has a ? before it */
-  } contracts[] = {
-      {"ext.system.surface.desktop", "create ?describe launch ?windows ?wait destroy"},
-      {"ext.system.surface.session", "?discover ?bind ?describe ?capture input ?ax-observe ?ax-read ax-set ax-perform close"},
-      {"ext.system.media", "?endpoints open ?read stop"},
-  };
-  char revision[65], names[128];
-  if (!own_digest(revision)) return NULL;
-  yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
-  yyjson_mut_val *root = yyjson_mut_obj(doc), *identity, *list;
-  yyjson_mut_doc_set_root(doc, root);
-  yyjson_mut_obj_add_str(doc, root, "apiVersion", "ext.io.pc/v1");
-  identity = yyjson_mut_obj_add_obj(doc, root, "identity");
-  yyjson_mut_obj_add_str(doc, identity, "id", PLUGIN_ID);
-  yyjson_mut_obj_add_str(doc, identity, "revision", revision);
-  yyjson_mut_obj_add_str(doc, identity, "version", VERSION);
-  list = yyjson_mut_obj_add_arr(doc, root, "contracts");
-  for (size_t i = 0; i < sizeof contracts / sizeof *contracts; i++) {
-    yyjson_mut_val *contract = yyjson_mut_arr_add_obj(doc, list);
-    yyjson_mut_obj_add_str(doc, contract, "name", contracts[i].name);
-    yyjson_mut_obj_add_str(doc, contract, "version", "v1");
-    yyjson_mut_val *operations = yyjson_mut_obj_add_arr(doc, contract, "operations");
-    char *save = NULL;
-    strcpy(names, contracts[i].operations);
-    for (char *name = strtok_r(names, " ", &save); name; name = strtok_r(NULL, " ", &save)) {
-      yyjson_mut_val *operation = yyjson_mut_arr_add_obj(doc, operations);
-      yyjson_mut_obj_add_strcpy(doc, operation, "name", name + (*name == '?'));
-      yyjson_mut_obj_add_str(doc, operation, "surface", *name == '?' ? "observation" : "action");
-    }
-  }
-  char *text = yyjson_mut_write(doc, 0, NULL);
-  yyjson_mut_doc_free(doc);
-  return text;
-}
-
-static bool put_line(const char *data, size_t size) {
-  return fwrite(data, 1, size, stdout) == size && putchar('\n') != EOF && !fflush(stdout);
-}
-
-/* Answers session.hello. Returns false when the line is another request. */
-static bool hello(const char *line, size_t size, const char *described, bool *ok) {
-  yyjson_doc *doc = yyjson_read(line, size, 0);
-  yyjson_val *root = yyjson_doc_get_root(doc), *id = yyjson_obj_get(root, "id");
-  bool is = yyjson_equals_str(yyjson_obj_get(root, "operation"), "session.hello") && yyjson_equals_str(id, "hello");
-  if (is) {
-    char *text;
-    int n = asprintf(&text, "{\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"hello\",\"payload\":%s}", described);
-    *ok = n > 0 && put_line(text, (size_t)n);
-    if (n > 0) free(text);
-  }
-  yyjson_doc_free(doc);
-  return is;
-}
-
 /* Inside a VM: waits on a vsock port for the provider that booted it, and makes that connection this
  * process's standard streams. Programs in the VM can reach the port too, and only the host is let in. */
 static bool take_host(const char *number) {
@@ -372,8 +276,7 @@ static bool take_host(const char *number) {
 }
 
 int main(int argc, char **argv) {
-  extern const char desktop_licenses[];
-  if (argc == 2 && !strcmp(argv[1], "licenses")) return fputs(desktop_licenses, stdout) < 0;
+  if (argc == 2 && !strcmp(argv[1], "licenses")) return fputs(guest_licenses, stdout) < 0;
   from_vm_host = argc == 3 && !strcmp(argv[1], "serve");
   if (!from_vm_host && (argc != 2 || strcmp(argv[1], "run"))) {
     fprintf(stderr, "usage: desktop-linux run|serve VSOCK_PORT|licenses\n");
@@ -383,33 +286,12 @@ int main(int argc, char **argv) {
   for (size_t i = 0; i < MAX_DESKTOPS; i++) slots[i].fd = -1;
   /* A desktop's process that dies leaves its programs to this one, which stops them. */
   if (prctl(PR_SET_CHILD_SUBREAPER, 1)) return 1;
-  char *described = descriptor(), *line = NULL;
-  ext_pledge_guest_options options = {.abi_version = EXT_PLEDGE_HOST_ABI_VERSION, .struct_size = sizeof options,
-                                      .descriptor = (const uint8_t *)described, .descriptor_len = described ? strlen(described) : 0,
-                                      .max_call_ms = 600000, .handle = handle};
-  ext_pledge_guest *guest;
-  if (!described || ext_pledge_guest_create(&options, &guest) != EXT_PLEDGE_OK) {
-    fprintf(stderr, "desktop guest: the descriptor is not valid\n");
-    return 1;
-  }
-  size_t capacity = 0;
-  ssize_t n;
-  bool greeted = false, ok = true;
-  while (ok && (n = getline(&line, &capacity, stdin)) > 0) {
-    if (line[n - 1] != '\n' || n - 1 > (ssize_t)EXT_PLEDGE_HOST_MAX_FRAME) {
-      ok = false;
-      break;
-    }
-    if (!greeted) {
-      greeted = hello(line, (size_t)n - 1, described, &ok);
-      ok = ok && greeted;
-      continue;
-    }
-    ext_pledge_buffer out = {0};
-    ok = ext_pledge_guest_invoke(guest, (const uint8_t *)line, (size_t)n - 1, 600000, NULL, &out) == EXT_PLEDGE_OK &&
-         out.len <= EXT_PLEDGE_HOST_MAX_FRAME && put_line((const char *)out.data, out.len);
-    ext_pledge_buffer_free(&out);
-  }
+  static const struct guest_contract contracts[] = {
+      {"ext.system.surface.desktop", "create ?describe launch ?windows ?wait destroy"},
+      {"ext.system.surface.session", "?discover ?bind ?describe ?capture input ?ax-observe ?ax-read ax-set ax-perform close"},
+      {"ext.system.media", "?endpoints open ?read stop"},
+  };
+  int failed = guest_serve(&(struct guest){"system.desktop.linux", "1.0.0", contracts, sizeof contracts / sizeof *contracts, 600000, handle});
   /* Every desktop sees its stream end and stops at the same time. */
   for (size_t i = 0; i < MAX_DESKTOPS; i++) if (slots[i].fd >= 0) close(slots[i].fd), slots[i].fd = -1;
   for (int wait = 0; wait < 700; wait++) {
@@ -420,8 +302,5 @@ int main(int argc, char **argv) {
     nanosleep(&(struct timespec){.tv_nsec = 10000000}, NULL);
   }
   for (size_t i = 0; i < MAX_DESKTOPS; i++) if (slots[i].prefix) reap(&slots[i]);
-  ext_pledge_guest_destroy(guest);
-  free(described);
-  free(line);
-  return ok ? 0 : 1;
+  return failed;
 }

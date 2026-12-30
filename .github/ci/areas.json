@@ -4292,6 +4292,7 @@
         "compositor": {
           "pr_paths": [
             "pkg/ext-linux/act/desktop/**",
+            "pkg/ext-linux/act/guest/**",
             "lib/pledge/include/**",
             "lib/pledge/src/**",
             "util/**",
@@ -4304,6 +4305,33 @@
               "name": "runtime/linux (compositor, ubuntu-latest)",
               "runner": "ubuntu-latest",
               "script": "scripts/ci/jobs/runtime/linux/compositor.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {},
+              "timeout": 20
+            }
+          ]
+        },
+        "surface": {
+          "pr_paths": [
+            "pkg/ext-linux/act/capture/surface/**",
+            "pkg/ext-linux/act/guest/**",
+            "pkg/ext-linux/act/desktop/guest/test.py",
+            "lib/ledger/include/**",
+            "lib/ledger/src/**",
+            "lib/pledge/include/**",
+            "lib/pledge/src/**",
+            "util/**",
+            "tests/fixtures/system/surface/**",
+            "scripts/linux-surface.sh",
+            "scripts/ci/jobs/runtime/linux/surface.sh"
+          ],
+          "cells": [
+            {
+              "name": "runtime/linux (surface, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/runtime/linux/surface.sh",
               "vars": {
                 "OS": "ubuntu-latest"
               },

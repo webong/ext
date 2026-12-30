@@ -80,6 +80,9 @@ if [ -n "$guest_arch" ]; then
   package="release-out/system.desktop.linux-$guest_arch"
   scripts/linux-desktop.sh "$package" "$guest_arch"
   rm -rf "$package"
+  package="release-out/system.surface.linux-$guest_arch"
+  scripts/linux-surface.sh "$package" "$guest_arch"
+  rm -rf "$package"
 fi
 )
 ci_import_env

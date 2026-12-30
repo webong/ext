@@ -6,21 +6,10 @@
 #include <string.h>
 
 #include <jpeglib.h>
-#include <png.h>
 
 ext_desktop_status image_png(const ext_desktop_image *image, size_t max_bytes, uint8_t **data, size_t *size) {
-  png_image png = {.version = PNG_IMAGE_VERSION, .width = (png_uint_32)image->width, .height = (png_uint_32)image->height,
-                   .format = PNG_FORMAT_RGBA, .flags = PNG_IMAGE_FLAG_FAST};
-  png_alloc_size_t length = max_bytes;
-  if (!(*data = malloc(max_bytes))) return EXT_DESKTOP_LIMIT;
-  if (png_image_write_to_memory(&png, *data, &length, 0, image->pixels, 0, NULL)) {
-    *size = length;
-    return EXT_DESKTOP_OK;
-  }
-  free(*data);
-  *data = NULL;
-  /* It gives the length it needed when the space was the only problem. */
-  return length > max_bytes ? EXT_DESKTOP_LIMIT : EXT_DESKTOP_UNAVAILABLE;
+  static const ext_desktop_status statuses[] = {[IMAGE_OK] = EXT_DESKTOP_OK, [IMAGE_TOO_LARGE] = EXT_DESKTOP_LIMIT, [IMAGE_FAILED] = EXT_DESKTOP_UNAVAILABLE};
+  return statuses[guest_png(image->pixels, image->width, image->height, max_bytes, data, size)];
 }
 
 struct failure {

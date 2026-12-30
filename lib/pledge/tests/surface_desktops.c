@@ -272,19 +272,8 @@ static void many_windows(void) {
   finish(all);
 }
 
-#ifdef _WIN32
-#define THREAD static DWORD WINAPI
-typedef HANDLE thread;
-#define run_thread(t, f, a) assert((*(t) = CreateThread(NULL, 0, f, a, 0, NULL)))
-#define join_thread(t) (WaitForSingleObject(t, INFINITE), CloseHandle(t))
-#else
-#define THREAD static void *
-typedef pthread_t thread;
-#define run_thread(t, f, a) assert(!pthread_create(t, NULL, f, a))
-#define join_thread(t) pthread_join(t, NULL)
-#endif
 /* Any answer will do here; the sanitizers and the counts are the test. */
-THREAD caller(void *all) {
+static void *caller(void *all) {
   static const char *const calls[][3] = {{DESKTOP, "create", CREATE},         {DESKTOP, "windows", WINDOWS("d1")}, {DESKTOP, "describe", ON("d2")},
                                          {SESSION, "bind", WINDOW("a1")},     {MEDIA, "endpoints", "{}"},          {DESKTOP, "destroy", ON("d1")},
                                          {DESKTOP, "windows", WINDOWS("d3")}, {DESKTOP, "destroy", ON("d2")},      {DESKTOP, "destroy", ON("d3")}};
@@ -300,9 +289,9 @@ THREAD caller(void *all) {
 }
 static void at_once(void) {
   ext_pledge_surface_desktops *all = start(3);
-  thread threads[6];
-  for (int i = 0; i < 6; i++) run_thread(&threads[i], caller, all);
-  for (int i = 0; i < 6; i++) join_thread(threads[i]);
+  pthread_t threads[6];
+  for (int i = 0; i < 6; i++) assert(!pthread_create(&threads[i], NULL, caller, all));
+  for (int i = 0; i < 6; i++) pthread_join(threads[i], NULL);
   finish(all);
   assert(world.opened > 1);
 }

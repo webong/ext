@@ -3647,6 +3647,7 @@
             "pkg/ext-darwin/Tests/ExtPeerMobileTests/**",
             "lib/pledge/testdata/v1/mobile-peer-cases.json",
             "examples/mobile-peers/ios/**",
+            "examples/mobile-peers/relay-service/**",
             "scripts/mobile-peers-ios.sh",
             "pkg/ext-darwin/Sources/ExtGuest/**",
             "pkg/ext-darwin/Sources/ExtPeer/**",
@@ -3995,6 +3996,7 @@
           ],
           "pr_paths": [
             "examples/mobile-peers/android/**",
+            "examples/mobile-peers/relay-service/**",
             "scripts/mobile-peers-android.sh",
             "examples/mobile-peers/handoff/android/**",
             "scripts/mobile-peers-handoff-android.sh",
@@ -4008,6 +4010,7 @@
           ],
           "main_paths": [
             "examples/mobile-peers/android/**",
+            "examples/mobile-peers/relay-service/**",
             "scripts/mobile-peers-android.sh",
             "examples/mobile-peers/handoff/android/**",
             "scripts/mobile-peers-handoff-android.sh",

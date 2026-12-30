@@ -23,4 +23,5 @@ android {
 
 dependencies {
     implementation name: providers.gradleProperty('aarName').get(), ext: 'aar'
+    implementation project(':relay')
 }

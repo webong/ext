@@ -168,8 +168,8 @@ process as often as not. So the state a sealed call needs can be kept in files i
 
 **On the Simulator.** `examples/mobile-peers/ios` builds this. `Visitor` (`dev.other.visitor`)
 is another vendor's app, with no App Group, and it reaches the echo provider only through the
-service. The service is `relay-service/relay.py`, which `scripts/mobile-peers-ios.sh` runs on the
-Mac. Simulator apps reach the Mac's loopback interface, and the relay plays APNs with
+service. The service is `examples/mobile-peers/relay-service/relay.py`, which
+`scripts/mobile-peers-ios.sh` runs on the Mac. Simulator apps reach the Mac's loopback interface, and the relay plays APNs with
 `xcrun simctl push`. The script checks the round trip twice, with the provider suspended and
 with its process ended. It also checks that the relay's log holds only sealed envelopes, never
 the request's text.
@@ -193,6 +193,45 @@ What the Simulator showed (Xcode with the iOS 27.3 Simulator):
 A device run needs:
 - a paid team for each vendor, for the push entitlement;
 - a service that sends pushes through APNs with the provider's team's key;
+- that service on HTTPS.
+
+**On the emulator.** `examples/mobile-peers/android` builds the same thing. `visitor`
+(`dev.other.visitor`) is another vendor's app, signed with a key of its own, and reaches the echo
+provider only through the same service, which `scripts/mobile-peers-android.sh` runs on the Mac. The
+emulator reaches the Mac's loopback interface at `10.0.2.2`. The relay plays a high-priority FCM
+data message through adb:
+- `cmd deviceidle tempwhitelist` lets the app use the network for ten seconds, which is the Doze
+  exemption such a message carries;
+- a broadcast to the app's package (`am broadcast -p`) stands in for
+  `FirebaseMessagingService.onMessageReceived`. The provider's `WakeReceiver` answers the inbox from
+  it, off the main thread, within the broadcast's time limit (`goAsync`).
+
+The script checks the round trip four times, and that the relay saw only sealed envelopes.
+
+What the emulator showed (API 34):
+
+- **The provider in the background, and with its process gone.** It answers within a second or two.
+  When `am kill` has ended the process, the broadcast starts a new one, which answers from the
+  replay record and key in its files.
+- **Doze cuts the provider off the service.** Android's network policy reports the provider's uid as
+  blocked by Doze (`dumpsys netpolicy`: `effective=DOZE`). With the allowance, the woken provider
+  answers. Without it, the provider is still woken, but its connection to the service fails
+  (`failed to connect to /10.0.2.2`), so the request waits unanswered. That is why the push must be
+  high-priority: FCM holds a normal-priority message back until Doze lets the app out.
+- **An AOSP emulator image has Doze turned off.** Its `config_enableAutoPowerModes` is false, so
+  `dumpsys deviceidle force-idle` refuses until `dumpsys deviceidle enable deep`; the Google APIs
+  images, like phones, have it on. The test turns it on for its run where it is off.
+- **The test process isn't a stand-in for an app in Doze.** Android ranks an instrumented process
+  with a foreground service, which Doze doesn't cut off. So the visitor, which runs as one, reaches
+  the service in Doze, as a caller on another device would.
+- **A force-stopped provider gets nothing.** The broadcast isn't delivered to a force-stopped
+  package, as FCM's message isn't. The request waits at the service until the user opens the
+  provider, which registers again and answers it.
+
+The emulator doesn't model how FCM rations high-priority messages that show the user nothing, nor
+App Standby buckets. A device run needs:
+- a Firebase project for the provider, with its `google-services.json` in the app;
+- a service that sends through FCM with that project's credentials;
 - that service on HTTPS.
 
 ## VPN and screen-share extensions

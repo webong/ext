@@ -1,0 +1,45 @@
+// Another vendor's app: signed with a key of its own (-PvisitorKeystore, which
+// scripts/mobile-peers-android.sh makes for each run), so the provider's certificate check treats it
+// as the stranger it is.
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'dev.other.visitor'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'dev.other.visitor'
+        minSdk 24
+        targetSdk 34
+        testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+        // Only the ABIs the AAR ships.
+        ndk { abiFilters 'arm64-v8a', 'x86_64' }
+    }
+    def keystore = providers.gradleProperty('visitorKeystore')
+    if (keystore.isPresent()) {
+        signingConfigs {
+            otherVendor {
+                storeFile file(keystore.get())
+                storePassword 'visitor'
+                keyAlias 'visitor'
+                keyPassword 'visitor'
+            }
+        }
+        buildTypes { debug { signingConfig signingConfigs.otherVendor } }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    packaging {
+        jniLibs { useLegacyPackaging true }
+    }
+}
+
+dependencies {
+    implementation name: providers.gradleProperty('aarName').get(), ext: 'aar'
+    implementation project(':relay')
+    androidTestImplementation 'androidx.test.ext:junit:1.2.1'
+    androidTestImplementation 'androidx.test:runner:1.6.2'
+}

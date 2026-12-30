@@ -10,7 +10,7 @@
 #      request sealed to the provider's key at the user's service; the service wakes the provider
 #      with a push, the provider answers, and the visitor opens the answer. Once with the provider
 #      suspended and once with its process ended. The service never sees the request's text.
-# The service is examples/mobile-peers/ios/relay-service/relay.py, on 127.0.0.1:47661. It plays APNs
+# The service is examples/mobile-peers/relay-service/relay.py, on 127.0.0.1:47661. It plays APNs
 # with `xcrun simctl push`; a real service sends the push through APNs with the app's token.
 # Needs macOS, Xcode with an iOS Simulator runtime, XcodeGen (brew install xcodegen) and the Apple
 # SDK's frameworks (scripts/ext-darwin-xcframework.sh, scripts/ext-darwin-ledger-xcframework.sh).
@@ -85,7 +85,7 @@ visitor_status="$(xcrun simctl get_app_container "$device" "$visitor" data)/Libr
 ! nc -z 127.0.0.1 "$relay_port" 2>/dev/null || { echo "port $relay_port is in use" >&2; exit 1; }
 relay_log="$work/relay.jsonl"
 : >"$relay_log"
-python3 examples/mobile-peers/ios/relay-service/relay.py --port "$relay_port" --simulator "$device" \
+python3 examples/mobile-peers/relay-service/relay.py --port "$relay_port" --simulator "$device" \
   --log "$relay_log" >"$work/relay.out" 2>&1 &
 relay_pid=$!
 for _ in $(seq 1 20); do nc -z 127.0.0.1 "$relay_port" 2>/dev/null && break; sleep 0.25; done

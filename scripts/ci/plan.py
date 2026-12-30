@@ -252,8 +252,9 @@ def check(table):
                 problems.append(f"{check_name}: every cell is on request; mark the job on_request instead")
             for cell in job["cells"]:
                 platform_of(job, cell)
-                if cell.get("self_hosted") and platform_of(job, cell) != "macos":
-                    problems.append(f"{cell['name']}: only a macOS cell may run on the self-hosted macOS runner")
+                # An iOS cell runs on a Mac as a macOS one does, so either may be routed there.
+                if cell.get("self_hosted") and not str(cell.get("runner", "")).startswith("macos"):
+                    problems.append(f"{cell['name']}: only a cell of a macOS runner may run on the self-hosted macOS runner")
                 if not cell["name"].startswith(name_prefix) or not cell["name"].endswith(")"):
                     problems.append(f"{cell['name']}: a cell of {check_name} is named {name_prefix}...)")
                 if cell["script"] != f"scripts/ci/jobs/{check_name}.sh":

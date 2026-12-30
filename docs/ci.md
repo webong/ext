@@ -53,7 +53,7 @@ An area is named `<workflow>/<name>`, and the workflow it names runs its jobs:
 | `base/ctn` | the content manager (`src/ctn`) and its intelligence contracts, with the race detector |
 | `base/cmd` | the C++ `ext` command (`bin/cmd`): a CMake build against `lib/pledge` and `lib/ledger`, its unit tests and its end-to-end scripts on the real binary, on Linux (and on macOS with `ci:full`) |
 | `base/cto` | control (`src/cto`, with its sandbox contract `src/cto/sandbox`) |
-| `runtime/darwin` | `pkg/ext-darwin` on Apple platforms: the iOS builds and Swift tests of the native libraries and the CoreML adapter through CTN (`swift`), the iOS and macOS packages with the web module, its port checked against Go's answers, and the WebKit workspace (`package`), and the WAMR host on Apple platforms (`wamr`) |
+| `runtime/darwin` | `pkg/ext-darwin` on Apple platforms: the iOS builds and Swift tests of the native libraries and the CoreML adapter through CTN (`swift`), the mobile peers on the iOS Simulator: `ExtPeerMobileTests` and the two-app examples, over the App Group, by push wake and by Universal Link (`peers-simulator`), the iOS and macOS packages with the web module, its port checked against Go's answers, and the WebKit workspace (`package`), and the WAMR host on Apple platforms (`wamr`) |
 | `runtime/android` | `pkg/ext-android`: the portable and Android Java contracts on the JVM (`java`), the Android package with the web module (`package`), and the WAMR host on the JDK (`wamr-jdk`) and in the Android emulator (`wamr-emulator`), and the two-app mobile peer examples, over Binder and by App Link, in the emulator (`peers-emulator`) |
 | `runtime/windows` | `pkg/ext-windows`: the network and clipboard guests and the ONNX guest through CTN (`guests`), the system and WebView2 libraries with the interactive pointer check (`desktop`), every .NET library's tests and NuGet packages (`libraries`), and the sealed surface and WebView2 peer guests driven through ext on a desktop (`peer`) |
 | `runtime/linux` | `pkg/ext-linux`: the network library and guest, the .NET ML library and the ONNX guest through CTN (`guests`), the real desktop session (`desktop`), and Ext's own compositor (`compositor`) |
@@ -118,6 +118,10 @@ on request (`runtime/android (peers-emulator)`): like any Android cell it runs o
 `platform:android` (or `ci:full`, or a push to `main`), and only when an example, the SDK's peer or
 guest code, or the engine's peer services change, so a mobile peer change can be checked on a device
 without running every platform.
+Its iOS counterpart, `runtime/darwin (peers-simulator)`, runs `ExtPeerMobileTests` and the iOS examples
+(`scripts/mobile-peers-ios.sh`, `scripts/mobile-peers-handoff-ios.sh`) on the iOS Simulator. It runs with
+no label whenever one of them, the SDK's peer or guest code, or the peer fixtures change, or with
+`platform:ios`, and it runs on the self-hosted Mac (see below).
 
 A cell can be marked `"on_request": true` too. These are macOS cells that repeat what another macOS
 cell already checks: the static linkage where the dynamic one runs (Rust, Zig, ES, interop
@@ -182,8 +186,16 @@ from the runner's tool cache, and Zig is unpacked in the job. The cells that set
 Homebrew), Rust (rustup changes the user's default toolchain), Python (its macOS builds install
 system-wide), Ruby (its prebuilt Rubies expect the hosted tool cache path), PHP (installed with
 Homebrew) or .NET
-(installed in `~/.dotnet`) stay hosted, as do Swift (the runner may have only the Command Line Tools)
-and the Intel cells.
+(installed in `~/.dotnet`) stay hosted, as do the Intel cells and the other Swift cells.
+`runtime/darwin (peers-simulator)` is marked: the Mac has Xcode, its iOS Simulator runtime and XcodeGen
+(the job fails there rather than install it with Homebrew; a hosted runner installs it). It takes the
+lock `/tmp/ext-ci-ios-peers.lock` first, so the runner instances run it one at a time: its examples
+listen on fixed ports (the relay on 47661, the local domain on 443). Each run makes an iPhone of its
+own (`ext-ci-peers`; the handoff run makes `ext-handoff`) and deletes it, so the machine owner's
+Simulators are never used, and a device a killed run left behind is deleted by the next. Simulator
+devices live in the owner's `~/Library/Developer/CoreSimulator` whatever `HOME` says. The cells that
+drive the desktop (`runtime/darwin (swift)`, with the clipboard, audio and pointer checks) stay
+hosted, so a run never takes over the clipboard or the pointer of the Mac's owner.
 
 The routing is not the security boundary: a fork's pull request can edit the workflows themselves. The
 repository therefore requires approval before a workflow from any outside contributor runs. To send

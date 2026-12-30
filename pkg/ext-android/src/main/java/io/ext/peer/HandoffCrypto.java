@@ -142,9 +142,17 @@ public final class HandoffCrypto {
         }
     }
 
-    /** Thread-safe bounded replay cache rejecting reused {@code (senderPub, nonce)} tuples. */
+    /**
+     * Thread-safe bounded replay cache rejecting reused {@code (senderPub, nonce)} tuples.
+     *
+     * <p>By default it lives in memory, so it forgets what it saw when the process ends. Give it a
+     * file ({@link #NonceReplayCache(java.io.File)}) and a replayed envelope is refused by the
+     * next process too, and by every process sharing the file. A file that cannot be read or
+     * written refuses every envelope rather than let one through twice.
+     */
     public static final class NonceReplayCache {
         private final int capacity;
+        private final HandoffStateFile file;
         private final Map<String, Instant> entries = new LinkedHashMap<>();
 
         public NonceReplayCache() {
@@ -153,10 +161,53 @@ public final class HandoffCrypto {
 
         public NonceReplayCache(int capacity) {
             this.capacity = Math.max(16, capacity);
+            this.file = null;
+        }
+
+        /** A replay cache kept in {@code file}, such as one in the app's files directory ({@code getFilesDir()}). */
+        public NonceReplayCache(java.io.File file) {
+            this(file, 1024);
+        }
+
+        public NonceReplayCache(java.io.File file, int capacity) {
+            this.capacity = Math.max(16, capacity);
+            this.file = new HandoffStateFile(file);
         }
 
         public synchronized boolean checkAndInsert(String senderPub, String nonce, Instant expiresAt, Instant now) {
             String key = senderPub + "|" + nonce;
+            if (file != null) {
+                try {
+                    return file.update(object -> {
+                        // Each entry is the instant it expires.
+                        Map<String, Instant> seen = new LinkedHashMap<>();
+                        for (Map.Entry<String, Object> e : object.entrySet()) {
+                            String at = PeerJson.asString(e.getValue());
+                            Instant when;
+                            try {
+                                when = at == null ? null : Instant.parse(at);
+                            } catch (RuntimeException ex) {
+                                when = null;
+                            }
+                            if (when != null && when.isAfter(now)) seen.put(e.getKey(), when);
+                        }
+                        if (seen.containsKey(key)) return false;
+                        // Full of entries still alive: the soonest to expire go first, as in memory.
+                        java.util.List<Map.Entry<String, Instant>> byExpiry = new java.util.ArrayList<>(seen.entrySet());
+                        byExpiry.sort(Map.Entry.comparingByValue());
+                        int drop = Math.max(0, seen.size() - capacity + 1);
+                        for (int i = 0; i < drop; i++) {
+                            seen.remove(byExpiry.get(i).getKey());
+                        }
+                        seen.put(key, expiresAt);
+                        object.clear();
+                        seen.forEach((k, v) -> object.put(k, v.toString()));
+                        return true;
+                    });
+                } catch (MobilePeerException e) {
+                    return false;
+                }
+            }
             if (entries.size() >= capacity) {
                 entries.entrySet().removeIf(e -> !e.getValue().isAfter(now));
             }

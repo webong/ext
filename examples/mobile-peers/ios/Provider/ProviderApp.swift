@@ -26,13 +26,17 @@ struct ProviderApp: App {
 /// They reach it through a service the user signed up to (`RelayClient`): the provider registers
 /// its key and push token there, a caller leaves a request sealed to that key in the provider's
 /// inbox, and the service wakes the provider with a push. Woken, the provider answers its inbox
-/// (`SealedCall`) through the same service, within the ~30 seconds a wake allows.
+/// (`HandoffResponder.handleSealedRequest`) through the same service, within the ~30 seconds a
+/// wake allows.
 final class Provider: NSObject, UIApplicationDelegate {
     nonisolated static let app = "dev.ext.peers.provider"
     private var service: PeerService?
     private var server: AppGroupSocketServer?
     private var task: UIBackgroundTaskIdentifier = .invalid
-    private let seen = SeenRequests(name: "provider")
+    /// The requests it has answered, kept in a file: a provider woken twice is two processes as
+    /// often as not, and a request delivered twice must be answered once.
+    private let seen = NonceReplayCache(fileURL: FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("requests.seen.json"))
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
@@ -57,7 +61,7 @@ final class Provider: NSObject, UIApplicationDelegate {
         let hex = token.map { String(format: "%02x", $0) }.joined()
         DispatchQueue.global().async {
             do {
-                _ = try RelayClient.register(app: Self.app, publicKey: try SealedCall.identityKey("provider").publicKeyBase64URL,
+                _ = try RelayClient.register(app: Self.app, publicKey: try AppKey.identityKey("provider").publicKeyBase64URL,
                                              pushToken: hex)
                 EchoPeer.report("provider-relay", ["state": "registered"])
             } catch {
@@ -97,16 +101,16 @@ final class Provider: NSObject, UIApplicationDelegate {
             var answered = 0
             var failure: String?
             do {
-                let key = try SealedCall.identityKey("provider")
+                let responder = HandoffResponder(identityKey: try AppKey.identityKey("provider"), replayCache: seen)
                 guard let relay = RelayClient.stored(app: Self.app) else { throw RelayClient.Failure.status(403) }
                 for message in try relay.inbox() {
                     do {
-                        let answer = try await SealedCall.answer(message.envelope, service: service, key: key, seen: seen,
-                                                                 admit: { _ in
+                        let answer = try await responder.handleSealedRequest(message.envelope, service: service,
+                                                                             authorizeCaller: { _ in
                             // A provider admits the caller keys the user approved. The example
                             // admits any, and the caller is whoever signed the request.
                         })
-                        try relay.send(to: message.from, envelope: answer)
+                        try relay.send(to: message.from, envelope: answer.envelope)
                         answered += 1
                     } catch {
                         failure = "\(error)"

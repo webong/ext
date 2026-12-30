@@ -3676,9 +3676,6 @@
           "pr_platform_paths": [
             "src/ctx/system/**/ios/**",
             "pkg/ext-darwin/int/model/**",
-            "pkg/ext-darwin/Sources/ExtPeerMobile/**",
-            "pkg/ext-darwin/Tests/ExtPeerMobileTests/**",
-            "lib/pledge/testdata/v1/mobile-peer-cases.json",
             "scripts/ci/jobs/runtime/darwin/swift.sh",
             "pkg/ext-darwin/act/capture/surface/Sources/ExtSurface/AppleEvent.swift",
             "pkg/ext-darwin/act/capture/surface/Tests/ExtSurfaceTests/AppleEventTests.swift",
@@ -3690,15 +3687,7 @@
             "tests/fixtures/system/pointer/**",
             "tests/crosslang/pointer_provider_test.go",
             "scripts/pointer-provider.sh",
-            "scripts/surface-click-darwin.sh",
-            "examples/mobile-peers/ios/**",
-            "scripts/mobile-peers-ios.sh",
-            "pkg/ext-darwin/Sources/ExtGuest/**",
-            "pkg/ext-darwin/Sources/ExtPeer/**",
-            "examples/mobile-peers/handoff/ios/**",
-            "examples/mobile-peers/handoff/*.py",
-            "scripts/mobile-peers-handoff-ios.sh",
-            "tests/fixtures/peer/**"
+            "scripts/surface-click-darwin.sh"
           ],
           "tools": [
             "swift"
@@ -3716,6 +3705,42 @@
                 "go": "1.27.x",
                 "go_cache": "true"
               }
+            }
+          ]
+        },
+        "peers-simulator": {
+          "platform": "ios",
+          "tools": [
+            "swift"
+          ],
+          "pr_paths": [],
+          "pr_platform_paths": [
+            "pkg/ext-darwin/Sources/ExtPeerMobile/**",
+            "pkg/ext-darwin/Tests/ExtPeerMobileTests/**",
+            "lib/pledge/testdata/v1/mobile-peer-cases.json",
+            "examples/mobile-peers/ios/**",
+            "scripts/mobile-peers-ios.sh",
+            "pkg/ext-darwin/Sources/ExtGuest/**",
+            "pkg/ext-darwin/Sources/ExtPeer/**",
+            "examples/mobile-peers/handoff/ios/**",
+            "examples/mobile-peers/handoff/*.py",
+            "scripts/mobile-peers-handoff-ios.sh",
+            "tests/fixtures/peer/**",
+            "scripts/ci/jobs/runtime/darwin/peers-simulator.sh",
+            "scripts/ext-darwin-xcframework.sh",
+            "scripts/ext-darwin-ledger-xcframework.sh"
+          ],
+          "cells": [
+            {
+              "name": "runtime/darwin (peers-simulator, macos-latest)",
+              "runner": "macos-latest",
+              "script": "scripts/ci/jobs/runtime/darwin/peers-simulator.sh",
+              "vars": {
+                "OS": "macos-latest"
+              },
+              "setup": {},
+              "self_hosted": true,
+              "timeout": 60
             }
           ]
         },

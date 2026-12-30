@@ -32,7 +32,8 @@ static void requests(yyjson_doc *doc, const char *contract) {
     size_t len;
     const char *why;
     char *text = yyjson_val_write(yyjson_obj_get(c, "request"), 0, &len);
-    expect(c, ext_pledge_surface_check_request(contract, yyjson_get_str(yyjson_obj_get(c, "operation")), text, len, 0, NULL, &why), why);
+    int code = ext_pledge_surface_check_request(contract, yyjson_get_str(yyjson_obj_get(c, "operation")), text, len, 0, NULL, &why);
+    expect(c, code, why);
     free(text);
   }
 }
@@ -72,7 +73,8 @@ int main(int argc, char **argv) {
                                    : "{\"desktop\":\"6f1c2a3e-8d4b-4c5a-9e7f-0a1b2c3d4e5f\"}");
     if (!asked) asked_len = strlen(request_text);
     char *text = yyjson_val_write(yyjson_obj_get(c, "response"), 0, &len);
-    expect(c, ext_pledge_surface_check_response(desktop, operation, request_text, asked_len, text, len, &why), why);
+    int code = ext_pledge_surface_check_response(desktop, operation, request_text, asked_len, text, len, &why);
+    expect(c, code, why);
     free(request_text);
     free(text);
   }

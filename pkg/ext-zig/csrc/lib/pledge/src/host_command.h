@@ -4,5 +4,7 @@
 ext_pledge_status ext_host_command_config(ext_pledge_host *,
                                           const intptr_t standard[3],
                                           const int *, size_t);
+/* Gives a socket backend's socket back to the caller; nothing on another host. */
+void ext_host_disown(ext_pledge_host *);
 ext_pledge_status ext_host_command_exit(ext_pledge_host *, int *);
 #endif

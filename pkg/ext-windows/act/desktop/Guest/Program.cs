@@ -55,7 +55,7 @@ static HcsImageConfig LoadImageConfig()
             linuxDisk,
             KernelPath: kernel,
             InitrdPath: string.IsNullOrEmpty(initrd) ? null : initrd,
-            KernelCommandLine: string.IsNullOrEmpty(cmdline) ? "console=ttyS0 root=/dev/sda rw" : cmdline);
+            KernelCommandLine: string.IsNullOrEmpty(cmdline) ? HcsImageConfig.LinuxCommandLine : cmdline);
     }
     throw new DesktopException(DesktopErrorCode.Unavailable,
         "set EXT_DESKTOP_WINDOWS_DISK or EXT_DESKTOP_LINUX_KERNEL and EXT_DESKTOP_LINUX_DISK");
@@ -63,18 +63,20 @@ static HcsImageConfig LoadImageConfig()
 
 static JsonNode? Handle(DesktopManager manager, string contract, string operation, JsonNode? payload)
 {
-    if (contract != DesktopWire.ContractName)
-        throw new RemoteError("unsupported", "unknown desktop contract");
+    // The answer needs some of the time too: a call that is late ends this guest and every desktop.
+    long time = Math.Max(1, (long)(Guest.CurrentCall?.Remaining.TotalMilliseconds ?? DesktopWire.MaxTimeoutMs) - 500);
     try
     {
+        if (contract != DesktopWire.ContractName)
+            return manager.Forward(contract, operation, payload, time);
         var json = payload?.ToJsonString() ?? "{}";
         object result = operation switch
         {
-            "create" => manager.Create(Decode<DesktopCreateRequest>(json)),
-            "describe" => manager.Describe(Decode<DesktopHandleRequest>(json)),
-            "launch" => manager.Launch(Decode<DesktopLaunchRequest>(json)),
-            "windows" => manager.Windows(Decode<DesktopWindowsRequest>(json)),
-            "wait" => manager.Wait(Decode<DesktopWaitRequest>(json)),
+            "create" => manager.Create(Decode<DesktopCreateRequest>(json), time),
+            "describe" => manager.Describe(Decode<DesktopHandleRequest>(json), time),
+            "launch" => manager.Launch(Decode<DesktopLaunchRequest>(json), time),
+            "windows" => manager.Windows(Decode<DesktopWindowsRequest>(json), time),
+            "wait" => manager.Wait(Decode<DesktopWaitRequest>(json), time),
             "destroy" => manager.Destroy(Decode<DesktopHandleRequest>(json)),
             _ => throw new RemoteError("unsupported", "unknown desktop operation"),
         };

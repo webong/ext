@@ -49,7 +49,7 @@ by a new version. Tag a version only after a dry run of it has passed on `main`.
 
 | Package | Tag | Sources | Ships | Registry | Version must equal |
 | --- | --- | --- | --- | --- | --- |
-| `ext` | `ext-vX.Y.Z` | `bin/cmd` | the `ext` binary and the engine's libraries (no product: CTX, CTN and CTO are installed on their own), and the sealed Linux network resource guests | none | the tag |
+| `ext` | `ext-vX.Y.Z` | `bin/cmd` | the `ext` binary and the engine's libraries (no product: CTX, CTN and CTO are installed on their own), and the sealed Linux network and desktop resource guests | none | the tag |
 | `ctx` | `ctx-vX.Y.Z` | `src/ctx` | the `ctx` program for each target, alone and as its sealed Ext package (program and `ext.launcher/v1` launcher), and `index.json`, the package source that pins every package by digest (`ext source add`) | none | the tag, stamped into the program (`internal/app.Version`) |
 | `ctn` | `ctn-vX.Y.Z` | `src/ctn` | the `ctn` program for each target, alone and as its sealed Ext package serving `ext.content.verify/v1`, and `index.json` | none | the tag, stamped into the program |
 | `cto` | `cto-vX.Y.Z` | `src/cto` | the `cto` program for each target, alone and as its sealed Ext package serving `ext.sandbox.admission/v1`, and `index.json` | none | the tag, stamped into the program |

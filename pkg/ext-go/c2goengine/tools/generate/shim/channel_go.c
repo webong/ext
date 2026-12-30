@@ -26,6 +26,13 @@ ext_pledge_status ext_channel_open(const ext_launch *launch, ext_channel **out) 
   if (launch->command) return EXT_PLEDGE_UNSUPPORTED;
   return ops.open(launch, out);
 }
+/* The Go channel runs child processes only, so the socket backend is not in the translation. */
+ext_pledge_status ext_channel_adopt(intptr_t socket, ext_channel **out) {
+  (void)socket;
+  (void)out;
+  return EXT_PLEDGE_UNSUPPORTED;
+}
+void ext_channel_disown(ext_channel *c) { (void)c; }
 ext_pledge_status ext_channel_wait(ext_channel *c, int write, int timeout_ms) {
   return ops.wait(c, write, timeout_ms);
 }

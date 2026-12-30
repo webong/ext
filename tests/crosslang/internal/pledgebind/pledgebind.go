@@ -904,8 +904,8 @@ func (x *Guest) Submit(in GuestSubmitInput) (GuestSubmitOutput, error) {
 	return out, err
 }
 
-// Host is a host object of ext_pledge. A session with one plugin over a child process or a C ABI
-// shared library. Its callbacks are events.
+// Host is a host object of ext_pledge. A session with one plugin over a child process, a socket
+// the caller connected or a C ABI shared library. Its callbacks are events.
 type Host struct{ o *library.Object }
 
 // HostHandlers serve the events of a host. A nil one is no handler.
@@ -1970,7 +1970,9 @@ type HostConfigBackend struct {
 	ExternalLiveness bool              `json:"external_liveness,omitempty"`
 	ExtraFds         []json.RawMessage `json:"extra_fds,omitempty"`
 	Kind             string            `json:"kind"`
+	OwnClock         bool              `json:"own_clock,omitempty"`
 	Path             string            `json:"path,omitempty"`
+	Socket           int64             `json:"socket,omitempty"`
 	Standard         []json.RawMessage `json:"standard,omitempty"`
 	StderrBytes      int64             `json:"stderr_bytes,omitempty"`
 	WorkingDirectory string            `json:"working_directory,omitempty"`
@@ -1987,7 +1989,7 @@ type HostConfigServices struct {
 type HostConfig struct {
 	Authorize      string              `json:"authorize"`
 	Backend        HostConfigBackend   `json:"backend"`
-	Descriptor     json.RawMessage     `json:"descriptor"`
+	Descriptor     json.RawMessage     `json:"descriptor,omitempty"`
 	EventTimeoutMS int64               `json:"event_timeout_ms,omitempty"`
 	Observe        bool                `json:"observe,omitempty"`
 	Registry       int64               `json:"registry,omitempty"`

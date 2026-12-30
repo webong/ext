@@ -1,0 +1,128 @@
+{
+  "apiVersion": "ext.io/v1",
+  "kind": "package",
+  "identity": {
+    "id": "system.desktop.linux",
+    "revision": "",
+    "version": "1.0.0"
+  },
+  "artifacts": [
+    {
+      "name": "main",
+      "path": "desktop-linux",
+      "sha256": ""
+    }
+  ],
+  "entrypoints": [
+    {
+      "name": "main",
+      "runtime": "argv",
+      "artifact": "main",
+      "protocols": [
+        "ext.system.surface.desktop/v1",
+        "ext.system.surface.session/v1",
+        "ext.system.media/v1"
+      ]
+    }
+  ],
+  "contracts": [
+    {
+      "name": "ext.system.surface.desktop",
+      "version": "v1",
+      "operations": [
+        {
+          "name": "create",
+          "surface": "action"
+        },
+        {
+          "name": "describe",
+          "surface": "observation"
+        },
+        {
+          "name": "launch",
+          "surface": "action"
+        },
+        {
+          "name": "windows",
+          "surface": "observation"
+        },
+        {
+          "name": "wait",
+          "surface": "observation"
+        },
+        {
+          "name": "destroy",
+          "surface": "action"
+        }
+      ]
+    },
+    {
+      "name": "ext.system.surface.session",
+      "version": "v1",
+      "operations": [
+        {
+          "name": "discover",
+          "surface": "observation"
+        },
+        {
+          "name": "bind",
+          "surface": "observation"
+        },
+        {
+          "name": "describe",
+          "surface": "observation"
+        },
+        {
+          "name": "capture",
+          "surface": "observation"
+        },
+        {
+          "name": "input",
+          "surface": "action"
+        },
+        {
+          "name": "ax-observe",
+          "surface": "observation"
+        },
+        {
+          "name": "ax-read",
+          "surface": "observation"
+        },
+        {
+          "name": "ax-set",
+          "surface": "action"
+        },
+        {
+          "name": "ax-perform",
+          "surface": "action"
+        },
+        {
+          "name": "close",
+          "surface": "action"
+        }
+      ]
+    },
+    {
+      "name": "ext.system.media",
+      "version": "v1",
+      "operations": [
+        {
+          "name": "endpoints",
+          "surface": "observation"
+        },
+        {
+          "name": "open",
+          "surface": "action"
+        },
+        {
+          "name": "read",
+          "surface": "observation"
+        },
+        {
+          "name": "stop",
+          "surface": "action"
+        }
+      ]
+    }
+  ]
+}

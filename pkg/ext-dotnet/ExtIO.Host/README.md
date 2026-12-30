@@ -26,6 +26,11 @@ var result = host.Call("ext.echo", "v1", "echo", new JsonObject { ["value"] = 7 
 - `engine.SharedLibrary(descriptor, path, verify, authorize)`: a guest library that exports the C
   ABI of `ext_pledge_guest.h`, loaded when the host starts, after `verify`, and never unloaded. Its native
   code runs in this process with its full access.
+- `engine.Socket(socket, descriptor, ownClock, verify, authorize)`: a guest at the other end of a
+  connected stream socket, such as one in a virtual machine. The host works on a handle of its own, and
+  `socket` is disposed. Without
+  a `descriptor` it takes the guest's own, and `verify` decides on that one before any call. Set
+  `ownClock` when the guest's clock is not this machine's.
 - `verify` and `authorize` are `Policy` delegates that receive the decoded JSON and return true to
   allow; null allows, and an exception denies. A policy may not use the host it decides for: a call
   to it from inside the policy throws `HostException` `invalid`.

@@ -122,6 +122,8 @@ Go reaches it through `SealPackage` in `pkg/ext-go/cengine/pledge` (forwarded by
   process group, so closing the session ends everything the guest started.
 - Immutable descriptor selection, exact handshake matching independent of
   declaration order, request validation, response correlation, domain errors.
+- Socket backend: a guest at the other end of a stream socket the application connected, such as one
+  in a virtual machine.
 - Required verification callback before spawning and authorization callback
   before dispatch. Applications authenticate the executable and choose policy.
 - Bounded strict JSON: 24 MiB frames, depth 64, UTF-8, duplicate keys (including
@@ -268,7 +270,7 @@ using the public wire contract requires no engine linkage.
 
 Embedding chooses static or shared linkage. Backend configuration chooses how
 plugins execute. Static engine linkage does not make a subprocess guest built-in.
-The built-in C backend remains JSON-line subprocess; a reviewed bridge can expose
+The built-in C backends are the JSON-line subprocess and socket; a reviewed bridge can expose
 HashiCorp behind that same contract. An engine service is deferred.
 
 Embedding ABI **2** separates `ext_pledge_host_options` (descriptor and
@@ -277,6 +279,24 @@ policy) from `ext_pledge_backend_options` (kind, configuration pointer and size)
 Unknown kinds return `EXT_PLEDGE_UNSUPPORTED`. `EXT_PLEDGE_BACKEND_EXTENSION` accepts a
 `ext_pledge_backend_extension` vtable for application-supplied runtime mechanics.
 Rebuild all ABI 1 bindings; guest `ext.io.pc/v1` is unchanged.
+
+### Socket guests
+
+`EXT_PLEDGE_BACKEND_JSONLINE_SOCKET` takes an `ext_pledge_jsonline_socket_options`: a connected stream
+socket the application opened, over which the guest speaks the same JSON lines as a subprocess does.
+Framing, limits, matching, deadlines and reverse calls are the subprocess backend's.
+
+- The engine authenticates nobody and starts nothing. Whoever connected the socket knows who is there.
+- The host owns the socket once create succeeds: close shuts it down and destroy closes it. A failed
+  create leaves it with the caller.
+- An empty descriptor takes the guest's own. The verification callback then runs after the handshake,
+  on that descriptor, and before any call.
+- `EXT_PLEDGE_SOCKET_OWN_CLOCK` is for a guest whose clock is not this machine's, such as a VM's. A
+  deadline is an absolute time, so the engine then sends one that never passes and ignores the guest's.
+  The call's timeout still bounds it here.
+
+The Go translation (`c2goengine`) refuses this backend with `EXT_PLEDGE_UNSUPPORTED`.
+Through the library interface it is `"backend":{"kind":"socket","socket":N,"own_clock":true}`.
 
 ### Runtime extensions
 

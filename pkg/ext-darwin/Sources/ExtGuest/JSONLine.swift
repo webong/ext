@@ -40,7 +40,7 @@ public enum JSONLine {
                 response += Array(try guest.descriptorJSON())
                 response.append(UInt8(ascii: "}"))
             } else {
-                response = Array(try guest.invoke(Data(frame), timeoutMilliseconds: Guest.defaultMaxCallMilliseconds, connection: connection))
+                response = Array(try guest.invoke(Data(frame), timeoutMilliseconds: .max, connection: connection))
             }
             // A violation found while the handler ran ends the session, and the call goes unanswered.
             if connection.violated { break }

@@ -135,6 +135,30 @@ typedef struct {
   const char *working_directory;
   uint32_t stderr_bytes;
 } ext_pledge_jsonline_process_launch;
+/* A guest at the other end of a stream socket that is already connected (backend kind 6):
+ * one in a virtual machine, a container or another process the application started its own way.
+ * It speaks ext.io.pc/v1 JSON lines as a child process does on its standard streams, and the
+ * engine does all the rest as it does there. Who is at the other end is for the application to
+ * know: the engine authenticates nobody. socket is a file descriptor (a SOCKET on Windows). The
+ * host owns it from a successful ext_pledge_host_create, sets it nonblocking, shuts it down on
+ * close and closes it on destroy; when create fails the caller still owns it. Not a connected
+ * stream socket is EXT_PLEDGE_INVALID.
+ *
+ * With this backend the descriptor may be left out (descriptor_len 0), when the application
+ * cannot know it before it has connected. The session then takes the one the guest answers the
+ * handshake with, if it is valid, and the verify policy sees that one: after the handshake and
+ * before any call. Until then no operation is known.
+ *
+ * EXT_PLEDGE_SOCKET_OWN_CLOCK says the guest's clock is not this machine's, as a virtual
+ * machine's is not. The deadlines the engine writes then lie in the far future and those the
+ * guest writes are ignored, so only the time a call was given here bounds it. */
+#define EXT_PLEDGE_BACKEND_JSONLINE_SOCKET 6u
+#define EXT_PLEDGE_SOCKET_OWN_CLOCK 1u
+typedef struct {
+  uint32_t struct_size;
+  uint32_t flags;
+  intptr_t socket;
+} ext_pledge_jsonline_socket_options;
 /* An extension returns one descriptor (connect) or response envelope (invoke)
  * through emit. emit copies bytes into engine-owned memory; call exactly once
  * on success, synchronously, and never retain emit/context or input pointers.
@@ -920,7 +944,8 @@ EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_services_call(const char *opera
  *   {"object":"store","root":"...","limits":{"max_artifact_bytes","max_tree_files","max_tree_bytes"}}
  *   {"object":"layered","roots":["...", ...],"limits":{...}}
  *   {"object":"host","descriptor":{...},"backend":{"kind":"process","executable","arguments":[],
- *    "environment":["NAME=value"],"working_directory","stderr_bytes"} or {"kind":"shared_library","path"},
+ *    "environment":["NAME=value"],"working_directory","stderr_bytes"} or {"kind":"shared_library","path"}
+ *    or {"kind":"socket","socket":descriptor,"own_clock":bool} (then "descriptor" may be left out),
  *    "requirements":[{contract, operation, identity}],
  *    "verify":"allow"|"event","authorize":"allow"|"event","observe":false,
  *    "services":{"timeout_ms","max_payload_bytes","max_in_flight"},"event_timeout_ms":30000}

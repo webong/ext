@@ -140,6 +140,8 @@ package of the module except `pledge/internal/ccgo`.
 
 - Zip and gzip-compressed archive installs (see above), and peers.
 - The library interface on Windows (see above).
+- The socket backend: the Go channel runs child processes only, so a host over a connected socket is
+  `unsupported`.
 - The engine's instance and stream managers have no Go binding on any driver.
 
 ## Ledger driver

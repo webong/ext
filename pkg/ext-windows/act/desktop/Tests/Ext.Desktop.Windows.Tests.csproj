@@ -9,7 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Ext.Desktop.Windows.csproj" />
-    <None Include="../../../../../tests/fixtures/system/desktop/v1/cases.json" Link="cases.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../tests/fixtures/system/surface/v1/desktop.json" Link="cases.json" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../../../../tests/fixtures/system/codes.json" Link="codes.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

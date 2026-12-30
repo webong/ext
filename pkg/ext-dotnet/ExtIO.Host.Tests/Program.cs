@@ -4,6 +4,8 @@
 // lib/pledge/testdata/v1/host-cases.json on both, then what the cases leave to the binding.
 // Without them it says so and exits 0, or fails when EXT_HOST_REQUIRED=1. scripts/host-cases.sh
 // builds everything and runs it: dotnet run --project pkg/ext-dotnet/ExtIO.Host.Tests [fixtures-dir].
+using System.Net;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json.Nodes;
 using EXT.IO.Host;
@@ -118,6 +120,49 @@ Test("package writer ownership and scoped cleanup", () =>
         Check(!Directory.Exists(path), "concurrent dispose releases once");
     }
     finally { if (Directory.Exists(root)) Directory.Delete(root, true); }
+});
+
+Test("a guest over a connected socket", () =>
+{
+    const string descriptor = """{"apiVersion":"ext.io.pc/v1","identity":{"id":"example.socket","revision":"1"},"contracts":[{"name":"example.echo","version":"v1","operations":[{"name":"echo"}]}]}""";
+    static (Socket Ours, Socket Theirs) Pair()
+    {
+        using var listener = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        listener.Bind(new IPEndPoint(IPAddress.Loopback, 0));
+        listener.Listen(1);
+        var ours = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+        ours.Connect(listener.LocalEndPoint!);
+        return (ours, listener.Accept());
+    }
+
+    var (ours, theirs) = Pair();
+    var peer = Task.Run(() =>
+    {
+        using var stream = new NetworkStream(theirs, ownsSocket: true);
+        using var reader = new StreamReader(stream);
+        while (reader.ReadLine() is { } line)
+        {
+            var request = JsonNode.Parse(line)!;
+            var payload = request["id"]!.GetValue<string>() == "hello"
+                ? JsonNode.Parse(descriptor) : request["payload"]?.DeepClone();
+            var answer = new JsonObject { ["apiVersion"] = "ext.io.pc/v1", ["id"] = request["id"]!.DeepClone(), ["payload"] = payload };
+            stream.Write(Encoding.UTF8.GetBytes(answer.ToJsonString() + "\n"));
+        }
+    });
+    JsonNode? seen = null;
+    using (var host = engine.Socket(ours, ownClock: true, verify: offered => { seen = offered; return true; }))
+    {
+        host.Start(TimeSpan.FromSeconds(5));
+        Check(Same(seen, JsonNode.Parse(descriptor)), "verify sees the guest's own descriptor");
+        var payload = JsonNode.Parse("""{"text":"hello"}""");
+        Check(Same(host.Call("example.echo", "v1", "echo", payload, TimeSpan.FromSeconds(5)), payload), "the guest answers");
+    }
+    Check(peer.Wait(5000), "disposing the host ends the connection");
+    ours.Dispose(); // the caller's object is safe to dispose again
+
+    using var unconnected = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
+    Throws<HostException>(() => engine.Socket(unconnected), "a socket that is not connected");
+    Check(!unconnected.SafeHandle.IsInvalid && !unconnected.SafeHandle.IsClosed, "a refused socket stays the caller's");
 });
 
 // Every case of host-cases.json, on both reference guests.

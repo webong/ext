@@ -2,7 +2,7 @@ import Foundation
 import XCTest
 @testable import ExtDesktop
 
-/// Runs `tests/fixtures/system/desktop/v1/cases.json` against `ExtDesktop`.
+/// Runs `tests/fixtures/system/surface/v1/desktop.json` against `ExtDesktop`.
 final class FixtureTests: XCTestCase {
     private struct AnyJSON: Decodable {
         let value: Any
@@ -94,7 +94,7 @@ final class FixtureTests: XCTestCase {
     }
 
     func testDesktopV1Fixtures() throws {
-        let file: FixtureFile = try Fixtures.load("desktop/v1/cases.json")
+        let file: FixtureFile = try Fixtures.load("surface/v1/desktop.json")
         let codes = try Fixtures.codes()
         XCTAssertEqual(file.protocolName, DesktopWire.protocolName)
         XCTAssertEqual(file.limits.maxPoints, DesktopWire.maxPoints)

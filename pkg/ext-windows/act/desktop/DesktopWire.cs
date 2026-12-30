@@ -4,7 +4,7 @@ using System.Text.Json.Serialization;
 
 namespace Webong.Ext.Desktop.Windows;
 
-/// <summary>Stable error codes of <c>ext.system.desktop/v1</c>.</summary>
+/// <summary>Stable error codes of <c>ext.system.surface.desktop/v1</c>.</summary>
 public enum DesktopErrorCode
 {
     Invalid,
@@ -36,12 +36,16 @@ public sealed class DesktopException : Exception
     public DesktopException(DesktopErrorCode code, string message) : base(message) => ErrorCode = code;
 }
 
-/// <summary>Wire constants and validators for <c>ext.system.desktop/v1</c>.</summary>
+/// <summary>Wire constants and validators for <c>ext.system.surface.desktop/v1</c>.</summary>
 public static class DesktopWire
 {
-    public const string ContractName = "ext.system.desktop";
+    public const string ContractName = "ext.system.surface.desktop";
     public const string ContractVersion = "v1";
     public const string Protocol = ContractName + "/" + ContractVersion;
+
+    /// <summary>The contracts that the guest inside a desktop's VM serves beside this one.</summary>
+    public const string SessionContract = "ext.system.surface.session";
+    public const string MediaContract = "ext.system.media";
 
     public const int MaxPoints = 8192;
     public const double MaxScale = 4;

@@ -71,7 +71,9 @@ has the transport and native input details.
 
 Each handle is an opaque lowercase UUID bound to its guest session and
 target generation. Discovery replaces unbound candidates. A session can
-bind one target, and `close` ends that binding permanently. A handle from a
+bind one target, and `close` ends that binding permanently. The one exception is a provider of
+`ext.system.surface.desktop/v1`, whose session holds the desktop: it binds any number of that desktop's
+windows, and a window can be bound again after `close`. A handle from a
 different session, a closed binding or an earlier successful capture or
 Accessibility observation is stale. A valid handle names the original object;
 a focus change, window move or element replacement cannot select a different

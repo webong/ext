@@ -9,7 +9,10 @@ public enum VirtualizationImageConfig: Equatable, Sendable {
     /// `machine-id.bin` (Apple Silicon only).
     case macOS(bundleDirectory: URL, cpuCount: Int = 2, memoryBytes: UInt64 = 4 * 1024 * 1024 * 1024, controlPort: UInt32 = 5001)
     /// A Linux desktop VM image (kernel, optional initrd, root disk, kernel command line).
-    case linux(kernelURL: URL, initialRamdiskURL: URL? = nil, diskURL: URL, commandLine: String = "console=hvc0 root=/dev/vda rw", cpuCount: Int = 2, memoryBytes: UInt64 = 2 * 1024 * 1024 * 1024, controlPort: UInt32 = 5001)
+    case linux(kernelURL: URL, initialRamdiskURL: URL? = nil, diskURL: URL, commandLine: String = Self.linuxCommandLine, cpuCount: Int = 2, memoryBytes: UInt64 = 2 * 1024 * 1024 * 1024, controlPort: UInt32 = 5001)
+
+    /// Boots the image that `scripts/linux-desktop-vm.sh` builds.
+    public static let linuxCommandLine = "console=hvc0 root=/dev/vda rw quiet panic=-1 init=/sbin/ext-init"
 
     public var guestOS: DesktopGuestOS {
         switch self {
@@ -46,7 +49,7 @@ public final class VirtualizationVMBackend: DesktopVMBackend {
 
     /// Builds and validates a `VZVirtualMachineConfiguration` for the requested display geometry
     /// and cloned disk image without starting the VM.
-    public func makeConfiguration(spec: DesktopVMSpec, diskURL: URL, auxURL: URL? = nil) throws -> VZVirtualMachineConfiguration {
+    public func makeConfiguration(spec: DesktopVMSpec, diskURL: URL, auxURL: URL? = nil, consoleURL: URL? = nil) throws -> VZVirtualMachineConfiguration {
         guard VZVirtualMachine.isSupported else {
             throw DesktopError.unsupported("Virtualization.framework is unsupported on this host")
         }
@@ -99,7 +102,7 @@ public final class VirtualizationVMBackend: DesktopVMBackend {
             }
             let bootLoader = VZLinuxBootLoader(kernelURL: kernelURL)
             bootLoader.initialRamdiskURL = initialRamdiskURL
-            bootLoader.commandLine = commandLine
+            bootLoader.commandLine = "\(commandLine) ext.port=\(imageConfig.controlPort)"
             config.bootLoader = bootLoader
             config.platform = VZGenericPlatformConfiguration()
             config.cpuCount = max(VZVirtualMachineConfiguration.minimumAllowedCPUCount,
@@ -107,12 +110,12 @@ public final class VirtualizationVMBackend: DesktopVMBackend {
             config.memorySize = max(VZVirtualMachineConfiguration.minimumAllowedMemorySize,
                                     min(memoryBytes, VZVirtualMachineConfiguration.maximumAllowedMemorySize))
 
-            let graphics = VZVirtioGraphicsDeviceConfiguration()
-            graphics.scanouts = [VZVirtioGraphicsScanoutConfiguration(widthInPixels: pixelWidth,
-                                                                      heightInPixels: pixelHeight)]
-            config.graphicsDevices = [graphics]
-            config.keyboards = [VZUSBKeyboardConfiguration()]
-            config.pointingDevices = [VZUSBScreenCoordinatePointingDeviceConfiguration()]
+            // The guest draws its desktop itself, so the VM has no display and no input device.
+            if let consoleURL {
+                let console = VZVirtioConsoleDeviceSerialPortConfiguration()
+                console.attachment = try VZFileSerialPortAttachment(url: consoleURL, append: false)
+                config.serialPorts = [console]
+            }
         }
 
         let attachment: VZDiskImageStorageDeviceAttachment
@@ -172,7 +175,8 @@ public final class VirtualizationVMBackend: DesktopVMBackend {
 
         let config: VZVirtualMachineConfiguration
         do {
-            config = try makeConfiguration(spec: spec, diskURL: clonedDisk, auxURL: clonedAux)
+            config = try makeConfiguration(spec: spec, diskURL: clonedDisk, auxURL: clonedAux,
+                                           consoleURL: instanceDir.appendingPathComponent("console.log"))
         } catch {
             try? FileManager.default.removeItem(at: instanceDir)
             throw error
@@ -188,7 +192,7 @@ public final class VirtualizationVMBackend: DesktopVMBackend {
             controlPort: imageConfig.controlPort
         )
         do {
-            try instance.start(timeoutMS: spec.timeoutMS)
+            try instance.start(spec: spec)
         } catch {
             try? instance.stop()
             throw error
@@ -205,7 +209,7 @@ public final class VirtualizationVMBackend: DesktopVMBackend {
     }
 }
 
-/// Maps `VZError` codes to the stable `ext.system.desktop/v1` error vocabulary.
+/// Maps `VZError` codes to the stable `ext.system.surface.desktop/v1` error vocabulary.
 public func mapVirtualizationError(_ error: Error) -> DesktopError {
     if let desktopError = error as? DesktopError {
         return desktopError
@@ -236,20 +240,22 @@ public func mapVirtualizationError(_ error: Error) -> DesktopError {
 private final class VirtualizationVMInstance: NSObject, DesktopVMInstance, VZVirtualMachineDelegate {
     let guestOS: DesktopGuestOS
     let boundary = "kernel"
-    let displays: [DesktopDisplayInfo]
-    let features: DesktopFeatures
+    private(set) var desktop = ""
+    private(set) var displays: [DesktopDisplayInfo] = []
+    private(set) var features = DesktopFeatures(capture: "unsupported", pointer: "unsupported",
+                                                keyboard: "unsupported", accessibility: "unsupported")
 
     private let vm: VZVirtualMachine
     private let queue: DispatchQueue
     private let instanceDir: URL
     private let controlPort: UInt32
     private let stateLock = NSLock()
-    private var currentState: DesktopState = .running
+    private var ended = false
+    private var guest: DesktopGuest?
+    private var connection: VZVirtioSocketConnection?
 
     var state: DesktopState {
-        stateLock.lock()
-        defer { stateLock.unlock() }
-        return currentState
+        !stateLock.withLock { ended } && guest?.isOpen == true ? .running : .ended
     }
 
     init(vm: VZVirtualMachine, queue: DispatchQueue, spec: DesktopVMSpec, instanceDir: URL, controlPort: UInt32) {
@@ -258,115 +264,97 @@ private final class VirtualizationVMInstance: NSObject, DesktopVMInstance, VZVir
         self.guestOS = spec.guestOS
         self.instanceDir = instanceDir
         self.controlPort = controlPort
-        self.displays = [
-            DesktopDisplayInfo(
-                id: "display:0",
-                bounds: DesktopBounds(x: 0, y: 0, width: spec.width, height: spec.height),
-                scale: spec.scale,
-                primary: true
-            ),
-        ]
-        // Inside an isolated VM the in-VM surface guest owns the whole session, so every
-        // input kind (including pointer-move and keyboard) is supported.
-        self.features = DesktopFeatures(
-            capture: "available",
-            pointer: "available",
-            keyboard: "available",
-            accessibility: spec.guestOS == .macOS ? "available" : "unsupported",
-            inputKinds: [
-                "pointer-move", "pointer-click", "pointer-drag",
-                "pointer-scroll", "keyboard-text", "keyboard-key",
-            ]
-        )
         super.init()
         queue.sync {
             self.vm.delegate = self
         }
     }
 
-    func start(timeoutMS: Int64) throws {
-        let sem = DispatchSemaphore(value: 0)
-        var startError: Error?
-        queue.async {
-            self.vm.start { result in
-                if case .failure(let error) = result {
-                    startError = error
-                }
-                sem.signal()
+    /// Boots the VM, connects to the guest in it and has that make the desktop.
+    func start(spec: DesktopVMSpec) throws {
+        let deadline = Date().addingTimeInterval(Double(spec.timeoutMS) / 1000)
+        func left() -> Int64 { max(1, Int64(deadline.timeIntervalSinceNow * 1000)) }
+
+        let started: Result<Void, Error>? = answer(withinMS: left()) { done in self.vm.start(completionHandler: done) }
+        guard let started else { throw DesktopError.timeout("the desktop's VM did not start in time") }
+        if case .failure(let error) = started { throw mapVirtualizationError(error) }
+
+        while guest == nil {
+            if stateLock.withLock({ ended }) { throw DesktopError.unavailable("the desktop's VM stopped while it booted\(console())") }
+            guard deadline.timeIntervalSinceNow > 0 else {
+                throw DesktopError.timeout("the desktop's VM did not boot in time\(console())")
+            }
+            // The VM refuses the connection until its guest listens.
+            if let connection = connect(withinMS: left()) {
+                // The connection closes its own descriptor, and the engine closes the one it is given.
+                self.connection = connection
+                guest = try DesktopGuest(socket: dup(connection.fileDescriptor), timeoutMS: left())
+            } else {
+                Thread.sleep(forTimeInterval: 0.05)
             }
         }
-        let waitResult = sem.wait(timeout: .now() + .milliseconds(Int(min(timeoutMS, Int64(Int.max)))))
-        if waitResult == .timedOut {
-            throw DesktopError.timeout("virtual machine start timed out")
-        }
-        if let startError {
-            throw mapVirtualizationError(startError)
-        }
+        let made = try call(DesktopCreateResponse.self, "create", [
+            "width": spec.width, "height": spec.height, "scale": spec.scale, "timeout_ms": max(1, left() - 500),
+        ], withinMS: left())
+        // The VM holds its disk open. Without a name it goes with the VM, however this process ends.
+        if guestOS == .linux { try? FileManager.default.removeItem(at: instanceDir) }
+        desktop = made.desktop
+        displays = made.displays
+        features = made.features
     }
 
-    func launch(argv: [String], environment: [String: String], timeoutMS: Int64) throws -> DesktopLaunchResponse {
-        struct WireLaunch: Encodable {
-            let operation = "launch"
-            let argv: [String]
-            let environment: [String: String]
-            let timeout_ms: Int64
-        }
-        return try callGuestAgent(
-            WireLaunch(argv: argv, environment: environment, timeout_ms: timeoutMS),
-            responseType: DesktopLaunchResponse.self,
-            timeoutMS: timeoutMS
-        )
+    func currentState(withinMS: Int64) -> DesktopState {
+        guard state == .running,
+              let inside = try? call(DesktopDescribeResponse.self, "describe", ["desktop": desktop], withinMS: withinMS) else { return .ended }
+        return DesktopState(rawValue: inside.state) ?? .ended
     }
 
-    func windows(limit: Int) throws -> [DesktopWindow] {
-        struct WireWindows: Encodable {
-            let operation = "windows"
-            let limit: Int
-        }
-        let response = try callGuestAgent(
-            WireWindows(limit: limit),
-            responseType: DesktopWindowsResponse.self,
-            timeoutMS: DesktopWire.maxTimeoutMS
-        )
-        return response.windows
+    func launch(argv: [String], environment: [String: String], timeoutMS: Int64, withinMS: Int64) throws -> DesktopLaunchResponse {
+        // The variables' values are the host's, which the guest can't look up.
+        try call(DesktopLaunchResponse.self, "launch", [
+            "desktop": desktop, "argv": argv, "environment": environment.keys.sorted(), "values": environment, "timeout_ms": timeoutMS,
+        ], withinMS: withinMS)
     }
 
-    func wait(after: String, events: [String], limit: Int, timeoutMS: Int64) throws -> DesktopWaitResponse {
-        struct WireWait: Encodable {
-            let operation = "wait"
-            let after: String
-            let events: [String]
-            let limit: Int
-            let timeout_ms: Int64
-        }
-        return try callGuestAgent(
-            WireWait(after: after, events: events, limit: limit, timeout_ms: timeoutMS),
-            responseType: DesktopWaitResponse.self,
-            timeoutMS: timeoutMS
-        )
+    func windows(limit: Int, withinMS: Int64) throws -> [DesktopWindow] {
+        try call(DesktopWindowsResponse.self, "windows", ["desktop": desktop, "limit": limit], withinMS: withinMS).windows
+    }
+
+    func wait(after: String, events: [String], limit: Int, timeoutMS: Int64, withinMS: Int64) throws -> DesktopWaitResponse {
+        try call(DesktopWaitResponse.self, "wait", [
+            "desktop": desktop, "after": after, "events": events, "limit": limit, "timeout_ms": timeoutMS,
+        ], withinMS: withinMS)
+    }
+
+    func forward(contract: String, operation: String, payload: Data, withinMS: Int64) throws -> Data {
+        guard let guest else { throw DesktopError.unavailable("the desktop's VM is gone") }
+        let fields = try JSONSerialization.jsonObject(with: payload.isEmpty ? Data("{}".utf8) : payload) as? [String: Any]
+        return try guest.call(contract: contract, operation: operation, payload: fields ?? [:], timeoutMS: withinMS)
     }
 
     func stop() throws {
-        defer {
-            markEnded()
-            try? FileManager.default.removeItem(at: instanceDir)
+        guest?.end()
+        queue.sync {
+            connection?.close()
+            connection = nil
         }
-        let sem = DispatchSemaphore(value: 0)
-        var stopError: Error?
-        queue.async {
-            guard self.vm.canStop else {
-                sem.signal()
-                return
+        let deadline = Date().addingTimeInterval(15)
+        var asked = false
+        while !queue.sync(execute: { vm.state == .stopped || vm.state == .error }) {
+            guard deadline.timeIntervalSinceNow > 0 else { throw DesktopError.timeout("the desktop's VM did not stop") }
+            // A VM that is still starting can't be stopped yet.
+            if !asked && queue.sync(execute: { vm.canStop }) {
+                asked = true
+                let stopped: Result<Void, Error>? = answer(withinMS: 15_000) { done in
+                    self.vm.stop { error in done(error.map { .failure($0) } ?? .success(())) }
+                }
+                if case .failure(let error) = stopped, queue.sync(execute: { vm.state != .stopped }) { throw mapVirtualizationError(error) }
+            } else {
+                Thread.sleep(forTimeInterval: 0.02)
             }
-            self.vm.stop { error in
-                stopError = error
-                sem.signal()
-            }
         }
-        _ = sem.wait(timeout: .now() + .seconds(15))
-        if let stopError {
-            throw mapVirtualizationError(stopError)
-        }
+        markEnded()
+        try? FileManager.default.removeItem(at: instanceDir)
     }
 
     // MARK: - VZVirtualMachineDelegate
@@ -380,111 +368,50 @@ private final class VirtualizationVMInstance: NSObject, DesktopVMInstance, VZVir
     }
 
     private func markEnded() {
-        stateLock.lock()
-        currentState = .ended
-        stateLock.unlock()
+        stateLock.withLock { ended = true }
     }
 
-    // MARK: - Vsock host-guest control
+    // MARK: - The guest in the VM
 
-    private struct AgentEnvelope<Payload: Decodable>: Decodable {
-        let ok: Bool
-        let payload: Payload?
-        let code: String?
-        let message: String?
-    }
-
-    private func callGuestAgent<Req: Encodable, Resp: Decodable>(
-        _ request: Req,
-        responseType: Resp.Type,
-        timeoutMS: Int64
-    ) throws -> Resp {
-        guard state == .running else {
-            throw DesktopError.unavailable("desktop VM is not running")
+    private func call<Response: Decodable>(_ type: Response.Type, _ operation: String, _ payload: [String: Any], withinMS: Int64) throws -> Response {
+        guard let guest else { throw DesktopError.unavailable("the desktop's VM is gone") }
+        let answer = try guest.call(contract: DesktopWire.contractName, operation: operation, payload: payload, timeoutMS: withinMS)
+        do {
+            return try JSONDecoder().decode(type, from: answer)
+        } catch {
+            throw DesktopError.unavailable("the desktop's VM broke the protocol")
         }
-        let sem = DispatchSemaphore(value: 0)
-        var connectResult: Result<VZVirtioSocketConnection, Error>?
+    }
+
+    private func connect(withinMS: Int64) -> VZVirtioSocketConnection? {
+        let connected: Result<VZVirtioSocketConnection, Error>? = answer(withinMS: withinMS) { done in
+            guard let device = self.vm.socketDevices.first as? VZVirtioSocketDevice else {
+                return done(.failure(DesktopError.unavailable("the VM has no socket")))
+            }
+            device.connect(toPort: self.controlPort, completionHandler: done)
+        }
+        return try? connected?.get()
+    }
+
+    /// Runs `body` on the VM's queue and waits for the answer it gets; nil when none came in time.
+    private func answer<Value>(withinMS: Int64, _ body: @escaping (@escaping (Result<Value, Error>) -> Void) -> Void) -> Result<Value, Error>? {
+        let done = DispatchSemaphore(value: 0)
+        var result: Result<Value, Error>?
         queue.async {
-            guard let socketDevice = self.vm.socketDevices.first as? VZVirtioSocketDevice else {
-                connectResult = .failure(DesktopError.unavailable("VM has no vsock device"))
-                sem.signal()
-                return
-            }
-            socketDevice.connect(toPort: self.controlPort) { result in
-                connectResult = result
-                sem.signal()
+            body { answer in
+                result = answer
+                done.signal()
             }
         }
-        if sem.wait(timeout: .now() + .milliseconds(Int(min(timeoutMS, Int64(Int.max))))) == .timedOut {
-            throw DesktopError.timeout("guest control connection timed out")
-        }
-        let connection: VZVirtioSocketConnection
-        switch connectResult {
-        case .success(let conn):
-            connection = conn
-        case .failure(let error):
-            throw mapVirtualizationError(error)
-        case nil:
-            throw DesktopError.unavailable("guest control connection failed")
-        }
-        defer { connection.close() }
-
-        let fd = connection.fileDescriptor
-        var line = try JSONEncoder().encode(request)
-        line.append(0x0A)
-        try line.withUnsafeBytes { raw in
-            var written = 0
-            while written < raw.count {
-                let n = Darwin.write(fd, raw.baseAddress!.advanced(by: written), raw.count - written)
-                if n <= 0 {
-                    throw DesktopError.unavailable("failed writing to guest control socket")
-                }
-                written += n
-            }
-        }
-
-        var buffer = Data()
-        var chunk = [UInt8](repeating: 0, count: 4096)
-        let deadline = Date().addingTimeInterval(Double(timeoutMS) / 1000.0)
-        while Date() < deadline {
-            var pfd = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
-            let remainingMS = max(1, Int32(deadline.timeIntervalSinceNow * 1000))
-            let ready = poll(&pfd, 1, remainingMS)
-            if ready == 0 {
-                throw DesktopError.timeout("guest control call timed out")
-            }
-            if ready < 0 {
-                throw DesktopError.unavailable("guest control poll failed")
-            }
-            let n = Darwin.read(fd, &chunk, chunk.count)
-            if n <= 0 { break }
-            buffer.append(chunk, count: n)
-            if let newline = buffer.firstIndex(of: 0x0A) {
-                let frame = buffer.prefix(upTo: newline)
-                let envelope = try JSONDecoder().decode(AgentEnvelope<Resp>.self, from: frame)
-                if envelope.ok, let payload = envelope.payload {
-                    return payload
-                }
-                throw decodeAgentError(code: envelope.code ?? "unavailable", message: envelope.message ?? "guest error")
-            }
-            if buffer.count > 16 << 20 {
-                throw DesktopError.limit("guest control response exceeded 16 MiB")
-            }
-        }
-        throw DesktopError.timeout("guest control call timed out")
+        guard done.wait(timeout: .now() + .milliseconds(Int(withinMS))) == .success else { return nil }
+        return result
     }
 
-    private func decodeAgentError(code: String, message: String) -> DesktopError {
-        switch code {
-        case "invalid": return .invalid(message)
-        case "stale": return .stale(message)
-        case "limit": return .limit(message)
-        case "denied": return .denied(message)
-        case "unsupported": return .unsupported(message)
-        case "timeout": return .timeout(message)
-        case "canceled": return .canceled(message)
-        default: return .unavailable(message)
-        }
+    /// The end of what the VM printed, for an error message.
+    private func console() -> String {
+        guard let log = try? Data(contentsOf: instanceDir.appendingPathComponent("console.log")) else { return "" }
+        let end = String(decoding: log.suffix(400), as: UTF8.self).split(whereSeparator: \.isNewline).suffix(3).joined(separator: "; ")
+        return end.isEmpty ? "" : ": " + String(end.unicodeScalars.filter { !CharacterSet.controlCharacters.contains($0) }.map(Character.init))
     }
 }
 #endif

@@ -76,6 +76,14 @@ internal unsafe struct ExtSharedLibraryOptions
 }
 
 [StructLayout(LayoutKind.Sequential)]
+internal struct ExtSocketOptions
+{
+    public uint StructSize;
+    public uint Flags;
+    public nint Socket;
+}
+
+[StructLayout(LayoutKind.Sequential)]
 internal unsafe struct ExtHostServices
 {
     public uint StructSize;
@@ -107,6 +115,8 @@ internal sealed unsafe class NativeApi
     public const uint AbiVersion = 2;
     public const uint BackendExtensionContext = 3;
     public const uint BackendProcessLaunch = 5;
+    public const uint BackendSocket = 6;
+    public const uint SocketOwnClock = 1;
 
     public readonly delegate* unmanaged<byte*, nuint, ulong*, int> ObjectOpen;
     public readonly delegate* unmanaged<ulong, byte*, byte*, nuint, byte**, nuint*, int> ObjectCall;

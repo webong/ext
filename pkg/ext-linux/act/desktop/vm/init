@@ -1,0 +1,24 @@
+#!/bin/sh
+# The only init of a desktop's VM: serves one session to the host over vsock, then turns the VM off.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin LANG=C.UTF-8
+mount -t proc proc /proc
+mount -t sysfs sys /sys
+mount -t devtmpfs dev /dev 2>/dev/null
+mkdir -p /dev/pts /dev/shm
+mount -t devpts devpts /dev/pts
+for directory in /dev/shm /run /tmp; do mount -t tmpfs -o mode=1777,nosuid,nodev tmpfs "$directory"; done
+mkdir -m 1777 /tmp/.X11-unix
+ip link set lo up 2>/dev/null
+modprobe vsock
+modprobe vmw_vsock_virtio_transport # Virtualization.framework, KVM
+modprobe hv_sock 2>/dev/null        # Hyper-V
+# The desktop is made with a user namespace, which Ubuntu's kernel otherwise keeps from programs.
+echo 0 >/proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null
+port=5001
+for word in $(cat /proc/cmdline); do case $word in ext.port=*) port=${word#ext.port=} ;; esac; done
+cd /home/desktop
+HOME=/home/desktop setpriv --reuid=desktop --regid=desktop --clear-groups desktop-linux serve "$port"
+echo "the desktop guest ended with status $?"
+sync
+echo o >/proc/sysrq-trigger
+sleep 60

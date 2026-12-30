@@ -43,11 +43,13 @@ struct ext_pledge_host {
   char **arguments, **environment;
   char *directory;
   int capture, command;
+  int socket;    /* over a socket the application connected; no child */
+  int own_clock; /* the guest's clock is not ours */
   intptr_t standard[3];
   int extra_fds[62];
   size_t extra_count;
   size_t stderr_limit;
-  yyjson_doc *selection;
+  yyjson_doc *selection; /* set at create, or once by the handshake: see selected */
   uint8_t *descriptor;
   size_t descriptor_len;
   ext_pledge_policy verify, authorize;
@@ -76,6 +78,14 @@ struct ext_pledge_host {
   uint32_t reverse_mode;
   reverse_worker *queue_head, *queue_tail;
 };
+/* What the guest is held to. NULL while a guest that was given no descriptor has
+ * not yet answered the handshake; once set, it stays. */
+static yyjson_val *selected(ext_pledge_host *h) {
+  pthread_mutex_lock(&h->mu);
+  yyjson_doc *d = h->selection;
+  pthread_mutex_unlock(&h->mu);
+  return d ? yyjson_doc_get_root(d) : NULL;
+}
 static int64_t mono_ms(void) {
   struct timespec t;
   clock_gettime(CLOCK_MONOTONIC, &t);
@@ -192,6 +202,7 @@ ext_pledge_status ext_pledge_host_create(const ext_pledge_host_options *o,
   const ext_pledge_jsonline_process_launch *launch = NULL;
   const ext_pledge_backend_extension *extension = NULL;
   const ext_pledge_backend_extension_context *extension_context = NULL;
+  const ext_pledge_jsonline_socket_options *over = NULL;
   if (b->kind == EXT_PLEDGE_BACKEND_JSONLINE_PROCESS_CONFIG) {
     if (!b->config || b->config_size != sizeof(*process_config))
       return EXT_PLEDGE_INVALID;
@@ -248,13 +259,23 @@ ext_pledge_status ext_pledge_host_create(const ext_pledge_host_options *o,
         !(extension_context->connect || sends_handshake) || !extension_context->invoke ||
         !extension_context->close || !extension_context->release)
       return EXT_PLEDGE_INVALID;
+  } else if (b->kind == EXT_PLEDGE_BACKEND_JSONLINE_SOCKET) {
+    if (!b->config || b->config_size != sizeof(*over))
+      return EXT_PLEDGE_INVALID;
+    over = b->config;
+    if (over->struct_size != sizeof(*over) ||
+        (over->flags & ~EXT_PLEDGE_SOCKET_OWN_CLOCK))
+      return EXT_PLEDGE_INVALID;
   } else {
     return EXT_PLEDGE_UNSUPPORTED;
   }
-  yyjson_doc *d = ext_parse(o->descriptor, o->descriptor_len);
-  if (!d || !ext_descriptor(yyjson_doc_get_root(d))) {
-    yyjson_doc_free(d);
-    return EXT_PLEDGE_INVALID;
+  yyjson_doc *d = NULL;
+  if (!over || o->descriptor_len) {
+    d = ext_parse(o->descriptor, o->descriptor_len);
+    if (!d || !ext_descriptor(yyjson_doc_get_root(d))) {
+      yyjson_doc_free(d);
+      return EXT_PLEDGE_INVALID;
+    }
   }
   /* Fail closed rather than run a plugin without the frames it declared. A host
    * that owns the child's pipes carries them; an extension backend hands the
@@ -274,7 +295,7 @@ ext_pledge_status ext_pledge_host_create(const ext_pledge_host_options *o,
     return EXT_PLEDGE_NOMEM;
   }
   h->path = process ? strdup(process->executable) : NULL;
-  h->descriptor = malloc(o->descriptor_len);
+  h->descriptor = malloc(o->descriptor_len ? o->descriptor_len : 1);
   if ((process && !h->path) || !h->descriptor) {
     free(h->path);
     free(h->descriptor);
@@ -316,10 +337,14 @@ ext_pledge_status ext_pledge_host_create(const ext_pledge_host_options *o,
     yyjson_doc_free(d);
     return EXT_PLEDGE_IO;
   }
-  memcpy(h->descriptor, o->descriptor, o->descriptor_len);
+  if (o->descriptor_len)
+    memcpy(h->descriptor, o->descriptor, o->descriptor_len);
   h->descriptor_len = o->descriptor_len;
   h->selection = d;
-  h->threaded = process && ext_descriptor_declares_reverse(yyjson_doc_get_root(d));
+  h->socket = over != NULL;
+  h->own_clock = over && (over->flags & EXT_PLEDGE_SOCKET_OWN_CLOCK);
+  h->threaded = (process || over) && d &&
+                ext_descriptor_declares_reverse(yyjson_doc_get_root(d));
   h->frames = frames;
   h->verify = o->verify;
   h->authorize = o->authorize;
@@ -356,6 +381,13 @@ ext_pledge_status ext_pledge_host_create(const ext_pledge_host_options *o,
       return status;
     }
   }
+  if (over) { /* last, so that a create that fails leaves the socket alone */
+    ext_pledge_status status = ext_channel_adopt(over->socket, &h->channel);
+    if (status) {
+      ext_pledge_host_destroy(h);
+      return status;
+    }
+  }
   if (extension)
     h->extension = *extension;
   if (extension_context) /* only the version the backend filled in */
@@ -381,6 +413,10 @@ ext_pledge_status ext_host_command_config(ext_pledge_host *h,
     memcpy(h->extra_fds, fds, count * sizeof(int));
   h->extra_count = count;
   return EXT_PLEDGE_OK;
+}
+void ext_host_disown(ext_pledge_host *h) {
+  if (h->socket)
+    ext_channel_disown(h->channel);
 }
 ext_pledge_status ext_host_command_exit(ext_pledge_host *h, int *code) {
   pthread_mutex_lock(&h->mu);
@@ -471,10 +507,12 @@ static void observe_event(ext_pledge_host *h, const ext_pledge_call_options *opt
            yyjson_mut_obj_add_str(doc, root, "code", code) &&
            yyjson_mut_obj_add_sint(doc, root, "durationMilliseconds",
                                    mono_ms() - start);
-  yyjson_val *identity =
-      yyjson_obj_get(yyjson_doc_get_root(h->selection), "identity");
-  yyjson_mut_val *copy = yyjson_val_mut_copy(doc, identity);
-  ok = ok && copy && yyjson_mut_obj_add_val(doc, root, "identity", copy);
+  yyjson_val *identity = yyjson_obj_get(selected(h), "identity");
+  yyjson_mut_val *copy = NULL;
+  if (identity) { /* none before a guest without a descriptor has answered */
+    copy = yyjson_val_mut_copy(doc, identity);
+    ok = ok && copy && yyjson_mut_obj_add_val(doc, root, "identity", copy);
+  }
   const char *fields[] = {"contract", "operation", "id"};
   for (size_t i = 0; i < 3 && ok; i++) {
     yyjson_val *v = yyjson_obj_get(request, fields[i]);
@@ -763,8 +801,8 @@ static ext_pledge_status write_bytes(ext_pledge_host *h, const uint8_t *p, size_
     ptrdiff_t r = ext_channel_write(h->channel, p, n);
     if (!r)
       continue;
-    if (r < 0)
-      return EXT_PLEDGE_IO;
+    if (r < 0) /* closing the host shuts the stream down under us */
+      return closed(h) ? EXT_PLEDGE_CLOSED : EXT_PLEDGE_IO;
     p += r;
     n -= (size_t)r;
   }
@@ -1235,6 +1273,8 @@ static ext_pledge_status serve_reverse(const frame_call *call, yyjson_val *frame
   ext_pledge_status s = ext_reverse_request_frame(frame, &request);
   if (s)
     return s;
+  if (h->own_clock)
+    request.deadline_ms = INT64_MAX; /* its clock says nothing here */
   size_t payload_len = payload_size(&request);
   const char *refusal;
   yyjson_val *declared;
@@ -1410,8 +1450,8 @@ static ext_pledge_status exchange(ext_pledge_host *h, const uint8_t *p, size_t n
         ext_channel_read(h->channel, h->readbuf + len, h->capacity - len);
     if (!r)
       continue;
-    if (r < 0)
-      return EXT_PLEDGE_IO;
+    if (r < 0) /* closing the host shuts the stream down under us */
+      return closed(h) ? EXT_PLEDGE_CLOSED : EXT_PLEDGE_IO;
     len += (size_t)r;
   }
 }
@@ -1490,6 +1530,8 @@ static ext_pledge_status reverse_admit(ext_pledge_host *h, yyjson_val *frame,
   ext_pledge_status s = ext_reverse_request_frame(frame, &request);
   if (s)
     return s;
+  if (h->own_clock)
+    request.deadline_ms = INT64_MAX; /* its clock says nothing here */
   size_t payload_len = payload_size(&request);
   const char *code;
   yyjson_val *declared;
@@ -1795,7 +1837,7 @@ ext_pledge_status ext_pledge_host_process_id(ext_pledge_host *h, uint64_t *pid) 
   *pid = 0;
   pthread_mutex_lock(&h->mu);
   ext_pledge_status s = h->closed || h->state != EXT_PLEDGE_HOST_READY ? EXT_PLEDGE_CLOSED :
-    !h->channel ? EXT_PLEDGE_UNSUPPORTED : EXT_PLEDGE_OK;
+    !h->channel || h->socket ? EXT_PLEDGE_UNSUPPORTED : EXT_PLEDGE_OK;
   if (!s) *pid = ext_channel_process_id(h->channel);
   pthread_mutex_unlock(&h->mu);
   return s;
@@ -1809,6 +1851,55 @@ ext_pledge_status ext_pledge_host_process_stderr(ext_pledge_host *h, uint8_t *bu
   pthread_mutex_unlock(&h->mu);
   *length = channel ? ext_channel_stderr(channel, buffer, capacity) : 0;
   return EXT_PLEDGE_OK;
+}
+/* The deadline a guest is told: when the call's time runs out, or, to a guest
+ * whose clock is not ours, the latest there is. */
+static void deadline_text(const ext_pledge_host *h, int64_t remaining,
+                          char out[48]) {
+  if (h->own_clock) {
+    memcpy(out, "9999-12-31T23:59:59.000Z", 25);
+    return;
+  }
+  char stamp[40];
+  int64_t wall = ext_wall_ms() + remaining;
+  time_t seconds = (time_t)(wall / 1000);
+  struct tm t;
+  ext_gmtime(&seconds, &t);
+  strftime(stamp, sizeof(stamp), "%Y-%m-%dT%H:%M:%S", &t);
+  snprintf(out, 48, "%s.%03lldZ", stamp, (long long)(wall % 1000));
+}
+/* Runs the verify policy on the descriptor the guest is held to. */
+static ext_pledge_status verify(ext_pledge_host *h, const ext_pledge_call_options *o) {
+  int64_t start = mono_ms();
+  ext_pledge_status s =
+      (h->hooks.verify
+           ? h->hooks.verify(h->hooks.user, o, h->descriptor, h->descriptor_len)
+           : h->verify(h->user, h->descriptor, h->descriptor_len))
+          ? EXT_PLEDGE_DENIED
+          : EXT_PLEDGE_OK;
+  observe_event(h, o, "verify", NULL, s, NULL, start);
+  return s;
+}
+/* Holds a guest that was given no descriptor to the one it answered with. */
+static ext_pledge_status adopt_descriptor(ext_pledge_host *h, yyjson_val *answered) {
+  if (!ext_descriptor(answered))
+    return EXT_PLEDGE_INVALID;
+  size_t len = 0;
+  char *text = yyjson_val_write(answered, 0, &len);
+  yyjson_doc *d = text ? ext_parse((const uint8_t *)text, len) : NULL;
+  if (!d) {
+    free(text);
+    return EXT_PLEDGE_NOMEM;
+  }
+  pthread_mutex_lock(&h->mu);
+  free(h->descriptor);
+  h->descriptor = (uint8_t *)text;
+  h->descriptor_len = len;
+  h->selection = d;
+  h->threaded = ext_descriptor_declares_reverse(yyjson_doc_get_root(d));
+  pthread_mutex_unlock(&h->mu);
+  /* As for any guest without reverse operations: nothing may follow its answer. */
+  return h->threaded || h->rb_start == h->rb_len ? EXT_PLEDGE_OK : EXT_PLEDGE_INVALID;
 }
 static ext_pledge_status spawn_child(ext_pledge_host *h) {
   ext_launch launch = {
@@ -1825,6 +1916,10 @@ static ext_pledge_status spawn_child(ext_pledge_host *h) {
   if (h->closed) {
     pthread_mutex_unlock(&h->mu);
     return EXT_PLEDGE_CLOSED;
+  }
+  if (h->socket) { /* connected before the host was created */
+    pthread_mutex_unlock(&h->mu);
+    return EXT_PLEDGE_OK;
   }
   ext_pledge_status s = ext_channel_open(&launch, &channel);
   if (!s)
@@ -1845,13 +1940,10 @@ ext_pledge_status ext_pledge_host_start_with_options(ext_pledge_host *h, const e
     return EXT_PLEDGE_INVALID;
   }
   h->started = 1;
+  int adopting = !selected(h);
+  if (!adopting)
+    s = verify(h, o);
   int64_t stage_start = mono_ms();
-  if (h->hooks.verify
-          ? h->hooks.verify(h->hooks.user, o, h->descriptor, h->descriptor_len)
-          : h->verify(h->user, h->descriptor, h->descriptor_len))
-    s = EXT_PLEDGE_DENIED;
-  observe_event(h, o, "verify", NULL, s, NULL, stage_start);
-  stage_start = mono_ms();
   if (!s && canceled(o))
     s = EXT_PLEDGE_CANCELED;
   if (!s && mono_ms() >= deadline)
@@ -1870,20 +1962,16 @@ ext_pledge_status ext_pledge_host_start_with_options(ext_pledge_host *h, const e
   int handshaking = !s;
   stage_start = mono_ms();
   if (!s && !extension_backend(h)) {
-    char hello[192], stamp[40];
-    int64_t wall = ext_wall_ms() + (deadline - mono_ms());
-    time_t seconds = (time_t)(wall / 1000);
-    struct tm t;
-    ext_gmtime(&seconds, &t);
-    strftime(stamp, sizeof(stamp), "%Y-%m-%dT%H:%M:%S", &t);
+    char hello[192], date[48];
+    deadline_text(h, deadline - mono_ms(), date);
     int n = snprintf(hello, sizeof(hello),
                      "{\"apiVersion\":\"ext.io.pc/"
                      "v1\",\"id\":\"hello\",\"operation\":\"session.hello\","
-                     "\"deadline\":\"%s.%03lldZ\"}",
-                     stamp, (long long)(wall % 1000));
+                     "\"deadline\":\"%s\"}",
+                     date);
     frame_call hello_call = {h, o, deadline, "hello", 0, 0, NULL};
     s = exchange(h, (uint8_t *)hello, (size_t)n, deadline, o, &hello_call,
-                 h->threaded, &response, &doc);
+                 h->threaded || adopting, &response, &doc);
   }
   if (!s) {
     if (!doc)
@@ -1895,12 +1983,16 @@ ext_pledge_status ext_pledge_host_start_with_options(ext_pledge_host *h, const e
                      yyjson_doc_get_root(doc)))
         s = EXT_PLEDGE_MISMATCH;
     } else {
+      yyjson_val *answered = yyjson_obj_get(yyjson_doc_get_root(doc), "payload");
       s = ext_response(yyjson_doc_get_root(doc), "hello");
-      if (!s && !ext_match(yyjson_doc_get_root(h->selection),
-                           yyjson_obj_get(yyjson_doc_get_root(doc), "payload")))
+      if (!s && adopting)
+        s = adopt_descriptor(h, answered);
+      else if (!s && !ext_match(yyjson_doc_get_root(h->selection), answered))
         s = EXT_PLEDGE_MISMATCH;
     }
   }
+  if (!s && adopting)
+    s = verify(h, o);
   if (!s && handshaking) {
     /* The handshake matched: reverse calls may be served. */
     pthread_mutex_lock(&h->mu);
@@ -1966,8 +2058,7 @@ static ext_pledge_status invoke_impl(ext_pledge_host *h, const uint8_t *input, s
   }
   yyjson_val *r = yyjson_doc_get_root(request);
   int64_t wall_deadline;
-  ext_pledge_status s =
-      ext_request(yyjson_doc_get_root(h->selection), r, &wall_deadline);
+  ext_pledge_status s = ext_request(selected(h), r, &wall_deadline);
   if (s) {
     observe_event(h, o, "invoke", r, s, NULL, stage_start);
     yyjson_doc_free(request);
@@ -2154,8 +2245,7 @@ static ext_pledge_status call_impl(ext_pledge_host *h, const uint8_t *input, siz
     status = EXT_PLEDGE_CANCELED;
     goto done;
   }
-  yyjson_val *operation =
-      ext_lookup(yyjson_doc_get_root(h->selection), ref, name);
+  yyjson_val *selection = selected(h), *operation = ext_lookup(selection, ref, name);
   if (!operation) {
     observe_event(h, options, "invoke", call, EXT_PLEDGE_UNSUPPORTED, NULL, started);
     status = EXT_PLEDGE_UNSUPPORTED;
@@ -2180,14 +2270,9 @@ static ext_pledge_status call_impl(ext_pledge_host *h, const uint8_t *input, siz
   }
   uint64_t sequence = ++h->next;
   pthread_mutex_unlock(&h->mu);
-  char id[32], stamp[40], date[48];
+  char id[32], date[48];
   snprintf(id, sizeof(id), "%llu", (unsigned long long)sequence);
-  int64_t wall = ext_wall_ms() + options->timeout_ms;
-  time_t seconds = (time_t)(wall / 1000);
-  struct tm t;
-  ext_gmtime(&seconds, &t);
-  strftime(stamp, sizeof(stamp), "%Y-%m-%dT%H:%M:%S", &t);
-  snprintf(date, sizeof(date), "%s.%03lldZ", stamp, (long long)(wall % 1000));
+  deadline_text(h, options->timeout_ms, date);
   yyjson_mut_doc *request = yyjson_mut_doc_new(NULL);
   if (!request) {
     status = EXT_PLEDGE_NOMEM;
@@ -2203,7 +2288,7 @@ static ext_pledge_status call_impl(ext_pledge_host *h, const uint8_t *input, siz
   const char *keys[] = {"plugin", "contract", "operation", "surface",
                         "payload"};
   yyjson_val *values[] = {
-      yyjson_obj_get(yyjson_doc_get_root(h->selection), "identity"), ref, name,
+      yyjson_obj_get(selection, "identity"), ref, name,
       yyjson_obj_get(operation, "surface"), yyjson_obj_get(call, "payload")};
   for (size_t i = 0; i < 5 && ok; i++)
     if (values[i]) {
@@ -2257,14 +2342,14 @@ int ext_host_serves(ext_pledge_host *h, yyjson_val *ref) {
   size_t i, n;
   yyjson_val *c;
   yyjson_arr_foreach(
-      yyjson_obj_get(yyjson_doc_get_root(h->selection), "contracts"), i, n,
+      yyjson_obj_get(selected(h), "contracts"), i, n,
       c) if (ext_same_ref(c, ref)) return 1;
   return 0;
 }
 int ext_host_serves_operation(ext_pledge_host *h, yyjson_val *ref, const char *operation) {
   size_t i, n, j, m;
   yyjson_val *c, *op;
-  yyjson_arr_foreach(yyjson_obj_get(yyjson_doc_get_root(h->selection), "contracts"), i, n, c) {
+  yyjson_arr_foreach(yyjson_obj_get(selected(h), "contracts"), i, n, c) {
     if (!ext_same_ref(c, ref)) continue;
     yyjson_arr_foreach(yyjson_obj_get(c, "operations"), j, m, op)
       if (yyjson_equals_str(yyjson_obj_get(op, "name"), operation)) return 1;

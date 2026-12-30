@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "about": "The cases of ext.system.desktop/v1 (docs/adr-agent-desktop.md), run by every binding. A request case's code is null when the request is valid, else the code it fails with. A response case is checked against its request where it has one. operation_errors lists, for each code an operation can fail with, one situation that produces it; a provider's live tests reproduce them. Error text is never part of a case.",
-  "protocol": "ext.system.desktop/v1",
+  "about": "The cases of ext.system.surface.desktop/v1 (docs/adr-agent-desktop.md), run by every binding. A request case's code is null when the request is valid, else the code it fails with. A response case is checked against its request where it has one. operation_errors lists, for each code an operation can fail with, one situation that produces it; a provider's live tests reproduce them. Error text is never part of a case.",
+  "protocol": "ext.system.surface.desktop/v1",
   "limits": {"maxPoints": 8192, "maxScale": 4, "maxDisplays": 16, "maxCreateTimeoutMs": 600000, "maxTimeoutMs": 30000, "maxArgs": 256, "maxArgBytes": 32768, "maxEnvNames": 256, "maxEnvNameBytes": 256, "maxWindows": 256, "maxEvents": 256, "maxRegions": 64, "maxCursorBytes": 256, "maxProcessStartIdBytes": 256},
   "boundaries": ["in-process", "process", "confined", "runtime", "container", "kernel"],
   "operations": ["create", "describe", "launch", "windows", "wait", "destroy"],

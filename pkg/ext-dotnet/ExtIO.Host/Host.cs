@@ -1,3 +1,4 @@
+using System.Net.Sockets;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -143,6 +144,44 @@ public sealed unsafe class Engine
     }
 
     /// <summary>
+    /// A host for a guest at the other end of <paramref name="socket"/>, a connected stream socket the
+    /// application opened, such as one in a virtual machine. The host works on a handle of its own and
+    /// <paramref name="socket"/> is disposed once this returns. If it throws, the socket stays the caller's.
+    /// The engine authenticates nobody. Without a <paramref name="descriptor"/> the guest's own is taken,
+    /// and <paramref name="verify"/> sees that one, after the handshake and before any call. Set
+    /// <paramref name="ownClock"/> when the guest's clock is not this machine's: deadlines then say
+    /// nothing to it, and only a call's timeout bounds the call.
+    /// </summary>
+    public Host Socket(Socket socket, JsonNode? descriptor = null, bool ownClock = false, Policy? verify = null, Policy? authorize = null)
+    {
+        var options = new ExtSocketOptions
+        {
+            StructSize = (uint)sizeof(ExtSocketOptions),
+            Flags = ownClock ? NativeApi.SocketOwnClock : 0,
+            Socket = NativeSocket.Duplicate(socket),
+        };
+        var backend = new ExtBackendOptions
+        {
+            StructSize = (uint)sizeof(ExtBackendOptions),
+            Kind = NativeApi.BackendSocket,
+            Config = &options,
+            ConfigSize = (nuint)sizeof(ExtSocketOptions),
+        };
+        Host host;
+        try
+        {
+            host = new Host(this, descriptor is null ? [] : Encode(descriptor), &backend, verify, authorize, null);
+        }
+        catch
+        {
+            NativeSocket.Close(options.Socket);
+            throw;
+        }
+        socket.Dispose();
+        return host;
+    }
+
+    /// <summary>
     /// Acquires EXT_HOME's fail-fast package writer lock. Dispose after the complete
     /// read/modify/write operation. Existing locks are never recovered by age.
     /// </summary>
@@ -238,7 +277,7 @@ public sealed unsafe class Engine
 }
 
 /// <summary>
-/// One session with one plugin. Use <see cref="Engine.Process"/> or <see cref="Engine.SharedLibrary"/>.
+/// One session with one plugin. Use <see cref="Engine.Process"/>, <see cref="Engine.Socket"/> or <see cref="Engine.SharedLibrary"/>.
 /// Calls may come from several threads; the engine serializes them for a process or a shared
 /// library. A <see cref="CancellationToken"/> cancels a call in progress. <see cref="Close"/>
 /// aborts; <see cref="Dispose"/> closes, waits for the calls in flight to return and frees the host.

@@ -4082,6 +4082,8 @@
             "pkg/ext-windows/web/**",
             "scripts/dotnet/**",
             "scripts/ci/jobs/runtime/windows/desktop.sh",
+            "pkg/ext-windows/act/desktop/**",
+            "pkg/ext-dotnet/ExtIO.Host/**",
             "pkg/ext-windows/act/capture/surface/**",
             "tests/fixtures/system/pointer/**",
             "tests/crosslang/pointer_provider_test.go",
@@ -4127,6 +4129,7 @@
             "pkg/ext-windows/int/model/**",
             "pkg/ext-windows/act/capture/audio/**",
             "pkg/ext-windows/act/clipboard/**",
+            "pkg/ext-windows/act/desktop/**",
             "pkg/ext-windows/act/capture/surface/**",
             "pkg/ext-windows/web/**",
             "scripts/ci/jobs/runtime/windows/libraries.sh",
@@ -4235,6 +4238,29 @@
                 "go_cache": "true",
                 "dotnet": "8.0.x"
               }
+            }
+          ]
+        },
+        "compositor": {
+          "pr_paths": [
+            "pkg/ext-linux/act/desktop/**",
+            "lib/pledge/include/**",
+            "lib/pledge/src/**",
+            "util/**",
+            "tests/fixtures/system/surface/**",
+            "scripts/linux-desktop.sh",
+            "scripts/ci/jobs/runtime/linux/compositor.sh"
+          ],
+          "cells": [
+            {
+              "name": "runtime/linux (compositor, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/runtime/linux/compositor.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {},
+              "timeout": 20
             }
           ]
         },

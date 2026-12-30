@@ -14,9 +14,10 @@ from a prepared bundle, but nothing yet serves its desktop from inside, so `crea
   provider ends.
 - `DesktopGuest.swift` calls the guest in the VM over vsock through Ext's engine (`ExtHost`), one call at a time. A
   desktop whose guest does not answer in time has ended.
-- `DesktopManager.swift` answers `create`, `describe` and `destroy`, and passes everything else on: the
-  rest of `ext.system.surface.desktop/v1`, `ext.system.surface.session/v1` and `ext.system.media/v1`. Handles
-  are the inner guest's own, and a VM can't claim one that another VM issued.
+- `Desktops.swift` serves `ext.system.surface.desktop/v1`, `ext.system.surface.session/v1` and
+  `ext.system.media/v1` with [`lib/surface`](../../../../lib/surface/README.md), which checks each call, keeps
+  the limit and knows which VM a handle belongs to. `Sources/CExtSurface` compiles it from source, with no
+  library to build first.
 - `destroy` returns once the VM has stopped. If it does not stop, the handle and its slot stay, and
   `destroy` can be called again.
 - Apple allows two macOS VMs at a time, and a third is `limit`. Linux VMs don't count.
@@ -24,6 +25,6 @@ from a prepared bundle, but nothing yet serves its desktop from inside, so `crea
 ## Testing
 
 ```sh
-swift test --package-path pkg/ext-darwin/act/desktop   # the fixtures, a scripted guest and a fake VM
+swift test --package-path pkg/ext-darwin/act/desktop   # a scripted guest and a fake VM
 scripts/linux-desktop-vm-macos.sh IMAGE                # boots real VMs; not in CI
 ```

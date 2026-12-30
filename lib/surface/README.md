@@ -45,4 +45,5 @@ EXT_SURFACE_SANITIZE=thread scripts/surface-test.sh
 
 CMake builds `ext_surface_static`, and `ext_surface_shared` with `-DEXT_SURFACE_SHARED=ON`. It has no
 release yet. [`system.desktop.linux`](../../pkg/ext-linux/act/desktop/guest/README.md) links the static
-library.
+library, [`ExtDesktop`](../../pkg/ext-darwin/act/desktop/README.md) on macOS compiles the sources into its
+Swift package, and [`Ext.Desktop.Windows`](../../pkg/ext-windows/act/desktop/README.md) loads the shared one.

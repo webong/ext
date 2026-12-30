@@ -46,26 +46,26 @@ final class DesktopGuestTests: XCTestCase {
         let requests = Requests()
         let desktop = try guest([Self.hello, #"{"apiVersion":"ext.io.pc/v1","id":"1","payload":{"a":1}}"#, #"{"apiVersion":"ext.io.pc/v1","id":"2","error":{"code":"stale","message":"gone"}}"#,
                              #"{"apiVersion":"ext.io.pc/v1","id":"3","error":{"code":"operation_failed","message":"no"}}"#], requests: requests)
-        XCTAssertEqual(try desktop.call(contract: "c", operation: "go", payload: ["timeout_ms": 30_000], timeoutMS: 5_000), Data(#"{"a":1}"#.utf8))
+        XCTAssertEqual(try desktop.call(contract: "c", operation: "go", request: Data(#"{"timeout_ms":30000}"#.utf8), timeoutMS: 5_000), Data(#"{"a":1}"#.utf8))
         let request = try XCTUnwrap(requests.last)
         XCTAssertEqual(request["surface"] as? String, "action")
         XCTAssertEqual((request["plugin"] as? [String: String])?["id"], "g")
-        XCTAssertEqual((request["payload"] as? [String: Int])?["timeout_ms"], 4_500, "the guest must answer before the caller gives up")
-        assertCode("stale") { try desktop.call(contract: "c", operation: "go", payload: [:], timeoutMS: 1_000) }
-        assertCode("unavailable") { try desktop.call(contract: "c", operation: "go", payload: [:], timeoutMS: 1_000) }
-        assertCode("unsupported") { try desktop.call(contract: "c", operation: "stop", payload: [:], timeoutMS: 1_000) }
+        XCTAssertEqual((request["payload"] as? [String: Int])?["timeout_ms"], 30_000)
+        assertCode("stale") { try desktop.call(contract: "c", operation: "go", request: Data("{}".utf8), timeoutMS: 1_000) }
+        assertCode("unavailable") { try desktop.call(contract: "c", operation: "go", request: Data("{}".utf8), timeoutMS: 1_000) }
+        assertCode("unsupported") { try desktop.call(contract: "c", operation: "stop", request: Data("{}".utf8), timeoutMS: 1_000) }
         XCTAssertTrue(desktop.isOpen, "a refusal keeps the desktop")
     }
 
     func testALateOrWrongAnswerEndsTheDesktop() throws {
         let silent = try guest([Self.hello])
-        assertCode("timeout") { try silent.call(contract: "c", operation: "go", payload: [:], timeoutMS: 50) }
+        assertCode("timeout") { try silent.call(contract: "c", operation: "go", request: Data("{}".utf8), timeoutMS: 50) }
         XCTAssertFalse(silent.isOpen)
-        assertCode("unavailable") { try silent.call(contract: "c", operation: "go", payload: [:], timeoutMS: 50) }
+        assertCode("unavailable") { try silent.call(contract: "c", operation: "go", request: Data("{}".utf8), timeoutMS: 50) }
 
         for answer in [#"{"apiVersion":"ext.io.pc/v1","id":"9","payload":{}}"#, "nonsense", #"{"apiVersion":"ext.io.pc/v1","id":"1"}"#] {
             let wrong = try guest([Self.hello, answer])
-            assertCode("unavailable") { try wrong.call(contract: "c", operation: "go", payload: [:], timeoutMS: 1_000) }
+            assertCode("unavailable") { try wrong.call(contract: "c", operation: "go", request: Data("{}".utf8), timeoutMS: 1_000) }
             XCTAssertFalse(wrong.isOpen)
         }
         assertCode("unavailable") { try guest([#"{"apiVersion":"ext.io.pc/v1","id":"hello","payload":{}}"#]) }

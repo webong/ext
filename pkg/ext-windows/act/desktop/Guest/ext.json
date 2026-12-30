@@ -16,6 +16,11 @@
       "name": "engine",
       "path": "ext_pledge_host.dll",
       "sha256": ""
+    },
+    {
+      "name": "surface",
+      "path": "ext_surface.dll",
+      "sha256": ""
     }
   ],
   "entrypoints": [

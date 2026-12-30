@@ -1,6 +1,5 @@
 using System.Reflection;
 using System.Security.Cryptography;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 using EXT.IO.Guest;
 using Webong.Ext.Desktop.Windows;
@@ -36,9 +35,9 @@ catch (DesktopException ex)
     return 1;
 }
 
-using var manager = new DesktopManager(new HcsVmBackend(imageConfig));
-new Guest(descriptor, (contract, operation, payload) => Handle(manager, contract, operation, payload),
-    maxCall: TimeSpan.FromMilliseconds(DesktopWire.MaxCreateTimeoutMs), redactErrors: true).ServeStdio();
+using var desktops = new Desktops(new HcsVmBackend(imageConfig));
+new Guest(descriptor, (contract, operation, payload) => Handle(desktops, contract, operation, payload),
+    maxCall: TimeSpan.FromMilliseconds(Desktops.MaxCreateTimeoutMs), redactErrors: true).ServeStdio();
 return 0;
 
 static HcsImageConfig LoadImageConfig()
@@ -61,32 +60,13 @@ static HcsImageConfig LoadImageConfig()
         "set EXT_DESKTOP_WINDOWS_DISK or EXT_DESKTOP_LINUX_KERNEL and EXT_DESKTOP_LINUX_DISK");
 }
 
-static JsonNode? Handle(DesktopManager manager, string contract, string operation, JsonNode? payload)
+static JsonNode? Handle(Desktops desktops, string contract, string operation, JsonNode? payload)
 {
     // The answer needs some of the time too: a call that is late ends this guest and every desktop.
-    long time = Math.Max(1, (long)(Guest.CurrentCall?.Remaining.TotalMilliseconds ?? DesktopWire.MaxTimeoutMs) - 500);
+    long time = Math.Max(1, (long)(Guest.CurrentCall?.Remaining.TotalMilliseconds ?? 30_000) - 500);
     try
     {
-        if (contract != DesktopWire.ContractName)
-            return manager.Forward(contract, operation, payload, time);
-        var json = payload?.ToJsonString() ?? "{}";
-        object result = operation switch
-        {
-            "create" => manager.Create(Decode<DesktopCreateRequest>(json), time),
-            "describe" => manager.Describe(Decode<DesktopHandleRequest>(json), time),
-            "launch" => manager.Launch(Decode<DesktopLaunchRequest>(json), time),
-            "windows" => manager.Windows(Decode<DesktopWindowsRequest>(json), time),
-            "wait" => manager.Wait(Decode<DesktopWaitRequest>(json), time),
-            "destroy" => manager.Destroy(Decode<DesktopHandleRequest>(json)),
-            _ => throw new RemoteError("unsupported", "unknown desktop operation"),
-        };
-        return JsonSerializer.SerializeToNode(result, result.GetType(), DesktopWire.JsonOptions);
+        return JsonNode.Parse(desktops.Call(contract, operation, payload?.ToJsonString() ?? "{}", time));
     }
-    catch (RemoteError) { throw; }
     catch (DesktopException ex) { throw new RemoteError(ex.Code, ex.Message); }
-    catch (JsonException) { throw new RemoteError("invalid", "invalid desktop request"); }
 }
-
-static T Decode<T>(string json) =>
-    JsonSerializer.Deserialize<T>(json, DesktopWire.JsonOptions)
-    ?? throw new DesktopException(DesktopErrorCode.Invalid, "request payload is required");

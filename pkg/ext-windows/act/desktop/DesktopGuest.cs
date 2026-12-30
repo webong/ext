@@ -7,7 +7,7 @@ namespace Webong.Ext.Desktop.Windows;
 
 /// <summary>
 /// The desktop guest inside a VM, over the VM's socket. The engine (<c>ExtIO.Host</c>) hosts it, so what
-/// it sends is checked and bounded there; this adds what the desktop contracts say about time and errors.
+/// it sends is checked and bounded there; this adds what the desktop contracts say about errors.
 /// </summary>
 internal sealed class DesktopGuest : IDisposable
 {
@@ -50,20 +50,13 @@ internal sealed class DesktopGuest : IDisposable
         }
     }
 
-    /// <summary>
-    /// Makes one call and returns its payload. The guest gets less time than the caller, so that a call
-    /// that runs out of it is still answered.
-    /// </summary>
-    public JsonObject Call(string contract, string operation, JsonObject payload, long timeoutMs)
+    /// <summary>Makes one call and returns its answer. A guest that has not answered in time has ended.</summary>
+    public string Call(string contract, string operation, string request, long timeoutMs)
     {
-        payload = payload.DeepClone().AsObject();
-        long left = Math.Max(1, timeoutMs - 500);
-        // A timeout out of range stays as it is, for the guest to refuse.
-        if (payload["timeout_ms"] is JsonValue value && Whole(value) is { } asked && asked > left && asked <= DesktopWire.MaxTimeoutMs)
-            payload["timeout_ms"] = left;
         try
         {
-            if (host.Call(contract, "v1", operation, payload, Bounded(timeoutMs)) is JsonObject answer) return answer;
+            if (host.Call(contract, "v1", operation, JsonNode.Parse(request), Bounded(timeoutMs)) is JsonObject answer)
+                return answer.ToJsonString();
         }
         catch (Exception error)
         {
@@ -78,18 +71,12 @@ internal sealed class DesktopGuest : IDisposable
 
     private static TimeSpan Bounded(long timeoutMs) => TimeSpan.FromMilliseconds(Math.Clamp(timeoutMs, 1, uint.MaxValue));
 
-    private static long? Whole(JsonValue value) =>
-        value.TryGetValue(out long whole) ? whole : value.TryGetValue(out int small) ? small : null;
-
     private static DesktopException Broken() => new(DesktopErrorCode.Unavailable, "the desktop's VM broke the protocol");
 
     /// <summary>What the engine or the guest reported. A code outside the contract's becomes <c>unavailable</c>.</summary>
     private static DesktopException Failed(Exception error) => error switch
     {
-        RemoteException remote => new DesktopException(
-            DesktopWire.ValidErrorCodes.Contains(remote.ErrorCode)
-                ? Enum.Parse<DesktopErrorCode>(remote.ErrorCode, ignoreCase: true) : DesktopErrorCode.Unavailable,
-            remote.Message),
+        RemoteException remote => new DesktopException(DesktopException.Of(remote.ErrorCode), remote.Message),
         HostException { Status: "timeout" } => new DesktopException(DesktopErrorCode.Timeout, "the desktop did not answer and was ended"),
         HostException { Status: "unsupported" } => new DesktopException(DesktopErrorCode.Unsupported, "the desktop's VM does not serve this operation"),
         HostException { Status: "invalid" or "mismatch" or "protocol" } or JsonException => Broken(),

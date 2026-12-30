@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # The Windows .NET system libraries (audio, clipboard, surface, network, model, WebView2). Needs the .NET 8 SDK;
-# the tests run on Windows, and the desktop's need the engine: name its library in EXT_HOST_LIBRARY.
+# the tests run on Windows, and the desktop's need the engine and lib/surface: name them in
+# EXT_HOST_LIBRARY and EXT_SURFACE_LIBRARY.
 #   test   every test project; tests that need a device or a clipboard skip and say why
 #   pack   pack the NuGet libraries at 0.0.0-ci and check no package carries its tests
 . "$(dirname "$0")/common.sh"

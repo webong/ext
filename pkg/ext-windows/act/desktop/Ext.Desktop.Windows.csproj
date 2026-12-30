@@ -4,6 +4,7 @@
     <TargetFramework>net8.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>Ext.Desktop.Windows</AssemblyName>
     <RootNamespace>Webong.Ext.Desktop.Windows</RootNamespace>
     <PackageId>Ext.Desktop.Windows</PackageId>

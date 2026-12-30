@@ -1,9 +1,14 @@
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
-using System.Text.Json;
 using System.Text.Json.Nodes;
 
 namespace Webong.Ext.Desktop.Windows;
+
+public enum DesktopGuestOs
+{
+    Windows,
+    Linux,
+}
 
 /// <summary>Base image and compute settings for a Hyper-V HCS VM desktop.</summary>
 public sealed record HcsImageConfig(
@@ -27,12 +32,13 @@ public sealed record HcsImageConfig(
 /// Ext's Windows VM desktop provider built directly on the Hyper-V Host Compute Service
 /// (<c>computecore.dll</c>, HCS schema v2; <c>docs/adr-agent-desktop.md</c>, decision 10).
 /// </summary>
-public sealed class HcsVmBackend : IDesktopVmBackend
+public sealed class HcsVmBackend : IDesktopBackend
 {
     private readonly HcsImageConfig imageConfig;
     private readonly string cloneDirectory;
 
-    public DesktopGuestOs GuestOs => imageConfig.GuestOs;
+    public string Boundary => "kernel";
+    public int MaxDesktops => 16;
 
     public HcsVmBackend(HcsImageConfig imageConfig, string? cloneDirectory = null)
     {
@@ -44,10 +50,10 @@ public sealed class HcsVmBackend : IDesktopVmBackend
     /// Builds the HCS schema v2 JSON document for a Windows or Linux VM desktop.
     /// Enhanced mode video/RDP redirection is explicitly left off so host clipboard never leaks.
     /// </summary>
-    public static string BuildComputeSystemConfig(HcsImageConfig image, DesktopVmSpec spec, string diskPath)
+    public static string BuildComputeSystemConfig(HcsImageConfig image, string diskPath)
     {
         if (string.IsNullOrWhiteSpace(diskPath))
-            throw DesktopWire.Invalid("disk path is required");
+            throw new DesktopException(DesktopErrorCode.Invalid, "disk path is required");
 
         int memoryMb = Math.Max(512, image.MemoryMb);
         int cpuCount = Math.Max(1, image.ProcessorCount);
@@ -159,14 +165,16 @@ public sealed class HcsVmBackend : IDesktopVmBackend
         return error;
     }
 
-    public IDesktopVmInstance CreateVm(DesktopVmSpec spec)
+    public IDesktopMachine Open(DesktopSize size, long withinMs)
     {
+        long deadline = Environment.TickCount64 + withinMs;
         if (!OperatingSystem.IsWindows())
             throw new DesktopException(DesktopErrorCode.Unsupported, "Hyper-V HCS requires Windows");
         if (!File.Exists(imageConfig.BaseDiskPath))
             throw new DesktopException(DesktopErrorCode.Unavailable, "base VM disk image not found");
 
-        string instanceDir = Path.Combine(cloneDirectory, $"ext-hcs-{spec.Handle}");
+        string id = Guid.NewGuid().ToString("D");
+        string instanceDir = Path.Combine(cloneDirectory, $"ext-hcs-{id}");
         Directory.CreateDirectory(instanceDir);
         string clonedDisk = Path.Combine(instanceDir, "disk.vhdx");
         try
@@ -185,13 +193,12 @@ public sealed class HcsVmBackend : IDesktopVmBackend
         {
             // The VM's account gets access to its files, so it is given copies and the image's own stay as they are.
             var image = imageConfig with { KernelPath = CopyFor(imageConfig.KernelPath, instanceDir), InitrdPath = CopyFor(imageConfig.InitrdPath, instanceDir) };
-            string configJson = BuildComputeSystemConfig(image, spec, clonedDisk);
+            string configJson = BuildComputeSystemConfig(image, clonedDisk);
             foreach (var file in new[] { clonedDisk, image.KernelPath, image.InitrdPath })
-                if (file is not null) Check(HcsNative.HcsGrantVmAccess(spec.Handle, file), "HcsGrantVmAccess");
-            long deadline = Environment.TickCount64 + spec.TimeoutMs;
-            Run(op => HcsNative.HcsCreateComputeSystem(spec.Handle, configJson, op, 0, out system), Left(deadline), "HcsCreateComputeSystem");
+                if (file is not null) Check(HcsNative.HcsGrantVmAccess(id, file), "HcsGrantVmAccess");
+            Run(op => HcsNative.HcsCreateComputeSystem(id, configJson, op, 0, out system), Left(deadline), "HcsCreateComputeSystem");
             Run(op => HcsNative.HcsStartComputeSystem(system, op, null), Left(deadline), "HcsStartComputeSystem");
-            instance = new HcsVmInstance(system, spec, instanceDir);
+            instance = new HcsVmInstance(system, instanceDir);
             instance.Open(imageConfig.ControlServiceId, deadline);
             return instance;
         }
@@ -274,29 +281,22 @@ public sealed class HcsVmBackend : IDesktopVmBackend
     }
 }
 
-internal sealed class HcsVmInstance : IDesktopVmInstance
+internal sealed class HcsVmInstance : IDesktopMachine
 {
     private readonly object gate = new();
     private readonly string instanceDir;
-    private readonly DesktopVmSpec spec;
     private nint system;
     private DesktopGuest? guest;
 
-    public string Desktop { get; private set; } = "";
-    public DesktopGuestOs GuestOs => spec.GuestOs;
-    public string Boundary => "kernel";
-    public IReadOnlyList<DesktopDisplayInfo> Displays { get; private set; } = [];
-    public DesktopFeatures Features { get; private set; } = new();
-    public DesktopState State => guest is { IsOpen: true } ? DesktopState.Running : DesktopState.Ended;
+    public bool IsRunning => guest is { IsOpen: true };
 
-    public HcsVmInstance(nint system, DesktopVmSpec spec, string instanceDir)
+    public HcsVmInstance(nint system, string instanceDir)
     {
         this.system = system;
-        this.spec = spec;
         this.instanceDir = instanceDir;
     }
 
-    /// <summary>Connects to the guest in the VM once it has booted, and has it make the desktop.</summary>
+    /// <summary>Connects to the guest in the VM once it has booted.</summary>
     public void Open(Guid service, long deadline)
     {
         // The socket's address is the VM's runtime ID, which Hyper-V chooses.
@@ -322,58 +322,10 @@ internal sealed class HcsVmInstance : IDesktopVmInstance
             }
             guest = new DesktopGuest(socket, HcsVmBackend.Left(deadline));
         }
-        var made = Call<DesktopCreateResponse>("create", new JsonObject
-        {
-            ["width"] = spec.Width,
-            ["height"] = spec.Height,
-            ["scale"] = spec.Scale,
-            ["timeout_ms"] = Math.Max(1, HcsVmBackend.Left(deadline) - 500),
-        }, HcsVmBackend.Left(deadline));
-        Desktop = made.Desktop ?? "";
-        Displays = made.Displays ?? [];
-        Features = made.Features ?? new();
     }
 
-    public DesktopState CurrentState(long withinMs)
-    {
-        try
-        {
-            return State == DesktopState.Running &&
-                Call<DesktopDescribeResponse>("describe", new JsonObject { ["desktop"] = Desktop }, withinMs).State == "running"
-                ? DesktopState.Running : DesktopState.Ended;
-        }
-        catch (DesktopException)
-        {
-            return DesktopState.Ended;
-        }
-    }
-
-    public DesktopLaunchResponse Launch(IReadOnlyList<string> argv, IReadOnlyDictionary<string, string> environment, long timeoutMs, long withinMs) =>
-        Call<DesktopLaunchResponse>("launch", new JsonObject
-        {
-            ["desktop"] = Desktop,
-            ["argv"] = Strings(argv),
-            ["environment"] = Strings(environment.Keys),
-            // The variables' values are the host's, which the guest can't look up.
-            ["values"] = new JsonObject(environment.Select(pair => new KeyValuePair<string, JsonNode?>(pair.Key, JsonValue.Create(pair.Value)))),
-            ["timeout_ms"] = timeoutMs,
-        }, withinMs);
-
-    public IReadOnlyList<DesktopWindow> Windows(int limit, long withinMs) =>
-        Call<DesktopWindowsResponse>("windows", new JsonObject { ["desktop"] = Desktop, ["limit"] = limit }, withinMs).Windows ?? [];
-
-    public DesktopWaitResponse Wait(string after, IReadOnlyList<string> events, int limit, long timeoutMs, long withinMs) =>
-        Call<DesktopWaitResponse>("wait", new JsonObject
-        {
-            ["desktop"] = Desktop,
-            ["after"] = after,
-            ["events"] = Strings(events),
-            ["limit"] = limit,
-            ["timeout_ms"] = timeoutMs,
-        }, withinMs);
-
-    public JsonObject Forward(string contract, string operation, JsonObject payload, long withinMs) =>
-        (guest ?? throw new DesktopException(DesktopErrorCode.Unavailable, "the desktop's VM is gone")).Call(contract, operation, payload, withinMs);
+    public string Call(string contract, string operation, string request, long withinMs) =>
+        (guest ?? throw new DesktopException(DesktopErrorCode.Unavailable, "the desktop's VM is gone")).Call(contract, operation, request, withinMs);
 
     public void Stop()
     {
@@ -393,22 +345,6 @@ internal sealed class HcsVmInstance : IDesktopVmInstance
             system = 0;
         }
         HcsVmBackend.TryDeleteDirectory(instanceDir);
-    }
-
-    public void Dispose() => Stop();
-
-    private static JsonArray Strings(IEnumerable<string> values) => new(values.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray());
-
-    private T Call<T>(string operation, JsonObject payload, long withinMs)
-    {
-        try
-        {
-            return Forward(DesktopWire.ContractName, operation, payload, withinMs).Deserialize<T>(DesktopWire.JsonOptions)!;
-        }
-        catch (JsonException)
-        {
-            throw new DesktopException(DesktopErrorCode.Unavailable, "the desktop's VM broke the protocol");
-        }
     }
 
     private sealed class HvSocketEndPoint(Guid vmId, Guid serviceId) : System.Net.EndPoint

@@ -185,7 +185,7 @@ and whether `none` becomes a class every runner must enforce is an open question
 | Piece | Home |
 | --- | --- |
 | Fixtures | `tests/fixtures/system/surface/v1/desktop.json`, plus a desktop endpoint case in `tests/fixtures/system/media/v1` |
-| The contracts' rules, and what every provider with a machine per desktop does alike (limit, handles, which desktop a window belongs to, joined lists, deadlines) | `lib/surface`, in C (decided on 2026-12-30). It depends on no other library of `lib/` and is not part of the engine. The Linux guest checks its requests with it; the macOS and Windows providers still hold their own copies |
+| The contracts' rules, and what every provider with a machine per desktop does alike (limit, handles, which desktop a window belongs to, joined lists, deadlines) | `lib/surface`, in C (decided on 2026-12-30). It depends on no other library of `lib/` and is not part of the engine. The Linux guest checks its requests with it, and the macOS and Windows providers manage their desktops with it |
 | Go contract (records, validation, fixtures) | `src/ctx/system/device/desktop`, beside `device/image`; ctx owns the system contracts |
 | The `desktop` policy class | `src/cto/sandbox` |
 | Linux provider over a third-party compositor | Adapters in `xallet/tip`: [`window_sway`](https://github.com/xallet/tip/issues/2), [`window_hyprland`](https://github.com/xallet/tip/issues/3), [`window_gnome`](https://github.com/xallet/tip/issues/4) and [`window_kwin`](https://github.com/xallet/tip/issues/5), each serving the session contract first. GNOME's D-Bus won't list windows to an ordinary program, so `window_gnome` ships a GNOME Shell extension; KWin shows windows only to its own scripts, so `window_kwin` ships a KWin script |

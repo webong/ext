@@ -3,8 +3,9 @@
 # (Split out of what was runtime/native/native; the steps are unchanged.)
 . "$(dirname "$0")/../../lib.sh"
 
-# The desktop provider hosts the guest in its VM with the engine.
+# The desktop provider hosts the guest in its VM with the engine, and manages its desktops with lib/surface.
 ci_ext_libraries
+ci_surface_library
 export EXT_HOST_LIBRARY="$EXT_PLEDGE_LIBRARY"
 
 # Validate Windows system and WebView2 libraries

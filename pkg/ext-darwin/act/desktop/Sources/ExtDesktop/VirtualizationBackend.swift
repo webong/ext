@@ -14,12 +14,7 @@ public enum VirtualizationImageConfig: Equatable, Sendable {
     /// Boots the image that `scripts/linux-desktop-vm.sh` builds.
     public static let linuxCommandLine = "console=hvc0 root=/dev/vda rw quiet panic=-1 init=/sbin/ext-init"
 
-    public var guestOS: DesktopGuestOS {
-        switch self {
-        case .macOS: return .macOS
-        case .linux: return .linux
-        }
-    }
+    var isLinux: Bool { if case .linux = self { return true } else { return false } }
 
     public var controlPort: UInt32 {
         switch self {
@@ -31,13 +26,15 @@ public enum VirtualizationImageConfig: Equatable, Sendable {
 
 /// Ext's macOS VM desktop provider built directly on Apple's `Virtualization.framework`
 /// (`docs/adr-agent-desktop.md`, decision 10).
-public final class VirtualizationVMBackend: DesktopVMBackend {
+public final class VirtualizationVMBackend: DesktopBackend {
+    public let boundary = "kernel"
+    /// Apple's macOS licence allows two macOS VMs at a time on one host. Linux VMs don't count toward it.
+    public let maxDesktops: Int
     public let imageConfig: VirtualizationImageConfig
     public let cloneDirectory: URL
 
-    public var guestOS: DesktopGuestOS { imageConfig.guestOS }
-
     public init(imageConfig: VirtualizationImageConfig, cloneDirectory: URL = FileManager.default.temporaryDirectory) {
+        if case .macOS = imageConfig { maxDesktops = 2 } else { maxDesktops = 16 }
         self.imageConfig = imageConfig
         self.cloneDirectory = cloneDirectory
     }
@@ -49,13 +46,13 @@ public final class VirtualizationVMBackend: DesktopVMBackend {
 
     /// Builds and validates a `VZVirtualMachineConfiguration` for the requested display geometry
     /// and cloned disk image without starting the VM.
-    public func makeConfiguration(spec: DesktopVMSpec, diskURL: URL, auxURL: URL? = nil, consoleURL: URL? = nil) throws -> VZVirtualMachineConfiguration {
+    public func makeConfiguration(size: DesktopSize, diskURL: URL, auxURL: URL? = nil, consoleURL: URL? = nil) throws -> VZVirtualMachineConfiguration {
         guard VZVirtualMachine.isSupported else {
             throw DesktopError.unsupported("Virtualization.framework is unsupported on this host")
         }
         let config = VZVirtualMachineConfiguration()
-        let pixelWidth = Int((Double(spec.width) * spec.scale).rounded())
-        let pixelHeight = Int((Double(spec.height) * spec.scale).rounded())
+        let pixelWidth = Int((Double(size.width) * size.scale).rounded())
+        let pixelHeight = Int((Double(size.height) * size.scale).rounded())
         guard pixelWidth >= 1, pixelHeight >= 1 else {
             throw DesktopError.invalid("invalid display pixel dimensions")
         }
@@ -81,7 +78,7 @@ public final class VirtualizationVMBackend: DesktopVMBackend {
                                     min(memoryBytes, VZVirtualMachineConfiguration.maximumAllowedMemorySize))
 
             let graphics = VZMacGraphicsDeviceConfiguration()
-            let ppi = Int((72.0 * spec.scale).rounded())
+            let ppi = Int((72.0 * size.scale).rounded())
             graphics.displays = [VZMacGraphicsDisplayConfiguration(widthInPixels: pixelWidth,
                                                                    heightInPixels: pixelHeight,
                                                                    pixelsPerInch: max(72, ppi))]
@@ -136,11 +133,13 @@ public final class VirtualizationVMBackend: DesktopVMBackend {
         return config
     }
 
-    public func createVM(spec: DesktopVMSpec) throws -> DesktopVMInstance {
+    public func open(size: DesktopSize, withinMS: Int64) throws -> DesktopMachine {
         guard VZVirtualMachine.isSupported else {
             throw DesktopError.unsupported("Virtualization.framework is unsupported on this host")
         }
-        let instanceDir = cloneDirectory.appendingPathComponent("ext-vm-\(spec.handle)", isDirectory: true)
+        let deadline = Date().addingTimeInterval(Double(withinMS) / 1000)
+        let id = UUID().uuidString.lowercased()
+        let instanceDir = cloneDirectory.appendingPathComponent("ext-vm-\(id)", isDirectory: true)
         try FileManager.default.createDirectory(at: instanceDir, withIntermediateDirectories: true)
 
         let clonedDisk = instanceDir.appendingPathComponent("disk.img")
@@ -175,24 +174,23 @@ public final class VirtualizationVMBackend: DesktopVMBackend {
 
         let config: VZVirtualMachineConfiguration
         do {
-            config = try makeConfiguration(spec: spec, diskURL: clonedDisk, auxURL: clonedAux,
+            config = try makeConfiguration(size: size, diskURL: clonedDisk, auxURL: clonedAux,
                                            consoleURL: instanceDir.appendingPathComponent("console.log"))
         } catch {
             try? FileManager.default.removeItem(at: instanceDir)
             throw error
         }
 
-        let queue = DispatchQueue(label: "app.ext.desktop.vm.\(spec.handle)")
+        let queue = DispatchQueue(label: "app.ext.desktop.vm.\(id)")
         let vm = queue.sync { VZVirtualMachine(configuration: config, queue: queue) }
         let instance = VirtualizationVMInstance(
             vm: vm,
             queue: queue,
-            spec: spec,
             instanceDir: instanceDir,
             controlPort: imageConfig.controlPort
         )
         do {
-            try instance.start(spec: spec)
+            try instance.start(deadline: deadline, linux: imageConfig.isLinux)
         } catch {
             try? instance.stop()
             throw error
@@ -237,14 +235,7 @@ public func mapVirtualizationError(_ error: Error) -> DesktopError {
     return .unavailable(nsError.localizedDescription)
 }
 
-private final class VirtualizationVMInstance: NSObject, DesktopVMInstance, VZVirtualMachineDelegate {
-    let guestOS: DesktopGuestOS
-    let boundary = "kernel"
-    private(set) var desktop = ""
-    private(set) var displays: [DesktopDisplayInfo] = []
-    private(set) var features = DesktopFeatures(capture: "unsupported", pointer: "unsupported",
-                                                keyboard: "unsupported", accessibility: "unsupported")
-
+private final class VirtualizationVMInstance: NSObject, DesktopMachine, VZVirtualMachineDelegate {
     private let vm: VZVirtualMachine
     private let queue: DispatchQueue
     private let instanceDir: URL
@@ -254,14 +245,11 @@ private final class VirtualizationVMInstance: NSObject, DesktopVMInstance, VZVir
     private var guest: DesktopGuest?
     private var connection: VZVirtioSocketConnection?
 
-    var state: DesktopState {
-        !stateLock.withLock { ended } && guest?.isOpen == true ? .running : .ended
-    }
+    var isRunning: Bool { !stateLock.withLock { ended } && guest?.isOpen == true }
 
-    init(vm: VZVirtualMachine, queue: DispatchQueue, spec: DesktopVMSpec, instanceDir: URL, controlPort: UInt32) {
+    init(vm: VZVirtualMachine, queue: DispatchQueue, instanceDir: URL, controlPort: UInt32) {
         self.vm = vm
         self.queue = queue
-        self.guestOS = spec.guestOS
         self.instanceDir = instanceDir
         self.controlPort = controlPort
         super.init()
@@ -270,9 +258,8 @@ private final class VirtualizationVMInstance: NSObject, DesktopVMInstance, VZVir
         }
     }
 
-    /// Boots the VM, connects to the guest in it and has that make the desktop.
-    func start(spec: DesktopVMSpec) throws {
-        let deadline = Date().addingTimeInterval(Double(spec.timeoutMS) / 1000)
+    /// Boots the VM and connects to the guest in it.
+    func start(deadline: Date, linux: Bool) throws {
         func left() -> Int64 { max(1, Int64(deadline.timeIntervalSinceNow * 1000)) }
 
         let started: Result<Void, Error>? = answer(withinMS: left()) { done in self.vm.start(completionHandler: done) }
@@ -293,43 +280,13 @@ private final class VirtualizationVMInstance: NSObject, DesktopVMInstance, VZVir
                 Thread.sleep(forTimeInterval: 0.05)
             }
         }
-        let made = try call(DesktopCreateResponse.self, "create", [
-            "width": spec.width, "height": spec.height, "scale": spec.scale, "timeout_ms": max(1, left() - 500),
-        ], withinMS: left())
         // The VM holds its disk open. Without a name it goes with the VM, however this process ends.
-        if guestOS == .linux { try? FileManager.default.removeItem(at: instanceDir) }
-        desktop = made.desktop
-        displays = made.displays
-        features = made.features
+        if linux { try? FileManager.default.removeItem(at: instanceDir) }
     }
 
-    func currentState(withinMS: Int64) -> DesktopState {
-        guard state == .running,
-              let inside = try? call(DesktopDescribeResponse.self, "describe", ["desktop": desktop], withinMS: withinMS) else { return .ended }
-        return DesktopState(rawValue: inside.state) ?? .ended
-    }
-
-    func launch(argv: [String], environment: [String: String], timeoutMS: Int64, withinMS: Int64) throws -> DesktopLaunchResponse {
-        // The variables' values are the host's, which the guest can't look up.
-        try call(DesktopLaunchResponse.self, "launch", [
-            "desktop": desktop, "argv": argv, "environment": environment.keys.sorted(), "values": environment, "timeout_ms": timeoutMS,
-        ], withinMS: withinMS)
-    }
-
-    func windows(limit: Int, withinMS: Int64) throws -> [DesktopWindow] {
-        try call(DesktopWindowsResponse.self, "windows", ["desktop": desktop, "limit": limit], withinMS: withinMS).windows
-    }
-
-    func wait(after: String, events: [String], limit: Int, timeoutMS: Int64, withinMS: Int64) throws -> DesktopWaitResponse {
-        try call(DesktopWaitResponse.self, "wait", [
-            "desktop": desktop, "after": after, "events": events, "limit": limit, "timeout_ms": timeoutMS,
-        ], withinMS: withinMS)
-    }
-
-    func forward(contract: String, operation: String, payload: Data, withinMS: Int64) throws -> Data {
+    func call(contract: String, operation: String, request: Data, withinMS: Int64) throws -> Data {
         guard let guest else { throw DesktopError.unavailable("the desktop's VM is gone") }
-        let fields = try JSONSerialization.jsonObject(with: payload.isEmpty ? Data("{}".utf8) : payload) as? [String: Any]
-        return try guest.call(contract: contract, operation: operation, payload: fields ?? [:], timeoutMS: withinMS)
+        return try guest.call(contract: contract, operation: operation, request: request, timeoutMS: withinMS)
     }
 
     func stop() throws {
@@ -372,16 +329,6 @@ private final class VirtualizationVMInstance: NSObject, DesktopVMInstance, VZVir
     }
 
     // MARK: - The guest in the VM
-
-    private func call<Response: Decodable>(_ type: Response.Type, _ operation: String, _ payload: [String: Any], withinMS: Int64) throws -> Response {
-        guard let guest else { throw DesktopError.unavailable("the desktop's VM is gone") }
-        let answer = try guest.call(contract: DesktopWire.contractName, operation: operation, payload: payload, timeoutMS: withinMS)
-        do {
-            return try JSONDecoder().decode(type, from: answer)
-        } catch {
-            throw DesktopError.unavailable("the desktop's VM broke the protocol")
-        }
-    }
 
     private func connect(withinMS: Int64) -> VZVirtioSocketConnection? {
         let connected: Result<VZVirtioSocketConnection, Error>? = answer(withinMS: withinMS) { done in

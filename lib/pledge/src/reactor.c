@@ -42,16 +42,6 @@ static int64_t reactor_now_ms(void) {
   return (int64_t)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
 }
 
-#if defined(_WIN32)
-typedef DWORD ext_tid;
-static ext_tid current_tid(void) { return GetCurrentThreadId(); }
-static int same_tid(ext_tid a, ext_tid b) { return a == b; }
-#else
-typedef pthread_t ext_tid;
-static ext_tid current_tid(void) { return pthread_self(); }
-static int same_tid(ext_tid a, ext_tid b) { return pthread_equal(a, b) != 0; }
-#endif
-
 /* ---- Cross-platform level-triggered readiness notifier ---- */
 
 #if !defined(_WIN32) && !(defined(__linux__) && !defined(EXT_REACTOR_USE_POLL))
@@ -683,7 +673,7 @@ ext_pledge_status ext_reactor_del(ext_reactor *r, uint64_t id) {
   if (!r || !id)
     return EXT_PLEDGE_INVALID;
   pthread_mutex_lock(&r->mu);
-  int on_loop = r->has_loop_tid && same_tid(r->loop_tid, current_tid());
+  int on_loop = r->has_loop_tid && ext_tid_equal(r->loop_tid, ext_tid_self());
   watch_entry *w = find_watch_locked(r, id);
   if (!w) {
     /* Even if the callback self-deleted this watch, wait for it to finish
@@ -766,7 +756,7 @@ ext_pledge_status ext_reactor_timer_cancel(ext_reactor *r, uint64_t id) {
       break;
     }
   }
-  int on_loop = r->has_loop_tid && same_tid(r->loop_tid, current_tid());
+  int on_loop = r->has_loop_tid && ext_tid_equal(r->loop_tid, ext_tid_self());
   if (!on_loop) {
     while (r->dispatching_timer == id)
       pthread_cond_wait(&r->state_cv, &r->mu);
@@ -879,7 +869,7 @@ int ext_reactor_poll_once(ext_reactor *r, int timeout_ms) {
   int had_tid = r->has_loop_tid;
   ext_tid prev_tid = r->loop_tid;
   r->has_loop_tid = 1;
-  r->loop_tid = current_tid();
+  r->loop_tid = ext_tid_self();
 
   int dispatched = 0;
   int wait_ms = timeout_ms;

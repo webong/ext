@@ -1503,7 +1503,7 @@ typedef struct progress_relay {
   ext_pledge_host *host;
   ext_pledge_progress_fn fn;
   void *user;
-  pthread_t caller;
+  ext_tid caller;
   progress_note *head, *tail;
 } progress_relay;
 /* The oldest queued event, taken off the queue; the caller holds h->mu. */
@@ -1535,7 +1535,7 @@ static void relay_drain(progress_relay *r) {
  * that cannot be copied for lack of memory is lost, as one over the limit is. */
 static void relay_progress(void *user, const uint8_t *json, size_t len) {
   progress_relay *r = user;
-  if (pthread_equal(pthread_self(), r->caller)) {
+  if (ext_tid_equal(ext_tid_self(), r->caller)) {
     relay_drain(r);
     r->fn(r->user, json, len);
     return;
@@ -2160,7 +2160,7 @@ static ext_pledge_status invoke_impl(ext_pledge_host *h, const uint8_t *input, s
     relay.host = h;
     relay.fn = progress->deliver;
     relay.user = progress->user;
-    relay.caller = pthread_self();
+    relay.caller = ext_tid_self();
     ext_progress_sink_init(&sink, relay_progress, &relay, events, bytes);
   } else if (declared) {
     ext_progress_sink_init(&sink, progress ? progress->deliver : NULL,

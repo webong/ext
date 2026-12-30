@@ -295,6 +295,7 @@ Framing, limits, matching, deadlines and reverse calls are the subprocess backen
   deadline is an absolute time, so the engine then sends one that never passes and ignores the guest's.
   The call's timeout still bounds it here.
 
+The Go translation (`c2goengine`) refuses this backend with `EXT_PLEDGE_UNSUPPORTED`.
 Through the library interface it is `"backend":{"kind":"socket","socket":N,"own_clock":true}`.
 
 ### Runtime extensions

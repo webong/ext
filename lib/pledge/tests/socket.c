@@ -225,7 +225,7 @@ static void starts(const char *hello, const char *descriptor, int deny, ext_pled
   assert(call(host, CALL, 1000, NULL, 0) != EXT_PLEDGE_OK);
   ext_pledge_host_destroy(host);
   end_peer(&p);
-  assert(lines(&p) == (descriptor && deny ? 0 : 1));
+  assert(p.lines == (descriptor && deny ? 0 : 1));
 }
 static void breaks(const char *answer, ext_pledge_status want) {
   const char *const answers[] = {HELLO_ID PLAIN "}", answer, NULL};

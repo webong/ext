@@ -417,11 +417,9 @@ class CIPlanTests(unittest.TestCase):
             expected = self.jobs(["lib/pledge/src/pledge_sha256.c", "lib/agenda/src/agenda.c"], labels, event)
             self.assertLessEqual({"engine/agenda/posix", "engine/pledge/posix", "engine/c2go/translate",
                                   "runtime/rust", "runtime/zig", "base/ext", "runtime/android/wamr-jdk"}, expected)
-            # lib/surface compiles the parser and not the hash.
-            surface = {f"engine/surface/{job}" for job in ("posix", "windows", "windows-msvc")}
-            for path, more in (("util/yyjson/yyjson.c", surface), ("util/sha256/sha256.c", set())):
+            for path in ("util/yyjson/yyjson.c", "util/sha256/sha256.c"):
                 with self.subTest(path=path, event=event):
-                    self.assertEqual(self.jobs([path], labels, event), expected | more)
+                    self.assertEqual(self.jobs([path], labels, event), expected)
 
     def test_core_jobs_take_the_lib_build_of_their_runner(self):
         for event, labels, paths in [("push", [], [".github/ci/areas.json"]), ("pull_request", ["ci:full"], []),

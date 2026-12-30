@@ -1,5 +1,5 @@
 /* The rules of the three contracts, held to tests/fixtures/system. */
-#include "rules.h"
+#include "surface_rules.h"
 
 #include <math.h>
 #include <stdbool.h>
@@ -10,19 +10,18 @@ static const char *const code_names[] = {"ok",          "invalid", "stale",     
                                          "unsupported", "timeout", "unavailable", "canceled", "not_focused"};
 #define CODES (sizeof code_names / sizeof *code_names)
 
-uint32_t ext_surface_abi_version(void) { return EXT_SURFACE_ABI_VERSION; }
-const char *ext_surface_code_name(int code) {
-  return code >= 0 && (size_t)code < CODES ? code_names[code] : code_names[EXT_SURFACE_UNAVAILABLE];
+const char *ext_pledge_surface_code_name(int code) {
+  return code >= 0 && (size_t)code < CODES ? code_names[code] : code_names[EXT_PLEDGE_SURFACE_UNAVAILABLE];
 }
-int ext_surface_code_of(const char *word) {
+int ext_pledge_surface_code_of(const char *word) {
   for (size_t i = 1; word && i < CODES; i++)
     if (!strcmp(word, code_names[i])) return (int)i;
-  return EXT_SURFACE_UNAVAILABLE;
+  return EXT_PLEDGE_SURFACE_UNAVAILABLE;
 }
 
-int ext_surface_is_handle(const char *text) {
-  if (!text || strlen(text) != EXT_SURFACE_HANDLE_SIZE - 1) return 0;
-  for (int i = 0; i < EXT_SURFACE_HANDLE_SIZE - 1; i++) {
+int ext_pledge_surface_is_handle(const char *text) {
+  if (!text || strlen(text) != EXT_PLEDGE_SURFACE_HANDLE_SIZE - 1) return 0;
+  for (int i = 0; i < EXT_PLEDGE_SURFACE_HANDLE_SIZE - 1; i++) {
     char c = text[i];
     bool dash = i == 8 || i == 13 || i == 18 || i == 23;
     if (dash ? c != '-' : !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return 0;
@@ -84,7 +83,7 @@ static bool flag(yyjson_val *object, const char *key) {
 static bool env_name(yyjson_val *value) {
   const char *s = string(value);
   size_t n = yyjson_get_len(value);
-  if (!s || !n || n > EXT_SURFACE_MAX_ENV_NAME_BYTES) return false;
+  if (!s || !n || n > EXT_PLEDGE_SURFACE_MAX_ENV_NAME_BYTES) return false;
   for (size_t i = 0; i < n; i++)
     if (!(s[i] == '_' || (s[i] >= 'A' && s[i] <= 'Z') || (s[i] >= 'a' && s[i] <= 'z') || (i && s[i] >= '0' && s[i] <= '9')))
       return false;
@@ -92,16 +91,16 @@ static bool env_name(yyjson_val *value) {
 }
 
 static const char *check_create(yyjson_val *p) {
-  if (!in_range(p, "width", 1, EXT_SURFACE_MAX_POINTS) || !in_range(p, "height", 1, EXT_SURFACE_MAX_POINTS))
+  if (!in_range(p, "width", 1, EXT_PLEDGE_SURFACE_MAX_POINTS) || !in_range(p, "height", 1, EXT_PLEDGE_SURFACE_MAX_POINTS))
     return "the size is out of range";
-  return within(p, "scale", 1, EXT_SURFACE_MAX_SCALE) ? NULL : "the scale is out of range";
+  return within(p, "scale", 1, EXT_PLEDGE_SURFACE_MAX_SCALE) ? NULL : "the scale is out of range";
 }
 
 /* values are looked up one by one, so names bounds them. */
 static const char *check_values(yyjson_val *values) {
   size_t i, n;
   yyjson_val *key, *value;
-  if (!yyjson_is_obj(values) || yyjson_obj_size(values) > EXT_SURFACE_MAX_ENV_NAMES)
+  if (!yyjson_is_obj(values) || yyjson_obj_size(values) > EXT_PLEDGE_SURFACE_MAX_ENV_NAMES)
     return "values must be an object of at most 256 variables";
   yyjson_obj_foreach(values, i, n, key, value) if (!env_name(key) || !string(value))
     return "values must give each variable as text";
@@ -111,13 +110,13 @@ static const char *check_values(yyjson_val *values) {
 static const char *check_launch(yyjson_val *p) {
   yyjson_val *argv = yyjson_obj_get(p, "argv"), *names = yyjson_obj_get(p, "environment"), *item;
   size_t i, n;
-  if (yyjson_arr_size(argv) < 1 || yyjson_arr_size(argv) > EXT_SURFACE_MAX_ARGS)
+  if (yyjson_arr_size(argv) < 1 || yyjson_arr_size(argv) > EXT_PLEDGE_SURFACE_MAX_ARGS)
     return "launch needs a program and at most 256 arguments";
   yyjson_arr_foreach(argv, i, n, item) {
     const char *s = string(item);
-    if (!s || strlen(s) > EXT_SURFACE_MAX_ARG_BYTES || (!i && !*s)) return "an argument is empty, too long or not text";
+    if (!s || strlen(s) > EXT_PLEDGE_SURFACE_MAX_ARG_BYTES || (!i && !*s)) return "an argument is empty, too long or not text";
   }
-  if (!yyjson_is_arr(names) || yyjson_arr_size(names) > EXT_SURFACE_MAX_ENV_NAMES || !unique(names))
+  if (!yyjson_is_arr(names) || yyjson_arr_size(names) > EXT_PLEDGE_SURFACE_MAX_ENV_NAMES || !unique(names))
     return "environment must list at most 256 names, each once";
   yyjson_arr_foreach(names, i, n, item) if (!env_name(item)) return "environment must list names without values";
   return NULL;
@@ -127,12 +126,12 @@ static const char *check_launch(yyjson_val *p) {
 static const char *check_wait(yyjson_val *p) {
   yyjson_val *kinds = yyjson_obj_get(p, "events"), *item, *after = yyjson_obj_get(p, "after");
   size_t i, n;
-  if (after && (!string(after) || yyjson_get_len(after) > EXT_SURFACE_MAX_CURSOR_BYTES))
+  if (after && (!string(after) || yyjson_get_len(after) > EXT_PLEDGE_SURFACE_MAX_CURSOR_BYTES))
     return "the cursor must be text of at most 256 bytes";
   if (yyjson_arr_size(kinds) < 1 || yyjson_arr_size(kinds) > 5 || !unique(kinds))
     return "wait needs the event kinds it wants, each once";
   yyjson_arr_foreach(kinds, i, n, item) if (!one_of(string(item), EVENT_KINDS)) return "an event kind is unknown";
-  return in_range(p, "limit", 1, EXT_SURFACE_MAX_EVENTS) ? NULL : "the limit must be from 1 to 256";
+  return in_range(p, "limit", 1, EXT_PLEDGE_SURFACE_MAX_EVENTS) ? NULL : "the limit must be from 1 to 256";
 }
 
 static bool point(yyjson_val *input, const char *key) {
@@ -144,7 +143,7 @@ static const char *check_input(yyjson_val *p) {
   yyjson_val *input = yyjson_obj_get(p, "input"), *item;
   const char *kind = text(input, "kind");
   size_t i, n;
-  if (!ext_surface_is_handle(text(p, "capture"))) return "input needs the window's latest capture";
+  if (!ext_pledge_surface_is_handle(text(p, "capture"))) return "input needs the window's latest capture";
   if (!in_range(p, "max_text_runes", 1, 1000000)) return "max_text_runes must be from 1 to 1000000";
   if (!kind || !only(input, " kind point end button delta_x delta_y text key modifiers ")) return "the input is unknown";
   if (!strncmp(kind, "pointer-", 8) && !point(input, "point")) return "pointer input needs a point";
@@ -214,7 +213,7 @@ static const char *check_discover(yyjson_val *p) {
   return in_range(p, "limit", 1, 256) ? NULL : "the limit must be from 1 to 256";
 }
 static const char *check_windows(yyjson_val *p) {
-  return in_range(p, "limit", 1, EXT_SURFACE_MAX_WINDOWS) ? NULL : "the limit must be from 1 to 256";
+  return in_range(p, "limit", 1, EXT_PLEDGE_SURFACE_MAX_WINDOWS) ? NULL : "the limit must be from 1 to 256";
 }
 static const char *check_capture(yyjson_val *p) {
   return in_range(p, "max_pixels", 1, 268435456) && in_range(p, "max_bytes", 1, 16777216) ? NULL : "a capture limit is out of range";
@@ -224,7 +223,7 @@ static const char *check_ax_observe(yyjson_val *p) {
   return flag(p, "include_text") ? NULL : "include_text must be a boolean";
 }
 static const char *check_ax_read(yyjson_val *p) {
-  if (!ext_surface_is_handle(text(p, "element"))) return "an element must be a lowercase UUID";
+  if (!ext_pledge_surface_is_handle(text(p, "element"))) return "an element must be a lowercase UUID";
   return ax_name(p, "attribute") ? NULL : "the attribute is not an accessibility name";
 }
 static const char *check_ax_set(yyjson_val *p) {
@@ -232,7 +231,7 @@ static const char *check_ax_set(yyjson_val *p) {
   return why ? why : check_ax_value(yyjson_obj_get(p, "value"));
 }
 static const char *check_ax_perform(yyjson_val *p) {
-  if (!ext_surface_is_handle(text(p, "element"))) return "an element must be a lowercase UUID";
+  if (!ext_pledge_surface_is_handle(text(p, "element"))) return "an element must be a lowercase UUID";
   return ax_name(p, "action") ? NULL : "the action is not an accessibility name";
 }
 
@@ -242,18 +241,18 @@ static const struct rule {
   int64_t max_timeout; /* 0 takes no timeout_ms */
   const char *(*check)(yyjson_val *);
 } rules[] = {
-    {DESKTOP_CONTRACT, "create", " width height scale timeout_ms ", NULL, EXT_SURFACE_MAX_CREATE_TIMEOUT_MS, check_create},
+    {DESKTOP_CONTRACT, "create", " width height scale timeout_ms ", NULL, EXT_PLEDGE_SURFACE_MAX_CREATE_TIMEOUT_MS, check_create},
     {DESKTOP_CONTRACT, "describe", " desktop ", "desktop", 0, NULL},
-    {DESKTOP_CONTRACT, "launch", " desktop argv environment timeout_ms ", "desktop", EXT_SURFACE_MAX_TIMEOUT_MS, check_launch},
+    {DESKTOP_CONTRACT, "launch", " desktop argv environment timeout_ms ", "desktop", EXT_PLEDGE_SURFACE_MAX_TIMEOUT_MS, check_launch},
     {DESKTOP_CONTRACT, "windows", " desktop limit ", "desktop", 0, check_windows},
-    {DESKTOP_CONTRACT, "wait", " desktop after events limit timeout_ms ", "desktop", EXT_SURFACE_MAX_TIMEOUT_MS, check_wait},
+    {DESKTOP_CONTRACT, "wait", " desktop after events limit timeout_ms ", "desktop", EXT_PLEDGE_SURFACE_MAX_TIMEOUT_MS, check_wait},
     {DESKTOP_CONTRACT, "destroy", " desktop ", "desktop", 0, NULL},
     {SESSION_CONTRACT, "discover", " pid limit ", NULL, 0, check_discover},
     {SESSION_CONTRACT, "bind", " window ", "window", 0, NULL},
     {SESSION_CONTRACT, "describe", " window ", "window", 0, NULL},
-    {SESSION_CONTRACT, "capture", " window max_pixels max_bytes timeout_ms ", "window", EXT_SURFACE_MAX_TIMEOUT_MS, check_capture},
-    {SESSION_CONTRACT, "input", " window capture input max_text_runes timeout_ms ", "window", EXT_SURFACE_MAX_TIMEOUT_MS, check_input},
-    {SESSION_CONTRACT, "ax-observe", " window max_elements max_depth include_text timeout_ms ", "window", EXT_SURFACE_MAX_TIMEOUT_MS, check_ax_observe},
+    {SESSION_CONTRACT, "capture", " window max_pixels max_bytes timeout_ms ", "window", EXT_PLEDGE_SURFACE_MAX_TIMEOUT_MS, check_capture},
+    {SESSION_CONTRACT, "input", " window capture input max_text_runes timeout_ms ", "window", EXT_PLEDGE_SURFACE_MAX_TIMEOUT_MS, check_input},
+    {SESSION_CONTRACT, "ax-observe", " window max_elements max_depth include_text timeout_ms ", "window", EXT_PLEDGE_SURFACE_MAX_TIMEOUT_MS, check_ax_observe},
     {SESSION_CONTRACT, "ax-read", " window element attribute ", "window", 0, check_ax_read},
     {SESSION_CONTRACT, "ax-set", " window element attribute value ", "window", 0, check_ax_set},
     {SESSION_CONTRACT, "ax-perform", " window element action ", "window", 0, check_ax_perform},
@@ -266,10 +265,10 @@ static const struct rule {
 
 static int invalid(const char **why, const char *reason) {
   *why = reason;
-  return EXT_SURFACE_INVALID;
+  return EXT_PLEDGE_SURFACE_INVALID;
 }
 
-int surface_check_request(const char *contract, const char *operation, yyjson_val *p, uint32_t flags,
+int ext_surface_request(const char *contract, const char *operation, yyjson_val *p, uint32_t flags,
                           const char **handle, const char **why) {
   const struct rule *rule = NULL;
   *handle = NULL;
@@ -278,20 +277,20 @@ int surface_check_request(const char *contract, const char *operation, yyjson_va
     if (!strcmp(rules[i].contract, contract) && !strcmp(rules[i].operation, operation)) rule = &rules[i];
   if (!rule) {
     *why = "the operation is unknown";
-    return EXT_SURFACE_UNSUPPORTED;
+    return EXT_PLEDGE_SURFACE_UNSUPPORTED;
   }
-  bool values = flags & EXT_SURFACE_FROM_VM_HOST && rule->check == check_launch && yyjson_obj_get(p, "values");
+  bool values = flags & EXT_PLEDGE_SURFACE_FROM_VM_HOST && rule->check == check_launch && yyjson_obj_get(p, "values");
   if (!yyjson_is_obj(p)) return invalid(why, "the request must be an object");
   if (!only(p, values ? " desktop argv environment timeout_ms values " : rule->fields))
     return invalid(why, "the request has a field the contract does not define");
-  if (rule->handle && !ext_surface_is_handle(*handle = text(p, rule->handle))) {
+  if (rule->handle && !ext_pledge_surface_is_handle(*handle = text(p, rule->handle))) {
     *handle = NULL;
     return invalid(why, "a handle must be a lowercase UUID");
   }
   if (rule->max_timeout && !in_range(p, "timeout_ms", 1, rule->max_timeout)) return invalid(why, "the timeout is out of range");
   const char *reason = rule->check ? rule->check(p) : NULL;
   if (!reason && values) reason = check_values(yyjson_obj_get(p, "values"));
-  return reason ? invalid(why, reason) : EXT_SURFACE_OK;
+  return reason ? invalid(why, reason) : EXT_PLEDGE_SURFACE_OK;
 }
 
 /* Answers. A field the contract does not define is left alone here: a later guest may add one. */
@@ -316,7 +315,7 @@ static const char *check_displays(yyjson_val *list) {
   size_t i, n;
   yyjson_val *display;
   int primary = 0;
-  if (yyjson_arr_size(list) < 1 || yyjson_arr_size(list) > EXT_SURFACE_MAX_DISPLAYS) return "a desktop has from 1 to 16 displays";
+  if (yyjson_arr_size(list) < 1 || yyjson_arr_size(list) > EXT_PLEDGE_SURFACE_MAX_DISPLAYS) return "a desktop has from 1 to 16 displays";
   yyjson_arr_foreach(list, i, n, display) {
     const char *id = text(display, "id");
     if (!id || !*id || !bounds(yyjson_obj_get(display, "bounds")) || !flag(display, "primary") ||
@@ -347,7 +346,7 @@ static const char *check_features(yyjson_val *f) {
 static bool process_start(yyjson_val *object, bool required) {
   yyjson_val *id = yyjson_obj_get(object, "process_start_id");
   if (!id) return !required;
-  return string(id) && yyjson_get_len(id) <= EXT_SURFACE_MAX_PROCESS_START_ID_BYTES && (!required || yyjson_get_len(id));
+  return string(id) && yyjson_get_len(id) <= EXT_PLEDGE_SURFACE_MAX_PROCESS_START_ID_BYTES && (!required || yyjson_get_len(id));
 }
 
 static const char *check_window_list(yyjson_val *request, yyjson_val *list) {
@@ -357,7 +356,7 @@ static const char *check_window_list(yyjson_val *request, yyjson_val *list) {
     return "windows must be a list no longer than the limit";
   yyjson_arr_foreach(list, i, n, window) {
     const char *id = text(window, "id");
-    if (!ext_surface_is_handle(text(window, "window")) || !id || strncmp(id, "window:", 7) || !id[7] ||
+    if (!ext_pledge_surface_is_handle(text(window, "window")) || !id || strncmp(id, "window:", 7) || !id[7] ||
         !in_range(window, "pid", 1, INT32_MAX) || !process_start(window, false) || !bounds(yyjson_obj_get(window, "bounds")) ||
         !flag(window, "on_screen"))
       return "a window needs its handle, id, process and bounds";
@@ -375,12 +374,12 @@ static const char *check_event(yyjson_val *request, yyjson_val *event) {
   yyjson_arr_foreach(yyjson_obj_get(request, "events"), i, n, item) asked |= kind && yyjson_equals_str(item, kind);
   if (!asked) return "an event of a kind that was not asked for";
   if (!strcmp(kind, "damage")) {
-    if (window || place || yyjson_arr_size(regions) < 1 || yyjson_arr_size(regions) > EXT_SURFACE_MAX_REGIONS)
+    if (window || place || yyjson_arr_size(regions) < 1 || yyjson_arr_size(regions) > EXT_PLEDGE_SURFACE_MAX_REGIONS)
       return "damage carries only a list of regions";
     yyjson_arr_foreach(regions, i, n, item) if (!bounds(item)) return "a region must have a size";
     return NULL;
   }
-  if (yyjson_arr_size(regions) || !ext_surface_is_handle(string(window))) return "a window's event names the window and carries no regions";
+  if (yyjson_arr_size(regions) || !ext_pledge_surface_is_handle(string(window))) return "a window's event names the window and carries no regions";
   if (!strcmp(kind, "window-opened") || !strcmp(kind, "window-moved")) return bounds(place) ? NULL : "the event needs the window's bounds";
   return place ? "the event carries no bounds" : NULL;
 }
@@ -395,7 +394,7 @@ static const char *check_answer(const char *operation, yyjson_val *request, yyjs
     return in_range(r, "pid", 1, INT32_MAX) && process_start(r, true) ? NULL : "a launch answers with its process";
   if (!strcmp(operation, "wait")) {
     const char *cursor = text(r, "cursor");
-    if (!cursor || !*cursor || strlen(cursor) > EXT_SURFACE_MAX_CURSOR_BYTES || !flag(r, "dropped")) return "wait answers with a cursor";
+    if (!cursor || !*cursor || strlen(cursor) > EXT_PLEDGE_SURFACE_MAX_CURSOR_BYTES || !flag(r, "dropped")) return "wait answers with a cursor";
     list = yyjson_obj_get(r, "events");
     if (!yyjson_is_arr(list) || (int64_t)yyjson_arr_size(list) > yyjson_get_sint(yyjson_obj_get(request, "limit")))
       return "events must be a list no longer than the limit";
@@ -406,7 +405,7 @@ static const char *check_answer(const char *operation, yyjson_val *request, yyjs
     return NULL;
   }
   if (!strcmp(operation, "create")) {
-    if (!ext_surface_is_handle(text(r, "desktop"))) return "a handle must be a lowercase UUID";
+    if (!ext_pledge_surface_is_handle(text(r, "desktop"))) return "a handle must be a lowercase UUID";
     if (!one_of(text(r, "boundary"), " in-process process confined runtime container kernel ")) return "the boundary is unknown";
   } else if (!one_of(text(r, "state"), " running ended ")) {
     return "the state is unknown";
@@ -415,36 +414,36 @@ static const char *check_answer(const char *operation, yyjson_val *request, yyjs
   return why ? why : check_features(yyjson_obj_get(r, "features"));
 }
 
-int surface_check_response(const char *operation, yyjson_val *request, yyjson_val *response, const char **why) {
+int ext_surface_response(const char *operation, yyjson_val *request, yyjson_val *response, const char **why) {
   const char *handle;
-  int code = surface_check_request(DESKTOP_CONTRACT, operation, request, EXT_SURFACE_FROM_VM_HOST, &handle, why);
+  int code = ext_surface_request(DESKTOP_CONTRACT, operation, request, EXT_PLEDGE_SURFACE_FROM_VM_HOST, &handle, why);
   if (code) return code;
   const char *reason = check_answer(operation, request, response);
-  return reason ? invalid(why, reason) : EXT_SURFACE_OK;
+  return reason ? invalid(why, reason) : EXT_PLEDGE_SURFACE_OK;
 }
 
-int ext_surface_check_request(const char *contract, const char *operation, const char *request, size_t len,
-                              uint32_t flags, char handle[EXT_SURFACE_HANDLE_SIZE], const char **why) {
+int ext_pledge_surface_check_request(const char *contract, const char *operation, const char *request, size_t len,
+                              uint32_t flags, char handle[EXT_PLEDGE_SURFACE_HANDLE_SIZE], const char **why) {
   const char *named, *ignored;
   if (handle) *handle = 0;
   yyjson_doc *doc = request ? yyjson_read(request, len, 0) : NULL;
-  int code = surface_check_request(contract, operation, yyjson_doc_get_root(doc), flags, &named, why ? why : &ignored);
-  if (!code && handle && named) memcpy(handle, named, EXT_SURFACE_HANDLE_SIZE);
+  int code = ext_surface_request(contract, operation, yyjson_doc_get_root(doc), flags, &named, why ? why : &ignored);
+  if (!code && handle && named) memcpy(handle, named, EXT_PLEDGE_SURFACE_HANDLE_SIZE);
   yyjson_doc_free(doc);
   return code;
 }
 
-int ext_surface_check_response(const char *contract, const char *operation, const char *request, size_t request_len,
+int ext_pledge_surface_check_response(const char *contract, const char *operation, const char *request, size_t request_len,
                                const char *response, size_t response_len, const char **why) {
   const char *ignored;
   if (!why) why = &ignored;
   if (!contract || strcmp(contract, DESKTOP_CONTRACT)) {
     *why = "this contract's answers are not checked here";
-    return EXT_SURFACE_UNSUPPORTED;
+    return EXT_PLEDGE_SURFACE_UNSUPPORTED;
   }
   yyjson_doc *asked = request ? yyjson_read(request, request_len, 0) : NULL;
   yyjson_doc *answer = response ? yyjson_read(response, response_len, 0) : NULL;
-  int code = surface_check_response(operation, yyjson_doc_get_root(asked), yyjson_doc_get_root(answer), why);
+  int code = ext_surface_response(operation, yyjson_doc_get_root(asked), yyjson_doc_get_root(answer), why);
   yyjson_doc_free(asked);
   yyjson_doc_free(answer);
   return code;

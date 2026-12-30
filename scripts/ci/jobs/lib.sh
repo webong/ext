@@ -179,19 +179,6 @@ MSYS2
   ci_import_env
 }
 
-# Builds lib/surface as a shared library and exports EXT_SURFACE_LIBRARY.
-ci_surface_library() {
-  local build="$RUNNER_TEMP/ext-libraries/surface" candidate
-  cmake -S lib/surface -B "$build" -DCMAKE_BUILD_TYPE=Release -DEXT_SURFACE_SHARED=ON -DEXT_SURFACE_TESTS=OFF
-  cmake --build "$build" --config Release -j 4
-  EXT_SURFACE_LIBRARY=""
-  for candidate in libext_surface.dylib libext_surface.so libext_surface.dll ext_surface.dll Release/ext_surface.dll; do
-    if [ -f "$build/$candidate" ]; then EXT_SURFACE_LIBRARY="$build/$candidate"; break; fi
-  done
-  [ -n "$EXT_SURFACE_LIBRARY" ] || { echo "no shared lib/surface library in $build" >&2; return 1; }
-  export EXT_SURFACE_LIBRARY
-}
-
 # Exports EXT_PLEDGE_LIBRARY and EXT_LEDGER_LIBRARY, the shared libraries of lib/pledge and lib/ledger
 # that the Go hosts, stores and the ledger binding load: from the shared lib build when the cell has
 # one (EXT_PLEDGE_BUILD_DIR, EXT_LEDGER_BUILD_DIR), else built here with the flags

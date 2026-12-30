@@ -11,12 +11,7 @@ namespace Webong.Ext.Desktop.Windows;
 /// </summary>
 internal sealed class DesktopGuest : IDisposable
 {
-    // The engine the package carries, sealed with it, before any the environment names.
-    private static readonly Lazy<Engine> engine = new(() =>
-    {
-        var carried = Path.Combine(AppContext.BaseDirectory, "ext_pledge_host.dll");
-        return new Engine(File.Exists(carried) ? carried : null);
-    });
+    private static readonly Lazy<Engine> engine = new(() => new Engine(SurfaceApi.Carried()));
 
     private readonly Host host;
 

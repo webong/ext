@@ -37,7 +37,6 @@ An area is named `<workflow>/<name>`, and the workflow it names runs its jobs:
 | `engine/pledge` | `lib/pledge`, the C plugin engine, on every toolchain (`posix`, `windows`, `windows-arm64`, `windows-msvc`), its suites under the address, undefined-behavior and thread sanitizers with the installed-package check (`sanitize`, on Linux and macOS), its fuzzer (`fuzz`, with `ci:full`), and the Go and C engines measured against each other (`bench`, each linkage on Linux and static on macOS, only on a push to `main` and without failing the run; the report is the cell's artifact) |
 | `engine/ledger` | `lib/ledger`, the C ledger, on every toolchain |
 | `engine/agenda` | `lib/agenda`, the C workflow engine, on every toolchain |
-| `engine/surface` | `lib/surface`, the C desktop library, on every toolchain and under the sanitizers |
 | `engine/embed` | the static ledger, Agenda and pledge linked into one shared library that exports none of their API, loaded beside Ext's own shared libraries (`tests/embed`) |
 | `engine/c2go` | the ccgo translation of the C libraries to Go, on each platform |
 | `runtime/go` | the Go SDK modules (`pkg/ext-go`) and the Go examples with the race detector (`sdk`); the modules on each OS and the bindings' tests against the real lib/pledge and lib/ledger, `scripts/ext-go-native.sh` (`native`); the host cases on the Go host (`hosts`, `hosts-windows`); and the C ABI guests and host cases without cgo (`purego`) |

@@ -167,8 +167,6 @@ to the repository root (`internal/fixtures`) and skip when run without the repos
 `lib/` holds libext, the portable C libraries every binding in `pkg/` is built on, and
 the three things Ext does for programs: `lib/pledge` lets them talk to each other, `lib/ledger`
 lets them find each other and `lib/agenda` lets them work together; those three are the engine.
-`lib/surface` is not part of it: it holds the rules of the desktop contracts and manages the desktops of a
-provider, for the platform packages that make desktops, and depends on none of the three (decided 2026-12-30).
 *Addon* is the word for what is built on them, hosts and guests alike: an addon is a program that
 makes its pledge (a contract) over `ext.io.pc/v1`, and every product, adapter and guest is one.
 *Addon* replaces *plugin* (decided 2026-12-21); names that still say plugin are renamed as their
@@ -185,11 +183,12 @@ host-resource collector; its Swift and Android Java bindings and wire models bel
 capability contracts or the Ext guest SDK; their guest adapters depend on them and on the SDK for the
 implementation language. Nothing lives at the `lib/` root. The repository-root
 `util/` holds common portable C source. Agenda and Pledge compile private copies
-of the pinned yyjson parser and the SHA-256 implementation, and Surface one of the parser.
+of the pinned yyjson parser and the SHA-256 implementation.
 `lib/pledge` is the portable C plugin
 engine, built with CMake; all its public names are in the `ext_pledge_` name space with the side next
 (`ext_pledge_host_*` for the host ABI, `ext_pledge_guest_*` for the guest ABI and the C guest API,
-`ext_pledge_store_*`, `ext_pledge_services_call`; see its README): it is not a Go module, has no `go.mod` and is not
+`ext_pledge_store_*`, `ext_pledge_services_call`, and `ext_pledge_surface_*` for the desktop contracts' rules and a
+provider's desktops; see its README): it is not a Go module, has no `go.mod` and is not
 listed in `go.work`. Its third-party code is pinned by version and SHA-256 with
 the licences beside it. The yyjson parser lives in `util/yyjson`. The inflate
 decoder in `lib/pledge/vendor/miniz` is used by the package store to install

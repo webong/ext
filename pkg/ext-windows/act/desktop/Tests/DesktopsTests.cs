@@ -56,7 +56,7 @@ internal static class DesktopsTests
         TestStoppingAndLimits();
         TestGuest();
         TestHcsConfigAndHResultMapping();
-        Console.WriteLine("PASS Windows desktops over lib/surface, the guest's session, HCS v2 config and HRESULT mapping");
+        Console.WriteLine("PASS Windows desktops, the guest's session, HCS v2 config and HRESULT mapping");
     }
 
     private const string Create = """{"width":800,"height":600,"scale":2,"timeout_ms":60000}""";
@@ -64,7 +64,7 @@ internal static class DesktopsTests
     private static JsonNode Ask(Desktops desktops, string operation, string request, string contract = Desktops.DesktopContract) =>
         JsonNode.Parse(desktops.Call(contract, operation, request, 5_000))!;
 
-    // What crosses between .NET and lib/surface. The rules themselves are tested there.
+    // What crosses between .NET and the engine. The rules themselves are tested there.
 
     private static void TestCalls()
     {

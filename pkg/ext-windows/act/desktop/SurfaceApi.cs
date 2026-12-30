@@ -9,7 +9,7 @@ internal struct SurfaceSize
     public double Scale;
 }
 
-/// <summary><c>ext_surface_desktops_options</c> of <c>lib/surface/include/ext_surface.h</c>.</summary>
+/// <summary><c>ext_pledge_surface_desktops_options</c> of <c>lib/pledge/include/ext_pledge_surface.h</c>.</summary>
 [StructLayout(LayoutKind.Sequential)]
 internal unsafe struct SurfaceOptions
 {
@@ -24,39 +24,40 @@ internal unsafe struct SurfaceOptions
     public delegate* unmanaged[Cdecl]<nint, byte*, byte*> Variable;
 }
 
-/// <summary>
-/// The exports of <c>lib/surface</c>: the library the package carries, sealed with it, before one that
-/// <c>EXT_SURFACE_LIBRARY</c> names.
-/// </summary>
+/// <summary>The engine's exports that manage desktops (<c>lib/pledge/surface.md</c>).</summary>
 internal static unsafe class SurfaceApi
 {
     private static readonly Lazy<nint> library = new(Load);
 
     internal static int Create(SurfaceOptions* options, nint* desktops) =>
-        ((delegate* unmanaged[Cdecl]<SurfaceOptions*, nint*, int>)Export("ext_surface_desktops_create"))(options, desktops);
+        ((delegate* unmanaged[Cdecl]<SurfaceOptions*, nint*, int>)Export("ext_pledge_surface_desktops_create"))(options, desktops);
 
     internal static int Call(nint desktops, byte* contract, byte* operation, byte* request, nuint length, long withinMs, byte** text, nuint* textLength) =>
-        ((delegate* unmanaged[Cdecl]<nint, byte*, byte*, byte*, nuint, long, byte**, nuint*, int>)Export("ext_surface_desktops_call"))(
+        ((delegate* unmanaged[Cdecl]<nint, byte*, byte*, byte*, nuint, long, byte**, nuint*, int>)Export("ext_pledge_surface_desktops_call"))(
             desktops, contract, operation, request, length, withinMs, text, textLength);
 
     internal static void Destroy(nint desktops) =>
-        ((delegate* unmanaged[Cdecl]<nint, void>)Export("ext_surface_desktops_destroy"))(desktops);
+        ((delegate* unmanaged[Cdecl]<nint, void>)Export("ext_pledge_surface_desktops_destroy"))(desktops);
 
     internal static void Write(nint reply, byte* text, nuint length) =>
-        ((delegate* unmanaged[Cdecl]<nint, byte*, nuint, void>)Export("ext_surface_reply_write"))(reply, text, length);
+        ((delegate* unmanaged[Cdecl]<nint, byte*, nuint, void>)Export("ext_pledge_surface_reply_write"))(reply, text, length);
 
-    internal static void Free(byte* text) => ((delegate* unmanaged[Cdecl]<byte*, void>)Export("ext_surface_free"))(text);
+    internal static void Free(byte* text) => ((delegate* unmanaged[Cdecl]<byte*, void>)Export("ext_pledge_free"))(text);
 
     private static nint Export(string name) => NativeLibrary.GetExport(library.Value, name);
 
+    /// <summary>The engine the package carries, sealed with it, or null to use the one <c>EXT_HOST_LIBRARY</c> names.</summary>
+    internal static string? Carried()
+    {
+        var path = Path.Combine(AppContext.BaseDirectory, "ext_pledge_host.dll");
+        return File.Exists(path) ? path : null;
+    }
+
     private static nint Load()
     {
-        var path = Path.Combine(AppContext.BaseDirectory, "ext_surface.dll");
-        if (!File.Exists(path)) path = Environment.GetEnvironmentVariable("EXT_SURFACE_LIBRARY");
+        var path = Carried() ?? Environment.GetEnvironmentVariable("EXT_HOST_LIBRARY");
         if (string.IsNullOrEmpty(path) || !NativeLibrary.TryLoad(path, out var loaded))
-            throw new DesktopException(DesktopErrorCode.Unavailable, "ext_surface.dll is not beside the guest");
-        if (((delegate* unmanaged[Cdecl]<uint>)NativeLibrary.GetExport(loaded, "ext_surface_abi_version"))() != 1)
-            throw new DesktopException(DesktopErrorCode.Unavailable, "ext_surface.dll is of another version");
+            throw new DesktopException(DesktopErrorCode.Unavailable, "ext_pledge_host.dll is not beside the guest");
         return loaded;
     }
 }

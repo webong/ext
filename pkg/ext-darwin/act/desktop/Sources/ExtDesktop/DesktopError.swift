@@ -1,4 +1,4 @@
-import CExtSurface
+import CExtPledge
 
 /// An error of the desktop contracts, by its stable code (`tests/fixtures/system/codes.json`).
 public struct DesktopError: Error, Equatable, Sendable {
@@ -7,7 +7,7 @@ public struct DesktopError: Error, Equatable, Sendable {
 
     /// A code that the contracts don't have becomes `unavailable`.
     public init(code: String, message: String) {
-        self.code = String(cString: ext_surface_code_name(ext_surface_code_of(code)))
+        self.code = String(cString: ext_pledge_surface_code_name(ext_pledge_surface_code_of(code)))
         self.message = message
     }
 

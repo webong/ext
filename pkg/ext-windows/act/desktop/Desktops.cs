@@ -33,7 +33,7 @@ public interface IDesktopMachine
 
 /// <summary>
 /// The desktops of one provider: <c>ext.system.surface.desktop/v1</c>, with <c>ext.system.surface.session/v1</c>
-/// and <c>ext.system.media/v1</c> for what is on them. The rules are <c>lib/surface</c>'s, in C.
+/// and <c>ext.system.media/v1</c> for what is on them. The rules are the engine's (<c>lib/pledge/surface.md</c>).
 /// </summary>
 public sealed unsafe class Desktops : IDisposable
 {

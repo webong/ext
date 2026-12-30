@@ -1,4 +1,4 @@
-import CExtSurface
+import CExtPledge
 import Foundation
 
 /// The size of a desktop, in points.
@@ -34,12 +34,12 @@ public protocol DesktopMachine: AnyObject {
 }
 
 /// The desktops of one provider: `ext.system.surface.desktop/v1`, with `ext.system.surface.session/v1`
-/// and `ext.system.media/v1` for what is on them. The rules are `lib/surface`'s, in C.
+/// and `ext.system.media/v1` for what is on them. The rules are the engine's (`lib/pledge/surface.md`).
 public final class Desktops {
     public static let desktopContract = "ext.system.surface.desktop"
     public static let sessionContract = "ext.system.surface.session"
     public static let mediaContract = "ext.system.media"
-    public static let maxCreateTimeoutMS = Int64(EXT_SURFACE_MAX_CREATE_TIMEOUT_MS)
+    public static let maxCreateTimeoutMS = Int64(EXT_PLEDGE_SURFACE_MAX_CREATE_TIMEOUT_MS)
 
     private let provider: Provider
     private var pool: OpaquePointer?
@@ -47,8 +47,8 @@ public final class Desktops {
     /// `variable` looks up what a launch names of the host's environment.
     public init(backend: DesktopBackend, variable: @escaping (String) -> String? = { ProcessInfo.processInfo.environment[$0] }) throws {
         provider = Provider(backend: backend, variable: variable)
-        var options = ext_surface_desktops_options()
-        options.struct_size = UInt32(MemoryLayout<ext_surface_desktops_options>.size)
+        var options = ext_pledge_surface_desktops_options()
+        options.struct_size = UInt32(MemoryLayout<ext_pledge_surface_desktops_options>.size)
         options.max_desktops = UInt32(clamping: backend.maxDesktops)
         options.user = Unmanaged.passUnretained(provider).toOpaque()
         options.open = { user, size, withinMS, machine, reply in
@@ -75,7 +75,7 @@ public final class Desktops {
         options.variable = { user, name in provided(user).value(String(cString: name!)) }
         let code = backend.boundary.withCString { boundary in
             options.boundary = boundary
-            return ext_surface_desktops_create(&options, &pool)
+            return ext_pledge_surface_desktops_create(&options, &pool)
         }
         guard code == 0 else { throw DesktopError(status: code, message: "the desktops could not be set up") }
     }
@@ -88,9 +88,9 @@ public final class Desktops {
         var text: UnsafeMutablePointer<CChar>?
         var length = 0
         let code = request.withUnsafeBytes {
-            ext_surface_desktops_call(pool, contract, operation, $0.bindMemory(to: CChar.self).baseAddress, $0.count, withinMS, &text, &length)
+            ext_pledge_surface_desktops_call(pool, contract, operation, $0.bindMemory(to: CChar.self).baseAddress, $0.count, withinMS, &text, &length)
         }
-        defer { ext_surface_free(text) }
+        defer { ext_pledge_free(text) }
         let answer = text.map { Data(bytes: $0, count: length) } ?? Data()
         guard code == 0 else { throw DesktopError(status: code, message: String(decoding: answer, as: UTF8.self)) }
         return answer
@@ -98,7 +98,7 @@ public final class Desktops {
 
     /// Stops every desktop. No call may be running, and none is served after it.
     public func destroyAll() {
-        ext_surface_desktops_destroy(pool)
+        ext_pledge_surface_desktops_destroy(pool)
         pool = nil
     }
 }
@@ -143,16 +143,16 @@ private func answer(_ reply: OpaquePointer?, _ body: () throws -> Data?) -> Int3
         text = try body() ?? Data()
         code = 0
     } catch let error as DesktopError {
-        (code, text) = (ext_surface_code_of(error.code), Data(error.message.utf8))
+        (code, text) = (ext_pledge_surface_code_of(error.code), Data(error.message.utf8))
     } catch {
-        (code, text) = (ext_surface_code_of("unavailable"), Data(error.localizedDescription.utf8))
+        (code, text) = (ext_pledge_surface_code_of("unavailable"), Data(error.localizedDescription.utf8))
     }
-    text.withUnsafeBytes { ext_surface_reply_write(reply, $0.bindMemory(to: CChar.self).baseAddress, $0.count) }
+    text.withUnsafeBytes { ext_pledge_surface_reply_write(reply, $0.bindMemory(to: CChar.self).baseAddress, $0.count) }
     return code
 }
 
 private extension DesktopError {
     init(status: Int32, message: String) {
-        self.init(code: String(cString: ext_surface_code_name(status)), message: message)
+        self.init(code: String(cString: ext_pledge_surface_code_name(status)), message: message)
     }
 }

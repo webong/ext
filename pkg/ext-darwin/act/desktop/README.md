@@ -15,9 +15,8 @@ from a prepared bundle, but nothing yet serves its desktop from inside, so `crea
 - `DesktopGuest.swift` calls the guest in the VM over vsock through Ext's engine (`ExtHost`), one call at a time. A
   desktop whose guest does not answer in time has ended.
 - `Desktops.swift` serves `ext.system.surface.desktop/v1`, `ext.system.surface.session/v1` and
-  `ext.system.media/v1` with [`lib/surface`](../../../../lib/surface/README.md), which checks each call, keeps
-  the limit and knows which VM a handle belongs to. `Sources/CExtSurface` compiles it from source, with no
-  library to build first.
+  `ext.system.media/v1` with [the engine](../../../../lib/pledge/surface.md), which checks each call, keeps
+  the limit and knows which VM a handle belongs to.
 - `destroy` returns once the VM has stopped. If it does not stop, the handle and its slot stay, and
   `destroy` can be called again.
 - Apple allows two macOS VMs at a time, and a third is `limit`. Linux VMs don't count.

@@ -1,6 +1,6 @@
 namespace Webong.Ext.Desktop.Windows;
 
-/// <summary>The error words of the desktop contracts, numbered as <c>lib/surface</c> numbers them.</summary>
+/// <summary>The error words of the desktop contracts, numbered as the engine numbers them.</summary>
 public enum DesktopErrorCode
 {
     Invalid = 1,

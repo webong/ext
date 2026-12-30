@@ -6,9 +6,8 @@
 
 # (action actions/setup-dotnet@v5)
 
-# The desktop provider's tests host a scripted guest with the engine, and use lib/surface.
+# The desktop provider's tests host a scripted guest with the engine.
 ci_ext_libraries
-ci_surface_library
 export EXT_HOST_LIBRARY="$EXT_PLEDGE_LIBRARY"
 
 # Tests

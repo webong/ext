@@ -46,7 +46,7 @@ private final class FakeBackend: DesktopBackend {
     }
 }
 
-/// What crosses between Swift and `lib/surface`. The rules themselves are tested there.
+/// What crosses between Swift and the engine. The rules themselves are tested there.
 final class DesktopsTests: XCTestCase {
     private let create = #"{"width":800,"height":600,"scale":2,"timeout_ms":60000}"#
 

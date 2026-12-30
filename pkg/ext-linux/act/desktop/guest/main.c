@@ -4,7 +4,7 @@
 #include "guest.h"
 
 #include "ext_pledge_author.h"
-#include "ext_surface.h"
+#include "ext_pledge_surface.h"
 #include "sha256.h"
 
 #include <errno.h>
@@ -240,12 +240,12 @@ static ext_pledge_status dispatch(struct sink *sink, yyjson_val *root, const uin
   const char *operation = yyjson_get_str(yyjson_obj_get(root, "operation"));
   yyjson_val *payload = yyjson_obj_get(root, "payload");
   if (!strncmp(operation, "ax-", 3)) return refuse(sink, "unsupported", "a desktop's windows have no Accessibility tree yet");
-  char named[EXT_SURFACE_HANDLE_SIZE];
+  char named[EXT_PLEDGE_SURFACE_HANDLE_SIZE];
   size_t size = 0;
   char *text = yyjson_val_write(payload, 0, &size);
-  int code = ext_surface_check_request(contract, operation, text, size, from_vm_host ? EXT_SURFACE_FROM_VM_HOST : 0, named, &problem);
+  int code = ext_pledge_surface_check_request(contract, operation, text, size, from_vm_host ? EXT_PLEDGE_SURFACE_FROM_VM_HOST : 0, named, &problem);
   free(text);
-  if (code) return refuse(sink, ext_surface_code_name(code), problem);
+  if (code) return refuse(sink, ext_pledge_surface_code_name(code), problem);
   if (!strcmp(operation, "create")) return create(sink, payload, remaining);
   if (!strcmp(operation, "endpoints")) return endpoints(sink);
   if (!strcmp(operation, "discover")) return discover(sink, request, length, remaining);

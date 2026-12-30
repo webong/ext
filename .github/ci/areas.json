@@ -51,7 +51,8 @@
         "examples/plugins/go/**",
         "scripts/ci/jobs/engine/pledge/**",
         "scripts/pledge-test.sh",
-        "tests/fixtures/peer/**"
+        "tests/fixtures/peer/**",
+        "tests/fixtures/system/surface/**"
       ],
       "pr_paths": [
         "util/yyjson/**",
@@ -61,7 +62,8 @@
         "examples/plugins/go/**",
         "scripts/ci/jobs/engine/pledge/**",
         "scripts/pledge-test.sh",
-        "tests/fixtures/peer/**"
+        "tests/fixtures/peer/**",
+        "tests/fixtures/system/surface/**"
       ],
       "jobs": {
         "fuzz": {
@@ -457,83 +459,6 @@
               "name": "engine/agenda (windows-msvc, windows-latest)",
               "runner": "windows-latest",
               "script": "scripts/ci/jobs/engine/agenda/windows-msvc.sh",
-              "vars": {
-                "OS": "windows-latest"
-              },
-              "setup": {
-                "msvc": "true"
-              },
-              "continue_on_error": true
-            }
-          ]
-        }
-      }
-    },
-    "engine/surface": {
-      "tools": [
-        "c"
-      ],
-      "main_paths": [
-        "lib/surface/**",
-        "util/yyjson/**",
-        "tests/fixtures/system/**",
-        "scripts/ci/jobs/engine/surface/**",
-        "scripts/surface-test.sh"
-      ],
-      "pr_paths": [
-        "lib/surface/**",
-        "util/yyjson/**",
-        "tests/fixtures/system/**",
-        "scripts/ci/jobs/engine/surface/**",
-        "scripts/surface-test.sh"
-      ],
-      "jobs": {
-        "posix": {
-          "cells": [
-            {
-              "name": "engine/surface (posix, ubuntu-latest)",
-              "runner": "ubuntu-latest",
-              "script": "scripts/ci/jobs/engine/surface/posix.sh",
-              "vars": {
-                "OS": "ubuntu-latest"
-              },
-              "setup": {}
-            },
-            {
-              "name": "engine/surface (posix, macos-latest)",
-              "runner": "macos-latest",
-              "self_hosted": true,
-              "script": "scripts/ci/jobs/engine/surface/posix.sh",
-              "vars": {
-                "OS": "macos-latest"
-              },
-              "setup": {},
-              "on_request": true
-            }
-          ]
-        },
-        "windows": {
-          "cells": [
-            {
-              "name": "engine/surface (windows, windows-latest)",
-              "runner": "windows-latest",
-              "script": "scripts/ci/jobs/engine/surface/windows.sh",
-              "vars": {
-                "OS": "windows-latest"
-              },
-              "setup": {
-                "msys2_msystem": "MINGW64",
-                "msys2_install": "mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja"
-              }
-            }
-          ]
-        },
-        "windows-msvc": {
-          "cells": [
-            {
-              "name": "engine/surface (windows-msvc, windows-latest)",
-              "runner": "windows-latest",
-              "script": "scripts/ci/jobs/engine/surface/windows-msvc.sh",
               "vars": {
                 "OS": "windows-latest"
               },
@@ -3678,7 +3603,8 @@
             "pkg/ext-darwin/int/model/**",
             "scripts/ci/jobs/runtime/darwin/swift.sh",
             "pkg/ext-darwin/act/desktop/**",
-            "lib/surface/**",
+            "lib/pledge/src/surface_*",
+            "lib/pledge/include/ext_pledge_surface.h",
             "pkg/ext-darwin/act/capture/surface/Sources/ExtSurface/AppleEvent.swift",
             "pkg/ext-darwin/act/capture/surface/Tests/ExtSurfaceTests/AppleEventTests.swift",
             "tests/fixtures/system/appleevent/**",
@@ -4162,7 +4088,8 @@
             "scripts/dotnet/**",
             "scripts/ci/jobs/runtime/windows/desktop.sh",
             "pkg/ext-windows/act/desktop/**",
-            "lib/surface/**",
+            "lib/pledge/src/surface_*",
+            "lib/pledge/include/ext_pledge_surface.h",
             "pkg/ext-dotnet/ExtIO.Host/**",
             "pkg/ext-windows/act/capture/surface/**",
             "tests/fixtures/system/pointer/**",
@@ -4210,7 +4137,8 @@
             "pkg/ext-windows/act/capture/audio/**",
             "pkg/ext-windows/act/clipboard/**",
             "pkg/ext-windows/act/desktop/**",
-            "lib/surface/**",
+            "lib/pledge/src/surface_*",
+            "lib/pledge/include/ext_pledge_surface.h",
             "pkg/ext-windows/act/capture/surface/**",
             "pkg/ext-windows/web/**",
             "scripts/ci/jobs/runtime/windows/libraries.sh",
@@ -4325,7 +4253,6 @@
         "compositor": {
           "pr_paths": [
             "pkg/ext-linux/act/desktop/**",
-            "lib/surface/**",
             "lib/pledge/include/**",
             "lib/pledge/src/**",
             "util/**",

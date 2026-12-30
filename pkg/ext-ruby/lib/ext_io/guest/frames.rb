@@ -286,20 +286,7 @@ module EXT
             rescue ProtocolError, TypeError, ArgumentError, SystemStackError
               raise FrameError.new("invalid", "reverse request breaks the rules")
             end
-            begin
-              write(data)
-            rescue IOError, SystemCallError
-              @ended = true
-              raise FrameError.new("closed", "plugin connection ended")
-            end
-            # The host sends nothing but this answer during a call.
-            raw = begin
-              EXT::IO::Guest.read_frame(@in)
-            rescue ProtocolError
-              raise violated
-            rescue IOError, SystemCallError
-              nil
-            end
+            raw = round_trip(data)
             if raw.nil?
               @ended = true
               raise FrameError.new("closed", "plugin connection ended")
@@ -316,8 +303,28 @@ module EXT
             result
           end
 
+          # Sends one encoded reverse request and returns the raw answer, or nil when the
+          # connection ended. Raises the FrameError of a host that broke the framing rules. A
+          # transport other than standard input and output overrides it (and #write).
+          def round_trip(data)
+            begin
+              write(data)
+            rescue IOError, SystemCallError
+              return nil
+            end
+            # The host sends nothing but this answer during a call.
+            begin
+              EXT::IO::Guest.read_frame(@in)
+            rescue ProtocolError
+              raise violated
+            rescue IOError, SystemCallError
+              nil
+            end
+          end
+
           private
 
+          # Records that the host broke the framing rules and returns the FrameError to raise.
           def violated
             @failure = ProtocolError.new("plugin protocol violation")
             @ended = true

@@ -299,7 +299,9 @@ EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_host_call(ext_pledge_host *, co
  * call returns, whatever its outcome. fn runs between the call's start and its
  * return, on the thread that is making the call, or on an engine thread when the
  * plugin declares reverse operations (the engine reads while no call is in
- * flight); it never runs once the call has returned. It must return promptly,
+ * flight), except on a host in EXT_PLEDGE_HOST_REVERSE_CALLER_THREAD mode, where it
+ * always runs on the thread making the call (see below); it never runs once the
+ * call has returned. It must return promptly,
  * must not throw or reenter the host, and may not retain the borrowed bytes. user
  * must live until the call returns. */
 typedef void (*ext_pledge_progress_fn)(void *user, const uint8_t *json, size_t len);
@@ -400,7 +402,11 @@ EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_host_set_services(ext_pledge_ho
  * still queued when its call ends, the host closes or its deadline passes is
  * answered expired without its hooks running) and the shape of every answer.
  * Requests a frames backend hands over with ext_pledge_host_backend_reverse_run run
- * where that call is made, in either mode.
+ * where that call is made, in either mode. Progress follows the same rule in this
+ * mode: an event another thread hands over (the engine's reader, or a thread of an
+ * extension backend) is queued for the thread making its call, which delivers it
+ * while it waits and before the call returns, and one handed over on that thread
+ * (ext_pledge_host_backend_progress from inside the call's invoke) is delivered at once.
  *
  * ext_pledge_host_set_reverse_mode configures it before start, like
  * ext_pledge_host_set_services; EXT_PLEDGE_INVALID for an unknown mode or a host that has

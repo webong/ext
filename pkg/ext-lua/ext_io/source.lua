@@ -15,7 +15,13 @@
 --- and the tree's own modules, never a file outside the tree or a C module. io, os, debug,
 --- package, load, loadstring, loadfile, dofile, print, collectgarbage and the standard require are
 --- left out unless the host grants them by name.
+---
+--- A call reports progress and calls its host as it would over standard input and output: each
+--- call's link hands its progress frames and reverse requests to the engine through the C module,
+--- which checks them as it checks a process's, and a reverse call's hooks run in the host's state
+--- on this thread, inside the call.
 local core = require("ext_io.guest.core")
+local frames = require("ext_io.guest.frames")
 local sdk = require("ext_io.guest")
 
 local source = {}
@@ -36,6 +42,31 @@ source.GRANTABLE = {
   loadstring = true, loadfile = true, dofile = true, print = true, collectgarbage = true,
 }
 
+-- The link of one call: its frames go to the engine (engine.progress and engine.reverse, from the
+-- C module), not to a stream.
+local EngineLink = setmetatable({}, { __index = frames.Link })
+EngineLink.__index = EngineLink
+
+local function engine_link(engine)
+  local self = frames.Link.new(nil, nil)
+  self.engine = engine
+  return setmetatable(self, EngineLink)
+end
+
+function EngineLink:write(frame)
+  local ok, status = self.engine.progress(frame)
+  if ok then return end
+  if status == "protocol" then self:violated() end
+  error("the engine refused the frame: " .. tostring(status), 0)
+end
+
+function EngineLink:round_trip(data)
+  local answer, status = self.engine.reverse(data)
+  if answer ~= nil then return answer end
+  if status == "protocol" then error(self:violated(), 0) end
+  return nil
+end
+
 local function copy(t)
   local out = {}
   for k, v in pairs(t) do out[k] = v end
@@ -49,8 +80,9 @@ end
 
 --- Builds the guest's environment and evaluates its entry file. files maps slash paths below
 --- the tree to their bytes; grants is a list of names from source.GRANTABLE; load_text(text,
---- chunkname, env) is the C module's text-only loader. Returns the runner the C module calls.
-function source.start(files, grants, load_text)
+--- chunkname, env) is the C module's text-only loader; engine holds the C module's progress and
+--- reverse, which take a call's frames. Returns the runner the C module calls.
+function source.start(files, grants, load_text, engine)
   local env = {}
   for _, name in ipairs(BASE) do env[name] = rawget(_G, name) end
   if env.unpack == nil then env.unpack = table.unpack end
@@ -113,8 +145,12 @@ function source.start(files, grants, load_text)
     local ok, request = pcall(core.decode_frame, raw)
     if not ok then return false, tostring(request.message or request) end
     local response
-    ok, response = pcall(g.invoke, g, request)
+    local link = engine and engine_link(engine) or nil
+    ok, response = pcall(g.invoke, g, request, link)
     if not ok then return false, tostring(type(response) == "table" and response.message or response) end
+    if link ~= nil and link.failure ~= nil then
+      return false, "the engine refused a frame" -- the session ends, as serve would end it
+    end
     local frame = core.encode_frame(response)
     if #frame > core.MAX_FRAME_BYTES then
       frame = core.encode_frame(core.ordered(

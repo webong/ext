@@ -3,6 +3,7 @@ import ExtPeer
 import ExtPeerMobile
 import SwiftUI
 import UIKit
+import UserNotifications
 
 @main
 struct ProviderApp: App {
@@ -20,9 +21,18 @@ struct ProviderApp: App {
 /// background task; when that runs out the provider stops listening and says so, rather than
 /// leave a socket that accepts nothing. The binding stays in the ledger: it records where the
 /// provider serves when it runs, not that it is running.
+///
+/// It also takes calls from apps of other vendors, which share nothing with it on the device.
+/// They reach it through a service the user signed up to (`RelayClient`): the provider registers
+/// its key and push token there, a caller leaves a request sealed to that key in the provider's
+/// inbox, and the service wakes the provider with a push. Woken, the provider answers its inbox
+/// (`SealedCall`) through the same service, within the ~30 seconds a wake allows.
 final class Provider: NSObject, UIApplicationDelegate {
+    nonisolated static let app = "dev.ext.peers.provider"
+    private var service: PeerService?
     private var server: AppGroupSocketServer?
     private var task: UIBackgroundTaskIdentifier = .invalid
+    private let seen = SeenRequests(name: "provider")
 
     func application(_ application: UIApplication,
                      didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
@@ -33,19 +43,102 @@ final class Provider: NSObject, UIApplicationDelegate {
         center.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: .main) { [weak self] _ in
             self?.serve()
         }
+        // Yields the token the service pushes to. On the Simulator it needs only aps-environment in
+        // the app's ad hoc signature; on a device, a team that has push.
+        application.registerForRemoteNotifications()
+        // Provisional authorization is granted without asking. The Simulator delivers `simctl push`
+        // only to an app that may show notifications.
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .provisional]) { _, _ in }
         serve()
         return true
+    }
+
+    func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken token: Data) {
+        let hex = token.map { String(format: "%02x", $0) }.joined()
+        DispatchQueue.global().async {
+            do {
+                _ = try RelayClient.register(app: Self.app, publicKey: try SealedCall.identityKey("provider").publicKeyBase64URL,
+                                             pushToken: hex)
+                EchoPeer.report("provider-relay", ["state": "registered"])
+            } catch {
+                EchoPeer.report("provider-relay", ["state": "failed", "error": "\(error)"])
+            }
+        }
+    }
+
+    func application(_ application: UIApplication, didFailToRegisterForRemoteNotificationsWithError error: Error) {
+        EchoPeer.report("provider-relay", ["state": "no-push", "error": "\(error)"])
+    }
+
+    /// A push with `content-available: 1`, from APNs on a device. It carries no request; it only
+    /// says "look in your inbox".
+    func application(_ application: UIApplication, didReceiveRemoteNotification userInfo: [AnyHashable: Any],
+                     fetchCompletionHandler completion: @escaping (UIBackgroundFetchResult) -> Void) {
+        answerInbox(woken: "push", completion: completion)
+    }
+
+    /// A background fetch. The Simulator delivers `simctl push` of a `content-available`
+    /// notification this way (CoreSimulatorBridge launches the app with event_type
+    /// background_fetch), and iOS on a device runs one now and then on its own schedule; either
+    /// way it is a chance to answer what waits.
+    func application(_ application: UIApplication,
+                     performFetchWithCompletionHandler completion: @escaping (UIBackgroundFetchResult) -> Void) {
+        answerInbox(woken: "fetch", completion: completion)
+    }
+
+    /// Answers each request waiting in the inbox and leaves the sealed answer in its caller's
+    /// inbox, then tells iOS the work is done so it can suspend the app again.
+    private func answerInbox(woken: String, completion: @escaping (UIBackgroundFetchResult) -> Void) {
+        guard let service = try? echoService() else {
+            completion(.failed)
+            return
+        }
+        Task.detached { [seen] in
+            var answered = 0
+            var failure: String?
+            do {
+                let key = try SealedCall.identityKey("provider")
+                guard let relay = RelayClient.stored(app: Self.app) else { throw RelayClient.Failure.status(403) }
+                for message in try relay.inbox() {
+                    do {
+                        let answer = try await SealedCall.answer(message.envelope, service: service, key: key, seen: seen,
+                                                                 admit: { _ in
+                            // A provider admits the caller keys the user approved. The example
+                            // admits any, and the caller is whoever signed the request.
+                        })
+                        try relay.send(to: message.from, envelope: answer)
+                        answered += 1
+                    } catch {
+                        failure = "\(error)"
+                    }
+                }
+            } catch {
+                failure = "\(error)"
+            }
+            var state: [String: Any] = ["state": "woken", "by": woken, "answered": answered]
+            if let failure { state["error"] = failure }
+            EchoPeer.report("provider-wake", state)
+            completion(answered > 0 ? .newData : (failure == nil ? .noData : .failed))
+        }
+    }
+
+    private func echoService() throws -> PeerService {
+        if let service { return service }
+        let service = try PeerService(
+            descriptor: Descriptor(identity: EchoPeer.identity, contracts: [EchoPeer.contract]),
+            // The socket admits only this user's processes that hold the App Group; a sealed
+            // call's caller is admitted by its key (answerInbox). A provider with per-app policy
+            // checks the call here as well.
+            authorize: { _ in },
+            handler: { call in call.payload })
+        self.service = service
+        return service
     }
 
     private func serve() {
         guard server == nil else { return }
         do {
-            let service = try PeerService(
-                descriptor: Descriptor(identity: EchoPeer.identity, contracts: [EchoPeer.contract]),
-                // The socket admits only this user's processes that hold the App Group; a provider
-                // with per-app policy checks it here.
-                authorize: { _ in },
-                handler: { call in call.payload })
+            let service = try echoService()
             let server = try AppGroupSocketServer(baseDirectory: try EchoPeer.socketBase(), service: service)
             server.start()
             self.server = server

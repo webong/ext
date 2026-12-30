@@ -134,6 +134,8 @@ if wants_host python; then
   "$python" -I -m unittest discover -s pkg/ext-python/tests -p 'test_writer.py' -v
   # python-source guests: the same cases on a tree of Python source imported in this process.
   "$python" -I -m unittest discover -s pkg/ext-python/tests -p 'test_source.py' -v
+  # Progress events and reverse calls, on the frames guest as a process and as a source tree.
+  "$python" -I -m unittest discover -s pkg/ext-python/tests -p 'test_frames_host.py' -v
 fi
 if wants_host ruby; then
   echo "== the Ruby host ($("${EXT_RUBY:-ruby}" -v))"
@@ -141,6 +143,8 @@ if wants_host ruby; then
   (cd pkg/ext-ruby && RUBYLIB="$build_dir/ruby" "${EXT_RUBY:-ruby}" -w test/test_host.rb)
   # ruby-source guests: the same cases on a tree of Ruby source evaluated in this process.
   (cd pkg/ext-ruby && RUBYLIB="$build_dir/ruby" "${EXT_RUBY:-ruby}" -w test/test_source.rb)
+  # Progress events and reverse calls, on the frames guest as a process and as a source tree.
+  (cd pkg/ext-ruby && RUBYLIB="$build_dir/ruby" "${EXT_RUBY:-ruby}" -w test/test_frames_host.rb)
 fi
 if wants_host lua; then
   echo "== the Lua host ($("${EXT_LUA:-lua}" -v 2>&1 | head -1))"
@@ -149,6 +153,8 @@ if wants_host lua; then
   LUA_CPATH="$lua_cpath" "${EXT_LUA:-lua}" pkg/ext-lua/tests/run.lua test_host
   # lua-source guests: the same cases on a tree of Lua source in a state of its own.
   LUA_CPATH="$lua_cpath" "${EXT_LUA:-lua}" pkg/ext-lua/tests/run.lua test_source
+  # Progress events and reverse calls, on the frames guest as a process and as a source tree.
+  LUA_CPATH="$lua_cpath" "${EXT_LUA:-lua}" pkg/ext-lua/tests/run.lua test_frames_host
 fi
 if wants_host php; then
   echo "== the PHP host ($("${EXT_PHP:-php}" -r 'echo PHP_VERSION;'))"
@@ -159,6 +165,8 @@ if wants_host php; then
   (cd pkg/ext-php && PATH="$php_path" "${EXT_PHP:-php}" tests/run.php HostTest)
   # php-source guests: the same cases on a tree of PHP source included in this process.
   (cd pkg/ext-php && PATH="$php_path" "${EXT_PHP:-php}" tests/run.php SourceTest)
+  # Progress events and reverse calls, on the frames guest as a process and as a source tree.
+  (cd pkg/ext-php && PATH="$php_path" "${EXT_PHP:-php}" tests/run.php FramesHostTest)
 fi
 if wants_host csharp; then
   echo "== the .NET host ($("${EXT_DOTNET:-dotnet}" --version))"

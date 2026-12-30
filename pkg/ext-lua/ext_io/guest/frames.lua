@@ -292,6 +292,25 @@ local function violated(self)
   return core.frame_error("protocol", "plugin protocol violation")
 end
 
+--- Sends one encoded reverse request and returns the raw answer, or nil when the connection
+--- ended. Raises the FrameError of a host that broke the framing rules. A transport other than
+--- standard input and output overrides it (and write).
+function Link:round_trip(data)
+  if not pcall(self.write, self, data) then return nil end
+  -- The host sends nothing but this answer during a call.
+  local read_ok, raw = pcall(core.read_frame, self.input)
+  if not read_ok then
+    if core.is_protocol_error(raw) then error(violated(self), 0) end
+    return nil
+  end
+  return raw
+end
+
+--- Records that the host broke the framing rules and returns the FrameError to raise.
+function Link:violated()
+  return violated(self)
+end
+
 --- Calls a host operation and waits for the answer. `parent` is the id of the call it belongs
 --- to; `deadline` is epoch seconds. Returns the host's payload; raises RemoteError or FrameError.
 function Link:reverse(parent, name, version, operation, payload, deadline)
@@ -316,16 +335,7 @@ function Link:reverse(parent, name, version, operation, payload, deadline)
     return encoded
   end)
   if not ok then core.raise_frame("invalid", "reverse request breaks the rules") end
-  if not pcall(self.write, self, data) then
-    self.ended = true
-    core.raise_frame("closed", "plugin connection ended")
-  end
-  -- The host sends nothing but this answer during a call.
-  local read_ok, raw = pcall(core.read_frame, self.input)
-  if not read_ok then
-    if core.is_protocol_error(raw) then error(violated(self), 0) end
-    raw = nil
-  end
+  local raw = self:round_trip(data)
   if raw == nil then
     self.ended = true
     core.raise_frame("closed", "plugin connection ended")

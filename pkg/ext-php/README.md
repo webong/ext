@@ -163,6 +163,12 @@ $host->destroy();
   away is destroyed too.
 - A domain error throws `EXT\IO\Guest\RemoteError`; a host failure throws `EXT\IO\Host\HostError`,
   whose `status` is the engine's status by name (`denied`, `closed`, `timeout` ...).
+- `call($contract, $operation, $payload, $timeout, $progress, $eventsPerSecond = 0, $bytesPerSecond = 0)`
+  passes the progress events of an operation that declares them to the callable `$progress` as
+  they come, each as `Json::decode` gives it (`kind`, and `stream`, `text`, `completed`, `total` or
+  `dropped`), inside the call and before it returns; the last counts the events the limits
+  dropped. Zero rates are the engine's defaults (50 events and 65536 bytes a second). What
+  `$progress` throws stops its events and is thrown once the call has returned.
 
 The engine runs policies on the thread making the call, which is PHP's own, inside the FFI call to
 `start()` or `call()`, so they are ordinary FFI callbacks. The declarations FFI needs are restated
@@ -171,8 +177,9 @@ in `Engine` (FFI reads no headers); the ABI version check and the shared host ca
 dependencies (the MinGW runtime) on `PATH` and not in its own directory, so put that directory on
 `PATH`; `scripts/host-cases.sh` does.
 
-Reverse calls and the guest registry use the engine's caller-thread mode (`ext_pledge_host_set_reverse_mode`),
-so their hooks are FFI callbacks too, inside the FFI call of an engine call that waits on the host:
+Every host is in the engine's caller-thread mode (`ext_pledge_host_set_reverse_mode`), so reverse hooks
+and progress events are FFI callbacks too, inside the FFI call of an engine call that waits on the
+host, never on a thread of the engine's:
 
 - `$h->serve($authorize, $handle, $timeout, $maxPayloadBytes, $maxInFlight)`, before `start()`,
   offers the plugin the operations its descriptor lists under `reverse`. The hooks get an
@@ -224,7 +231,9 @@ $h->start();
   deadline. Its handler must watch `Guest::currentCall()->remaining()`. Run in-process only the
   packages the host has chosen to; one that arrives from elsewhere is better run as a process
   session, which stays warm while it is open.
-- No frames yet: a descriptor that declares progress or reverse operations is refused.
+- Progress and reverse calls work as over stdio: the tree's handler reports through
+  `$call->progress()` and calls its host through `$call->reverse`, and the host's `$progress` and
+  reverse hooks see them as they see a process's, inside the call.
 
 ### Embedded peers
 
@@ -270,6 +279,9 @@ builds them all and runs it, on PHP 8.1 and 8.4 in CI (the `runtime/php` (`hosts
 (`tests/testdata/source_guest`), then the digest, the tree's bounds and links, the stream wrapper,
 one include per tree, the declaration scan and the refusal of a tree that would redeclare what this
 process has. It needs FFI and `EXT_HOST_LIBRARY`; `scripts/host-cases.sh` runs it too.
+`tests/FramesHostTest.php` runs progress events and reverse calls on the frames conformance guest
+as a process (`tests/frames_guest.php`) and as a source tree (`tests/testdata/frames_source_guest`),
+with the same needs.
 
 ### Coordinating package writes
 

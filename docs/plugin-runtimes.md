@@ -252,8 +252,11 @@ What a source guest cannot have:
 | Two versions of one library | separate interpreters | separate states | no: one copy of each class or module per process. PHP and Ruby refuse a tree that would declare what the process has; Python names each tree's modules under a package of its own |
 | Unloading | the interpreter goes with its session | a closed state is freed | no: a tree is loaded once per process, and its hosts share its guest |
 
-Progress and reverse calls come later: the first extension backends declare no frames, so the
-engine refuses a descriptor that lists them, as it does for a C ABI guest.
+A source guest reports progress and calls its host as it does over stdio: its backend is a frames
+backend (`EXT_PLEDGE_BACKEND_FRAMES`), and each call's link hands the guest's frames to the engine
+(`ext_pledge_host_backend_progress`, `ext_pledge_host_backend_reverse_admit` and `_run`), which
+checks them as it checks a process's. The events reach the call's progress callback, and the
+reverse hooks run, on the thread that made the call.
 
 Run in-process only what you would link into the host. Code that arrives as a package belongs in a
 process session unless the host has decided otherwise for that package.

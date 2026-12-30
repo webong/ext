@@ -101,17 +101,27 @@ rather than keep its own, so this belongs to Ext.
      runs no hooks inside compiled traces, so the guest's state runs with its compiler off. Neither
      stops a call inside a C function (`string.rep`, a pattern match). PHP, Ruby and Python
      guests must cooperate, as a C ABI guest must.
-   - *No frames at first.* An extension created without `EXT_PLEDGE_BACKEND_FRAMES` serves no
-     progress or reverse operations, and the engine refuses a descriptor that declares them, as it
-     does for a C ABI guest. A runtime adds frames later through `ext_pledge_host_backend_progress`
-     and the reverse-call functions, which the library interface's `events` backend already
-     offers its bindings (`backend_progress`, `backend_reverse`).
+   - *Frames (2026-12-30).* The first source backends declared no frames, so the engine refused a
+     descriptor that lists progress or reverse operations. Each now creates its extension with
+     `EXT_PLEDGE_BACKEND_FRAMES`: a call's link hands the guest's progress frames to
+     `ext_pledge_host_backend_progress` and its reverse requests to
+     `ext_pledge_host_backend_reverse_admit` and `_run`, which check them as they check a
+     process's, and a source guest reports progress and calls its host as it does over stdio. The
+     engine delivers the events and runs the hooks on the thread making the call. In caller-thread
+     mode it now holds events to that rule too: one another thread hands over (the reader of a
+     process, a backend's own thread) is queued for the calling thread, which delivers it while it
+     waits. Ruby's engine calls run on a helper thread, so a Ruby source guest hands its frames
+     back to that thread and serves the hooks they run meanwhile. Every host's call takes a
+     progress callback for any guest.
 
 8. **Held to the same cases.** Each source runtime runs its language's conformance guest as a
    source guest and as a process guest, and both must answer the same: every case of the shared
    host cases (`lib/pledge/testdata/v1/host-cases.json`) runs on the conformance guest as a source
    tree (`test_source` in each SDK's tests, from `scripts/host-cases.sh`), beside the cases the
-   reference guests answer as a process and a C ABI library.
+   reference guests answer as a process and a C ABI library. The frames conformance guest
+   (`lib/pledge/testdata/v1/frames-descriptor.json`) runs the same way, as a process and as a
+   source tree, through each host (`test_frames_host` in Python, Lua and Ruby, `FramesHostTest` in
+   PHP).
 
 ## Order
 

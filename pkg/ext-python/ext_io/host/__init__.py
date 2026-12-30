@@ -37,6 +37,7 @@ __all__ = [
 
 _ABI_VERSION = 2
 _BACKEND_EXTENSION_CONTEXT = 3
+_BACKEND_FRAMES = 4
 _BACKEND_PROCESS_LAUNCH = 5
 
 STATUS_NAMES = (
@@ -62,8 +63,7 @@ _EMIT = ctypes.CFUNCTYPE(ctypes.c_int32, ctypes.c_void_p, ctypes.POINTER(ctypes.
 _REVERSE_PAYLOAD, _REVERSE_PUBLIC_ERROR = 0, 1
 
 
-class _Buffer(ctypes.Structure):
-    _fields_ = [("data", ctypes.POINTER(ctypes.c_uint8)), ("len", ctypes.c_size_t)]
+_Buffer = _source._Buffer  # ext_pledge_buffer, shared with the source backend
 
 
 class _HostOptions(ctypes.Structure):
@@ -95,6 +95,16 @@ class _Extension(ctypes.Structure):
         ("struct_size", ctypes.c_uint32), ("flags", ctypes.c_uint32), ("user", ctypes.c_void_p),
         ("connect", ctypes.c_void_p), ("invoke", ctypes.c_void_p),
         ("close", ctypes.c_void_p), ("release", ctypes.c_void_p),
+    ]
+
+
+_PROGRESS = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint8), ctypes.c_size_t)
+
+
+class _ProgressOptions(ctypes.Structure):
+    _fields_ = [
+        ("struct_size", ctypes.c_uint32), ("deliver", _PROGRESS), ("user", ctypes.c_void_p),
+        ("events_per_second", ctypes.c_uint32), ("bytes_per_second", ctypes.c_uint32),
     ]
 
 
@@ -228,6 +238,17 @@ class Engine:
         lib.ext_pledge_host_start_with_options.restype = I
         lib.ext_pledge_host_call.argtypes = [ctypes.c_void_p, ctypes.c_char_p, S, P(_CallOptions), P(_Buffer)]
         lib.ext_pledge_host_call.restype = I
+        lib.ext_pledge_host_call_progress.argtypes = [ctypes.c_void_p, ctypes.c_char_p, S, P(_CallOptions),
+                                                      P(_ProgressOptions), P(_Buffer)]
+        lib.ext_pledge_host_call_progress.restype = I
+        lib.ext_pledge_host_backend_progress.argtypes = [ctypes.c_void_p, ctypes.c_char_p, S, P(ctypes.c_int)]
+        lib.ext_pledge_host_backend_progress.restype = I
+        lib.ext_pledge_host_backend_reverse_admit.argtypes = [ctypes.c_void_p, ctypes.c_char_p, S,
+                                                              P(ctypes.c_void_p), P(_Buffer)]
+        lib.ext_pledge_host_backend_reverse_admit.restype = I
+        lib.ext_pledge_host_backend_reverse_run.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p,
+                                                            P(_Buffer)]
+        lib.ext_pledge_host_backend_reverse_run.restype = I
         lib.ext_pledge_host_invoke_with_options.argtypes = [ctypes.c_void_p, ctypes.c_char_p, S, P(_CallOptions), P(_Buffer)]
         lib.ext_pledge_host_invoke_with_options.restype = I
         lib.ext_pledge_host_drain_with_options.argtypes = [ctypes.c_void_p, P(_CallOptions)]
@@ -318,12 +339,14 @@ class Engine:
             raise ValueError("the bounds are out of range")
         src = _source.Source(directory, digest, max_source_bytes, max_source_files, _CONNECT, _INVOKE, _RELEASE)
         connect, invoke, close, release = src.callbacks
-        ext = _Extension(ctypes.sizeof(_Extension), 0, None, ctypes.cast(connect, ctypes.c_void_p),
+        ext = _Extension(ctypes.sizeof(_Extension), _BACKEND_FRAMES, None, ctypes.cast(connect, ctypes.c_void_p),
                          ctypes.cast(invoke, ctypes.c_void_p), ctypes.cast(close, ctypes.c_void_p),
                          ctypes.cast(release, ctypes.c_void_p))
         backend = _BackendOptions(ctypes.sizeof(_BackendOptions), _BACKEND_EXTENSION_CONTEXT,
                                   ctypes.cast(ctypes.byref(ext), ctypes.c_void_p), ctypes.sizeof(ext))
-        return Host(self, descriptor, backend, verify, authorize, (ext, src))
+        host = Host(self, descriptor, backend, verify, authorize, (ext, src))
+        src.lib, src.host = self._lib, host._handle  # the link hands the guest's frames to them
+        return host
 
     def directory_digest(self, directory):
         """The directory digest of a tree on disk, as the engine computes it: 64 lowercase
@@ -448,19 +471,65 @@ class Host:
             if out.data:
                 self._lib.ext_pledge_buffer_free(ctypes.byref(out))
 
-    def call(self, contract, operation, payload=None, timeout=3.0):
+    def call(self, contract, operation, payload=None, timeout=3.0, progress=None,
+             events_per_second=0, bytes_per_second=0):
         """Calls an operation and returns its payload (None when it has none).
 
-        A domain error raises ``RemoteError``; a host failure raises ``HostError``."""
+        A domain error raises ``RemoteError``; a host failure raises ``HostError``.
+
+        ``progress(event)``, when given, receives the progress events of an operation that
+        declares progress, each a dict as the engine delivers it: ``kind`` (``progress`` or
+        ``log``) and, when not zero, ``stream`` (``out`` or ``err``), ``text``, ``completed``,
+        ``total`` and ``dropped`` (events the rate limit dropped since the previous one; the last
+        event of a call that lost some is a marker with only ``kind`` and ``dropped``). Events
+        arrive in order, before the call returns, and never after. ``events_per_second`` and
+        ``bytes_per_second`` set the call's rate, which travels to the guest (zero uses 50 events
+        and 65536 bytes). It may run on an engine thread, must return promptly and must not call
+        back into this host; an exception it raises stops its events and is raised from ``call``
+        once the call has returned."""
         request = {"contract": {"name": contract["name"], "version": contract["version"]}, "operation": operation}
         if payload is not None:
             request["payload"] = payload
-        response = json.loads(self._exchange(self._lib.ext_pledge_host_call, _encode(request), timeout, operation))
+        if progress is None:
+            raw = self._exchange(self._lib.ext_pledge_host_call, _encode(request), timeout, operation)
+        else:
+            raw = self._call_progress(_encode(request), timeout, operation, progress, events_per_second,
+                                      bytes_per_second)
+        response = json.loads(raw)
         error = response.get("error")
         if error is not None:
             raise RemoteError(error.get("code", ""), error.get("message", ""),
                               retry_after_ms=error.get("retryAfterMilliseconds", 0))
         return response.get("payload")
+
+    def _call_progress(self, data, timeout, action, progress, events_per_second, bytes_per_second):
+        if not callable(progress):
+            raise TypeError("progress must be callable")
+        failure = []
+
+        def deliver(user, event, n):
+            if failure:
+                return
+            try:
+                progress(json.loads(ctypes.string_at(event, n).decode("utf-8")))
+            except BaseException as exc:  # never unwind into C; call raises it afterwards
+                failure.append(exc)
+
+        fn = _PROGRESS(deliver)
+        rate = _ProgressOptions(ctypes.sizeof(_ProgressOptions), fn, None, events_per_second, bytes_per_second)
+        options = self._options(timeout)
+        out = _Buffer()
+        status = self._lib.ext_pledge_host_call_progress(self._live(), data, len(data), ctypes.byref(options),
+                                                         ctypes.byref(rate), ctypes.byref(out))
+        try:
+            if failure:
+                raise failure[0]
+            if status:
+                raise HostError(status, action)
+            return ctypes.string_at(out.data, out.len)
+        finally:
+            if out.data:
+                self._lib.ext_pledge_buffer_free(ctypes.byref(out))
 
     def invoke(self, request, timeout=3.0):
         """Sends a complete request envelope (bytes) and returns the response envelope (bytes)."""

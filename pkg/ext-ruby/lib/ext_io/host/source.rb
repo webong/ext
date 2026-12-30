@@ -17,6 +17,11 @@ module EXT
       # only there: the tree's files are compiled as files of their own, so the refinement that
       # does it is active in them and nowhere else in this process.
       #
+      # A call reports progress and calls its host as it would over standard input and output:
+      # each call's link hands its progress frames and reverse requests to the engine, which checks
+      # them as it checks a process's, and a reverse call's hooks run on the Ruby thread making the
+      # call, inside it.
+      #
       # Ruby has no boundary inside a process and one set of constants. A source guest has this
       # process's access, shares its classes and gems, stays loaded until the process ends, and
       # cannot be stopped at its deadline: its handler must watch
@@ -266,10 +271,37 @@ module EXT
           end
         end
 
+        # The link of one call: its frames go to the engine through the host's native
+        # frame_progress and frame_reverse, which check them as they check a process's, not to a
+        # stream. A reverse call's hooks run on this thread, inside the call.
+        class EngineLink < EXT::IO::Guest::Frames::Link
+          def initialize(native)
+            super(nil, nil)
+            @native = native
+          end
+
+          def write(frame)
+            status = @native.frame_progress(frame)
+            return if status.zero?
+            raise violated if status == PROTOCOL
+
+            raise IOError, "the engine refused the frame (status #{status})"
+          end
+
+          def round_trip(data)
+            answer = @native.frame_reverse(data)
+            return answer if answer.is_a?(String)
+            raise violated if answer == PROTOCOL
+
+            nil
+          end
+        end
+
         # The extension backend of one host, served through Native::Engine#extension: the engine
         # calls connect and invoke on the Ruby thread waiting for the engine call.
         class Backend
           attr_reader :error # why connect or invoke failed, for a host to report
+          attr_accessor :native # the host's Native::Host, for the frames of a call
 
           def initialize(directory, digest, max_bytes, max_files)
             @directory = directory
@@ -300,7 +332,13 @@ module EXT
           def invoke(request)
             return CLOSED if @broken || @guest.nil?
 
-            response = @guest.invoke(EXT::IO::Guest.decode_frame(request))
+            link = @native && EngineLink.new(@native)
+            response = @guest.invoke(EXT::IO::Guest.decode_frame(request), link)
+            if link&.failure
+              @error = "the engine refused a frame"
+              @broken = true # the session ends, as serve would end it
+              return PROTOCOL
+            end
             frame = EXT::IO::Guest.encode_frame(response)
             if frame.bytesize > EXT::IO::Guest::MAX_FRAME_BYTES
               frame = EXT::IO::Guest.encode_frame({

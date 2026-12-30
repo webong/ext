@@ -29,7 +29,11 @@ public final class Guest: @unchecked Sendable {
 
     public convenience init(descriptor: Descriptor, maxCallMilliseconds: UInt32 = 30_000, handler: @escaping Handler) throws {
         let bytes: Data
-        do { bytes = try JSONEncoder().encode(descriptor) } catch { throw GuestError.invalidDescriptor }
+        // Sorted, so a descriptor is the same bytes in every process: callers pin its digest, and
+        // JSONEncoder's key order otherwise changes from one launch to the next.
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        do { bytes = try encoder.encode(descriptor) } catch { throw GuestError.invalidDescriptor }
         try self.init(descriptor: descriptor, descriptorJSON: bytes, maxCallMilliseconds: maxCallMilliseconds, handler: handler)
     }
 

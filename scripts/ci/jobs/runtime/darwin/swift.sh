@@ -45,6 +45,9 @@ if [ "$RUNNER_OS" = macOS ]; then
 set -euo pipefail
 command -v xcodegen >/dev/null || brew install xcodegen
 scripts/mobile-peers-ios.sh
+# Two apps that share nothing, calling each other by Universal Links on a domain this Mac stands in
+# for (examples/mobile-peers/handoff/ios)
+scripts/mobile-peers-handoff-ios.sh
 )
 ci_import_env
 fi

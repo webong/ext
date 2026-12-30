@@ -94,10 +94,16 @@ too long for a Unix socket, so there the sockets go to a short directory under `
 (`EchoPeer.socketBase`). The ledger stays in the container. The real container path is the one
 thing only a device checks.
 
+## Handoff by link
+
+[`handoff/`](handoff/README.md) has a provider and a caller on each platform that call each other
+through Universal Links and App Links on a domain of your own (`EXT_HANDOFF_DOMAIN`), with the
+request and the answer sealed in the links. It runs without a domain too: on the Android emulator by
+approving the apps by hand, which skips verification, and on the iOS Simulator with the Mac standing
+in for the domain. `handoff/association.py` writes the two files the domain serves.
+
 ## Not here yet
 
-- **Universal and App Link handoff.** Both platforms need a domain that serves
-  `apple-app-site-association` and `assetlinks.json`.
 - **A paired session between two apps.**
 - **A run on a real iPhone.** It needs a paid team for the App Group.
 

@@ -33,18 +33,46 @@ public struct MobilePeerIdentityKey: Sendable {
 }
 
 /// Thread-safe bounded replay cache rejecting duplicate `(senderPub, nonce)` tuples.
+///
+/// By default it lives in memory, so it forgets what it saw when the process ends. On iOS, which
+/// ends suspended apps at will, give it a file (`init(fileURL:capacity:)`): then a replayed envelope
+/// is refused by the next process too, and by every process sharing the file. A file that cannot
+/// be read or written refuses every envelope rather than let one through twice.
 public final class NonceReplayCache: @unchecked Sendable {
     private let lock = NSLock()
     private let capacity: Int
+    private let file: HandoffStateFile?
     private var entries: [String: Date] = [:]
     private var order: [String] = []
 
     public init(capacity: Int = 1024) {
         self.capacity = max(16, capacity)
+        self.file = nil
+    }
+
+    /// A replay cache kept in `fileURL`, for example in the app's Application Support directory,
+    /// or in an App Group container when an app and its extensions answer the same requests.
+    public init(fileURL: URL, capacity: Int = 1024) {
+        self.capacity = max(16, capacity)
+        self.file = HandoffStateFile(url: fileURL)
     }
 
     public func checkAndInsert(senderPub: String, nonce: String, expiresAt: Date, now: Date = Date()) -> Bool {
         let key = "\(senderPub)|\(nonce)"
+        if let file {
+            return (try? file.update { object -> Bool in
+                // Each entry is the time it expires, in seconds since 1970.
+                var seen = object.compactMapValues { $0 as? Double }.filter { $0.value > now.timeIntervalSince1970 }
+                if seen[key] != nil { return false }
+                // Full of entries still alive: the soonest to expire go first, as in memory.
+                for (old, _) in seen.sorted(by: { $0.value < $1.value }).prefix(max(0, seen.count - capacity + 1)) {
+                    seen.removeValue(forKey: old)
+                }
+                seen[key] = expiresAt.timeIntervalSince1970
+                object = seen
+                return true
+            }) ?? false
+        }
         return lock.withLock {
             // Evict expired entries lazily.
             if entries.count >= capacity {

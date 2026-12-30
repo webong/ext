@@ -75,8 +75,9 @@ final class Caller {
 
     func receive(_ url: URL) {
         guard let client else {
-            // Pending requests live in memory: an answer for a caller that has since been restarted
-            // finds nothing to match, and is dropped.
+            // This example keeps its pending requests in memory, so an answer for a caller that has
+            // since been restarted finds nothing to match, and is dropped. An app that must take it
+            // gives HandoffClient a pendingFileURL, a replay cache with a file and a kept key.
             Handoff.report("caller", ["state": "unexpected_answer"])
             return
         }

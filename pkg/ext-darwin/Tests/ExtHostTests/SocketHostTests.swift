@@ -1,3 +1,4 @@
+#if os(macOS)
 import Foundation
 import XCTest
 @testable import ExtHost
@@ -66,3 +67,4 @@ final class SocketHostTests: XCTestCase {
         XCTAssertThrowsError(try body(), line: line) { XCTAssertEqual($0 as? HostError, expected, line: line) }
     }
 }
+#endif

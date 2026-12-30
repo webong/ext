@@ -20,7 +20,7 @@ let package = Package(
         // Export the four ext_pledge_guest_* C symbols so any ext-go/cengine/cguest/backend host can
         // load the guest. Needs one ext_pledge_guest_factory definition.
         .library(name: "ExtGuestABI", targets: ["ExtGuestABI"]),
-        // The engine's host, for a guest at the other end of a socket the app connected.
+        // macOS only: the engine's host, for a guest at the other end of a socket the app connected.
         .library(name: "ExtHost", targets: ["ExtHost"]),
         // The engine's package store: install, upgrade, replace, remove and load reviewed
         // ext.io/v1 packages under a root the app supplies, and read several roots as one.

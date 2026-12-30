@@ -1,3 +1,5 @@
+// The engine that iOS apps link has no host.
+#if os(macOS)
 import CExtPledge
 import Foundation
 
@@ -107,3 +109,4 @@ public final class SocketHost {
         throw HostError.engine(String(cString: ext_pledge_code_name(status)))
     }
 }
+#endif

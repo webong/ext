@@ -55,6 +55,7 @@ swift test --package-path pkg/ext-darwin/act/clipboard
 scripts/clipboard-macos.sh
 scripts/audio-macos.sh
 scripts/pointer-provider.sh
+scripts/surface-desktop-darwin.sh
 )
 ci_import_env
 fi

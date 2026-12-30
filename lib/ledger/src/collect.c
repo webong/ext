@@ -247,6 +247,7 @@ static int collect(const ext_ledger_context *ctx, const char *what, int64_t limi
   if (strcmp(what, "resources") == 0) return ll_collect_resources(ctx, out);
   if (strcmp(what, "webviews") == 0) return ll_collect_webviews(ctx, out);
   if (strcmp(what, "surfaces") == 0) return ll_collect_surfaces(ctx, out);
+  if (strcmp(what, "windows") == 0) return ll_collect_windows(ctx, out);
   if (strcmp(what, "desktop") == 0) return ll_collect_desktop(ctx, out);
   if (strcmp(what, "accessibility") == 0) return ll_collect_accessibility(ctx, out);
   if (strcmp(what, "permissions") == 0) return ll_collect_permissions(ctx, out);

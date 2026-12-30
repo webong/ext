@@ -76,7 +76,11 @@ a person or a program.**
 | `windows` | `desktop`, `limit` | `windows`, the window records of the `surface` snapshot plus a `window` handle each |
 | `wait` | `desktop`, `after`, `events`, `limit`, `timeout_ms` | `events` and a cursor |
 | `destroy` | `desktop` | `{}` |
+| `attach` | none | `desktop`, `displays`, `features` |
+| `detach` | `desktop` | `{}` |
 
+- `attach` and `detach` are for the desktop a person is already using (decision 13). `create` and
+  `destroy` don't fit it, because the caller made nothing and must end nothing.
 - `desktop` is an opaque lowercase UUID, like the session contract's handles.
 - `features` uses the session contract's `capture`, `pointer`, `keyboard` and `accessibility`
   fields with `available`, `denied` or `unsupported`, and describes the desktop. A provider
@@ -100,7 +104,7 @@ contract of its own, because a host trusts and routes per contract and their pro
 | --- | --- |
 | `ext.system.surface/v1` | Observing the displays and windows there are, and one-shot capture and input |
 | `ext.system.surface.session/v1` | One window, held for as long as the caller works in it |
-| `ext.system.surface.desktop/v1` | A desktop made for the caller |
+| `ext.system.surface.desktop/v1` | A desktop made for the caller, or the user's own while a caller is attached to it |
 
 ### 2. Windows and viewing go through existing contracts
 
@@ -430,6 +434,27 @@ What that leaves:
         reports it as `sandboxed`.
       - Until it is built, the rule in the surface library's README stands.
     - **Cross-device desktops** are a transport question for the mobile peers ADR, not this one.
+13. **The user's own desktop.** *Decided on 2026-12-30: the same contract, with `attach` and `detach`.*
+    Working with an app that is already open needs what a desktop of one's own has: its windows, and
+    a wait for what happens to them. So it is the same contract, and only the start and the end differ.
+    - `attach` names the desktop and answers without a `boundary`, because nothing separates it from
+      the user's session. `detach` lets go of the name. Nothing is started, moved or closed by either,
+      and `launch` and `destroy` are `unsupported` there.
+    - A provider declares only the operations it serves, so a package that attaches doesn't declare
+      `create`, and one that creates doesn't declare `attach`. A host sees from the package which of
+      the two it is trusting. A grant of `user` (section 4) is what allows an `attach`.
+    - The windows that are there at `attach` are not events. The one with the keyboard is the first
+      event. A minimized window stays listed, with `on_screen` false, and keeps its handle.
+    - A window's record has no title. On macOS, `windows` needs no permission; capture and input need
+      theirs.
+    - The desktop is looked at only while a call waits for it, about ten times a second during a `wait`.
+      A window that opens and closes between two calls is never seen. `damage` is `unsupported`.
+    - The parts are the ledger's look at the windows (`windows`, for macOS, Windows and X11) and the
+      engine's handles, events and wait (`ext_pledge_surface_user_*`). Neither knows the other: the
+      platform package joins them.
+    - macOS serves it from `system.surface.darwin`, whose `ext.system.surface/v1` takes a window's record
+      as its target. Windows and X11 have both parts, and no package that serves them yet. Wayland
+      shows an ordinary program no windows, so there it stays with the compositors' adapters.
 
 ## Open questions
 

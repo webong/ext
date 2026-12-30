@@ -4,7 +4,7 @@
   "protocol": "ext.system.surface.desktop/v1",
   "limits": {"maxPoints": 8192, "maxScale": 4, "maxDisplays": 16, "maxCreateTimeoutMs": 600000, "maxTimeoutMs": 30000, "maxArgs": 256, "maxArgBytes": 32768, "maxEnvNames": 256, "maxEnvNameBytes": 256, "maxWindows": 256, "maxEvents": 256, "maxRegions": 64, "maxCursorBytes": 256, "maxProcessStartIdBytes": 256},
   "boundaries": ["in-process", "process", "confined", "runtime", "container", "kernel"],
-  "operations": ["create", "describe", "launch", "windows", "wait", "destroy"],
+  "operations": ["create", "attach", "describe", "launch", "windows", "wait", "detach", "destroy"],
   "events": ["window-opened", "window-closed", "window-moved", "window-focused", "damage"],
   "states": ["running", "ended"],
   "requests": [
@@ -19,6 +19,10 @@
     {"name": "scale-too-large", "operation": "create", "request": {"width": 1280, "height": 800, "scale": 4.5, "timeout_ms": 60000}, "code": "invalid"},
     {"name": "no-timeout", "operation": "create", "request": {"width": 1280, "height": 800, "scale": 2, "timeout_ms": 0}, "code": "invalid"},
     {"name": "create-timeout-over-ten-minutes", "operation": "create", "request": {"width": 1280, "height": 800, "scale": 2, "timeout_ms": 600001}, "code": "invalid"},
+    {"name": "attach", "operation": "attach", "request": {}, "code": null},
+    {"name": "attach-with-a-size", "operation": "attach", "request": {"width": 1280, "height": 800}, "code": "invalid"},
+    {"name": "detach", "operation": "detach", "request": {"desktop": "6f1c2a3e-8d4b-4c5a-9e7f-0a1b2c3d4e5f"}, "code": null},
+    {"name": "detach-without-handle", "operation": "detach", "request": {}, "code": "invalid"},
     {"name": "describe", "operation": "describe", "request": {"desktop": "6f1c2a3e-8d4b-4c5a-9e7f-0a1b2c3d4e5f"}, "code": null},
     {"name": "uppercase-handle", "operation": "describe", "request": {"desktop": "6F1C2A3E-8D4B-4C5A-9E7F-0A1B2C3D4E5F"}, "code": "invalid"},
     {"name": "short-handle", "operation": "describe", "request": {"desktop": "6f1c2a3e-8d4b-4c5a-9e7f-0a1b2c3d4e5"}, "code": "invalid"},
@@ -59,6 +63,11 @@
     {"name": "pointer-kind-without-pointer", "operation": "create", "request": {"width": 1280, "height": 800, "scale": 2, "timeout_ms": 60000}, "response": {"desktop": "6f1c2a3e-8d4b-4c5a-9e7f-0a1b2c3d4e5f", "displays": [{"id": "display:1", "bounds": {"x": 0, "y": 0, "width": 1280, "height": 800}, "scale": 2, "primary": true}], "boundary": "confined", "features": {"capture": "available", "pointer": "unsupported", "keyboard": "available", "accessibility": "unsupported", "input_kinds": ["pointer-move", "pointer-click", "pointer-drag", "pointer-scroll", "keyboard-text", "keyboard-key"]}}, "code": "invalid"},
     {"name": "unknown-feature-status", "operation": "create", "request": {"width": 1280, "height": 800, "scale": 2, "timeout_ms": 60000}, "response": {"desktop": "6f1c2a3e-8d4b-4c5a-9e7f-0a1b2c3d4e5f", "displays": [{"id": "display:1", "bounds": {"x": 0, "y": 0, "width": 1280, "height": 800}, "scale": 2, "primary": true}], "boundary": "confined", "features": {"capture": "maybe", "pointer": "available", "keyboard": "available", "accessibility": "unsupported", "input_kinds": ["pointer-move", "pointer-click", "pointer-drag", "pointer-scroll", "keyboard-text", "keyboard-key"]}}, "code": "invalid"},
     {"name": "bad-desktop-handle", "operation": "create", "request": {"width": 1280, "height": 800, "scale": 2, "timeout_ms": 60000}, "response": {"desktop": "desktop-1", "displays": [{"id": "display:1", "bounds": {"x": 0, "y": 0, "width": 1280, "height": 800}, "scale": 2, "primary": true}], "boundary": "confined", "features": {"capture": "available", "pointer": "available", "keyboard": "available", "accessibility": "unsupported", "input_kinds": ["pointer-move", "pointer-click", "pointer-drag", "pointer-scroll", "keyboard-text", "keyboard-key"]}}, "code": "invalid"},
+    {"name": "attached", "operation": "attach", "request": {}, "response": {"desktop": "6f1c2a3e-8d4b-4c5a-9e7f-0a1b2c3d4e5f", "displays": [{"id": "display:1", "bounds": {"x": 0, "y": 0, "width": 1280, "height": 800}, "scale": 2, "primary": true}], "features": {"capture": "available", "pointer": "denied", "keyboard": "unsupported", "accessibility": "unsupported", "input_kinds": ["pointer-click"]}}, "code": null},
+    {"name": "attached-with-a-boundary", "operation": "attach", "request": {}, "response": {"desktop": "6f1c2a3e-8d4b-4c5a-9e7f-0a1b2c3d4e5f", "displays": [{"id": "display:1", "bounds": {"x": 0, "y": 0, "width": 1280, "height": 800}, "scale": 2, "primary": true}], "boundary": "process", "features": {"capture": "available", "pointer": "denied", "keyboard": "unsupported", "accessibility": "unsupported", "input_kinds": ["pointer-click"]}}, "code": "invalid"},
+    {"name": "attached-without-displays", "operation": "attach", "request": {}, "response": {"desktop": "6f1c2a3e-8d4b-4c5a-9e7f-0a1b2c3d4e5f", "features": {"capture": "available", "pointer": "denied", "keyboard": "unsupported", "accessibility": "unsupported", "input_kinds": ["pointer-click"]}}, "code": "invalid"},
+    {"name": "attached-bad-handle", "operation": "attach", "request": {}, "response": {"desktop": "user", "displays": [{"id": "display:1", "bounds": {"x": 0, "y": 0, "width": 1280, "height": 800}, "scale": 2, "primary": true}], "features": {"capture": "available", "pointer": "denied", "keyboard": "unsupported", "accessibility": "unsupported", "input_kinds": ["pointer-click"]}}, "code": "invalid"},
+    {"name": "detached", "operation": "detach", "response": {}, "code": null},
     {"name": "running", "operation": "describe", "response": {"displays": [{"id": "display:1", "bounds": {"x": 0, "y": 0, "width": 1280, "height": 800}, "scale": 2, "primary": true}], "features": {"capture": "available", "pointer": "available", "keyboard": "available", "accessibility": "unsupported", "input_kinds": ["pointer-move", "pointer-click", "pointer-drag", "pointer-scroll", "keyboard-text", "keyboard-key"]}, "state": "running"}, "code": null},
     {"name": "ended", "operation": "describe", "response": {"displays": [{"id": "display:1", "bounds": {"x": 0, "y": 0, "width": 1280, "height": 800}, "scale": 2, "primary": true}], "features": {"capture": "available", "pointer": "available", "keyboard": "available", "accessibility": "unsupported", "input_kinds": ["pointer-move", "pointer-click", "pointer-drag", "pointer-scroll", "keyboard-text", "keyboard-key"]}, "state": "ended"}, "code": null},
     {"name": "unknown-state", "operation": "describe", "response": {"displays": [{"id": "display:1", "bounds": {"x": 0, "y": 0, "width": 1280, "height": 800}, "scale": 2, "primary": true}], "features": {"capture": "available", "pointer": "available", "keyboard": "available", "accessibility": "unsupported", "input_kinds": ["pointer-move", "pointer-click", "pointer-drag", "pointer-scroll", "keyboard-text", "keyboard-key"]}, "state": "paused"}, "code": "invalid"},
@@ -94,6 +103,10 @@
     {"name": "namespaces-not-available", "operation": "create", "code": "unavailable"},
     {"name": "ended-desktop", "operation": "launch", "code": "unavailable"},
     {"name": "caller-canceled", "operation": "wait", "code": "canceled"},
+    {"name": "stale-after-detach", "operation": "windows", "code": "stale"},
+    {"name": "destroy-an-attached-desktop", "operation": "destroy", "code": "unsupported"},
+    {"name": "detach-a-created-desktop", "operation": "detach", "code": "unsupported"},
+    {"name": "event-kind-not-observable", "operation": "wait", "code": "unsupported"},
     {"name": "launch-request-invalid", "operation": "launch", "code": "invalid"}
   ]
 }

@@ -253,7 +253,10 @@ EXT_LEDGER_API int ext_ledger_recorder_record(ext_ledger_recorder *recorder, con
  * "processes" is a dated snapshot with host identity, PID, parent PID, start
  * identity and coverage per process. The host kinds are "shells", "filesystems",
  * "webviews", "resources", "desktop", "surfaces", "accessibility" and
- * "permissions"; "host" combines those this build supports. A collection
+ * "permissions"; "host" combines those this build supports. "windows" is
+ * "surfaces" for a caller that follows windows: it also holds the ones that
+ * are hidden or minimized now, with on_screen false, and "focused", the id of
+ * the window that has the keyboard, when that is known. A collection
  * this build or OS does not have is EXT_LEDGER_UNSUPPORTED. Recorder scan
  * takes "processes" or "host". The described library interface's collect
  * operation accepts an optional process limit (1 to 65536, default 4096).

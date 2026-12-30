@@ -1,7 +1,9 @@
+import ApplicationServices
 import CryptoKit
 import ExtHostResources
 import ExtGuest
 import ExtSurface
+import ExtUserDesktop
 import Foundation
 
 #if os(macOS)
@@ -99,7 +101,30 @@ private func check(_ target: WindowInfo, timeoutMS: Int) throws {
     }
 }
 
-private func handle(_ call: Call) throws -> Data {
+/// What this guest can do with the windows of the desktop it runs on. It serves no Accessibility tree.
+private func features() throws -> SurfaceSessionFeatures {
+    try onMain {
+        let native = try controller()
+        let pointer: SurfaceSessionFeatureStatus = !SystemAccessibilityObserver.supportsWindowScope ? .unsupported
+            : AXIsProcessTrusted() && CGPreflightPostEventAccess() ? .available : .denied
+        let capture: SurfaceSessionFeatureStatus
+        if #available(macOS 14.0, *) { capture = CGPreflightScreenCaptureAccess() ? .available : .denied } else { capture = .unsupported }
+        let keyboard: SurfaceSessionFeatureStatus = native.keyboardSupported ? pointer : .unsupported
+        return SurfaceSessionFeatures(capture: capture, pointer: pointer, keyboard: keyboard, accessibility: .unsupported,
+                                      inputKinds: pointer == .unsupported ? nil : native.supportedInputKinds.compactMap(SurfaceInputKind.init))
+    }
+}
+
+private func handle(_ call: Call, desktop: UserDesktop) throws -> Data {
+    if call.contract.name == UserDesktop.contractName, call.contract.version == "v1" {
+        try call.checkDeadline()
+        do {
+            // The answer needs some of the time too.
+            return try desktop.call(operation: call.operation, request: call.payload, withinMS: max(1, Int64(call.remainingMilliseconds) - 500))
+        } catch let error as UserDesktopError {
+            throw RemoteError(code: error.code, message: error.message)
+        }
+    }
     guard call.contract.name == "ext.system.surface", call.contract.version == "v1" else {
         throw RemoteError(code: "unsupported", message: "unknown surface contract")
     }
@@ -196,11 +221,14 @@ if args == ["run"] {
 do {
     let binary = URL(fileURLWithPath: CommandLine.arguments[0])
     let revision = SHA256.hash(data: try Data(contentsOf: binary)).map { String(format: "%02x", $0) }.joined()
-    let descriptor = Descriptor(identity: Identity(id: "system.surface.darwin", revision: revision, version: "1.0.0"),
+    let descriptor = Descriptor(identity: Identity(id: "system.surface.darwin", revision: revision, version: "1.1.0"),
         contracts: [Contract(name: "ext.system.surface", version: "v1", operations: [
             Operation(name: "capture", surface: "observation"), Operation(name: "input", surface: "action")
-        ])])
-    let guest = try Guest(descriptor: descriptor, maxCallMilliseconds: 3_600_000, handler: { call in try handle(call) })
+        ]), Contract(name: UserDesktop.contractName, version: "v1", operations: ["attach", "describe", "windows", "wait", "detach"].map {
+            Operation(name: $0, surface: "observation")
+        })])
+    let desktop = try UserDesktop(features: features)
+    let guest = try Guest(descriptor: descriptor, maxCallMilliseconds: 3_600_000, handler: { call in try handle(call, desktop: desktop) })
     DispatchQueue.global(qos: .userInitiated).async {
         do { try JSONLine.serveStandardIO(guest); exit(0) }
         catch { FileHandle.standardError.write(Data("surface guest: \(error)\n".utf8)); exit(1) }

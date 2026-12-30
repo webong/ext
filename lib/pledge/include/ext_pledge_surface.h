@@ -119,6 +119,41 @@ EXT_PLEDGE_HOST_API int ext_pledge_surface_desktops_call(ext_pledge_surface_desk
 /* Stops every desktop and frees desktops. No call may be running or follow. */
 EXT_PLEDGE_HOST_API void ext_pledge_surface_desktops_destroy(ext_pledge_surface_desktops *desktops);
 
+/* The desktop a person is already using, for a provider that can see its windows. No contract
+ * operation makes or ends it: "attach" names it and "detach" lets go of the name. This holds what
+ * every such provider does alike: the handles, what changed between two looks, the events a caller
+ * has not had yet, and the wait for the next one. The provider only looks. */
+typedef struct ext_pledge_surface_user ext_pledge_surface_user;
+
+/* The most windows one look may report. */
+#define EXT_PLEDGE_SURFACE_MAX_SEEN 4096
+
+typedef struct {
+  uint32_t struct_size;
+  uint32_t interval_ms; /* between two looks while a wait has nothing to say; 0 is 100 */
+  void *user;
+  /* Writes what the desktop is now, as JSON: "displays" and "features" as describe answers them,
+   * "windows" as windows answers them but without handles, and "focused", the id of the window that
+   * has the keyboard, when that is known. windows holds every window that exists, with on_screen
+   * false for one that can't be seen now, or that window counts as closed. It runs on the thread of
+   * the call that needs it, never twice at once, and only while a call is waiting for it: nothing
+   * watches the desktop between calls. It returns an ext_pledge_surface_code. */
+  int (*observe)(void *user, int64_t within_ms, ext_pledge_surface_reply *reply);
+} ext_pledge_surface_user_options;
+
+/* options is copied. */
+EXT_PLEDGE_HOST_API int ext_pledge_surface_user_create(const ext_pledge_surface_user_options *options, ext_pledge_surface_user **desktop);
+/* Serves one call of the desktop contract, as ext_pledge_surface_desktops_call does. Calls may run at
+ * once, so a detach ends a wait. */
+EXT_PLEDGE_HOST_API int ext_pledge_surface_user_call(ext_pledge_surface_user *desktop, const char *contract, const char *operation,
+                                          const char *request, size_t len, int64_t within_ms, char **text,
+                                          size_t *text_len);
+/* The id of the window that windows or wait named with handle, for a provider that also serves the
+ * session contract: free *id with ext_pledge_free. EXT_PLEDGE_SURFACE_STALE when it names none. */
+EXT_PLEDGE_HOST_API int ext_pledge_surface_user_window(ext_pledge_surface_user *desktop, const char *handle, char **id);
+/* No call may be running or follow. The windows are left as they are. */
+EXT_PLEDGE_HOST_API void ext_pledge_surface_user_destroy(ext_pledge_surface_user *desktop);
+
 #ifdef __cplusplus
 }
 #endif

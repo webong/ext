@@ -10,6 +10,7 @@ let package = Package(
             .product(name: "ExtGuest", package: "ext-darwin"),
             .product(name: "ExtSurface", package: "ext-darwin"),
             .product(name: "ExtHostResources", package: "ext-darwin"),
+            .product(name: "ExtUserDesktop", package: "ext-darwin"),
         ]),
     ]
 )

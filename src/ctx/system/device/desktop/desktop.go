@@ -1,6 +1,6 @@
 // Package desktop is the Go contract of ext.system.surface.desktop/v1 (docs/adr-agent-desktop.md): the
-// records of a desktop that a provider creates for one caller, separate from the user's session,
-// and the rules a request and a response follow. The language-neutral contract is
+// records of a desktop that a provider creates for one caller, separate from the user's session, or
+// of the one a person is already using, and the rules a request and a response follow. The language-neutral contract is
 // tests/fixtures/system/surface/v1/desktop.json, and where this package and the fixtures disagree, the
 // fixtures decide.
 //
@@ -54,10 +54,12 @@ const (
 // The operations.
 const (
 	OperationCreate   = "create"
+	OperationAttach   = "attach"
 	OperationDescribe = "describe"
 	OperationLaunch   = "launch"
 	OperationWindows  = "windows"
 	OperationWait     = "wait"
+	OperationDetach   = "detach"
 	OperationDestroy  = "destroy"
 )
 
@@ -128,7 +130,35 @@ func (r CreateRequest) ValidateResponse(out CreateResponse) error {
 	return validateFeatures(out.Features)
 }
 
-// Request names a desktop: describe, windows' desktop and destroy.
+// AttachRequest names the desktop a person is already using. It takes nothing: there is one, and
+// attaching again names it again. The caller made nothing, so launch and destroy are unsupported on
+// it, and detach lets go of the name and leaves every window as it is.
+type AttachRequest struct{}
+
+func (AttachRequest) Validate() error { return nil }
+
+// AttachResponse is the attached desktop. It has no boundary, because nothing separates it from the
+// person's session. The windows that are there already are not events; the one with the keyboard is.
+type AttachResponse struct {
+	Desktop  Handle                `json:"desktop"`
+	Displays []surface.DisplayInfo `json:"displays"`
+	Features Features              `json:"features"`
+}
+
+func (r AttachResponse) Validate() error {
+	if err := r.Desktop.Validate(); err != nil {
+		return invalid("%v", err)
+	}
+	if err := validateDisplays(r.Displays); err != nil {
+		return err
+	}
+	return validateFeatures(r.Features)
+}
+
+// DetachResponse is empty. The handles of the desktop and of its windows are stale after it.
+type DetachResponse struct{}
+
+// Request names a desktop: describe, detach and destroy.
 type Request struct {
 	Desktop Handle `json:"desktop"`
 }

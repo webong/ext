@@ -149,7 +149,7 @@ static void add_bytes(yyjson_mut_doc *doc, yyjson_mut_val *object, const char *k
   free(out);
 }
 
-/* ext.system.desktop/v1. */
+/* ext.system.surface.desktop/v1. */
 
 static void op_describe(struct state *s, struct call *c) {
   add_displays(c->doc, c->out, s->width, s->height, s->scale);
@@ -457,10 +457,10 @@ static const struct {
   const char *contract, *operation;
   void (*run)(struct state *, struct call *);
 } operations[] = {
-    {"ext.system.desktop", "describe", op_describe},
-    {"ext.system.desktop", "launch", op_launch},
-    {"ext.system.desktop", "windows", op_windows},
-    {"ext.system.desktop", "wait", op_wait},
+    {"ext.system.surface.desktop", "describe", op_describe},
+    {"ext.system.surface.desktop", "launch", op_launch},
+    {"ext.system.surface.desktop", "windows", op_windows},
+    {"ext.system.surface.desktop", "wait", op_wait},
     {"ext.system.surface.session", "discover", op_discover},
     {"ext.system.surface.session", "bind", op_bind},
     {"ext.system.surface.session", "describe", op_describe_window},

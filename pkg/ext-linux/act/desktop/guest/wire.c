@@ -177,12 +177,12 @@ static const struct {
   const char *contract, *operation, *fields, *handle;
   int64_t max_timeout; /* 0 takes no timeout_ms */
 } rules[] = {
-    {"ext.system.desktop", "create", " width height scale timeout_ms ", NULL, 600000},
-    {"ext.system.desktop", "describe", " desktop ", "desktop", 0},
-    {"ext.system.desktop", "launch", " desktop argv environment timeout_ms ", "desktop", 30000},
-    {"ext.system.desktop", "windows", " desktop limit ", "desktop", 0},
-    {"ext.system.desktop", "wait", " desktop after events limit timeout_ms ", "desktop", 30000},
-    {"ext.system.desktop", "destroy", " desktop ", "desktop", 0},
+    {"ext.system.surface.desktop", "create", " width height scale timeout_ms ", NULL, 600000},
+    {"ext.system.surface.desktop", "describe", " desktop ", "desktop", 0},
+    {"ext.system.surface.desktop", "launch", " desktop argv environment timeout_ms ", "desktop", 30000},
+    {"ext.system.surface.desktop", "windows", " desktop limit ", "desktop", 0},
+    {"ext.system.surface.desktop", "wait", " desktop after events limit timeout_ms ", "desktop", 30000},
+    {"ext.system.surface.desktop", "destroy", " desktop ", "desktop", 0},
     {"ext.system.surface.session", "discover", " pid limit ", NULL, 0},
     {"ext.system.surface.session", "bind", " window ", "window", 0},
     {"ext.system.surface.session", "describe", " window ", "window", 0},

@@ -44,7 +44,6 @@ case.
 | `audio` | v1 | Go (all sections); Swift, Java and C# (the playback packet rule) |
 | `capability` | v1 | Go (`surface`, `inventory`, `audio`), Swift (`ExtNetwork`, `ExtHostResources`, `ExtSurface`), Java (`io.ext.network`, `io.ext.resources`, `io.ext.surface`), C# (`ClipboardStatus`, `AudioStatus`) |
 | `clipboard` | v1 | Go, Swift, Java, C# |
-| `desktop` | v1 | Go (`src/ctx/system/device/desktop`) |
 | `host` | v1 | Swift, Java |
 | `inventory` | v1 | Go (`src/ctx/system/service/inventory`) |
 | `keyboard` | v1 | Swift, Java |
@@ -53,4 +52,4 @@ case.
 | `pointer` | v1 | Go (`src/ctx/system/capture/pointer`), Swift (`pkg/ext-darwin`), C# (`pkg/ext-windows`) |
 | `resolve` | v1 | C (`lib/ledger`), Go (`pkg/ext-go/cengine/ledger`) |
 | `share` | v1 | Swift, Java |
-| `surface` | v1 | Go, Swift, Java |
+| `surface` | v1 | Go, Swift, Java; `desktop.json`: Go (`src/ctx/system/device/desktop`), Swift (`ExtDesktop`), C# (`Ext.Desktop.Windows`), C (`pkg/ext-linux/act/desktop/guest`) |

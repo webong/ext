@@ -12,7 +12,7 @@ internal static class DesktopFixture
             StringComparer.Ordinal);
 
         var fixture = JsonNode.Parse(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "cases.json")))!.AsObject();
-        Check(fixture["protocol"]!.GetValue<string>() == DesktopWire.Protocol, "protocol matches ext.system.desktop/v1");
+        Check(fixture["protocol"]!.GetValue<string>() == DesktopWire.Protocol, "protocol matches ext.system.surface.desktop/v1");
 
         var limits = fixture["limits"]!.AsObject();
         Check(limits["maxPoints"]!.GetValue<int>() == DesktopWire.MaxPoints, "maxPoints");

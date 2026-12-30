@@ -1,7 +1,7 @@
 # macOS desktop VM resource guest
 
 `ExtDesktopGuest` is a private Ext package executable (`system.desktop.darwin`) that serves
-`ext.system.desktop/v1`, `ext.system.surface.session/v1` and `ext.system.media/v1` over
+`ext.system.surface.desktop/v1`, `ext.system.surface.session/v1` and `ext.system.media/v1` over
 `ext.io.pc/v1` JSON lines using `ExtDesktop` and Apple's `Virtualization.framework`.
 
 ## Configuration

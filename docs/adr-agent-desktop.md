@@ -1,9 +1,10 @@
-# ADR: Desktops of one's own (`ext.system.desktop/v1`)
+# ADR: Desktops of one's own (`ext.system.surface.desktop/v1`)
 
 Status: accepted, partly implemented. Proposed on 2026-12-28; decision 10 was taken that day and
 decisions 8, 9, 11 and 12 on 2026-12-29. [Phases](#phases) says what exists. The Linux
 provider creates real desktops, and so does the macOS VM provider with a Linux guest. The file keeps its first name, `adr-agent-desktop.md`, so links to it
-hold.
+hold. The contract was first named `ext.system.desktop/v1`, and took its place in the
+`ext.system.surface` family on 2026-12-30, before any `ext` release carried it.
 
 ## Context
 
@@ -60,12 +61,12 @@ What each OS allows:
 ## Decision
 
 **A desktop is a resource that a provider creates for one caller, separate from the user's
-session. `ext.system.desktop/v1` creates, observes and destroys it. The existing session
+session. `ext.system.surface.desktop/v1` creates, observes and destroys it. The existing session
 contract keeps working on its windows unchanged, and the existing media contract shows it to a
 viewer. CTO grants it like any other policy class. No part of this assumes whether the caller is
 a person or a program.**
 
-### 1. The contract: `ext.system.desktop/v1`
+### 1. The contract: `ext.system.surface.desktop/v1`
 
 | Operation | Request fields | Success fields |
 | --- | --- | --- |
@@ -92,9 +93,18 @@ a person or a program.**
   `unsupported`, `timeout`, `unavailable`, `canceled`), following rules 3 and 4 of
   [the architecture ADR](adr-architecture.md).
 
+The name puts it in one family with the contracts about what is on a screen, and each stays a
+contract of its own, because a host trusts and routes per contract and their providers differ:
+
+| Contract | About |
+| --- | --- |
+| `ext.system.surface/v1` | Observing the displays and windows there are, and one-shot capture and input |
+| `ext.system.surface.session/v1` | One window, held for as long as the caller works in it |
+| `ext.system.surface.desktop/v1` | A desktop made for the caller |
+
 ### 2. Windows and viewing go through existing contracts
 
-A provider of `ext.system.desktop/v1` also serves two contracts that already exist, and only for
+A provider of `ext.system.surface.desktop/v1` also serves two contracts that already exist, and only for
 the desktops it created:
 
 - **`ext.system.surface.session/v1` for its windows.** A caller passes a PID from `launch` to
@@ -174,12 +184,12 @@ and whether `none` becomes a class every runner must enforce is an open question
 
 | Piece | Home |
 | --- | --- |
-| Fixtures | `tests/fixtures/system/desktop/v1`, plus a desktop endpoint case in `tests/fixtures/system/media/v1` |
+| Fixtures | `tests/fixtures/system/surface/v1/desktop.json`, plus a desktop endpoint case in `tests/fixtures/system/media/v1` |
 | Go contract (records, validation, fixtures) | `src/ctx/system/device/desktop`, beside `device/image`; ctx owns the system contracts |
 | The `desktop` policy class | `src/cto/sandbox` |
 | Linux provider over a third-party compositor | Adapters in `xallet/tip`: [`window_sway`](https://github.com/xallet/tip/issues/2), [`window_hyprland`](https://github.com/xallet/tip/issues/3), [`window_gnome`](https://github.com/xallet/tip/issues/4) and [`window_kwin`](https://github.com/xallet/tip/issues/5), each serving the session contract first. GNOME's D-Bus won't list windows to an ordinary program, so `window_gnome` ships a GNOME Shell extension; KWin shows windows only to its own scripts, so `window_kwin` ships a KWin script |
 | Ext's own Linux compositor and the guest that serves its contracts | `pkg/ext-linux/act/desktop`, in C |
-| VM providers on the OS's own hypervisor | Ext's, as platform mechanisms: Virtualization.framework in `pkg/ext-darwin` (macOS and Linux guests) and Hyper-V's Host Compute Service in `pkg/ext-windows` (Windows and Linux guests), each with a guest beside it that serves `ext.system.desktop/v1` (decision 10) |
+| VM providers on the OS's own hypervisor | Ext's, as platform mechanisms: Virtualization.framework in `pkg/ext-darwin` (macOS and Linux guests) and Hyper-V's Host Compute Service in `pkg/ext-windows` (Windows and Linux guests), each with a guest beside it that serves `ext.system.surface.desktop/v1` (decision 10) |
 | VM providers on third-party hypervisors | Adapters: QEMU, UTM or Parallels, and on Linux a VM monitor such as Firecracker or Cloud Hypervisor over KVM. Any other installed package that serves the contract is a provider too. The surface session guest inside the VM is Ext's or an adapter's |
 
 Ext's compositor is a native mechanism of its own, not a selectable external product, so it is
@@ -374,7 +384,7 @@ What that leaves:
     hypervisor each OS includes, and third-party hypervisors are adapters.*
     - Virtualization.framework (macOS) and Hyper-V's Host Compute Service (Windows) are public
       OS APIs, so their providers are platform mechanisms, in `pkg/ext-darwin` and
-      `pkg/ext-windows`, each with a guest beside it that serves `ext.system.desktop/v1`. The
+      `pkg/ext-windows`, each with a guest beside it that serves `ext.system.surface.desktop/v1`. The
       macOS provider needs the `com.apple.security.virtualization` entitlement, so it is a
       signed helper. The Windows provider needs Hyper-V, which Home editions lack, and
       membership in Hyper-V Administrators.
@@ -405,7 +415,7 @@ What that leaves:
 12. **Mobile.** *Decided on 2026-12-29:*
     - **iOS** serves no desktop, so `create` returns `unsupported`. The session contract covers the
       app's own windows only.
-    - **Android** serves `ext.system.desktop/v1` over a private `VirtualDisplay` for the app's own
+    - **Android** serves `ext.system.surface.desktop/v1` over a private `VirtualDisplay` for the app's own
       activities and WebViews, reporting `in-process`. `launch` takes components of the same app
       only. This comes first.
     - **AccessibilityService** may serve the session contract as Android's `user` mode. The
@@ -459,7 +469,7 @@ What that leaves:
 
 ## Phases
 
-1. *Done.* The `desktop/v1` fixtures with the desktop's media endpoint case, the Go contract in
+1. *Done.* The `surface/v1/desktop.json` fixtures with the desktop's media endpoint case, the Go contract in
    `src/ctx/system/device/desktop`, and the `desktop` class with its CTO fixtures.
 2. *CTO's half is done; the provider is not started.* CTO's Linux driver enforces `desktop.own`
    with private mount and network namespaces. The provider over headless Sway is an adapter,

@@ -19,7 +19,7 @@
 extern "C" {
 #endif
 
-/* The error vocabulary of ext.system.desktop/v1; ext_desktop_code gives the wire's word. */
+/* The error vocabulary of ext.system.surface.desktop/v1; ext_desktop_code gives the wire's word. */
 typedef enum {
   EXT_DESKTOP_OK = 0,
   EXT_DESKTOP_INVALID,

@@ -118,7 +118,7 @@ public sealed class DesktopEventLog
     }
 }
 
-/// <summary>Manages <c>ext.system.desktop/v1</c> handles, quotas, and validation over a VM backend.</summary>
+/// <summary>Manages <c>ext.system.surface.desktop/v1</c> handles, quotas, and validation over a VM backend.</summary>
 public sealed class DesktopManager : IDisposable
 {
     private readonly object gate = new();

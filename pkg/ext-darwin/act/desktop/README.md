@@ -1,6 +1,6 @@
 # ExtDesktop (macOS)
 
-`ExtDesktop` is Ext's macOS VM desktop provider library for `ext.system.desktop/v1`
+`ExtDesktop` is Ext's macOS VM desktop provider library for `ext.system.surface.desktop/v1`
 (`docs/adr-agent-desktop.md`, decision 10). It drives macOS's built-in `Virtualization.framework`
 to run isolated macOS and Linux desktop VMs (`boundary: "kernel"`) and exposes `Guest/` as the
 `system.desktop.darwin` Ext package.
@@ -15,7 +15,7 @@ from a prepared bundle, but nothing yet serves its desktop from inside, so `crea
 - `DesktopLink.swift` speaks `ext.io.pc/v1` to the guest in the VM over vsock, one call at a time. A
   desktop whose guest does not answer in time has ended.
 - `DesktopManager.swift` answers `create`, `describe` and `destroy`, and passes everything else on: the
-  rest of `ext.system.desktop/v1`, `ext.system.surface.session/v1` and `ext.system.media/v1`. Handles
+  rest of `ext.system.surface.desktop/v1`, `ext.system.surface.session/v1` and `ext.system.media/v1`. Handles
   are the inner guest's own, and a VM can't claim one that another VM issued.
 - `destroy` returns once the VM has stopped. If it does not stop, the handle and its slot stay, and
   `destroy` can be called again.

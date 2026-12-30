@@ -1,8 +1,8 @@
 import Foundation
 
-/// Wire constants and limits of `ext.system.desktop/v1` (`tests/fixtures/system/desktop/v1/cases.json`).
+/// Wire constants and limits of `ext.system.surface.desktop/v1` (`tests/fixtures/system/surface/v1/desktop.json`).
 public enum DesktopWire {
-    public static let contractName = "ext.system.desktop"
+    public static let contractName = "ext.system.surface.desktop"
     public static let contractVersion = "v1"
     public static let protocolName = "\(contractName)/\(contractVersion)"
 
@@ -81,7 +81,7 @@ public enum DesktopWire {
     }
 }
 
-/// Stable error codes of `ext.system.desktop/v1` (`tests/fixtures/system/codes.json`).
+/// Stable error codes of `ext.system.surface.desktop/v1` (`tests/fixtures/system/codes.json`).
 public enum DesktopError: Error, Equatable, Sendable {
     case invalid(String)
     case stale(String)

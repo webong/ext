@@ -19,7 +19,7 @@
       "runtime": "argv",
       "artifact": "main",
       "protocols": [
-        "ext.system.desktop/v1",
+        "ext.system.surface.desktop/v1",
         "ext.system.surface.session/v1",
         "ext.system.media/v1"
       ]
@@ -27,7 +27,7 @@
   ],
   "contracts": [
     {
-      "name": "ext.system.desktop",
+      "name": "ext.system.surface.desktop",
       "version": "v1",
       "operations": [
         {

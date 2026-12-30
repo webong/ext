@@ -1,6 +1,6 @@
 # Ext.Desktop.Windows
 
-`Ext.Desktop.Windows` is Ext's Windows VM desktop provider library for `ext.system.desktop/v1`
+`Ext.Desktop.Windows` is Ext's Windows VM desktop provider library for `ext.system.surface.desktop/v1`
 (`docs/adr-agent-desktop.md`, decision 10). It drives Windows's built-in Hyper-V Host Compute
 Service (`computecore.dll`, HCS schema v2) to run isolated Windows and Linux desktop VMs
 (`boundary: "kernel"`) and exposes `Guest/` as the `system.desktop.windows` Ext package.
@@ -15,7 +15,7 @@ VM on Hyper-V. The same Linux guest and the same protocol work in the
 - `DesktopLink.cs` speaks `ext.io.pc/v1` to the guest in the VM over a Hyper-V socket, which a Linux
   guest sees as vsock. A desktop whose guest does not answer in time has ended.
 - `DesktopManager.cs` answers `create`, `describe` and `destroy`, and passes everything else on: the
-  rest of `ext.system.desktop/v1`, `ext.system.surface.session/v1` and `ext.system.media/v1`.
+  rest of `ext.system.surface.desktop/v1`, `ext.system.surface.session/v1` and `ext.system.media/v1`.
 - `destroy` returns once the VM has stopped. If it does not stop, the handle and its slot stay.
 
 ## Testing

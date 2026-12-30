@@ -1,7 +1,7 @@
-// Package desktop is the Go contract of ext.system.desktop/v1 (docs/adr-agent-desktop.md): the
+// Package desktop is the Go contract of ext.system.surface.desktop/v1 (docs/adr-agent-desktop.md): the
 // records of a desktop that a provider creates for one caller, separate from the user's session,
 // and the rules a request and a response follow. The language-neutral contract is
-// tests/fixtures/system/desktop/v1, and where this package and the fixtures disagree, the
+// tests/fixtures/system/surface/v1/desktop.json, and where this package and the fixtures disagree, the
 // fixtures decide.
 //
 // The package creates nothing. A provider serves the contract, and also serves
@@ -18,7 +18,7 @@ import (
 )
 
 const (
-	ContractName    = "ext.system.desktop"
+	ContractName    = "ext.system.surface.desktop"
 	ContractVersion = "v1"
 	Protocol        = ContractName + "/" + ContractVersion
 

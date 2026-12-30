@@ -6,7 +6,7 @@ import (
 )
 
 // ErrInvalid reports a request or response that breaks the rules of
-// tests/fixtures/system/desktop/v1.
+// tests/fixtures/system/surface/v1/desktop.json.
 var ErrInvalid = errors.New("invalid desktop value")
 
 // Code is the stable error code of err for another language to match: invalid. It is empty for an

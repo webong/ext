@@ -16,7 +16,7 @@ import tempfile
 import time
 import zlib
 
-DESKTOP, SESSION, MEDIA = "ext.system.desktop", "ext.system.surface.session", "ext.system.media"
+DESKTOP, SESSION, MEDIA = "ext.system.surface.desktop", "ext.system.surface.session", "ext.system.media"
 
 
 class Failure(Exception):
@@ -134,7 +134,7 @@ def png(data):
 def fixtures(guest, folder):
     """Every request case of the contracts. The guest holds no desktop, so a valid one is stale."""
     ran = 0
-    for contract, path in ((DESKTOP, "desktop/v1/cases.json"), (SESSION, "surface/v1/session.json")):
+    for contract, path in ((DESKTOP, "surface/v1/desktop.json"), (SESSION, "surface/v1/session.json")):
         with open(os.path.join(folder, path)) as file:
             cases = json.load(file)["requests"]
         for case in cases:

@@ -27,7 +27,7 @@ public struct DesktopVMSpec: Equatable, Sendable {
     }
 }
 
-/// One live (or ended) virtual machine backing an `ext.system.desktop/v1` handle.
+/// One live (or ended) virtual machine backing an `ext.system.surface.desktop/v1` handle.
 public protocol DesktopVMInstance: AnyObject {
     /// The desktop's handle, which the guest inside the VM issued. Everything it hands out later names
     /// the same desktop, so the provider passes handles on as they are.
@@ -119,7 +119,7 @@ public final class DesktopEventLog {
     }
 }
 
-/// Manages `ext.system.desktop/v1` handles, concurrency limits, environment forwarding, and
+/// Manages `ext.system.surface.desktop/v1` handles, concurrency limits, environment forwarding, and
 /// contract validation over a `DesktopVMBackend`.
 public final class DesktopManager {
     /// Apple's macOS licence allows at most two concurrent macOS VMs on one host.

@@ -158,7 +158,7 @@ func (d SessionWindowDescription) Validate() error {
 }
 
 // Validate checks that every status is known and that each input kind has the mechanism it
-// needs. ext.system.desktop/v1 reports a desktop's features in the same record.
+// needs. ext.system.surface.desktop/v1 reports a desktop's features in the same record.
 func (f SessionFeatures) Validate() error {
 	for _, status := range []SessionFeatureStatus{f.Capture, f.Pointer, f.Keyboard, f.Accessibility} {
 		switch status {

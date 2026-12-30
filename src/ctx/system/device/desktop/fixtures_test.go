@@ -37,7 +37,13 @@ type fixtureFile struct {
 func loadFixtures(t *testing.T) fixtureFile {
 	t.Helper()
 	var file fixtureFile
-	fixtures.Load(t, "desktop", 1, &file)
+	data, err := os.ReadFile(filepath.Join(fixtures.Dir(t), "surface", "v1", "desktop.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal(data, &file); err != nil {
+		t.Fatal(err)
+	}
 	if file.Version != 1 || file.Protocol != Protocol {
 		t.Fatalf("fixtures are %d %q, want 1 %q", file.Version, file.Protocol, Protocol)
 	}

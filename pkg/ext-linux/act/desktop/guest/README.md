@@ -4,7 +4,7 @@
 
 | Contract | For |
 | --- | --- |
-| `ext.system.desktop/v1` | Creating desktops, starting programs in them, listing windows and waiting for changes |
+| `ext.system.surface.desktop/v1` | Creating desktops, starting programs in them, listing windows and waiting for changes |
 | `ext.system.surface.session/v1` | Capture and input for one window of a desktop. A caller may bind any number of them |
 | `ext.system.media/v1` | A viewer's JPEG frames of a whole desktop, scaled down to fit a sample |
 

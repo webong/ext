@@ -209,7 +209,7 @@ public final class VirtualizationVMBackend: DesktopVMBackend {
     }
 }
 
-/// Maps `VZError` codes to the stable `ext.system.desktop/v1` error vocabulary.
+/// Maps `VZError` codes to the stable `ext.system.surface.desktop/v1` error vocabulary.
 public func mapVirtualizationError(_ error: Error) -> DesktopError {
     if let desktopError = error as? DesktopError {
         return desktopError

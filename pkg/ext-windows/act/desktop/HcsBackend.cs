@@ -136,7 +136,7 @@ public sealed class HcsVmBackend : IDesktopVmBackend
         return doc.ToJsonString();
     }
 
-    /// <summary>Maps an HCS or Win32 HRESULT to the stable <c>ext.system.desktop/v1</c> error vocabulary.</summary>
+    /// <summary>Maps an HCS or Win32 HRESULT to the stable <c>ext.system.surface.desktop/v1</c> error vocabulary.</summary>
     public static DesktopException MapHResult(int hr, string context, string? detail = null)
     {
         uint code = unchecked((uint)hr);

@@ -1,4 +1,4 @@
-/* system.desktop.linux: serves ext.system.desktop/v1 over Ext's compositor, with
+/* system.desktop.linux: serves ext.system.surface.desktop/v1 over Ext's compositor, with
  * ext.system.surface.session/v1 for the windows and ext.system.media/v1 for a viewer. */
 #define _GNU_SOURCE
 #include "guest.h"
@@ -249,7 +249,7 @@ static ext_pledge_status dispatch(struct sink *sink, yyjson_val *root, const uin
   struct slot *slot = NULL;
   handle_read(named, &prefix, &kind, &id);
   for (size_t i = 0; i < MAX_DESKTOPS; i++) if (slots[i].prefix && slots[i].prefix == prefix) slot = &slots[i];
-  bool on_desktop = !strcmp(contract, "ext.system.desktop");
+  bool on_desktop = !strcmp(contract, "ext.system.surface.desktop");
   if (!slot || (on_desktop && (kind != HANDLE_DESKTOP || id != 1))) return refuse(sink, "stale", "the handle names nothing that is open");
   if (on_desktop && !strcmp(operation, "destroy")) return destroy(sink, slot, remaining);
 
@@ -287,7 +287,7 @@ static char *descriptor(void) {
   static const struct {
     const char *name, *operations; /* an observation has a ? before it */
   } contracts[] = {
-      {"ext.system.desktop", "create ?describe launch ?windows ?wait destroy"},
+      {"ext.system.surface.desktop", "create ?describe launch ?windows ?wait destroy"},
       {"ext.system.surface.session", "?discover ?bind ?describe ?capture input ?ax-observe ?ax-read ax-set ax-perform close"},
       {"ext.system.media", "?endpoints open ?read stop"},
   };

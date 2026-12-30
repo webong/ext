@@ -256,6 +256,56 @@ static void test_services(const char *dir, const char *file) {
   printf("%zu %s cases\n", n, file);
 }
 
+/* ext.peer.directory/v1 (tests/fixtures/peer/directory/v1/cases.json): each
+ * request case through peer.directory.request.validate and each result case
+ * through the consumer's peer.directory.result.check. */
+static void directory_case(const char *op, yyjson_val *c, yyjson_val *input) {
+  size_t len = 0;
+  char *text = yyjson_val_write(input, 0, &len);
+  assert(text);
+  ext_pledge_buffer out = {0};
+  ext_pledge_status got = ext_pledge_services_call(op, (const uint8_t *)text, len, &out);
+  yyjson_val *code = yyjson_obj_get(c, "code");
+  const char *want = yyjson_is_null(code) ? "ok" : yyjson_get_str(code);
+  if (!want || strcmp(ext_pledge_code_name(got), want))
+    mismatch("peer/directory/v1", c, ext_pledge_code_name(got));
+  free(text);
+  ext_pledge_buffer_free(&out);
+}
+
+static void test_peer_directory(const char *dir) {
+  const char *name = "../../../../tests/fixtures/peer/directory/v1/cases.json";
+  char path[1024];
+  snprintf(path, sizeof(path), "%s/%s", dir, name);
+  FILE *f = fopen(path, "rb");
+  if (!f)
+    return; /* fixtures outside lib/pledge may be absent in standalone tarballs */
+  fclose(f);
+  yyjson_doc *doc = load(dir, name);
+  yyjson_val *root = yyjson_doc_get_root(doc), *c;
+  yyjson_val *requests = yyjson_obj_get(root, "request"), *results = yyjson_obj_get(root, "result");
+  assert(yyjson_is_arr(requests) && yyjson_arr_size(requests) >= 10);
+  assert(yyjson_is_arr(results) && yyjson_arr_size(results) >= 10);
+  size_t i, n;
+  yyjson_arr_foreach(requests, i, n, c) directory_case("peer.directory.request.validate", c, yyjson_obj_get(c, "request"));
+  yyjson_arr_foreach(results, i, n, c) {
+    yyjson_mut_doc *in = yyjson_mut_doc_new(NULL);
+    yyjson_mut_val *obj = yyjson_mut_obj(in);
+    yyjson_mut_doc_set_root(in, obj);
+    yyjson_mut_obj_add_val(in, obj, "directory", yyjson_val_mut_copy(in, yyjson_obj_get(root, "directory")));
+    yyjson_mut_obj_add_val(in, obj, "request", yyjson_val_mut_copy(in, yyjson_obj_get(c, "request")));
+    yyjson_mut_obj_add_val(in, obj, "result", yyjson_val_mut_copy(in, yyjson_obj_get(c, "result")));
+    yyjson_doc *input = yyjson_mut_doc_imut_copy(in, NULL);
+    yyjson_mut_doc_free(in);
+    assert(input);
+    directory_case("peer.directory.result.check", c, yyjson_doc_get_root(input));
+    yyjson_doc_free(input);
+  }
+  assert(!failures);
+  printf("%zu peer/directory/v1 cases\n", yyjson_arr_size(requests) + yyjson_arr_size(results));
+  yyjson_doc_free(doc);
+}
+
 static void test_envelope(const char *dir) {
   char path[1024];
   snprintf(path, sizeof(path), "%s/../../../../tests/fixtures/envelope/v1/cases.json", dir);
@@ -385,6 +435,7 @@ int main(int argc, char **argv) {
   test_services(argv[1], "graph-cases.json");
   test_services(argv[1], "execution-cases.json");
   test_services(argv[1], "mobile-peer-cases.json");
+  test_peer_directory(argv[1]);
   puts("fixture checks passed");
   return 0;
 }

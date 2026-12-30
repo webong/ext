@@ -68,7 +68,7 @@ by a new version. Tag a version only after a dry run of it has passed on `main`.
 | `ext-ts` | `ext-ts-vX.Y.Z` | `pkg/ext-ts` | the `ext-io` npm tarball | npm, when enabled | `version` in `package.json` |
 | `ext-ruby` | `ext-ruby-vX.Y.Z` | `pkg/ext-ruby` | the gems `ext-io` and `ext-io-host` | none yet | `VERSION` in `lib/ext_io/guest/version.rb` |
 | `ext-php` | `ext-php-vX.Y.Z` | `pkg/ext-php` | a Composer zip of `webong/ext-io`, with the version set, for an `artifact` repository | none yet | the tag (`composer.json` names no version) |
-| `ext-lua` | `ext-lua-vX.Y.Z` | `pkg/ext-lua` | the pure-Lua `ext-io` rock, both rockspecs, and a source archive the `ext-io-host` rock builds from | none yet | the rockspecs' version and `source.tag` |
+| `ext-lua` | `ext-lua-vX.Y.Z` | `pkg/ext-lua` | the pure-Lua `ext-io` rock, both rockspecs, and the source archive both rockspecs fetch | none yet | the rockspecs' version and `source.url` (this release's archive) |
 | Go modules | `<module dir>/vX.Y.Z` | `pkg/ext-go/*` | module versions the go command resolves; no GitHub release | the Go module proxy | the tag |
 
 Every language SDK, and `ext-ios`, `ext-macos` and `ext-zig`, also has a
@@ -249,7 +249,7 @@ its root:
 | `dist/ext-ts` | the unpacked npm tarball | `npm install github:webong/ext#ext-ts-X.Y.Z` |
 | `dist/ext-ruby` | `pkg/ext-ruby` without its tests, with `ext_pledge_host.h` in `include/` | `gem "ext-io", git: "https://github.com/webong/ext", tag: "ext-ruby-X.Y.Z"`, and `ext-io-host` the same way |
 | `dist/ext-php` | the Composer zip's tree, with the version in `composer.json` | a `vcs` repository `https://github.com/webong/ext` and `"webong/ext-io": "dev-dist/ext-php"`, or `dev-dist/ext-php#<commit>` |
-| `dist/ext-lua` | `pkg/ext-lua` without its tests, with `ext_pledge_host.h` in `include/` and rockspecs that fetch the branch's tag | `luarocks install https://raw.githubusercontent.com/webong/ext/ext-lua-X.Y.Z/ext-io-X.Y.Z-1.rockspec`, and `ext-io-host` the same way |
+| `dist/ext-lua` | `pkg/ext-lua` without its tests, with `ext_pledge_host.h` in `include/` and rockspecs that fetch GitHub's archive of the branch's tag | `luarocks install https://raw.githubusercontent.com/webong/ext/ext-lua-X.Y.Z/ext-io-X.Y.Z-1.rockspec`, and `ext-io-host` the same way |
 
 What each branch's tree is, and how it is checked:
 

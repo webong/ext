@@ -1,12 +1,11 @@
 -- LuaRocks package of the Lua guest SDK. `luarocks make` in this directory installs the checkout;
--- a published rock is built from the tag named in source.
+-- a published rock is built from the release's source archive named in source.
 rockspec_format = "3.0"
 package = "ext-io"
-version = "0.2.0-1"
+version = "0.2.1-1"
 source = {
-  url = "git+https://github.com/webong/ext.git",
-  tag = "ext-lua-v0.2.0",
-  dir = "ext/pkg/ext-lua",
+  url = "https://github.com/webong/ext/releases/download/ext-lua-v0.2.1/ext-lua-0.2.1.tar.gz",
+  dir = "ext-lua-0.2.1/pkg/ext-lua",
 }
 description = {
   summary = "ext for Lua: the plugin guest SDK for ext.io.pc/v1 over JSON lines (pure Lua)",

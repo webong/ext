@@ -81,4 +81,41 @@ public final class MobilePeerServices {
         sb.append('}');
         return call("mobile.peer.select", sb.toString().getBytes(StandardCharsets.UTF_8));
     }
+
+    /** An {@code ext.peer.directory/v1} {@code list} request, validated. */
+    public static byte[] validateDirectoryRequest(byte[] request) throws MobilePeerException {
+        return call("peer.directory.request.validate", request);
+    }
+
+    /**
+     * The directory's answer to {@code request} from the records it holds, each introduced in the
+     * name of {@code directory} (its own identity), up to the request's limit and, with a non-null
+     * {@code maxBytes}, as many as fit.
+     */
+    public static byte[] answerDirectory(byte[] directory, byte[] request, List<byte[]> records, Integer maxBytes)
+            throws MobilePeerException {
+        StringBuilder sb = new StringBuilder();
+        sb.append("{\"directory\":").append(new String(directory, StandardCharsets.UTF_8));
+        sb.append(",\"request\":").append(new String(request, StandardCharsets.UTF_8));
+        sb.append(",\"bindings\":[");
+        for (int i = 0; i < records.size(); i++) {
+            if (i > 0) sb.append(',');
+            sb.append(new String(records.get(i), StandardCharsets.UTF_8));
+        }
+        sb.append(']');
+        if (maxBytes != null) sb.append(",\"maxBytes\":").append(maxBytes.intValue());
+        sb.append('}');
+        return call("peer.directory.answer", sb.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * The consumer's checks of a directory's answer ({@code docs/peer-directory.md}, steps 1 to 3),
+     * where {@code directory} is the identity of the consumer's own binding to the directory.
+     */
+    public static byte[] checkDirectoryResult(byte[] directory, byte[] request, byte[] result) throws MobilePeerException {
+        String sb = "{\"directory\":" + new String(directory, StandardCharsets.UTF_8)
+                + ",\"request\":" + new String(request, StandardCharsets.UTF_8)
+                + ",\"result\":" + new String(result, StandardCharsets.UTF_8) + '}';
+        return call("peer.directory.result.check", sb.getBytes(StandardCharsets.UTF_8));
+    }
 }

@@ -40,6 +40,9 @@ scripts/mobile-peers-android.sh --aar dist/ext-android-<version>/ext-android-<ve
 
 It needs what `scripts/ext-android-consumer.sh` needs (Android SDK and NDK, JDK 17, Gradle 8).
 It starts the first AVD when no device is attached, and uninstalls both apps when it is done.
+On CI it is the `runtime/android (peers-emulator)` job: a pull request labelled `platform:android`
+that changes the example, the SDK's peer or guest code, or the engine's peer services runs it, and so
+does a push to `main` that changes them.
 
 The two apps trust each other because one developer signs both. A caller of another developer's
 app pins the certificate from a binding it recorded first-hand, or one a directory introduced
@@ -91,10 +94,16 @@ too long for a Unix socket, so there the sockets go to a short directory under `
 (`EchoPeer.socketBase`). The ledger stays in the container. The real container path is the one
 thing only a device checks.
 
+## Handoff by link
+
+[`handoff/`](handoff/README.md) has a provider and a caller on each platform that call each other
+through Universal Links and App Links on a domain of your own (`EXT_HANDOFF_DOMAIN`), with the
+request and the answer sealed in the links. It runs without a domain too: on the Android emulator by
+approving the apps by hand, which skips verification, and on the iOS Simulator with the Mac standing
+in for the domain. `handoff/association.py` writes the two files the domain serves.
+
 ## Not here yet
 
-- **Universal and App Link handoff.** Both platforms need a domain that serves
-  `apple-app-site-association` and `assetlinks.json`.
 - **A paired session between two apps.**
 - **A run on a real iPhone.** It needs a paid team for the App Group.
 

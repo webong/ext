@@ -1,0 +1,31 @@
+plugins {
+    id 'com.android.application'
+}
+
+// The developer's own domain. The links and the intent filters use it; nothing else does.
+def handoffDomain = providers.gradleProperty('handoffDomain').getOrElse('peers.example.com')
+
+android {
+    namespace 'dev.ext.handoff.provider'
+    compileSdk 34
+    defaultConfig {
+        applicationId 'dev.ext.handoff.provider'
+        minSdk 24
+        targetSdk 34
+        manifestPlaceholders = [handoffDomain: handoffDomain]
+        resValue 'string', 'handoff_domain', handoffDomain
+        // Only the ABIs the AAR ships.
+        ndk { abiFilters 'arm64-v8a', 'x86_64' }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    packaging {
+        jniLibs { useLegacyPackaging true }
+    }
+}
+
+dependencies {
+    implementation name: providers.gradleProperty('aarName').get(), ext: 'aar'
+}

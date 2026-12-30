@@ -324,6 +324,27 @@ func (x *Library) PackageVerify(in LibraryPackageVerifyInput) error {
 	return x.o.CallWith("package_verify", in, nil, nil)
 }
 
+// PeerDirectoryAnswer runs peer.directory.answer on the library. services.md
+func (x *Library) PeerDirectoryAnswer(in json.RawMessage) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("peer.directory.answer", raw(in), &out, nil)
+	return out, err
+}
+
+// PeerDirectoryRequestValidate runs peer.directory.request.validate on the library. services.md
+func (x *Library) PeerDirectoryRequestValidate(in json.RawMessage) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("peer.directory.request.validate", raw(in), &out, nil)
+	return out, err
+}
+
+// PeerDirectoryResultCheck runs peer.directory.result.check on the library. services.md
+func (x *Library) PeerDirectoryResultCheck(in json.RawMessage) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("peer.directory.result.check", raw(in), &out, nil)
+	return out, err
+}
+
 // ProtocolNegotiate runs protocol.negotiate on the library. services.md
 func (x *Library) ProtocolNegotiate(in json.RawMessage) (string, error) {
 	var out string

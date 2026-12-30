@@ -14,7 +14,8 @@ Kotlin calls it directly.
   `ParcelFileDescriptor` `JsonLine` socketpair upgrade; a provider's refusal reaches the caller
   as its `MobilePeerException` code (`denied`, `too_large`, `busy`, `timeout`, ...); encrypted `#ext=` App Link / Universal
   Link handoff (`HandoffPeer`, `HandoffCrypto`); mutual-auth paired loopback sessions
-  (`PairedSessionPeer`); and policy-driven peer selection (`MobilePeerResolver`). See
+  (`PairedSessionPeer`); policy-driven peer selection (`MobilePeerResolver`); and introductions
+  through a directory app (`PeerDirectory`, [`ext.peer.directory/v1`](../../docs/peer-directory.md)). See
   [mobile peers](../../docs/adr-mobile-peers.md).
 - **Web** (`io.ext.web`): the cookie, userscript and bookmarklet rules of
   [`src/ctx/web`](../../src/ctx/web/docs/OVERVIEW.md), in plain Java with no native code, run against the same fixtures as

@@ -27,6 +27,16 @@ release carries `ext-io-php-X.Y.Z.zip`: put it in a directory and name that dire
 repository of type `artifact`; or name `https://github.com/webong/ext` as a `vcs` repository and require
 `"webong/ext-io": "dev-dist/ext-php"`, the `dist/ext-php` branch. [The echo example](../../examples/plugins/php/echo) is a complete guest.
 
+The current release is 0.2.0, the first with source guests (`Engine::source()`). From its zip:
+
+```sh
+mkdir -p artifacts
+curl -L -o artifacts/ext-io-php-0.2.0.zip \
+  https://github.com/webong/ext/releases/download/ext-php-v0.2.0/ext-io-php-0.2.0.zip
+composer config repositories.ext-io artifact ./artifacts
+composer require webong/ext-io:0.2.0
+```
+
 - `serveStdio($descriptor, $handler, $maxCallSeconds = 30.0, $redactErrors = false)`: serves
   until the input ends. `$descriptor` is an array or `stdClass`, or the path of an
   `ext.io/v1` `plugin.json` (its runtime descriptor is derived from identity and contracts) or a bare descriptor file.

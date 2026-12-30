@@ -44,6 +44,9 @@ in service-owned structures are rejected. Unknown operations return
 | `handoff.response.validate` | `{response,requestID,nonce,expectedDescriptorDigest?,policy?}` | Inner handoff response |
 | `mobile.peer.binding.validate` | `MobilePeerBinding` | Validated binding |
 | `mobile.peer.select` | `{candidates,requirement,policy?}` | Selected binding |
+| `peer.directory.request.validate` | `ext.peer.directory/v1` `list` request | The request |
+| `peer.directory.answer` | `{directory,request,bindings,maxBytes?}` | `{bindings,truncated}` |
+| `peer.directory.result.check` | `{directory,request,result}` | The result |
 
 Requirements use `{contract:{name,version},operation,identity?,provider?}`.
 `provider` selects a package ID across revisions; a nonempty selector and an
@@ -608,3 +611,28 @@ or network transports. Shared cases are in `testdata/v1/mobile-peer-cases.json`.
   `android_binder`, `ios_app_group`, `paired_session`, `universal_link`,
   `wasm_local`. Returns `not_found`, `denied`, `ambiguous`, or `invalid`
   when no unique permitted candidate exists.
+  A record a directory introduced (`introducedBy`) never stands in for one
+  the consumer made first-hand. Records are compared per transport kind,
+  since pins are: for one identity and kind, an introduced record equal to
+  a first-hand or earlier one is skipped, one whose pins differ from the
+  first-hand one's is `mismatch` (whatever the policy would choose), and two
+  directories introducing different pins are `ambiguous`. A record of
+  another kind is another route to the peer.
+- `peer.directory.request.validate`: validates an `ext.peer.directory/v1`
+  `list` request (`tests/fixtures/peer/directory/v1`): optional `contract`,
+  `operation` (which needs `contract`), `identity`, `transports` (1..5
+  distinct kinds) and `limit` (1..64), and no other field. Its 4 KiB bound
+  is on the bytes a directory receives, which the SDKs' directories check
+  (`too_large`).
+- `peer.directory.answer`: the directory's side. Validates every record it
+  holds (at most 1024), keeps those that meet the request's filter, up to
+  `limit` and, when `maxBytes` (128 bytes to the frame limit) is given, as
+  many as fit in that many bytes of the answer, and introduces each one in
+  the directory's own name: `introducedBy` becomes `directory`. Returns
+  `{bindings, truncated}`, with `truncated` true when more matched.
+- `peer.directory.result.check`: the consumer's side, steps 1 to 3 of
+  `docs/peer-directory.md` over the whole answer. `directory` is the
+  identity of the consumer's own binding to the directory. Every record
+  must be a valid binding that carries `introducedBy`, and there may be no
+  more than the limit (`invalid`); each must be introduced in that
+  directory's name and meet the filter (`mismatch`).

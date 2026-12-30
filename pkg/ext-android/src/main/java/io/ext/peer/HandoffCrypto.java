@@ -51,6 +51,20 @@ public final class HandoffCrypto {
             this.publicKeyBase64URL = encodePublicKey(keyPair.getPublic());
         }
 
+        /**
+         * A P-256 key pair the app keeps itself, so its public key, which callers pin, outlives
+         * the process: one restored from the app's storage, or one a KeyStore holds. Any other
+         * key is {@code invalid}.
+         */
+        public IdentityKey(KeyPair keyPair) throws MobilePeerException {
+            if (keyPair == null || keyPair.getPrivate() == null
+                    || !(keyPair.getPublic() instanceof ECPublicKey ec) || !isP256(ec.getParams())) {
+                throw new MobilePeerException(MobilePeerException.INVALID);
+            }
+            this.keyPair = keyPair;
+            this.publicKeyBase64URL = encodePublicKey(ec);
+        }
+
         public PrivateKey privateKey() {
             return keyPair.getPrivate();
         }
@@ -299,6 +313,18 @@ public final class HandoffCrypto {
         out[prefix.length + aad.length] = '|';
         System.arraycopy(ct, 0, out, prefix.length + aad.length + 1, ct.length);
         return out;
+    }
+
+    static boolean isP256(ECParameterSpec spec) {
+        try {
+            AlgorithmParameters params = AlgorithmParameters.getInstance("EC");
+            params.init(new ECGenParameterSpec("secp256r1"));
+            ECParameterSpec p256 = params.getParameterSpec(ECParameterSpec.class);
+            return spec != null && spec.getCurve().equals(p256.getCurve())
+                    && spec.getGenerator().equals(p256.getGenerator()) && spec.getOrder().equals(p256.getOrder());
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     static KeyPair generateP256KeyPair() throws MobilePeerException {

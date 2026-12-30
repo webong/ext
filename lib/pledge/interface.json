@@ -59,7 +59,10 @@
         "handoff.request.validate": {"about": "services.md", "input": {"type": "object", "required": ["request"]}, "output": {"type": "object"}},
         "handoff.response.validate": {"about": "services.md", "input": {"type": "object", "required": ["response", "requestID", "nonce"]}, "output": {"type": "object"}},
         "mobile.peer.binding.validate": {"about": "services.md", "input": {"type": "object"}, "output": {"type": "object"}},
-        "mobile.peer.select": {"about": "services.md", "input": {"type": "object", "required": ["candidates", "requirement"]}, "output": {"type": "object"}}
+        "mobile.peer.select": {"about": "services.md", "input": {"type": "object", "required": ["candidates", "requirement"]}, "output": {"type": "object"}},
+        "peer.directory.request.validate": {"about": "services.md", "input": {"type": "object"}, "output": {"type": "object"}},
+        "peer.directory.answer": {"about": "services.md", "input": {"type": "object", "required": ["directory", "request", "bindings"]}, "output": {"type": "object", "required": ["bindings", "truncated"]}},
+        "peer.directory.result.check": {"about": "services.md", "input": {"type": "object", "required": ["directory", "request", "result"]}, "output": {"type": "object", "required": ["bindings", "truncated"]}}
       }
     },
     "execution_graph": {

@@ -61,6 +61,102 @@ final class MobilePeerTests: XCTestCase {
         }
     }
 
+    private func repoFile(_ path: String) -> URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent(path)
+    }
+
+    private func code(_ error: Error) -> String {
+        switch error as? MobilePeerError {
+        case .invalid?: return "invalid"
+        case .mismatch?: return "mismatch"
+        case .denied?: return "denied"
+        default: return "\(error)"
+        }
+    }
+
+    func testPeerDirectoryContractFixtures() throws {
+        let data = try Data(contentsOf: repoFile("tests/fixtures/peer/directory/v1/cases.json"))
+        let doc = try JSONSerialization.jsonObject(with: data) as! [String: Any]
+        let directory = try JSONSerialization.data(withJSONObject: doc["directory"]!)
+        let requests = doc["request"] as! [[String: Any]], results = doc["result"] as! [[String: Any]]
+        XCTAssertGreaterThanOrEqual(requests.count + results.count, 20)
+        func check(_ c: [String: Any], _ body: () throws -> Void) {
+            let want = (c["code"] as? String) ?? "ok"
+            var got = "ok"
+            do { try body() } catch { got = code(error) }
+            XCTAssertEqual(got, want, "case \(c["name"]!)")
+        }
+        for c in requests {
+            check(c) {
+                _ = try MobilePeerServices.validateDirectoryRequest(
+                    JSONSerialization.data(withJSONObject: c["request"]!, options: [.fragmentsAllowed]))
+            }
+        }
+        for c in results {
+            check(c) {
+                _ = try PeerDirectory.introductions(
+                    from: JSONSerialization.data(withJSONObject: c["result"]!),
+                    directory: directory,
+                    request: JSONSerialization.data(withJSONObject: c["request"]!))
+            }
+        }
+    }
+
+    private func binderBinding(_ id: String, cert: String, introducedBy: String? = nil) -> Data {
+        var s = #"{"version":1,"identity":{"id":"\#(id)","revision":"1"},"descriptorDigest":"\#(String(repeating: "a", count: 64))","#
+        s += #""contracts":[{"name":"example.echo","version":"v1","operations":[{"name":"echo"}]}],"#
+        s += #""transport":{"kind":"android_binder","packageName":"org.example.peer","serviceClass":"org.example.peer.ExtService","signingCertSha256":["\#(cert)"]}"#
+        if let introducedBy { s += #","introducedBy":\#(introducedBy)"# }
+        return Data((s + "}").utf8)
+    }
+
+    private func list(_ guest: Guest, payload: String) throws -> [String: Any] {
+        let deadline = ISO8601DateFormatter().string(from: Date().addingTimeInterval(30))
+        let request = #"{"apiVersion":"ext.io.pc/v1","id":"dir-1","plugin":{"id":"example.dir/host","revision":"2"},"contract":{"name":"ext.peer.directory","version":"v1"},"operation":"list","deadline":"\#(deadline)","payload":\#(payload)}"#
+        return try JSONSerialization.jsonObject(with: guest.invoke(Data(request.utf8))) as! [String: Any]
+    }
+
+    func testPeerDirectoryIntroducesAndSelectKeepsFirstHand() throws {
+        let me = #"{"id":"example.dir/host","revision":"2"}"#
+        // The directory knows one peer, recorded by someone else: it introduces it in its own name.
+        let known = [binderBinding("example.alpha/svc", cert: String(repeating: "d", count: 64),
+                                   introducedBy: #"{"id":"example.other/dir","revision":"1"}"#)]
+        let guest = try Guest(
+            descriptor: Descriptor(identity: Identity(id: "example.dir/host", revision: "2"),
+                                   contracts: [PeerDirectory.contractDeclaration]),
+            handler: PeerDirectory.handler(directory: Data(me.utf8), records: { known }))
+        let request = #"{"contract":{"name":"example.echo","version":"v1"},"operation":"echo"}"#
+        let response = try list(guest, payload: request)
+        XCTAssertNil(response["error"])
+        let result = try JSONSerialization.data(withJSONObject: response["payload"]!)
+        // The consumer's own binding to the directory names it; that identity is what it checks.
+        let got = try PeerDirectory.introductions(from: result, directory: Data(me.utf8), request: Data(request.utf8))
+        XCTAssertEqual(got.records.count, 1)
+        XCTAssertFalse(got.truncated)
+        let introduced = try JSONSerialization.jsonObject(with: got.records[0]) as! [String: Any]
+        XCTAssertEqual(introduced["introducedBy"] as? NSDictionary, ["id": "example.dir/host", "revision": "2"])
+        XCTAssertThrowsError(try PeerDirectory.introductions(
+            from: result, directory: Data(#"{"id":"example.dir/other","revision":"1"}"#.utf8), request: Data(request.utf8))) {
+            XCTAssertEqual(self.code($0), "mismatch")
+        }
+        // Beside a first-hand binding of the same peer with other pins, select refuses to choose.
+        let requirement = Data(#"{"contract":{"name":"example.echo","version":"v1"},"operation":"echo"}"#.utf8)
+        let firstHand = binderBinding("example.alpha/svc", cert: String(repeating: "c", count: 64))
+        XCTAssertThrowsError(try MobilePeerServices.selectPeer(candidates: [firstHand, got.records[0]], requirement: requirement)) {
+            XCTAssertEqual(self.code($0), "mismatch")
+        }
+        XCTAssertNoThrow(try MobilePeerServices.selectPeer(candidates: [got.records[0]], requirement: requirement))
+        // The directory refuses a request too large or malformed, and the consumer sees why.
+        let big = #"{"identity":{"id":"\#(String(repeating: "x", count: 5000))","revision":"1"}}"#
+        for (payload, want) in [(big, "too_large"), (#"{"limit":0}"#, "invalid")] {
+            let error = try list(guest, payload: payload)["error"] as? [String: Any]
+            XCTAssertEqual(error?["code"] as? String, want)
+        }
+    }
+
     func testHandoffRoundtripReplayExpiryAndTamper() async throws {
         let callerKey = MobilePeerIdentityKey()
         let providerKey = MobilePeerIdentityKey()

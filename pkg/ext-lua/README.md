@@ -30,6 +30,13 @@ host rock builds (`luarocks make ext-io-host-X.Y.Z-1.rockspec`). The `dist/ext-l
 at its root, with rockspecs that fetch its `ext-lua-X.Y.Z` tag, so `luarocks install
 https://raw.githubusercontent.com/webong/ext/ext-lua-X.Y.Z/ext-io-X.Y.Z-1.rockspec` works as well. [`examples/echo`](../../examples/plugins/lua/echo) is a complete guest.
 
+The current release is 0.2.1 (source guests, `engine:source`, arrived in 0.2.0):
+
+```sh
+luarocks install https://raw.githubusercontent.com/webong/ext/ext-lua-0.2.1/ext-io-0.2.1-1.rockspec
+luarocks install https://raw.githubusercontent.com/webong/ext/ext-lua-0.2.1/ext-io-host-0.2.1-1.rockspec
+```
+
 - `serve_stdio(descriptor, handler, opts)`: serves until the input ends. `descriptor` is a table or
   the path of an `ext.io/v1` `plugin.json` (its runtime descriptor is derived from identity and contracts) or a bare descriptor
   file. `opts` holds `max_call_seconds` (default 30), `redact_errors` (default false) and `clock`
@@ -148,7 +155,7 @@ deadlines and the session's lifecycle. It is opt-in and separate from the guest:
 `ext_io.host.core`, which loads the engine's shared library (`libext_pledge_host`, from an `ext-pledge-vX.Y.Z`
 release or a CMake build of `lib/pledge`) at run time, so it is built against the Lua headers and
 `ext_pledge_host.h` only. Requiring `ext_io.guest` loads neither. The rock is `ext-io-host`
-(`ext-io-host-0.2.0-1.rockspec`, built from a checkout); `scripts/ext-lua-host.sh <dir>` builds the
+(`ext-io-host-0.2.1-1.rockspec`, built from a checkout); `scripts/ext-lua-host.sh <dir>` builds the
 module for one interpreter into `<dir>/ext_io/host/core.so` (`core.dll` on Windows, where it links
 against the interpreter's Lua library and is built by gcc from MSYS2 or, with `CC=cl`, by MSVC).
 

@@ -296,6 +296,34 @@ class CIPlanTests(unittest.TestCase):
         self.assertIn("scripts/web-differential.sh ios", ios)
         self.assertIn("scripts/web-workspace-ios.sh", ios)
 
+    def test_platform_android_runs_the_mobile_peer_example_in_the_emulator(self):
+        peers, wamr = "runtime/android/peers-emulator", "runtime/android/wamr-emulator"
+        for path in ("examples/mobile-peers/android/caller/src/main/java/X.java",
+                     "pkg/ext-android/src/android/java/io/ext/peer/android/ExtBinderPeerClient.java",
+                     "scripts/mobile-peers-android.sh"):
+            with self.subTest(path=path):
+                # The label asks for it; without the label it is not run, as for any Android cell.
+                self.assertIn(peers, self.jobs([path], ["platform:android"]))
+                self.assertNotIn(wamr, self.jobs([path], ["platform:android"]))
+                self.assertNotIn(peers, self.jobs([path]))
+                self.assertIn(peers, self.jobs([path], event="push"))
+        # A change elsewhere in the SDK leaves the peer example out, and the WAMR suite stays on request.
+        wasm = "pkg/ext-android/src/main/java/io/ext/wasm/wamr/WamrPluginHost.java"
+        self.assertNotIn(peers, self.jobs([wasm], ["platform:android"]))
+        self.assertNotIn(wamr, self.jobs([wasm], ["platform:android"]))
+        self.assertIn(wamr, self.jobs([wasm], ["ci:full"]))
+        jobs = self.areas["areas"]["runtime/android"]["jobs"]
+        device = Path(jobs["peers-emulator"]["cells"][0]["android_emulator"]).read_text()
+        self.assertIn("scripts/mobile-peers-android.sh", device)
+        self.assertNotIn("scripts/mobile-peers-android.sh",
+                         Path(jobs["wamr-emulator"]["cells"][0]["android_emulator"]).read_text())
+
+    def test_peer_contract_fixtures_run_every_implementation(self):
+        # tests/fixtures/peer holds ext.peer.directory/v1, which the C engine, the Go schema check
+        # and the Swift and Java SDKs each run.
+        jobs = self.jobs(["tests/fixtures/peer/directory/v1/cases.json"])
+        self.assertTrue({"engine/pledge/posix", "runtime/java", "runtime/go/sdk", "runtime/darwin/swift"} <= jobs, jobs)
+
     def test_platform_specific_changes_use_their_runner(self):
         path = "pkg/ext-windows/web/Ext.Web.Windows.csproj"
         cells = self.cells([path])

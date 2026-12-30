@@ -2,10 +2,10 @@
 -- a published rock is built from the release's source archive named in source.
 rockspec_format = "3.0"
 package = "ext-io"
-version = "0.2.1-1"
+version = "0.3.0-1"
 source = {
-  url = "https://github.com/webong/ext/releases/download/ext-lua-v0.2.1/ext-lua-0.2.1.tar.gz",
-  dir = "ext-lua-0.2.1/pkg/ext-lua",
+  url = "https://github.com/webong/ext/releases/download/ext-lua-v0.3.0/ext-lua-0.3.0.tar.gz",
+  dir = "ext-lua-0.3.0/pkg/ext-lua",
 }
 description = {
   summary = "ext for Lua: the plugin guest SDK for ext.io.pc/v1 over JSON lines (pure Lua)",

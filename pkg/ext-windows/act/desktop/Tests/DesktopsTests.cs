@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json.Nodes;
-using Webong.Ext.Desktop.Windows;
+using Ext.Desktop.Windows;
 
 internal static class DesktopsTests
 {

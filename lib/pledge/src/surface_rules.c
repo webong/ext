@@ -242,10 +242,12 @@ static const struct rule {
   const char *(*check)(yyjson_val *);
 } rules[] = {
     {DESKTOP_CONTRACT, "create", " width height scale timeout_ms ", NULL, EXT_PLEDGE_SURFACE_MAX_CREATE_TIMEOUT_MS, check_create},
+    {DESKTOP_CONTRACT, "attach", " ", NULL, 0, NULL},
     {DESKTOP_CONTRACT, "describe", " desktop ", "desktop", 0, NULL},
     {DESKTOP_CONTRACT, "launch", " desktop argv environment timeout_ms ", "desktop", EXT_PLEDGE_SURFACE_MAX_TIMEOUT_MS, check_launch},
     {DESKTOP_CONTRACT, "windows", " desktop limit ", "desktop", 0, check_windows},
     {DESKTOP_CONTRACT, "wait", " desktop after events limit timeout_ms ", "desktop", EXT_PLEDGE_SURFACE_MAX_TIMEOUT_MS, check_wait},
+    {DESKTOP_CONTRACT, "detach", " desktop ", "desktop", 0, NULL},
     {DESKTOP_CONTRACT, "destroy", " desktop ", "desktop", 0, NULL},
     {SESSION_CONTRACT, "discover", " pid limit ", NULL, 0, check_discover},
     {SESSION_CONTRACT, "bind", " window ", "window", 0, NULL},
@@ -295,7 +297,7 @@ int ext_surface_request(const char *contract, const char *operation, yyjson_val 
 
 /* Answers. A field the contract does not define is left alone here: a later guest may add one. */
 
-static bool bounds(yyjson_val *b) {
+bool ext_surface_bounds(yyjson_val *b) {
   return in_range(b, "x", INT32_MIN, INT32_MAX) && in_range(b, "y", INT32_MIN, INT32_MAX) &&
          in_range(b, "width", 1, INT32_MAX) && in_range(b, "height", 1, INT32_MAX);
 }
@@ -318,7 +320,7 @@ static const char *check_displays(yyjson_val *list) {
   if (yyjson_arr_size(list) < 1 || yyjson_arr_size(list) > EXT_PLEDGE_SURFACE_MAX_DISPLAYS) return "a desktop has from 1 to 16 displays";
   yyjson_arr_foreach(list, i, n, display) {
     const char *id = text(display, "id");
-    if (!id || !*id || !bounds(yyjson_obj_get(display, "bounds")) || !flag(display, "primary") ||
+    if (!id || !*id || !ext_surface_bounds(yyjson_obj_get(display, "bounds")) || !flag(display, "primary") ||
         (yyjson_obj_get(display, "scale") && !within(display, "scale", 0, INFINITY)))
       return "a display needs an id, bounds and a scale";
     if (repeated(list, i, "id")) return "display ids must be unique";
@@ -357,7 +359,7 @@ static const char *check_window_list(yyjson_val *request, yyjson_val *list) {
   yyjson_arr_foreach(list, i, n, window) {
     const char *id = text(window, "id");
     if (!ext_pledge_surface_is_handle(text(window, "window")) || !id || strncmp(id, "window:", 7) || !id[7] ||
-        !in_range(window, "pid", 1, INT32_MAX) || !process_start(window, false) || !bounds(yyjson_obj_get(window, "bounds")) ||
+        !in_range(window, "pid", 1, INT32_MAX) || !process_start(window, false) || !ext_surface_bounds(yyjson_obj_get(window, "bounds")) ||
         !flag(window, "on_screen"))
       return "a window needs its handle, id, process and bounds";
     if (repeated(list, i, "window") || repeated(list, i, "id")) return "windows must be unique";
@@ -376,11 +378,11 @@ static const char *check_event(yyjson_val *request, yyjson_val *event) {
   if (!strcmp(kind, "damage")) {
     if (window || place || yyjson_arr_size(regions) < 1 || yyjson_arr_size(regions) > EXT_PLEDGE_SURFACE_MAX_REGIONS)
       return "damage carries only a list of regions";
-    yyjson_arr_foreach(regions, i, n, item) if (!bounds(item)) return "a region must have a size";
+    yyjson_arr_foreach(regions, i, n, item) if (!ext_surface_bounds(item)) return "a region must have a size";
     return NULL;
   }
   if (yyjson_arr_size(regions) || !ext_pledge_surface_is_handle(string(window))) return "a window's event names the window and carries no regions";
-  if (!strcmp(kind, "window-opened") || !strcmp(kind, "window-moved")) return bounds(place) ? NULL : "the event needs the window's bounds";
+  if (!strcmp(kind, "window-opened") || !strcmp(kind, "window-moved")) return ext_surface_bounds(place) ? NULL : "the event needs the window's bounds";
   return place ? "the event carries no bounds" : NULL;
 }
 
@@ -388,7 +390,7 @@ static const char *check_answer(const char *operation, yyjson_val *request, yyjs
   size_t i, n;
   yyjson_val *item, *list;
   if (!yyjson_is_obj(r)) return "the answer must be an object";
-  if (!strcmp(operation, "destroy")) return NULL;
+  if (!strcmp(operation, "destroy") || !strcmp(operation, "detach")) return NULL;
   if (!strcmp(operation, "windows")) return check_window_list(request, yyjson_obj_get(r, "windows"));
   if (!strcmp(operation, "launch"))
     return in_range(r, "pid", 1, INT32_MAX) && process_start(r, true) ? NULL : "a launch answers with its process";
@@ -404,7 +406,10 @@ static const char *check_answer(const char *operation, yyjson_val *request, yyjs
     }
     return NULL;
   }
-  if (!strcmp(operation, "create")) {
+  if (!strcmp(operation, "attach")) {
+    if (!ext_pledge_surface_is_handle(text(r, "desktop"))) return "a handle must be a lowercase UUID";
+    if (yyjson_obj_get(r, "boundary")) return "nothing separates the user's own desktop, so it has no boundary";
+  } else if (!strcmp(operation, "create")) {
     if (!ext_pledge_surface_is_handle(text(r, "desktop"))) return "a handle must be a lowercase UUID";
     if (!one_of(text(r, "boundary"), " in-process process confined runtime container kernel ")) return "the boundary is unknown";
   } else if (!one_of(text(r, "state"), " running ended ")) {

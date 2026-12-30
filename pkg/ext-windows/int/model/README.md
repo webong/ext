@@ -16,7 +16,7 @@ and verify model manifests and artifact hashes before inference. See the adapter
 README for standalone builds and installation.
 
 ```csharp
-using Webong.Ext.ML.Windows;
+using Ext.ML.Windows;
 
 var policy = new MlPolicy("model.onnx", DeviceKind: "cpu");
 using var ml = new SystemMl(policy.ModelFile, policy);
@@ -27,7 +27,7 @@ var outputs = ml.Infer(new[] { MlTensor.FromFloat32(new[] { 1, 3, 224, 224 }, in
 ## Install
 
 `Ext.ML.Windows` is released as a NuGet package of that name, at the version of the `ext-windows-vX.Y.Z` tag
-(see [module versioning](https://github.com/webong/ext/blob/main/docs/module-versioning.md)). The types are in the namespace `Webong.Ext.ML.Windows`.
+(see [module versioning](https://github.com/webong/ext/blob/main/docs/module-versioning.md)). The types are in the namespace `Ext.ML.Windows`.
 
 ```powershell
 dotnet add package Ext.ML.Windows

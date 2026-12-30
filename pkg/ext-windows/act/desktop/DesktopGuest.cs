@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using EXT.IO.Host;
 
-namespace Webong.Ext.Desktop.Windows;
+namespace Ext.Desktop.Windows;
 
 /// <summary>
 /// The desktop guest inside a VM, over the VM's socket. The engine (<c>ExtIO.Host</c>) hosts it, so what

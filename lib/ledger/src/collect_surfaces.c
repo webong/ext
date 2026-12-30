@@ -49,6 +49,13 @@ static lj_value *now_text(void) {
   return v;
 }
 
+/* Which windows a collection wants, and what it found out about them beside the list. */
+typedef struct {
+  int hidden;                /* the ones that can't be seen too */
+  unsigned long long active; /* the native window with the keyboard, 0 when unknown */
+  char focused[64];          /* its id, once the window is listed */
+} window_look;
+
 #if defined(LL_WINDOWING)
 /* kind:digest(kind \0 native), the stable surface identity. */
 static void surface_id(char out[64], const char *kind, const char *native) {
@@ -98,8 +105,9 @@ static const char *start_of(starts *s, int64_t pid) {
   return c->start;
 }
 
-/* Appends a window, or returns 1 when its process instance is unknown (it is then left out). */
-static int add_window(lj_value *windows, starts *s, int64_t pid, unsigned long long native, long x, long y, long w, long h) {
+/* Appends a window and notes when it is the active one, or returns 1 when its process instance is unknown (it is then left out). */
+static int add_window(lj_value *windows, starts *s, int64_t pid, unsigned long long native, long x, long y, long w, long h,
+                      int on_screen, window_look *look) {
   const char *start = start_of(s, pid);
   if (!*start) return 1;
   char id_native[160], id[64];
@@ -125,8 +133,9 @@ static int add_window(lj_value *windows, starts *s, int64_t pid, unsigned long l
   snprintf(id, sizeof id, "window:%s", d);
   lj_value *win = rec_obj();
   if (set(win, "id", rec_str(id)) | set(win, "pid", rec_num((double)pid)) | set(win, "process_start_id", rec_str(start)) |
-      set(win, "bounds", bounds(x, y, w, h)) | set(win, "on_screen", rec_bool(1)) | lj_array_push(windows, win))
+      set(win, "bounds", bounds(x, y, w, h)) | set(win, "on_screen", rec_bool(on_screen)) | lj_array_push(windows, win))
     return -1;
+  if (native && native == look->active) memcpy(look->focused, id, sizeof look->focused);
   return 0;
 }
 
@@ -138,7 +147,19 @@ static int add_window(lj_value *windows, starts *s, int64_t pid, unsigned long l
 
 /* ---- macOS ---- */
 #if defined(LL_MACOS)
-static int platform(lj_value *displays, lj_value **dstatus, lj_value *windows, lj_value **wstatus, const char **space) {
+/* The PID of the application in front, 0 when unknown. AppKit's answer goes stale in a process with
+ * no run loop, and the Accessibility API needs a grant. This asks the system each time. */
+static pid_t front_process(void) {
+  ProcessSerialNumber front;
+  pid_t pid = 0;
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+  if (GetFrontProcess(&front) || GetProcessPID(&front, &pid)) pid = 0;
+#pragma clang diagnostic pop
+  return pid;
+}
+
+static int platform(lj_value *displays, lj_value **dstatus, lj_value *windows, lj_value **wstatus, const char **space, window_look *look) {
   *space = "desktop-global-points";
   uint32_t count = 0;
   CGError err = CGGetActiveDisplayList(0, NULL, &count);
@@ -173,13 +194,14 @@ static int platform(lj_value *displays, lj_value **dstatus, lj_value *windows, l
     snprintf(detail, sizeof detail, "CoreGraphics display enumeration failed (%d)", (int)err);
     *dstatus = ll_status("unavailable", "no_device", detail);
   }
-  CFArrayRef list = CGWindowListCopyWindowInfo(kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
+  CFArrayRef list = CGWindowListCopyWindowInfo((look->hidden ? kCGWindowListOptionAll : kCGWindowListOptionOnScreenOnly) | kCGWindowListExcludeDesktopElements, kCGNullWindowID);
   if (!list) {
     *wstatus = ll_status("unavailable", "no_device", "CoreGraphics window enumeration failed (-2)");
     return 0;
   }
   starts cache = {0};
   int found = 0, stored = 0, missing = 0, rc = 0;
+  pid_t front = look->hidden ? front_process() : 0;
   for (CFIndex i = 0; !rc && i < CFArrayGetCount(list); i++) {
     CFDictionaryRef item = CFArrayGetValueAtIndex(list, i);
     int32_t pid = 0;
@@ -195,7 +217,13 @@ static int platform(lj_value *displays, lj_value **dstatus, lj_value *windows, l
     stored++;
     long w = (long)b.size.width, h = (long)b.size.height;
     if (w <= 0 || h <= 0) continue;
-    int r = add_window(windows, &cache, pid, number, (long)b.origin.x, (long)b.origin.y, w, h);
+    int32_t layer = 0;
+    CFNumberRef lv = CFDictionaryGetValue(item, kCGWindowLayer);
+    CFBooleanRef sv = CFDictionaryGetValue(item, kCGWindowIsOnscreen);
+    int seen = !look->hidden || (sv && CFBooleanGetValue(sv));
+    /* The list goes from front to back, so the first ordinary window of the front application is the active one. */
+    if (front && !look->active && pid == front && seen && lv && CFNumberGetValue(lv, kCFNumberSInt32Type, &layer) && !layer) look->active = number;
+    int r = add_window(windows, &cache, pid, number, (long)b.origin.x, (long)b.origin.y, w, h, seen, look);
     if (r < 0) rc = EXT_LEDGER_IO;
     missing |= r == 1;
   }
@@ -253,7 +281,16 @@ typedef struct {
   lj_value *list;
   starts cache;
   int truncated, failed;
+  window_look *look;
+  HRESULT(WINAPI *attribute)(HWND, DWORD, PVOID, DWORD); /* DwmGetWindowAttribute, NULL without the DWM */
 } window_walk;
+
+/* Whether a visible window can be seen: not minimized, and not cloaked, as one on another virtual desktop is. */
+static int can_be_seen(const window_walk *w, HWND window) {
+  DWORD cloaked = 0;
+  if (IsIconic(window)) return 0;
+  return !w->attribute || w->attribute(window, 14 /* DWMWA_CLOAKED */, &cloaked, sizeof cloaked) || !cloaked;
+}
 
 static BOOL CALLBACK each_window(HWND window, LPARAM arg) {
   window_walk *w = (window_walk *)arg;
@@ -267,15 +304,15 @@ static BOOL CALLBACK each_window(HWND window, LPARAM arg) {
     w->truncated = 1;
     return TRUE;
   }
-  if (add_window(w->list, &w->cache, pid, (unsigned long long)(uintptr_t)window, r.left, r.top, r.right - r.left, r.bottom - r.top) < 0) {
+  if (add_window(w->list, &w->cache, pid, (unsigned long long)(uintptr_t)window, r.left, r.top, r.right - r.left, r.bottom - r.top,
+                 !w->look->hidden || can_be_seen(w, window), w->look) < 0) {
     w->failed = 1;
     return FALSE;
   }
   return TRUE;
 }
 
-static int platform(lj_value *displays, lj_value **dstatus, lj_value *windows, lj_value **wstatus, const char **space) {
-  *space = "virtual-desktop-pixels";
+static int look_around(lj_value *displays, lj_value **dstatus, lj_value *windows, lj_value **wstatus, window_look *look) {
   display_walk dw = {displays, 0, 0};
   if (!EnumDisplayMonitors(NULL, NULL, each_monitor, (LPARAM)&dw) && !dw.failed) {
     *dstatus = ll_status("unavailable", "no_device", "EnumDisplayMonitors failed");
@@ -284,13 +321,33 @@ static int platform(lj_value *displays, lj_value **dstatus, lj_value *windows, l
   } else {
     *dstatus = dw.truncated ? ll_status("partial", NULL, "display limit reached") : ll_status("complete", NULL, NULL);
   }
-  window_walk ww = {windows, {0}, 0, 0};
+  window_walk ww = {windows, {0}, 0, 0, look, NULL};
+  HMODULE dwm = look->hidden ? LoadLibraryExW(L"dwmapi.dll", NULL, LOAD_LIBRARY_SEARCH_SYSTEM32) : NULL;
+  FARPROC attribute = dwm ? GetProcAddress(dwm, "DwmGetWindowAttribute") : NULL;
+  memcpy(&ww.attribute, &attribute, sizeof attribute);
+  if (look->hidden) look->active = (unsigned long long)(uintptr_t)GetForegroundWindow();
   BOOL ok = EnumWindows(each_window, (LPARAM)&ww);
+  if (dwm) FreeLibrary(dwm);
   free(ww.cache.items);
   if (ww.failed) return EXT_LEDGER_IO;
   if (!ok) *wstatus = ll_status("unavailable", "no_device", "EnumWindows failed");
   else *wstatus = ww.truncated ? ll_status("partial", NULL, "window limit reached") : ll_status("complete", NULL, NULL);
   return 0;
+}
+
+/* Bounds are real pixels only to a thread that says it understands scaling; Windows scales them down for
+ * any other. The function is there from Windows 10 1607. */
+static int platform(lj_value *displays, lj_value **dstatus, lj_value *windows, lj_value **wstatus, const char **space, window_look *look) {
+  *space = "virtual-desktop-pixels";
+  HANDLE(WINAPI *awareness)(HANDLE) = NULL;
+  HMODULE user = GetModuleHandleW(L"user32.dll");
+  FARPROC found = user ? GetProcAddress(user, "SetThreadDpiAwarenessContext") : NULL;
+  memcpy(&awareness, &found, sizeof awareness);
+  HANDLE before = awareness ? awareness((HANDLE)(intptr_t)-4 /* PER_MONITOR_AWARE_V2 */) : NULL;
+  if (awareness && !before) before = awareness((HANDLE)(intptr_t)-3 /* PER_MONITOR_AWARE */);
+  int rc = look_around(displays, dstatus, windows, wstatus, look);
+  if (before) awareness(before);
+  return rc;
 }
 
 static int permissions(lj_value **accessibility, lj_value **recording) {
@@ -375,7 +432,7 @@ static int x11_property(x11 *x, Display *d, Window w, Atom atom, unsigned char *
   return 1;
 }
 
-static int platform(lj_value *displays, lj_value **dstatus, lj_value *windows, lj_value **wstatus, const char **space) {
+static int platform(lj_value *displays, lj_value **dstatus, lj_value *windows, lj_value **wstatus, const char **space, window_look *look) {
   *space = "desktop-global-pixels";
   char *display_env = ll_os_getenv("DISPLAY"), *wayland = ll_os_getenv("WAYLAND_DISPLAY");
   int has_display = display_env && strspn(display_env, " \t") != strlen(display_env);
@@ -426,11 +483,17 @@ static int platform(lj_value *displays, lj_value **dstatus, lj_value *windows, l
     list = NULL;
     children = 0;
   }
+  if (look->hidden) {
+    unsigned char *active = NULL;
+    unsigned long n = 0;
+    if (x11_property(&x, d, root, x.intern_atom(d, "_NET_ACTIVE_WINDOW", 1), &active, &n) && n) look->active = *(unsigned long *)active;
+    if (active) x.free_value(active);
+  }
   starts cache = {0};
   int total = 0, stored = 0, missing = 0;
   for (unsigned int i = 0; !rc && i < children; i++) {
     xattrs a;
-    if (!x.get_attributes(d, list[i], &a) || a.map_state != 2 || a.width <= 0 || a.height <= 0) continue;
+    if (!x.get_attributes(d, list[i], &a) || (a.map_state != 2 && !look->hidden) || a.width <= 0 || a.height <= 0) continue;
     unsigned char *pp = NULL;
     unsigned long pc = 0;
     if (!x11_property(&x, d, list[i], pid_atom, &pp, &pc) || pc < 1) {
@@ -446,7 +509,7 @@ static int platform(lj_value *displays, lj_value **dstatus, lj_value *windows, l
     int wx = a.x, wy = a.y;
     Window child = 0;
     x.translate(d, list[i], root, 0, 0, &wx, &wy, &child);
-    int r = add_window(windows, &cache, pid, list[i], wx, wy, a.width, a.height);
+    int r = add_window(windows, &cache, pid, list[i], wx, wy, a.width, a.height, a.map_state == 2, look);
     if (r < 0) rc = EXT_LEDGER_IO;
     missing |= r == 1;
   }
@@ -461,9 +524,10 @@ static int platform(lj_value *displays, lj_value **dstatus, lj_value *windows, l
   return 0;
 }
 #else
-static int platform(lj_value *displays, lj_value **dstatus, lj_value *windows, lj_value **wstatus, const char **space) {
+static int platform(lj_value *displays, lj_value **dstatus, lj_value *windows, lj_value **wstatus, const char **space, window_look *look) {
   (void)displays;
   (void)windows;
+  (void)look;
   *space = "desktop-global";
   *dstatus = ll_status("unsupported", "unsupported", "native display enumeration is unavailable on this platform");
   *wstatus = ll_status("unsupported", "unsupported", "native window enumeration is unavailable on this platform");
@@ -497,14 +561,15 @@ static int permissions(lj_value **accessibility, lj_value **recording) {
 }
 #endif
 
-int ll_collect_surfaces(const ext_ledger_context *ctx, lj_value **out) {
+static int collect_surfaces(const ext_ledger_context *ctx, int hidden, lj_value **out) {
   *out = NULL;
   int rc = ll_ctx_check(ctx);
   if (rc) return rc;
   lj_value *at = now_text(), *displays = lj_new(LJ_ARRAY), *windows = lj_new(LJ_ARRAY), *dstatus = NULL, *wstatus = NULL;
   const char *space = "";
   if (!at || !displays || !windows) rc = EXT_LEDGER_IO;
-  if (!rc) rc = platform(displays, &dstatus, windows, &wstatus, &space);
+  window_look look = {hidden, 0, ""};
+  if (!rc) rc = platform(displays, &dstatus, windows, &wstatus, &space, &look);
   if (!rc && (!dstatus || !wstatus)) rc = EXT_LEDGER_IO;
   lj_value *s = rc ? NULL : rec_obj();
   if (!rc) {
@@ -514,6 +579,7 @@ int ll_collect_surfaces(const ext_ledger_context *ctx, lj_value **out) {
               set(s, "coordinate_space", rec_str(space)) | set(s, "observed_at", at) | set(s, "displays", displays) | set(s, "windows", windows) |
               set(s, "display_status", dstatus) | set(s, "window_status", wstatus);
     at = displays = windows = dstatus = wstatus = NULL;
+    if (*look.focused) bad |= set(s, "focused", rec_str(look.focused));
     if (bad) rc = EXT_LEDGER_IO;
   }
   lj_free(at);
@@ -528,6 +594,9 @@ int ll_collect_surfaces(const ext_ledger_context *ctx, lj_value **out) {
   *out = s;
   return 0;
 }
+
+int ll_collect_surfaces(const ext_ledger_context *ctx, lj_value **out) { return collect_surfaces(ctx, 0, out); }
+int ll_collect_windows(const ext_ledger_context *ctx, lj_value **out) { return collect_surfaces(ctx, 1, out); }
 
 int ll_collect_permissions(const ext_ledger_context *ctx, lj_value **out) {
   *out = NULL;

@@ -21,7 +21,7 @@ No message names a format or other value it was given. The tests run the shared 
 
 The library does not choose clipboard formats, request approval, retain credentials, or expose
 a remote-control protocol. A consumer such as Cymonkey supplies those layers. The types stay in
-the namespace `Webong.Ext.System.Windows`, as they were when the audio and clipboard code
+the namespace `Ext.System.Windows`, as they were when the audio and clipboard code
 shared one assembly.
 
 ```powershell
@@ -31,7 +31,7 @@ dotnet build .\Ext.Clipboard.Windows.csproj
 ## Install
 
 `Ext.Clipboard.Windows` is released as a NuGet package of that name, at the version of the `ext-windows-vX.Y.Z` tag
-(see [module versioning](https://github.com/webong/ext/blob/main/docs/module-versioning.md)). The types are in the namespace `Webong.Ext.System.Windows`.
+(see [module versioning](https://github.com/webong/ext/blob/main/docs/module-versioning.md)). The types are in the namespace `Ext.System.Windows`.
 
 ```powershell
 dotnet add package Ext.Clipboard.Windows

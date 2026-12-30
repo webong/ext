@@ -7,7 +7,7 @@
 // Run it with dotnet run --project pkg/ext-windows/act/capture/audio/Tests.
 using System.Runtime.InteropServices;
 using NAudio.Wave;
-using Webong.Ext.System.Windows;
+using Ext.System.Windows;
 
 var required = Environment.GetEnvironmentVariable("EXT_AUDIO_REQUIRED") == "1";
 var passed = 0;

@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace Webong.Ext.System.Windows;
+namespace Ext.System.Windows;
 
 /// <summary>
 /// Bounds and permissions fixed by the embedding application before native

@@ -5,7 +5,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Web.WebView2.Core;
 
-namespace Webong.Ext.Web.Windows;
+namespace Ext.Web.Windows;
 
 /// <summary>One request to approve a reviewed script for an app-owned WebView2 document.</summary>
 public sealed record WebViewScriptApproval(string Target, string ScriptId, Uri DocumentUri);

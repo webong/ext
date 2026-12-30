@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using Webong.Ext.System.Windows;
+using Ext.System.Windows;
 
 var native = new FakeWindow();
 var surface = new WindowSurface(native);
@@ -117,6 +117,7 @@ Check(native.Events is [_, { IsRelease: true }], "expiry releases held input");
 Console.WriteLine("PASS window scope, Go identity, capture bounds and denial, and input cleanup");
 
 SessionFixture.Run();
+UserDesktopFixture.Run();
 await DisplayPointerChecks.Run();
 
 if (OperatingSystem.IsWindows())

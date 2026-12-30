@@ -10,7 +10,13 @@
     <EmbeddedResource Include="ext.json" LogicalName="ext.json" />
     <InternalsVisibleTo Include="Ext.System.Windows.Tests" />
     <ProjectReference Include="../Ext.System.Windows.csproj" />
-    <InternalsVisibleTo Include="Ext.System.Windows.Tests" />
     <ProjectReference Include="../../../../../ext-dotnet/ExtIO/ExtIO.csproj" />
+  </ItemGroup>
+  <!-- The engine and the ledger that the package carries beside its executable. -->
+  <ItemGroup Condition="'$(ExtPledgeLibrary)' != ''">
+    <None Include="$(ExtPledgeLibrary)" Link="ext_pledge_host.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(ExtLedgerLibrary)' != ''">
+    <None Include="$(ExtLedgerLibrary)" Link="ext_ledger.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 </Project>

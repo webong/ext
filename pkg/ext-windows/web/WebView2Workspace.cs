@@ -1,6 +1,6 @@
 using Microsoft.Web.WebView2.Core;
 
-namespace Webong.Ext.Web.Windows;
+namespace Ext.Web.Windows;
 
 public sealed record BrowserExtensionInfo(string Id, string Name, bool Enabled);
 

@@ -2,7 +2,8 @@
 
 `system.surface.windows` uses the Windows `WindowSurface` library. The
 `ext-windows` release seals it as a single-file Windows x64 Ext package. Version
-1.1.0 adds the [selected-window session contract](../../../../../../src/ctx/system/capture/surface/session.md).
+1.1.0 added the [selected-window session contract](../../../../../../src/ctx/system/capture/surface/session.md),
+and 1.2.0 the [windows of the desktop in use](#follow-the-desktop-in-use).
 The stateless `ext.system.surface/v1` contract remains available for CTX.
 
 ## Open a session
@@ -29,6 +30,25 @@ For example, use `Engine.LivePeerDirectory` and `Engine.LivePeerClient` in
 exchange for each call using the same advertisement and Ext session. The C
 engine uses an authenticated local named pipe restricted to the current
 Windows user. See the [peer API](../../../../../ext-dotnet/ExtIO.Host/README.md).
+
+## Follow the desktop in use
+
+The guest serves `ext.system.surface.desktop/v1` for the desktop it runs on, through
+[`UserDesktop`](../UserDesktop.cs): `attach` names it, `windows` lists its windows, `wait` returns what
+happens to them, and `detach` lets go. A record holds no title. The guest starts and closes nothing, so it
+declares no `create`, `launch` or `destroy`.
+
+A window's record, without its `window` handle, is the `target` of `ext.system.surface/v1`. A caller that
+uses one guest connection for both contracts can also `bind` a window by the handle it is listed under. It
+can bind any number of them, and again after `close` or after the window has moved. A minimized window can't
+be bound until it is back on the screen.
+
+The package carries the engine and the ledger, `ext_pledge_host.dll` and `ext_ledger.dll`, beside its
+executable, and only this contract needs them. Name both when publishing:
+
+```powershell
+dotnet publish pkg/ext-windows/act/capture/surface/Guest/Ext.System.Surface.Guest.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:ExtPledgeLibrary=C:\path\to\ext_pledge_host.dll -p:ExtLedgerLibrary=C:\path\to\ext_ledger.dll
+```
 
 ## Windows input
 
@@ -62,4 +82,6 @@ The fixture installs and trusts the archive in a temporary Ext home. It checks
 a real peer descriptor and capture, delivery of both button messages to the
 selected window while focus changes to the control window, display-affinity
 denial, stale references after move and close and across peer sessions, and
-survival of both windows after detach.
+survival of both windows after detach. It also follows a window through the desktop contract.
+Without a package, the tests do the same with `UserDesktop` when `EXT_HOST_LIBRARY` and
+`EXT_LEDGER_LIBRARY` name the two libraries.

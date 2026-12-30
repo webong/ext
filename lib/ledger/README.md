@@ -168,6 +168,10 @@ the targeted snapshot. Each resource kind reports its own coverage, including
 partial or denied native reads. Linux resolves socket descriptors through the
 process's `/proc` socket tables; macOS uses `libproc`, and Windows uses process
 snapshots and the TCP/UDP owner tables.
+`{"what":"windows"}` is `surfaces` for a caller that follows windows: it also
+holds the ones that are minimized or otherwise hidden now, with `on_screen`
+false, and `focused`, the ID of the window that has the keyboard, when that is
+known. It is not part of `host`.
 `{"what":"host"}` collects the host kinds this build supports. The
 recorder owns the persisted `ext.system` graph IDs derived from observations.
 Handles are never reused, an object is freed once no call holds it, and a store with a watch, recorder

@@ -40,6 +40,7 @@ let package = Package(
 
         // OS mechanisms & capability peers
         .library(name: "ExtHostResources", targets: ["ExtHostResources"]),
+        .library(name: "ExtUserDesktop", targets: ["ExtUserDesktop"]),
         .library(name: "ExtSurface", targets: ["ExtSurface"]),
         .library(name: "ExtClipboard", targets: ["ExtClipboard"]),
         .library(name: "ExtShare", targets: ["ExtShare"]),
@@ -94,6 +95,8 @@ let package = Package(
             .linkedFramework("UIKit", .when(platforms: [.iOS])),
         ]),
         .testTarget(name: "ExtHostResourcesTests", dependencies: ["ExtHostResources"]),
+        .target(name: "ExtUserDesktop", dependencies: ["CExtPledge", "CExtLedger", "ExtSurface"]),
+        .testTarget(name: "ExtUserDesktopTests", dependencies: ["ExtUserDesktop", "ExtSurface"]),
         .target(name: "ExtShare"),
         .target(name: "ExtPrivilege", linkerSettings: [
             .linkedFramework("Security", .when(platforms: [.macOS])),

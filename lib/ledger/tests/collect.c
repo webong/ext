@@ -85,6 +85,27 @@ int main(void) {
           "bounded process collection: %s", ext_ledger_code_name(rc));
   }
 
+  /* "windows" is "surfaces" with the hidden windows and the active one. A machine without a screen has none. */
+  rc = ext_ledger_collect(NULL, "windows", &out, &len);
+  CHECK(rc == 0, "collect windows: %s", ext_ledger_code_name(rc));
+  if (!rc) {
+    lj_value *all = lj_parse(out, len, NULL);
+    const lj_value *list = lj_get(all, "windows"), *seen;
+    const char *focused = field(all, "focused");
+    int hidden = 0, active = 0;
+    CHECK(list && list->type == LJ_ARRAY && lj_get(all, "displays") && *field(lj_get(all, "window_status"), "state"), "windows has the shape of surfaces");
+    for (size_t i = 0; list && i < list->u.array.len; i++) {
+      seen = lj_get(list->u.array.items[i], "on_screen");
+      CHECK(seen && seen->type == LJ_BOOL, "a window says whether it can be seen");
+      hidden += seen && !seen->u.boolean;
+      active += seen && seen->u.boolean && !strcmp(field(list->u.array.items[i], "id"), focused);
+    }
+    CHECK(!*focused || active == 1, "the window with the keyboard is one that can be seen");
+    printf("windows: %d, %d hidden, focus %s\n", list ? (int)list->u.array.len : 0, hidden, active ? "known" : "unknown");
+    lj_free(all);
+    ext_ledger_free(out);
+  }
+
   /* Targeted native inspection works without the process-table scan. The
    * public snapshot also needs a readable boot identity on this host. */
 #if defined(__linux__) || defined(__APPLE__)

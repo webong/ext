@@ -1,9 +1,9 @@
 using Microsoft.Win32.SafeHandles;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
-using static Webong.Ext.System.Windows.WindowSurface;
+using static Ext.System.Windows.WindowSurface;
 
-namespace Webong.Ext.System.Windows;
+namespace Ext.System.Windows;
 
 internal sealed partial class Win32Surface : IWindowNative, IDisplayPointerNative
 {

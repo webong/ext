@@ -1,6 +1,6 @@
-# Desktops of one's own
+# Desktops
 
-[`ext_pledge_surface.h`](include/ext_pledge_surface.h) is for programs that provide desktops: it holds the
+[`ext_pledge_surface.h`](include/ext_pledge_surface.h) is for programs that provide desktops, made for a caller or the user's own: it holds the
 rules of `ext.system.surface.desktop/v1` and of the two contracts served beside it, and what every
 provider of such desktops does alike. It draws nothing and starts nothing; the platform packages do that.
 
@@ -35,9 +35,31 @@ contracts, supplies five callbacks: `open`, `call`, `running`, `stop` and `relea
 Calls may run at once, and no callback runs with a lock held. A callback that must not overlap another
 is for the backend to serialize.
 
+## The user's own desktop
+
+A provider that can see the desktop a person is already using supplies one callback, `observe`: the
+displays, the features, every window that exists, and which one has the keyboard.
+`ext_pledge_surface_user_call` then serves `attach`, `describe`, `windows`, `wait` and `detach`:
+
+- It gives each window a handle, which the window keeps while it exists, minimized or not. One that has
+  never been on the screen is not reported.
+- It compares each look with the last one and keeps the last 1024 events. A caller that falls further
+  behind gets `dropped`.
+- `wait` looks again every 100 ms, or at the interval the provider sets, until there is an event or the
+  time is up. Between calls nothing looks.
+- There is one such desktop, so attaching again answers the same handle. `detach` makes it and every
+  window's handle stale, and ends a wait.
+- `create`, `launch`, `destroy` and `damage` are `unsupported`.
+
+`ext_pledge_surface_user_window` gives the ID behind a window's handle, for a provider that serves the
+session contract beside it. The ledger's `windows` collection has the shape that `observe` answers, apart
+from the features. The provider joins the two, and neither library knows the other.
+
 ## Who uses it
 
 [`system.desktop.linux`](../../pkg/ext-linux/act/desktop/guest/README.md) checks its requests with it.
 [`ExtDesktop`](../../pkg/ext-darwin/act/desktop/README.md) on macOS and
-[`Ext.Desktop.Windows`](../../pkg/ext-windows/act/desktop/README.md) manage their desktops with it. Its tests,
-`ext_surface_rules_test` and `ext_surface_desktops_test`, run with the engine's.
+[`Ext.Desktop.Windows`](../../pkg/ext-windows/act/desktop/README.md) manage their desktops with it. `ExtUserDesktop` on macOS attaches with it, for
+[`system.surface.darwin`](../../pkg/ext-darwin/act/capture/surface/Guest/README.md), and `UserDesktop` on Windows for
+[`system.surface.windows`](../../pkg/ext-windows/act/capture/surface/Guest/README.md). Its tests,
+`ext_surface_rules_test`, `ext_surface_desktops_test` and `ext_surface_user_test`, run with the engine's.

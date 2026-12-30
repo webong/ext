@@ -6,7 +6,7 @@ using System.Windows.Forms;
 using EXT.IO.Host;
 using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
-using Webong.Ext.Web.Windows;
+using Ext.Web.Windows;
 
 internal static class Program
 {

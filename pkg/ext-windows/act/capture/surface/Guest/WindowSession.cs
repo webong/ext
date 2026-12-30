@@ -1,16 +1,23 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using EXT.IO.Guest;
-using Webong.Ext.System.Windows;
+using Ext.System.Windows;
 
-internal sealed class WindowSession(WindowSurface surface, bool isolatedDesktop = false)
+/// <param name="listed">The ID of the window that an attached desktop lists under a handle, or null.</param>
+internal sealed class WindowSession(WindowSurface surface, bool isolatedDesktop = false, Func<string, string?>? listed = null)
 {
+    /// <summary>A bound window. One of the attached desktop keeps the handle it is listed under.</summary>
+    private sealed class Binding(WindowReference target, bool listed)
+    {
+        internal readonly WindowReference Target = target;
+        internal readonly bool Listed = listed;
+        internal string? Capture;
+    }
+
     internal const string Contract = "ext.system.surface.session";
     private readonly Dictionary<string, WindowReference> candidates = new(StringComparer.Ordinal);
-    private WindowReference? target;
-    private string? windowHandle;
-    private string? captureHandle;
-    private bool retired;
+    private readonly Dictionary<string, Binding> bindings = new(StringComparer.Ordinal);
+    private bool selected; // a discovered window is bound once, for good
 
     internal JsonObject Call(string operation, JsonNode? payload, TimeSpan remaining)
     {
@@ -21,7 +28,7 @@ internal sealed class WindowSession(WindowSurface surface, bool isolatedDesktop 
             {
                 "discover" => Discover(request, remaining),
                 "bind" => Bind(Handle(request, "window")),
-                "describe" => Describe(Resolve(Handle(request, "window"))),
+                "describe" => Describe(Handle(request, "window")),
                 "capture" => Capture(request, remaining),
                 "input" => Input(request, remaining),
                 "close" => Close(Handle(request, "window")),
@@ -31,7 +38,8 @@ internal sealed class WindowSession(WindowSurface surface, bool isolatedDesktop 
         }
         catch (SurfaceException error)
         {
-            if (error.Code == SurfaceError.Stale && target is not null) Retire();
+            if (error.Code == SurfaceError.Stale && (payload as JsonObject)?["window"]?.GetValue<string>() is { } handle)
+                bindings.Remove(handle);
             throw new RemoteError(error.Code switch
             {
                 SurfaceError.Permission => "denied",
@@ -69,8 +77,7 @@ internal sealed class WindowSession(WindowSurface surface, bool isolatedDesktop 
 
     private JsonObject Bind(string handle)
     {
-        RequireUnbound();
-        if (!candidates.TryGetValue(handle, out var candidate)) throw Stale();
+        if (!candidates.TryGetValue(handle, out var candidate)) return BindListed(handle);
         JsonObject description;
         var boundHandle = Guid.NewGuid().ToString("D");
         try { description = Description(candidate, boundHandle); }
@@ -79,30 +86,45 @@ internal sealed class WindowSession(WindowSurface surface, bool isolatedDesktop 
             candidates.Remove(handle);
             throw;
         }
-        target = candidate;
-        windowHandle = boundHandle;
+        bindings.Add(boundHandle, new(candidate, listed: false));
+        selected = true;
         candidates.Clear();
         return description;
     }
 
-    private JsonObject Describe(WindowReference window) => Description(window, windowHandle!);
+    private JsonObject BindListed(string handle)
+    {
+        foreach (var gone in bindings.Where(entry => entry.Value.Listed && listed!(entry.Key) is null).Select(entry => entry.Key).ToArray())
+            bindings.Remove(gone);
+        bindings.Remove(handle, out var before);
+        if (listed?.Invoke(handle) is not { } id) throw Stale();
+        var window = surface.ObserveWindows(65_536).Windows.FirstOrDefault(window => window.Id == id) ?? throw Stale();
+        var description = Description(window, handle);
+        bindings.Add(handle, new(window, listed: true) { Capture = before?.Target.Native == window.Native ? before.Capture : null });
+        return description;
+    }
+
+    private JsonObject Describe(string handle) => Description(Resolve(handle).Target, handle);
 
     private JsonObject Description(WindowReference window, string handle)
     {
         var result = Window(window, handle);
         var foreground = surface.IsForeground(window) ? "available" : "denied";
-        result["features"] = new JsonObject
-        {
-            ["capture"] = surface.CanCapture(window) ? "available" : "denied",
-            ["pointer"] = foreground,
-            ["keyboard"] = isolatedDesktop ? foreground : "unsupported",
-            ["accessibility"] = "unsupported",
-            ["input_kinds"] = isolatedDesktop
-                ? new JsonArray("pointer-move", "pointer-click", "pointer-drag", "pointer-scroll", "keyboard-text", "keyboard-key")
-                : new JsonArray("pointer-click")
-        };
+        result["features"] = Features(surface.CanCapture(window) ? "available" : "denied", foreground, isolatedDesktop);
         return result;
     }
+
+    /// <summary>What a bound window can do. The desktop's own features are these, for a window that is in front.</summary>
+    internal static JsonObject Features(string capture, string input, bool isolatedDesktop) => new()
+    {
+        ["capture"] = capture,
+        ["pointer"] = input,
+        ["keyboard"] = isolatedDesktop ? input : "unsupported",
+        ["accessibility"] = "unsupported",
+        ["input_kinds"] = isolatedDesktop
+            ? new JsonArray("pointer-move", "pointer-click", "pointer-drag", "pointer-scroll", "keyboard-text", "keyboard-key")
+            : new JsonArray("pointer-click")
+    };
 
     private JsonObject Capture(JsonObject request, TimeSpan remaining)
     {
@@ -110,13 +132,14 @@ internal sealed class WindowSession(WindowSurface surface, bool isolatedDesktop 
         var pixels = Integer(request, "max_pixels", 1, 268_435_456);
         var bytes = Integer(request, "max_bytes", 1, 16 << 20);
         var timeout = CallTimeout(request, remaining);
-        var window = Resolve(handle);
+        var binding = Resolve(handle);
+        var window = binding.Target;
         var image = surface.CaptureAsync(window, new(pixels, bytes, timeout)).GetAwaiter().GetResult();
-        captureHandle = Guid.NewGuid().ToString("D");
+        binding.Capture = Guid.NewGuid().ToString("D");
         return new JsonObject
         {
             ["window"] = handle,
-            ["capture"] = captureHandle,
+            ["capture"] = binding.Capture,
             ["geometry"] = new JsonObject
             {
                 ["bounds"] = Bounds(window.Bounds),
@@ -138,8 +161,9 @@ internal sealed class WindowSession(WindowSurface surface, bool isolatedDesktop 
         var timeout = CallTimeout(request, remaining);
         var input = request["input"]?.AsObject() ?? throw new ArgumentException("Input is required.");
         var parsed = ReadInput(input, maxRunes);
-        var window = Resolve(handle);
-        if (capture != captureHandle) throw Stale();
+        var binding = Resolve(handle);
+        var window = binding.Target;
+        if (capture != binding.Capture) throw Stale();
         if (!isolatedDesktop && parsed.Kind != "pointer-click")
             throw new RemoteError("unsupported", "This input kind cannot be routed to the selected Windows window.");
 
@@ -244,9 +268,7 @@ internal sealed class WindowSession(WindowSurface surface, bool isolatedDesktop 
 
     private JsonObject Close(string handle)
     {
-        if (target is null || handle != windowHandle || retired) throw Stale();
-        Retire();
-        return new JsonObject();
+        return bindings.Remove(handle) ? new JsonObject() : throw Stale();
     }
 
     private static JsonObject Accessibility(JsonObject request)
@@ -255,24 +277,21 @@ internal sealed class WindowSession(WindowSurface surface, bool isolatedDesktop 
         throw new RemoteError("unsupported", "Windows accessibility is unavailable through this session.");
     }
 
-    private WindowReference Resolve(string handle)
+    private Binding Resolve(string handle)
     {
-        if (target is null || handle != windowHandle || retired) throw Stale();
-        surface.Revalidate(target);
-        return target;
+        if (!bindings.TryGetValue(handle, out var binding)) throw Stale();
+        if (binding.Listed && listed!(handle) is null)
+        {
+            bindings.Remove(handle);
+            throw Stale();
+        }
+        surface.Revalidate(binding.Target);
+        return binding;
     }
 
     private void RequireUnbound()
     {
-        if (target is not null || retired) throw Stale();
-    }
-
-    private void Retire()
-    {
-        retired = true;
-        windowHandle = captureHandle = null;
-        target = null;
-        candidates.Clear();
+        if (selected) throw Stale();
     }
 
     private static JsonObject Window(WindowReference window, string handle) => new()

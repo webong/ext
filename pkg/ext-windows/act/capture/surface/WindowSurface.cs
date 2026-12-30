@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Webong.Ext.System.Windows;
+namespace Ext.System.Windows;
 
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct SurfacePoint(int X, int Y);

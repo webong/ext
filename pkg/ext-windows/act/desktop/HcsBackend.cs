@@ -2,7 +2,7 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 
-namespace Webong.Ext.Desktop.Windows;
+namespace Ext.Desktop.Windows;
 
 public enum DesktopGuestOs
 {

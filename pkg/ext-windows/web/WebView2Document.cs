@@ -4,7 +4,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Web.WebView2.Core;
 
-namespace Webong.Ext.Web.Windows;
+namespace Ext.Web.Windows;
 
 // ExecuteScriptAsync can follow a navigation into a different document. An isolated
 // context and document marker let the renderer check the document in the same turn

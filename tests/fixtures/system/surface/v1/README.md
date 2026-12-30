@@ -52,8 +52,9 @@ controller refuses with `unsupported`.
 
 `desktop.json` covers `ext.system.surface.desktop/v1` (see
 [the desktop ADR](../../../../../docs/adr-agent-desktop.md)): the bounds, the vocabulary, and request
-and response cases for its six operations, `create`, `describe`, `launch`, `windows`, `wait` and
-`destroy`. `operation_errors` gives, for each code an operation can fail with, one situation that
+and response cases for its eight operations, `create`, `attach`, `describe`, `launch`, `windows`,
+`wait`, `detach` and `destroy`. A provider declares and serves `create` and `destroy`, or `attach` and
+`detach`. `operation_errors` gives, for each code an operation can fail with, one situation that
 produces it, for a provider's live tests to reproduce. A provider also serves
 `ext.system.surface.session/v1` for the windows of the desktops it created, unchanged, and
 `ext.system.media/v1` with each desktop as a video endpoint whose id is the desktop's handle (the

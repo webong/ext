@@ -1,5 +1,5 @@
 using System.Runtime.InteropServices;
-using Webong.Ext.System.Windows;
+using Ext.System.Windows;
 
 internal static class DisplayPointerNativeFixture
 {

@@ -246,6 +246,8 @@ static ext_pledge_status dispatch(struct sink *sink, yyjson_val *root, const uin
   int code = ext_pledge_surface_check_request(contract, operation, text, size, from_vm_host ? EXT_PLEDGE_SURFACE_FROM_VM_HOST : 0, named, &problem);
   free(text);
   if (code) return refuse(sink, ext_pledge_surface_code_name(code), problem);
+  if (!strcmp(operation, "attach") || !strcmp(operation, "detach"))
+    return refuse(sink, "unsupported", "this provider only has desktops that it created");
   if (!strcmp(operation, "create")) return create(sink, payload, remaining);
   if (!strcmp(operation, "endpoints")) return endpoints(sink);
   if (!strcmp(operation, "discover")) return discover(sink, request, length, remaining);

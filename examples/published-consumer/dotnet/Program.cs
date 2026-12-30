@@ -2,7 +2,7 @@
 // visible top-level windows, capture one, and check that input to a window that has gone away is
 // refused. The interactive pointer fixture (foreground windows, real SendInput) is the package's
 // own test, Ext.System.Windows.Tests --require-interactive.
-using Webong.Ext.System.Windows;
+using Ext.System.Windows;
 
 var surface = new WindowSurface();
 var snapshot = surface.ObserveWindows(maxWindows: 64);

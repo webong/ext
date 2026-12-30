@@ -31,7 +31,8 @@ try {
 
         $surface = 'pkg/ext-windows/act/capture/surface'
         dotnet publish "$surface/Guest/Ext.System.Surface.Guest.csproj" -c Release -r win-x64 --self-contained true `
-            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o $guestOut
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true `
+            "-p:ExtPledgeLibrary=$env:EXT_PLEDGE_LIBRARY" "-p:ExtLedgerLibrary=$env:EXT_LEDGER_LIBRARY" -o $guestOut
         $package = Join-Path $packages system.surface.windows
         python scripts/release/pack-resource-guest.py "$surface/Guest/ext.json" `
             (Join-Path $guestOut 'Ext.System.Surface.Guest.exe') $package windows amd64

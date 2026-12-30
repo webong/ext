@@ -65,7 +65,7 @@ func TestFixtureVocabulary(t *testing.T) {
 	if !reflect.DeepEqual(file.Boundaries, Boundaries) {
 		t.Errorf("boundaries %v, want %v", file.Boundaries, Boundaries)
 	}
-	operations := []string{OperationCreate, OperationDescribe, OperationLaunch, OperationWindows, OperationWait, OperationDestroy}
+	operations := []string{OperationCreate, OperationAttach, OperationDescribe, OperationLaunch, OperationWindows, OperationWait, OperationDetach, OperationDestroy}
 	if !reflect.DeepEqual(file.Operations, operations) {
 		t.Errorf("operations %v, want %v", file.Operations, operations)
 	}
@@ -89,7 +89,9 @@ func TestFixtureRequests(t *testing.T) {
 			switch c.Operation {
 			case OperationCreate:
 				err = read[CreateRequest](c.Request)
-			case OperationDescribe, OperationDestroy:
+			case OperationAttach:
+				err = read[AttachRequest](c.Request)
+			case OperationDescribe, OperationDetach, OperationDestroy:
 				err = read[Request](c.Request)
 			case OperationLaunch:
 				err = read[LaunchRequest](c.Request)
@@ -117,6 +119,10 @@ func TestFixtureResponses(t *testing.T) {
 			switch c.Operation {
 			case OperationCreate:
 				err = readResponse[CreateRequest, CreateResponse](c)
+			case OperationAttach:
+				err = read[AttachResponse](c.Response)
+			case OperationDetach:
+				err = strict(c.Response, &DetachResponse{})
 			case OperationDescribe:
 				err = read[DescribeResponse](c.Response)
 			case OperationLaunch:

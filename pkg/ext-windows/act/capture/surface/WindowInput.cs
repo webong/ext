@@ -2,7 +2,7 @@ using System.Buffers;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace Webong.Ext.System.Windows;
+namespace Ext.System.Windows;
 
 public sealed partial class WindowSurface
 {

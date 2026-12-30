@@ -231,6 +231,80 @@ final class MobilePeerTests: XCTestCase {
         }
     }
 
+    func testSealedCallOutlivesTheProcessesOnEachSide() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ext-sealed-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let callerKey = MobilePeerIdentityKey()
+        let providerKey = MobilePeerIdentityKey()
+        let service = try makeEchoService()
+        let now = Date(timeIntervalSince1970: 1_900_000_000)
+        // Each process of an app makes its client or responder again, over the same files.
+        func client() -> HandoffClient {
+            HandoffClient(identityKey: callerKey, callbackURL: "https://caller.example/inbox",
+                          replayCache: NonceReplayCache(fileURL: dir.appendingPathComponent("caller.seen.json")),
+                          pendingFileURL: dir.appendingPathComponent("caller.pending.json"))
+        }
+        func responder() -> HandoffResponder {
+            HandoffResponder(identityKey: providerKey,
+                             replayCache: NonceReplayCache(fileURL: dir.appendingPathComponent("provider.seen.json")))
+        }
+
+        // A sealed request lives up to 290 seconds; a link stays at one minute.
+        let sealed = try client().makeSealedRequest(
+            providerPublicKey: providerKey.publicKeyBase64URL, targetIdentity: identity, contract: contractRef,
+            operation: "echo", payload: Data(#"{"hello":"later"}"#.utf8), lifetimeSeconds: 600, now: now)
+        XCTAssertEqual(sealed.pending.expiresAt, now.addingTimeInterval(290))
+        let link = try HandoffClient(identityKey: callerKey, callbackURL: "https://caller.example/cb").makeRequestURL(
+            providerURL: "https://provider.example/ext", providerPublicKey: providerKey.publicKeyBase64URL,
+            targetIdentity: identity, contract: contractRef, operation: "echo", lifetimeSeconds: 600, now: now)
+        XCTAssertEqual(link.pending.expiresAt, now.addingTimeInterval(60))
+        XCTAssertNil(String(data: sealed.envelope, encoding: .utf8)?.range(of: "later"), "the carrier sees only ciphertext")
+
+        // The provider answers it more than a minute later, in a process of its own.
+        let answer = try await responder().handleSealedRequest(
+            sealed.envelope, service: service,
+            authorizeCaller: { ctx in XCTAssertEqual(ctx.publicKeyBase64URL, callerKey.publicKeyBase64URL) },
+            now: now.addingTimeInterval(200))
+        XCTAssertEqual(answer.callbackURL, "https://caller.example/inbox")
+        // Delivered again, to the next process, it is refused.
+        do {
+            _ = try await responder().handleSealedRequest(sealed.envelope, service: service, authorizeCaller: { _ in },
+                                                          now: now.addingTimeInterval(210))
+            XCTFail("expected replay denial")
+        } catch MobilePeerError.denied {}
+
+        // A caller started again knows what it waits for. An answer it cannot open, here sealed by
+        // another key under the same id, leaves the request waiting for the real one.
+        XCTAssertEqual(try client().pending(now: now.addingTimeInterval(300)).map(\.id), [sealed.pending.id])
+        let outer = try JSONDecoder().decode(HandoffOuterEnvelope.self, from: answer.envelope)
+        let forged = try HandoffCrypto.seal(
+            kind: "response", id: outer.id, nonce: outer.nonce, expiresAt: outer.expiresAt, callback: nil,
+            plaintext: Data("{}".utf8), sender: MobilePeerIdentityKey(), recipientPublicKeyBase64URL: callerKey.publicKeyBase64URL)
+        XCTAssertThrowsError(try client().receiveSealedResponse(JSONEncoder().encode(forged), now: now.addingTimeInterval(300))) {
+            XCTAssertEqual($0 as? MobilePeerError, .mismatch)
+        }
+        let reply = try client().receiveSealedResponse(answer.envelope, now: now.addingTimeInterval(400))
+        XCTAssertEqual(try JSONSerialization.jsonObject(with: reply) as? [String: String], ["hello": "later"])
+        XCTAssertEqual(try client().pending(now: now.addingTimeInterval(400)), [])
+        XCTAssertThrowsError(try client().receiveSealedResponse(answer.envelope, now: now.addingTimeInterval(401))) {
+            XCTAssertEqual($0 as? MobilePeerError, .notFound)
+        }
+
+        // A request nobody answered is dropped once its answer could no longer come.
+        let unanswered = try client().makeSealedRequest(
+            providerPublicKey: providerKey.publicKeyBase64URL, targetIdentity: identity, contract: contractRef,
+            operation: "echo", now: now)
+        XCTAssertEqual(try client().pending(now: now.addingTimeInterval(10)).map(\.id), [unanswered.pending.id])
+        XCTAssertEqual(try client().pending(now: unanswered.pending.answerBy), [])
+
+        // A state file that is not what the SDK wrote refuses everything rather than forget.
+        let corrupt = dir.appendingPathComponent("corrupt.seen.json")
+        try Data("not json".utf8).write(to: corrupt)
+        XCTAssertFalse(NonceReplayCache(fileURL: corrupt).checkAndInsert(senderPub: "k", nonce: "n", expiresAt: .distantFuture))
+        XCTAssertTrue(NonceReplayCache(fileURL: dir.appendingPathComponent("fresh.seen.json"))
+            .checkAndInsert(senderPub: "k", nonce: "n", expiresAt: .distantFuture))
+    }
+
     func testAppGroupLedgerAndSocketRoundtrip() throws {
         // A device's App Group container (/private/var/mobile/Containers/Shared/AppGroup/<UUID>)
         // leaves room under Darwin's sun_path limit; the Simulator's containers and temporary

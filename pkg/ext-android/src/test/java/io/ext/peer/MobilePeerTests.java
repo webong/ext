@@ -24,6 +24,7 @@ public final class MobilePeerTests {
     public static void main(String[] args) throws Exception {
         run("shared mobile-peer-cases.json fixture", MobilePeerTests::fixture);
         run("handoff roundtrip, replay, expiry, tamper, non-https", MobilePeerTests::handoff);
+        run("a sealed call outlives the processes on each side", MobilePeerTests::sealedCall);
         run("paired session loopback roundtrip and auth failures", MobilePeerTests::pairedSession);
         run("mobile peer resolver fallback and ambiguity", MobilePeerTests::resolver);
         run("error codes cross a process by name", MobilePeerTests::codes);
@@ -126,6 +127,75 @@ public final class MobilePeerTests {
             // Non-HTTPS denied
             expectStatus(MobilePeerException.DENIED, () -> HandoffCrypto.encodeURL("http://provider.example/ext", env), "non-https");
         }
+    }
+
+    private static void sealedCall() throws Exception {
+        Path dir = Files.createTempDirectory("ext-sealed");
+        HandoffCrypto.IdentityKey callerKey = new HandoffCrypto.IdentityKey();
+        HandoffCrypto.IdentityKey providerKey = new HandoffCrypto.IdentityKey();
+        Instant now = Instant.ofEpochSecond(1_900_000_000L);
+        // Each process of an app makes its client or responder again, over the same files.
+        java.util.function.Supplier<HandoffPeer.Client> client = () -> new HandoffPeer.Client(
+                callerKey, "https://caller.example/inbox",
+                new HandoffCrypto.NonceReplayCache(dir.resolve("caller.seen.json").toFile()), dir.resolve("caller.pending.json").toFile());
+        java.util.function.Supplier<HandoffPeer.Responder> responder = () -> new HandoffPeer.Responder(
+                providerKey, new HandoffCrypto.NonceReplayCache(dir.resolve("provider.seen.json").toFile()));
+        try (Guest guest = makeEchoGuest()) {
+            // A sealed request lives up to 290 seconds; a link stays at one minute.
+            HandoffPeer.SealedRequest sealed = client.get().makeSealedRequest(
+                    providerKey.publicKeyBase64URL(), IDENTITY, CONTRACT, "echo",
+                    "{\"hello\":\"later\"}".getBytes(StandardCharsets.UTF_8), null, 600, now);
+            check(sealed.pending().expiresAt().equals(now.plusSeconds(290)), "sealed lifetime is 290 s");
+            HandoffPeer.RequestURI link = new HandoffPeer.Client(callerKey, "https://caller.example/cb").makeRequestURI(
+                    "https://provider.example/ext", providerKey.publicKeyBase64URL(), IDENTITY, CONTRACT, "echo",
+                    null, null, 600, now);
+            check(link.pending().expiresAt().equals(now.plusSeconds(60)), "link lifetime is 60 s");
+            check(!new String(sealed.envelope(), StandardCharsets.UTF_8).contains("later"), "the carrier sees only ciphertext");
+
+            // The provider answers it more than a minute later, in a process of its own.
+            HandoffPeer.SealedResponse answer = responder.get().handleSealedRequest(
+                    sealed.envelope(), guest, IDENTITY, ctx -> {
+                        if (!callerKey.publicKeyBase64URL().equals(ctx.publicKeyBase64URL())) {
+                            throw new MobilePeerException(MobilePeerException.DENIED);
+                        }
+                    }, 240, now.plusSeconds(200));
+            check("https://caller.example/inbox".equals(answer.callbackURL()), "answer goes to the caller's inbox");
+            // Delivered again, to the next process, it is refused.
+            expectStatus(MobilePeerException.DENIED, () -> responder.get().handleSealedRequest(
+                    sealed.envelope(), guest, IDENTITY, ctx -> {}, 240, now.plusSeconds(210)), "replay in a new process");
+
+            // A caller started again knows what it waits for. An answer it cannot open, here sealed
+            // by another key under the same id, leaves the request waiting for the real one.
+            check(client.get().pending(now.plusSeconds(300)).size() == 1, "one request waits");
+            HandoffCrypto.OuterEnvelope outer = HandoffCrypto.OuterEnvelope.fromJsonBytes(answer.envelope());
+            HandoffCrypto.OuterEnvelope forged = HandoffCrypto.seal("response", outer.id(), outer.nonce(), outer.expiresAt(),
+                    null, "{}".getBytes(StandardCharsets.UTF_8), new HandoffCrypto.IdentityKey(), callerKey.publicKeyBase64URL());
+            expectStatus(MobilePeerException.MISMATCH, () -> client.get().receiveSealedResponse(
+                    forged.toJsonBytes(), now.plusSeconds(300)), "forged answer");
+            byte[] reply = client.get().receiveSealedResponse(answer.envelope(), now.plusSeconds(400));
+            check("later".equals(PeerJson.asString(PeerJson.asObject(PeerJson.parse(reply)).get("hello"))), "reply");
+            check(client.get().pending(now.plusSeconds(400)).isEmpty(), "nothing waits once answered");
+            expectStatus(MobilePeerException.NOT_FOUND, () -> client.get().receiveSealedResponse(
+                    answer.envelope(), now.plusSeconds(401)), "answer opened twice");
+
+            // A request nobody answered is dropped once its answer could no longer come.
+            HandoffPeer.SealedRequest unanswered = client.get().makeSealedRequest(
+                    providerKey.publicKeyBase64URL(), IDENTITY, CONTRACT, "echo", null, null, 240, now);
+            check(client.get().pending(now.plusSeconds(10)).size() == 1, "the unanswered request waits");
+            check(client.get().pending(unanswered.pending().answerBy()).isEmpty(), "then it is dropped");
+
+            // A state file that is not what the SDK wrote refuses everything rather than forget.
+            Path corrupt = dir.resolve("corrupt.seen.json");
+            Files.writeString(corrupt, "not json");
+            check(!new HandoffCrypto.NonceReplayCache(corrupt.toFile()).checkAndInsert("k", "n", Instant.MAX, Instant.now()),
+                    "a corrupt file refuses");
+            check(new HandoffCrypto.NonceReplayCache(dir.resolve("fresh.seen.json").toFile())
+                    .checkAndInsert("k", "n", Instant.parse("2100-01-01T00:00:00Z"), Instant.now()), "a fresh file admits");
+        }
+    }
+
+    private static void check(boolean ok, String what) {
+        if (!ok) throw new AssertionError(what);
     }
 
     private static void pairedSession() throws Exception {

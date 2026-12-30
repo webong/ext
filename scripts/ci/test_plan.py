@@ -318,11 +318,38 @@ class CIPlanTests(unittest.TestCase):
         self.assertNotIn("scripts/mobile-peers-android.sh",
                          Path(jobs["wamr-emulator"]["cells"][0]["android_emulator"]).read_text())
 
+    def test_ios_mobile_peers_run_in_the_simulator_on_the_self_hosted_mac(self):
+        peers, swift = "runtime/darwin/peers-simulator", "runtime/darwin/swift"
+        for path in ("examples/mobile-peers/ios/Relay/SealedCall.swift",
+                     "examples/mobile-peers/handoff/ios/Caller/CallerApp.swift",
+                     "pkg/ext-darwin/Sources/ExtPeerMobile/AppGroupPeer.swift",
+                     "scripts/mobile-peers-ios.sh", "scripts/mobile-peers-handoff-ios.sh"):
+            with self.subTest(path=path):
+                # A change to them runs the Simulator job with no label, and no longer the job that
+                # also drives the Mac's clipboard and pointer.
+                self.assertIn(peers, self.jobs([path]))
+                self.assertNotIn(swift, self.jobs([path]))
+                self.assertIn(peers, self.jobs([path], ["platform:ios"]))
+        self.assertNotIn(peers, self.jobs(["pkg/ext-darwin/act/clipboard/Package.swift"]))
+        # It is an iOS cell on a macOS runner, and it goes to the self-hosted Mac when one is given.
+        routed = plan(self.areas, "pull_request", [], ["scripts/mobile-peers-ios.sh"], "runtime", ("self-hosted", "ext-mac"))[0]
+        cell = next(cell for cell in routed if job_of(cell) == peers)
+        self.assertEqual(cell["runs_on"], ["self-hosted", "ext-mac"])
+        self.assertNotIn("lib", cell)
+        # The job script holds the Mac's lock and makes its own iPhone; the job it came from runs neither example.
+        script = Path(cell["script"]).read_text()
+        for step in ("shlock", "simctl create", "scripts/mobile-peers-ios.sh", "scripts/mobile-peers-handoff-ios.sh",
+                     "-only-testing:ExtPeerMobileTests"):
+            self.assertIn(step, script)
+        swift_script = Path("scripts/ci/jobs/runtime/darwin/swift.sh").read_text()
+        for step in ("scripts/mobile-peers-ios.sh", "scripts/mobile-peers-handoff-ios.sh", "ExtPeerMobileTests"):
+            self.assertNotIn(step, swift_script)
+
     def test_peer_contract_fixtures_run_every_implementation(self):
         # tests/fixtures/peer holds ext.peer.directory/v1, which the C engine, the Go schema check
         # and the Swift and Java SDKs each run.
         jobs = self.jobs(["tests/fixtures/peer/directory/v1/cases.json"])
-        self.assertTrue({"engine/pledge/posix", "runtime/java", "runtime/go/sdk", "runtime/darwin/swift"} <= jobs, jobs)
+        self.assertTrue({"engine/pledge/posix", "runtime/java", "runtime/go/sdk", "runtime/darwin/peers-simulator"} <= jobs, jobs)
 
     def test_platform_specific_changes_use_their_runner(self):
         path = "pkg/ext-windows/web/Ext.Web.Windows.csproj"

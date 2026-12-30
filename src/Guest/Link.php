@@ -6,19 +6,20 @@ namespace EXT\IO\Guest;
 
 /**
  * One connection with the host: frames written one at a time, and the read side that a handler
- * waiting for an answer drives. $failure is set when the host broke the rules.
+ * waiting for an answer drives. $failure is set when the host broke the rules. A transport other
+ * than two streams (a php-source guest's engine) overrides write() and roundTrip().
  *
  * @internal
  */
-final class Link
+class Link
 {
     private int $issued = 0;
     public bool $ended = false;
     public ?ProtocolError $failure = null;
 
     /**
-     * @param resource $in
-     * @param resource $out
+     * @param resource|null $in
+     * @param resource|null $out
      */
     public function __construct(private $in, private $out)
     {
@@ -92,16 +93,10 @@ final class Link
             throw new FrameError('invalid', 'reverse request breaks the rules');
         }
         try {
-            $this->write($data);
+            $raw = $this->roundTrip($data);
         } catch (FrameError $e) {
             $this->ended = true;
             throw $e;
-        }
-        // The host sends nothing but this answer during a call.
-        try {
-            $raw = self::readFrame($this->in);
-        } catch (ProtocolError) {
-            throw $this->violated();
         }
         if ($raw === null) {
             $this->ended = true;
@@ -122,7 +117,24 @@ final class Link
         return $result;
     }
 
-    private function violated(): FrameError
+    /**
+     * Sends one encoded reverse request and returns the raw answer, or null when the connection
+     * ended. Throws the FrameError of a write that failed, or of a host that broke the framing
+     * rules.
+     */
+    public function roundTrip(string $data): ?string
+    {
+        $this->write($data);
+        // The host sends nothing but this answer during a call.
+        try {
+            return self::readFrame($this->in);
+        } catch (ProtocolError) {
+            throw $this->violated();
+        }
+    }
+
+    /** Records that the host broke the framing rules and returns the FrameError to throw. */
+    protected function violated(): FrameError
     {
         $this->failure = new ProtocolError('plugin protocol violation');
         $this->ended = true;

@@ -19,6 +19,10 @@ use const EXT\IO\Guest\MAX_FRAME_BYTES;
  * the ext-source:// stream wrapper (SourceStream); init.php returns the EXT\IO\Guest\Guest the
  * session serves, and its requires of __DIR__ . '/...' read the tree's own bytes.
  *
+ * A call reports progress and calls its host as it would over standard input and output: its link
+ * (EngineLink) hands the call's progress frames and reverse requests to the engine, which checks
+ * them as it checks a process's, and runs a reverse call's hooks on this thread, inside the call.
+ *
  * PHP has no boundary inside a process and cannot declare a class twice. A source guest has this
  * process's access, shares its classes, stays loaded until the process ends, and cannot be stopped
  * at its deadline: its handler must watch Guest::currentCall()->remaining(). Before a tree is
@@ -55,6 +59,9 @@ final class Source
     private bool $broken = false;
     /** Why connect or invoke failed, for a host to report. */
     public ?string $error = null;
+    private ?\FFI $ffi = null;
+    /** @var \WeakReference<Host>|null the host this backend serves, for the frames of a call */
+    private ?\WeakReference $host = null;
 
     public function __construct(
         private readonly string $directory,
@@ -320,14 +327,31 @@ final class Source
         }
     }
 
-    /** invoke: one request envelope in, the Guest's response envelope out. */
+    /** @internal Engine::source(): the host this backend serves. */
+    public function bind(\FFI $ffi, Host $host): void
+    {
+        $this->ffi = $ffi;
+        $this->host = \WeakReference::create($host);
+    }
+
+    /**
+     * invoke: one request envelope in, the Guest's response envelope out. The call's progress
+     * frames and reverse requests go to the engine through an EngineLink.
+     */
     public function invoke(mixed $user, mixed $request, int $len, mixed $options, \FFI\CData $emit, mixed $context): int
     {
         try {
             if ($this->closing || $this->broken || $this->guest === null) {
                 return self::CLOSED;
             }
-            $response = $this->guest->invoke(Json::decode(\FFI::string($request, $len)));
+            $handle = $this->host?->get()?->engineHandle();
+            $link = $handle === null || $this->ffi === null ? null : new EngineLink($this->ffi, $handle);
+            $response = $this->guest->invoke(Json::decode(\FFI::string($request, $len)), $link);
+            if ($link?->failure !== null) {
+                $this->error = 'the engine refused a frame';
+                $this->broken = true; // the session ends, as serve would end it
+                return self::PROTOCOL;
+            }
             $frame = Json::encode($response);
             if (\strlen($frame) > MAX_FRAME_BYTES) {
                 $frame = Json::encode([

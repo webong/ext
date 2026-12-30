@@ -453,7 +453,8 @@ What that leaves:
       engine's handles, events and wait (`ext_pledge_surface_user_*`). Neither knows the other: the
       platform package joins them.
     - macOS serves it from `system.surface.darwin`, whose `ext.system.surface/v1` takes a window's record
-      as its target. Windows and X11 have both parts, and no package that serves them yet. Wayland
+      as its target. Windows serves it from `system.surface.windows`, whose session contract also binds a
+      listed window by its handle. X11 has both parts, and no package that serves them yet. Wayland
       shows an ordinary program no windows, so there it stays with the compositors' adapters.
 
 ## Open questions

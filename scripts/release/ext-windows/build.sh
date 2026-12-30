@@ -65,10 +65,18 @@ python3 scripts/release/pack-resource-guest.py \
 rm -rf "$out/system.network.windows"
 rm -rf "$publish_dir"
 
+# The surface guest carries the engine and the ledger of this commit, as their own releases build them.
+pledge_version=$(sed -n 's/^project(ext_pledge VERSION \([0-9.]*\) .*/\1/p' lib/pledge/CMakeLists.txt)
+ledger_version=$(sed -n 's/^project(ext_ledger VERSION \([0-9.]*\) .*/\1/p' lib/ledger/CMakeLists.txt)
+bash scripts/ext-pledge-release.sh "$pledge_version" windows-x86_64 "$RUNNER_TEMP/pledge-release"
+bash scripts/ext-ledger-release.sh "$ledger_version" windows-x86_64 "$RUNNER_TEMP/ledger-release"
+pledge="$RUNNER_TEMP/pledge-release/stage/ext-pledge-$pledge_version-windows-x86_64/bin/ext_pledge_host.dll"
+ledger="$RUNNER_TEMP/ledger-release/stage/ext-ledger-$ledger_version-windows-x86_64/bin/ext_ledger.dll"
 publish_dir="$out/surface-guest-publish"
 dotnet publish pkg/ext-windows/act/capture/surface/Guest/Ext.System.Surface.Guest.csproj \
   -c Release -r win-x64 --self-contained true \
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+  -p:ExtPledgeLibrary="$(cygpath -m "$pledge")" -p:ExtLedgerLibrary="$(cygpath -m "$ledger")" \
   -o "$publish_dir"
 python3 scripts/release/pack-resource-guest.py \
   pkg/ext-windows/act/capture/surface/Guest/ext.json \

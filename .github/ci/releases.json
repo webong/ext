@@ -69,7 +69,9 @@
           "script": "scripts/release/ext-windows/build.sh",
           "vars": {},
           "setup": {
-            "dotnet": "8.0.x"
+            "dotnet": "8.0.x",
+            "msvc": "true",
+            "msvc_arch": "amd64"
           },
           "artifact": "release-ext-windows-windows-latest",
           "timeout": 30

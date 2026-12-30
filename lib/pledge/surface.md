@@ -60,5 +60,6 @@ from the features. The provider joins the two, and neither library knows the oth
 [`system.desktop.linux`](../../pkg/ext-linux/act/desktop/guest/README.md) checks its requests with it.
 [`ExtDesktop`](../../pkg/ext-darwin/act/desktop/README.md) on macOS and
 [`Ext.Desktop.Windows`](../../pkg/ext-windows/act/desktop/README.md) manage their desktops with it. `ExtUserDesktop` on macOS attaches with it, for
-[`system.surface.darwin`](../../pkg/ext-darwin/act/capture/surface/Guest/README.md). Its tests,
+[`system.surface.darwin`](../../pkg/ext-darwin/act/capture/surface/Guest/README.md), and `UserDesktop` on Windows for
+[`system.surface.windows`](../../pkg/ext-windows/act/capture/surface/Guest/README.md). Its tests,
 `ext_surface_rules_test`, `ext_surface_desktops_test` and `ext_surface_user_test`, run with the engine's.

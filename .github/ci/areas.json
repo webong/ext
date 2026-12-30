@@ -4096,6 +4096,7 @@
             "lib/pledge/include/ext_pledge_surface.h",
             "pkg/ext-dotnet/ExtIO.Host/**",
             "pkg/ext-windows/act/capture/surface/**",
+            "lib/ledger/src/collect_surfaces.c",
             "tests/fixtures/system/pointer/**",
             "tests/crosslang/pointer_provider_test.go",
             "scripts/pointer-provider.sh"
@@ -4126,6 +4127,7 @@
             "pkg/ext-windows/act/capture/audio/**",
             "pkg/ext-windows/act/clipboard/**",
             "pkg/ext-windows/act/capture/surface/**",
+            "lib/ledger/src/collect_surfaces.c",
             "pkg/ext-windows/web/**",
             "scripts/ci/jobs/runtime/windows/libraries.sh",
             "scripts/dotnet/**",
@@ -4144,6 +4146,7 @@
             "lib/pledge/src/surface_*",
             "lib/pledge/include/ext_pledge_surface.h",
             "pkg/ext-windows/act/capture/surface/**",
+            "lib/ledger/src/collect_surfaces.c",
             "pkg/ext-windows/web/**",
             "scripts/ci/jobs/runtime/windows/libraries.sh",
             "scripts/dotnet/**",
@@ -4169,6 +4172,7 @@
             "pkg/ext-go/cengine/pledge/peer/**",
             "pkg/ext-dotnet/ExtIO.Host/**",
             "pkg/ext-windows/act/capture/surface/**",
+            "lib/ledger/src/collect_surfaces.c",
             "pkg/ext-windows/web/**",
             "scripts/windows-peer-acceptance.ps1",
             "scripts/ci/jobs/runtime/windows/peer.sh"
@@ -4186,6 +4190,7 @@
             "pkg/ext-go/cengine/pledge/peer/**",
             "pkg/ext-dotnet/ExtIO.Host/**",
             "pkg/ext-windows/act/capture/surface/**",
+            "lib/ledger/src/collect_surfaces.c",
             "pkg/ext-windows/web/**",
             "scripts/windows-peer-acceptance.ps1",
             "scripts/ci/jobs/runtime/windows/peer.sh"

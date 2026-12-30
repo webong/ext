@@ -117,6 +117,7 @@ Check(native.Events is [_, { IsRelease: true }], "expiry releases held input");
 Console.WriteLine("PASS window scope, Go identity, capture bounds and denial, and input cleanup");
 
 SessionFixture.Run();
+UserDesktopFixture.Run();
 await DisplayPointerChecks.Run();
 
 if (OperatingSystem.IsWindows())

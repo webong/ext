@@ -88,6 +88,12 @@ internal static class PackagePeerFixture
             Check(fixture.Exists(second), "the control window did not survive peer activity");
             await StopService(thirdPeer);
 
+            // The desktop's contract runs on the libraries sealed into the package.
+            var desktopPeer = await StartService(UserDesktop.Contract);
+            var desktop = await Select();
+            UserDesktopFixture.Follow(fixture, second, (op, request) => Call(desktop, op, request).GetAwaiter().GetResult());
+            await StopService(desktopPeer);
+
             async Task<JsonObject> Bind(JsonObject ad, WindowReference target)
             {
                 var candidates = await Call(ad, "discover", new JsonObject { ["pid"] = target.ProcessId, ["limit"] = 32 });
@@ -105,7 +111,7 @@ internal static class PackagePeerFixture
                     ["apiVersion"] = "ext.io.pc/v1",
                     ["id"] = Guid.NewGuid().ToString("D"),
                     ["plugin"] = descriptor["identity"]!.DeepClone(),
-                    ["contract"] = new JsonObject { ["name"] = Contract, ["version"] = "v1" },
+                    ["contract"] = new JsonObject { ["name"] = contract["name"]!.DeepClone(), ["version"] = "v1" },
                     ["operation"] = op,
                     ["surface"] = operation["surface"]!.DeepClone(),
                     ["deadline"] = DateTimeOffset.UtcNow.AddSeconds(5).ToString("O"),
@@ -167,9 +173,9 @@ internal static class PackagePeerFixture
                 finally { await StopService(cmd); }
             }
 
-            async Task<Process> StartService()
+            async Task<Process> StartService(string contract = Contract)
             {
-                var service = Command("package", "serve", Package, Contract + "@v1");
+                var service = Command("package", "serve", Package, contract + "@v1");
                 try
                 {
                     var ready = await service.StandardOutput.ReadLineAsync().WaitAsync(Deadline);

@@ -5,6 +5,16 @@
       "name": "main",
       "path": "Ext.System.Surface.Guest.exe",
       "sha256": ""
+    },
+    {
+      "name": "engine",
+      "path": "ext_pledge_host.dll",
+      "sha256": ""
+    },
+    {
+      "name": "ledger",
+      "path": "ext_ledger.dll",
+      "sha256": ""
     }
   ],
   "entrypoints": [
@@ -15,7 +25,8 @@
       "protocols": [
         "ext.io.pc/v1",
         "ext.system.surface/v1",
-        "ext.system.surface.session/v1"
+        "ext.system.surface.session/v1",
+        "ext.system.surface.desktop/v1"
       ]
     }
   ],
@@ -23,7 +34,7 @@
   "identity": {
     "id": "system.surface.windows",
     "revision": "",
-    "version": "1.1.0"
+    "version": "1.2.0"
   },
   "contracts": [
     {
@@ -83,6 +94,32 @@
         {
           "name": "ax-perform",
           "surface": "action"
+        }
+      ]
+    },
+    {
+      "name": "ext.system.surface.desktop",
+      "version": "v1",
+      "operations": [
+        {
+          "name": "attach",
+          "surface": "observation"
+        },
+        {
+          "name": "describe",
+          "surface": "observation"
+        },
+        {
+          "name": "windows",
+          "surface": "observation"
+        },
+        {
+          "name": "wait",
+          "surface": "observation"
+        },
+        {
+          "name": "detach",
+          "surface": "observation"
         }
       ]
     }

@@ -88,8 +88,8 @@ internal static class NativeFixture
             return;
         }
 
-        if (!fixture.Invoke(() => MoveWindow(first, 60, 70, 220, 130, true)))
-            throw new Exception("Moving the real fixture window failed.");
+        UserDesktopFixture.RunNative(fixture, second);
+        if (!fixture.Move(first)) throw new Exception("Moving the real fixture window failed.");
         await Expect(() => surface.CaptureAsync(selected), SurfaceError.Stale);
         var moved = surface.ObserveWindow(first);
         if (!fixture.Invoke(() => DestroyWindow(first))) throw new Exception("Closing the real fixture window failed.");
@@ -146,6 +146,7 @@ internal static class NativeFixture
 
         internal bool Protect(nint window, bool protect) => Invoke(() => SetWindowDisplayAffinity(window, protect ? 1u : 0u));
         internal bool Move(nint window) => Invoke(() => MoveWindow(window, 60, 70, 220, 130, true));
+        internal bool Minimize(nint window, bool minimize) => Invoke(() => { ShowWindow(window, minimize ? 7 : 4); return IsIconic(window) == minimize; });
         internal bool Close(nint window) => Invoke(() => DestroyWindow(window));
         internal bool Exists(nint window) => IsWindow(window);
 
@@ -270,6 +271,8 @@ internal static class NativeFixture
     private static extern nint CreateWindowExW(uint extra, string windowClass, string title, uint style,
         int x, int y, int width, int height, nint parent, nint menu, nint instance, nint param);
     [DllImport("user32.dll")] private static extern bool IsWindow(nint window);
+    [DllImport("user32.dll")] private static extern bool ShowWindow(nint window, int command);
+    [DllImport("user32.dll")] private static extern bool IsIconic(nint window);
     [DllImport("user32.dll")] private static extern bool DestroyWindow(nint window);
     [DllImport("user32.dll")] private static extern bool PeekMessageW(out Msg msg, nint window, uint min, uint max, uint remove);
     [DllImport("user32.dll")] private static extern bool TranslateMessage(ref Msg msg);

@@ -4,6 +4,7 @@
     <TargetFramework>net8.0-windows</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <PackageId>Ext.System.Windows</PackageId>
     <RootNamespace>Webong.Ext.System.Windows</RootNamespace>
     <Description>Selected-window observation, bounded PNG capture and window-scoped input for Windows.</Description>

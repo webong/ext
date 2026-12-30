@@ -312,8 +312,7 @@ static BOOL CALLBACK each_window(HWND window, LPARAM arg) {
   return TRUE;
 }
 
-static int platform(lj_value *displays, lj_value **dstatus, lj_value *windows, lj_value **wstatus, const char **space, window_look *look) {
-  *space = "virtual-desktop-pixels";
+static int look_around(lj_value *displays, lj_value **dstatus, lj_value *windows, lj_value **wstatus, window_look *look) {
   display_walk dw = {displays, 0, 0};
   if (!EnumDisplayMonitors(NULL, NULL, each_monitor, (LPARAM)&dw) && !dw.failed) {
     *dstatus = ll_status("unavailable", "no_device", "EnumDisplayMonitors failed");
@@ -334,6 +333,21 @@ static int platform(lj_value *displays, lj_value **dstatus, lj_value *windows, l
   if (!ok) *wstatus = ll_status("unavailable", "no_device", "EnumWindows failed");
   else *wstatus = ww.truncated ? ll_status("partial", NULL, "window limit reached") : ll_status("complete", NULL, NULL);
   return 0;
+}
+
+/* Bounds are real pixels only to a thread that says it understands scaling; Windows scales them down for
+ * any other. The function is there from Windows 10 1607. */
+static int platform(lj_value *displays, lj_value **dstatus, lj_value *windows, lj_value **wstatus, const char **space, window_look *look) {
+  *space = "virtual-desktop-pixels";
+  HANDLE(WINAPI *awareness)(HANDLE) = NULL;
+  HMODULE user = GetModuleHandleW(L"user32.dll");
+  FARPROC found = user ? GetProcAddress(user, "SetThreadDpiAwarenessContext") : NULL;
+  memcpy(&awareness, &found, sizeof awareness);
+  HANDLE before = awareness ? awareness((HANDLE)(intptr_t)-4 /* PER_MONITOR_AWARE_V2 */) : NULL;
+  if (awareness && !before) before = awareness((HANDLE)(intptr_t)-3 /* PER_MONITOR_AWARE */);
+  int rc = look_around(displays, dstatus, windows, wstatus, look);
+  if (before) awareness(before);
+  return rc;
 }
 
 static int permissions(lj_value **accessibility, lj_value **recording) {

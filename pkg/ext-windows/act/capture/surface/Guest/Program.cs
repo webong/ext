@@ -25,11 +25,27 @@ var descriptor = new JsonObject
     ["contracts"] = manifest["contracts"]!.DeepClone(),
 };
 
-var session = new WindowSession(new WindowSurface(), isolatedDesktop);
-new Guest(descriptor, (contract, operation, payload) => contract == WindowSession.Contract
-    ? session.Call(operation, payload, Guest.CurrentCall!.Remaining)
-    : Handle(contract, operation, payload), maxCall: TimeSpan.FromHours(1), redactErrors: true).ServeStdio();
+// The desktop loads the package's libraries on its first call, so the other contracts don't depend on them.
+UserDesktop? desktop = null;
+var session = new WindowSession(new WindowSurface(), isolatedDesktop, handle => desktop?.WindowId(handle));
+new Guest(descriptor, (contract, operation, payload) => contract switch
+{
+    WindowSession.Contract => session.Call(operation, payload, Guest.CurrentCall!.Remaining),
+    UserDesktop.Contract => CallDesktop(operation, payload, Guest.CurrentCall!.Remaining),
+    _ => Handle(contract, operation, payload),
+}, maxCall: TimeSpan.FromHours(1), redactErrors: true).ServeStdio();
+desktop?.Dispose();
 return 0;
+
+JsonNode? CallDesktop(string operation, JsonNode? payload, TimeSpan remaining)
+{
+    try
+    {
+        desktop ??= new UserDesktop(() => WindowSession.Features("available", "available", isolatedDesktop));
+        return JsonNode.Parse(desktop.Call(operation, payload?.ToJsonString() ?? "null", (long)remaining.TotalMilliseconds));
+    }
+    catch (UserDesktopException error) { throw new RemoteError(error.Code, error.Message); }
+}
 
 static JsonNode? Handle(string contract, string operation, JsonNode? payload)
 {

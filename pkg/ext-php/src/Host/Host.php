@@ -60,6 +60,15 @@ final class Host
             throw HostError::of($status, 'create');
         }
         $this->handle = $handle;
+        // The engine runs the hooks and delivers progress events on the thread making the call, PHP's,
+        // never on a thread of its own: FFI cannot call PHP there. Before start this cannot fail.
+        $this->ffi->ext_pledge_host_set_reverse_mode($handle, 1);
+    }
+
+    /** @internal Source: the engine's handle, or null once destroyed. */
+    public function engineHandle(): ?\FFI\CData
+    {
+        return $this->handle;
     }
 
     /** A C policy around $decide(decoded JSON): a truthy result allows; a throw or anything else denies. */
@@ -114,12 +123,19 @@ final class Host
         }
     }
 
-    private function exchange(string $function, string $data, float $timeout, string $action): string
+    /** The progress callable of the call in flight, and what it threw. */
+    private ?\Closure $progress = null;
+    private ?\Throwable $progressError = null;
+    private ?\FFI\CData $progressOptions = null;
+
+    private function exchange(string $function, string $data, float $timeout, string $action, ?\FFI\CData $rate = null): string
     {
         $handle = $this->live($action);
         $o = $this->options($timeout);
         $out = $this->ffi->new('ext_pledge_buffer');
-        $status = $this->ffi->{$function}($handle, $data, \strlen($data), \FFI::addr($o), \FFI::addr($out));
+        $status = $rate === null
+            ? $this->ffi->{$function}($handle, $data, \strlen($data), \FFI::addr($o), \FFI::addr($out))
+            : $this->ffi->ext_pledge_host_call_progress($handle, $data, \strlen($data), \FFI::addr($o), \FFI::addr($rate), \FFI::addr($out));
         try {
             if ($status !== 0) {
                 throw HostError::of($status, $action);
@@ -137,22 +153,78 @@ final class Host
      * \stdClass; null when it has none). A domain error throws RemoteError; a host failure throws
      * HostError.
      *
+     * With $progress, an operation that declares progress reports its events to it as they come,
+     * each decoded as a \stdClass (kind, and stream, text, completed, total or dropped), inside the
+     * call and before it returns; the last one counts the events the limits dropped.
+     * $eventsPerSecond and $bytesPerSecond bound them (zero is the engine's defaults, 50 and
+     * 65536). What $progress throws stops its events and is thrown once the call has returned.
+     *
      * @param array{name: string, version: string}|\stdClass $contract
      */
-    public function call(array|\stdClass $contract, string $operation, mixed $payload = null, float $timeout = 3.0): mixed
-    {
+    public function call(
+        array|\stdClass $contract,
+        string $operation,
+        mixed $payload = null,
+        float $timeout = 3.0,
+        ?callable $progress = null,
+        int $eventsPerSecond = 0,
+        int $bytesPerSecond = 0,
+    ): mixed {
         $contract = (array) $contract;
         $request = ['contract' => ['name' => $contract['name'], 'version' => $contract['version']], 'operation' => $operation];
         if ($payload !== null) {
             $request['payload'] = $payload;
         }
-        $response = Json::decode($this->exchange('ext_pledge_host_call', Json::encode($request), $timeout, $operation));
+        $rate = null;
+        if ($progress !== null) {
+            if ($eventsPerSecond < 0 || $eventsPerSecond > 1 << 20 || $bytesPerSecond < 0 || $bytesPerSecond > 1 << 30) {
+                throw new \InvalidArgumentException('the progress rate is out of range');
+            }
+            $rate = $this->progressOptions($eventsPerSecond, $bytesPerSecond);
+        }
+        $outer = [$this->progress, $this->progressError];
+        $this->progress = $progress === null ? null : $progress(...);
+        $this->progressError = null;
+        try {
+            $raw = $this->exchange('ext_pledge_host_call', Json::encode($request), $timeout, $operation, $rate);
+            if ($this->progressError !== null) {
+                throw $this->progressError;
+            }
+        } finally {
+            [$this->progress, $this->progressError] = $outer;
+        }
+        $response = Json::decode($raw);
         $error = Json::get($response, 'error');
         if ($error !== null) {
             $retry = Json::get($error, 'retryAfterMilliseconds');
             throw new RemoteError(Json::get($error, 'code'), Json::get($error, 'message'), $retry === null ? null : (int) $retry);
         }
         return Json::get($response, 'payload');
+    }
+
+    /** The progress options of a call, with the one FFI callback of this host. */
+    private function progressOptions(int $events, int $bytes): \FFI\CData
+    {
+        if ($this->progressOptions === null) {
+            $deliver = function ($user, $json, $len): void {
+                if ($this->progress === null || $this->progressError !== null) {
+                    return;
+                }
+                try {
+                    ($this->progress)(Json::decode(\FFI::string($json, $len)));
+                } catch (\Throwable $e) {
+                    $this->progressError = $e; // never unwind into the engine
+                }
+            };
+            $this->callbacks[] = $deliver;
+            $this->progressOptions = $this->ffi->new('ext_pledge_progress_options');
+            $this->progressOptions->struct_size = \FFI::sizeof($this->progressOptions);
+            $this->progressOptions->deliver = $deliver;
+            $this->progressOptions->user = null;
+        }
+        $this->progressOptions->events_per_second = $events;
+        $this->progressOptions->bytes_per_second = $bytes;
+        return $this->progressOptions;
     }
 
     /** Sends a complete request envelope (JSON) and returns the response envelope (JSON). */

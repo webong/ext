@@ -819,6 +819,7 @@ typedef struct {
   int declared;     /* the request carried a progress rate */
   int forward;      /* a call, not the handshake */
   ext_progress_sink *sink;
+  struct progress_relay *relay; /* EXT_PLEDGE_HOST_REVERSE_CALLER_THREAD: see below */
 } frame_call;
 /* A line the strict parser refused. Go reads a line in two steps: it peeks at the
  * "frame" tag with a lenient decoder, and decodes the whole frame strictly only
@@ -1485,6 +1486,75 @@ static ext_pledge_status reader_response(ext_pledge_host *h, yyjson_doc *doc,
   pthread_mutex_unlock(&h->mu);
   return s;
 }
+/* In EXT_PLEDGE_HOST_REVERSE_CALLER_THREAD mode the application's progress function runs
+ * only on the thread that makes the call, as the reverse hooks do, since a host in
+ * such a language cannot run code on a thread it did not create. An event another
+ * thread hands over (the reader of a process with reverse operations, or a thread of
+ * an extension backend) is queued for that thread, which delivers it while it waits
+ * and before the call returns; one handed over on the calling thread itself (a
+ * backend that runs its plugin there) is delivered at once, after the queued ones.
+ * Events keep their order either way. The queue is guarded by h->mu. */
+typedef struct progress_note {
+  struct progress_note *next;
+  size_t len;
+  uint8_t data[];
+} progress_note;
+typedef struct progress_relay {
+  ext_pledge_host *host;
+  ext_pledge_progress_fn fn;
+  void *user;
+  pthread_t caller;
+  progress_note *head, *tail;
+} progress_relay;
+/* The oldest queued event, taken off the queue; the caller holds h->mu. */
+static progress_note *relay_take(progress_relay *r) {
+  progress_note *n = r->head;
+  if (n) {
+    r->head = n->next;
+    if (!r->head)
+      r->tail = NULL;
+  }
+  return n;
+}
+static void relay_deliver(progress_relay *r, progress_note *n) {
+  r->fn(r->user, n->data, n->len);
+  free(n);
+}
+/* Delivers what is queued, on the calling thread; the caller does not hold h->mu. */
+static void relay_drain(progress_relay *r) {
+  for (;;) {
+    pthread_mutex_lock(&r->host->mu);
+    progress_note *n = relay_take(r);
+    pthread_mutex_unlock(&r->host->mu);
+    if (!n)
+      return;
+    relay_deliver(r, n);
+  }
+}
+/* The sink's function: deliver on the calling thread, or queue for it. An event
+ * that cannot be copied for lack of memory is lost, as one over the limit is. */
+static void relay_progress(void *user, const uint8_t *json, size_t len) {
+  progress_relay *r = user;
+  if (pthread_equal(pthread_self(), r->caller)) {
+    relay_drain(r);
+    r->fn(r->user, json, len);
+    return;
+  }
+  progress_note *n = malloc(sizeof(*n) + (len ? len : 1));
+  if (!n)
+    return;
+  n->next = NULL;
+  n->len = len;
+  memcpy(n->data, json, len);
+  pthread_mutex_lock(&r->host->mu);
+  if (r->tail)
+    r->tail->next = n;
+  else
+    r->head = n;
+  r->tail = n;
+  pthread_cond_broadcast(&r->host->changed);
+  pthread_mutex_unlock(&r->host->mu);
+}
 /* A progress event of a call in flight, passed to its sink outside the lock. The
  * call does not end while a thread is handing it frames, and events reach the sink
  * one at a time. */
@@ -1778,7 +1848,12 @@ static ext_pledge_status exchange_threaded(ext_pledge_host *h, const uint8_t *p,
     else if (h->reverse_mode == EXT_PLEDGE_HOST_REVERSE_CALLER_THREAD &&
              run_queued(h))
       continue; /* the hooks of a reverse request ran on this thread */
-    else
+    else if (call->relay && call->relay->head) {
+      progress_note *note = relay_take(call->relay);
+      pthread_mutex_unlock(&h->mu);
+      relay_deliver(call->relay, note); /* an event the reader queued for this thread */
+      pthread_mutex_lock(&h->mu);
+    } else
       wait_changed(h, deadline, o);
   }
   if (!s && !pending.done)
@@ -1969,7 +2044,7 @@ ext_pledge_status ext_pledge_host_start_with_options(ext_pledge_host *h, const e
                      "v1\",\"id\":\"hello\",\"operation\":\"session.hello\","
                      "\"deadline\":\"%s\"}",
                      date);
-    frame_call hello_call = {h, o, deadline, "hello", 0, 0, NULL};
+    frame_call hello_call = {h, o, deadline, "hello", 0, 0, NULL, NULL};
     s = exchange(h, (uint8_t *)hello, (size_t)n, deadline, o, &hello_call,
                  h->threaded || adopting, &response, &doc);
   }
@@ -2078,16 +2153,27 @@ static ext_pledge_status invoke_impl(ext_pledge_host *h, const uint8_t *input, s
   int64_t events, bytes;
   ext_request_progress(r, &declared, &events, &bytes);
   ext_progress_sink sink;
-  if (declared)
+  progress_relay relay = {0};
+  int relayed = declared && progress && progress->deliver &&
+                h->reverse_mode == EXT_PLEDGE_HOST_REVERSE_CALLER_THREAD;
+  if (relayed) {
+    relay.host = h;
+    relay.fn = progress->deliver;
+    relay.user = progress->user;
+    relay.caller = pthread_self();
+    ext_progress_sink_init(&sink, relay_progress, &relay, events, bytes);
+  } else if (declared) {
     ext_progress_sink_init(&sink, progress ? progress->deliver : NULL,
                            progress ? progress->user : NULL, events, bytes);
+  }
   frame_call call = {h,
                      o,
                      deadline,
                      yyjson_get_str(yyjson_obj_get(r, "id")),
                      declared,
                      1,
-                     &sink};
+                     &sink,
+                     relayed ? &relay : NULL};
   s = enter(h, deadline, 0, o);
   if (s) {
     observe_event(h, o, "invoke", r, s, NULL, stage_start);
@@ -2172,6 +2258,11 @@ static ext_pledge_status invoke_impl(ext_pledge_host *h, const uint8_t *input, s
     fail(h);
   }
 done:
+  /* Every thread that handed this call frames has finished (end_call waited for
+   * them), so what they queued is all there is: it is delivered here, on the
+   * calling thread, before the marker. */
+  if (relayed)
+    relay_drain(&relay);
   /* The marker for events never reported comes last, whatever the outcome. */
   if (declared)
     ext_progress_sink_finish(&sink);

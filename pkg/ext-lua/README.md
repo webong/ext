@@ -185,6 +185,12 @@ print(h:call({ name = "ext.echo", version = "v1" }, "echo", { value = 7 }).value
 - A domain error raises the guest SDK's remote error (`host.is_remote_error`, with `code`, `message`
   and `retry_after_ms`); a host failure raises a `HostError` (`host.is_host_error`) whose `status` is
   the engine's status by name (`denied`, `closed`, `timeout` ...).
+- `h:call(contract, operation, payload, timeout, { progress = fn, events_per_second = 0,
+  bytes_per_second = 0 })` passes the progress events of an operation that declares them to `fn` as
+  they come, each a table (`kind`, and `stream`, `text`, `completed`, `total` or `dropped`), on
+  this thread and before the call returns; the last counts the events the limits dropped. Zero
+  rates are the engine's defaults (50 events and 65536 bytes a second). An error `fn` raises stops
+  its events and is raised once the call has returned.
 
 The engine runs policies on the thread that makes the call, which is the Lua thread (or coroutine)
 calling `start` or `call`, so the module calls them there with `lua_pcall`. A policy may not use the
@@ -209,8 +215,8 @@ is only a cleanup fallback, and abrupt termination leaves a lock requiring delib
 recovery. Existing locks are never recovered by age. Older engines without the described
 writer object report `unsupported`.
 
-Reverse calls and the guest registry use the engine's caller-thread mode (`ext_pledge_host_set_reverse_mode`),
-so their hooks run there too, on the Lua thread of the engine call that waits:
+Every host is in the engine's caller-thread mode (`ext_pledge_host_set_reverse_mode`), so reverse
+hooks and progress events come there too, on the Lua thread of the engine call that waits:
 
 - `h:serve(authorize, handle, opts)`, before `start`, offers the plugin the operations its
   descriptor lists under `reverse`. The hooks get `{ request = ..., remaining = seconds }`; `handle`
@@ -267,8 +273,9 @@ h:start()
   frees the state. The state is the boundary of what a guest can name, not of what it can use up:
   nothing bounds its memory, and it runs with this process's privileges. Run in-process only the
   packages the host has chosen to.
-- No frames yet: a descriptor that declares progress or reverse operations is refused, as for a C
-  ABI guest.
+- Progress and reverse calls work as over stdio: the tree's handler reports through
+  `call:progress` and calls its host through `call.reverse`, and the host's `progress` function and
+  reverse hooks see them as they see a process's, on this thread, inside the call.
 
 ### Embedded peers
 
@@ -320,6 +327,8 @@ ownership. It needs the C module on `package.cpath`, `EXT_HOST_LIBRARY`, `EXT_GO
 `EXT_GO_SHARED`, and is skipped without them (it fails instead with `EXT_HOST_REQUIRED=1`).
 `tests/test_source.lua` runs the same cases on the conformance guest as a `lua-source` tree
 (`tests/source_guest`), then the digest, text-only loading, the environment and its grants, and the
-deadline hook; it needs the C module and `EXT_HOST_LIBRARY`. `scripts/host-cases.sh` builds them all
-and runs both, and CI (the `runtime/lua` (`hosts`) job of `.github/ci/areas.json`) runs that
+deadline hook; it needs the C module and `EXT_HOST_LIBRARY`. `tests/test_frames_host.lua` runs
+progress events and reverse calls on the frames conformance guest as a process
+(`tests/frames_guest.lua`) and as a source tree (`tests/frames_source_guest`), with the same needs.
+`scripts/host-cases.sh` builds them all and runs them, and CI (the `runtime/lua` (`hosts`) job of `.github/ci/areas.json`) runs that
 on Lua 5.1, 5.4, 5.5 and LuaJIT.

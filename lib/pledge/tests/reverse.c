@@ -478,6 +478,7 @@ typedef struct {
 } events;
 static void collect(void *user, const uint8_t *json, size_t len) {
   events *e = user;
+  off_thread += !on_test_thread;
   assert(e->count < 8 && len < 64);
   memcpy(e->text[e->count], json, len);
   e->text[e->count++][len] = 0;
@@ -978,6 +979,18 @@ static void test_caller_thread(void) {
   assert(ext_mono_ns() - started < 3000000000LL);
   assert(seen.canceled_in_hook == 1 || seen.handled == 0);
   assert(ext_pledge_host_get_state(h) == EXT_PLEDGE_HOST_READY);
+  ext_pledge_host_destroy(h);
+
+  /* Progress that the engine reads on a thread of its own (this guest declares
+   * reverse operations) reaches the application on the calling thread too, in
+   * order, around the reverse call, and before the call returns. */
+  events e = {0};
+  assert(open_host("interleave", 1, 0, 0, &h) == EXT_PLEDGE_OK);
+  assert(call(h, body, sizeof(body), &e) == EXT_PLEDGE_OK && e.count == 2);
+  assert(strstr(e.text[0], "one") && strstr(e.text[1], "two"));
+  assert(strstr(body, "\"payload\":\"signed\""));
+  e.count = 0;
+  assert(call(h, body, sizeof(body), &e) == EXT_PLEDGE_OK && e.count == 2);
   ext_pledge_host_destroy(h);
   assert(off_thread == 0);
 

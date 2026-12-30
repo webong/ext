@@ -34,6 +34,7 @@ final class Engine
 
     private const BACKEND_EXTENSION_CONTEXT = 3;
     private const BACKEND_PROCESS_LAUNCH = 5;
+    private const BACKEND_FRAMES = 4;
 
     /**
      * The declarations of ext_pledge_host.h this class uses. FFI parses no preprocessor directives, so
@@ -110,6 +111,18 @@ final class Engine
         ext_pledge_status ext_pledge_registry_route(ext_pledge_registry *, const ext_pledge_registry_edge *);
         ext_pledge_status ext_pledge_registry_attach(ext_pledge_registry *, ext_pledge_host *source, const ext_pledge_host_services *);
         void ext_pledge_registry_destroy(ext_pledge_registry *);
+        typedef void (*ext_pledge_progress_fn)(void *user, const uint8_t *json, size_t len);
+        typedef struct {
+          uint32_t struct_size; ext_pledge_progress_fn deliver; void *user; uint32_t events_per_second; uint32_t bytes_per_second;
+        } ext_pledge_progress_options;
+        ext_pledge_status ext_pledge_host_call_progress(ext_pledge_host *, const char *, size_t, const ext_pledge_call_options *,
+                                                        const ext_pledge_progress_options *, ext_pledge_buffer *);
+        typedef struct ext_pledge_reverse_ticket ext_pledge_reverse_ticket;
+        ext_pledge_status ext_pledge_host_backend_progress(ext_pledge_host *, const char *frame, size_t len, int *delivered);
+        ext_pledge_status ext_pledge_host_backend_reverse_admit(ext_pledge_host *, const char *frame, size_t len,
+                                                                ext_pledge_reverse_ticket **ticket, ext_pledge_buffer *answer);
+        ext_pledge_status ext_pledge_host_backend_reverse_run(ext_pledge_host *, ext_pledge_reverse_ticket *ticket, const void *caller,
+                                                              ext_pledge_buffer *answer);
         C;
 
     /** @internal */
@@ -266,11 +279,13 @@ final class Engine
         $callbacks = [$source->connect(...), $source->invoke(...), $source->close(...), $source->release(...)];
         $ext = $this->ffi->new('ext_pledge_source_backend');
         $ext->struct_size = \FFI::sizeof($ext);
-        $ext->flags = 0;
+        $ext->flags = self::BACKEND_FRAMES; // the guest's progress and reverse frames go to the engine
         $ext->user = null;
         [$ext->connect, $ext->invoke, $ext->close, $ext->release] = $callbacks;
         $backend = $this->backend(self::BACKEND_EXTENSION_CONTEXT, $ext);
-        return new Host($this, self::encode($descriptor), $backend, $verify, $authorize, null, [$source, $ext, $callbacks]);
+        $host = new Host($this, self::encode($descriptor), $backend, $verify, $authorize, null, [$source, $ext, $callbacks]);
+        $source->bind($this->ffi, $host);
+        return $host;
     }
 
     /**

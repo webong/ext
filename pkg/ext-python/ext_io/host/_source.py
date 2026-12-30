@@ -12,6 +12,12 @@ libraries this process has (one copy each, shared with the host and every other 
 loaded until the process ends, and cannot be stopped at its deadline: its handler must watch
 ``current_call().remaining()``, as a C ABI guest must. A tree is imported once per process;
 every host of the same tree shares its ``GUEST``.
+
+A call reports progress and calls its host as it would over standard input and output: the
+backend is created with the engine's frames flag, and the link each call gets hands its
+progress frames and reverse requests to the engine (``ext_pledge_host_backend_progress``,
+``..._reverse_admit`` and ``..._reverse_run``), which checks them exactly as it checks a
+process's. A reverse call's hooks run on the calling thread, inside the call.
 """
 
 import ctypes
@@ -24,7 +30,8 @@ import sys
 import threading
 
 from ..guest import API_VERSION, MAX_FRAME_BYTES, Guest
-from ..guest._core import decode_frame, encode_frame
+from ..guest import frames
+from ..guest._core import ProtocolError, decode_frame, encode_frame
 
 ENTRY = "__init__.py"
 MAX_SOURCE_BYTES = 16 << 20
@@ -164,6 +171,57 @@ def _emit(emit, context, data):
     return emit(context, buf, len(data))
 
 
+class _Buffer(ctypes.Structure):
+    _fields_ = [("data", ctypes.POINTER(ctypes.c_uint8)), ("len", ctypes.c_size_t)]
+
+
+class _EngineLink(frames.Link):
+    """The link of one call of a source guest: its frames go to the engine, not to a stream.
+
+    ``write`` takes the progress frames a Reporter sends; ``round_trip`` admits a reverse
+    request and runs its hooks, on this thread, and returns the reverse_response the engine
+    made. A frame the engine refuses as a protocol violation ends the session, as it would
+    for a process."""
+
+    def __init__(self, source):
+        super().__init__(None, None)
+        self._source = source
+
+    def write(self, frame):
+        src = self._source
+        if src.closing or src.host is None:
+            raise OSError("the session is closed")
+        status = src.lib.ext_pledge_host_backend_progress(src.host, frame, len(frame), None)
+        if status == _PROTOCOL:
+            self._violated()
+        if status:
+            raise OSError("the engine refused the frame")
+
+    def round_trip(self, data):
+        src = self._source
+        if src.closing or src.host is None:
+            return None
+        lib = src.lib
+        ticket = ctypes.c_void_p()
+        answer = _Buffer()
+        status = lib.ext_pledge_host_backend_reverse_admit(src.host, data, len(data), ctypes.byref(ticket),
+                                                           ctypes.byref(answer))
+        if status == _PROTOCOL:
+            raise self._violated()
+        if status:
+            return None
+        if ticket.value:
+            # Admitted: the hooks run here, inside the call. The ticket is consumed either way.
+            status = lib.ext_pledge_host_backend_reverse_run(src.host, ticket, None, ctypes.byref(answer))
+            if status:
+                return None
+        try:
+            return ctypes.string_at(answer.data, answer.len)
+        finally:
+            if answer.data:
+                lib.ext_pledge_buffer_free(ctypes.byref(answer))
+
+
 class Source:
     """The extension backend of one host: connect, invoke, close and release as C callbacks."""
 
@@ -171,6 +229,8 @@ class Source:
         self.directory, self.digest = directory, digest
         self.max_bytes, self.max_files = max_bytes, max_files
         self.guest = None
+        self.lib = None   # the engine and the host the link hands frames to (Engine.source sets them)
+        self.host = None
         self.closing = False
         self.broken = False
         self.error = None  # why connect or invoke failed, for a host to report
@@ -203,7 +263,11 @@ class Source:
         try:
             if self.closing or self.broken or self.guest is None:
                 return _CLOSED
-            response = self.guest.invoke(decode_frame(ctypes.string_at(request, n)))
+            link = _EngineLink(self)
+            response = self.guest.invoke(decode_frame(ctypes.string_at(request, n)), link)
+            if link.failure is not None:
+                self.broken = True  # the engine refused a frame: the session ends, as serve would
+                return _PROTOCOL
             frame = encode_frame(response)
             if len(frame) > MAX_FRAME_BYTES:
                 frame = encode_frame({
@@ -225,3 +289,4 @@ class Source:
 
     def _release(self, user):
         self.guest = None
+        self.host = None

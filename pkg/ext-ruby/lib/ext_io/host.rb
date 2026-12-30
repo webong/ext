@@ -160,6 +160,7 @@ module EXT
 
           backend = Source::Backend.new(directory, digest.to_s, max_source_bytes, max_source_files)
           native = @engine.extension(Host.encode(descriptor), backend, Host.policy(verify), Host.policy(authorize))
+          backend.native = native
           Host.open(native, &block)
         end
 
@@ -349,11 +350,22 @@ module EXT
 
         # Calls an operation and returns its payload (nil when it has none). A domain error raises
         # RemoteError; a host failure raises HostError.
-        def call(contract, operation, payload = nil, timeout: 3.0)
+        #
+        # With a block (or +progress:+, anything that responds to call), an operation that declares
+        # progress reports its events to it as they come, each a Hash ("kind", and "stream",
+        # "text", "completed", "total" or "dropped"), on this thread and before the call returns;
+        # the last one counts the events the limits dropped. +events_per_second+ and
+        # +bytes_per_second+ bound them (zero is the engine's defaults, 50 and 65536). What the
+        # block raises stops its events and is raised once the call has returned.
+        def call(contract, operation, payload = nil, timeout: 3.0, progress: nil, events_per_second: 0,
+                 bytes_per_second: 0, &block)
           request = { "contract" => { "name" => fetch(contract, "name"), "version" => fetch(contract, "version") },
                       "operation" => operation }
           request["payload"] = payload unless payload.nil?
-          response = JSON.parse(@native.call_json(JSON.generate(request), timeout, operation.to_s))
+          progress ||= block
+          deliver = progress && ->(event) { progress.call(JSON.parse(event)) }
+          response = JSON.parse(@native.call_json(JSON.generate(request), timeout, operation.to_s, deliver,
+                                                  Integer(events_per_second), Integer(bytes_per_second)))
           error = response["error"]
           if error
             raise RemoteError.new(error["code"].to_s, error["message"].to_s,

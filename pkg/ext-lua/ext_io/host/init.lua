@@ -284,7 +284,16 @@ end
 
 --- Calls an operation and returns its payload (nil when it has none). A domain error raises the
 --- guest SDK's RemoteError (host.is_remote_error); a host failure raises a HostError.
-function Host:call(contract, operation, payload, timeout)
+---
+--- opts.progress(event), when given, receives the progress events of an operation that declares
+--- progress, each a table as the engine delivers it: kind ("progress" or "log") and, when not
+--- zero, stream ("out" or "err"), text, completed, total and dropped (events the rate limit dropped
+--- since the previous one; the last event of a call that lost some is a marker with only kind and
+--- dropped). Events arrive in order, on this thread, before the call returns and never after.
+--- opts.events_per_second and opts.bytes_per_second set the call's rate, which travels to the
+--- guest (zero uses 50 events and 65536 bytes). It must not call back into this host; an error
+--- it raises stops its events and is raised again once the call has returned.
+function Host:call(contract, operation, payload, timeout, opts)
   local request = json.object({
     contract = json.object({ name = contract.name, version = contract.version }, { "name", "version" }),
     operation = operation,
@@ -293,7 +302,14 @@ function Host:call(contract, operation, payload, timeout)
     request.payload = payload
     json.object(request, { "contract", "operation", "payload" })
   end
-  local response = json.decode(guard(self._host.call_json, self._host, json.encode(request), timeout, operation))
+  local deliver
+  if opts ~= nil and opts.progress ~= nil then
+    local progress = opts.progress
+    if type(progress) ~= "function" then error("opts.progress must be a function", 2) end
+    deliver = function(event) progress(json.decode(event)) end
+  end
+  local response = json.decode(guard(self._host.call_json, self._host, json.encode(request), timeout, operation,
+    deliver, deliver and opts.events_per_second or nil, deliver and opts.bytes_per_second or nil))
   local e = response.error
   if e ~= nil and e ~= json.null then
     local retry = e.retryAfterMilliseconds

@@ -1,7 +1,15 @@
 # ADR: event streams that lose nothing (`ext.stream/v2`)
 
-Status: proposed on 2026-12-30 ([#412](https://github.com/webong/ext/issues/412)). Nothing here is
-implemented.
+Status: accepted on 2026-12-30 ([#412](https://github.com/webong/ext/issues/412)). Nothing here is
+implemented yet; [Order](#order) says what lands first.
+
+Two questions were settled on acceptance:
+
+- **The host fetches; the addon only signals.** A signal says a stream has something to read and never
+  carries an item ([2. The signal](#2-the-signal)). Pushing batches as reverse calls would leave out C
+  ABI and Wasm ABI guests.
+- **Keeping items across the addon's own restart is the addon's job** (`durable`, [4. Resume](#4-resume)).
+  Ext keeps no journal, so it never manages stored data on an addon's behalf.
 
 ## Context
 
@@ -109,7 +117,8 @@ work was lost, and is never given a stream with a hole in it.
 A host saves an item before it acknowledges it. A crash between the two gives it the item again, with
 the same `seq`, and it skips it.
 
-Ext keeps no journal. `durable` is for the addon to provide, and the SDKs' own buffer is memory only.
+Ext keeps no journal (decided 2026-12-30). `durable` is for the addon to provide, and the SDKs' own
+buffer is memory only.
 
 ### 5. When the work does not stop
 

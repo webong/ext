@@ -61,6 +61,13 @@ typedef struct {
   ext_pledge_status (*registry_attach)(ext_pledge_registry *, ext_pledge_host *, const ext_pledge_host_services *);
   void (*registry_destroy)(ext_pledge_registry *);
   ext_pledge_status (*directory_digest)(const char *, uint8_t[32]);
+  ext_pledge_status (*call_progress)(ext_pledge_host *, const uint8_t *, size_t, const ext_pledge_call_options *,
+                                     const ext_pledge_progress_options *, ext_pledge_buffer *);
+  ext_pledge_status (*backend_progress)(ext_pledge_host *, const uint8_t *, size_t, int *);
+  ext_pledge_status (*backend_reverse_admit)(ext_pledge_host *, const uint8_t *, size_t, ext_pledge_reverse_ticket **,
+                                             ext_pledge_buffer *);
+  ext_pledge_status (*backend_reverse_run)(ext_pledge_host *, ext_pledge_reverse_ticket *, const ext_pledge_cancel *,
+                                           ext_pledge_buffer *);
 } engine_api;
 
 static VALUE mNative, cEngine, cHost, cRegistry, cWriter, cPeer, eHostError;
@@ -185,6 +192,10 @@ static VALUE engine_open(VALUE klass, VALUE rpath) {
   RESOLVE(registry_attach, "ext_pledge_registry_attach");
   RESOLVE(registry_destroy, "ext_pledge_registry_destroy");
   RESOLVE(directory_digest, "ext_pledge_directory_digest");
+  RESOLVE(call_progress, "ext_pledge_host_call_progress");
+  RESOLVE(backend_progress, "ext_pledge_host_backend_progress");
+  RESOLVE(backend_reverse_admit, "ext_pledge_host_backend_reverse_admit");
+  RESOLVE(backend_reverse_run, "ext_pledge_host_backend_reverse_run");
 #undef RESOLVE
   /* Described-object operations are optional on older host libraries. */
   *(void **)(&api->object_open) = library_symbol(lib, "ext_pledge_open");
@@ -513,6 +524,7 @@ static VALUE new_host(const engine_api *api, VALUE verify, VALUE authorize, host
 
 static ext_pledge_status create_host(host_t *h, VALUE descriptor, const ext_pledge_backend_options *backend) {
   ext_pledge_host_options options;
+  ext_pledge_status s;
   memset(&options, 0, sizeof options);
   options.abi_version = EXT_PLEDGE_HOST_ABI_VERSION;
   options.struct_size = (uint32_t)sizeof options;
@@ -521,7 +533,12 @@ static ext_pledge_status create_host(host_t *h, VALUE descriptor, const ext_pled
   options.verify = verify_cb;
   options.authorize = authorize_cb;
   options.user = h;
-  return h->api->create(&options, backend, &h->handle); /* copies everything it keeps */
+  s = h->api->create(&options, backend, &h->handle); /* copies everything it keeps */
+  /* Every host runs its hooks and delivers its progress events on the thread making the call, the
+   * helper, which hands them to the waiting Ruby thread: an engine thread cannot run Ruby. Before
+   * start this cannot fail. */
+  if (!s) (void)h->api->set_reverse_mode(h->handle, EXT_PLEDGE_HOST_REVERSE_CALLER_THREAD);
+  return s;
 }
 
 /* An Array of Strings as C strings, kept alive by the array for this call. */
@@ -617,7 +634,8 @@ static VALUE engine_shared_library(VALUE self, VALUE descriptor, VALUE path, VAL
  * is what the call emits (the descriptor for connect, the response envelope for invoke), an
  * Integer the engine status it fails with. An exception fails connect with invalid and invoke
  * with protocol; it never unwinds into the engine. close only refuses further calls: Ruby code
- * in flight runs to its end. */
+ * in flight runs to its end. It is a frames backend: inside invoke, the guest's progress and
+ * reverse_request frames go to host.frame_progress and host.frame_reverse. */
 typedef struct {
   host_t *host;
   int connect;
@@ -696,6 +714,7 @@ static VALUE engine_extension(VALUE self, VALUE descriptor, VALUE backend_obj, V
   h->backend = backend_obj;
   memset(&ext, 0, sizeof ext);
   ext.struct_size = (uint32_t)EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT_V1_SIZE;
+  ext.flags = EXT_PLEDGE_BACKEND_FRAMES; /* the backend hands its guest's frames to host.frame_* */
   ext.user = h;
   ext.connect = backend_connect;
   ext.invoke = backend_invoke;
@@ -796,6 +815,20 @@ typedef struct job {
   int done;
 } job_t;
 
+/* A frame a source guest sent from inside its invoke (host.frame_progress, host.frame_reverse),
+ * which runs on the Ruby thread as a job: the Ruby thread hands it back to the helper, the thread
+ * making the engine call, since the engine delivers its progress events and runs its hooks there
+ * (see hand_frame). */
+typedef struct {
+  host_t *host;
+  const uint8_t *data;
+  size_t len;
+  int reverse;
+  ext_pledge_status status;
+  ext_pledge_buffer answer; /* a reverse_response frame */
+  int done;
+} frame_job;
+
 typedef struct {
   host_t *host;
   int op;
@@ -810,12 +843,22 @@ typedef struct {
   int woken;   /* Ruby asked the waiting thread to handle an interrupt */
   int waited;  /* the wait ran: rb_thread_call_without_gvl2 skips it when an interrupt is pending */
   job_t *job;  /* a hook waiting to run on the Ruby thread */
+  frame_job *frame; /* a frame the Ruby thread handed back, waiting for the helper */
+  /* host.call_json with a progress callable: ext_pledge_host_call_progress */
+  int with_progress;
+  ext_pledge_progress_options rate;
+  VALUE progress;       /* the callable, or Qnil */
+  VALUE progress_error; /* what it raised: its later events are dropped, and this is raised */
 } blocking_call;
 
+/* helper_call is the call a helper is making; serving_call the call whose job the Ruby thread
+ * is running, if any. */
 #ifdef _MSC_VER
 static __declspec(thread) blocking_call *helper_call;
+static __declspec(thread) blocking_call *serving_call;
 #else
 static __thread blocking_call *helper_call;
+static __thread blocking_call *serving_call;
 #endif
 
 static void run_engine_call(blocking_call *c) {
@@ -824,7 +867,10 @@ static void run_engine_call(blocking_call *c) {
   helper_call = c;
   switch (c->op) {
   case OP_START: c->status = api->start(handle, &c->options); break;
-  case OP_CALL: c->status = api->call(handle, c->data, c->len, &c->options, &c->out); break;
+  case OP_CALL:
+    c->status = c->with_progress ? api->call_progress(handle, c->data, c->len, &c->options, &c->rate, &c->out)
+                                 : api->call(handle, c->data, c->len, &c->options, &c->out);
+    break;
   case OP_INVOKE: c->status = api->invoke(handle, c->data, c->len, &c->options, &c->out); break;
   case OP_SERVE: c->status = api->serve_reverse(handle, &c->options); break;
   default: c->status = api->drain(handle, &c->options); break;
@@ -860,8 +906,22 @@ static int helper_start(helper_t *t, blocking_call *c) { return pthread_create(t
 static void helper_join(helper_t t) { pthread_join(t, NULL); }
 #endif
 
+/* On the helper: one frame the Ruby thread handed back. */
+static void run_frame(frame_job *f) {
+  const engine_api *api = f->host->api;
+  ext_pledge_host *handle = f->host->handle;
+  ext_pledge_reverse_ticket *ticket = NULL;
+  if (!f->reverse) {
+    f->status = api->backend_progress(handle, f->data, f->len, NULL);
+    return;
+  }
+  f->status = api->backend_reverse_admit(handle, f->data, f->len, &ticket, &f->answer);
+  if (!f->status && ticket) f->status = api->backend_reverse_run(handle, ticket, NULL, &f->answer);
+}
+
 /* Runs fn on the Ruby thread: on a helper, it is handed to the thread waiting for the call;
- * otherwise this thread made the call without the lock and takes it back. */
+ * otherwise this thread made the call without the lock and takes it back. While it runs, the
+ * helper hands the engine the frames it hands back. */
 static void with_ruby(void *(*fn)(void *), void *arg) {
   blocking_call *c = helper_call;
   if (!c) {
@@ -873,8 +933,111 @@ static void with_ruby(void *(*fn)(void *), void *arg) {
   while (c->job) cond_wait(&c->changed, &c->mu); /* one hook at a time */
   c->job = &job;
   cond_broadcast(&c->changed);
-  while (!job.done) cond_wait(&c->changed, &c->mu);
+  while (!job.done) {
+    frame_job *f = c->frame;
+    if (!f) {
+      cond_wait(&c->changed, &c->mu);
+      continue;
+    }
+    c->frame = NULL;
+    lock_unlock(&c->mu);
+    run_frame(f); /* its hooks and progress come back through with_ruby, on this thread */
+    lock_lock(&c->mu);
+    f->done = 1;
+    cond_broadcast(&c->changed);
+  }
   lock_unlock(&c->mu);
+}
+
+/* On the Ruby thread: runs a hook the helper handed over, and marks it run. */
+static void run_job(blocking_call *c, job_t *job) {
+  blocking_call *outer = serving_call;
+  serving_call = c;
+  job->fn(job->arg); /* with the lock, on this thread; the hooks catch their own exceptions */
+  serving_call = outer;
+  lock_lock(&c->mu);
+  job->done = 1;
+  c->job = NULL;
+  cond_broadcast(&c->changed);
+  lock_unlock(&c->mu);
+}
+
+typedef struct {
+  blocking_call *c;
+  frame_job *f;
+} frame_wait;
+
+static void *wait_frame(void *arg) {
+  frame_wait *w = (frame_wait *)arg;
+  lock_lock(&w->c->mu);
+  while (!w->f->done && !w->c->job) cond_wait(&w->c->changed, &w->c->mu);
+  lock_unlock(&w->c->mu);
+  return NULL;
+}
+
+/* On the Ruby thread, inside the job of c it is running: hands f to the helper and waits for it,
+ * running the hooks it hands over meanwhile. The job steps out of c's slot while it waits, so
+ * those hooks can come in. The wait is not interrupted: a frame's hooks end by their deadline. */
+static void hand_frame(blocking_call *c, frame_job *f) {
+  frame_wait w = {c, f};
+  job_t *running;
+  lock_lock(&c->mu);
+  running = c->job;
+  c->job = NULL;
+  c->frame = f;
+  cond_broadcast(&c->changed);
+  lock_unlock(&c->mu);
+  for (;;) {
+    job_t *job;
+    int done;
+    rb_thread_call_without_gvl(wait_frame, &w, NULL, NULL);
+    lock_lock(&c->mu);
+    job = c->job;
+    done = f->done;
+    lock_unlock(&c->mu);
+    if (job) {
+      run_job(c, job);
+      continue;
+    }
+    if (done) break;
+  }
+  lock_lock(&c->mu);
+  c->job = running;
+  lock_unlock(&c->mu);
+}
+
+/* ---- progress ---- */
+
+typedef struct {
+  blocking_call *c;
+  const uint8_t *json;
+  size_t len;
+} progress_event;
+
+static VALUE progress_invoke(VALUE arg) {
+  progress_event *e = (progress_event *)arg;
+  return rb_funcall(e->c->progress, id_call, 1, rb_utf8_str_new((const char *)e->json, (long)e->len));
+}
+
+static void *progress_with_gvl(void *arg) {
+  progress_event *e = (progress_event *)arg;
+  int state = 0;
+  VALUE err;
+  if (!NIL_P(e->c->progress_error)) return NULL;
+  rb_protect(progress_invoke, (VALUE)e, &state);
+  if (state) {
+    err = rb_errinfo();
+    rb_set_errinfo(Qnil); /* never unwinds into the engine */
+    e->c->progress_error =
+        rb_obj_is_kind_of(err, rb_eException) ? err : rb_exc_new_cstr(rb_eRuntimeError, "the progress callable did not return");
+  }
+  return NULL;
+}
+
+/* The engine delivers each event on the thread making the call (caller-thread mode), the helper. */
+static void progress_cb(void *user, const uint8_t *json, size_t len) {
+  progress_event e = {(blocking_call *)user, json, len};
+  with_ruby(progress_with_gvl, &e);
 }
 
 /* Without the lock: until the call returns, a hook needs the Ruby thread, or Ruby interrupts. */
@@ -916,12 +1079,7 @@ static int serve_call(blocking_call *c) {
     c->woken = 0;
     lock_unlock(&c->mu);
     if (job) {
-      job->fn(job->arg); /* with the lock, on this thread; the hooks catch their own exceptions */
-      lock_lock(&c->mu);
-      job->done = 1;
-      c->job = NULL;
-      cond_broadcast(&c->changed);
-      lock_unlock(&c->mu);
+      run_job(c, job);
       continue;
     }
     if (done) return interrupted;
@@ -938,14 +1096,20 @@ static int serve_call(blocking_call *c) {
 
 /* Runs one engine call off the lock and returns its response (or Qnil), raising its failure, or
  * the interrupt that canceled it. */
+typedef struct {
+  VALUE callable;
+  uint32_t events_per_second, bytes_per_second;
+} progress_args;
 static VALUE blocking_status(VALUE self, int op, VALUE data, VALUE timeout, const char *action,
-                             ext_pledge_status *status);
+                             ext_pledge_status *status, const progress_args *progress);
 static VALUE blocking(VALUE self, int op, VALUE data, VALUE timeout, const char *action) {
-  return blocking_status(self, op, data, timeout, action, NULL);
+  return blocking_status(self, op, data, timeout, action, NULL, NULL);
 }
-/* As blocking; with status, the call's status is stored there instead of raised. */
+/* As blocking; with status, the call's status is stored there instead of raised; with progress,
+ * the call is ext_pledge_host_call_progress, and what the callable raised is raised once the call
+ * has returned. */
 static VALUE blocking_status(VALUE self, int op, VALUE data, VALUE timeout, const char *action,
-                             ext_pledge_status *status) {
+                             ext_pledge_status *status, const progress_args *progress) {
   host_t *h = enter(self, action);
   blocking_call c;
   ext_pledge_cancel *cancel = NULL;
@@ -957,6 +1121,16 @@ static VALUE blocking_status(VALUE self, int op, VALUE data, VALUE timeout, cons
   c.op = op;
   c.options.struct_size = (uint32_t)sizeof c.options;
   c.options.timeout_ms = timeout_ms(timeout);
+  c.progress = c.progress_error = Qnil;
+  if (progress) {
+    c.with_progress = 1;
+    c.progress = progress->callable;
+    c.rate.struct_size = (uint32_t)sizeof c.rate;
+    c.rate.deliver = progress_cb;
+    c.rate.user = &c;
+    c.rate.events_per_second = progress->events_per_second;
+    c.rate.bytes_per_second = progress->bytes_per_second;
+  }
   if (!NIL_P(data)) {
     StringValue(data);
     c.len = (size_t)RSTRING_LEN(data);
@@ -990,6 +1164,8 @@ static VALUE blocking_status(VALUE self, int op, VALUE data, VALUE timeout, cons
     h->api->buffer_free(&c.out);
   }
   if (interrupted) rb_jump_tag(interrupted); /* the interrupt that canceled the call */
+  if (!NIL_P(c.progress_error)) rb_exc_raise(c.progress_error);
+  RB_GC_GUARD(c.progress);
   if (status)
     *status = c.status;
   else if (c.status)
@@ -1003,13 +1179,62 @@ static VALUE host_start(VALUE self, VALUE timeout) {
   return Qnil;
 }
 
-/* host.call_json(request, timeout, action) -> response envelope: ext_pledge_host_call, with
- * {contract, operation, payload?} in. */
-static VALUE host_call_json(VALUE self, VALUE request, VALUE timeout, VALUE action) {
-  VALUE response = blocking(self, OP_CALL, request, timeout, StringValueCStr(action));
+static uint32_t rate_arg(VALUE n, uint32_t most) {
+  long long v = NUM2LL(n);
+  if (v < 0 || v > (long long)most) rb_raise(rb_eArgError, "the progress rate is out of range");
+  return (uint32_t)v;
+}
+
+/* host.call_json(request, timeout, action, progress, events_per_second, bytes_per_second) ->
+ * response envelope: ext_pledge_host_call, with {contract, operation, payload?} in. With a
+ * progress callable (progress.call(json)), ext_pledge_host_call_progress: the callable runs on this
+ * thread, once per event, before the call returns; zero rates are the engine's defaults. */
+static VALUE host_call_json(VALUE self, VALUE request, VALUE timeout, VALUE action, VALUE progress, VALUE events,
+                            VALUE bytes) {
+  progress_args p;
+  VALUE response;
+  if (!NIL_P(progress)) {
+    if (!rb_respond_to(progress, id_call)) rb_raise(rb_eArgError, "progress must respond to call");
+    p.callable = progress;
+    p.events_per_second = rate_arg(events, 1u << 20);
+    p.bytes_per_second = rate_arg(bytes, 1u << 30);
+  }
+  response = blocking_status(self, OP_CALL, request, timeout, StringValueCStr(action), NULL,
+                             NIL_P(progress) ? NULL : &p);
+  RB_GC_GUARD(progress);
   rb_enc_associate(response, rb_utf8_encoding());
   return response;
 }
+
+/* host.frame_progress(frame) -> 0 or an engine status; host.frame_reverse(frame) -> the
+ * reverse_response frame, or an engine status: the frames of a source guest's invoke
+ * (Engine#extension), called from inside it. Anywhere else they return closed. */
+static VALUE host_frame(VALUE self, VALUE frame, int reverse) {
+  host_t *h = get_host(self);
+  blocking_call *c = serving_call;
+  frame_job f;
+  VALUE answer = Qnil;
+  StringValue(frame);
+  if (!c || !h->handle) return INT2NUM(EXT_PLEDGE_CLOSED);
+  memset(&f, 0, sizeof f);
+  f.host = h;
+  f.len = (size_t)RSTRING_LEN(frame);
+  f.data = (uint8_t *)malloc(f.len ? f.len : 1); /* a copy: the String may move while hooks run Ruby */
+  if (!f.data) rb_raise(rb_eNoMemError, "out of memory");
+  memcpy((uint8_t *)f.data, RSTRING_PTR(frame), f.len);
+  f.reverse = reverse;
+  hand_frame(c, &f);
+  free((uint8_t *)f.data);
+  if (f.answer.data) {
+    if (!f.status) answer = rb_utf8_str_new((const char *)f.answer.data, (long)f.answer.len);
+    h->api->buffer_free(&f.answer);
+  }
+  if (f.status || !reverse) return INT2NUM(f.status);
+  return NIL_P(answer) ? INT2NUM(EXT_PLEDGE_PROTOCOL) : answer;
+}
+
+static VALUE host_frame_progress(VALUE self, VALUE frame) { return host_frame(self, frame, 0); }
+static VALUE host_frame_reverse(VALUE self, VALUE frame) { return host_frame(self, frame, 1); }
 
 /* host.invoke(request, timeout) -> response envelope bytes */
 static VALUE host_invoke(VALUE self, VALUE request, VALUE timeout) {
@@ -1182,7 +1407,7 @@ static VALUE host_serve(VALUE self, VALUE authorize, VALUE handle, VALUE timeout
 /* host.serve_reverse(timeout) -> true when it served a request, false when none came in time. */
 static VALUE host_serve_reverse(VALUE self, VALUE timeout) {
   ext_pledge_status s = EXT_PLEDGE_OK;
-  blocking_status(self, OP_SERVE, Qnil, timeout, "serve_reverse", &s);
+  blocking_status(self, OP_SERVE, Qnil, timeout, "serve_reverse", &s, NULL);
   if (s == EXT_PLEDGE_TIMEOUT) return Qfalse;
   if (s) raise_status(s, "serve_reverse");
   return Qtrue;
@@ -1361,7 +1586,9 @@ RUBY_FUNC_EXPORTED void Init_native(void) {
   cHost = rb_define_class_under(mNative, "Host", rb_cObject);
   rb_undef_alloc_func(cHost);
   rb_define_method(cHost, "start", host_start, 1);
-  rb_define_method(cHost, "call_json", host_call_json, 3);
+  rb_define_method(cHost, "call_json", host_call_json, 6);
+  rb_define_method(cHost, "frame_progress", host_frame_progress, 1);
+  rb_define_method(cHost, "frame_reverse", host_frame_reverse, 1);
   rb_define_method(cHost, "invoke", host_invoke, 2);
   rb_define_method(cHost, "drain", host_drain, 1);
   rb_define_method(cHost, "close", host_close, 0);

@@ -25,6 +25,13 @@ Add `lib` to the load path (`ruby -I pkg/ext-ruby/lib`), build and install the g
 (`gem install --local ext-io-X.Y.Z.gem`; the gems are not on RubyGems yet), or take it with Bundler from
 the `dist/ext-ruby` branch: `gem "ext-io", git: "https://github.com/webong/ext", tag: "ext-ruby-X.Y.Z"`. Requiring `"ext_io"` alone loads no area.
 
+The current release is 0.2.0, the first with source guests (`Engine#source`). With Bundler:
+
+```ruby
+gem "ext-io", git: "https://github.com/webong/ext", tag: "ext-ruby-0.2.0"
+gem "ext-io-host", git: "https://github.com/webong/ext", tag: "ext-ruby-0.2.0" # only for a host
+```
+
 - `EXT::IO::Guest.serve_stdio(descriptor, handler = nil, max_call_seconds: 30, redact_errors: false, &block)`:
   serves until EOF. `descriptor` is a Hash or the path of an `ext.io/v1` `plugin.json` (its
   runtime descriptor is derived from identity and contracts) or a bare descriptor file. The handler is the second argument or the
@@ -131,6 +138,13 @@ end
 - A domain error raises `EXT::IO::Guest::RemoteError` (also `EXT::IO::Host::RemoteError`); a host
   failure raises `EXT::IO::Host::HostError`, whose `status` is the engine's status by name
   (`denied`, `closed`, `timeout` ...).
+- `call(contract, operation, payload, timeout:, events_per_second: 0, bytes_per_second: 0) { |event| ... }`
+  (or `progress:`, anything that responds to `call`) passes the progress events of an operation
+  that declares them to the block as they come, each a Hash (`"kind"`, and `"stream"`, `"text"`,
+  `"completed"`, `"total"` or `"dropped"`), on the calling thread and before the call returns; the
+  last counts the events the limits dropped. Zero rates are the engine's defaults (50 events and
+  65536 bytes a second). What the block raises stops its events and is raised once the call has
+  returned.
 
 Every call that can block runs on a native helper thread while the calling Ruby thread waits
 without the global VM lock, so other threads keep running and may call the same host; the engine
@@ -140,9 +154,9 @@ does not, such as a signal trap or a child process ending, runs and the call goe
 runs policies on the thread making the call, the helper, which hands each to the waiting Ruby
 thread to run with the lock.
 
-Reverse calls and the guest registry run the hooks the same way, in the engine's caller-thread mode
-(`ext_pledge_host_set_reverse_mode`): a hook runs on the Ruby thread of a call that waits on the host,
-never on an engine thread.
+Reverse calls, progress events and the guest registry run the same way: every host is in the
+engine's caller-thread mode (`ext_pledge_host_set_reverse_mode`), so a hook or a progress block runs
+on the Ruby thread of a call that waits on the host, never on an engine thread.
 
 - `host.serve(authorize:, handle:, timeout:, max_payload_bytes:, max_in_flight:)`, before `start`,
   offers the plugin the operations its descriptor lists under `reverse`. The hooks get an
@@ -195,7 +209,11 @@ engine.source(descriptor, "/opt/plugins/echo/1.0.0/tree", digest) { |h| h.start 
   stopped at its deadline. Its handler must watch `EXT::IO::Guest.current_call.remaining`. Run
   in-process only the packages the host has chosen to; one that arrives from elsewhere is better
   run as a process session, which stays warm while it is open.
-- No frames yet: a descriptor that declares progress or reverse operations is refused.
+- Progress and reverse calls work as over stdio: the tree's handler reports through
+  `call.progress` and calls its host through `call.reverse`, and the host's progress block and
+  reverse hooks see them as they see a process's. The guest's invoke runs on the Ruby thread that
+  made the call, so it hands each frame back to the helper making the engine call, and runs the
+  hooks the frame brings meanwhile.
 
 ### Embedded peers
 
@@ -241,6 +259,9 @@ The transport uses same-user Unix sockets on macOS and Linux.
   inside and outside the tree, one evaluation per tree and the refusal of a tree that would
   redefine what this process has. It needs the extension and `EXT_HOST_LIBRARY`;
   `scripts/host-cases.sh` runs it too.
+- `test/test_frames_host.rb`: progress events and reverse calls on the frames conformance guest as
+  a process (`test/frames_guest.rb`) and as a source tree (`test/testdata/frames_source_guest`),
+  with the same needs.
 
 `test/frames_guest.rb` is the frames conformance guest of
 [docs/plugin-guest-frames.md](https://github.com/webong/ext/blob/main/docs/plugin-guest-frames.md)

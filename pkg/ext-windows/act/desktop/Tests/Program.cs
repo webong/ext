@@ -1,2 +1,1 @@
-DesktopFixture.Run();
-DesktopManagerTests.Run();
+DesktopsTests.Run();

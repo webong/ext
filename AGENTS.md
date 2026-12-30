@@ -187,7 +187,8 @@ of the pinned yyjson parser and the SHA-256 implementation.
 `lib/pledge` is the portable C plugin
 engine, built with CMake; all its public names are in the `ext_pledge_` name space with the side next
 (`ext_pledge_host_*` for the host ABI, `ext_pledge_guest_*` for the guest ABI and the C guest API,
-`ext_pledge_store_*`, `ext_pledge_services_call`; see its README): it is not a Go module, has no `go.mod` and is not
+`ext_pledge_store_*`, `ext_pledge_services_call`, and `ext_pledge_surface_*` for the desktop contracts' rules and a
+provider's desktops; see its README): it is not a Go module, has no `go.mod` and is not
 listed in `go.work`. Its third-party code is pinned by version and SHA-256 with
 the licences beside it. The yyjson parser lives in `util/yyjson`. The inflate
 decoder in `lib/pledge/vendor/miniz` is used by the package store to install

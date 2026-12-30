@@ -14,10 +14,6 @@ enum { HANDLE_DESKTOP = 1, HANDLE_WINDOW, HANDLE_CAPTURE, HANDLE_MEDIA };
 void handle_write(char out[HANDLE_SIZE], uint64_t prefix, unsigned kind, uint64_t id);
 bool handle_read(const char *text, uint64_t *prefix, unsigned *kind, uint64_t *id);
 
-/* wire.c: the request rules of the three contracts. Returns NULL when payload is valid, else why it
- * is not. *handle is then the handle that names the call's desktop, or NULL for a call without one. */
-extern bool wire_from_vm_host; /* the caller is the host of the VM this runs in */
-const char *wire_check(const char *contract, const char *operation, yyjson_val *payload, const char **handle);
 extern const char *const wire_events[5]; /* in the order of ext_desktop_event_kind's bits */
 
 #define MAX_FRAME_PIXELS (64 << 20) /* what one desktop's frame may hold */

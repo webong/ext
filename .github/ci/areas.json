@@ -51,7 +51,8 @@
         "examples/plugins/go/**",
         "scripts/ci/jobs/engine/pledge/**",
         "scripts/pledge-test.sh",
-        "tests/fixtures/peer/**"
+        "tests/fixtures/peer/**",
+        "tests/fixtures/system/surface/**"
       ],
       "pr_paths": [
         "util/yyjson/**",
@@ -61,7 +62,8 @@
         "examples/plugins/go/**",
         "scripts/ci/jobs/engine/pledge/**",
         "scripts/pledge-test.sh",
-        "tests/fixtures/peer/**"
+        "tests/fixtures/peer/**",
+        "tests/fixtures/system/surface/**"
       ],
       "jobs": {
         "fuzz": {
@@ -3600,6 +3602,9 @@
             "src/ctx/system/**/ios/**",
             "pkg/ext-darwin/int/model/**",
             "scripts/ci/jobs/runtime/darwin/swift.sh",
+            "pkg/ext-darwin/act/desktop/**",
+            "lib/pledge/src/surface_*",
+            "lib/pledge/include/ext_pledge_surface.h",
             "pkg/ext-darwin/act/capture/surface/Sources/ExtSurface/AppleEvent.swift",
             "pkg/ext-darwin/act/capture/surface/Tests/ExtSurfaceTests/AppleEventTests.swift",
             "tests/fixtures/system/appleevent/**",
@@ -4083,6 +4088,8 @@
             "scripts/dotnet/**",
             "scripts/ci/jobs/runtime/windows/desktop.sh",
             "pkg/ext-windows/act/desktop/**",
+            "lib/pledge/src/surface_*",
+            "lib/pledge/include/ext_pledge_surface.h",
             "pkg/ext-dotnet/ExtIO.Host/**",
             "pkg/ext-windows/act/capture/surface/**",
             "tests/fixtures/system/pointer/**",
@@ -4130,6 +4137,8 @@
             "pkg/ext-windows/act/capture/audio/**",
             "pkg/ext-windows/act/clipboard/**",
             "pkg/ext-windows/act/desktop/**",
+            "lib/pledge/src/surface_*",
+            "lib/pledge/include/ext_pledge_surface.h",
             "pkg/ext-windows/act/capture/surface/**",
             "pkg/ext-windows/web/**",
             "scripts/ci/jobs/runtime/windows/libraries.sh",

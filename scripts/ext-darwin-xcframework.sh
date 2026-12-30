@@ -84,12 +84,13 @@ done
 
 headers="$work/Headers"
 mkdir -p "$headers"
-cp "$engine/include/ext_pledge_host.h" "$engine/include/ext_pledge_author.h" "$engine/include/ext_pledge_guest.h" "$engine/wamr/ext_wamr.h" "$headers/"
+cp "$engine/include/ext_pledge_host.h" "$engine/include/ext_pledge_author.h" "$engine/include/ext_pledge_guest.h" "$engine/include/ext_pledge_surface.h" "$engine/wamr/ext_wamr.h" "$headers/"
 cat >"$headers/module.modulemap" <<'MODULE'
 module CExtPledge {
   header "ext_pledge_host.h"
   header "ext_pledge_author.h"
   header "ext_pledge_guest.h"
+  header "ext_pledge_surface.h"
   export *
 }
 // The optional WAMR host (CExtWamr.xcframework) ships no headers of its own: two

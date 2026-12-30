@@ -4,7 +4,6 @@ project(ext_linux_desktop_guest C ASM)
 # The guest that serves the compositor beside it over ext.io.pc/v1. It builds from a checkout.
 get_filename_component(REPOSITORY ${CMAKE_CURRENT_SOURCE_DIR}/../../../../.. ABSOLUTE)
 include(CTest)
-set(EXT_BUILD_HOST OFF)
 set(testing ${BUILD_TESTING})
 set(BUILD_TESTING OFF) # the engine's tests are its own
 add_subdirectory(${REPOSITORY}/lib/pledge pledge EXCLUDE_FROM_ALL)
@@ -43,7 +42,7 @@ add_executable(desktop-linux ${CMAKE_CURRENT_BINARY_DIR}/licenses.S main.c deskt
   ${REPOSITORY}/util/yyjson/yyjson.c ${REPOSITORY}/util/sha256/sha256.c)
 target_include_directories(desktop-linux PRIVATE ${REPOSITORY}/util/yyjson ${REPOSITORY}/util/sha256)
 target_compile_options(desktop-linux PRIVATE -Wall -Wextra -Werror)
-target_link_libraries(desktop-linux PRIVATE ext_linux_desktop EXT::guest_static JPEG::JPEG PNG::PNG)
+target_link_libraries(desktop-linux PRIVATE ext_linux_desktop EXT::host_static JPEG::JPEG PNG::PNG)
 target_link_options(desktop-linux PRIVATE -Wl,--as-needed)
 set_property(SOURCE ${CMAKE_CURRENT_BINARY_DIR}/licenses.S PROPERTY COMPILE_OPTIONS -I${CMAKE_CURRENT_BINARY_DIR})
 set_property(SOURCE ${CMAKE_CURRENT_BINARY_DIR}/licenses.S PROPERTY OBJECT_DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/licenses.txt)

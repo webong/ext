@@ -41,30 +41,33 @@ final class Visitor: NSObject, UIApplicationDelegate {
 
     private func visit() {
         do {
-            let key = try SealedCall.identityKey("visitor")
+            let key = try AppKey.identityKey("visitor")
+            // What it waits for is kept in files, so the process that collects an answer need not be
+            // the one that asked: iOS may end the visitor in between.
+            let client = HandoffClient(
+                identityKey: key,
+                // Where an answer would go by Universal Link; here the service carries it.
+                callbackURL: "https://visitor.example/ext/answer",
+                replayCache: NonceReplayCache(fileURL: support.appendingPathComponent("answers.seen.json")),
+                pendingFileURL: support.appendingPathComponent("pending.json"))
             // It can't be woken itself here: it waits while it is in front, or comes back later.
             let relay = try RelayClient.register(app: Self.app, publicKey: key.publicKeyBase64URL, pushToken: nil)
-            if let earlier = try collect(relay, key: key, waiting: 0) {
+            if let earlier = try collect(relay, client: client, waiting: 0) {
                 report(earlier.merging(["state": "collected"]) { $1 })
                 return
             }
-            let providerKey = try RelayClient.publicKey(of: Self.provider)
-            let (envelope, pending) = try SealedCall.request(
-                identity: Identity(id: "dev.ext.peers/echo", revision: "1"),
+            let sealed = try client.makeSealedRequest(
+                providerPublicKey: try RelayClient.publicKey(of: Self.provider),
+                targetIdentity: Identity(id: "dev.ext.peers/echo", revision: "1"),
                 contract: ContractRef(name: "example.echo", version: "v1"),
                 operation: "echo",
-                payload: ["text": Self.text],
-                providerKey: providerKey,
-                // Where an answer would go by Universal Link; here the service carries it.
-                callback: "https://visitor.example/ext/answer",
-                sender: key)
-            try savePending(loadPending() + [pending])
-            try relay.send(to: Self.provider, envelope: envelope)
-            report(["state": "sent", "request": pending.id])
-            if let answer = try collect(relay, key: key, waiting: 25) {
+                payload: try JSONSerialization.data(withJSONObject: ["text": Self.text]))
+            try relay.send(to: Self.provider, envelope: sealed.envelope)
+            report(["state": "sent", "request": sealed.pending.id])
+            if let answer = try collect(relay, client: client, waiting: 25) {
                 report(answer.merging(["state": "answered"]) { $1 })
             } else {
-                report(["state": "waiting", "request": pending.id])
+                report(["state": "waiting", "request": sealed.pending.id])
             }
         } catch {
             report(["state": "failed", "error": "\(error)"])
@@ -72,44 +75,26 @@ final class Visitor: NSObject, UIApplicationDelegate {
     }
 
     /// The first answer to a request this visitor left, waiting up to the given seconds for one.
-    private func collect(_ relay: RelayClient, key: MobilePeerIdentityKey, waiting seconds: Int) throws -> [String: Any]? {
+    /// An envelope the client cannot open as an answer to one of its requests is dropped.
+    private func collect(_ relay: RelayClient, client: HandoffClient, waiting seconds: Int) throws -> [String: Any]? {
         for attempt in 0...seconds {
             if attempt > 0 { Thread.sleep(forTimeInterval: 1) }
-            var pending = loadPending()
+            guard !(try client.pending()).isEmpty else { return nil }
             var result: [String: Any]?
             for message in try relay.inbox() where message.from == Self.provider {
-                for (index, p) in pending.enumerated() {
-                    guard let response = try? SealedCall.open(answer: message.envelope, pending: p, key: key) else { continue }
-                    pending.remove(at: index)
-                    if result == nil {
-                        if let error = response["error"] as? [String: Any] {
-                            result = ["request": p.id, "error": error["code"] as? String ?? "invalid"]
-                        } else {
-                            let payload = response["payload"] as? [String: Any]
-                            result = ["request": p.id, "echo": payload?["text"] as? String ?? ""]
-                        }
-                    }
-                    break
+                do {
+                    let reply = try client.receiveSealedResponse(message.envelope)
+                    let payload = try JSONSerialization.jsonObject(with: reply, options: [.fragmentsAllowed]) as? [String: Any]
+                    result = result ?? ["echo": payload?["text"] as? String ?? ""]
+                } catch let error as RemoteError {
+                    result = result ?? ["error": error.code]
+                } catch {
+                    continue
                 }
             }
-            try savePending(pending)
             if let result { return result }
         }
         return nil
-    }
-
-    private var pendingFile: URL {
-        support.appendingPathComponent("pending.json")
-    }
-
-    private func loadPending() -> [SealedCall.Pending] {
-        guard let data = try? Data(contentsOf: pendingFile) else { return [] }
-        return (try? JSONDecoder().decode([SealedCall.Pending].self, from: data)) ?? []
-    }
-
-    private func savePending(_ pending: [SealedCall.Pending]) throws {
-        try FileManager.default.createDirectory(at: support, withIntermediateDirectories: true)
-        try JSONEncoder().encode(Array(pending.suffix(64))).write(to: pendingFile, options: .atomic)
     }
 
     private var support: URL {

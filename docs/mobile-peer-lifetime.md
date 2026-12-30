@@ -127,15 +127,44 @@ read nor change what they said.
   whom it answers, by the caller's key, which signed the request.
 
 **The bound.** The engine lets a handoff envelope live at most five minutes
-(`handoff.outer.validate`). So B must be woken, and its answer collected, within five minutes of
-A's request. A request that waits longer is refused as `expired`. A mailbox that should hold
+(`handoff.outer.validate`), and the SDKs seal one for at most 290 seconds, leaving a margin for
+the two devices' clocks. So B must be woken and answer within 290 seconds of A's request, and A
+must collect the answer within 290 seconds of B's answering. A request that waits longer is
+refused as `expired`. A mailbox that should hold
 requests for hours needs an envelope with a longer life, and a replay record that lasts as long.
 That would be a change to the engine, made when a consumer needs it.
 
 **What belongs to Ext.** Ext names no push service and no server: the service, and how an app
 reaches it, belong to the consumer, like any remote client or routing service. What is Ext's is
 the sealed call: the envelopes, their validation, and running the request through the provider's
-service. For now that lives in the example (`SealedCall`), until a consumer needs it in the SDK.
+service. Both SDKs carry it beside the link handoff:
+
+- **The caller** seals a request with `HandoffClient.makeSealedRequest` (Swift) or
+  `HandoffPeer.Client.makeSealedRequest` (Java), and opens the answer with `receiveSealedResponse`.
+- **The provider** answers with `HandoffResponder.handleSealedRequest` (Swift) or
+  `HandoffPeer.Responder.handleSealedRequest` (Java). It gets back the sealed answer and the address
+  the caller gave for it.
+- **Envelopes as JSON bytes.** Both sides take and return each envelope as the JSON bytes of a handoff
+  envelope, for the service to carry as it likes.
+
+**What outlives the process.** iOS ends a suspended app when it likes, and a woken provider is a new
+process as often as not. So the state a sealed call needs can be kept in files instead of memory:
+
+- **The caller's requests.** `pendingFileURL` (Swift) or `pendingFile` (Java) keeps the requests still
+  waiting for an answer, so a caller started again can open an answer to a request an earlier process
+  made. `pending()` lists them.
+- **Each side's replay record.** `NonceReplayCache(fileURL:)` (Swift) or `NonceReplayCache(File)`
+  (Java) keeps the envelopes each side has seen until they expire, so a request delivered twice is
+  answered once, even by two processes.
+- **How the files behave.**
+  - Each file is changed under a lock every process takes, and replaced atomically.
+  - On iOS, a file can be read once the user has unlocked the device after it starts, so a wake on a
+    locked device can use it.
+  - A file that can't be read refuses every envelope rather than forget one.
+- **When a request counts as seen.** The provider records a request as seen before running it. So a
+  provider ended while it runs a request doesn't run it again: a call runs at most once.
+- **What a forged answer can't do.** A request is taken off the list only when an answer to it opens.
+  So an envelope from the service that merely names a request leaves it waiting for the real answer.
 
 **On the Simulator.** `examples/mobile-peers/ios` builds this. `Visitor` (`dev.other.visitor`)
 is another vendor's app, with no App Group, and it reaches the echo provider only through the

@@ -61,7 +61,8 @@ another vendor that shares nothing with them, described for
   screen it asks for background time. When that runs out, it stops listening and reports it,
   rather than leave a socket that accepts nothing. It also registers its key and push token with
   the user's service, and when a push wakes it, it answers the sealed requests waiting in its
-  inbox there (`Relay/SealedCall.swift`) through the same service.
+  inbox there through the same service (`HandoffResponder.handleSealedRequest`, with a replay
+  cache in a file, since each wake may be a new process).
 - **`Caller`** (`dev.ext.peers.caller`), of the same team, acts each time it comes to the front:
   1. it reads the ledger and lets `mobile.peer.select` choose a binding;
   2. it finds the provider's socket from the binding (`AppGroupSocketClient.sockets(in:)`);

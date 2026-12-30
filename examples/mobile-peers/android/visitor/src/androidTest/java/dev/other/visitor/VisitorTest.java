@@ -80,14 +80,17 @@ public final class VisitorTest {
         // The push of the test before let the provider past Doze for a few seconds; end that now.
         shell("cmd deviceidle tempwhitelist -r " + PROVIDER);
         shell("dumpsys battery unplug");
+        // An AOSP emulator image ships with Doze turned off (config_enableAutoPowerModes); a phone
+        // and a Google APIs image have it on. Turn it on for the test where it is off.
+        boolean wasOff = shell("dumpsys deviceidle enabled deep").trim().equals("0");
+        if (wasOff) shell("dumpsys deviceidle enable deep");
         try {
             String state = shell("dumpsys deviceidle force-idle deep");
-            assertTrue("the device dozes: " + state, state.contains("deep idle") || state.contains("IDLE"));
+            assertTrue("the device dozes: " + state, state.contains("Now forced in to deep idle mode"));
             // Doze cuts the provider off the network, the service included, so the push's allowance
             // is what lets it answer. The visitor is not cut off: it runs as the instrumented process,
             // which Android ranks with a foreground service. It plays a caller on another device.
-            // Android applies the block a moment after the device goes idle, and a slow emulator
-            // takes several seconds.
+            // Android applies the block a moment after the device goes idle.
             String blocked = networkBlock(PROVIDER);
             for (int i = 0; i < 200 && blocked != null && !blocked.contains("effective=DOZE"); i++) {
                 Thread.sleep(100);
@@ -102,6 +105,7 @@ public final class VisitorTest {
             assertEquals("woken in doze", visitor.collect(WAIT_SECONDS));
         } finally {
             shell("dumpsys deviceidle unforce");
+            if (wasOff) shell("dumpsys deviceidle disable deep");
             shell("dumpsys battery reset");
         }
     }

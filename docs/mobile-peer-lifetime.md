@@ -218,6 +218,9 @@ What the emulator showed (API 34):
   answers. Without it, the provider is still woken, but its connection to the service fails
   (`failed to connect to /10.0.2.2`), so the request waits unanswered. That is why the push must be
   high-priority: FCM holds a normal-priority message back until Doze lets the app out.
+- **An AOSP emulator image has Doze turned off.** Its `config_enableAutoPowerModes` is false, so
+  `dumpsys deviceidle force-idle` refuses until `dumpsys deviceidle enable deep`; the Google APIs
+  images, like phones, have it on. The test turns it on for its run where it is off.
 - **The test process isn't a stand-in for an app in Doze.** Android ranks an instrumented process
   with a foreground service, which Doze doesn't cut off. So the visitor, which runs as one, reaches
   the service in Doze, as a caller on another device would.

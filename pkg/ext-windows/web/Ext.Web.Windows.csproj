@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Ext.Web.Windows</AssemblyName>
-    <RootNamespace>Webong.Ext.Web.Windows</RootNamespace>
+    <RootNamespace>Ext.Web.Windows</RootNamespace>
     <PackageId>Ext.Web.Windows</PackageId>
     <Description>WebView2 workspace for Ext: document scripts and profile extensions for an application-owned WebView2, with the script policy left to the caller.</Description>
     <PackageTags>ext;windows;webview2;userscript;browser</PackageTags>

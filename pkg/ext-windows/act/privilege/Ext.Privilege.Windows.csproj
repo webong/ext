@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Ext.Privilege.Windows</AssemblyName>
-    <RootNamespace>Webong.Ext.System.Windows</RootNamespace>
+    <RootNamespace>Ext.System.Windows</RootNamespace>
     <PackageId>Ext.Privilege.Windows</PackageId>
     <Description>Windows UAC elevator with a restricted named-pipe relay and Event Log audit intent, implementing docs/adr-privilege.md Decisions 3, 9 and 10.</Description>
     <PackageTags>ext;windows;privilege;uac</PackageTags>

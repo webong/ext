@@ -2,7 +2,7 @@ using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace Webong.Ext.System.Windows;
+namespace Ext.System.Windows;
 
 internal sealed partial class Win32Surface
 {

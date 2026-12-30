@@ -1,4 +1,4 @@
-namespace Webong.Ext.System.Windows;
+namespace Ext.System.Windows;
 
 /// <summary>An explicit display snapshot, in physical desktop pixels.</summary>
 public sealed record PointerDisplay(string Id, int X, int Y, int Width, int Height,

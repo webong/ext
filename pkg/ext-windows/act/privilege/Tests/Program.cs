@@ -1,5 +1,5 @@
 using System.Text;
-using Webong.Ext.System.Windows;
+using Ext.System.Windows;
 
 static void Check(bool cond, string msg)
 {

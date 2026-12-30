@@ -1,4 +1,4 @@
-namespace Webong.Ext.Desktop.Windows;
+namespace Ext.Desktop.Windows;
 
 /// <summary>The error words of the desktop contracts, numbered as the engine numbers them.</summary>
 public enum DesktopErrorCode

@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>Ext.Desktop.Windows</AssemblyName>
-    <RootNamespace>Webong.Ext.Desktop.Windows</RootNamespace>
+    <RootNamespace>Ext.Desktop.Windows</RootNamespace>
     <PackageId>Ext.Desktop.Windows</PackageId>
     <Description>Hyper-V Host Compute Service VM desktop provider for ext.system.surface.desktop/v1 on Windows.</Description>
     <PackageTags>ext;windows;desktop;hyperv;hcs</PackageTags>

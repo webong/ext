@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Webong.Ext.System.Windows;
+namespace Ext.System.Windows;
 
 public sealed partial class WindowSurface
 {

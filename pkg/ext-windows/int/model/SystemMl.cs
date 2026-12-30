@@ -5,7 +5,7 @@ using System.Linq;
 using System.Runtime.InteropServices;
 using Microsoft.ML.OnnxRuntime;
 
-namespace Webong.Ext.ML.Windows
+namespace Ext.ML.Windows
 {
     /// <summary>
     /// Bounds and permissions fixed by the embedding application before native

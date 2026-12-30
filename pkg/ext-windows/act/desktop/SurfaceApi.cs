@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Webong.Ext.Desktop.Windows;
+namespace Ext.Desktop.Windows;
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct SurfaceSize

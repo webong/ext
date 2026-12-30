@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>Ext.ML.Windows</AssemblyName>
-    <RootNamespace>Webong.Ext.ML.Windows</RootNamespace>
+    <RootNamespace>Ext.ML.Windows</RootNamespace>
     <PackageId>Ext.ML.Windows</PackageId>
     <Description>ONNX Runtime binding for the Ext model contract: verified local model bundles and tensors for .NET.</Description>
     <PackageTags>ext;onnx;onnxruntime;model;tensor</PackageTags>

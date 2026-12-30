@@ -5,7 +5,7 @@
 // audio/v1). The testdata is EXT_SYSTEM_TESTDATA when set, else the tests/fixtures/system found by
 // walking up.
 using System.Text.Json.Nodes;
-using Webong.Ext.System.Windows;
+using Ext.System.Windows;
 
 static class Fixtures
 {

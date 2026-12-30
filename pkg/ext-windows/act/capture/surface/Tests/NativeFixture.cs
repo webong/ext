@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Text;
-using Webong.Ext.System.Windows;
+using Ext.System.Windows;
 
 internal static class NativeFixture
 {

@@ -6,7 +6,7 @@
 // EXT_CLIPBOARD_REQUIRED=1. Run it with
 // dotnet run --project pkg/ext-windows/act/clipboard/Tests.
 using System.Text;
-using Webong.Ext.System.Windows;
+using Ext.System.Windows;
 
 var required = Environment.GetEnvironmentVariable("EXT_CLIPBOARD_REQUIRED") == "1";
 var passed = 0;

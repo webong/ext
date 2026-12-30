@@ -2,7 +2,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using EXT.IO.Guest;
-using Webong.Ext.System.Windows;
+using Ext.System.Windows;
 
 bool isolatedDesktop = args is ["run", "--isolated-desktop"];
 if ((args is not ([] or ["run"]) && !isolatedDesktop) || !OperatingSystem.IsWindows() ||

@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using EXT.IO.Guest;
-using Webong.Ext.System.Windows;
+using Ext.System.Windows;
 
 if (args.Length != 1 || args[0] != "run" || !OperatingSystem.IsWindows() ||
     Environment.ProcessPath is not { } executablePath)
@@ -11,7 +11,7 @@ using var executable = File.OpenRead(executablePath);
 var revision = Convert.ToHexString(SHA256.HashData(executable)).ToLowerInvariant();
 using var sessions = new AudioSessions(new WasapiAudioBackend());
 new Guest(AudioSessions.Descriptor(revision),
-    (contract, operation, payload) => sessions.Handle(contract, operation, payload, Authorize),
+    (contract, operation, payload) => sessions.Handle(new ContractRef(contract, "v1"), operation, payload, Authorize),
     redactErrors: true).ServeStdio();
 return 0;
 

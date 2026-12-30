@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace Webong.Ext.Desktop.Windows;
+namespace Ext.Desktop.Windows;
 
 /// <summary>The size of a desktop, in points.</summary>
 public readonly record struct DesktopSize(int Width, int Height, double Scale);

@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using EXT.IO.Host;
-using Webong.Ext.System.Windows;
+using Ext.System.Windows;
 
 internal static class PackagePeerFixture
 {

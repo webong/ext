@@ -1,7 +1,7 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
 
-namespace Webong.Ext.System.Windows;
+namespace Ext.System.Windows;
 
 // A bounded RGB PNG encoder for the native BGRx DIB. It streams rows and IDAT chunks.
 internal static class SurfacePng

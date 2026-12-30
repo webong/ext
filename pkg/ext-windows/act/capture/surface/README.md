@@ -3,7 +3,7 @@
 `Ext.System.Windows` gives .NET 8 applications on Windows 10 1703 or later a local API for observing an explicitly selected window, capturing a bounded PNG, and sending window-relative pointer and keyboard input. The app chooses the window, decides which actions to allow, and owns authentication and transport.
 
 ```csharp
-using Webong.Ext.System.Windows;
+using Ext.System.Windows;
 
 var desktop = new WindowSurface();
 var target = desktop.ObserveWindow(selectedHwnd);

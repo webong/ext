@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Text.Json.Nodes;
 using Microsoft.Web.WebView2.Core;
-using Webong.Ext.Web.Windows;
+using Ext.Web.Windows;
 
 internal static class AppWebViewHostTests
 {

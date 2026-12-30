@@ -6,7 +6,7 @@ using System.Security.Cryptography;
 using System.Security.Principal;
 using System.Text;
 
-namespace Webong.Ext.System.Windows;
+namespace Ext.System.Windows;
 
 public enum PrivilegeResultCode
 {

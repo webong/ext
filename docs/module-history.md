@@ -846,3 +846,11 @@ and userscripts (`ExtWeb`, `ExtWebKit`, `io.ext.web`), and `ExtWebViewPeer` beca
 with `io.ext.audio`, `io.ext.share` and `io.ext.keyboard` for the capabilities that shared them; the
 JNI symbols and ProGuard rules follow. The mobile app-to-app peers ([ADR](adr-mobile-peers.md)) are
 new beside them: `ExtPeerMobile` and `io.ext.peer` (with `io.ext.peer.android` for Binder).
+
+### The Windows libraries' namespaces drop `Webong` (2026-12-30)
+
+The .NET libraries in `pkg/ext-windows` kept the prefix that the other SDKs dropped on 2026-12-15.
+`Webong.Ext.System.Windows` became `Ext.System.Windows`, and `Ext.Desktop.Windows`, `Ext.ML.Windows` and
+`Ext.Web.Windows` follow; `Ext.Network.Windows` never had it. There are no aliases: a program updates its
+`using` lines on its next `ext-windows` release. The NuGet package names are unchanged. A program whose own
+namespace starts with `Ext.` writes `global::System` where it names `System` in full.

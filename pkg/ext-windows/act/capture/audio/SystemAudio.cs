@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
 
-namespace Webong.Ext.System.Windows;
+namespace Ext.System.Windows;
 
 public enum AudioEndpointDirection
 {

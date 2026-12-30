@@ -52,18 +52,30 @@ serving other developers answers an unknown caller with `Decision.requireApprova
 
 ## iOS
 
-`ios/` holds two apps of one team that share the App Group `group.dev.ext.peers`, described for
+`ios/` holds two apps of one team that share the App Group `group.dev.ext.peers`, and one app of
+another vendor that shares nothing with them, described for
 [XcodeGen](https://github.com/yonaskolb/XcodeGen) in `project.yml`:
 
 - **`Provider`** (`dev.ext.peers.provider`) serves `example.echo/v1` over an `AppGroupSocketServer`
   and records its `ios_app_group` binding in the App Group's `AppGroupLedger`. When it leaves the
   screen it asks for background time. When that runs out, it stops listening and reports it,
-  rather than leave a socket that accepts nothing.
-- **`Caller`** (`dev.ext.peers.caller`) acts each time it comes to the front:
+  rather than leave a socket that accepts nothing. It also registers its key and push token with
+  the user's service, and when a push wakes it, it answers the sealed requests waiting in its
+  inbox there (`Relay/SealedCall.swift`) through the same service.
+- **`Caller`** (`dev.ext.peers.caller`), of the same team, acts each time it comes to the front:
   1. it reads the ledger and lets `mobile.peer.select` choose a binding;
   2. it finds the provider's socket from the binding (`AppGroupSocketClient.sockets(in:)`);
   3. it checks the descriptor against the binding's digest;
   4. it calls, with a bound on how long it waits.
+- **`Visitor`** (`dev.other.visitor`) is another vendor's app. It has no App Group, and it knows
+  the provider only through the user's service (`Relay/RelayClient.swift`). Each time it comes to
+  the front:
+  1. it gets the provider's key from the service;
+  2. it seals a request to that key and leaves it in the provider's inbox, and the service wakes
+     the provider with a push;
+  3. it waits up to 25 seconds for the sealed answer to reach its own inbox, then opens it.
+- **`relay-service/relay.py`** is that service, played on the Mac: inboxes, public keys, and
+  `xcrun simctl push` in place of APNs.
 
 `scripts/mobile-peers-ios.sh` runs them on the iOS Simulator and checks the lifetime rules
 ([who must be running](../../docs/mobile-peer-lifetime.md)):
@@ -77,6 +89,12 @@ serving other developers answers an unknown caller with `Decision.requireApprova
      stays behind and refuses connections.
 3. **The binding is still in the ledger.** It records where the provider serves when it runs, not
    that it is running.
+4. **Another vendor's app gets an answer from the sleeping provider.** The visitor leaves its
+   sealed request at the service, the service pushes the provider, and the woken provider
+   answers. The visitor opens the answer a few seconds later. This runs once with the provider
+   suspended and once with its process ended. The script then checks that the service carried
+   only sealed envelopes. See [waking a provider with a push](../../docs/mobile-peer-lifetime.md#waking-a-provider-with-a-push)
+   for what this needs on a device, and how the Simulator differs.
 
 ```sh
 brew install xcodegen
@@ -86,9 +104,11 @@ scripts/mobile-peers-ios.sh
 
 To open them in Xcode, run `xcodegen` in `ios/` and open `MobilePeers.xcodeproj`, which is not
 checked in.
+The script also runs the service (`python3`, on `127.0.0.1:47661`) for as long as it runs; to try
+the visitor by hand, start `relay-service/relay.py --port 47661 --simulator <udid>` first.
 
-The Simulator needs no signing team, because an ad hoc signature carries the App Group
-entitlement. A device needs a team whose membership includes App Groups; free personal teams
+The Simulator needs no signing team, because an ad hoc signature carries the App Group and push
+(`aps-environment`) entitlements. A device needs a team whose membership includes App Groups; free personal teams
 don't. The Simulator's App Group container lies under the Mac's home directory, and its path is
 too long for a Unix socket, so there the sockets go to a short directory under `/tmp`
 (`EchoPeer.socketBase`). The ledger stays in the container. The real container path is the one
@@ -105,7 +125,8 @@ in for the domain. `handoff/association.py` writes the two files the domain serv
 ## Not here yet
 
 - **A paired session between two apps.**
-- **A run on a real iPhone.** It needs a paid team for the App Group.
+- **A run on a real iPhone.** It needs a paid team, for the App Group and the push entitlement,
+  and a real push needs a service that holds the provider's team's APNs key.
 
 `ExtPeerMobileTests` (`pkg/ext-darwin`) and `scripts/mobile-peer-interop.sh` exercise those
 transports inside one process and between Swift and Java.

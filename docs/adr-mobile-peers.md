@@ -35,7 +35,7 @@ Default selection precedence in `mobile.peer.select` when a caller omits `policy
 android_binder -> ios_app_group -> paired_session -> universal_link -> wasm_local
 ```
 
-What each transport needs to be running, and why Ext keeps no provider alive with a VPN or screen-share extension, is in [mobile peer lifetime](mobile-peer-lifetime.md). [`examples/mobile-peers`](../examples/mobile-peers/README.md) runs two Android apps over Binder and two iOS apps over an App Group, through the provider being woken (Android) and ended (iOS), and on iOS another vendor's app reaching the provider through the user's service, which wakes it with a push.
+What each transport needs to be running, and why Ext keeps no provider alive with a VPN or screen-share extension, is in [mobile peer lifetime](mobile-peer-lifetime.md). [`examples/mobile-peers`](../examples/mobile-peers/README.md) runs two Android apps over Binder and two iOS apps over an App Group, through the provider being woken (Android) and ended (iOS), and on each platform another vendor's app reaching the provider through the user's service, which wakes it with a push (APNs on iOS, FCM on Android, each played on the Mac).
 
 Selection is fail-closed:
 - No candidate matching the contract, operation, and optional `identity`/`provider` returns `not_found`.

@@ -5,12 +5,17 @@ built against the SDK the way an application builds against it.
 
 ## Android
 
-`android/` holds two apps signed by one developer:
+`android/` holds two apps signed by one developer, and one app of another vendor, signed with a key
+of its own:
 
 - **`provider`** (`dev.ext.peers.provider`) serves `example.echo/v1` from `EchoPeerService`, an
   exported bound service built on `ExtBinderPeerService`. It admits callers signed with its own
   certificate, and Android tells it who the caller is: `PeerCaller` is derived from the caller's uid,
-  never from what the caller sends.
+  never from what the caller sends. It also serves apps of other vendors through the user's service
+  (`Wake`): opening it registers its key and push token there, and when a push wakes it
+  (`WakeReceiver`, where an app with Firebase has `FirebaseMessagingService`) it answers the sealed
+  requests waiting in its inbox (`HandoffPeer.Responder.handleSealedRequest`, with a replay cache in
+  a file, since each wake may be a new process).
 - **`caller`** (`dev.ext.peers.caller`) does what any caller does, in `EchoCaller`:
   1. It discovers the services that answer `io.ext.action.PEER_V1`. Its manifest declares that
      action in `<queries>`, which is what makes them visible.
@@ -18,8 +23,19 @@ built against the SDK the way an application builds against it.
   3. It records a `MobilePeerBinding` from the descriptor and what Android verified.
   4. It lets `mobile.peer.select` choose.
   5. It calls the provider.
+- **`visitor`** (`dev.other.visitor`) is another vendor's app, which the provider's certificate
+  check would turn away. It knows the provider only through the user's service, in `Visitor`:
+  1. it gets the provider's key from the service;
+  2. it seals a request to that key and leaves it in the provider's inbox, and the service wakes
+     the provider with a push;
+  3. it waits up to 25 seconds for the sealed answer to reach its own inbox, then opens it.
+- **`relay`** is the service's SDK, as each vendor's app would embed it (`RelayClient`), and the
+  identity key an app keeps (`AppKey`). The service itself is
+  [`relay-service/relay.py`](relay-service/relay.py), played on the Mac; with `--adb` it plays a
+  high-priority FCM message, exempting the app from Doze for ten seconds and sending a broadcast to
+  its package.
 
-Its instrumented tests (`EchoCallerTest`) check, across the two packages:
+The caller's instrumented tests (`EchoCallerTest`) check, across the two packages:
 
 - one provider is found, chosen and answers an echo;
 - a 300 KiB payload is refused as one Binder transaction (`invalid`) and carried over a socketpair
@@ -31,6 +47,19 @@ Its instrumented tests (`EchoCallerTest`) check, across the two packages:
   Binder the transport for a provider that may not be running
   ([who must be running](../../docs/mobile-peer-lifetime.md)).
 
+The visitor's (`VisitorTest`) check that it gets the provider's echo through the service, with the
+provider:
+
+1. in the background;
+2. with its process gone (`am kill`): the push starts it again;
+3. in Doze, after the push lets it past for a few seconds;
+4. force-stopped: no push reaches it, and the request waits at the service until the user opens the
+   provider, which answers it.
+
+The script then checks that the service carried only sealed envelopes. See
+[waking a provider with a push](../../docs/mobile-peer-lifetime.md#waking-a-provider-with-a-push)
+for what this needs with FCM, and how the emulator differs.
+
 Run them on an emulator or a connected device:
 
 ```sh
@@ -38,8 +67,10 @@ scripts/mobile-peers-android.sh            # builds the AAR first
 scripts/mobile-peers-android.sh --aar dist/ext-android-<version>/ext-android-<version>.aar
 ```
 
-It needs what `scripts/ext-android-consumer.sh` needs (Android SDK and NDK, JDK 17, Gradle 8).
-It starts the first AVD when no device is attached, and uninstalls both apps when it is done.
+It needs what `scripts/ext-android-consumer.sh` needs (Android SDK and NDK, JDK 17, Gradle 8), and
+Python 3 for the service. It starts the first AVD when no device is attached, runs the service on
+`127.0.0.1:47661` (the emulator reaches it at `10.0.2.2`, a device through `adb reverse`), makes the
+visitor's signing key for the run, and uninstalls the apps when it is done.
 On CI it is the `runtime/android (peers-emulator)` job: a pull request labelled `platform:android`
 that changes the example, the SDK's peer or guest code, or the engine's peer services runs it, and so
 does a push to `main` that changes them.
@@ -75,8 +106,9 @@ another vendor that shares nothing with them, described for
   2. it seals a request to that key and leaves it in the provider's inbox, and the service wakes
      the provider with a push;
   3. it waits up to 25 seconds for the sealed answer to reach its own inbox, then opens it.
-- **`relay-service/relay.py`** is that service, played on the Mac: inboxes, public keys, and
-  `xcrun simctl push` in place of APNs.
+- **[`relay-service/relay.py`](relay-service/relay.py)** is that service, played on the Mac:
+  inboxes, public keys, and `xcrun simctl push` in place of APNs. The Android example runs the same
+  service.
 
 `scripts/mobile-peers-ios.sh` runs them on the iOS Simulator and checks the lifetime rules
 ([who must be running](../../docs/mobile-peer-lifetime.md)):
@@ -128,6 +160,9 @@ in for the domain. `handoff/association.py` writes the two files the domain serv
 - **A paired session between two apps.**
 - **A run on a real iPhone.** It needs a paid team, for the App Group and the push entitlement,
   and a real push needs a service that holds the provider's team's APNs key.
+- **A real FCM push.** It needs a Firebase project for the provider, its `google-services.json`, and
+  a service that holds the project's credentials; the provider's `WakeReceiver` becomes a
+  `FirebaseMessagingService`.
 
 `ExtPeerMobileTests` (`pkg/ext-darwin`) and `scripts/mobile-peer-interop.sh` exercise those
 transports inside one process and between Swift and Java.

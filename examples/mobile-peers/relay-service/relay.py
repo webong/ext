@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The user's service, played on the Mac for the iOS mobile peers example.
+"""The user's service, played on the Mac for the mobile peers examples on iOS and Android.
 
 Apps of different vendors share nothing on an iPhone, so when app B isn't running, app A reaches it
 through a service the user signed up to and both apps know. This is a stand-in for that service:
@@ -10,14 +10,21 @@ through a service the user signed up to and both apps know. This is a stand-in f
 - an app takes the messages waiting in its own inbox.
 
 Messages are Ext handoff envelopes sealed to the recipient's key, so the service carries ciphertext
-and learns only who wrote to whom. It wakes an app with `xcrun simctl push` on the Simulator given by
---simulator; a real service sends the push through APNs with the app's token and its team's key.
+and learns only who wrote to whom. It wakes an app the way the device given allows:
+
+- --simulator UDID: `xcrun simctl push` on that iOS Simulator. A real service sends the push through
+  APNs with the app's token and its team's key.
+- --adb SERIAL: on that Android emulator or device, what a high-priority FCM data message does: it
+  exempts the app from Doze for a few seconds (`cmd deviceidle tempwhitelist`) and delivers a
+  broadcast to the app's package (`dev.ext.relay.WAKE`), which stands in for
+  FirebaseMessagingService.onMessageReceived. A real service sends it through FCM with the app's
+  registration token and its project's credentials.
 
 Not a service to deploy: it keeps everything in memory, admits any app that registers first, and
 serves plain HTTP on the loopback interface. A real one authenticates the app and the user (an
 account, App Attest), and serves HTTPS.
 
-Usage: relay.py --port PORT [--simulator UDID] [--log FILE]
+Usage: relay.py --port PORT [--simulator UDID | --adb SERIAL [--adb-path ADB]] [--log FILE]
 """
 import argparse
 import json
@@ -36,14 +43,20 @@ APP = re.compile(r"^[A-Za-z0-9.-]{1,128}$")
 # The Simulator delivers `simctl push` only with something to show; a device takes a silent push,
 # {"aps":{"content-available":1}}, sent as apns-push-type background.
 WAKE = {"aps": {"alert": {"title": "New request", "body": "An app left you a request"}, "content-available": 1}}
+# How long a high-priority FCM message lets the app use the network in Doze. FCM's own allowance is
+# a few seconds and not documented exactly; ten is in its range.
+ANDROID_ALLOWANCE_MS = 10_000
+ANDROID_WAKE = "dev.ext.relay.WAKE"
 
 
 class Relay:
-    def __init__(self, simulator, log):
+    def __init__(self, simulator, adb, adb_path, log):
         self.lock = threading.Lock()
         self.apps = {}
         self.inboxes = {}
         self.simulator = simulator
+        self.adb = adb
+        self.adb_path = adb_path
         self.log = log
 
     def record(self, event):
@@ -53,6 +66,8 @@ class Relay:
                 f.write(json.dumps(event, sort_keys=True) + "\n")
 
     def wake(self, app, token):
+        if self.adb:
+            return self.wake_android(app, token)
         if not self.simulator:
             self.record({"event": "wake", "app": app, "sent": False})
             return
@@ -61,6 +76,18 @@ class Relay:
         result = subprocess.run(["xcrun", "simctl", "push", self.simulator, app, f.name],
                                 capture_output=True, text=True, timeout=30)
         self.record({"event": "wake", "app": app, "token": token[:8], "sent": result.returncode == 0})
+
+    def wake_android(self, app, token):
+        adb = [self.adb_path, "-s", self.adb, "shell"]
+        allowed = subprocess.run(adb + ["cmd", "deviceidle", "tempwhitelist", "-d", str(ANDROID_ALLOWANCE_MS), app],
+                                 capture_output=True, text=True, timeout=30)
+        # -p names the package, which Android 8 and later require of a broadcast to a receiver
+        # declared in a manifest. Like FCM, it reaches no force-stopped app.
+        sent = subprocess.run(adb + ["am", "broadcast", "-a", ANDROID_WAKE, "-p", app],
+                              capture_output=True, text=True, timeout=30)
+        delivered = sent.returncode == 0 and "Broadcast completed" in sent.stdout
+        self.record({"event": "wake", "app": app, "token": token[:8], "sent": delivered,
+                     "allowlisted": allowed.returncode == 0})
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -163,9 +190,13 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, required=True)
     parser.add_argument("--simulator")
+    parser.add_argument("--adb")
+    parser.add_argument("--adb-path", default="adb")
     parser.add_argument("--log")
     args = parser.parse_args()
-    Handler.relay = Relay(args.simulator, args.log)
+    if args.simulator and args.adb:
+        parser.error("--simulator and --adb wake different devices; give one")
+    Handler.relay = Relay(args.simulator, args.adb, args.adb_path, args.log)
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     print(f"relay: listening on 127.0.0.1:{args.port}", flush=True)
     server.serve_forever()

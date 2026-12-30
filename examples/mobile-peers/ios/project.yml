@@ -1,6 +1,6 @@
 # Two iOS apps of one team that share an App Group and talk over Ext's ios_app_group transport,
 # and a third of another vendor that shares nothing with them and reaches the provider through a
-# service the user signed up to (relay-service/relay.py), which wakes it with a push.
+# service the user signed up to (../relay-service/relay.py), which wakes it with a push.
 # XcodeGen (https://github.com/yonaskolb/XcodeGen) generates the Xcode project from this file;
 # Run `xcodegen` here and open MobilePeers.xcodeproj, or let scripts/mobile-peers-ios.sh generate it
 # and run both apps on the Simulator.

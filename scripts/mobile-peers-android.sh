@@ -1,10 +1,16 @@
 #!/usr/bin/env bash
-# Run the two-app mobile peers example (examples/mobile-peers/android) on an emulator or device:
-# stage the AAR with ext-android-release.sh, build the provider and caller apps against it,
-# install the provider, and run the caller's instrumented tests, which find, pin and call the
-# provider over Binder (unary and a socketpair session) and wake it after the system kills it.
-# Needs the Android SDK (platform 34, build-tools, NDK), JDK 17 and Gradle (GRADLE=<path>, else
-# `gradle` on PATH, else the newest 8.x in ~/.gradle/wrapper/dists). Publishes nothing.
+# Run the mobile peers example (examples/mobile-peers/android) on an emulator or device: stage the
+# AAR with ext-android-release.sh, build the provider, caller and visitor apps against it, install
+# the provider, and run
+# - the caller's instrumented tests, which find, pin and call the provider over Binder (unary and a
+#   socketpair session) and wake it after the system kills it;
+# - the visitor's, another vendor's app signed with a key made for the run, which reaches the
+#   provider only through the user's service (examples/mobile-peers/relay-service/relay.py, on
+#   127.0.0.1:47661, playing FCM through adb) and gets its answers with the provider in the
+#   background, with its process gone, in Doze, and once force-stopped and opened again.
+# Then it checks that the service carried only sealed envelopes.
+# Needs the Android SDK (platform 34, build-tools, NDK), JDK 17 (keytool), Python 3 and Gradle
+# (GRADLE=<path>, else `gradle` on PATH, else the newest 8.x in ~/.gradle/wrapper/dists). Publishes nothing.
 # --aar <path> runs against that file instead of building one; its name must be ext-android-<version>.aar.
 # Usage: scripts/mobile-peers-android.sh [--aar <path>]
 set -euo pipefail
@@ -24,8 +30,13 @@ gradle="${GRADLE:-$(command -v gradle || { find "$HOME/.gradle/wrapper/dists" -t
 version=0.0.1
 work="$(mktemp -d "${TMPDIR:-/tmp}/ext-mobile-peers.XXXXXX")"
 emulator_pid=""
+relay_pid=""
+relay_port=47661
+reversed=""
 cleanup() {
-  for p in dev.ext.peers.caller.test dev.ext.peers.caller dev.ext.peers.provider; do
+  if [[ -n "$relay_pid" ]]; then kill "$relay_pid" 2>/dev/null || true; wait "$relay_pid" 2>/dev/null || true; fi
+  if [[ -n "$reversed" ]]; then "$adb" -s "$reversed" reverse --remove "tcp:$relay_port" >/dev/null 2>&1 || true; fi
+  for p in dev.ext.peers.caller.test dev.ext.peers.caller dev.other.visitor.test dev.other.visitor dev.ext.peers.provider; do
     "$adb" uninstall "$p" >/dev/null 2>&1 || true
   done
   if [[ -n "$emulator_pid" ]]; then "$adb" emu kill >/dev/null 2>&1 || kill "$emulator_pid" 2>/dev/null || true; fi
@@ -66,14 +77,58 @@ if [[ -z "$("$adb" devices | awk 'NR>1 && $2=="device"')" ]]; then
   sleep 10
 fi
 
-args=(-p "$work/app" -PaarDir="$work/aar" -PaarName="$aar_name" --no-daemon --console=plain)
+serial="$("$adb" devices | awk 'NR>1 && $2=="device" {print $1; exit}')"
+export ANDROID_SERIAL="$serial"
+
+# The user's service, on the Mac. The emulator reaches the Mac's loopback interface at 10.0.2.2; a
+# device reaches it through adb reverse.
+if [[ "$("$adb" shell getprop ro.kernel.qemu | tr -d '\r')" == 1 || "$("$adb" shell getprop ro.boot.qemu | tr -d '\r')" == 1 ]]; then
+  relay_url="http://10.0.2.2:$relay_port/v1/"
+else
+  "$adb" reverse "tcp:$relay_port" "tcp:$relay_port" >/dev/null
+  reversed="$serial"
+  relay_url="http://127.0.0.1:$relay_port/v1/"
+fi
+python3 examples/mobile-peers/relay-service/relay.py --port "$relay_port" --adb "$serial" --adb-path "$adb" \
+  --log "$work/relay.jsonl" >"$work/relay.out" 2>&1 &
+relay_pid=$!
+for _ in $(seq 1 50); do
+  grep -q listening "$work/relay.out" 2>/dev/null && break
+  kill -0 "$relay_pid" 2>/dev/null || { cat "$work/relay.out" >&2; echo 'the relay did not start' >&2; exit 1; }
+  sleep 0.1
+done
+
+# Another vendor's signing key, made for the run.
+keytool -genkeypair -keystore "$work/visitor.keystore" -storepass visitor -keypass visitor -alias visitor \
+  -keyalg EC -groupname secp256r1 -validity 2 -dname 'CN=Another vendor' >/dev/null 2>&1
+
+args=(-p "$work/app" -PaarDir="$work/aar" -PaarName="$aar_name" -PrelayUrl="$relay_url"
+  -PvisitorKeystore="$work/visitor.keystore" --no-daemon --console=plain)
 "$adb" logcat -c || true
-if ! "$gradle" "${args[@]}" :provider:installDebug :caller:connectedDebugAndroidTest; then
-  find "$work/app/caller/build/outputs/androidTest-results" -name '*.xml' -exec grep -h -A40 '<failure' {} + 2>/dev/null | head -200 || true
+if ! "$gradle" "${args[@]}" :provider:installDebug :caller:connectedDebugAndroidTest :visitor:connectedDebugAndroidTest; then
+  find "$work/app/caller/build/outputs/androidTest-results" "$work/app/visitor/build/outputs/androidTest-results" \
+    -name '*.xml' -exec grep -h -A40 '<failure' {} + 2>/dev/null | head -200 || true
+  echo '--- relay'
+  cat "$work/relay.out" || true
   echo '--- logcat: crash buffer'
   "$adb" logcat -d -b crash || true
   echo '--- logcat: peers, runtime'
-  "$adb" logcat -d -v threadtime | grep -E 'dev\.ext\.peers|TestRunner|AndroidRuntime|ActivityManager.*peers' | tail -300 || true
+  "$adb" logcat -d -v threadtime | grep -E 'dev\.ext\.peers|dev\.other\.visitor|ext-peers|TestRunner|AndroidRuntime|ActivityManager.*(peers|visitor)' | tail -300 || true
   exit 1
 fi
+
+# What the service held: who wrote to whom, and envelopes it cannot open.
+python3 - "$work/relay.jsonl" <<'PY'
+import json, sys
+events = [json.loads(line) for line in open(sys.argv[1])]
+messages = [e for e in events if e["event"] == "message"]
+wakes = [e for e in events if e["event"] == "wake"]
+text = open(sys.argv[1]).read()
+for secret in ("hello from another vendor", "woken from nothing", "woken in doze", "after the user opens it"):
+    assert secret not in text, f"the service saw the text {secret!r}"
+assert len(messages) >= 8, f"four requests and four answers, got {len(messages)} messages"
+assert all(set(m["envelope"]) >= {"ciphertext", "sig", "epk"} for m in messages), "every message is a sealed envelope"
+assert wakes and all(w["allowlisted"] for w in wakes), "each push let the app past Doze"
+print(f"relay: {len(messages)} sealed envelopes, {len(wakes)} pushes, no plaintext")
+PY
 echo "mobile peers example passed"

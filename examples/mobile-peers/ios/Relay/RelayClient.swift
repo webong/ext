@@ -1,7 +1,7 @@
 import Foundation
 
 /// The SDK of the service the user signed up to, as each vendor's app would embed it. It speaks to
-/// `relay-service/relay.py`, which scripts/mobile-peers-ios.sh runs on the Mac; Simulator apps reach
+/// `../relay-service/relay.py`, which scripts/mobile-peers-ios.sh runs on the Mac; Simulator apps reach
 /// the Mac's loopback interface directly. Nothing here is Ext's: which service, and how an app
 /// reaches it, are the app's choice.
 struct RelayClient {

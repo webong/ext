@@ -1,6 +1,9 @@
-// Two apps that talk to each other over Ext's Android Binder transport: a provider that serves
-// example.echo/v1 from a bound service, and a caller that finds, pins and calls it. Built from a
-// temporary copy by scripts/mobile-peers-android.sh, which passes -PaarDir and -PaarName.
+// Apps that talk to each other over Ext's Android peer transports: a provider that serves
+// example.echo/v1 from a bound service and, through the user's service (relay), to apps of other
+// vendors; a caller of the same developer that finds, pins and calls it over Binder; and a visitor of
+// another vendor that reaches it only through the relay, which wakes it with a push. Built from a
+// temporary copy by scripts/mobile-peers-android.sh, which passes -PaarDir, -PaarName, -PrelayUrl and
+// -PvisitorKeystore.
 pluginManagement {
     repositories {
         google()
@@ -16,4 +19,4 @@ dependencyResolutionManagement {
     }
 }
 rootProject.name = 'ext-mobile-peers'
-include ':provider', ':caller'
+include ':relay', ':provider', ':caller', ':visitor'

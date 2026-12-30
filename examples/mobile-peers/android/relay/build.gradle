@@ -1,0 +1,26 @@
+// The SDK of the service the user signed up to, as each vendor's app would embed it, and the key an
+// app keeps. Not Ext's: which service, and how an app reaches it, are the app's choice.
+plugins {
+    id 'com.android.library'
+}
+
+android {
+    namespace 'dev.ext.relay'
+    compileSdk 34
+    defaultConfig {
+        minSdk 24
+        // Where the service is. The emulator reaches the Mac's loopback interface at 10.0.2.2; a
+        // device reaches it through `adb reverse` at 127.0.0.1.
+        buildConfigField 'String', 'RELAY_URL',
+                "\"${providers.gradleProperty('relayUrl').getOrElse('http://10.0.2.2:47661/v1/')}\""
+    }
+    buildFeatures { buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    implementation name: providers.gradleProperty('aarName').get(), ext: 'aar'
+}

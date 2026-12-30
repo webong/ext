@@ -299,6 +299,18 @@
           ]
         },
         "windows-msvc": {
+          "pr_platform_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/CMakeLists.txt",
+            "lib/pledge/cmake/**",
+            "lib/pledge/include/**",
+            "lib/pledge/src/**",
+            "lib/pledge/tests/**",
+            "lib/pledge/vendor/**",
+            "scripts/pledge-test.sh",
+            "scripts/ci/jobs/engine/pledge/windows-msvc.sh"
+          ],
           "cells": [
             {
               "name": "engine/pledge (windows-msvc, windows-latest)",
@@ -311,8 +323,7 @@
                 "go": "1.27.x",
                 "go_cache": "true",
                 "msvc": "true"
-              },
-              "continue_on_error": true
+              }
             }
           ]
         }
@@ -377,6 +388,14 @@
           ]
         },
         "windows-msvc": {
+          "pr_platform_paths": [
+            "lib/ledger/CMakeLists.txt",
+            "lib/ledger/include/**",
+            "lib/ledger/src/**",
+            "lib/ledger/tests/**",
+            "scripts/ledger-test.sh",
+            "scripts/ci/jobs/engine/ledger/windows-msvc.sh"
+          ],
           "cells": [
             {
               "name": "engine/ledger (windows-msvc, windows-latest)",
@@ -387,8 +406,7 @@
               },
               "setup": {
                 "msvc": "true"
-              },
-              "continue_on_error": true
+              }
             }
           ]
         }
@@ -454,6 +472,16 @@
           ]
         },
         "windows-msvc": {
+          "pr_platform_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/agenda/CMakeLists.txt",
+            "lib/agenda/include/**",
+            "lib/agenda/src/**",
+            "lib/agenda/tests/**",
+            "scripts/agenda-test.sh",
+            "scripts/ci/jobs/engine/agenda/windows-msvc.sh"
+          ],
           "cells": [
             {
               "name": "engine/agenda (windows-msvc, windows-latest)",
@@ -464,8 +492,7 @@
               },
               "setup": {
                 "msvc": "true"
-              },
-              "continue_on_error": true
+              }
             }
           ]
         }

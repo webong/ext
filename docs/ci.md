@@ -97,7 +97,10 @@ Every language job in `runtime/*` lists `lib/ledger/**` in its paths, so a chang
 bind it as well as the `engine/ledger` area.
 The PHP, Lua, Python, .NET, and TypeScript SDKs have their own path rules. Shared engine changes
 and conformance fixtures can select several suites. Jobs with `pr_platform_paths` can select their
-native runners for those paths when a PR has no explicit platform label.
+native runners for those paths when a PR has no explicit platform label. A PR that changes the C
+sources of `lib/pledge`, `lib/ledger` or `lib/agenda` builds and tests that library with MSVC this
+way (their `windows-msvc` jobs), since the Windows release archives are built with it; a failure there
+fails the run.
 
 | Event | Areas | Platforms |
 | --- | --- | --- |
@@ -156,8 +159,10 @@ run release.yml -f package=ext-windows -f tag=ext-windows-vX.Y.Z`). The Windows 
 the `runtime/windows (peer, windows-latest)` cell, which builds the sealed surface and WebView2 guests,
 drives them through ext and keeps the candidate packages as the artifact `windows-peer-candidates`.
 
-Adding or removing a label re-plans a pull request's run, and a newer run of the same pull request or
-branch cancels the older one. The cancelled run's `<Workflow> result` check is skipped rather than
+Adding or removing a label re-plans a pull request's run, and a newer run of the same pull request
+cancels the older one. A push to `main` never cancels another: every merge finishes its own run, so a
+failure stays on the commit that caused it. Before, the next merge cancelled it, and since a run tests
+only the paths its merge changed, the run after could pass without testing what had failed. The cancelled run's `<Workflow> result` check is skipped rather than
 failed, since the newer run reports its own; a skipped check counts as passing for a branch rule, so
 a run cancelled by hand with no newer run behind it should be re-run before merging. Pull request
 tests use Linux by default. Platform labels, `ci:full`,

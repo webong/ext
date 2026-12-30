@@ -69,6 +69,13 @@ typedef struct {
   ext_pledge_status (*create)(const ext_pledge_host_options *, const ext_pledge_backend_options *, ext_pledge_host **);
   ext_pledge_status (*start)(ext_pledge_host *, const ext_pledge_call_options *);
   ext_pledge_status (*call)(ext_pledge_host *, const uint8_t *, size_t, const ext_pledge_call_options *, ext_pledge_buffer *);
+  ext_pledge_status (*call_progress)(ext_pledge_host *, const uint8_t *, size_t, const ext_pledge_call_options *,
+                                     const ext_pledge_progress_options *, ext_pledge_buffer *);
+  ext_pledge_status (*backend_progress)(ext_pledge_host *, const uint8_t *, size_t, int *);
+  ext_pledge_status (*backend_reverse_admit)(ext_pledge_host *, const uint8_t *, size_t, ext_pledge_reverse_ticket **,
+                                             ext_pledge_buffer *);
+  ext_pledge_status (*backend_reverse_run)(ext_pledge_host *, ext_pledge_reverse_ticket *, const ext_pledge_cancel *,
+                                           ext_pledge_buffer *);
   ext_pledge_status (*invoke)(ext_pledge_host *, const uint8_t *, size_t, const ext_pledge_call_options *, ext_pledge_buffer *);
   ext_pledge_status (*drain)(ext_pledge_host *, const ext_pledge_call_options *);
   void (*close)(ext_pledge_host *);
@@ -235,6 +242,10 @@ static int core_open(lua_State *L) {
   RESOLVE(create, "ext_pledge_host_create");
   RESOLVE(start, "ext_pledge_host_start_with_options");
   RESOLVE(call, "ext_pledge_host_call");
+  RESOLVE(call_progress, "ext_pledge_host_call_progress");
+  RESOLVE(backend_progress, "ext_pledge_host_backend_progress");
+  RESOLVE(backend_reverse_admit, "ext_pledge_host_backend_reverse_admit");
+  RESOLVE(backend_reverse_run, "ext_pledge_host_backend_reverse_run");
   RESOLVE(invoke, "ext_pledge_host_invoke_with_options");
   RESOLVE(drain, "ext_pledge_host_drain_with_options");
   RESOLVE(close, "ext_pledge_host_close");
@@ -324,6 +335,7 @@ static host_ud *new_host(lua_State *L, const engine_api *api, int verify_index, 
 static ext_pledge_status create_host(host_ud *h, const char *descriptor, size_t len,
                               const ext_pledge_backend_options *backend) {
   ext_pledge_host_options options;
+  ext_pledge_status s;
   memset(&options, 0, sizeof options);
   options.abi_version = EXT_PLEDGE_HOST_ABI_VERSION;
   options.struct_size = (uint32_t)sizeof options;
@@ -332,7 +344,13 @@ static ext_pledge_status create_host(host_ud *h, const char *descriptor, size_t 
   options.verify = verify_cb;
   options.authorize = authorize_cb;
   options.user = h;
-  return h->api->create(&options, backend, &h->handle);
+  s = h->api->create(&options, backend, &h->handle);
+  /* Lua runs only on the thread that called into it, so every host runs its reverse hooks and
+   * hands over its progress events there (EXT_PLEDGE_HOST_REVERSE_CALLER_THREAD), whether or not it
+   * serves reverse calls: a process that declares reverse operations is read on an engine thread.
+   * It fails only for a host that has started, or a mode it does not know. */
+  if (!s) (void)h->api->set_reverse_mode(h->handle, EXT_PLEDGE_HOST_REVERSE_CALLER_THREAD);
+  return s;
 }
 
 /* Reads an array of strings at index into a NULL-free array; returns its count. */
@@ -452,6 +470,7 @@ typedef struct {
   size_t grant_count;
   size_t max_bytes, max_files;
   lua_State *G;        /* the guest's own state, from connect */
+  ext_pledge_host *host; /* the host it serves, which takes its progress and reverse frames */
   int runner;          /* a reference in G's registry */
   volatile int closing;
   ext_pledge_status stopped; /* why the hook stopped a call (0: it has not); the state is then
@@ -818,6 +837,50 @@ static int source_granted(const source_backend *b, const char *name) {
   return 0;
 }
 
+/* frames.progress(frame) -> true, or false and the status: a progress frame of the call in flight,
+ * handed to the engine, which checks it and passes it to the host's progress function. */
+static int source_frame_progress(lua_State *G) {
+  source_backend *b = (source_backend *)lua_touserdata(G, lua_upvalueindex(1));
+  size_t len;
+  const char *frame = luaL_checklstring(G, 1, &len);
+  ext_pledge_status s = b->closing || !b->host ? EXT_PLEDGE_CLOSED
+                                               : b->api->backend_progress(b->host, (const uint8_t *)frame, len, NULL);
+  if (!s) {
+    lua_pushboolean(G, 1);
+    return 1;
+  }
+  lua_pushboolean(G, 0);
+  lua_pushstring(G, status_name(s));
+  return 2;
+}
+
+/* frames.reverse(frame) -> the reverse_response, or nil and the status: a reverse request,
+ * admitted or refused by the engine, and when admitted its hooks run here, on this thread, before
+ * the answer comes back. */
+static int source_frame_reverse(lua_State *G) {
+  source_backend *b = (source_backend *)lua_touserdata(G, lua_upvalueindex(1));
+  size_t len;
+  const char *frame = luaL_checklstring(G, 1, &len);
+  ext_pledge_reverse_ticket *ticket = NULL;
+  ext_pledge_buffer answer = {NULL, 0};
+  ext_pledge_status s;
+  if (b->closing || !b->host) {
+    s = EXT_PLEDGE_CLOSED;
+  } else {
+    s = b->api->backend_reverse_admit(b->host, (const uint8_t *)frame, len, &ticket, &answer);
+    if (!s && ticket) s = b->api->backend_reverse_run(b->host, ticket, NULL, &answer);
+  }
+  if (s) {
+    if (answer.data) b->api->buffer_free(&answer);
+    lua_pushnil(G);
+    lua_pushstring(G, status_name(s));
+    return 2;
+  }
+  lua_pushlstring(G, answer.data ? (const char *)answer.data : "", answer.len);
+  if (answer.data) b->api->buffer_free(&answer);
+  return 1;
+}
+
 /* Runs fn on G under the hook, with the call's deadline and cancellation. Returns the status of
  * lua_pcall; a call the hook stopped breaks the backend. */
 static int source_pcall(source_backend *b, const ext_pledge_call_options *o, int args, int results) {
@@ -894,7 +957,7 @@ static ext_pledge_status source_connect(void *user, const ext_pledge_call_option
   lua_pushlightuserdata(G, &source_hook_key);
   lua_pushlightuserdata(G, b);
   lua_rawset(G, LUA_REGISTRYINDEX);
-  /* source.start(files, grants, load_text), then runner.handshake() */
+  /* source.start(files, grants, load_text, frames), then runner.handshake() */
   lua_getglobal(G, "require");
   lua_pushstring(G, "ext_io.source");
   if (lua_pcall(G, 1, 1, 0) != 0) {
@@ -914,7 +977,14 @@ static ext_pledge_status source_connect(void *user, const ext_pledge_call_option
     lua_rawseti(G, -2, (int)(i + 1));
   }
   lua_pushcfunction(G, source_load_text);
-  if (source_pcall(b, o, 3, 1) != 0) {
+  lua_newtable(G); /* the engine's side of the guest's frames */
+  lua_pushlightuserdata(G, b);
+  lua_pushcclosure(G, source_frame_progress, 1);
+  lua_setfield(G, -2, "progress");
+  lua_pushlightuserdata(G, b);
+  lua_pushcclosure(G, source_frame_reverse, 1);
+  lua_setfield(G, -2, "reverse");
+  if (source_pcall(b, o, 4, 1) != 0) {
     b->broken = 1;
     return source_failure(b, EXT_PLEDGE_INVALID);
   }
@@ -1033,6 +1103,7 @@ static int engine_source(lua_State *L) {
   h = new_host(L, e->api, 9, 10);
   memset(&ext, 0, sizeof ext);
   ext.struct_size = (uint32_t)EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT_V1_SIZE;
+  ext.flags = EXT_PLEDGE_BACKEND_FRAMES; /* the guest's progress and reverse frames go to the engine */
   ext.user = b;
   ext.connect = source_connect;
   ext.invoke = source_invoke;
@@ -1048,6 +1119,7 @@ static int engine_source(lua_State *L) {
     source_release(b); /* ownership stays with the caller on a failed create */
     return raise_status(L, s, "create");
   }
+  b->host = h->handle;
   return 1;
 }
 
@@ -1108,6 +1180,41 @@ static int host_start(lua_State *L) {
 typedef ext_pledge_status (*exchange_fn)(ext_pledge_host *, const uint8_t *, size_t, const ext_pledge_call_options *,
                                   ext_pledge_buffer *);
 
+/* The progress of one call: the Lua function (at a stack index of the calling thread) that
+ * receives each event as JSON, and the first error it raised, which stops its events. The engine
+ * delivers every event on the calling thread (create_host's mode), before the call returns. */
+typedef struct {
+  lua_State *L;
+  int fn;
+  int failed;
+  int error_ref;
+} progress_ctx;
+
+static void progress_cb(void *user, const uint8_t *json, size_t len) {
+  progress_ctx *p = (progress_ctx *)user;
+  lua_State *L = p->L;
+  int top;
+  if (p->failed) return;
+  top = lua_gettop(L);
+  if (!lua_checkstack(L, 3)) {
+    p->failed = 1;
+    return;
+  }
+  lua_pushvalue(L, p->fn);
+  lua_pushlstring(L, (const char *)json, len);
+  if (lua_pcall(L, 1, 0, 0) != 0) {
+    p->failed = 1;
+    p->error_ref = luaL_ref(L, LUA_REGISTRYINDEX); /* never unwinds into the engine */
+  }
+  lua_settop(L, top);
+}
+
+static uint32_t rate_arg(lua_State *L, int index, lua_Number most) {
+  lua_Number n = luaL_optnumber(L, index, 0);
+  luaL_argcheck(L, n >= 0 && n <= most && n == (lua_Number)(uint32_t)n, index, "out of range");
+  return (uint32_t)n;
+}
+
 static int exchange(lua_State *L, int use_call, const char *action) {
   host_ud *h = enter(L, action);
   size_t len;
@@ -1117,13 +1224,34 @@ static int exchange(lua_State *L, int use_call, const char *action) {
   ext_pledge_buffer out = {NULL, 0};
   ext_pledge_status s;
   lua_State *outer = active_L;
+  progress_ctx progress = {NULL, 0, 0, LUA_NOREF};
+  ext_pledge_progress_options rate;
+  int with_progress = use_call && !lua_isnoneornil(L, 5);
+  if (with_progress) {
+    luaL_checktype(L, 5, LUA_TFUNCTION);
+    memset(&rate, 0, sizeof rate);
+    rate.struct_size = (uint32_t)sizeof rate;
+    rate.deliver = progress_cb;
+    rate.user = &progress;
+    rate.events_per_second = rate_arg(L, 6, 1048576.0);
+    rate.bytes_per_second = rate_arg(L, 7, 1073741824.0);
+    progress.L = L;
+    progress.fn = 5;
+  }
   h->busy = 1;
   h->L = L;
   active_L = L;
-  s = fn(h->handle, (const uint8_t *)data, len, &o, &out);
+  if (with_progress) s = h->api->call_progress(h->handle, (const uint8_t *)data, len, &o, &rate, &out);
+  else s = fn(h->handle, (const uint8_t *)data, len, &o, &out);
   h->L = NULL;
   h->busy = 0;
   active_L = outer;
+  if (progress.error_ref != LUA_NOREF) {
+    if (out.data) h->api->buffer_free(&out);
+    lua_rawgeti(L, LUA_REGISTRYINDEX, progress.error_ref);
+    luaL_unref(L, LUA_REGISTRYINDEX, progress.error_ref);
+    return lua_error(L); /* the progress function's own error, once the call has returned */
+  }
   if (s) {
     if (out.data) h->api->buffer_free(&out);
     return raise_status(L, s, action);
@@ -1133,8 +1261,9 @@ static int exchange(lua_State *L, int use_call, const char *action) {
   return 1;
 }
 
-/* host:call_json(request, timeout) -> response: ext_pledge_host_call, {contract, operation, payload?}
- * in and a complete response envelope out. */
+/* host:call_json(request, timeout, action, progress, events_per_second, bytes_per_second) ->
+ * response: ext_pledge_host_call, {contract, operation, payload?} in and a complete response
+ * envelope out. With progress (a function of one JSON string), ext_pledge_host_call_progress. */
 static int host_call_json(lua_State *L) { return exchange(L, 1, luaL_optstring(L, 4, "call")); }
 
 /* host:invoke(request, timeout) -> response envelope bytes. */

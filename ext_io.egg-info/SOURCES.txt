@@ -15,6 +15,7 @@ ext_io/host/__init__.py
 ext_io/host/_source.py
 tests/test_capability.py
 tests/test_fixtures.py
+tests/test_frames_host.py
 tests/test_guest.py
 tests/test_host.py
 tests/test_serve_frames.py

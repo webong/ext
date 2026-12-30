@@ -1,6 +1,6 @@
 Metadata-Version: 2.4
 Name: ext-io
-Version: 0.2.0
+Version: 0.3.0
 Summary: ext for Python: the plugin guest SDK for ext.io.pc/v1 over JSON lines, and a host SDK on the C engine (standard library only)
 License-Expression: MIT
 Project-URL: Homepage, https://github.com/webong/ext/tree/main/pkg/ext-python
@@ -40,6 +40,15 @@ The example uses `plugin.json`; callers choose the manifest filename. `serve_std
 file name in your code changes.
 
 Import `ext_io.guest` from this directory (add it to `PYTHONPATH`, or `pip install` it).
+
+The current release is 0.2.0, the first with source guests (`Engine.source`), from the `dist/ext-python`
+branch or the `ext-python-v0.2.0` GitHub release's wheel:
+
+```sh
+pip install "ext-io @ git+https://github.com/webong/ext@ext-python-0.2.0"
+# or
+pip install https://github.com/webong/ext/releases/download/ext-python-v0.2.0/ext_io-0.2.0-py3-none-any.whl
+```
 
 - `serve_stdio(descriptor, handler, max_call_seconds=30, redact_errors=False)`:
   serves until EOF. `descriptor` is a dict or the path of an `ext.io/v1`
@@ -150,6 +159,12 @@ with engine.shared_library(descriptor, "/opt/plugins/echo/1.0.0/libecho.so") as 
   calling thread and must not call back into the host.
 - `call` returns the payload, or raises `guest.RemoteError` for a domain error and
   `host.HostError` for a host failure. `invoke` sends and returns complete envelopes as bytes.
+- `h.call(contract, operation, payload, progress=events.append, events_per_second=0,
+  bytes_per_second=0)` passes the progress events of an operation that declares them to
+  `progress` as they come, each a dict (`kind`, and `stream`, `text`, `completed`, `total` or
+  `dropped`), before the call returns; the last counts the events the limits dropped. Zero rates
+  are the engine's defaults (50 events and 65536 bytes a second). What `progress` raises stops its
+  events and is raised once the call has returned.
 - Calls may come from several threads; the engine serializes them for a process or a shared
   library, and `ctypes` releases the GIL while a call runs. `close` aborts, `drain` waits for the
   calls in flight, and leaving the `with` block (or `destroy`) frees the host.
@@ -175,7 +190,9 @@ Windows (the engine built with MinGW-w64 or MSVC).
 `tests/test_source.py` runs the same cases on the conformance guest as a `python-source` tree
 (`tests/testdata/source_guest`), then the digest, the tree's bounds and links, the package a tree
 is imported as and one import per tree; it needs `EXT_HOST_LIBRARY`, and `scripts/host-cases.sh`
-runs it too.
+runs it too. `tests/test_frames_host.py` runs progress events and reverse calls on the frames
+conformance guest as a process (`tests/frames_guest.py`) and as a source tree
+(`tests/testdata/frames_source_guest`).
 
 
 ### Source guests in this process
@@ -215,7 +232,9 @@ with engine.source(descriptor, "/opt/plugins/echo/1.0.0/tree", digest) as h:
   deadline. Its handler must watch `guest.current_call().remaining()`. Run in-process only the
   packages the host has chosen to; one that arrives from elsewhere is better run as a process
   session, which stays warm while it is open.
-- No frames yet: a descriptor that declares progress or reverse operations is refused.
+- Progress and reverse calls work as over stdio: the tree's handler reports through
+  `call.progress` and calls its host through `call.reverse`, and the host's `progress` callback
+  and reverse hooks see them as they see a process's.
 
 ### Coordinating package writes
 

@@ -321,18 +321,7 @@ class Link:
             decode_frame(data)  # the payload must read back as the host reads it
         except (ProtocolError, TypeError, ValueError, OverflowError, RecursionError):
             raise FrameError("invalid", "reverse request breaks the rules")
-        try:
-            self.write(data)
-        except (OSError, ValueError):
-            self.ended = True
-            raise FrameError("closed", "plugin connection ended")
-        # The host sends nothing but this answer during a call.
-        try:
-            raw = _read_frame(self._in)
-        except ProtocolError:
-            raise self._violated()
-        except (OSError, ValueError):
-            raw = None
+        raw = self.round_trip(data)
         if raw is None:
             self.ended = True
             raise FrameError("closed", "plugin connection ended")
@@ -346,6 +335,22 @@ class Link:
         if error is not None:
             raise error
         return result
+
+    def round_trip(self, data):
+        """Sends one encoded reverse request and returns the raw answer, or None when the
+        connection ended. Raises the FrameError of a host that broke the framing rules. A
+        transport other than standard input and output overrides it (and ``write``)."""
+        try:
+            self.write(data)
+        except (OSError, ValueError):
+            return None
+        # The host sends nothing but this answer during a call.
+        try:
+            return _read_frame(self._in)
+        except ProtocolError:
+            raise self._violated()
+        except (OSError, ValueError):
+            return None
 
     def _violated(self):
         self.failure = ProtocolError("plugin protocol violation")

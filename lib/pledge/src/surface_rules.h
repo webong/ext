@@ -7,6 +7,7 @@
 
 #define DESKTOP_CONTRACT "ext.system.surface.desktop"
 #define SESSION_CONTRACT "ext.system.surface.session"
+#define CONTROL_CONTRACT "ext.system.surface"
 #define MEDIA_CONTRACT "ext.system.media"
 
 /* As the public checks, on parsed values. *handle is the request's own text, or NULL. */

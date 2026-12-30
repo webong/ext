@@ -1,7 +1,7 @@
 # Desktops
 
 [`ext_pledge_surface.h`](include/ext_pledge_surface.h) is for programs that provide desktops, made for a caller or the user's own: it holds the
-rules of `ext.system.surface.desktop/v1` and of the two contracts served beside it, and what every
+rules of `ext.system.surface.desktop/v1` and of the contracts served beside it, and what every
 provider of such desktops does alike. It draws nothing and starts nothing; the platform packages do that.
 
 It is in the host library (`EXT::host`) and not in the guest core, so no other guest carries it.
@@ -9,7 +9,7 @@ It is in the host library (`EXT::host`) and not in the guest core, so no other g
 ## The rules
 
 `ext_pledge_surface_check_request` checks a request of `ext.system.surface.desktop/v1`,
-`ext.system.surface.session/v1`, or `ext.system.media/v1` as a desktop serves it (video, from an
+`ext.system.surface.session/v1`, `ext.system.surface/v1`, or `ext.system.media/v1` as a desktop serves it (video, from an
 endpoint whose id is the desktop's handle). `ext_pledge_surface_check_response` checks an answer of the desktop
 contract against its request. Both are held to [the shared fixtures](../../tests/fixtures/system/surface/v1/README.md).
 
@@ -61,5 +61,6 @@ from the features. The provider joins the two, and neither library knows the oth
 [`ExtDesktop`](../../pkg/ext-darwin/act/desktop/README.md) on macOS and
 [`Ext.Desktop.Windows`](../../pkg/ext-windows/act/desktop/README.md) manage their desktops with it. `ExtUserDesktop` on macOS attaches with it, for
 [`system.surface.darwin`](../../pkg/ext-darwin/act/capture/surface/Guest/README.md), and `UserDesktop` on Windows for
-[`system.surface.windows`](../../pkg/ext-windows/act/capture/surface/Guest/README.md). Its tests,
+[`system.surface.windows`](../../pkg/ext-windows/act/capture/surface/Guest/README.md).
+[`system.surface.linux`](../../pkg/ext-linux/act/capture/surface/guest/README.md) attaches to an X11 desktop with it. Its tests,
 `ext_surface_rules_test`, `ext_surface_desktops_test` and `ext_surface_user_test`, run with the engine's.

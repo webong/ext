@@ -1,4 +1,4 @@
-/* The rules of the three contracts, held to tests/fixtures/system. */
+/* The rules of the four contracts, held to tests/fixtures/system. */
 #include "surface_rules.h"
 
 #include <math.h>
@@ -80,6 +80,17 @@ static bool flag(yyjson_val *object, const char *key) {
   return !value || yyjson_is_bool(value);
 }
 
+bool ext_surface_bounds(yyjson_val *b) {
+  return in_range(b, "x", INT32_MIN, INT32_MAX) && in_range(b, "y", INT32_MIN, INT32_MAX) &&
+         in_range(b, "width", 1, INT32_MAX) && in_range(b, "height", 1, INT32_MAX);
+}
+
+static bool process_start(yyjson_val *object, bool required) {
+  yyjson_val *id = yyjson_obj_get(object, "process_start_id");
+  if (!id) return !required;
+  return string(id) && yyjson_get_len(id) <= EXT_PLEDGE_SURFACE_MAX_PROCESS_START_ID_BYTES && (!required || yyjson_get_len(id));
+}
+
 static bool env_name(yyjson_val *value) {
   const char *s = string(value);
   size_t n = yyjson_get_len(value);
@@ -139,11 +150,10 @@ static bool point(yyjson_val *input, const char *key) {
   return yyjson_is_obj(at) && only(at, " x y ") && in_range(at, "x", 0, INT32_MAX) && in_range(at, "y", 0, INT32_MAX);
 }
 
-static const char *check_input(yyjson_val *p) {
+static const char *check_input_event(yyjson_val *p) {
   yyjson_val *input = yyjson_obj_get(p, "input"), *item;
   const char *kind = text(input, "kind");
   size_t i, n;
-  if (!ext_pledge_surface_is_handle(text(p, "capture"))) return "input needs the window's latest capture";
   if (!in_range(p, "max_text_runes", 1, 1000000)) return "max_text_runes must be from 1 to 1000000";
   if (!kind || !only(input, " kind point end button delta_x delta_y text key modifiers ")) return "the input is unknown";
   if (!strncmp(kind, "pointer-", 8) && !point(input, "point")) return "pointer input needs a point";
@@ -177,6 +187,29 @@ static const char *check_input(yyjson_val *p) {
     return NULL;
   }
   return "the input kind is unknown";
+}
+
+static const char *check_input(yyjson_val *p) {
+  return ext_pledge_surface_is_handle(text(p, "capture")) ? check_input_event(p) : "input needs the window's latest capture";
+}
+
+/* A window as a list gave it, without the handle a desktop adds. */
+static const char *check_target(yyjson_val *p) {
+  yyjson_val *target = yyjson_obj_get(p, "target");
+  const char *id = text(target, "id");
+  if (!yyjson_is_obj(target) || !only(target, " id pid process_start_id bounds on_screen ") || !id || strncmp(id, "window:", 7) || !id[7] ||
+      !in_range(target, "pid", 1, INT32_MAX) || !process_start(target, true) || !ext_surface_bounds(yyjson_obj_get(target, "bounds")) ||
+      !flag(target, "on_screen"))
+    return "the target must be a window's record, with its process and bounds";
+  return NULL;
+}
+static const char *check_target_capture(yyjson_val *p) {
+  if (!in_range(p, "max_pixels", 1, 268435456) || !in_range(p, "max_bytes", 1, 1 << 30)) return "a capture limit is out of range";
+  return check_target(p);
+}
+static const char *check_target_input(yyjson_val *p) {
+  const char *why = check_target(p);
+  return why ? why : check_input_event(p);
 }
 
 /* The name of an attribute or an action: no NUL and no Unicode line break. */
@@ -259,6 +292,8 @@ static const struct rule {
     {SESSION_CONTRACT, "ax-set", " window element attribute value ", "window", 0, check_ax_set},
     {SESSION_CONTRACT, "ax-perform", " window element action ", "window", 0, check_ax_perform},
     {SESSION_CONTRACT, "close", " window ", "window", 0, NULL},
+    {CONTROL_CONTRACT, "capture", " target max_pixels max_bytes timeout_ms ", NULL, 3600000, check_target_capture},
+    {CONTROL_CONTRACT, "input", " target input max_text_runes timeout_ms ", NULL, 3600000, check_target_input},
     {MEDIA_CONTRACT, "endpoints", " ", NULL, 0, NULL},
     {MEDIA_CONTRACT, "open", " endpoint kinds durationMs ", "endpoint", 0, check_open},
     {MEDIA_CONTRACT, "read", " session ", "session", 0, NULL},
@@ -296,11 +331,6 @@ int ext_surface_request(const char *contract, const char *operation, yyjson_val 
 }
 
 /* Answers. A field the contract does not define is left alone here: a later guest may add one. */
-
-bool ext_surface_bounds(yyjson_val *b) {
-  return in_range(b, "x", INT32_MIN, INT32_MAX) && in_range(b, "y", INT32_MIN, INT32_MAX) &&
-         in_range(b, "width", 1, INT32_MAX) && in_range(b, "height", 1, INT32_MAX);
-}
 
 /* Whether an earlier item of list has the same text under key. */
 static bool repeated(yyjson_val *list, size_t index, const char *key) {
@@ -343,12 +373,6 @@ static const char *check_features(yyjson_val *f) {
     if (!strcmp(text(f, pointer ? "pointer" : "keyboard"), "unsupported")) return "an input kind needs its feature";
   }
   return NULL;
-}
-
-static bool process_start(yyjson_val *object, bool required) {
-  yyjson_val *id = yyjson_obj_get(object, "process_start_id");
-  if (!id) return !required;
-  return string(id) && yyjson_get_len(id) <= EXT_PLEDGE_SURFACE_MAX_PROCESS_START_ID_BYTES && (!required || yyjson_get_len(id));
 }
 
 static const char *check_window_list(yyjson_val *request, yyjson_val *list) {

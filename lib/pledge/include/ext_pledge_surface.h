@@ -1,8 +1,8 @@
 /* The rules of Ext's desktop contracts, and the desktops of a provider (surface.md).
  *
  * A contract is named without its version, which is v1: "ext.system.surface.desktop",
- * "ext.system.surface.session", or "ext.system.media" as a desktop serves it. Requests and
- * answers are JSON objects in UTF-8. */
+ * "ext.system.surface.session", "ext.system.surface", or "ext.system.media" as a desktop serves it.
+ * Requests and answers are JSON objects in UTF-8. */
 #ifndef EXT_PLEDGE_SURFACE_HEADER
 #define EXT_PLEDGE_SURFACE_HEADER
 
@@ -23,7 +23,7 @@ typedef enum {
   EXT_PLEDGE_SURFACE_TIMEOUT = 6,
   EXT_PLEDGE_SURFACE_UNAVAILABLE = 7,
   EXT_PLEDGE_SURFACE_CANCELED = 8,
-  EXT_PLEDGE_SURFACE_NOT_FOCUSED = 9 /* of the session contract alone */
+  EXT_PLEDGE_SURFACE_NOT_FOCUSED = 9 /* of the contracts that take input */
 } ext_pledge_surface_code;
 
 #define EXT_PLEDGE_SURFACE_MAX_POINTS 8192
@@ -62,7 +62,7 @@ EXT_PLEDGE_HOST_API int ext_pledge_surface_is_handle(const char *text);
 EXT_PLEDGE_HOST_API int ext_pledge_surface_check_request(const char *contract, const char *operation, const char *request,
                                               size_t len, uint32_t flags, char handle[EXT_PLEDGE_SURFACE_HANDLE_SIZE],
                                               const char **why);
-/* The same for an answer of the desktop contract to that request. An answer of the other two
+/* The same for an answer of the desktop contract to that request. An answer of the other
  * contracts is EXT_PLEDGE_SURFACE_UNSUPPORTED: this library does not check those. */
 EXT_PLEDGE_HOST_API int ext_pledge_surface_check_response(const char *contract, const char *operation, const char *request,
                                                size_t request_len, const char *response, size_t response_len,

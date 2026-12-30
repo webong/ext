@@ -1,10 +1,23 @@
 # `ext.peer.directory/v1`: introducing mobile peers
 
-Status: designed, not built. The contract is written down before its first consumer asks for it
-([rule 5 of capability contracts](adr-architecture.md)). Its fixtures, schema and the
-`mobile.peer.binding.validate` checks described here land when a consumer needs them, in
-tests/fixtures/peer/directory/v1 (`contract.json`, `schema.json`, `cases.json` and a README), like
-every other contract ([contract normalization](adr-contract-normalization.md)).
+Status: built. The contract's schema and cases are in
+[tests/fixtures/peer/directory/v1](../tests/fixtures/peer/directory/v1/README.md) (`contract.json`,
+`schema.json`, `cases.json`), like every other contract
+([contract normalization](adr-contract-normalization.md)). The engine holds the rules
+(`lib/pledge/services.md`):
+
+- `peer.directory.request.validate` checks a `list` request;
+- `peer.directory.answer` is the directory's side: it filters, bounds and introduces in its own name;
+- `peer.directory.result.check` is the consumer's side: steps 1 to 3 below;
+- `mobile.peer.select` applies step 4 (see [Conflicts](#conflicts)).
+
+Each mobile SDK wraps them as `PeerDirectory`: `ExtPeerMobile` in Swift, `io.ext.peer` in Java.
+
+- **A directory** declares `PeerDirectory.contract` and serves `list` with
+  `PeerDirectory.handler(directory:records:)`, given its own identity and the records it knows.
+  The handler refuses a request over 4 KiB (`too_large`) or a malformed one (`invalid`).
+- **A consumer** calls `list` over its binding to the directory, then passes the answer to
+  `PeerDirectory.introductions`. It gets the checked records back, or `invalid` or `mismatch`.
 
 ## What it is for
 
@@ -101,7 +114,8 @@ taken or refused as a whole, so a directory that serves one bad record serves no
    it is a conflict: the consumer keeps both, never uses the introduced one in place of the
    first-hand one, and reports `mismatch` if asked to pick between them. When two directories
    introduce different records for one identity, both are kept, and `mobile.peer.select` over
-   them is `ambiguous` until the user chooses.
+   them is `ambiguous` until the user chooses. [Conflicts](#conflicts) sets out how
+   `mobile.peer.select` decides.
 5. **First contact.** Before its first use of an introduced binding, the consumer connects over
    the binding's transport, which authenticates the peer against the binding's own pins. It then
    reads the peer's descriptor and compares its digest with `descriptorDigest`. If the transport
@@ -112,6 +126,25 @@ taken or refused as a whole, so a directory that serves one bad record serves no
 7. **Forget the directory.** Revoking a directory drops every introduction it made that the user
    has not yet approved. Peers the user has approved stay approved, because that approval was
    never the directory's to give.
+
+## Conflicts
+
+`mobile.peer.select` compares records per transport kind, because pins belong to a kind: a
+signing certificate pins Binder and a domain and key pin a handoff. A record of another kind is
+another route to the same peer, not a rival to it. A peer the consumer holds first-hand over
+Binder may also be introduced over a Universal Link, and the policy chooses between the two
+routes as it would between first-hand ones.
+
+For one identity and one kind, among the candidates that meet the requirement:
+
+| Candidates | `mobile.peer.select` |
+| --- | --- |
+| An introduced record equal to a first-hand one | The introduced one adds nothing and is skipped |
+| An introduced record whose pins differ from the first-hand one's | `mismatch`, whatever the policy would choose |
+| Two directories introducing different pins | `ambiguous` until the user chooses |
+| Two directories introducing the same pins | One record |
+
+`lib/pledge/testdata/v1/mobile-peer-cases.json` holds these cases.
 
 ## Why the records are not signed
 
@@ -146,6 +179,11 @@ third app, would need the named party's signature. That is a v2 question, raised
 needs it.
 
 ## Not in v1
+
+- **Where a consumer keeps what it was told, and what the user approved.** The SDKs check an answer
+  and keep nothing. The app records the introductions (in `AppGroupLedger` or the `ext.peer`
+  namespace of `lib/ledger`) and its own approval state, and drops a revoked directory's unapproved
+  introductions by their `introducedBy` (step 7).
 
 - **Publishing to a directory.** How a directory learns its records is up to the directory: its
   user adds them, or peers register through a contract or interface of its own. Desktop

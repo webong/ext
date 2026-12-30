@@ -1,0 +1,20 @@
+{
+  "contract": "ext.peer.directory",
+  "version": "v1",
+  "schema": "schema.json",
+  "operations": [
+    {
+      "name": "list",
+      "request": "Request",
+      "result": "Result"
+    }
+  ],
+  "errors": [
+    "invalid",
+    "denied",
+    "too_large",
+    "busy",
+    "timeout",
+    "canceled"
+  ]
+}

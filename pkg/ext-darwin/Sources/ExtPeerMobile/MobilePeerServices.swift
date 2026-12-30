@@ -121,6 +121,44 @@ public enum MobilePeerServices {
         input.append(UInt8(ascii: "}"))
         return try call("mobile.peer.select", input: input)
     }
+
+    /// An `ext.peer.directory/v1` `list` request, validated.
+    public static func validateDirectoryRequest(_ request: Data) throws -> Data {
+        try call("peer.directory.request.validate", input: request)
+    }
+
+    /// The directory's answer to `request` from the records it holds, each introduced in the name of
+    /// `directory` (its own identity), up to the request's limit and, with `maxBytes`, as many as fit.
+    public static func answerDirectory(directory: Data, request: Data, records: [Data], maxBytes: Int? = nil) throws -> Data {
+        var input = Data(#"{"directory":"#.utf8)
+        input.append(directory)
+        input.append(Data(#","request":"#.utf8))
+        input.append(request)
+        input.append(Data(#","bindings":["#.utf8))
+        for (idx, record) in records.enumerated() {
+            if idx > 0 { input.append(UInt8(ascii: ",")) }
+            input.append(record)
+        }
+        input.append(UInt8(ascii: "]"))
+        if let maxBytes {
+            input.append(Data(#","maxBytes":\#(maxBytes)"#.utf8))
+        }
+        input.append(UInt8(ascii: "}"))
+        return try call("peer.directory.answer", input: input)
+    }
+
+    /// The consumer's checks of a directory's answer (`docs/peer-directory.md`, steps 1 to 3), where
+    /// `directory` is the identity of the consumer's own binding to the directory.
+    public static func checkDirectoryResult(directory: Data, request: Data, result: Data) throws -> Data {
+        var input = Data(#"{"directory":"#.utf8)
+        input.append(directory)
+        input.append(Data(#","request":"#.utf8))
+        input.append(request)
+        input.append(Data(#","result":"#.utf8))
+        input.append(result)
+        input.append(UInt8(ascii: "}"))
+        return try call("peer.directory.result.check", input: input)
+    }
 }
 
 enum MobilePeerEncoding {

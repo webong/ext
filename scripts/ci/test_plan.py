@@ -318,6 +318,12 @@ class CIPlanTests(unittest.TestCase):
         self.assertNotIn("scripts/mobile-peers-android.sh",
                          Path(jobs["wamr-emulator"]["cells"][0]["android_emulator"]).read_text())
 
+    def test_peer_contract_fixtures_run_every_implementation(self):
+        # tests/fixtures/peer holds ext.peer.directory/v1, which the C engine, the Go schema check
+        # and the Swift and Java SDKs each run.
+        jobs = self.jobs(["tests/fixtures/peer/directory/v1/cases.json"])
+        self.assertTrue({"engine/pledge/posix", "runtime/java", "runtime/go/sdk", "runtime/darwin/swift"} <= jobs, jobs)
+
     def test_platform_specific_changes_use_their_runner(self):
         path = "pkg/ext-windows/web/Ext.Web.Windows.csproj"
         cells = self.cells([path])

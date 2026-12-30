@@ -1,5 +1,5 @@
 {
-  "description": "Conformance cases for mobile handoff envelopes, durable mobile peer bindings, and policy-filtered selection (lib/pledge/services.md).",
+  "description": "Conformance cases for mobile handoff envelopes, durable mobile peer bindings, policy-filtered selection and the ext.peer.directory/v1 services (lib/pledge/services.md).",
   "cases": [
     {
       "name": "outer valid request",
@@ -2722,6 +2722,2677 @@
         }
       },
       "status": "invalid"
+    },
+    {
+      "name": "directory request valid",
+      "operation": "peer.directory.request.validate",
+      "input": {
+        "contract": {
+          "name": "example.echo",
+          "version": "v1"
+        },
+        "operation": "echo"
+      },
+      "status": "ok",
+      "result": {
+        "contract": {
+          "name": "example.echo",
+          "version": "v1"
+        },
+        "operation": "echo"
+      }
+    },
+    {
+      "name": "directory request operation needs contract",
+      "operation": "peer.directory.request.validate",
+      "input": {
+        "operation": "echo"
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "directory request limit too high",
+      "operation": "peer.directory.request.validate",
+      "input": {
+        "limit": 65
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "directory answer filters by contract and operation",
+      "operation": "peer.directory.answer",
+      "input": {
+        "directory": {
+          "id": "example.dir/host",
+          "revision": "2"
+        },
+        "request": {
+          "contract": {
+            "name": "example.echo",
+            "version": "v1"
+          },
+          "operation": "echo"
+        },
+        "bindings": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.beta/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "universal_link",
+              "url": "https://peer.example/ext",
+              "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.gamma/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              },
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "ios_app_group",
+              "groupId": "group.example.shared",
+              "socketRelDir": "ext"
+            }
+          }
+        ]
+      },
+      "status": "ok",
+      "result": {
+        "bindings": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            },
+            "introducedBy": {
+              "id": "example.dir/host",
+              "revision": "2"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.gamma/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              },
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "ios_app_group",
+              "groupId": "group.example.shared",
+              "socketRelDir": "ext"
+            },
+            "introducedBy": {
+              "id": "example.dir/host",
+              "revision": "2"
+            }
+          }
+        ],
+        "truncated": false
+      }
+    },
+    {
+      "name": "directory answer filters by operation",
+      "operation": "peer.directory.answer",
+      "input": {
+        "directory": {
+          "id": "example.dir/host",
+          "revision": "2"
+        },
+        "request": {
+          "contract": {
+            "name": "example.translate",
+            "version": "v1"
+          },
+          "operation": "detect"
+        },
+        "bindings": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.beta/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "universal_link",
+              "url": "https://peer.example/ext",
+              "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.gamma/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              },
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "ios_app_group",
+              "groupId": "group.example.shared",
+              "socketRelDir": "ext"
+            }
+          }
+        ]
+      },
+      "status": "ok",
+      "result": {
+        "bindings": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.beta/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "universal_link",
+              "url": "https://peer.example/ext",
+              "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+            },
+            "introducedBy": {
+              "id": "example.dir/host",
+              "revision": "2"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.gamma/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              },
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "ios_app_group",
+              "groupId": "group.example.shared",
+              "socketRelDir": "ext"
+            },
+            "introducedBy": {
+              "id": "example.dir/host",
+              "revision": "2"
+            }
+          }
+        ],
+        "truncated": false
+      }
+    },
+    {
+      "name": "directory answer filters by identity",
+      "operation": "peer.directory.answer",
+      "input": {
+        "directory": {
+          "id": "example.dir/host",
+          "revision": "2"
+        },
+        "request": {
+          "identity": {
+            "id": "example.beta/svc",
+            "revision": "1"
+          }
+        },
+        "bindings": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.beta/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "universal_link",
+              "url": "https://peer.example/ext",
+              "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.gamma/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              },
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "ios_app_group",
+              "groupId": "group.example.shared",
+              "socketRelDir": "ext"
+            }
+          }
+        ]
+      },
+      "status": "ok",
+      "result": {
+        "bindings": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.beta/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "universal_link",
+              "url": "https://peer.example/ext",
+              "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+            },
+            "introducedBy": {
+              "id": "example.dir/host",
+              "revision": "2"
+            }
+          }
+        ],
+        "truncated": false
+      }
+    },
+    {
+      "name": "directory answer filters by transport",
+      "operation": "peer.directory.answer",
+      "input": {
+        "directory": {
+          "id": "example.dir/host",
+          "revision": "2"
+        },
+        "request": {
+          "transports": [
+            "ios_app_group",
+            "universal_link"
+          ]
+        },
+        "bindings": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.beta/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "universal_link",
+              "url": "https://peer.example/ext",
+              "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.gamma/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              },
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "ios_app_group",
+              "groupId": "group.example.shared",
+              "socketRelDir": "ext"
+            }
+          }
+        ]
+      },
+      "status": "ok",
+      "result": {
+        "bindings": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.beta/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "universal_link",
+              "url": "https://peer.example/ext",
+              "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+            },
+            "introducedBy": {
+              "id": "example.dir/host",
+              "revision": "2"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.gamma/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              },
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "ios_app_group",
+              "groupId": "group.example.shared",
+              "socketRelDir": "ext"
+            },
+            "introducedBy": {
+              "id": "example.dir/host",
+              "revision": "2"
+            }
+          }
+        ],
+        "truncated": false
+      }
+    },
+    {
+      "name": "directory answer with no filter",
+      "operation": "peer.directory.answer",
+      "input": {
+        "directory": {
+          "id": "example.dir/host",
+          "revision": "2"
+        },
+        "request": {},
+        "bindings": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.beta/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "universal_link",
+              "url": "https://peer.example/ext",
+              "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.gamma/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              },
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "ios_app_group",
+              "groupId": "group.example.shared",
+              "socketRelDir": "ext"
+            }
+          }
+        ]
+      },
+      "status": "ok",
+      "result": {
+        "bindings": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            },
+            "introducedBy": {
+              "id": "example.dir/host",
+              "revision": "2"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.beta/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "universal_link",
+              "url": "https://peer.example/ext",
+              "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+            },
+            "introducedBy": {
+              "id": "example.dir/host",
+              "revision": "2"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.gamma/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              },
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "ios_app_group",
+              "groupId": "group.example.shared",
+              "socketRelDir": "ext"
+            },
+            "introducedBy": {
+              "id": "example.dir/host",
+              "revision": "2"
+            }
+          }
+        ],
+        "truncated": false
+      }
+    },
+    {
+      "name": "directory answer nothing matches",
+      "operation": "peer.directory.answer",
+      "input": {
+        "directory": {
+          "id": "example.dir/host",
+          "revision": "2"
+        },
+        "request": {
+          "contract": {
+            "name": "example.none",
+            "version": "v1"
+          }
+        },
+        "bindings": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.beta/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "universal_link",
+              "url": "https://peer.example/ext",
+              "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.gamma/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              },
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "ios_app_group",
+              "groupId": "group.example.shared",
+              "socketRelDir": "ext"
+            }
+          }
+        ]
+      },
+      "status": "ok",
+      "result": {
+        "bindings": [],
+        "truncated": false
+      }
+    },
+    {
+      "name": "directory answer empty store",
+      "operation": "peer.directory.answer",
+      "input": {
+        "directory": {
+          "id": "example.dir/host",
+          "revision": "2"
+        },
+        "request": {},
+        "bindings": []
+      },
+      "status": "ok",
+      "result": {
+        "bindings": [],
+        "truncated": false
+      }
+    },
+    {
+      "name": "directory answer truncates at the limit",
+      "operation": "peer.directory.answer",
+      "input": {
+        "directory": {
+          "id": "example.dir/host",
+          "revision": "2"
+        },
+        "request": {
+          "limit": 2
+        },
+        "bindings": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.beta/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "universal_link",
+              "url": "https://peer.example/ext",
+              "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.gamma/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              },
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "ios_app_group",
+              "groupId": "group.example.shared",
+              "socketRelDir": "ext"
+            }
+          }
+        ]
+      },
+      "status": "ok",
+      "result": {
+        "bindings": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            },
+            "introducedBy": {
+              "id": "example.dir/host",
+              "revision": "2"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.beta/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "universal_link",
+              "url": "https://peer.example/ext",
+              "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+            },
+            "introducedBy": {
+              "id": "example.dir/host",
+              "revision": "2"
+            }
+          }
+        ],
+        "truncated": true
+      }
+    },
+    {
+      "name": "directory answer truncates to maxBytes",
+      "operation": "peer.directory.answer",
+      "input": {
+        "directory": {
+          "id": "example.dir/host",
+          "revision": "2"
+        },
+        "request": {},
+        "bindings": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.beta/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "universal_link",
+              "url": "https://peer.example/ext",
+              "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.gamma/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              },
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "ios_app_group",
+              "groupId": "group.example.shared",
+              "socketRelDir": "ext"
+            }
+          }
+        ],
+        "maxBytes": 900
+      },
+      "status": "ok",
+      "result": {
+        "bindings": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            },
+            "introducedBy": {
+              "id": "example.dir/host",
+              "revision": "2"
+            }
+          }
+        ],
+        "truncated": true
+      }
+    },
+    {
+      "name": "directory answer introduces in its own name",
+      "operation": "peer.directory.answer",
+      "input": {
+        "directory": {
+          "id": "example.dir/host",
+          "revision": "2"
+        },
+        "request": {},
+        "bindings": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            },
+            "introducedBy": {
+              "id": "example.other/dir",
+              "revision": "1"
+            }
+          }
+        ]
+      },
+      "status": "ok",
+      "result": {
+        "bindings": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            },
+            "introducedBy": {
+              "id": "example.dir/host",
+              "revision": "2"
+            }
+          }
+        ],
+        "truncated": false
+      }
+    },
+    {
+      "name": "directory answer invalid stored record",
+      "operation": "peer.directory.answer",
+      "input": {
+        "directory": {
+          "id": "example.dir/host",
+          "revision": "2"
+        },
+        "request": {},
+        "bindings": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "xyz",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            }
+          }
+        ]
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "directory answer invalid request",
+      "operation": "peer.directory.answer",
+      "input": {
+        "directory": {
+          "id": "example.dir/host",
+          "revision": "2"
+        },
+        "request": {
+          "limit": 0
+        },
+        "bindings": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.beta/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "universal_link",
+              "url": "https://peer.example/ext",
+              "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.gamma/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              },
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "ios_app_group",
+              "groupId": "group.example.shared",
+              "socketRelDir": "ext"
+            }
+          }
+        ]
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "directory answer maxBytes too small",
+      "operation": "peer.directory.answer",
+      "input": {
+        "directory": {
+          "id": "example.dir/host",
+          "revision": "2"
+        },
+        "request": {},
+        "bindings": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.beta/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "universal_link",
+              "url": "https://peer.example/ext",
+              "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.gamma/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              },
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "ios_app_group",
+              "groupId": "group.example.shared",
+              "socketRelDir": "ext"
+            }
+          }
+        ],
+        "maxBytes": 64
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "directory answer unknown field",
+      "operation": "peer.directory.answer",
+      "input": {
+        "directory": {
+          "id": "example.dir/host",
+          "revision": "2"
+        },
+        "request": {},
+        "bindings": [],
+        "page": 1
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "directory answer bad directory identity",
+      "operation": "peer.directory.answer",
+      "input": {
+        "directory": {
+          "id": "example.dir/host"
+        },
+        "request": {},
+        "bindings": []
+      },
+      "status": "invalid"
+    },
+    {
+      "name": "directory result check ok",
+      "operation": "peer.directory.result.check",
+      "input": {
+        "directory": {
+          "id": "example.dir/host",
+          "revision": "2"
+        },
+        "request": {
+          "contract": {
+            "name": "example.echo",
+            "version": "v1"
+          },
+          "operation": "echo"
+        },
+        "result": {
+          "bindings": [
+            {
+              "version": 1,
+              "identity": {
+                "id": "example.alpha/svc",
+                "revision": "1"
+              },
+              "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "contracts": [
+                {
+                  "name": "example.echo",
+                  "version": "v1",
+                  "operations": [
+                    {
+                      "name": "echo"
+                    }
+                  ]
+                }
+              ],
+              "transport": {
+                "kind": "android_binder",
+                "packageName": "org.example.peer",
+                "serviceClass": "org.example.peer.ExtService",
+                "signingCertSha256": [
+                  "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                ],
+                "supportsFd": true
+              },
+              "introducedBy": {
+                "id": "example.dir/host",
+                "revision": "2"
+              }
+            },
+            {
+              "version": 1,
+              "identity": {
+                "id": "example.gamma/svc",
+                "revision": "1"
+              },
+              "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "contracts": [
+                {
+                  "name": "example.echo",
+                  "version": "v1",
+                  "operations": [
+                    {
+                      "name": "echo"
+                    }
+                  ]
+                },
+                {
+                  "name": "example.translate",
+                  "version": "v1",
+                  "operations": [
+                    {
+                      "name": "translate"
+                    },
+                    {
+                      "name": "detect"
+                    }
+                  ]
+                }
+              ],
+              "transport": {
+                "kind": "ios_app_group",
+                "groupId": "group.example.shared",
+                "socketRelDir": "ext"
+              },
+              "introducedBy": {
+                "id": "example.dir/host",
+                "revision": "2"
+              }
+            }
+          ],
+          "truncated": false
+        }
+      },
+      "status": "ok",
+      "result": {
+        "bindings": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            },
+            "introducedBy": {
+              "id": "example.dir/host",
+              "revision": "2"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.gamma/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              },
+              {
+                "name": "example.translate",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "translate"
+                  },
+                  {
+                    "name": "detect"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "ios_app_group",
+              "groupId": "group.example.shared",
+              "socketRelDir": "ext"
+            },
+            "introducedBy": {
+              "id": "example.dir/host",
+              "revision": "2"
+            }
+          }
+        ],
+        "truncated": false
+      }
+    },
+    {
+      "name": "directory result check another directory's introduction",
+      "operation": "peer.directory.result.check",
+      "input": {
+        "directory": {
+          "id": "example.other/dir",
+          "revision": "1"
+        },
+        "request": {
+          "contract": {
+            "name": "example.echo",
+            "version": "v1"
+          },
+          "operation": "echo"
+        },
+        "result": {
+          "bindings": [
+            {
+              "version": 1,
+              "identity": {
+                "id": "example.alpha/svc",
+                "revision": "1"
+              },
+              "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "contracts": [
+                {
+                  "name": "example.echo",
+                  "version": "v1",
+                  "operations": [
+                    {
+                      "name": "echo"
+                    }
+                  ]
+                }
+              ],
+              "transport": {
+                "kind": "android_binder",
+                "packageName": "org.example.peer",
+                "serviceClass": "org.example.peer.ExtService",
+                "signingCertSha256": [
+                  "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+                ],
+                "supportsFd": true
+              },
+              "introducedBy": {
+                "id": "example.dir/host",
+                "revision": "2"
+              }
+            },
+            {
+              "version": 1,
+              "identity": {
+                "id": "example.gamma/svc",
+                "revision": "1"
+              },
+              "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "contracts": [
+                {
+                  "name": "example.echo",
+                  "version": "v1",
+                  "operations": [
+                    {
+                      "name": "echo"
+                    }
+                  ]
+                },
+                {
+                  "name": "example.translate",
+                  "version": "v1",
+                  "operations": [
+                    {
+                      "name": "translate"
+                    },
+                    {
+                      "name": "detect"
+                    }
+                  ]
+                }
+              ],
+              "transport": {
+                "kind": "ios_app_group",
+                "groupId": "group.example.shared",
+                "socketRelDir": "ext"
+              },
+              "introducedBy": {
+                "id": "example.dir/host",
+                "revision": "2"
+              }
+            }
+          ],
+          "truncated": false
+        }
+      },
+      "status": "mismatch"
+    },
+    {
+      "name": "select introduced repeat of a first-hand binding adds nothing",
+      "operation": "mobile.peer.select",
+      "input": {
+        "candidates": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            },
+            "introducedBy": {
+              "id": "example.dir/host",
+              "revision": "2"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            }
+          }
+        ],
+        "requirement": {
+          "contract": {
+            "name": "example.echo",
+            "version": "v1"
+          },
+          "operation": "echo"
+        }
+      },
+      "status": "ok",
+      "result": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "android_binder",
+          "packageName": "org.example.peer",
+          "serviceClass": "org.example.peer.ExtService",
+          "signingCertSha256": [
+            "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+          ],
+          "supportsFd": true
+        }
+      }
+    },
+    {
+      "name": "select introduced rival pins to a first-hand binding is mismatch",
+      "operation": "mobile.peer.select",
+      "input": {
+        "candidates": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+              ],
+              "supportsFd": true
+            },
+            "introducedBy": {
+              "id": "example.dir/host",
+              "revision": "2"
+            }
+          }
+        ],
+        "requirement": {
+          "contract": {
+            "name": "example.echo",
+            "version": "v1"
+          },
+          "operation": "echo"
+        }
+      },
+      "status": "mismatch"
+    },
+    {
+      "name": "select introduced rival is mismatch even when policy prefers it",
+      "operation": "mobile.peer.select",
+      "input": {
+        "candidates": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+              ],
+              "supportsFd": true
+            },
+            "introducedBy": {
+              "id": "example.dir/host",
+              "revision": "2"
+            }
+          }
+        ],
+        "requirement": {
+          "contract": {
+            "name": "example.echo",
+            "version": "v1"
+          },
+          "operation": "echo"
+        },
+        "policy": {
+          "requireStreaming": true
+        }
+      },
+      "status": "mismatch"
+    },
+    {
+      "name": "select introduced other route beside a first-hand binding",
+      "operation": "mobile.peer.select",
+      "input": {
+        "candidates": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+              ],
+              "supportsFd": true
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "universal_link",
+              "url": "https://peer.example/ext",
+              "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+            },
+            "introducedBy": {
+              "id": "example.dir/host",
+              "revision": "2"
+            }
+          }
+        ],
+        "requirement": {
+          "contract": {
+            "name": "example.echo",
+            "version": "v1"
+          },
+          "operation": "echo"
+        },
+        "policy": {
+          "preferredTransports": [
+            "universal_link"
+          ]
+        }
+      },
+      "status": "ok",
+      "result": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "universal_link",
+          "url": "https://peer.example/ext",
+          "publicKey": "BEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl9gYWJjZGVmZ2hpamtsbW5vcHFyc3R1dnd4eXp7fH1-f4A"
+        },
+        "introducedBy": {
+          "id": "example.dir/host",
+          "revision": "2"
+        }
+      }
+    },
+    {
+      "name": "select two directories with rival pins is ambiguous",
+      "operation": "mobile.peer.select",
+      "input": {
+        "candidates": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+              ],
+              "supportsFd": true
+            },
+            "introducedBy": {
+              "id": "example.dir/host",
+              "revision": "2"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+              ],
+              "supportsFd": true
+            },
+            "introducedBy": {
+              "id": "example.other/dir",
+              "revision": "1"
+            }
+          }
+        ],
+        "requirement": {
+          "contract": {
+            "name": "example.echo",
+            "version": "v1"
+          },
+          "operation": "echo"
+        }
+      },
+      "status": "ambiguous"
+    },
+    {
+      "name": "select two directories with the same pins",
+      "operation": "mobile.peer.select",
+      "input": {
+        "candidates": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+              ],
+              "supportsFd": true
+            },
+            "introducedBy": {
+              "id": "example.dir/host",
+              "revision": "2"
+            }
+          },
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+              ],
+              "supportsFd": true
+            },
+            "introducedBy": {
+              "id": "example.other/dir",
+              "revision": "1"
+            }
+          }
+        ],
+        "requirement": {
+          "contract": {
+            "name": "example.echo",
+            "version": "v1"
+          },
+          "operation": "echo"
+        }
+      },
+      "status": "ok",
+      "result": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "android_binder",
+          "packageName": "org.example.peer",
+          "serviceClass": "org.example.peer.ExtService",
+          "signingCertSha256": [
+            "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+          ],
+          "supportsFd": true
+        },
+        "introducedBy": {
+          "id": "example.dir/host",
+          "revision": "2"
+        }
+      }
+    },
+    {
+      "name": "select one directory's introduction alone",
+      "operation": "mobile.peer.select",
+      "input": {
+        "candidates": [
+          {
+            "version": 1,
+            "identity": {
+              "id": "example.alpha/svc",
+              "revision": "1"
+            },
+            "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "contracts": [
+              {
+                "name": "example.echo",
+                "version": "v1",
+                "operations": [
+                  {
+                    "name": "echo"
+                  }
+                ]
+              }
+            ],
+            "transport": {
+              "kind": "android_binder",
+              "packageName": "org.example.peer",
+              "serviceClass": "org.example.peer.ExtService",
+              "signingCertSha256": [
+                "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+              ],
+              "supportsFd": true
+            },
+            "introducedBy": {
+              "id": "example.dir/host",
+              "revision": "2"
+            }
+          }
+        ],
+        "requirement": {
+          "contract": {
+            "name": "example.echo",
+            "version": "v1"
+          },
+          "operation": "echo"
+        }
+      },
+      "status": "ok",
+      "result": {
+        "version": 1,
+        "identity": {
+          "id": "example.alpha/svc",
+          "revision": "1"
+        },
+        "descriptorDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "contracts": [
+          {
+            "name": "example.echo",
+            "version": "v1",
+            "operations": [
+              {
+                "name": "echo"
+              }
+            ]
+          }
+        ],
+        "transport": {
+          "kind": "android_binder",
+          "packageName": "org.example.peer",
+          "serviceClass": "org.example.peer.ExtService",
+          "signingCertSha256": [
+            "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+          ],
+          "supportsFd": true
+        },
+        "introducedBy": {
+          "id": "example.dir/host",
+          "revision": "2"
+        }
+      }
     }
   ]
 }

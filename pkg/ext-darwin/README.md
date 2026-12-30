@@ -9,8 +9,9 @@ system observation, and network observation libraries are SwiftPM products.
   keep installed `ext.io/v1` packages in the engine's package store and
   [publish or consume peer capabilities](#embedded-peer-hosts). `ExtPeerMobile` adds mobile
   app-to-app transports (encrypted `#ext=` Universal Link handoff, App Group ledger and compact
-  Unix-domain socket server/client, mutual-auth paired loopback sessions, and policy-driven peer
-  selection; see [mobile peers](../../docs/adr-mobile-peers.md)).
+  Unix-domain socket server/client, mutual-auth paired loopback sessions, policy-driven peer
+  selection, and introductions through a directory app, `PeerDirectory`
+  ([`ext.peer.directory/v1`](../../docs/peer-directory.md)); see [mobile peers](../../docs/adr-mobile-peers.md)).
 - **Web** (`ExtWeb`, `ExtWebKit`, `ExtWebWorkspacePeer`): the cookie, userscript and bookmarklet rules of [`src/ctx/web`](../../src/ctx/web/docs/OVERVIEW.md),
   in Swift, run against the same fixtures as Go, plus the native `WKWebView` workspace and peer host. The code is `pkg/ext-darwin/web`; this package ships it. See Web rules.
 - **System, actions, intelligence and network** (`ExtClipboard`, `ExtSurface`, `ExtHostResources`, `ExtShare`, `ExtPrivilege`, `ExtAudio`, `ExtAudioPeer`, `ExtMediaPeer`, `ExtAppleEventPeer`, `ExtPointerPeer`, `ExtML`, `ExtNetwork`): Apple-native clipboard, display/window/accessibility observation, host resources, share/keyboard extensions, privilege elevation, audio/media, typed Apple Events and pointer peers, Core ML model support, and local network observation.

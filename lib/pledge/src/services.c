@@ -1453,12 +1453,55 @@ static ext_pledge_status mp_select(yyjson_val *v, ext_pledge_buffer *out) {
     if (s)
       return s;
   }
+  /* A record a directory introduced (introducedBy) never stands in for one the
+   * consumer made first-hand (docs/peer-directory.md, step 4). Records are
+   * compared per transport kind, since pins are: a record of another kind is
+   * another route to the peer, not a rival to it. Among the candidates that meet
+   * the requirement, for one identity and one kind:
+   * - an introduced record that repeats a first-hand or earlier one (the same
+   *   transport) adds nothing and is skipped;
+   * - an introduced record whose pins differ from the first-hand one's (another
+   *   certificate, key, App Group or package) is a conflict: mismatch, whatever
+   *   the policy would choose;
+   * - two directories introducing different pins leave the choice to the user:
+   *   ambiguous. */
+  unsigned char skip[64] = {0};
+  int conflict = 0;
+  yyjson_arr_foreach(cands, i, n, c) {
+    if (absent(get(c, "introducedBy")) || !mp_binding_matches_req(c, req))
+      continue;
+    size_t j, m;
+    yyjson_val *d;
+    int first_hand = 0, first_hand_same = 0;
+    yyjson_arr_foreach(cands, j, m, d) {
+      if (j == i || !mp_binding_matches_req(d, req) ||
+          !ext_same_identity(get(c, "identity"), get(d, "identity")) ||
+          !ext_same(get(get(c, "transport"), "kind"), get(get(d, "transport"), "kind")))
+        continue;
+      int same = yyjson_equals(get(c, "transport"), get(d, "transport"));
+      if (absent(get(d, "introducedBy"))) {
+        first_hand = 1;
+        first_hand_same |= same;
+      } else if (same) {
+        if (j < i)
+          skip[i] = 1;
+      } else if (!ext_same_identity(get(c, "introducedBy"), get(d, "introducedBy"))) {
+        conflict = 1;
+      }
+    }
+    if (first_hand && !first_hand_same)
+      return EXT_PLEDGE_MISMATCH;
+    if (first_hand_same)
+      skip[i] = 1;
+  }
   int matched = 0, best_rank = 1000, best_count = 0;
   yyjson_val *best = NULL;
   yyjson_arr_foreach(cands, i, n, c) {
     if (!mp_binding_matches_req(c, req))
       continue;
     matched = 1;
+    if (skip[i])
+      continue;
     yyjson_val *t = get(c, "transport"), *kind = get(t, "kind");
     int rank = mp_transport_rank(kind, absent(preferred) ? NULL : preferred);
     if (rank < 0)
@@ -1489,11 +1532,177 @@ static ext_pledge_status mp_select(yyjson_val *v, ext_pledge_buffer *out) {
   }
   if (!matched)
     return EXT_PLEDGE_NOT_FOUND;
+  if (conflict)
+    return EXT_PLEDGE_AMBIGUOUS;
   if (!best)
     return EXT_PLEDGE_DENIED;
   if (best_count > 1)
     return EXT_PLEDGE_AMBIGUOUS;
   return output(best, out);
+}
+
+/* ext.peer.directory/v1 (docs/peer-directory.md). A `list` request, every field
+ * optional: contract, operation (needs contract), identity, transports (1..5
+ * distinct kinds) and limit (1..64, default 32). Its 4 KiB bound is on the bytes
+ * a directory receives, which the SDK's directory checks (too_large). */
+#define PD_DEFAULT_LIMIT 32
+#define PD_MAX_LIMIT 64
+#define PD_MAX_RECORDS 1024
+static int pd_request(yyjson_val *r, int64_t *limit) {
+  if (!EXT_FIELDS(r, "contract", "operation", "identity", "transports", "limit"))
+    return 0;
+  yyjson_val *contract = get(r, "contract"), *op = get(r, "operation"),
+             *id = get(r, "identity"), *ts = get(r, "transports"), *l = get(r, "limit");
+  if (!absent(contract) && (!EXT_FIELDS(contract, "name", "version") || !ext_ref(contract)))
+    return 0;
+  if (!absent(op) && (absent(contract) || !ext_text(op, 0, 0)))
+    return 0;
+  if (!absent(id) && !ext_identity(id))
+    return 0;
+  if (!absent(ts)) {
+    if (!list(ts, 1, 5))
+      return 0;
+    size_t i, n, j, m;
+    yyjson_val *t, *earlier;
+    yyjson_arr_foreach(ts, i, n, t) {
+      if (!mp_known_transport(t))
+        return 0;
+      EXT_ARR_BEFORE(ts, i, j, m, earlier)
+      if (ext_same(t, earlier)) return 0;
+    }
+  }
+  *limit = PD_DEFAULT_LIMIT;
+  if (!absent(l) && (!ext_int64(l, limit) || *limit < 1 || *limit > PD_MAX_LIMIT))
+    return 0;
+  return 1;
+}
+
+/* Whether a valid binding meets a valid request's filter. */
+static int pd_matches(yyjson_val *b, yyjson_val *r) {
+  yyjson_val *contract = get(r, "contract"), *ts = get(r, "transports");
+  if (!absent(get(r, "identity")) &&
+      !ext_same_identity(get(b, "identity"), get(r, "identity")))
+    return 0;
+  if (!absent(ts) && !contains(ts, get(get(b, "transport"), "kind")))
+    return 0;
+  if (absent(contract))
+    return 1;
+  if (!absent(get(r, "operation")))
+    return ext_lookup(b, contract, get(r, "operation")) != NULL;
+  size_t i, n;
+  yyjson_val *c;
+  yyjson_arr_foreach(get(b, "contracts"), i, n, c) if (ext_same_ref(c, contract)) return 1;
+  return 0;
+}
+
+static ext_pledge_status pd_request_validate(yyjson_val *v, ext_pledge_buffer *out) {
+  int64_t limit;
+  if (!pd_request(v, &limit))
+    return EXT_PLEDGE_INVALID;
+  return output(v, out);
+}
+
+/* The directory's side: {directory, request, bindings, maxBytes?}. Answers with
+ * the records that meet the filter, up to the limit and, when maxBytes is given
+ * (a handoff carries 32 KiB), as many as fit in that many bytes, each one
+ * introduced in the directory's own name. A record the directory holds that is
+ * not a valid binding is its own fault: invalid. */
+static ext_pledge_status pd_answer(yyjson_val *v, ext_pledge_buffer *out) {
+  if (!EXT_FIELDS(v, "directory", "request", "bindings", "maxBytes"))
+    return EXT_PLEDGE_INVALID;
+  yyjson_val *dir = get(v, "directory"), *req = get(v, "request"),
+             *records = get(v, "bindings"), *mb = get(v, "maxBytes");
+  int64_t limit, max_bytes = 0;
+  if (!ext_identity(dir) || !pd_request(req, &limit) || !list(records, 0, PD_MAX_RECORDS))
+    return EXT_PLEDGE_INVALID;
+  if (!absent(mb) && (!ext_int64(mb, &max_bytes) || max_bytes < 128 ||
+                      max_bytes > (int64_t)EXT_PLEDGE_HOST_MAX_FRAME))
+    return EXT_PLEDGE_INVALID;
+  size_t i, n;
+  yyjson_val *b;
+  yyjson_arr_foreach(records, i, n, b) {
+    ext_pledge_status s = mp_binding_check(b);
+    if (s)
+      return s;
+  }
+  yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+  yyjson_mut_val *root = doc ? yyjson_mut_obj(doc) : NULL, *arr = doc ? yyjson_mut_arr(doc) : NULL;
+  if (!root || !arr) {
+    yyjson_mut_doc_free(doc);
+    return EXT_PLEDGE_NOMEM;
+  }
+  /* {"bindings":[],"truncated":false} and a comma between records. */
+  size_t used = 34, count = 0;
+  int truncated = 0;
+  yyjson_arr_foreach(records, i, n, b) {
+    if (!pd_matches(b, req))
+      continue;
+    if ((int64_t)count == limit) {
+      truncated = 1;
+      break;
+    }
+    yyjson_mut_val *copy = yyjson_val_mut_copy(doc, b);
+    yyjson_mut_val *by = yyjson_val_mut_copy(doc, dir);
+    if (!copy || !by) {
+      yyjson_mut_doc_free(doc);
+      return EXT_PLEDGE_NOMEM;
+    }
+    yyjson_mut_obj_remove_key(copy, "introducedBy");
+    if (!yyjson_mut_obj_add_val(doc, copy, "introducedBy", by)) {
+      yyjson_mut_doc_free(doc);
+      return EXT_PLEDGE_NOMEM;
+    }
+    if (max_bytes) {
+      size_t len = 0;
+      char *text = yyjson_mut_val_write(copy, 0, &len);
+      if (!text) {
+        yyjson_mut_doc_free(doc);
+        return EXT_PLEDGE_NOMEM;
+      }
+      free(text);
+      if ((int64_t)(used + len + (count ? 1 : 0)) > max_bytes) {
+        truncated = 1;
+        break;
+      }
+      used += len + (count ? 1 : 0);
+    }
+    yyjson_mut_arr_append(arr, copy);
+    count++;
+  }
+  yyjson_mut_obj_add_val(doc, root, "bindings", arr);
+  yyjson_mut_obj_add_bool(doc, root, "truncated", truncated);
+  yyjson_mut_doc_set_root(doc, root);
+  out->data = (uint8_t *)yyjson_mut_write(doc, 0, &out->len);
+  yyjson_mut_doc_free(doc);
+  return out->data ? EXT_PLEDGE_OK : EXT_PLEDGE_NOMEM;
+}
+
+/* The consumer's side: {directory, request, result}, where directory is the
+ * identity of the consumer's own binding to the directory. Steps 1 to 3 of
+ * docs/peer-directory.md, over the whole result: every record a valid binding
+ * that carries introducedBy (else invalid), introduced in that directory's name
+ * and meeting the filter (else mismatch), no more of them than the limit. */
+static ext_pledge_status pd_result_check(yyjson_val *v, ext_pledge_buffer *out) {
+  if (!EXT_FIELDS(v, "directory", "request", "result"))
+    return EXT_PLEDGE_INVALID;
+  yyjson_val *dir = get(v, "directory"), *req = get(v, "request"), *res = get(v, "result");
+  int64_t limit;
+  if (!ext_identity(dir) || !pd_request(req, &limit) ||
+      !EXT_FIELDS(res, "bindings", "truncated") || !yyjson_is_bool(get(res, "truncated")))
+    return EXT_PLEDGE_INVALID;
+  yyjson_val *records = get(res, "bindings"), *b;
+  if (!list(records, 0, (size_t)limit))
+    return EXT_PLEDGE_INVALID;
+  size_t i, n;
+  yyjson_arr_foreach(records, i, n, b) {
+    if (mp_binding_check(b) || absent(get(b, "introducedBy")))
+      return EXT_PLEDGE_INVALID;
+  }
+  yyjson_arr_foreach(records, i, n, b) {
+    if (!ext_same_identity(get(b, "introducedBy"), dir) || !pd_matches(b, req))
+      return EXT_PLEDGE_MISMATCH;
+  }
+  return output(res, out);
 }
 
 static ext_pledge_status dispatch(const char *op, yyjson_val *v, ext_pledge_buffer *out) {
@@ -1662,6 +1871,12 @@ static ext_pledge_status dispatch(const char *op, yyjson_val *v, ext_pledge_buff
     result = v;
   } else if (!strcmp(op, "mobile.peer.select")) {
     return mp_select(v, out);
+  } else if (!strcmp(op, "peer.directory.request.validate")) {
+    return pd_request_validate(v, out);
+  } else if (!strcmp(op, "peer.directory.answer")) {
+    return pd_answer(v, out);
+  } else if (!strcmp(op, "peer.directory.result.check")) {
+    return pd_result_check(v, out);
   } else
     return EXT_PLEDGE_UNSUPPORTED;
   return output(result, out);

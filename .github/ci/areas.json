@@ -50,7 +50,8 @@
         "pkg/ext-go/**",
         "examples/plugins/go/**",
         "scripts/ci/jobs/engine/pledge/**",
-        "scripts/pledge-test.sh"
+        "scripts/pledge-test.sh",
+        "tests/fixtures/peer/**"
       ],
       "pr_paths": [
         "util/yyjson/**",
@@ -59,7 +60,8 @@
         "pkg/ext-go/**",
         "examples/plugins/go/**",
         "scripts/ci/jobs/engine/pledge/**",
-        "scripts/pledge-test.sh"
+        "scripts/pledge-test.sh",
+        "tests/fixtures/peer/**"
       ],
       "jobs": {
         "fuzz": {
@@ -117,7 +119,8 @@
             "scripts/pledge-cengine.sh",
             "scripts/pledge-cengine-install.sh",
             "tests/crosslang/testdata/go-guest/**",
-            "tests/crosslang/testdata/go-shared/**"
+            "tests/crosslang/testdata/go-shared/**",
+            "tests/fixtures/peer/**"
           ],
           "pr_paths": [
             "util/yyjson/**",
@@ -130,7 +133,8 @@
             "scripts/pledge-cengine.sh",
             "scripts/pledge-cengine-install.sh",
             "tests/crosslang/testdata/go-guest/**",
-            "tests/crosslang/testdata/go-shared/**"
+            "tests/crosslang/testdata/go-shared/**",
+            "tests/fixtures/peer/**"
           ],
           "cells": [
             {
@@ -723,7 +727,8 @@
             "pkg/ext-go/**",
             "examples/plugins/go/**",
             "examples/ledger/go/**",
-            "lib/ledger/**"
+            "lib/ledger/**",
+            "tests/fixtures/peer/**"
           ],
           "cells": [
             {
@@ -1502,7 +1507,8 @@
             "scripts/ext-android.sh",
             "scripts/plugin-mobile-assets.sh",
             "scripts/ci/jobs/runtime/java.sh",
-            "lib/ledger/**"
+            "lib/ledger/**",
+            "tests/fixtures/peer/**"
           ],
           "cells": [
             {
@@ -3614,7 +3620,8 @@
             "pkg/ext-darwin/Sources/ExtPeer/**",
             "examples/mobile-peers/handoff/ios/**",
             "examples/mobile-peers/handoff/*.py",
-            "scripts/mobile-peers-handoff-ios.sh"
+            "scripts/mobile-peers-handoff-ios.sh",
+            "tests/fixtures/peer/**"
           ],
           "tools": [
             "swift"

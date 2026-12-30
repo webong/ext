@@ -159,4 +159,15 @@ static inline int nanosleep(const struct timespec *request, struct timespec *res
   return 0;
 }
 #endif
+
+/* Which thread this is. A thread that asks about itself has no handle to compare under MSVC. */
+#if defined(_MSC_VER)
+typedef DWORD ext_tid;
+static inline ext_tid ext_tid_self(void) { return GetCurrentThreadId(); }
+static inline int ext_tid_equal(ext_tid a, ext_tid b) { return a == b; }
+#else
+typedef pthread_t ext_tid;
+static inline ext_tid ext_tid_self(void) { return pthread_self(); }
+static inline int ext_tid_equal(ext_tid a, ext_tid b) { return pthread_equal(a, b) != 0; }
+#endif
 #endif

@@ -4,6 +4,7 @@
 #include "guest.h"
 
 #include "ext_pledge_author.h"
+#include "ext_surface.h"
 #include "sha256.h"
 
 #include <errno.h>
@@ -32,6 +33,7 @@ struct slot {
   double scale;
 };
 static struct slot slots[MAX_DESKTOPS];
+static bool from_vm_host; /* the caller is the host of the VM this runs in */
 
 struct sink {
   ext_pledge_guest_emit emit;
@@ -234,12 +236,16 @@ static ext_pledge_status discover(struct sink *sink, const uint8_t *request, siz
 }
 
 static ext_pledge_status dispatch(struct sink *sink, yyjson_val *root, const uint8_t *request, size_t length, uint32_t remaining) {
-  const char *contract = yyjson_get_str(yyjson_obj_get(yyjson_obj_get(root, "contract"), "name")), *named;
+  const char *contract = yyjson_get_str(yyjson_obj_get(yyjson_obj_get(root, "contract"), "name")), *problem;
   const char *operation = yyjson_get_str(yyjson_obj_get(root, "operation"));
   yyjson_val *payload = yyjson_obj_get(root, "payload");
   if (!strncmp(operation, "ax-", 3)) return refuse(sink, "unsupported", "a desktop's windows have no Accessibility tree yet");
-  const char *problem = wire_check(contract, operation, payload, &named);
-  if (problem) return refuse(sink, "invalid", problem);
+  char named[EXT_SURFACE_HANDLE_SIZE];
+  size_t size = 0;
+  char *text = yyjson_val_write(payload, 0, &size);
+  int code = ext_surface_check_request(contract, operation, text, size, from_vm_host ? EXT_SURFACE_FROM_VM_HOST : 0, named, &problem);
+  free(text);
+  if (code) return refuse(sink, ext_surface_code_name(code), problem);
   if (!strcmp(operation, "create")) return create(sink, payload, remaining);
   if (!strcmp(operation, "endpoints")) return endpoints(sink);
   if (!strcmp(operation, "discover")) return discover(sink, request, length, remaining);
@@ -366,12 +372,12 @@ static bool take_host(const char *number) {
 int main(int argc, char **argv) {
   extern const char desktop_licenses[];
   if (argc == 2 && !strcmp(argv[1], "licenses")) return fputs(desktop_licenses, stdout) < 0;
-  wire_from_vm_host = argc == 3 && !strcmp(argv[1], "serve");
-  if (!wire_from_vm_host && (argc != 2 || strcmp(argv[1], "run"))) {
+  from_vm_host = argc == 3 && !strcmp(argv[1], "serve");
+  if (!from_vm_host && (argc != 2 || strcmp(argv[1], "run"))) {
     fprintf(stderr, "usage: desktop-linux run|serve VSOCK_PORT|licenses\n");
     return 2;
   }
-  if (wire_from_vm_host && !take_host(argv[2])) return 1;
+  if (from_vm_host && !take_host(argv[2])) return 1;
   for (size_t i = 0; i < MAX_DESKTOPS; i++) slots[i].fd = -1;
   /* A desktop's process that dies leaves its programs to this one, which stops them. */
   if (prctl(PR_SET_CHILD_SUBREAPER, 1)) return 1;

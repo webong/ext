@@ -469,6 +469,83 @@
         }
       }
     },
+    "engine/surface": {
+      "tools": [
+        "c"
+      ],
+      "main_paths": [
+        "lib/surface/**",
+        "util/yyjson/**",
+        "tests/fixtures/system/**",
+        "scripts/ci/jobs/engine/surface/**",
+        "scripts/surface-test.sh"
+      ],
+      "pr_paths": [
+        "lib/surface/**",
+        "util/yyjson/**",
+        "tests/fixtures/system/**",
+        "scripts/ci/jobs/engine/surface/**",
+        "scripts/surface-test.sh"
+      ],
+      "jobs": {
+        "posix": {
+          "cells": [
+            {
+              "name": "engine/surface (posix, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/engine/surface/posix.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {}
+            },
+            {
+              "name": "engine/surface (posix, macos-latest)",
+              "runner": "macos-latest",
+              "self_hosted": true,
+              "script": "scripts/ci/jobs/engine/surface/posix.sh",
+              "vars": {
+                "OS": "macos-latest"
+              },
+              "setup": {},
+              "on_request": true
+            }
+          ]
+        },
+        "windows": {
+          "cells": [
+            {
+              "name": "engine/surface (windows, windows-latest)",
+              "runner": "windows-latest",
+              "script": "scripts/ci/jobs/engine/surface/windows.sh",
+              "vars": {
+                "OS": "windows-latest"
+              },
+              "setup": {
+                "msys2_msystem": "MINGW64",
+                "msys2_install": "mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja"
+              }
+            }
+          ]
+        },
+        "windows-msvc": {
+          "cells": [
+            {
+              "name": "engine/surface (windows-msvc, windows-latest)",
+              "runner": "windows-latest",
+              "script": "scripts/ci/jobs/engine/surface/windows-msvc.sh",
+              "vars": {
+                "OS": "windows-latest"
+              },
+              "setup": {
+                "msvc": "true"
+              },
+              "continue_on_error": true
+            }
+          ]
+        }
+      }
+    },
     "engine/embed": {
       "tools": [
         "c"
@@ -4219,6 +4296,7 @@
         "compositor": {
           "pr_paths": [
             "pkg/ext-linux/act/desktop/**",
+            "lib/surface/**",
             "lib/pledge/include/**",
             "lib/pledge/src/**",
             "util/**",

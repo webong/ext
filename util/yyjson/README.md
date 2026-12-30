@@ -9,7 +9,7 @@ SHA-256:
 - `yyjson.h`: `175867c5493a5df648cec566717fa1c29aa2f6096f5f0cf1efad0b65e1f6d7b3`
 - `LICENSE`: `45e384d3d52c73cba3a64d6e6c25d47cd738cd8a55c30629e3201046eda62947`
 
-CMake builds for Agenda and Pledge derive private symbol prefixes from the
+CMake builds for Agenda, Pledge and Surface derive private symbol prefixes from the
 pinned header. Each library compiles a private copy of the parser so both can
 link alongside another copy of yyjson. `lib/agenda` and `lib/pledge` own their
 JSON validation rules.

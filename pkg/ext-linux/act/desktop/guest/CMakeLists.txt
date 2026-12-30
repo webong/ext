@@ -8,6 +8,8 @@ set(EXT_BUILD_HOST OFF)
 set(testing ${BUILD_TESTING})
 set(BUILD_TESTING OFF) # the engine's tests are its own
 add_subdirectory(${REPOSITORY}/lib/pledge pledge EXCLUDE_FROM_ALL)
+set(EXT_SURFACE_TESTS OFF)
+add_subdirectory(${REPOSITORY}/lib/surface surface EXCLUDE_FROM_ALL)
 set(BUILD_TESTING ${testing})
 add_subdirectory(.. desktop)
 
@@ -43,7 +45,7 @@ add_executable(desktop-linux ${CMAKE_CURRENT_BINARY_DIR}/licenses.S main.c deskt
   ${REPOSITORY}/util/yyjson/yyjson.c ${REPOSITORY}/util/sha256/sha256.c)
 target_include_directories(desktop-linux PRIVATE ${REPOSITORY}/util/yyjson ${REPOSITORY}/util/sha256)
 target_compile_options(desktop-linux PRIVATE -Wall -Wextra -Werror)
-target_link_libraries(desktop-linux PRIVATE ext_linux_desktop EXT::guest_static JPEG::JPEG PNG::PNG)
+target_link_libraries(desktop-linux PRIVATE ext_linux_desktop EXT::guest_static EXT::surface_static JPEG::JPEG PNG::PNG)
 target_link_options(desktop-linux PRIVATE -Wl,--as-needed)
 set_property(SOURCE ${CMAKE_CURRENT_BINARY_DIR}/licenses.S PROPERTY COMPILE_OPTIONS -I${CMAKE_CURRENT_BINARY_DIR})
 set_property(SOURCE ${CMAKE_CURRENT_BINARY_DIR}/licenses.S PROPERTY OBJECT_DEPENDS ${CMAKE_CURRENT_BINARY_DIR}/licenses.txt)

@@ -604,6 +604,11 @@ void ext_channel_kill(ext_channel *c) {
   pthread_mutex_unlock(&c->mu);
 }
 
+void ext_channel_wait_exit(ext_channel *c) {
+  if (c->process)
+    WaitForSingleObject(c->process, INFINITE);
+}
+
 void ext_channel_destroy(ext_channel *c) {
   if (!c)
     return;

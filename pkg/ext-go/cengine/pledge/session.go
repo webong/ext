@@ -450,6 +450,8 @@ func (s *Session) ended() {
 	}
 }
 
+// Close drains the session and ends it. When it returns nil the plugin's process has exited, even after
+// a call was cancelled in flight, so what it held (a listening address, a lock) is free.
 func (s *Session) Close(ctx context.Context) error {
 	if err := ctx.Err(); err != nil {
 		return err
@@ -463,6 +465,7 @@ func (s *Session) Close(ctx context.Context) error {
 	return s.Abort()
 }
 
+// Abort ends the session without draining it, and returns once the plugin's process has exited.
 func (s *Session) Abort() error {
 	s.once.Do(func() {
 		s.cancel()

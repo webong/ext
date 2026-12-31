@@ -544,6 +544,14 @@ void ext_channel_kill(ext_channel *c) {
   pthread_mutex_unlock(&c->mu);
 }
 
+void ext_channel_wait_exit(ext_channel *c) {
+  siginfo_t info;
+  if (c->pid <= 0)
+    return;
+  while (waitid(P_PID, (id_t)c->pid, &info, WEXITED | WNOWAIT) < 0 && errno == EINTR) {
+  }
+}
+
 void ext_channel_destroy(ext_channel *c) {
   if (!c)
     return;

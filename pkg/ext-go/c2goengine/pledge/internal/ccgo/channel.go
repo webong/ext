@@ -393,6 +393,13 @@ func channelKill(_ *libc.TLS, h uintptr) {
 	}
 }
 
+// channelWaitExit waits for a killed child to exit.
+func channelWaitExit(_ *libc.TLS, h uintptr) {
+	if c := channelByHandle(h); c != nil {
+		<-c.exited
+	}
+}
+
 func channelDestroy(_ *libc.TLS, h uintptr) {
 	c := channelByHandle(h)
 	if c == nil {
@@ -446,7 +453,7 @@ func channelProcessID(_ *libc.TLS, h uintptr) uint64 {
 }
 
 // channelOps mirrors ext_channel_ops; the function values stay referenced from here.
-type channelOps struct{ isAbsolute, open, wait, read, write, kill, destroy, stderr, processID, closeInput, exitCode uintptr }
+type channelOps struct{ isAbsolute, open, wait, read, write, kill, waitExit, destroy, stderr, processID, closeInput, exitCode uintptr }
 
 var (
 	fIsAbsolute = channelIsAbsolute
@@ -455,6 +462,7 @@ var (
 	fRead       = channelRead
 	fWrite      = channelWrite
 	fKill       = channelKill
+	fWaitExit   = channelWaitExit
 	fDestroy    = channelDestroy
 	fStderr     = channelStderr
 	fProcessID  = channelProcessID
@@ -466,6 +474,6 @@ var (
 func funcPointer[F any](f *F) uintptr { return *(*uintptr)(unsafe.Pointer(f)) }
 
 func init() {
-	installed = channelOps{funcPointer(&fIsAbsolute), funcPointer(&fOpen), funcPointer(&fWait), funcPointer(&fRead), funcPointer(&fWrite), funcPointer(&fKill), funcPointer(&fDestroy), funcPointer(&fStderr), funcPointer(&fProcessID), funcPointer(&fCloseInput), funcPointer(&fExitCode)}
+	installed = channelOps{funcPointer(&fIsAbsolute), funcPointer(&fOpen), funcPointer(&fWait), funcPointer(&fRead), funcPointer(&fWrite), funcPointer(&fKill), funcPointer(&fWaitExit), funcPointer(&fDestroy), funcPointer(&fStderr), funcPointer(&fProcessID), funcPointer(&fCloseInput), funcPointer(&fExitCode)}
 	ext_channel_ops_table = uintptr(unsafe.Pointer(&installed))
 }

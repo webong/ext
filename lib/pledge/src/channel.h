@@ -53,6 +53,10 @@ void ext_channel_close_input(ext_channel *c);
 /* Kills the child and unblocks waiters. Idempotent; callable from any thread.
  */
 void ext_channel_kill(ext_channel *c);
+/* Waits for a killed child to exit, leaving it to ext_channel_destroy to reap, so what it held
+ * (a listening address, a lock) is free when this returns. Callable from any thread and more than
+ * once, but not beside ext_channel_destroy. */
+void ext_channel_wait_exit(ext_channel *c);
 /* Kills if needed, reaps the child, stops helper threads and frees c. */
 void ext_channel_destroy(ext_channel *c);
 /* Locator only; the channel retains the child until destruction. */

@@ -573,9 +573,8 @@ int ext_host_signals(ext_pledge_host *h) {
   pthread_mutex_unlock(&h->mu);
   return signals;
 }
-void ext_pledge_host_close(ext_pledge_host *h) {
-  if (!h)
-    return;
+/* Ends the session without waiting for its child, so a call that fails it keeps to its deadline. */
+static void end_session(ext_pledge_host *h) {
   int notify = 0;
   pthread_mutex_lock(&h->mu);
   if (!h->closed) {
@@ -594,6 +593,18 @@ void ext_pledge_host_close(ext_pledge_host *h) {
     h->extension.close(h->extension.user);
   if (notify && h->extension_context.close)
     h->extension_context.close(h->extension_context.user);
+}
+void ext_pledge_host_close(ext_pledge_host *h) {
+  if (!h)
+    return;
+  end_session(h);
+  pthread_mutex_lock(&h->mu);
+  ext_channel *channel = h->channel; /* set once, and kept until destroy */
+  pthread_mutex_unlock(&h->mu);
+  /* Destroy reaps the child, and cannot run while a call holds the host. The caller may start the
+   * child's successor as soon as this returns, so the child has to be gone by then. */
+  if (channel)
+    ext_channel_wait_exit(channel);
 }
 static void stop_threads(ext_pledge_host *h);
 void ext_pledge_host_destroy(ext_pledge_host *h) {
@@ -693,7 +704,7 @@ static void fail(ext_pledge_host *h) {
   if (!h->closed)
     h->state = EXT_PLEDGE_HOST_FAILED;
   pthread_mutex_unlock(&h->mu);
-  ext_pledge_host_close(h);
+  end_session(h);
 }
 ext_pledge_host_state ext_pledge_host_get_state(ext_pledge_host *h) {
   if (!h)

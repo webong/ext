@@ -11,6 +11,7 @@ typedef struct {
   ptrdiff_t (*read)(ext_channel *, uint8_t *, size_t);
   ptrdiff_t (*write)(ext_channel *, const uint8_t *, size_t);
   void (*kill)(ext_channel *);
+  void (*wait_exit)(ext_channel *);
   void (*destroy)(ext_channel *);
   size_t (*stderr_copy)(ext_channel *, uint8_t *, size_t);
   uint64_t (*process_id)(ext_channel *);
@@ -44,6 +45,7 @@ ptrdiff_t ext_channel_write(ext_channel *c, const uint8_t *buffer,
   return ops.write(c, buffer, length);
 }
 void ext_channel_kill(ext_channel *c) { ops.kill(c); }
+void ext_channel_wait_exit(ext_channel *c) { ops.wait_exit(c); }
 void ext_channel_destroy(ext_channel *c) { ops.destroy(c); }
 size_t ext_channel_stderr(ext_channel *c, uint8_t *buffer, size_t capacity) {
   return ops.stderr_copy(c, buffer, capacity);

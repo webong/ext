@@ -6,8 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -20,6 +22,41 @@ import (
 // The process checks start the binary they run in as the child, with this variable set; an engine's
 // TestMain calls MaybeServeGuest first.
 const GuestEnv = "ENGINETEST_GUEST"
+
+// ListenGuest is the mode of a plugin that holds the TCP address ListenEnv names and never answers a
+// call, for a check of what closing its session leaves behind.
+const (
+	ListenGuest = "listen"
+	ListenEnv   = "ENGINETEST_LISTEN"
+)
+
+// ListenDescriptor is what ListenGuest offers.
+func ListenDescriptor() plugin.Descriptor { return guestDescriptor() }
+
+// runListenGuest holds the address with enough memory in use that its exit takes a while, so a
+// host that does not wait for it is caught.
+func runListenGuest() int {
+	listener, err := net.Listen("tcp", os.Getenv(ListenEnv))
+	if err != nil {
+		return 3
+	}
+	defer listener.Close()
+	held := make([]byte, 64<<20)
+	for i := 0; i < len(held); i += 4096 {
+		held[i] = 1
+	}
+	guest, err := plugin.NewGuest(guestDescriptor(), plugin.GuestOptions{Handler: func(context.Context, plugin.Request) (json.RawMessage, error) {
+		runtime.KeepAlive(held)
+		select {}
+	}})
+	if err != nil {
+		return 2
+	}
+	if err := jsonline.ServeStdio(context.Background(), guest); err != nil {
+		return 1
+	}
+	return 0
+}
 
 // MaybeServeGuest runs the plugin the environment asks for and exits, when GuestEnv is set. Call it
 // at the start of TestMain.
@@ -46,6 +83,9 @@ func guestDescriptor() plugin.Descriptor {
 func runGuest(mode string) int {
 	if strings.HasPrefix(mode, "stage-") {
 		return runStageGuest(mode)
+	}
+	if mode == ListenGuest {
+		return runListenGuest()
 	}
 	if mode == StreamGuest {
 		return runStreamGuest()

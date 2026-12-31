@@ -14,7 +14,7 @@ Bulk bytes fit JSON badly. Today they travel as base64 inside the payload:
 
 | Contract | Field | Bound |
 | --- | --- | --- |
-| `model.tensor/v1` (`src/ctn/model`) | tensor data | 16 MiB of raw tensor data each way |
+| `ext.intelligence.tensor/v1` (`src/ctn/model`) | tensor data | 16 MiB of raw tensor data each way |
 | audio capture (`src/ctx/system/capture/audio`) | `pcm_base64` | the frame limit |
 | surface capture (`src/ctx/system/capture/surface`) | image `data` | sized to leave room for base64 under 24 MiB |
 
@@ -89,7 +89,7 @@ all of them.
 
 - Attachments have limits separate from the frame limit: a maximum count, a maximum
   size for each and a maximum total per frame. The host sets them, and a contract
-  may state its own lower bounds, as `model.tensor/v1` already states 16 MiB.
+  may state its own lower bounds, as `ext.intelligence.tensor/v1` already states 16 MiB.
 - Lengths come before the bytes on every transport, so the engine admits or refuses
   a frame before it allocates or reads any attachment. An over-limit frame is
   refused with the existing `too_large` code.
@@ -114,7 +114,7 @@ all of them.
 - Every binding and SDK in turn. Until an SDK adds support, the fallback serves it.
 - The schema vocabulary and the validators gain the attachment type.
 - Contracts move one at a time, each through a version bump or by accepting both
-  forms: `model.tensor/v1`, audio PCM, then surface images.
+  forms: `ext.intelligence.tensor/v1`, audio PCM, then surface images.
 
 ## Open questions
 
@@ -134,7 +134,7 @@ all of them.
 
 Measure how much of a call's time and memory is base64 and JSON, on the real paths:
 
-- `model.tensor/v1` through the Core ML and ONNX Runtime providers, at 1, 4 and
+- `ext.intelligence.tensor/v1` through the Core ML and ONNX Runtime providers, at 1, 4 and
   16 MiB;
 - audio capture at a realistic chunk rate;
 - one surface capture image;

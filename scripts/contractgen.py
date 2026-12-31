@@ -8,7 +8,10 @@ A contract is a directory of data (tests/fixtures/<product>/<contract>/v<N>):
   cases.json      the cases every implementation runs
 
 The generator reads only the first two and writes types, never behaviour: the bounds stay
-in the schema, which the implementation's tests check the cases against.
+in the schema, which the implementation's tests check the cases against. The exception is a
+contract that travels in ext.io/v1 envelopes ("envelope": "ext.io/v1", and a "verb" for each
+operation): its binding also has the envelopes, which are the same for every contract, and
+their checks.
 
   scripts/contractgen.py go <contract-dir> --package <name> --out <file>
   scripts/contractgen.py go <contract-dir> --package <name> --out <file> --check
@@ -16,7 +19,9 @@ in the schema, which the implementation's tests check the cases against.
 --check writes nothing and exits 1 when the file is not what the generator would write.
 The schema subset it understands is the one pkg/ext-go/engine/plugin/validate/jsonschema
 validates: objects with properties and required, arrays, strings (with enum, or format
-"base64" for bytes), integers, booleans, free-form objects (json.RawMessage) and local $ref.
+"base64" for bytes), integers, numbers, booleans, maps (an object with an additionalProperties
+schema), free-form values (json.RawMessage: an object without properties, or a schema without a
+type) and local $ref. Only the types come from it: oneOf and the other assertions stay the schema's.
 """
 import argparse
 import json
@@ -25,7 +30,7 @@ import re
 import subprocess
 import sys
 
-INITIALISMS = {"cpu": "CPU", "id": "ID", "url": "URL", "api": "API", "uri": "URI", "http": "HTTP"}
+INITIALISMS = {"cpu": "CPU", "gpu": "GPU", "npu": "NPU", "id": "ID", "url": "URL", "api": "API", "uri": "URI", "http": "HTTP"}
 
 
 def words(name):
@@ -52,6 +57,8 @@ def go_type(node, where):
     if "$ref" in node:
         return pascal(ref_name(node))
     t = node.get("type")
+    if t is None and not set(node) - {"description"}:
+        return "json.RawMessage"
     if t == "string":
         return "[]byte" if node.get("format") == "base64" else "string"
     if t == "boolean":
@@ -59,8 +66,12 @@ def go_type(node, where):
     if t == "integer":
         maximum = node.get("maximum")
         return "int" if maximum is not None and maximum <= 2**31 - 1 else "int64"
+    if t == "number":
+        return "float64"
     if t == "array":
         return "[]" + go_type(node["items"], where + "[]")
+    if t == "object" and "properties" not in node and isinstance(node.get("additionalProperties"), dict):
+        return "map[string]" + go_type(node["additionalProperties"], where + "{}")
     if t == "object" and "properties" not in node:
         return "json.RawMessage"
     raise Fail("%s: unsupported schema %s" % (where, json.dumps(node)[:80]))
@@ -100,12 +111,107 @@ def emit_struct(name, node, defs, out):
                 # Zero is not a value of this field, so absent and present stay apart.
                 kind = "*" + kind
                 tag += ",omitempty"
+            elif schema.get("type") == "number":
+                # Zero is a value of its own (a temperature), which omitempty would drop.
+                kind = "*" + kind
+                tag += ",omitempty"
             else:
                 tag += ",omitempty"
         if schema.get("description"):
             out.append(comment(schema["description"], "\t"))
         out.append('\t%s %s `json:"%s"`\n' % (pascal(prop), kind, tag))
     out.append("}\n\n")
+
+
+ENVELOPE = """// Protocol names the contract in an envelope and in a package's entrypoint.
+const Protocol = ContractName + "/" + ContractVersion
+
+// EnvelopeVersion is the apiVersion of an envelope.
+const EnvelopeVersion = "ext.io/v1"
+
+// ErrEnvelope reports an envelope that is not one of the operation's.
+var ErrEnvelope = errors.New("invalid ext.io/v1 envelope")
+
+// Verb is the verb of an operation's envelopes.
+func Verb(operation string) string {
+	switch operation {
+%s	}
+	return ""
+}
+
+// RequestEnvelope is an operation's request as it travels. Every verb but observe
+// carries a claim, the host's ID of the work.
+type RequestEnvelope[Data any] struct {
+	APIVersion string `json:"apiVersion"`
+	Kind       string `json:"kind"`
+	Verb       string `json:"verb"`
+	Capability string `json:"capability"`
+	Claim      string `json:"claim,omitempty"`
+	Data       *Data  `json:"data"`
+}
+
+// NewRequest puts an operation's request in its envelope. A request that only
+// observes leaves the claim out.
+func NewRequest[Data any](operation, claim string, data Data) RequestEnvelope[Data] {
+	verb := Verb(operation)
+	if verb == "observe" {
+		claim = ""
+	}
+	return RequestEnvelope[Data]{APIVersion: EnvelopeVersion, Kind: "request", Verb: verb, Capability: Protocol, Claim: claim, Data: &data}
+}
+
+// Open returns the data of a request for the operation.
+func (r RequestEnvelope[Data]) Open(operation string) (data Data, err error) {
+	verb := Verb(operation)
+	switch {
+	case r.APIVersion != EnvelopeVersion || r.Kind != "request" || verb == "" || r.Verb != verb || r.Data == nil:
+		return data, fmt.Errorf("%%w: not a request for %%q", ErrEnvelope, operation)
+	case r.Capability != Protocol:
+		return data, fmt.Errorf("%%w: capability %%q is not %%s", ErrEnvelope, r.Capability, Protocol)
+	case (verb == "observe") != (r.Claim == "") || len(r.Claim) > 1024 || strings.ContainsFunc(r.Claim, func(c rune) bool { return c < 0x20 || c == 0x7f }):
+		return data, fmt.Errorf("%%w: claim", ErrEnvelope)
+	}
+	return *r.Data, nil
+}
+
+// ResponseEnvelope is an operation's result as it travels. A failed operation has
+// none: it fails with a code of the contract.
+type ResponseEnvelope[Data any] struct {
+	APIVersion string `json:"apiVersion"`
+	Kind       string `json:"kind"`
+	Verb       string `json:"verb"`
+	Outcome    string `json:"outcome"`
+	Data       *Data  `json:"data"`
+}
+
+// NewResponse puts an operation's result in its envelope.
+func NewResponse[Data any](operation string, data Data) ResponseEnvelope[Data] {
+	return ResponseEnvelope[Data]{APIVersion: EnvelopeVersion, Kind: "response", Verb: Verb(operation), Outcome: "ok", Data: &data}
+}
+
+// Open returns the data of a result of the operation.
+func (r ResponseEnvelope[Data]) Open(operation string) (data Data, err error) {
+	if verb := Verb(operation); r.APIVersion != EnvelopeVersion || r.Kind != "response" || verb == "" || r.Verb != verb || r.Outcome != "ok" || r.Data == nil {
+		return data, fmt.Errorf("%%w: not a result of %%q", ErrEnvelope, operation)
+	}
+	return *r.Data, nil
+}
+
+"""
+
+
+def emit_envelope(contract, defs, out):
+    if contract["envelope"] != "ext.io/v1":
+        raise Fail("unsupported envelope %s" % contract["envelope"])
+    verbs = {}
+    for op in contract["operations"]:
+        if op.get("verb") not in ("observe", "prepare", "execute", "verify"):
+            raise Fail("%s: an operation in an envelope needs a verb" % op["name"])
+        for name in (op["request"], op["result"]):
+            if defs[name].get("type") != "object":
+                raise Fail("%s: an envelope's data is an object, %s is not" % (op["name"], name))
+        verbs.setdefault(op["verb"], []).append("Operation" + pascal(op["name"]))
+    out.append(ENVELOPE % "".join('\tcase %s:\n\t\treturn "%s"\n' % (", ".join(names), verb) for verb, names in verbs.items()))
 
 
 def generate(directory, package, source):
@@ -124,17 +230,25 @@ def generate(directory, package, source):
     for code in contract["errors"]:
         out.append("\tCode%s = %s\n" % (pascal(code), json.dumps(code)))
     out.append(")\n\n")
+    if "envelope" in contract:
+        emit_envelope(contract, defs, out)
     for name, node in defs.items():
         go_name = pascal(name)
         if node.get("type") == "string" and "enum" in node:
             emit_enum(go_name, node, out)
-        elif node.get("type") == "object":
+        elif node.get("type") == "object" and "properties" in node:
             emit_struct(go_name, node, defs, out)
+        elif node.get("type") == "array":
+            out.append(doc(go_name, node.get("description")))
+            out.append("type %s %s\n\n" % (go_name, go_type(node, name)))
         else:
             raise Fail("%s: unsupported definition" % name)
     text = "".join(out)
-    if "json.RawMessage" in text:
-        text = text.replace("package %s\n\n" % package, 'package %s\n\nimport "encoding/json"\n\n' % package, 1)
+    imports = [name for name, used in (("encoding/json", "json.RawMessage"), ("errors", "errors."), ("fmt", "fmt."), ("strings", "strings.")) if used in text]
+    if len(imports) == 1:
+        text = text.replace("package %s\n\n" % package, 'package %s\n\nimport "%s"\n\n' % (package, imports[0]), 1)
+    elif imports:
+        text = text.replace("package %s\n\n" % package, "package %s\n\nimport (\n%s)\n\n" % (package, "".join('\t"%s"\n' % name for name in imports)), 1)
     return text
 
 

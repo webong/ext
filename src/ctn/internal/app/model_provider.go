@@ -97,7 +97,7 @@ func modelProviderCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		if !installed.Supports(mlplugin.ContractName, mlplugin.ContractVersion) {
 			_ = s.Remove(installed.Name())
-			fmt.Fprintln(stderr, "ctn: package does not declare model.tensor/v1")
+			fmt.Fprintln(stderr, "ctn: package does not declare ext.intelligence.tensor/v1")
 			return 1
 		}
 		digest, err := installed.Digest()
@@ -123,7 +123,7 @@ func modelProviderCommand(args []string, stdout, stderr io.Writer) int {
 			return 1
 		}
 		if !installed.Supports(mlplugin.ContractName, mlplugin.ContractVersion) {
-			fmt.Fprintln(stderr, "ctn: package does not declare model.tensor/v1")
+			fmt.Fprintln(stderr, "ctn: package does not declare ext.intelligence.tensor/v1")
 			return 1
 		}
 		digest, err := installed.Digest()

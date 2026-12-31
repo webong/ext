@@ -1,7 +1,7 @@
 # Perception plugin bridge
 
 `src/ctn/perception` exposes the `src/ctn/contract/perception` domain through the
-language-neutral `intelligence.perception/v1` Ext plugin contract. Go guests
+language-neutral `ext.intelligence.perception/v1` Ext plugin contract. Go guests
 register a provider with `RegisterProvider` and serve it with `ServeStdio` or
 `ServeCurrentExecutable`. Go hosts call `Info`, `Observe`, and `Interpret`
 through `Client` after their own install, trust, and authorization checks.
@@ -12,8 +12,8 @@ unsupported operation returns an explicit error. Every request names a model.
 Responses preserve request IDs and source indexes, and are validated at both
 guest and host boundaries. No tool proposal is executed by this bridge.
 
-The JSON files in `testdata/v1` are transport-independent fixtures for other
-host and guest languages. CTN's `perception` command exercises package,
+The contract, its schema and its cases, which other host and guest languages
+can use, are in `tests/fixtures/intelligence/perception/v1`. CTN's `perception` command exercises package,
 install, trust, invoke, and revoke through a real subprocess.
 
 For a guest executable `provider`, the CTN flow is:
@@ -28,6 +28,6 @@ ctn perception untrust example
 ```
 
 The request file contains an `image` byte array encoded as base64 and a
-`mediaType` such as `image/png`. CTN fills `apiVersion` and the selected model.
+`mediaType` such as `image/png`. CTN fills in the selected model.
 `EXT_INT_PACKAGE_ROOT` selects a different package store; trust is scoped to
 the perception protocol and the exact installed package digest.

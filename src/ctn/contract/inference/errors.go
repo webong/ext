@@ -55,7 +55,7 @@ func (r RetryAfter) IsZero() bool { return r.Delay == 0 && r.Source == "" }
 // information. Code maps to one of the Err* sentinel errors via Category.
 type RemoteError struct {
 	// Code is the error category as a string (for example "authentication",
-	// "rateLimit", "unavailable"). Use Category to obtain the sentinel error.
+	// "rate_limit", "unavailable"). Use Category to obtain the sentinel error.
 	Code string `json:"code"`
 	// Message is a human-readable summary, bounded and free of credentials.
 	Message string `json:"message,omitempty"`
@@ -91,7 +91,7 @@ func Category(code string) error {
 		return ErrAuthentication
 	case "authorization":
 		return ErrAuthorization
-	case "rateLimit":
+	case "rate_limit":
 		return ErrRateLimit
 	case "timeout":
 		return ErrTimeout
@@ -101,15 +101,15 @@ func Category(code string) error {
 		return ErrUnavailable
 	case "unsupported":
 		return ErrUnsupported
-	case "invalidRequest":
+	case "invalid_request":
 		return ErrInvalidRequest
-	case "invalidResponse":
+	case "invalid_response":
 		return ErrInvalidResponse
-	case "resourceExhausted":
+	case "resource_exhausted":
 		return ErrResourceExhausted
-	case "incompatibleModel":
+	case "incompatible_model":
 		return ErrIncompatibleModel
-	case "transientNative":
+	case "transient_native":
 		return ErrTransientNative
 	default:
 		return ErrInvalidResponse
@@ -130,7 +130,7 @@ func codeName(code error) string {
 	case ErrAuthorization:
 		return "authorization"
 	case ErrRateLimit:
-		return "rateLimit"
+		return "rate_limit"
 	case ErrTimeout:
 		return "timeout"
 	case ErrCanceled:
@@ -140,17 +140,17 @@ func codeName(code error) string {
 	case ErrUnsupported:
 		return "unsupported"
 	case ErrInvalidRequest:
-		return "invalidRequest"
+		return "invalid_request"
 	case ErrInvalidResponse:
-		return "invalidResponse"
+		return "invalid_response"
 	case ErrResourceExhausted:
-		return "resourceExhausted"
+		return "resource_exhausted"
 	case ErrIncompatibleModel:
-		return "incompatibleModel"
+		return "incompatible_model"
 	case ErrTransientNative:
-		return "transientNative"
+		return "transient_native"
 	default:
-		return "invalidResponse"
+		return "invalid_response"
 	}
 }
 

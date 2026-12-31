@@ -87,7 +87,7 @@ Only the release workflow writes them and they are never merged; see [distributi
 every language's guests and hosts against each other, with `pkg/ext-go` as the host side. Its modules are
 listed in `go.work`, are never tagged or published, and no library imports them. `tests/embed` is a CMake
 project, not a Go module: it links the static ledger, Agenda and pledge into one shared library that exports none
-of their API and loads it beside Ext's own shared libraries (`scripts/embed-test.sh`, CI area `engine/embed`). `tests/fixtures` holds the language-neutral contract fixtures (`content`, `envelope`,
+of their API and loads it beside Ext's own shared libraries (`scripts/embed-test.sh`, CI area `engine/embed`). `tests/fixtures` holds the language-neutral contract fixtures (`content`, `envelope`, `intelligence`,
 `sandbox`, `system` and `web`) that every platform package and Go run; a caller's binding of a contract is generated
 from it (`scripts/contractgen.py`), as CTN's `ext.sandbox.admission/v1` wire is. `src/` is a container; the context manager is the module
 `src/ctx` (with its private code in `src/ctx/internal`), the content manager is
@@ -293,7 +293,7 @@ The reusable libraries are:
 CTN owns `src/ctn/inference`, `src/ctn/perception`, and `src/ctn/realtime` for
 provider, perception, and duplex session contracts over Ext plugin sessions. They are
 packages of the ctn module and version with it.
-CTN owns the public `model.tensor/v1` bridge in `src/ctn/model`. Cymonkey
+CTN owns the public `ext.intelligence.tensor/v1` bridge in `src/ctn/model`. Cymonkey
 and other peers can import it and open an installed provider directly through
 Ext. The portable model types and inference interfaces live in `src/ctn/contract/model`.
 

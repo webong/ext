@@ -1,5 +1,5 @@
 // Package inference bridges the portable src/ctn/contract/inference contract with the Ext
-// plugin engine. It declares the inference.provider/v1 plugin contract and
+// plugin engine. It declares the ext.intelligence.inference/v1 plugin contract and
 // supplies host and guest helpers so any src/ctn/contract/inference Provider can be served
 // as an Ext plugin guest and invoked by a host through a plugin session.
 //
@@ -17,7 +17,7 @@ import (
 )
 
 // ContractName is the recorded plugin contract name (see docs/contract-names.md).
-const ContractName = "inference.provider"
+const ContractName = "ext.intelligence.inference"
 
 // ContractVersion is the contract version.
 const ContractVersion = "v1"
@@ -25,7 +25,7 @@ const ContractVersion = "v1"
 // Protocol is the contract and version a provider's entrypoint speaks.
 const Protocol = ContractName + "/" + ContractVersion
 
-// ContractRef is the exact contract reference for inference.provider/v1.
+// ContractRef is the exact contract reference for ext.intelligence.inference/v1.
 var ContractRef = plugin.ContractRef{Name: ContractName, Version: ContractVersion}
 
 // Host and guest construction types are re-exported here so inference programs
@@ -58,7 +58,7 @@ func OpenProcess(ctx context.Context, d plugin.Descriptor, launch Launch, opts p
 	return lib.OpenProcess(ctx, d, launch, opts)
 }
 
-// Operation names for the inference.provider/v1 contract. Surfaces are
+// Operation names for the ext.intelligence.inference/v1 contract. Surfaces are
 // admission classifications with no built-in authority.
 const (
 	OpCapabilities = "capabilities" // observation

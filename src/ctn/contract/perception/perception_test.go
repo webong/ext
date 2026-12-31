@@ -8,11 +8,11 @@ import (
 )
 
 func TestInterpretationProvenance(t *testing.T) {
-	request := InterpretRequest{APIVersion: APIVersion, RequestID: "r1", Model: "m", Parts: []Part{{Kind: "text", Text: "hello"}, {Kind: "image", MediaType: "image/png", Data: []byte{1}}}}
+	request := InterpretRequest{RequestID: "r1", Model: "m", Parts: []Part{{Kind: "text", Text: "hello"}, {Kind: "image", MediaType: "image/png", Data: []byte{1}}}}
 	if err := request.Validate(); err != nil {
 		t.Fatal(err)
 	}
-	response := InterpretResponse{APIVersion: APIVersion, RequestID: "r1", Findings: []Finding{{Kind: "summary", Text: "hello", SourceParts: []int{0, 1}}}}
+	response := InterpretResponse{RequestID: "r1", Findings: []Finding{{Kind: "summary", Text: "hello", SourceParts: []int{0, 1}}}}
 	if err := response.Validate(request); err != nil {
 		t.Fatal(err)
 	}
@@ -29,8 +29,8 @@ func TestInterpretationProvenance(t *testing.T) {
 }
 
 func TestObservationBounds(t *testing.T) {
-	request := ObserveRequest{APIVersion: APIVersion, Model: "m", MediaType: "image/png", Image: []byte{1}}
-	response := ObserveResponse{APIVersion: APIVersion, Observations: []Observation{{Kind: "object", Label: "cat", Confidence: 0.9, Region: Region{Width: 3, Height: 2}}}}
+	request := ObserveRequest{Model: "m", MediaType: "image/png", Image: []byte{1}}
+	response := ObserveResponse{Observations: []Observation{{Kind: "object", Label: "cat", Confidence: 0.9, Region: Region{Width: 3, Height: 2}}}}
 	if err := response.Validate(request); err != nil {
 		t.Fatal(err)
 	}

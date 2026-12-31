@@ -1,0 +1,262 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "ext.intelligence.realtime/v1: one duplex model session. cases.json marks the rules this schema cannot state.",
+  "$defs": {
+    "Empty": {
+      "type": "object",
+      "description": "No fields.",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "OpenRequest": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "options": {
+          "type": "object",
+          "description": "The provider's own options."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "model"
+      ]
+    },
+    "Session": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{32}$",
+          "description": "The ID that open returned."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ]
+    },
+    "Text": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{32}$",
+          "description": "The ID that open returned."
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4194304
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "text"
+      ]
+    },
+    "Audio": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{32}$",
+          "description": "The ID that open returned."
+        },
+        "audio": {
+          "type": "string",
+          "format": "base64",
+          "minLength": 1,
+          "maxLength": 5592408,
+          "description": "Audio in the format the provider documents."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "audio"
+      ]
+    },
+    "ToolResult": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{32}$",
+          "description": "The ID that open returned."
+        },
+        "callId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "result": {
+          "type": "string",
+          "format": "base64",
+          "maxLength": 5592408
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "callId"
+      ]
+    },
+    "Truncation": {
+      "type": "object",
+      "description": "Cuts the conversation back to the audio that was played.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-fA-F]{32}$",
+          "description": "The ID that open returned."
+        },
+        "itemId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "contentIndex": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "playedMs": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How much of the item was played."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "itemId",
+        "contentIndex",
+        "playedMs"
+      ]
+    },
+    "TokenUsage": {
+      "type": "object",
+      "description": "Token accounting. An absent count is zero.",
+      "properties": {
+        "input": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "output": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cachedInput": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reasoning": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "ToolCall": {
+      "type": "object",
+      "description": "A tool call the model proposes. Nothing executes it automatically.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "arguments": {
+          "type": "object",
+          "description": "A JSON object."
+        },
+        "providerData": {
+          "description": "Opaque provider context, returned only to the provider it came from."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "arguments"
+      ]
+    },
+    "Event": {
+      "type": "object",
+      "description": "What receive returns.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Such as session.ready, text.delta or response.completed. A caller ignores a kind it does not know."
+        },
+        "nativeType": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "The provider's own name for the event."
+        },
+        "id": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "itemId": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "responseId": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "status": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 4194304
+        },
+        "audio": {
+          "type": "string",
+          "format": "base64",
+          "maxLength": 5592408
+        },
+        "call": {
+          "$ref": "#/$defs/ToolCall"
+        },
+        "usage": {
+          "$ref": "#/$defs/TokenUsage"
+        },
+        "occurredAt": {
+          "type": "string",
+          "minLength": 1,
+          "format": "date-time",
+          "description": "RFC 3339."
+        },
+        "raw": {
+          "type": "string",
+          "format": "base64",
+          "maxLength": 22369624,
+          "description": "The provider's own event."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "occurredAt"
+      ]
+    }
+  }
+}

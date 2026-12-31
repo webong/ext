@@ -1,18 +1,18 @@
 # CTN tensor model plugins
 
 This public CTN library binds the reusable model types in `src/ctn/contract/model` to
-`model.tensor/v1`. CTN, Cymonkey, and other Ext hosts can each open a sealed
+`ext.intelligence.tensor/v1`. CTN, Cymonkey, and other Ext hosts can each open a sealed
 provider package directly. The application selects the package and model
 store, reviews the package digest, and authorizes calls. The application opens
 the provider through Ext using its own host session.
 
 ## Contract
 
-A provider exposes `model.tensor.infer` through Ext. The request contains an
+A provider exposes `ext.intelligence.tensor.infer` through Ext. The request contains an
 absolute model-store root, a `provider/name@version` reference, and 1 to 64
 float32 tensors. The response contains 1 to 64 float32 tensors. Tensor bytes
 use JSON base64 and each direction is limited to 16 MiB of raw tensor data.
-See the [request and response fixtures](testdata/v1). Host and guest
+See the [schema and cases](../../../tests/fixtures/intelligence/tensor/v1). Host and guest
 implementations can use any language that supports Ext's plugin protocol.
 
 ## Use from an Ext host
@@ -46,7 +46,7 @@ CTN CLI is another consumer of the same capability.
 CTN operates on installed and explicitly trusted provider packages:
 
 ```sh
-ext package pack --descriptor /path/to/descriptor.json --protocol model.tensor/v1 \
+ext package pack --descriptor /path/to/descriptor.json --protocol ext.intelligence.tensor/v1 \
   --binary /path/to/provider --output /path/to/package
 ext install /path/to/package
 ctn model provider list

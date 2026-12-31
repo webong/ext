@@ -12,9 +12,10 @@ import (
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/author"
 	domain "github.com/webong/ext/src/ctn/contract/model"
+	"github.com/webong/ext/src/ctn/internal/envelope"
 )
 
-const ContractName = "model.tensor"
+const ContractName = "ext.intelligence.tensor"
 const ContractVersion = "v1"
 const Protocol = ContractName + "/" + ContractVersion
 const MaxWireTensorBytes = 16 << 20
@@ -94,7 +95,7 @@ func (p processCaller) Call(ctx context.Context, contract plugin.ContractRef, op
 	return response, err
 }
 
-// Client calls a model.tensor/v1 guest through an already authorized session.
+// Client calls a ext.intelligence.tensor/v1 guest through an already authorized session.
 type Client struct{ caller author.Caller }
 
 func NewClient(caller author.Caller) *Client { return &Client{caller: caller} }
@@ -112,7 +113,7 @@ func (c *Client) Infer(ctx context.Context, request InferRequest) (InferResponse
 	if err := request.Validate(); err != nil {
 		return InferResponse{}, err
 	}
-	return author.Call(ctx, c.caller, inferMethod(), request)
+	return envelope.Call(ctx, c.caller, envelope.NewClaim(), inferMethod(), request)
 }
 
 // RegisterProvider serves a selected native provider. The guest reopens and
@@ -122,7 +123,7 @@ func RegisterProvider(registry *author.Registry, provider domain.Provider, autho
 	if registry == nil || provider == nil || authorize == nil {
 		return nil, plugin.ErrInvalid
 	}
-	err := author.Register(registry, inferMethod(), func(ctx context.Context, _ plugin.Request, request InferRequest) (InferResponse, error) {
+	err := envelope.Register(registry, inferMethod(), func(ctx context.Context, request InferRequest) (InferResponse, error) {
 		ref, err := domain.ReferenceFrom(request.Reference)
 		if err != nil {
 			return InferResponse{}, err

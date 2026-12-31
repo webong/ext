@@ -110,7 +110,7 @@ func inferenceInstallCommand(args []string, stdout, stderr io.Writer) int {
 	}
 	if !installed.Supports(ginference.ContractName, ginference.ContractVersion) {
 		_ = s.Remove(installed.Name())
-		fmt.Fprintln(stderr, "ctn: package does not declare inference.provider/v1")
+		fmt.Fprintln(stderr, "ctn: package does not declare ext.intelligence.inference/v1")
 		return 1
 	}
 	digest, err := installed.Digest()
@@ -136,7 +136,7 @@ func inferencePackageRoot() string {
 	return home.Intelligence()
 }
 
-const inferenceTrustScope = "inference.provider/v1"
+const inferenceTrustScope = "ext.intelligence.inference/v1"
 
 func inferenceTrustFile() (packageTrust, error) {
 	return packageTrust{filepath.Join(home.Packages(), ".package-trust.json")}, nil
@@ -165,7 +165,7 @@ func inferenceTrustCommand(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	if !installed.Supports(ginference.ContractName, ginference.ContractVersion) {
-		fmt.Fprintln(stderr, "ctn: package does not declare inference.provider/v1")
+		fmt.Fprintln(stderr, "ctn: package does not declare ext.intelligence.inference/v1")
 		return 1
 	}
 	digest, err := installed.Digest()
@@ -265,7 +265,7 @@ func resolveProvider(id string) (providerConfig, error) {
 	if err != nil {
 		return providerConfig{}, err
 	}
-	selected, err := s.ResolveEntrypoint(id, ginference.ContractName, ginference.ContractVersion, "inference.provider/v1", want)
+	selected, err := s.ResolveEntrypoint(id, ginference.ContractName, ginference.ContractVersion, "ext.intelligence.inference/v1", want)
 	if err != nil {
 		return providerConfig{}, err
 	}
@@ -279,7 +279,7 @@ func openProviderSession(ctx context.Context, cfg providerConfig) (*ginference.S
 	if err != nil {
 		return nil, err
 	}
-	// The provider serves inference.provider/v1. Open a session to it.
+	// The provider serves ext.intelligence.inference/v1. Open a session to it.
 	executable, err := filepath.Abs(cfg.Path)
 	if err != nil {
 		return nil, err
@@ -297,7 +297,7 @@ func openProviderSession(ctx context.Context, cfg providerConfig) (*ginference.S
 			if err != nil || want != cfg.Digest {
 				return inference.ErrAuthorization
 			}
-			selected, err := s.ResolveEntrypoint(cfg.ID, ginference.ContractName, ginference.ContractVersion, "inference.provider/v1", cfg.Digest)
+			selected, err := s.ResolveEntrypoint(cfg.ID, ginference.ContractName, ginference.ContractVersion, "ext.intelligence.inference/v1", cfg.Digest)
 			if err != nil {
 				return err
 			}

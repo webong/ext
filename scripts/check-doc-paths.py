@@ -49,8 +49,7 @@ ALLOW = [
     # The names this ADR replaced, in its table of before and after.
     "docs/adr-contract-normalization.md:tests/fixtures/cto/",
     "docs/adr-contract-normalization.md:tests/fixtures/ctn/",
-    # Planned directories, named as plans.
-    "tests/fixtures/intelligence/",
+    # Planned files, named as plans.
     "docs/adr-agent-desktop.md:src/ctx/system/device/desktop",
     # Version tags, not paths.
     "docs/module-versioning.md:pkg/ext-go/engine/v0.7.0",

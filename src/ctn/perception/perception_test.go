@@ -2,15 +2,14 @@ package perception_test
 
 import (
 	"context"
-	"encoding/json"
 	cpledge "github.com/webong/ext/pkg/ext-go/cengine/pledge"
-	"os"
 	"testing"
 
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/author"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/inprocess"
 	domain "github.com/webong/ext/src/ctn/contract/perception"
+	"github.com/webong/ext/src/ctn/internal/contracttest"
 	bridge "github.com/webong/ext/src/ctn/perception"
 )
 
@@ -20,44 +19,37 @@ func (fixtureProvider) Info(context.Context) (domain.Info, error) {
 	return domain.Info{ID: "fixture", Capabilities: []string{"image.observe", "text.interpret"}}, nil
 }
 
-func TestLanguageNeutralFixtures(t *testing.T) {
-	read := func(name string, value any) {
-		t.Helper()
-		data, err := os.ReadFile("testdata/v1/" + name + ".json")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if err := json.Unmarshal(data, value); err != nil {
-			t.Fatal(err)
-		}
+func TestContractFixtures(t *testing.T) {
+	// A response is checked against its request, so these take the widest one.
+	parts := make([]domain.Part, 16)
+	for i := range parts {
+		parts[i] = domain.Part{Kind: "text", Text: "a"}
 	}
-	var interpret domain.InterpretRequest
-	read("interpret-request", &interpret)
-	if err := interpret.Validate(); err != nil {
-		t.Fatal(err)
-	}
-	var interpretation domain.InterpretResponse
-	read("interpret-response", &interpretation)
-	if err := interpretation.Validate(interpret); err != nil {
-		t.Fatal(err)
-	}
-	var observe domain.ObserveRequest
-	read("observe-request", &observe)
-	if err := observe.Validate(); err != nil {
-		t.Fatal(err)
-	}
-	var observation domain.ObserveResponse
-	read("observe-response", &observation)
-	if err := observation.Validate(observe); err != nil {
-		t.Fatal(err)
-	}
+	contracttest.Check(t, contracttest.Dir(t, "intelligence", "perception", "v1"),
+		bridge.Protocol, bridge.Descriptor(plugin.Identity{}).Contracts[0].Operations,
+		map[string]contracttest.Type{
+			"Empty":            contracttest.Of[struct{}](),
+			"Info":             contracttest.Of[domain.Info](),
+			"Part":             contracttest.Of[domain.Part](),
+			"InterpretRequest": contracttest.Of[domain.InterpretRequest](),
+			"Finding":          contracttest.Of[domain.Finding](),
+			"InterpretResponse": contracttest.With(func(r domain.InterpretResponse) error {
+				return r.Validate(domain.InterpretRequest{RequestID: r.RequestID, Model: "m", Parts: parts})
+			}),
+			"Region":         contracttest.Of[domain.Region](),
+			"Observation":    contracttest.Of[domain.Observation](),
+			"ObserveRequest": contracttest.Of[domain.ObserveRequest](),
+			"ObserveResponse": contracttest.With(func(r domain.ObserveResponse) error {
+				return r.Validate(domain.ObserveRequest{RequestID: r.RequestID, Model: "m", MediaType: "image/png", Image: []byte{1}})
+			}),
+		})
 }
 func (fixtureProvider) Close() error { return nil }
 func (fixtureProvider) Observe(_ context.Context, request domain.ObserveRequest) (domain.ObserveResponse, error) {
-	return domain.ObserveResponse{APIVersion: domain.APIVersion, RequestID: request.RequestID, Observations: []domain.Observation{{Kind: "object", Label: "cat", Confidence: 0.9, Region: domain.Region{Width: 2, Height: 2}}}}, nil
+	return domain.ObserveResponse{RequestID: request.RequestID, Observations: []domain.Observation{{Kind: "object", Label: "cat", Confidence: 0.9, Region: domain.Region{Width: 2, Height: 2}}}}, nil
 }
 func (fixtureProvider) Interpret(_ context.Context, request domain.InterpretRequest) (domain.InterpretResponse, error) {
-	return domain.InterpretResponse{APIVersion: domain.APIVersion, RequestID: request.RequestID, Findings: []domain.Finding{{Kind: "summary", Text: "hello", SourceParts: []int{0}}}}, nil
+	return domain.InterpretResponse{RequestID: request.RequestID, Findings: []domain.Finding{{Kind: "summary", Text: "hello", SourceParts: []int{0}}}}, nil
 }
 
 func TestHostGuestRoundTrip(t *testing.T) {
@@ -89,12 +81,12 @@ func TestHostGuestRoundTrip(t *testing.T) {
 	}
 	defer session.Close(ctx)
 	client := bridge.NewClient(session)
-	request := domain.InterpretRequest{APIVersion: domain.APIVersion, RequestID: "r1", Model: "m", Parts: []domain.Part{{Kind: "text", Text: "hello"}}}
+	request := domain.InterpretRequest{RequestID: "r1", Model: "m", Parts: []domain.Part{{Kind: "text", Text: "hello"}}}
 	response, err := client.Interpret(ctx, request)
 	if err != nil || len(response.Findings) != 1 || response.Findings[0].SourceParts[0] != 0 {
 		t.Fatalf("interpretation round trip: %+v, %v", response, err)
 	}
-	observation, err := client.Observe(ctx, domain.ObserveRequest{APIVersion: domain.APIVersion, RequestID: "r2", Model: "m", MediaType: "image/png", Image: []byte{1}})
+	observation, err := client.Observe(ctx, domain.ObserveRequest{RequestID: "r2", Model: "m", MediaType: "image/png", Image: []byte{1}})
 	if err != nil || len(observation.Observations) != 1 || observation.Observations[0].Label != "cat" {
 		t.Fatalf("observation round trip: %+v, %v", observation, err)
 	}

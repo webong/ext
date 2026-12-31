@@ -1,5 +1,5 @@
 // Package inference guest-side helpers register a src/ctn/contract/inference.Provider as an
-// Ext plugin guest serving inference.provider/v1.
+// Ext plugin guest serving ext.intelligence.inference/v1.
 package inference
 
 import (
@@ -17,6 +17,7 @@ import (
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/author"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/stream"
 	"github.com/webong/ext/src/ctn/contract/inference"
+	"github.com/webong/ext/src/ctn/internal/envelope"
 )
 
 // health is the provider health report.
@@ -25,16 +26,20 @@ type health struct {
 	Ready  bool   `json:"ready"`
 }
 
+// modelList is the result of the models operation.
+type modelList struct {
+	Models []inference.ModelInfo `json:"models"`
+}
+
 // streamOpenParams are the parameters for opening an ext.stream via the
 // stream service. The id refers to a reader owned by the inference provider.
 type streamOpenParams struct {
-	Op   string          `json:"op"`   // "stream" or "synthesize"
-	ID   string          `json:"id"`   // reader id owned by the provider
-	Data json.RawMessage `json:"data"` // request payload (generation or speech request)
+	Op string `json:"op"` // "stream" or "synthesize"
+	ID string `json:"id"` // reader id owned by the provider
 }
 
 // Provider adapts a src/ctn/contract/inference.Provider to the plugin guest contract. The
-// guest declares the full inference.provider/v1 surface and routes each
+// guest declares the full ext.intelligence.inference/v1 surface and routes each
 // operation to the provider. A provider returns inference.ErrUnsupported for
 // any operation it does not advertise.
 type Provider struct {
@@ -46,7 +51,7 @@ type Provider struct {
 	synthStreams map[string]*synthReader
 }
 
-// RegisterProvider registers all inference.provider/v1 operations on the
+// RegisterProvider registers all ext.intelligence.inference/v1 operations on the
 // author registry and returns the plugin Descriptor. The authorize callback
 // is required by the engine and must enforce the host's policy. RegisterProvider
 // creates an internal ext.stream service for stream and synthesize operations.
@@ -64,7 +69,7 @@ func RegisterProvider(r *author.Registry, p inference.Provider, authorize func(c
 		Capacity: 128,
 		MaxAge:   5 * time.Minute,
 		Scope: func(ctx context.Context, r plugin.Request) (string, error) {
-			return "inference.provider/v1", nil
+			return Protocol, nil
 		},
 		Open: g.openReader,
 	})
@@ -76,31 +81,31 @@ func RegisterProvider(r *author.Registry, p inference.Provider, authorize func(c
 		return nil, err
 	}
 
-	if err := author.Register(r, capabilitiesMethod(), g.capabilities); err != nil {
+	if err := envelope.Register(r, capabilitiesMethod(), g.capabilities); err != nil {
 		return nil, err
 	}
-	if err := author.Register(r, healthMethod(), g.health); err != nil {
+	if err := envelope.Register(r, healthMethod(), g.health); err != nil {
 		return nil, err
 	}
-	if err := author.Register(r, generateMethod(), g.generate); err != nil {
+	if err := envelope.Register(r, generateMethod(), g.generate); err != nil {
 		return nil, err
 	}
-	if err := author.Register(r, streamMethod(), g.openStream); err != nil {
+	if err := envelope.Register(r, streamMethod(), g.openStream); err != nil {
 		return nil, err
 	}
-	if err := author.Register(r, embedMethod(), g.embed); err != nil {
+	if err := envelope.Register(r, embedMethod(), g.embed); err != nil {
 		return nil, err
 	}
-	if err := author.Register(r, transcribeMethod(), g.transcribe); err != nil {
+	if err := envelope.Register(r, transcribeMethod(), g.transcribe); err != nil {
 		return nil, err
 	}
-	if err := author.Register(r, synthesizeMethod(), g.openSynthesize); err != nil {
+	if err := envelope.Register(r, synthesizeMethod(), g.openSynthesize); err != nil {
 		return nil, err
 	}
-	if err := author.Register(r, modelsMethod(), g.models); err != nil {
+	if err := envelope.Register(r, modelsMethod(), g.models); err != nil {
 		return nil, err
 	}
-	if err := author.Register(r, closeMethod(), g.closeOp); err != nil {
+	if err := envelope.Register(r, closeMethod(), g.closeOp); err != nil {
 		return nil, err
 	}
 
@@ -139,14 +144,14 @@ func (g *Provider) openReader(ctx context.Context, r plugin.Request, params json
 	}
 }
 
-// openStream is the inference.provider/v1 stream operation handler. It starts
+// openStream is the ext.intelligence.inference/v1 stream operation handler. It starts
 // a generation stream and returns a stream id that the host can open via ext.stream.
-func (g *Provider) openStream(ctx context.Context, _ plugin.Request, req inference.GenerationRequest) (stream.OpenResponse, error) {
+func (g *Provider) openStream(ctx context.Context, req inference.GenerationRequest) (stream.OpenResponse, error) {
 	str, ok := g.provider.(interface {
 		Stream(context.Context, inference.GenerationRequest, inference.EventSink) (inference.GenerationResponse, error)
 	})
 	if !ok {
-		return stream.OpenResponse{}, inference.ErrUnsupported
+		return stream.OpenResponse{}, pluginError(inference.ErrUnsupported)
 	}
 	reader := newGenReader()
 	id := newStreamID()
@@ -169,7 +174,7 @@ func (g *Provider) openStream(ctx context.Context, _ plugin.Request, req inferen
 	g.mu.Lock()
 	if len(g.genStreams) >= 128 {
 		g.mu.Unlock()
-		return stream.OpenResponse{}, inference.ErrResourceExhausted
+		return stream.OpenResponse{}, pluginError(inference.ErrResourceExhausted)
 	}
 	g.genStreams[id] = reader
 	g.mu.Unlock()
@@ -177,14 +182,14 @@ func (g *Provider) openStream(ctx context.Context, _ plugin.Request, req inferen
 	return stream.OpenResponse{ID: id}, nil
 }
 
-// openSynthesize is the inference.provider/v1 synthesize operation handler. It
+// openSynthesize is the ext.intelligence.inference/v1 synthesize operation handler. It
 // starts a synthesis stream and returns a stream id that the host can open via ext.stream.
-func (g *Provider) openSynthesize(ctx context.Context, _ plugin.Request, req inference.SpeechRequest) (stream.OpenResponse, error) {
+func (g *Provider) openSynthesize(ctx context.Context, req inference.SpeechRequest) (stream.OpenResponse, error) {
 	syn, ok := g.provider.(interface {
 		Synthesize(context.Context, inference.SpeechRequest) (inference.SpeechStream, error)
 	})
 	if !ok {
-		return stream.OpenResponse{}, inference.ErrUnsupported
+		return stream.OpenResponse{}, pluginError(inference.ErrUnsupported)
 	}
 	reader := newSynthReader()
 	id := newStreamID()
@@ -219,7 +224,7 @@ func (g *Provider) openSynthesize(ctx context.Context, _ plugin.Request, req inf
 	g.mu.Lock()
 	if len(g.synthStreams) >= 128 {
 		g.mu.Unlock()
-		return stream.OpenResponse{}, inference.ErrResourceExhausted
+		return stream.OpenResponse{}, pluginError(inference.ErrResourceExhausted)
 	}
 	g.synthStreams[id] = reader
 	g.mu.Unlock()
@@ -235,59 +240,63 @@ func newStreamID() string {
 	return hex.EncodeToString(b[:])
 }
 
-func (g *Provider) capabilities(ctx context.Context, _ plugin.Request, _ struct{}) (inference.ProviderInfo, error) {
-	return g.provider.Info(ctx)
+func (g *Provider) capabilities(ctx context.Context, _ struct{}) (inference.ProviderInfo, error) {
+	info, err := g.provider.Info(ctx)
+	return info, pluginError(err)
 }
 
-func (g *Provider) health(ctx context.Context, _ plugin.Request, _ struct{}) (health, error) {
+func (g *Provider) health(ctx context.Context, _ struct{}) (health, error) {
 	if _, err := g.provider.Info(ctx); err != nil {
-		return health{Status: "unhealthy", Ready: false}, err
+		return health{Status: "unhealthy", Ready: false}, pluginError(err)
 	}
 	return health{Status: "healthy", Ready: true}, nil
 }
 
-func (g *Provider) generate(ctx context.Context, _ plugin.Request, req inference.GenerationRequest) (inference.GenerationResponse, error) {
+func (g *Provider) generate(ctx context.Context, req inference.GenerationRequest) (inference.GenerationResponse, error) {
 	gen, ok := g.provider.(interface {
 		Generate(context.Context, inference.GenerationRequest) (inference.GenerationResponse, error)
 	})
 	if !ok {
-		return inference.GenerationResponse{}, inference.ErrUnsupported
+		return inference.GenerationResponse{}, pluginError(inference.ErrUnsupported)
 	}
 	resp, err := gen.Generate(ctx, req)
 	return resp, pluginError(err)
 }
 
-func (g *Provider) embed(ctx context.Context, _ plugin.Request, req inference.EmbeddingRequest) (inference.EmbeddingResponse, error) {
+func (g *Provider) embed(ctx context.Context, req inference.EmbeddingRequest) (inference.EmbeddingResponse, error) {
 	emb, ok := g.provider.(interface {
 		Embed(context.Context, inference.EmbeddingRequest) (inference.EmbeddingResponse, error)
 	})
 	if !ok {
-		return inference.EmbeddingResponse{}, inference.ErrUnsupported
+		return inference.EmbeddingResponse{}, pluginError(inference.ErrUnsupported)
 	}
 	resp, err := emb.Embed(ctx, req)
 	return resp, pluginError(err)
 }
 
-func (g *Provider) transcribe(ctx context.Context, _ plugin.Request, req inference.TranscriptionRequest) (inference.TranscriptionResponse, error) {
+func (g *Provider) transcribe(ctx context.Context, req inference.TranscriptionRequest) (inference.TranscriptionResponse, error) {
 	tr, ok := g.provider.(interface {
 		Transcribe(context.Context, inference.TranscriptionRequest) (inference.TranscriptionResponse, error)
 	})
 	if !ok {
-		return inference.TranscriptionResponse{}, inference.ErrUnsupported
+		return inference.TranscriptionResponse{}, pluginError(inference.ErrUnsupported)
 	}
 	resp, err := tr.Transcribe(ctx, req)
 	return resp, pluginError(err)
 }
 
-func (g *Provider) models(ctx context.Context, _ plugin.Request, _ struct{}) ([]inference.ModelInfo, error) {
+func (g *Provider) models(ctx context.Context, _ struct{}) (modelList, error) {
 	ml, ok := g.provider.(interface {
 		ListModels(context.Context) ([]inference.ModelInfo, error)
 	})
 	if !ok {
-		return nil, inference.ErrUnsupported
+		return modelList{}, pluginError(inference.ErrUnsupported)
 	}
-	resp, err := ml.ListModels(ctx)
-	return resp, pluginError(err)
+	models, err := ml.ListModels(ctx)
+	if models == nil {
+		models = []inference.ModelInfo{}
+	}
+	return modelList{Models: models}, pluginError(err)
 }
 
 func pluginError(err error) error {
@@ -303,11 +312,11 @@ func pluginError(err error) error {
 		code string
 	}{
 		{inference.ErrAuthentication, "authentication"}, {inference.ErrAuthorization, "authorization"},
-		{inference.ErrRateLimit, "rateLimit"}, {inference.ErrTimeout, "timeout"},
+		{inference.ErrRateLimit, "rate_limit"}, {inference.ErrTimeout, "timeout"},
 		{inference.ErrCanceled, "canceled"}, {inference.ErrUnavailable, "unavailable"},
-		{inference.ErrUnsupported, "unsupported"}, {inference.ErrInvalidRequest, "invalidRequest"},
-		{inference.ErrInvalidResponse, "invalidResponse"}, {inference.ErrResourceExhausted, "resourceExhausted"},
-		{inference.ErrIncompatibleModel, "incompatibleModel"}, {inference.ErrTransientNative, "transientNative"},
+		{inference.ErrUnsupported, "unsupported"}, {inference.ErrInvalidRequest, "invalid_request"},
+		{inference.ErrInvalidResponse, "invalid_response"}, {inference.ErrResourceExhausted, "resource_exhausted"},
+		{inference.ErrIncompatibleModel, "incompatible_model"}, {inference.ErrTransientNative, "transient_native"},
 	} {
 		if errors.Is(err, category.err) {
 			return &plugin.RemoteError{Code: category.code, Message: category.err.Error()}
@@ -316,11 +325,7 @@ func pluginError(err error) error {
 	return &plugin.RemoteError{Code: "unavailable", Message: "provider operation failed"}
 }
 
-func (g *Provider) closeOp(ctx context.Context, _ plugin.Request, _ struct{}) (struct{}, error) {
+func (g *Provider) closeOp(ctx context.Context, _ struct{}) (struct{}, error) {
 	_ = g.streams.Close()
-	if err := g.provider.Close(); err != nil {
-		return struct{}{}, err
-	}
-	return struct{}{}, nil
+	return struct{}{}, pluginError(g.provider.Close())
 }
-

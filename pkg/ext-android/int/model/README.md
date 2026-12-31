@@ -14,6 +14,6 @@ The library owns manifest parsing, verified artifact installation, model
 inspection, and bounded inference. It never downloads a model, selects a
 provider, or authorizes access. `pkg/ext-android` includes
 `io.ext.guest.ModelTensorGuest`, which binds a caller-selected
-`MlProvider` to the shared `model.tensor/v1` guest contract. Applications supply
+`MlProvider` to the shared `ext.intelligence.tensor/v1` guest contract. Applications supply
 the plugin identity, authorization predicate, and optional JSON-line process
 entry point.

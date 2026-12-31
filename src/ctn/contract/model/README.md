@@ -23,13 +23,13 @@ The boundary is local mechanism, not model policy:
 | `pkg/ext-darwin/int/model` (`ExtML`) | Apple CoreML-backed model provider shipped through `pkg/ext-darwin` (macOS and iOS) |
 | `pkg/ext-android/int/model` | Optional TensorFlow Lite float32 provider compiled into the `pkg/ext-android` AAR; NNAPI is an unavailable stub |
 | `pkg/ext-windows/int/model` | Optional ONNX Runtime CPU backend for .NET, usable on Windows and Linux |
-| `xallet.app/tab/coreml`, `xallet.app/tab/onnxruntime` | External adapter packages that own the `model.tensor/v1` provider guests for macOS (CoreML) and Windows/Linux (ONNX Runtime) |
+| `xallet.app/tab/coreml`, `xallet.app/tab/onnxruntime` | External adapter packages that own the `ext.intelligence.tensor/v1` provider guests for macOS (CoreML) and Windows/Linux (ONNX Runtime) |
 
 The shared provider contract and inference schemas live in `src/ctn/contract/inference`.
 Product-specific model registries, download policy, and content adapters belong
 to each consumer. `src/ctn/contract/model` owns none of them.
 
-[CTN’s public model bridge](../../model) exposes `model.tensor/v1`
+[CTN’s public model bridge](../../model) exposes `ext.intelligence.tensor/v1`
 for a caller-selected `ml.Provider`. CTN and other Ext hosts each select
 and trust provider packages directly. The Swift CoreML and .NET ONNX guests
 serve the same contract. The Android SDK includes a

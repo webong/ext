@@ -33,7 +33,7 @@ func TestSealProviderInstallsAndResolves(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	selected, err := s.ResolveEntrypoint("sample", ginference.ContractName, ginference.ContractVersion, "inference.provider/v1", digest)
+	selected, err := s.ResolveEntrypoint("sample", ginference.ContractName, ginference.ContractVersion, "ext.intelligence.inference/v1", digest)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestSealProviderCrossTarget(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.ResolveEntrypoint("cross", ginference.ContractName, ginference.ContractVersion, "inference.provider/v1", digest); err == nil {
+		if _, err := s.ResolveEntrypoint("cross", ginference.ContractName, ginference.ContractVersion, "ext.intelligence.inference/v1", digest); err == nil {
 			t.Fatal("cross-target executable selected on wrong OS")
 		}
 	}

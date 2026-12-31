@@ -2,9 +2,7 @@ package realtime_test
 
 import (
 	"context"
-	"encoding/json"
 	cpledge "github.com/webong/ext/pkg/ext-go/cengine/pledge"
-	"os"
 	"testing"
 	"time"
 
@@ -14,31 +12,6 @@ import (
 	domain "github.com/webong/ext/src/ctn/contract/realtime"
 	bridge "github.com/webong/ext/src/ctn/realtime"
 )
-
-func TestLanguageNeutralFixtures(t *testing.T) {
-	requestJSON, err := os.ReadFile("testdata/v1/open-request.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var request domain.OpenRequest
-	if err := json.Unmarshal(requestJSON, &request); err != nil {
-		t.Fatal(err)
-	}
-	if err := request.Validate(); err != nil {
-		t.Fatal(err)
-	}
-	eventJSON, err := os.ReadFile("testdata/v1/event.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var event domain.Event
-	if err := json.Unmarshal(eventJSON, &event); err != nil {
-		t.Fatal(err)
-	}
-	if err := event.Validate(); err != nil {
-		t.Fatal(err)
-	}
-}
 
 type fixtureProvider struct{ session *fixtureSession }
 
@@ -94,11 +67,11 @@ func TestRealtimeHostGuestSession(t *testing.T) {
 	}
 	defer pluginSession.Close(ctx)
 	client := bridge.NewClient(pluginSession)
-	session, err := client.Open(ctx, domain.OpenRequest{APIVersion: domain.APIVersion, Model: "m"})
+	session, err := client.Open(ctx, domain.OpenRequest{Model: "m"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := client.Open(ctx, domain.OpenRequest{APIVersion: domain.APIVersion, Model: "m"}); err == nil {
+	if _, err := client.Open(ctx, domain.OpenRequest{Model: "m"}); err == nil {
 		t.Fatal("second live session accepted")
 	}
 	if err := session.SendText(ctx, "hello"); err != nil {

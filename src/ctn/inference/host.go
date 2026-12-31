@@ -1,4 +1,4 @@
-// Package inference host-side helpers call inference.provider/v1 operations
+// Package inference host-side helpers call ext.intelligence.inference/v1 operations
 // through a plugin session.
 package inference
 
@@ -11,9 +11,10 @@ import (
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/author"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/stream"
 	"github.com/webong/ext/src/ctn/contract/inference"
+	"github.com/webong/ext/src/ctn/internal/envelope"
 )
 
-// Client calls inference.provider/v1 operations on a plugin session.
+// Client calls ext.intelligence.inference/v1 operations on a plugin session.
 type Client struct {
 	caller author.Caller
 }
@@ -25,17 +26,19 @@ func NewClient(caller author.Caller) *Client {
 
 // Capabilities returns the provider's metadata.
 func (c *Client) Capabilities(ctx context.Context) (inference.ProviderInfo, error) {
-	return author.Call(ctx, c.caller, capabilitiesMethod(), struct{}{})
+	info, err := envelope.Call(ctx, c.caller, envelope.NewClaim(), capabilitiesMethod(), struct{}{})
+	return info, inferenceError(err)
 }
 
 // Health reports whether the provider is healthy and ready.
 func (c *Client) Health(ctx context.Context) (health, error) {
-	return author.Call(ctx, c.caller, healthMethod(), struct{}{})
+	report, err := envelope.Call(ctx, c.caller, envelope.NewClaim(), healthMethod(), struct{}{})
+	return report, inferenceError(err)
 }
 
 // Generate runs one generation pass and returns the complete response.
 func (c *Client) Generate(ctx context.Context, req inference.GenerationRequest) (inference.GenerationResponse, error) {
-	resp, err := author.Call(ctx, c.caller, generateMethod(), req)
+	resp, err := envelope.Call(ctx, c.caller, envelope.NewClaim(), generateMethod(), req)
 	return resp, inferenceError(err)
 }
 
@@ -44,7 +47,7 @@ func (c *Client) Generate(ctx context.Context, req inference.GenerationRequest) 
 // ext.stream protocol; DecodeEvent decodes each item. A stream that ends without
 // error ends with a completed event carrying the final GenerationResponse.
 func (c *Client) Stream(ctx context.Context, req inference.GenerationRequest) (*stream.Client, error) {
-	resp, err := author.Call(ctx, c.caller, streamMethod(), req)
+	resp, err := envelope.Call(ctx, c.caller, envelope.NewClaim(), streamMethod(), req)
 	if err != nil {
 		return nil, inferenceError(err)
 	}
@@ -58,20 +61,20 @@ func (c *Client) Stream(ctx context.Context, req inference.GenerationRequest) (*
 
 // Embed returns embeddings for the inputs.
 func (c *Client) Embed(ctx context.Context, req inference.EmbeddingRequest) (inference.EmbeddingResponse, error) {
-	resp, err := author.Call(ctx, c.caller, embedMethod(), req)
+	resp, err := envelope.Call(ctx, c.caller, envelope.NewClaim(), embedMethod(), req)
 	return resp, inferenceError(err)
 }
 
 // Transcribe transcribes audio.
 func (c *Client) Transcribe(ctx context.Context, req inference.TranscriptionRequest) (inference.TranscriptionResponse, error) {
-	resp, err := author.Call(ctx, c.caller, transcribeMethod(), req)
+	resp, err := envelope.Call(ctx, c.caller, envelope.NewClaim(), transcribeMethod(), req)
 	return resp, inferenceError(err)
 }
 
 // Synthesize opens an ext.stream of audio and returns its reader; DecodeAudio turns
 // each item back into bytes.
 func (c *Client) Synthesize(ctx context.Context, req inference.SpeechRequest) (*stream.Client, error) {
-	resp, err := author.Call(ctx, c.caller, synthesizeMethod(), req)
+	resp, err := envelope.Call(ctx, c.caller, envelope.NewClaim(), synthesizeMethod(), req)
 	if err != nil {
 		return nil, inferenceError(err)
 	}
@@ -85,8 +88,8 @@ func (c *Client) Synthesize(ctx context.Context, req inference.SpeechRequest) (*
 
 // Models lists the models the provider can serve.
 func (c *Client) Models(ctx context.Context) ([]inference.ModelInfo, error) {
-	resp, err := author.Call(ctx, c.caller, modelsMethod(), struct{}{})
-	return resp, inferenceError(err)
+	resp, err := envelope.Call(ctx, c.caller, envelope.NewClaim(), modelsMethod(), struct{}{})
+	return resp.Models, inferenceError(err)
 }
 
 func inferenceError(err error) error {
@@ -94,7 +97,7 @@ func inferenceError(err error) error {
 		return nil
 	}
 	var remote *plugin.RemoteError
-	if errors.As(err, &remote) && (remote.Code == "invalidResponse" || inference.Category(remote.Code) != inference.ErrInvalidResponse) {
+	if errors.As(err, &remote) && (remote.Code == "invalid_response" || inference.Category(remote.Code) != inference.ErrInvalidResponse) {
 		return &inference.RemoteError{Code: remote.Code, Message: remote.Message}
 	}
 	return err
@@ -102,6 +105,6 @@ func inferenceError(err error) error {
 
 // Close releases the provider.
 func (c *Client) Close(ctx context.Context) error {
-	_, err := author.Call(ctx, c.caller, closeMethod(), struct{}{})
-	return err
+	_, err := envelope.Call(ctx, c.caller, envelope.NewClaim(), closeMethod(), struct{}{})
+	return inferenceError(err)
 }

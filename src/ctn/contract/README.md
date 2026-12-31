@@ -14,14 +14,13 @@ credentials, roots, and authorization policy.
 | `realtime` | Duplex model session and event contracts |
 
 The wire contracts remain versioned independently of Go import paths. Go
-hosts and guests use [CTN’s public `model.tensor/v1` bridge](../model) for local
+hosts and guests use [CTN’s public `ext.intelligence.tensor/v1` bridge](../model) for local
 tensor engines. Other languages can implement the same JSON contract through
 the Ext plugin engine.
 
 The previous `res/ml` and `res/inference` Go modules are combined into packages
 under `src/ctn/contract` in the `src/ctn` module. Their packages are now `src/ctn/contract/model` and `src/ctn/contract/inference`; the
-existing `model.tensor/v1`, `inference.provider/v1`, and `content.model/v1`
-wire names remain stable. CTN owns its verified file catalog in
+`content.model/v1` manifest name is unchanged. CTN owns its verified file catalog in
 `src/ctn/internal/content`; it is private product code and does not require an
 intelligence provider.
 

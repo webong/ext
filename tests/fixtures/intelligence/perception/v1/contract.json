@@ -1,0 +1,37 @@
+{
+  "contract": "ext.intelligence.perception",
+  "version": "v1",
+  "schema": "schema.json",
+  "envelope": "ext.io/v1",
+  "operations": [
+    {
+      "name": "capabilities",
+      "verb": "observe",
+      "request": "Empty",
+      "result": "Info"
+    },
+    {
+      "name": "observe",
+      "verb": "execute",
+      "request": "ObserveRequest",
+      "result": "ObserveResponse"
+    },
+    {
+      "name": "interpret",
+      "verb": "execute",
+      "request": "InterpretRequest",
+      "result": "InterpretResponse"
+    },
+    {
+      "name": "close",
+      "verb": "execute",
+      "request": "Empty",
+      "result": "Empty"
+    }
+  ],
+  "errors": [
+    "unsupported",
+    "invalid_input",
+    "operation_failed"
+  ]
+}

@@ -44,6 +44,7 @@ module EXT
 
       require "ext_io/host/native"
       require "ext_io/host/source"
+      require "ext_io/host/stream"
 
       ABI_VERSION = Native::ABI_VERSION
       STATUS_NAMES = Native::STATUS_NAMES
@@ -374,6 +375,23 @@ module EXT
           response["payload"]
         end
 
+        # Starts an event stream of the guest (+ext.stream/v2+) and returns the Stream; with a block,
+        # yields it and detaches it afterwards.
+        #
+        # +parameters+ is what the guest opens it with, any JSON value. +call_timeout+ seconds (at
+        # least 2) bound each call to the guest; one that runs past them ends the session, as any call
+        # does. +poll+ is how long a read waits for the guest's signal before it asks again. The
+        # guest's signals need no #serve.
+        def open_stream(parameters = nil, call_timeout: 30.0, poll: 5.0, &block)
+          stream({ "parameters" => parameters }, call_timeout, poll, &block)
+        end
+
+        # Reads a stream on after item +after+, on this session or a new one, with the +id+ and +input+
+        # of its Position. When it did not survive, the first read is +not_found+.
+        def resume_stream(id, after: 0, input: 0, call_timeout: 30.0, poll: 5.0, &block)
+          stream({ "id" => id, "after" => after, "input" => input }, call_timeout, poll, &block)
+        end
+
         # Sends a complete request envelope (a JSON String) and returns the response envelope.
         def invoke(request, timeout: 3.0)
           @native.invoke(request, timeout)
@@ -410,6 +428,19 @@ module EXT
         end
 
         private
+
+        def stream(config, call_timeout, poll)
+          config["call_timeout_ms"] = (call_timeout * 1000).to_i
+          config["poll_ms"] = (poll * 1000).to_i
+          stream = Stream.new(@native.open_stream(JSON.generate(config)))
+          return stream unless block_given?
+
+          begin
+            yield stream
+          ensure
+            stream.detach
+          end
+        end
 
         def fetch(contract, key)
           contract.fetch(key) { contract.fetch(key.to_sym) }

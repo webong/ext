@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "guest"
+require_relative "event_streams"
 
 module EXT
   module IO
@@ -164,9 +165,19 @@ module EXT
                check_input: Capability.method(:stream_close), check_output: Capability.method(:stream_closed))
           end
 
-          # The handler: +contract+ is a name (version v1) or a [name, version] pair.
+          # Serves +ext.stream/v2+ with an EventStreams.
+          def event_streams(streams)
+            EventStreams::OPERATIONS.each do |operation|
+              on(*EventStreams::CONTRACT, operation, ->(payload) { streams.call(operation, payload) })
+            end
+            self
+          end
+
+          # The handler: +contract+ is a name, at the version of the call being handled (v1 outside
+          # one), or a [name, version] pair.
           def call(contract, operation, payload)
-            name, version = contract.is_a?(Array) ? contract : [contract, "v1"]
+            name, version = contract
+            version ||= EXT::IO::Guest.current_call&.contract_version || "v1"
             function, check_input, check_output = @routes[[name, version, operation]]
             raise RemoteError.new("unsupported", "operation is not implemented") if function.nil?
 

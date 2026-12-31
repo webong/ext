@@ -87,6 +87,32 @@ session with `ProtocolError` and the call in flight is not answered; when the in
 call, the call is answered and the session ends. `Guest#invoke(request)` on its own has no frames:
 `call.reverse` is `nil`.
 
+### Event streams
+
+`EXT::IO::Guest::EventStreams` serves `ext.stream/v2`
+([event streams](../../docs/adr-event-streams.md)): work that outlives one call, whose items are
+kept until the host acknowledges them, so a host that lost its connection reads on where it was. The
+block gets the parameters and returns the work, which runs on a thread of its own:
+
+```ruby
+streams = EXT::IO::Guest::EventStreams.new(lifetime: "process") do |parameters|
+  lambda do |stream|
+    tail(parameters["path"]) do |line|
+      stream.write(line)               # any JSON value; waits while the host is behind
+      break if stream.stopping?        # or stream.on_stop { ... }, called when the host asks
+    end
+  end
+end
+EXT::IO::Guest.serve_stdio(DESCRIPTOR, EXT::IO::Guest::Capability::Router.new.event_streams(streams))
+streams.close
+```
+
+`stream.input` waits for the next value the host sends. The work ends the stream by returning
+(`done`, or `stopped` when it was asked to stop) or raising: a `RemoteError` reaches the host as it
+is, and of any other exception the host sees only the code `failed`. The descriptor declares the
+contract's five operations and, so that a host need not poll, `ready` of `ext.stream.signal/v2`
+under `reverse`. `capacity:`, `max_items:`, `max_inputs:` and `max_bytes:` bound what is kept.
+
 Behavior matches the Go `jsonline` server and the Python SDK (`pkg/ext-python`): `session.hello`
 is required first and answered with the descriptor; frames are at most 24 MiB and read with a
 bound; envelopes with unknown fields, duplicate keys, trailing values, non-finite numbers,
@@ -169,6 +195,21 @@ on the Ruby thread of a call that waits on the host, never on an engine thread.
   declares. Undeclared edges are `reverse_undeclared`, unregistered targets `reverse_unavailable`,
   and a call that would re-enter a host on its call chain `denied`. A registry keeps its targets
   alive, and a destroyed host leaves it.
+
+### Read an event stream
+
+```ruby
+host.open_stream({ "path" => "/var/log/app.log" }) do |stream|
+  stream.each { |item| store(item.seq, item.value) }  # acknowledged once the block returns
+end                                                   # a failed stream raises its RemoteError
+```
+
+`stream.read(timeout:, limit:)` with `stream.ack(seq)` is the same by hand, `stream.send_input(value)`
+gives the work input and `stream.stop` asks it to end, from any thread. To read on after a lost
+session, keep `stream.position` with the number of the last item stored and call
+`host.resume_stream(id, after:, input:)` on the next one. Leaving the block only releases the stream
+here; `stream.close` has the guest forget it. The engine takes the guest's signals itself, so this
+needs no `serve`. An interrupt is raised within about a second.
 
 ### Source guests in this process
 
@@ -261,7 +302,9 @@ The transport uses same-user Unix sockets on macOS and Linux.
   `scripts/host-cases.sh` runs it too.
 - `test/test_frames_host.rb`: progress events and reverse calls on the frames conformance guest as
   a process (`test/frames_guest.rb`) and as a source tree (`test/testdata/frames_source_guest`),
-  with the same needs.
+  with the same needs;
+- `test/test_event_streams.rb` and `test/test_stream_host.rb`: event streams, the guest's on the
+  shared cases and the host's on a guest as a process and as a source tree.
 
 `test/frames_guest.rb` is the frames conformance guest of
 [docs/plugin-guest-frames.md](https://github.com/webong/ext/blob/main/docs/plugin-guest-frames.md)

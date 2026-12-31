@@ -147,6 +147,8 @@ if wants_host ruby; then
   (cd pkg/ext-ruby && RUBYLIB="$build_dir/ruby" "${EXT_RUBY:-ruby}" -w test/test_source.rb)
   # Progress events and reverse calls, on the frames guest as a process and as a source tree.
   (cd pkg/ext-ruby && RUBYLIB="$build_dir/ruby" "${EXT_RUBY:-ruby}" -w test/test_frames_host.rb)
+  # Event streams (ext.stream/v2), on a Ruby guest as a process and as a source tree.
+  (cd pkg/ext-ruby && RUBYLIB="$build_dir/ruby" "${EXT_RUBY:-ruby}" -w test/test_stream_host.rb)
 fi
 if wants_host lua; then
   echo "== the Lua host ($("${EXT_LUA:-lua}" -v 2>&1 | head -1))"

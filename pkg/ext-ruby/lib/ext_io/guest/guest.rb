@@ -25,6 +25,7 @@ module EXT
         # Always nil here: nobody reads the connection between calls.
         attr_reader :session_reverse
         attr_writer :reporter # :nodoc:
+        attr_accessor :link # :nodoc:
 
         def initialize(request_id, contract_name, contract_version, operation, surface, deadline)
           @request_id = request_id
@@ -292,6 +293,7 @@ module EXT
             info = CallInfo.new(request_id, contract["name"], contract["version"], operation, surface, limit)
             EXT::IO::Guest.current = info
             reporter = reverse_caller = nil
+            info.link = link
             unless link.nil?
               # A call reports progress when its operation declared it and the host asked for
               # events; it can call the host on the connection it came in on.
@@ -348,8 +350,11 @@ module EXT
         link = Frames::Link.new(input, output)
         hello = false
         loop do
-          raw = read_frame(input)
-          return nil if raw.nil?
+          raw = link.read
+          if raw.nil?
+            link.ended = true
+            return nil
+          end
 
           request = decode_frame(raw)
           if hello

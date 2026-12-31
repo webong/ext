@@ -661,9 +661,9 @@ if (!string.IsNullOrEmpty(relay))
     Test("event stream refusals, cancellation and ownership", () =>
     {
         var host = Streams();
-        Check(Throws<HostException>(() => host.OpenStream("many"), "parameters").Status == "invalid", "parameters");
+        Check(Throws<RemoteException>(() => host.OpenStream("many"), "parameters").ErrorCode == "invalid", "parameters");
         var open = Enumerable.Range(0, 4).Select(_ => host.OpenStream(new JsonObject { ["count"] = 0 })).ToList();
-        Check(Throws<HostException>(() => host.OpenStream(new JsonObject { ["count"] = 0 }), "capacity").Status == "capacity", "capacity");
+        Check(Throws<RemoteException>(() => host.OpenStream(new JsonObject { ["count"] = 0 }), "capacity").ErrorCode == "busy", "capacity");
         open[3].Close();
         var failing = host.OpenStream(new JsonObject { ["count"] = -1 });
         Check(Throws<RemoteException>(() => failing.ReadAll().ToList(), "failed").ErrorCode == "negative", "failed");

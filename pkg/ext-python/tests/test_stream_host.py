@@ -12,6 +12,7 @@ import unittest
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, ".."))
 
+from ext_io import guest  # noqa: E402
 from test_host import engine  # noqa: E402
 
 TREE = os.path.join(HERE, "testdata", "stream_source_guest")
@@ -75,13 +76,15 @@ class StreamSuite:
         self.assertEqual(self.h.state, "ready")
 
     def test_refusals(self):
-        self.failed("invalid", self.h.open_stream, {"count": "many"})
+        with self.assertRaises(guest.RemoteError) as caught:
+            self.h.open_stream({"count": "many"})
+        self.assertEqual((caught.exception.code, str(caught.exception)), ("invalid", "count is a number"))
         # A tree is imported once per process, so a stream another test left may still count.
         streams = []
-        with self.assertRaises(self.mod.HostError) as caught:
+        with self.assertRaises(guest.RemoteError) as caught:
             while len(streams) < 5:
                 streams.append(self.open(0))
-        self.assertEqual(caught.exception.status, "capacity")
+        self.assertEqual(caught.exception.code, "busy")
         self.assertGreater(len(streams), 0)
         for stream in streams:
             stream.close()

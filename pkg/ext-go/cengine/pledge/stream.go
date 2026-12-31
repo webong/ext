@@ -74,7 +74,8 @@ type outcome struct {
 }
 
 // OpenStream starts a stream of the guest. parameters is any JSON value the
-// guest opens one with; empty is null.
+// guest opens one with; empty is null. When the guest refuses, the error is its
+// *engine.RemoteError.
 func (s *Session) OpenStream(ctx context.Context, parameters json.RawMessage, o StreamOptions) (*Stream, error) {
 	if len(parameters) == 0 {
 		parameters = json.RawMessage("null")
@@ -111,7 +112,14 @@ func (s *Session) stream(ctx context.Context, config map[string]any, o StreamOpt
 	}
 	stream := &Stream{session: s, object: object, done: make(chan struct{}), waiting: map[int64]chan outcome{}}
 	go stream.collect()
-	if err := stream.call(ctx, "start", nil, nil); err != nil {
+	var started struct {
+		Error *engine.RemoteError `json:"error"`
+	}
+	err = stream.call(ctx, "start", nil, &started)
+	if err == nil && started.Error != nil {
+		err = started.Error
+	}
+	if err != nil {
 		stream.Detach()
 		return nil, err
 	}

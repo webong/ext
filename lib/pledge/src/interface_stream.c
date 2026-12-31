@@ -157,19 +157,12 @@ void ext_interface_stream_free(ext_interface_stream *s) {
 }
 
 /* One call of the contract, not under the lock. *doc is the response's document and the result its
- * payload; what the guest refused is that refusal's status. Any other failure says nothing of
- * whether the guest took the call. */
-static ext_pledge_status guest_call(ext_interface_stream *s, const char *op, const char *payload, yyjson_doc **doc,
-                                    yyjson_val **result, int *refused) {
-  static const struct {
-    const char *code;
-    ext_pledge_status status;
-  } codes[] = {{"invalid", EXT_PLEDGE_INVALID},         {"denied", EXT_PLEDGE_DENIED},
-               {"not_found", EXT_PLEDGE_NOT_FOUND},     {"stale", EXT_PLEDGE_SEQUENCE},
-               {"busy", EXT_PLEDGE_CAPACITY},           {"unsupported", EXT_PLEDGE_UNSUPPORTED}};
+ * payload, or the guest's own error. A failure says nothing of whether the guest took the call. */
+static ext_pledge_status guest_send(ext_interface_stream *s, const char *op, const char *payload, yyjson_doc **doc,
+                                    yyjson_val **result, yyjson_val **error) {
   static const char form[] = "{\"contract\":{\"name\":\"ext.stream\",\"version\":\"v2\"},\"operation\":\"%s\","
                              "\"payload\":%s}";
-  *doc = NULL, *result = NULL, *refused = 0;
+  *doc = NULL, *result = NULL, *error = NULL;
   size_t size = sizeof form + strlen(op) + strlen(payload);
   char *json = malloc(size);
   if (!json)
@@ -185,18 +178,34 @@ static ext_pledge_status guest_call(ext_interface_stream *s, const char *op, con
   ext_pledge_buffer_free(&b);
   if (status)
     return status;
-  yyjson_val *root = yyjson_doc_get_root(*doc), *error = yyjson_obj_get(root, "error");
-  if (error && !yyjson_is_null(error)) {
-    status = EXT_PLEDGE_IO;
-    for (size_t i = 0; i < sizeof codes / sizeof codes[0]; i++)
-      if (yyjson_equals_str(yyjson_obj_get(error, "code"), codes[i].code))
-        status = codes[i].status, *refused = 1;
-    yyjson_doc_free(*doc);
-    *doc = NULL;
-    return status;
-  }
-  *result = yyjson_obj_get(root, "payload");
+  yyjson_val *root = yyjson_doc_get_root(*doc), *answered = yyjson_obj_get(root, "error");
+  if (answered && !yyjson_is_null(answered))
+    *error = answered;
+  else
+    *result = yyjson_obj_get(root, "payload");
   return EXT_PLEDGE_OK;
+}
+/* The same for a stream that is open: what the guest refused is that refusal's status. */
+static ext_pledge_status guest_call(ext_interface_stream *s, const char *op, const char *payload, yyjson_doc **doc,
+                                    yyjson_val **result, int *refused) {
+  static const struct {
+    const char *code;
+    ext_pledge_status status;
+  } codes[] = {{"invalid", EXT_PLEDGE_INVALID},         {"denied", EXT_PLEDGE_DENIED},
+               {"not_found", EXT_PLEDGE_NOT_FOUND},     {"stale", EXT_PLEDGE_SEQUENCE},
+               {"busy", EXT_PLEDGE_CAPACITY},           {"unsupported", EXT_PLEDGE_UNSUPPORTED}};
+  yyjson_val *error;
+  *refused = 0;
+  ext_pledge_status status = guest_send(s, op, payload, doc, result, &error);
+  if (status || !error)
+    return status;
+  status = EXT_PLEDGE_IO;
+  for (size_t i = 0; i < sizeof codes / sizeof codes[0]; i++)
+    if (yyjson_equals_str(yyjson_obj_get(error, "code"), codes[i].code))
+      status = codes[i].status, *refused = 1;
+  yyjson_doc_free(*doc);
+  *doc = NULL;
+  return status;
 }
 static ext_pledge_status text_out(const char *json, char **out, size_t *out_len) {
   *out = strdup(json);
@@ -235,6 +244,18 @@ static ext_pledge_status position(ext_interface_stream *s, char **out, size_t *o
   return text_out(json, out, out_len);
 }
 
+/* {"error":...}: the code and message of the guest, as a failed stream's read has them. */
+static ext_pledge_status said(yyjson_val *error, char **out, size_t *out_len) {
+  char *json = yyjson_val_write(error, 0, NULL);
+  if (!json)
+    return EXT_PLEDGE_NOMEM;
+  size_t size = strlen(json) + 16;
+  if ((*out = malloc(size)))
+    *out_len = (size_t)snprintf(*out, size, "{\"error\":%s}", json);
+  free(json);
+  return *out ? EXT_PLEDGE_OK : EXT_PLEDGE_NOMEM;
+}
+
 static ext_pledge_status start(ext_interface_stream *s, const ext_pledge_cancel *cancel, char **out, size_t *out_len) {
   pthread_mutex_lock(&s->m);
   ext_pledge_status status = take_turn(s, SENDING, mono_ms() + s->call_timeout_ms, cancel);
@@ -246,14 +267,15 @@ static ext_pledge_status start(ext_interface_stream *s, const ext_pledge_cancel 
     size_t size = strlen(s->parameters) + 32;
     char *payload = malloc(size);
     yyjson_doc *doc = NULL;
-    yyjson_val *result;
-    int refused;
+    yyjson_val *result, *error = NULL;
     if (payload) {
       snprintf(payload, size, "{\"parameters\":%s}", s->parameters);
-      status = guest_call(s, "open", payload, &doc, &result, &refused);
+      status = guest_send(s, "open", payload, &doc, &result, &error);
     } else
       status = EXT_PLEDGE_NOMEM;
-    if (!status) {
+    if (!status && error)
+      status = said(error, out, out_len); /* an answer of the addon's own, passed on whole */
+    else if (!status) {
       yyjson_val *lifetime = yyjson_obj_get(result, "lifetime");
       if (!EXT_FIELDS(result, "id", "lifetime") ||
           (!yyjson_equals_str(lifetime, "session") && !yyjson_equals_str(lifetime, "process") &&
@@ -274,7 +296,7 @@ static ext_pledge_status start(ext_interface_stream *s, const ext_pledge_cancel 
   pthread_mutex_lock(&s->m);
   end_turn(s, SENDING);
   pthread_mutex_unlock(&s->m);
-  return status ? status : position(s, out, out_len);
+  return status || *out ? status : position(s, out, out_len);
 }
 
 /* What a batch says: how many items, all in their place after the position, and whether it is the end. */

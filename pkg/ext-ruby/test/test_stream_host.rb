@@ -91,10 +91,11 @@ module StreamSuite
   end
 
   def test_refusals
-    refused("invalid") { @h.open_stream({ "count" => "many" }) }
+    assert_equal "invalid", assert_raises(EXT::IO::Guest::RemoteError) { @h.open_stream({ "count" => "many" }) }.code
     # A tree is evaluated once per process, so a stream another test left may still count.
     streams = []
-    refused("capacity") { streams << open(0) while streams.length < 5 }
+    full = assert_raises(EXT::IO::Guest::RemoteError) { streams << open(0) while streams.length < 5 }
+    assert_equal "busy", full.code
     refute_empty streams
     streams.each(&:close)
     open(0).close

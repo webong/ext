@@ -53,6 +53,21 @@ fn read(stream: &Object) -> Value {
 }
 
 #[test]
+fn what_the_addon_says_when_it_refuses_is_the_answer() {
+    let Some(host) = host() else { return };
+    let config = json!({"host": host.handle(), "parameters": {"refuse": "example/no"}});
+    let stream = host
+        .library()
+        .open_object("stream", config.to_string().as_bytes(), Handlers::new())
+        .unwrap();
+    stream.keep(&host);
+    assert_eq!(
+        json(&stream.call("start", b"").unwrap()),
+        json!({"error": {"code": "example/no", "message": "told to refuse"}})
+    );
+}
+
+#[test]
 fn a_host_reads_a_stream_to_its_end() {
     let Some(host) = host() else { return };
     let stream = stream(&host, json!({"parameters": {"count": 5000}}));

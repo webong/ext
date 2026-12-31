@@ -53,7 +53,10 @@ public sealed class EventStream : IDisposable
         handle = host.OpenStreamObject(config);
         try
         {
-            Call("start");
+            if (Call("start")?["error"] is JsonObject refused)
+            {
+                throw Host.Remote(refused);
+            }
         }
         catch
         {

@@ -160,11 +160,11 @@ pub const Host = struct {
     }
     /// Opens an event stream (`ext.stream/v2`) of the plugin with `parameters`, any JSON value. The host
     /// must be started, and outlive the stream. `error.Unsupported` when the plugin has none.
-    pub fn openStream(self: *const Host, parameters: []const u8, options: EventStreamOptions) Error!EventStream {
+    pub fn openStream(self: *const Host, parameters: []const u8, options: EventStreamOptions) EventStreamError!EventStream {
         return EventStream.init(self, "{{\"parameters\":{s}}}", .{parameters}, options);
     }
     /// Reads on in a stream opened before, on this session or an earlier one if the stream outlives it.
-    pub fn resumeStream(self: *const Host, at: EventStreamPosition, options: EventStreamOptions) Error!EventStream {
+    pub fn resumeStream(self: *const Host, at: EventStreamPosition, options: EventStreamOptions) EventStreamError!EventStream {
         for (at.id) |b| if (b < 0x20 or b == '"' or b == '\\') return error.Invalid;
         return EventStream.init(self, "{{\"id\":\"{s}\",\"after\":{d},\"input\":{d}}}", .{ at.id, at.after, at.input }, options);
     }
@@ -196,8 +196,11 @@ pub const Text = struct {
     }
 };
 /// The time each call to the plugin has (at least 2000), and how long a read waits for the plugin's
-/// signal before it asks again. Zero takes the defaults, 30000 and 5000.
-pub const EventStreamOptions = struct { call_timeout_ms: u32 = 0, poll_ms: u32 = 0 };
+/// signal before it asks again. Zero takes the defaults, 30000 and 5000. `refusal` receives what the
+/// plugin said when opening fails with `error.Refused`, `{"error":{"code","message"}}`; deinit it then.
+pub const EventStreamOptions = struct { call_timeout_ms: u32 = 0, poll_ms: u32 = 0, refusal: ?*Text = null };
+/// `error.Refused`: the plugin answered `open` with an error of its own.
+pub const EventStreamError = Error || error{Refused};
 /// Where to read on: the stream's id, the last item kept, and the inputs sent (`EventStream.position`).
 pub const EventStreamPosition = struct { id: []const u8, after: u64 = 0, input: u64 = 0 };
 /// The host's side of one event stream. The engine holds the position, checks that no item is missing,
@@ -206,7 +209,7 @@ pub const EventStreamPosition = struct { id: []const u8, after: u64 = 0, input: 
 /// before the host; the plugin keeps the stream, which `close` has it forget.
 pub const EventStream = struct {
     handle: u64,
-    fn init(host: *const Host, comptime format: []const u8, args: anytype, options: EventStreamOptions) Error!EventStream {
+    fn init(host: *const Host, comptime format: []const u8, args: anytype, options: EventStreamOptions) EventStreamError!EventStream {
         const a = std.heap.c_allocator;
         const named = try std.fmt.allocPrint(a, format, args);
         defer a.free(named);
@@ -217,8 +220,13 @@ pub const EventStream = struct {
         var self: EventStream = .{ .handle = 0 };
         try check(ffi.ext_pledge_host_open_stream(host.raw, config.ptr, config.len, &self.handle));
         errdefer self.deinit();
-        try self.run("start", "{}");
-        return self;
+        var started = try self.call("start", "{}");
+        if (!std.mem.startsWith(u8, started.bytes(), "{\"error\":")) {
+            started.deinit();
+            return self;
+        }
+        if (options.refusal) |refusal| refusal.* = started else started.deinit();
+        return error.Refused;
     }
     /// Waits up to `timeout_ms` for items after the last ones read: `{"items":[{"seq","value"}],"state"}`.
     /// `state` is `running`, `done`, `stopped` or `failed`, the last with `error`. After any failure the

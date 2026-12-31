@@ -81,6 +81,12 @@ local function refused(status, f)
   t.eq(err.status, status)
 end
 
+local function said(code, f)
+  local err = t.raises(f, code)
+  if not host.is_remote_error(err) then error("not a remote_error: " .. tostring(err), 2) end
+  t.eq(err.code, code)
+end
+
 each("a stream", function(h)
   local stream = h:open_stream({ count = 500 })
   local n = 0
@@ -118,10 +124,10 @@ each("a stream", function(h)
 end)
 
 each("refusals", function(h)
-  refused("invalid", function() h:open_stream({ count = "many" }) end)
+  said("invalid", function() h:open_stream({ count = "many" }) end)
   local streams = {}
   for i = 1, 4 do streams[i] = h:open_stream({ count = 0 }) end
-  refused("capacity", function() h:open_stream({ count = 0 }) end)
+  said("busy", function() h:open_stream({ count = 0 }) end)
   for i = 1, 4 do streams[i]:close() end
   local id = h:open_stream({ count = 1 }):position().id
   collectgarbage()

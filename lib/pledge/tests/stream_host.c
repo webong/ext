@@ -55,7 +55,7 @@ static uint64_t opened(const char *config, ext_pledge_status want) {
 }
 
 /* The addon: its streams live as long as this, over any number of sessions. */
-enum { ANSWER, LOSE, FAIL, FAKE };
+enum { ANSWER, LOSE, FAIL, FAKE, REFUSE };
 typedef struct {
   ext_pledge_event_streams *set;
   ext_pledge_event_stream *stream; /* the last one opened */
@@ -63,7 +63,7 @@ typedef struct {
   atomic_int mute, signals, longest_wait, calls;
   atomic_int hasty; /* a read never waits here */
   atomic_int next;  /* what becomes of the next call, after the addon took it */
-  const char *fake; /* the payload of a FAKE one */
+  const char *fake; /* the payload of a FAKE one, the error of a REFUSE */
 } addon;
 static ext_pledge_status start_work(void *user, const ext_pledge_call_options *o, const uint8_t *p, size_t n,
                                     ext_pledge_event_stream *e, void **work) {
@@ -159,6 +159,9 @@ static void *serve(void *arg) {
       int fate = atomic_exchange(&s->a->next, ANSWER);
       if (fate == LOSE)
         len = snprintf(answer, size, "{\"ticket\":%lld,\"error\":{\"code\":\"operation_failed\",\"message\":\"lost\"}}", ticket);
+      else if (fate == REFUSE)
+        len = snprintf(answer, size, "{\"ticket\":%lld,\"payload\":{\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"%s\",\"error\":%s}}",
+                       ticket, id, s->a->fake);
       else if (fate == FAIL || status)
         len = snprintf(answer, size,
                        "{\"ticket\":%lld,\"payload\":{\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"%s\",\"error\":{\"code\":\"%s\","
@@ -480,6 +483,33 @@ static void resumes(void) {
   addon_free(a);
 }
 
+/* What the addon says when it refuses to open is passed on whole, whether or not the code is one of the
+ * contract's, and the stream can be started again. */
+static void refusals(void) {
+  static const char *const errors[] = {"{\"code\":\"example/not_started\",\"message\":\"no such \\\"thing\\\"\"}",
+                                       "{\"code\":\"busy\",\"message\":\"later\",\"retryAfterMilliseconds\":250}"};
+  addon *a = addon_new();
+  session *s = connect_to(a, 1);
+  char config[256], want[256];
+  snprintf(config, sizeof config, "{\"object\":\"stream\",\"host\":%llu,\"parameters\":1}", (unsigned long long)s->host);
+  uint64_t h = opened(config, EXT_PLEDGE_OK);
+  for (size_t i = 0; i < sizeof errors / sizeof errors[0]; i++) {
+    a->fake = errors[i];
+    atomic_store(&a->next, REFUSE);
+    snprintf(want, sizeof want, "{\"error\":%s}", errors[i]);
+    expect(h, "start", NULL, want);
+    refuse(h, "read", NULL, EXT_PLEDGE_INVALID);
+    /* The addon here opened it all the same. */
+    CHECK(!ext_pledge_event_stream_finish(a->stream, NULL, NULL), "finish");
+  }
+  atomic_store(&a->next, LOSE);
+  refuse(h, "start", NULL, EXT_PLEDGE_IO);
+  CHECK(!ext_pledge_event_stream_finish(a->stream, NULL, NULL), "finish");
+  close_handle(h);
+  disconnect(s);
+  addon_free(a);
+}
+
 /* What breaks the contract is not passed on, and does not move the position. */
 static void violations(void) {
   static const char *const batches[] = {
@@ -670,6 +700,7 @@ int main(void) {
   hasty();
   timers();
   resumes();
+  refusals();
   violations();
   puts("described stream checks passed: order, signals, timers, resume and violations.");
   return 0;

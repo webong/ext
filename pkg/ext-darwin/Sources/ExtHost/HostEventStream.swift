@@ -61,7 +61,9 @@ public final class HostEventStream: @unchecked Sendable {
         })
         self.host = host
         handle = opened
-        _ = try call("start")
+        if let refused = try call("start")["error"] as? [String: Any] {
+            throw HostError.remote(code: refused["code"] as? String ?? "", message: refused["message"] as? String ?? "")
+        }
     }
 
     // Every call holds this object, so none is in flight here.
@@ -133,7 +135,7 @@ public final class HostEventStream: @unchecked Sendable {
 
 extension SocketHost {
     /// Opens an event stream of the started guest with `parameters`, any JSON value as text.
-    /// `HostError.engine("unsupported")`: the guest has none.
+    /// `HostError.engine("unsupported")`: the guest has none. `HostError.remote`: the guest refused.
     public func openStream(parameters: Data = Data("{}".utf8), options: HostEventStream.Options = .init()) throws -> HostEventStream {
         guard let value = try? JSONSerialization.jsonObject(with: parameters, options: .fragmentsAllowed) else {
             throw HostError.engine("invalid")

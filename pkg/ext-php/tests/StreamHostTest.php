@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace EXT\IO\Tests;
 
 use EXT\IO\Guest\Json;
+use EXT\IO\Guest\RemoteError;
 use EXT\IO\Host\Engine;
 use EXT\IO\Host\Host;
 use EXT\IO\Host\HostError;
@@ -111,12 +112,12 @@ final class StreamHostTest extends TestCase
     public function testRefusals(): void
     {
         $this->each(function (Host $h): void {
-            self::refused('invalid', static fn () => $h->openStream(['count' => 'many']));
+            self::assertSame('invalid', self::assertThrows(RemoteError::class, static fn () => $h->openStream(['count' => 'many']))->getCode());
             $streams = [];
             for ($i = 0; $i < 4; $i++) {
                 $streams[] = self::open($h, 0);
             }
-            self::refused('capacity', static fn () => self::open($h, 0));
+            self::assertSame('busy', self::assertThrows(RemoteError::class, static fn () => self::open($h, 0))->getCode());
             foreach ($streams as $stream) {
                 $stream->close();
             }

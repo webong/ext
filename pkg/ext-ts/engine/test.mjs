@@ -712,9 +712,9 @@ test('an event stream',async()=>{
 });
 test('event stream refusals, cancellation and the end of the session',async()=>{
  const host=await streamHost();
- await assert.rejects(host.openStream({count:'many'}),e=>e.status===status.INVALID);
+ await assert.rejects(host.openStream({count:'many'}),e=>e.code==='invalid'&&e.status===undefined&&e.message!=='');
  const streams=[];for(let i=0;i<4;i++)streams.push(await host.openStream({count:0}));
- await assert.rejects(host.openStream({count:0}),e=>e.code==='capacity');
+ await assert.rejects(host.openStream({count:0}),e=>e.code==='busy');
  await streams.pop().close();
  const failing=await host.openStream({count:-1});
  await assert.rejects(async()=>{for await(const item of failing)assert.fail(item);},{code:'negative',message:'count is negative'});

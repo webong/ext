@@ -157,6 +157,9 @@ runs as a process.
   binding reaches it through the engine's four functions and writes none of it again. v1 left this to
   each language. A call to the guest that times out or is given up closes the session, so a read looks
   at its own timeout and its cancellation between calls and never passes them on to the guest.
+  When the guest refuses `open`, `start` answers with the guest's error as it is, since its codes there are the
+  addon's own; each binding raises it as it raises any error of a guest. What the guest refuses of an open
+  stream is a status.
 - **Guest SDKs:** the pure-language guests add v2 beside v1 in their own language, as they did v1.
 
 ## Alternatives considered

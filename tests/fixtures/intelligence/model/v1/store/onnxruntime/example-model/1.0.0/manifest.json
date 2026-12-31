@@ -1,0 +1,1 @@
+{"apiVersion":"content.model/v1","name":"example-model","version":"1.0.0","provider":"onnxruntime","capabilities":["object.detect"],"artifacts":[{"role":"model","file":"model.onnx","sha256":"3c3a8342bb87d94c55dccece4ec2bb3bd004c63179d3a5103525a5a5bc9958ef"}]}

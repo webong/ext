@@ -173,3 +173,47 @@ func TestContractFixtureDigestValues(t *testing.T) {
 		t.Fatalf("digest of tampered bytes mismatch")
 	}
 }
+
+// The store fixture is what every host installs and every provider loads.
+func TestContractFixtureStoreLayout(t *testing.T) {
+	fixture := contracttest.Dir(t, "intelligence", "model", "v1", "store")
+	const version = "onnxruntime/example-model/1.0.0"
+	read := func(root, file string) []byte {
+		t.Helper()
+		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(version), file))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return data
+	}
+	root := t.TempDir()
+	if err := os.CopyFS(root, os.DirFS(fixture)); err != nil {
+		t.Fatal(err)
+	}
+	open := func(root string) *Store {
+		t.Helper()
+		if err := os.Chmod(root, 0o700); err != nil {
+			t.Fatal(err)
+		}
+		store, err := OpenStore(root)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = store.Close() })
+		return store
+	}
+	installed, err := open(root).Resolve(t.Context(), "onnxruntime", "example-model", "1.0.0")
+	if err != nil {
+		t.Fatalf("the fixture does not load: %v", err)
+	}
+
+	again := t.TempDir()
+	if _, err := open(again).InstallFromBytes(t.Context(), installed.Manifest, map[string][]byte{"model.onnx": read(fixture, "model.onnx")}); err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{"manifest.json", "model.onnx"} {
+		if got, want := read(again, file), read(fixture, file); string(got) != string(want) {
+			t.Errorf("installed %s is %s, the fixture has %s", file, got, want)
+		}
+	}
+}

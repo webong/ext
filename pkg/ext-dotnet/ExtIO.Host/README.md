@@ -70,6 +70,24 @@ is only a fallback, and abrupt process termination leaves the lock in place.
 The engine must expose the described `package_writer` object (older engines report
 `unsupported` when opening a writer).
 
+## Event streams
+
+```csharp
+using var stream = host.OpenStream(new JsonObject { ["path"] = "/var/log/app.log" });
+foreach (var item in stream.ReadAll())   // a failed stream throws its RemoteException
+{
+    Store(item.Seq, item.Value);         // acknowledged when the next is asked for
+}
+stream.Close();
+```
+
+`stream.Read(timeout, limit, token)` with `stream.Ack(seq)` is the same by hand, `stream.Send(value)`
+gives the work input and `stream.Stop()` asks it to end, from any thread. To read on after a lost
+session, keep `stream.Position()` with the number of the last item stored and call
+`host.ResumeStream(id, after, input)` on the next one. `Dispose` only releases the stream here;
+`Close` has the guest forget it. The engine takes the guest's signals itself, so this needs no
+`Serve`. The contract is `ext.stream/v2` ([event streams](https://github.com/webong/ext/blob/main/docs/adr-event-streams.md)).
+
 ## Live peers
 
 `Engine.LivePeerServer`, `LivePeerDirectory`, and `LivePeerClient` use the

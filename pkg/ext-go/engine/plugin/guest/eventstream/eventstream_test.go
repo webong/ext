@@ -300,6 +300,30 @@ func TestStopAndClose(t *testing.T) {
 }
 
 // What the host sees of an error the work returns.
+// An item is refused when the answer around it could not be sent.
+func TestDeepValues(t *testing.T) {
+	deep := any(0)
+	for range 60 {
+		deep = []any{deep}
+	}
+	_, call := serve(t, Options{}, func(_ context.Context, e *Stream) error {
+		if err := e.Write([]any{deep}); !errors.Is(err, plugin.ErrInvalid) {
+			return &plugin.RemoteError{Code: "accepted", Message: "61 levels"}
+		}
+		return e.Write(deep)
+	})
+	opened, _ := call("open", map[string]any{"parameters": nil})
+	out, err := call("read", map[string]any{"id": opened["id"], "limit": 1, "wait_ms": 1000})
+	if err != nil || out["error"] != nil || len(out["items"].([]any)) != 1 {
+		t.Fatal(out, err)
+	}
+	answer, _ := json.Marshal(map[string]any{"payload": out})
+	var into any
+	if err := plugin.Decode(answer, &into); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestFailures(t *testing.T) {
 	for _, c := range []struct {
 		err  error

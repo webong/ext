@@ -300,6 +300,7 @@ public sealed unsafe class Host : IDisposable
     private ReverseServices? services;
     private Registry? sourceOf;
     private readonly List<(Registry Registry, string Name, string Version)> registered = new();
+    private readonly HashSet<ulong> streams = new(); // the engine's stream objects, closed before the host is destroyed
 
     internal Host(Engine engine, byte[] descriptor, ExtBackendOptions* backend, Policy? verify, Policy? authorize, ExtExtensionContext* extension)
     {
@@ -341,6 +342,7 @@ public sealed unsafe class Host : IDisposable
         if (handle != 0)
         {
             api.Close(handle);
+            CloseStreams();
             LeaveRegistries();
             api.Destroy(handle);
             handle = 0;
@@ -680,12 +682,95 @@ public sealed unsafe class Host : IDisposable
         var response = JsonNode.Parse(Exchange(true, Encoding.UTF8.GetBytes(request.ToJsonString()), timeout, token, operation))!.AsObject();
         if (response["error"] is JsonObject error)
         {
-            throw new RemoteException(
-                error["code"]?.GetValue<string>() ?? "",
-                error["message"]?.GetValue<string>() ?? "",
-                error["retryAfterMilliseconds"]?.GetValue<long>());
+            throw Remote(error);
         }
         return response["payload"]?.DeepClone();
+    }
+
+    internal static RemoteException Remote(JsonObject error) => new(
+        error["code"]?.GetValue<string>() ?? "",
+        error["message"]?.GetValue<string>() ?? "",
+        error["retryAfterMilliseconds"]?.GetValue<long>());
+
+    /// <summary>
+    /// Starts an event stream of the guest (<c>ext.stream/v2</c>); <paramref name="parameters"/> is what
+    /// the guest opens it with. The guest's signals need no <see cref="Serve"/>.
+    /// </summary>
+    public EventStream OpenStream(JsonNode? parameters = null, EventStreamOptions? options = null) =>
+        new(this, new JsonObject { ["parameters"] = parameters?.DeepClone() }, options);
+
+    /// <summary>
+    /// Reads a stream on after item <paramref name="after"/>, on this session or a new one, with the id
+    /// and input of its <see cref="EventStream.Position"/>. When it did not survive, the first read is
+    /// "not_found".
+    /// </summary>
+    public EventStream ResumeStream(string id, long after = 0, long input = 0, EventStreamOptions? options = null) =>
+        new(this, new JsonObject { ["id"] = id, ["after"] = after, ["input"] = input }, options);
+
+    internal ulong OpenStreamObject(JsonObject config)
+    {
+        var h = Enter("stream");
+        try
+        {
+            if (api.OpenStream == null || api.ObjectCall == null || api.ObjectClose == null || api.ObjectFree == null)
+            {
+                throw new HostException(4, "stream");
+            }
+            var json = Encoding.UTF8.GetBytes(config.ToJsonString());
+            ulong created = 0;
+            int status;
+            fixed (byte* data = json)
+            {
+                status = api.OpenStream(h, data, (nuint)json.Length, &created);
+            }
+            if (status != 0)
+            {
+                throw new HostException(status, "stream");
+            }
+            lock (gate)
+            {
+                streams.Add(created);
+            }
+            return created;
+        }
+        finally
+        {
+            Leave();
+        }
+    }
+
+    internal JsonNode? CallStreamObject(ulong stream, string operation, JsonObject input)
+    {
+        Enter("stream " + operation);
+        try
+        {
+            return api.CallObject(stream, "stream", operation, input);
+        }
+        finally
+        {
+            Leave();
+        }
+    }
+
+    internal void ReleaseStreamObject(ulong stream)
+    {
+        lock (gate)
+        {
+            if (streams.Remove(stream))
+            {
+                api.ObjectClose(stream);
+            }
+        }
+    }
+
+    // With no call on them running, and before the engine's host is destroyed.
+    private void CloseStreams()
+    {
+        foreach (var stream in streams)
+        {
+            api.ObjectClose(stream);
+        }
+        streams.Clear();
     }
 
     /// <summary>Sends a complete request envelope (UTF-8 JSON) and returns the response envelope.</summary>
@@ -801,6 +886,7 @@ public sealed unsafe class Host : IDisposable
             }
             h = handle;
             handle = 0;
+            CloseStreams();
             LeaveRegistries();
         }
         api.Destroy(h);

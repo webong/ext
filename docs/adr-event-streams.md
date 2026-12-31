@@ -72,7 +72,8 @@ already has as many streams as it allows; a finished stream counts until it is c
 an unknown field, a position after the last item, or an `ack` above `after` is `invalid`. `after`,
 `ack` and `wait_ms` are 0 when left out.
 
-Batches keep v1's bounds: 256 items and 1 MiB. `wait_ms` is at most 1000. As in v1, a stream belongs
+Batches keep v1's bounds: 256 items and 1 MiB. An item or input nests at most 60 levels, so that the
+answer around it stays within the wire's 64; the guest's `write` refuses a deeper one. `wait_ms` is at most 1000. As in v1, a stream belongs
 to an authenticated scope, and another scope gets `denied`.
 
 ### 2. The signal

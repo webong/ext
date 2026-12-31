@@ -22,6 +22,7 @@ public sealed class CallInfo
 {
     readonly long deadline;
     internal Frames.Reporter? Reporter { get; set; }
+    internal Frames.Link? Link { get; init; }
 
     public string RequestId { get; }
     public string ContractName { get; }
@@ -343,7 +344,7 @@ public sealed class Guest
         }
         else
         {
-            var info = new CallInfo(requestId, contract[0], contract[1], operation, surface, limit);
+            var info = new CallInfo(requestId, contract[0], contract[1], operation, surface, limit) { Link = link };
             current = info;
             Frames.Reporter? reporter = null;
             Frames.ReverseCaller? caller = null;
@@ -432,7 +433,7 @@ public sealed class Guest
     /// <summary>
     /// Serves the guest over binary streams until the input ends. Throws <see cref="ProtocolError"/>
     /// on violations. A handler can report progress and call its host (see <see cref="CallInfo"/>).
-    /// The host sends nothing during a call but the answer to a reverse call: anything else ends the
+    /// The host sends nothing during a call but the answers to reverse calls: anything else ends the
     /// session with <see cref="ProtocolError"/>, and the call in flight is not answered.
     /// </summary>
     public void Serve(Stream input, Stream output)
@@ -442,7 +443,7 @@ public sealed class Guest
         var hello = false;
         while (true)
         {
-            var raw = reader.Read();
+            var raw = link.Read();
             if (raw is null) return;
             var request = Wire.Decode(raw);
             JsonObject response;

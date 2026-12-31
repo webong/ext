@@ -57,7 +57,8 @@ local function encoded(value)
   if value == nil then value = null end
   local size = #json.encode(value, { ascii = false })
   if size > event_streams.MAX_BATCH_BYTES then error("a stream value is at most 1 MiB of JSON", 0) end
-  return { value = core.decode_frame(core.encode_frame(value)), size = size }
+  -- Read inside the four levels of a read's answer, which count to the wire's 64.
+  return { value = core.decode_frame("[[[[" .. core.encode_frame(value) .. "]]]]")[1][1][1][1], size = size }
 end
 
 --- Values with their total size, first in first out.

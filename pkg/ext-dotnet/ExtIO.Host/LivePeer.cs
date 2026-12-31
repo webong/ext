@@ -29,7 +29,7 @@ public sealed unsafe class LivePeer : IDisposable
         if ((!OperatingSystem.IsMacOS() && !OperatingSystem.IsLinux() && !OperatingSystem.IsWindows())
             || api.ObjectOpen == null
             || api.ObjectCall == null || api.ObjectClose == null || api.ObjectFree == null
-            || Call(api, 0, "describe", new JsonObject())?["objects"]?["peer"] is null)
+            || api.CallObject(0, "peer", "describe", new JsonObject())?["objects"]?["peer"] is null)
         {
             throw new HostException(Unsupported, "open peer");
         }
@@ -132,7 +132,7 @@ public sealed unsafe class LivePeer : IDisposable
         }
         try
         {
-            return Call(api, handle.NativeHandle, operation, input ?? new JsonObject());
+            return api.CallObject(handle.NativeHandle, "peer", operation, input ?? new JsonObject());
         }
         catch (HostException error) when (error.Code == NotFound && handle.IsClosed)
         {
@@ -143,27 +143,6 @@ public sealed unsafe class LivePeer : IDisposable
             // The native object table retains in-flight calls. Dispose can close the ID
             // and wake native polls while keeping finalization out of this call.
             GC.KeepAlive(handle);
-        }
-    }
-
-    private static JsonNode? Call(NativeApi api, ulong handle, string operation, JsonObject input)
-    {
-        var name = Encoding.UTF8.GetBytes(operation + "\0");
-        var json = Encoding.UTF8.GetBytes(input.ToJsonString());
-        byte* output = null;
-        nuint size = 0;
-        try
-        {
-            fixed (byte* op = name)
-            fixed (byte* data = json)
-            {
-                Check(api.ObjectCall(handle, op, data, (nuint)json.Length, &output, &size), operation);
-            }
-            return size == 0 ? null : JsonNode.Parse(new ReadOnlySpan<byte>(output, checked((int)size)));
-        }
-        finally
-        {
-            api.ObjectFree(output);
         }
     }
 

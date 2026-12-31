@@ -278,7 +278,8 @@ module EXT
             Encoder.write(value, out, 0, false)
             raise ArgumentError, "a stream value is at most 1 MiB of JSON" if out.bytesize > MAX_BATCH_BYTES
 
-            [EXT::IO::Guest.decode_frame(out), out.bytesize]
+            # Read inside the four levels of a read's answer, which count to the wire's 64.
+            [EXT::IO::Guest.decode_frame("[[[[#{out}]]]]")[0][0][0][0], out.bytesize]
           rescue EncodeError, ProtocolError, SystemStackError => e
             raise ArgumentError, "not a value the wire can carry: #{e.message}"
           end

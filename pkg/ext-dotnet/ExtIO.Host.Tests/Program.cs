@@ -15,6 +15,11 @@ if (args is ["--peer-driver"])
     return PeerDriver.Run();
 }
 
+if (args is ["--stream-guest"])
+{
+    return StreamGuest.Run();
+}
+
 if (args.Length == 2 && args[0] == "--writer-child")
 {
     try
@@ -582,6 +587,112 @@ if (!string.IsNullOrEmpty(relay))
         GC.Collect();
         GC.WaitForPendingFinalizers();
         GC.Collect();
+    });
+}
+
+{
+    Host Streams()
+    {
+        var self = Environment.ProcessPath!;
+        string[] arguments = Path.GetFileNameWithoutExtension(self) == "dotnet"
+            ? [System.Reflection.Assembly.GetExecutingAssembly().Location, "--stream-guest"]
+            : ["--stream-guest"];
+        var host = engine.Process(StreamGuest.Descriptor(), self, arguments, environment: DotnetRoot());
+        host.Start(TimeSpan.FromSeconds(20));
+        return host;
+    }
+    static string[] DotnetRoot() =>
+        Environment.GetEnvironmentVariable("DOTNET_ROOT") is { Length: > 0 } root ? [$"DOTNET_ROOT={root}"] : [];
+    static string Shown(EventStreamBatch b) => $"{b.State} {string.Join(" ", b.Items.Select(i => $"{i.Seq}={i.Value?.ToJsonString() ?? "null"}"))}".TrimEnd();
+    var seconds = TimeSpan.FromSeconds(10);
+
+    Test("an event stream", () =>
+    {
+        using var host = Streams();
+        using var stream = host.OpenStream(new JsonObject { ["count"] = 500 });
+        var n = 0L;
+        while (n < 500)
+        {
+            var batch = stream.Read(seconds);
+            Check(batch.Items.Count > 0, "a read came back empty");
+            foreach (var item in batch.Items)
+            {
+                Check(item.Seq == ++n && item.Value!.GetValue<long>() == n, $"item {item}");
+            }
+            stream.Ack(n);
+        }
+        Check(Shown(stream.Read(TimeSpan.FromMilliseconds(100))) == "running", "idle");
+        stream.Send(new JsonObject { ["hello"] = 1 });
+        Check(Shown(stream.Read(seconds)) == "running 501={\"hello\":1}", "an echo");
+        // Leave it, and read on from the item before.
+        var at = stream.Position();
+        Check(at is { Lifetime: "process", After: 501, Input: 1 }, $"{at}");
+        stream.Dispose();
+        Check(Throws<HostException>(() => stream.Read(), "released").Status == "closed", "released");
+        using var again = host.ResumeStream(at.Id, 500, at.Input);
+        Check(Shown(again.Read(seconds)) == "running 501={\"hello\":1}", "read again");
+        again.Send(null);
+        Check(Shown(again.Read(seconds)) == "running 502=null", "null");
+        again.Stop();
+        var rest = again.ReadAll().ToList();
+        Check(rest.Count == 1 && rest[0].Seq == 503 && rest[0].Value!.GetValue<string>() == "bye", "the rest");
+        Check(again.Read().State == "stopped", "stopped");
+        Check(Throws<HostException>(() => again.Send("late"), "late").Status == "sequence", "late");
+        again.Close();
+        using var gone = host.ResumeStream(at.Id, 500, at.Input);
+        Check(Throws<HostException>(() => gone.Read(seconds), "gone").Status == "not_found", "gone");
+        Check(host.State == "ready", "ready");
+    });
+    Test("the deepest item an answer carries", () =>
+    {
+        using var host = Streams();
+        using var stream = host.OpenStream(new JsonObject { ["count"] = 0 });
+        JsonNode deep = 0;
+        for (var i = 0; i < 60; i++)
+        {
+            deep = new JsonArray(deep);
+        }
+        stream.Send(deep);
+        Check(Same(stream.Read(seconds).Items[0].Value, deep), "60 levels");
+        // One more fits the request and not the answer, so the guest refuses it.
+        Check(Throws<HostException>(() => stream.Send(new JsonArray(deep.DeepClone())), "61 levels").Status == "invalid", "61 levels");
+        stream.Close();
+    });
+    Test("event stream refusals, cancellation and ownership", () =>
+    {
+        var host = Streams();
+        Check(Throws<HostException>(() => host.OpenStream("many"), "parameters").Status == "invalid", "parameters");
+        var open = Enumerable.Range(0, 4).Select(_ => host.OpenStream(new JsonObject { ["count"] = 0 })).ToList();
+        Check(Throws<HostException>(() => host.OpenStream(new JsonObject { ["count"] = 0 }), "capacity").Status == "capacity", "capacity");
+        open[3].Close();
+        var failing = host.OpenStream(new JsonObject { ["count"] = -1 });
+        Check(Throws<RemoteException>(() => failing.ReadAll().ToList(), "failed").ErrorCode == "negative", "failed");
+        failing.Close();
+        using (var cancel = new CancellationTokenSource(50))
+        {
+            Throws<OperationCanceledException>(() => open[0].Read(token: cancel.Token), "canceled");
+        }
+        // Released, then the session ended, under a read on another thread.
+        foreach (var (stream, end) in new (EventStream, Action)[] { (open[0], open[0].Dispose), (open[1], host.Close), (open[2], host.Dispose) })
+        {
+            var read = Task.Run(() => Throws<HostException>(() => stream.Read(), "ended").Status);
+            Thread.Sleep(50);
+            end();
+            Check(read.Wait(seconds) && read.Result == "closed", $"a read ended with {(read.IsCompleted ? read.Result : "nothing")}");
+        }
+        open.ForEach(s => s.Dispose());
+        Throws<HostException>(() => host.OpenStream(), "disposed");
+        // Unreachable together, in either order.
+        for (var i = 0; i < 3; i++)
+        {
+            Leak(Streams());
+        }
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        static void Leak(Host host) => host.OpenStream(new JsonObject { ["count"] = 1 }).Read();
     });
 }
 

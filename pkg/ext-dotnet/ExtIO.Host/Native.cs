@@ -1,4 +1,6 @@
 using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json.Nodes;
 
 namespace EXT.IO.Host;
 
@@ -122,6 +124,7 @@ internal sealed unsafe class NativeApi
     public readonly delegate* unmanaged<ulong, byte*, byte*, nuint, byte**, nuint*, int> ObjectCall;
     public readonly delegate* unmanaged<ulong, int> ObjectClose;
     public readonly delegate* unmanaged<void*, void> ObjectFree;
+    public readonly delegate* unmanaged<nint, byte*, nuint, ulong*, int> OpenStream;
     public readonly delegate* unmanaged<uint> AbiVersionOf;
     public readonly delegate* unmanaged<ExtHostOptions*, ExtBackendOptions*, nint*, int> Create;
     public readonly delegate* unmanaged<nint, ExtCallOptions*, int> Start;
@@ -157,6 +160,8 @@ internal sealed unsafe class NativeApi
         NativeLibrary.TryGetExport(library, "ext_pledge_call", out var objectCall);
         NativeLibrary.TryGetExport(library, "ext_pledge_close", out var objectClose);
         NativeLibrary.TryGetExport(library, "ext_pledge_free", out var objectFree);
+        NativeLibrary.TryGetExport(library, "ext_pledge_host_open_stream", out var openStream);
+        OpenStream = (delegate* unmanaged<nint, byte*, nuint, ulong*, int>)openStream;
         ObjectOpen = (delegate* unmanaged<byte*, nuint, ulong*, int>)objectOpen;
         ObjectCall = (delegate* unmanaged<ulong, byte*, byte*, nuint, byte**, nuint*, int>)objectCall;
         ObjectClose = (delegate* unmanaged<ulong, int>)objectClose;
@@ -189,5 +194,32 @@ internal sealed unsafe class NativeApi
         RegistryRoute = (delegate* unmanaged<nint, ExtRegistryEdge*, int>)Export("ext_pledge_registry_route");
         RegistryAttach = (delegate* unmanaged<nint, nint, ExtHostServices*, int>)Export("ext_pledge_registry_attach");
         RegistryDestroy = (delegate* unmanaged<nint, void>)Export("ext_pledge_registry_destroy");
+    }
+
+    /// <summary>Runs one operation of a described object; <paramref name="kind"/> names it in a failure.</summary>
+    public JsonNode? CallObject(ulong handle, string kind, string operation, JsonObject input)
+    {
+        var name = Encoding.UTF8.GetBytes(operation + "\0");
+        var json = Encoding.UTF8.GetBytes(input.ToJsonString());
+        byte* output = null;
+        nuint size = 0;
+        try
+        {
+            int status;
+            fixed (byte* op = name)
+            fixed (byte* data = json)
+            {
+                status = ObjectCall(handle, op, data, (nuint)json.Length, &output, &size);
+            }
+            if (status != 0)
+            {
+                throw new HostException(status, $"{kind} {operation}");
+            }
+            return size == 0 ? null : JsonNode.Parse(new ReadOnlySpan<byte>(output, checked((int)size)));
+        }
+        finally
+        {
+            ObjectFree(output);
+        }
     }
 }

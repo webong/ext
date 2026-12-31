@@ -63,12 +63,13 @@ def _invalid():
 
 
 def _encoded(value):
-    """The value as the host will read it, with its size as compact JSON."""
+    """The value as the host will read it, with its size as compact JSON. It is read inside four
+    levels, those of a read's answer (payload, items, item, value), which count to the wire's 64."""
     try:
         data = json.dumps(value, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
         if len(data) > MAX_BATCH_BYTES:
             raise ValueError("a stream value is at most 1 MiB of JSON")
-        return decode_frame(data), len(data)
+        return decode_frame(b"[[[[%b]]]]" % data)[0][0][0][0], len(data)
     except (ProtocolError, RecursionError, UnicodeEncodeError, OverflowError) as exc:
         raise ValueError("not a value the wire can carry: %s" % exc)
 

@@ -150,6 +150,16 @@ public static class Capability
             return this;
         }
 
+        /// <summary>Serves <c>ext.stream/v2</c>. Dispose of <paramref name="streams"/> when the guest is done.</summary>
+        public Router EventStreams(EventStreams streams)
+        {
+            foreach (var operation in new[] { "open", "read", "send", "stop", "close" })
+            {
+                On("ext.stream", "v2", operation, p => streams.Handle(operation, p));
+            }
+            return this;
+        }
+
         /// <summary>The handler: the contract's version is the current call's, or v1 outside one.</summary>
         public JsonNode? Handle(string contract, string operation, JsonNode? payload)
         {

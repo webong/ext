@@ -201,11 +201,13 @@ class EventStreamsTest < Minitest::Test
     end
     id = open(streams)
     stream = Timeout.timeout(5) { works.pop }
-    [Float::NAN, "\xff", Object.new, "x" * (1 << 20)].each { |bad| assert_raises(ArgumentError) { stream.write(bad) } }
+    deep = 60.times.reduce(0) { |value, _| [value] } # as deep as an answer can carry
+    [Float::NAN, "\xff", Object.new, "x" * (1 << 20), [deep]].each { |bad| assert_raises(ArgumentError) { stream.write(bad) } }
     value = { text: "h\u00e9llo" }
     stream.write(value)
     value[:text] = "changed"
-    assert_equal [{ "seq" => 1, "value" => { "text" => "h\u00e9llo" } }], read(streams, id)["items"]
+    stream.write(deep)
+    assert_equal [{ "seq" => 1, "value" => { "text" => "h\u00e9llo" } }, { "seq" => 2, "value" => deep }], read(streams, id)["items"]
     assert streams.close
   end
 

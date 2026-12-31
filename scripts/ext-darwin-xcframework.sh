@@ -47,11 +47,11 @@ else
 fi
 # The iOS subset uses CMake's generated parser namespace too.
 namespace="$work/gen/parser_namespace.h"
-# The guest core, then the package store and what it stands on. scripts/ext-darwin-wamr-xcframework.sh
+# The guest core, then the package store and what it stands on, and the addon's event streams. scripts/ext-darwin-wamr-xcframework.sh
 # leaves out of CExtWamr every object named here, so keep the two lists together.
 sources=(src/common.c src/wire.c src/progress.c src/reverse.c src/endpoint.c src/services.c src/guest.c src/pledge_sha256.c src/packages.c
   ../../util/sha256/sha256.c ../../util/yyjson/yyjson.c
-  src/fs_posix.c src/fs_write_posix.c src/random_posix.c src/integrity.c src/archive.c src/store.c)
+  src/fs_posix.c src/fs_write_posix.c src/random_posix.c src/integrity.c src/archive.c src/store.c src/event_streams.c)
 
 # slice name | sdk | clang target
 slices=(
@@ -84,12 +84,13 @@ done
 
 headers="$work/Headers"
 mkdir -p "$headers"
-cp "$engine/include/ext_pledge_host.h" "$engine/include/ext_pledge_author.h" "$engine/include/ext_pledge_guest.h" "$engine/include/ext_pledge_surface.h" "$engine/wamr/ext_wamr.h" "$headers/"
+cp "$engine/include/ext_pledge_host.h" "$engine/include/ext_pledge_author.h" "$engine/include/ext_pledge_guest.h" "$engine/include/ext_pledge_stream.h" "$engine/include/ext_pledge_surface.h" "$engine/wamr/ext_wamr.h" "$headers/"
 cat >"$headers/module.modulemap" <<'MODULE'
 module CExtPledge {
   header "ext_pledge_host.h"
   header "ext_pledge_author.h"
   header "ext_pledge_guest.h"
+  header "ext_pledge_stream.h"
   header "ext_pledge_surface.h"
   export *
 }

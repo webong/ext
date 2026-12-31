@@ -29,7 +29,10 @@ public enum JSONLine {
     public static func serve(_ guest: Guest, input: Int32, output: Int32) throws {
         let connection = Connection(declared: guest.declared, output: output)
         connection.start(input: input)
-        defer { connection.end(nil, violation: false) }
+        defer {
+            connection.end(nil, violation: false)
+            connection.retire()
+        }
         var hello = false
         while let frame = connection.next() {
             var response: [UInt8]

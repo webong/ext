@@ -131,7 +131,7 @@ cell already checks: the static linkage where the dynamic one runs (Rust, Zig, E
 Go-engine interop suite, the `ext` command's own tests (`base/cmd`), whose binary `base/ext`
 builds and drives on macOS while `base/cmd` runs the tests on Linux, and the PHP, Lua and .NET hosts,
 which load the engine's shared library on macOS as the Python host does (ctypes) while the Ruby host
-covers a native extension built against it. A push to `main` then runs only the non-`on_request`
+covers a native extension built against it, and the starter example. A push to `main` then runs only the non-`on_request`
 macOS cells (24 instead of 42), routing the `self_hosted` subset (14) to the self-hosted runner
 when it is set so it asks GitHub for only the remaining hosted macOS runners (10).
 Starting every macOS cell at once had left some cells waiting long enough for GitHub to cancel them. They run

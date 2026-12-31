@@ -208,13 +208,18 @@ class WorkTest(unittest.TestCase):
         streams = guest.EventStreams(open_)
         id_ = streams._answer("open", {"parameters": None}, "host", None)["id"]
         stream = streams._streams[id_]
-        for bad in (float("nan"), "\ud800", {1, 2}, "x" * (1 << 20)):
+        deep = 0
+        for _ in range(60):  # as deep as an answer can carry
+            deep = [deep]
+        for bad in (float("nan"), "\ud800", {1, 2}, "x" * (1 << 20), [deep]):
             with self.assertRaises((ValueError, TypeError)):
                 stream.write(bad)
         value = {"text": "h\u00e9llo"}
         stream.write(value)
         value["text"] = "changed"
-        self.assertEqual(self.read(streams, id_)["items"], [{"seq": 1, "value": {"text": "h\u00e9llo"}}])
+        stream.write(deep)
+        self.assertEqual(self.read(streams, id_)["items"],
+                         [{"seq": 1, "value": {"text": "h\u00e9llo"}}, {"seq": 2, "value": deep}])
         self.assertTrue(streams.close())
 
 

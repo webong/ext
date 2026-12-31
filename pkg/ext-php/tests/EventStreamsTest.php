@@ -190,8 +190,12 @@ final class EventStreamsTest extends TestCase
     public function testValues(): void
     {
         $bad = 0;
-        $work = static function (EventStream $stream) use (&$bad): void {
-            foreach ([NAN, "\xff", str_repeat('x', 1 << 20)] as $value) {
+        $deep = 0;
+        for ($i = 0; $i < 60; $i++) { // as deep as an answer can carry
+            $deep = [$deep];
+        }
+        $work = static function (EventStream $stream) use (&$bad, $deep): void {
+            foreach ([NAN, "\xff", str_repeat('x', 1 << 20), [$deep]] as $value) {
                 try {
                     $stream->write($value);
                 } catch (\InvalidArgumentException) {
@@ -201,11 +205,12 @@ final class EventStreamsTest extends TestCase
             $value = (object) ['text' => "h\u{e9}llo"];
             $stream->write($value);
             $value->text = 'changed';
+            $stream->write($deep);
             $stream->pause();
         };
         $streams = new EventStreams(static fn () => $work);
         $items = self::read($streams, self::open($streams))['items'];
-        self::assertSame(3, $bad);
-        self::assertJson([['seq' => 1, 'value' => ['text' => "h\u{e9}llo"]]], $items);
+        self::assertSame(4, $bad);
+        self::assertJson([['seq' => 1, 'value' => ['text' => "h\u{e9}llo"]], ['seq' => 2, 'value' => $deep]], $items);
     }
 }

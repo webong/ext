@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"time"
 
@@ -189,18 +190,19 @@ func encode(value any) (json.RawMessage, error) {
 	return bytes.TrimSuffix(b.Bytes(), []byte("\n")), nil
 }
 
-// one is one item or input: a JSON value within the batch's bound.
+// one is one item or input: a JSON value within the batch's bound, that nests no
+// deeper than a read's answer can carry (payload, items, item, value).
 func one(value any) (json.RawMessage, error) {
 	data, err := encode(value)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", plugin.ErrInvalid, err)
 	}
-	var check json.RawMessage
-	if err := plugin.Decode(data, &check); err != nil {
-		return nil, err
-	}
 	if len(data) > MaxBatchBytes {
 		return nil, fmt.Errorf("%w: a stream value is at most 1 MiB", plugin.ErrInvalid)
+	}
+	var check json.RawMessage
+	if err := plugin.Decode(slices.Concat([]byte("[[[["), data, []byte("]]]]")), &check); err != nil {
+		return nil, err
 	}
 	return data, nil
 }

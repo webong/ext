@@ -291,7 +291,8 @@ final class EventStream
             if ($size > EventStreams::MAX_BATCH_BYTES) {
                 throw new \InvalidArgumentException('a stream value is at most 1 MiB of JSON');
             }
-            return [Json::decode(Json::encode($value)), $size];
+            // Read inside the four levels of a read's answer, which count to the wire's 64.
+            return [Json::decode('[[[[' . Json::encode($value) . ']]]]')[0][0][0][0], $size];
         } catch (\JsonException | ProtocolError $e) {
             throw new \InvalidArgumentException('not a value the wire can carry: ' . $e->getMessage(), 0, $e);
         }

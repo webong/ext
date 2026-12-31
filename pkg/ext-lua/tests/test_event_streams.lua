@@ -163,7 +163,8 @@ case("what the host sees of a failure", function()
 end)
 
 case("values", function()
-  local bad = 0
+  local bad, deep = 0, 0
+  for _ = 1, 60 do deep = { deep } end -- as deep as an answer can carry
   local streams = guest.EventStreams(function()
     return function(stream)
       for _, value in ipairs({ 0 / 0, "\255", string.rep("x", 1024 * 1024), function() end }) do
@@ -175,7 +176,9 @@ case("values", function()
       local value = { text = "h\195\169llo" }
       stream:write(value)
       value.text = "changed"
+      if not pcall(getmetatable(stream).write, { _closed = false }, { deep }) then bad = bad + 1 end
       stream:write(nil)
+      stream:write(deep)
       stream:pause()
     end
   end)
@@ -183,8 +186,8 @@ case("values", function()
   for _ = 1, 5 do
     for _, item in ipairs(read(streams, id, #items).items) do items[#items + 1] = item.value end
   end
-  t.eq(bad, 4)
-  t.eq(items, { { text = "h\195\169llo" }, json.null })
+  t.eq(bad, 5)
+  t.eq(items, { { text = "h\195\169llo" }, json.null, deep })
   streams:close()
 end)
 

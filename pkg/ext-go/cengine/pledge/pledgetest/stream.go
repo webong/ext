@@ -143,6 +143,15 @@ func eventStreams(t *testing.T, lib *pledge.Library) {
 			}
 		})
 	}
+	t.Run("the guest refuses", func(t *testing.T) {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		_, err := child(t).OpenStream(ctx, []byte(`"many"`), timings)
+		var refused *engine.RemoteError
+		if !errors.As(err, &refused) || refused.Code != "invalid" || refused.Message == "" {
+			t.Fatalf("%#v", err)
+		}
+	})
 	t.Run("the process ends", func(t *testing.T) {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()

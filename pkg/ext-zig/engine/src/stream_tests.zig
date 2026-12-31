@@ -92,6 +92,18 @@ test "a host sends while it reads, and stops" {
     try testing.expectError(error.Sequence, stream.send("1"));
 }
 
+test "what a plugin says when it refuses to open" {
+    var host = try started();
+    defer host.deinit();
+    var said: engine.Text = .{};
+    var asking = options;
+    asking.refusal = &said;
+    try testing.expectError(error.Refused, host.openStream("{\"what\":1}", asking));
+    defer said.deinit();
+    try testing.expect(std.mem.startsWith(u8, said.bytes(), "{\"error\":{\"code\":\"invalid\",\"message\":\"unknown parameters\""));
+    try testing.expectError(error.Refused, host.openStream("[]", options));
+}
+
 test "a stream is read on by its id" {
     var host = try started();
     defer host.deinit();

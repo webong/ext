@@ -540,7 +540,8 @@ class Host:
     def open_stream(self, parameters=None, call_timeout=30.0, poll=5.0):
         """Starts an event stream of the guest (``ext.stream/v2``) and returns the Stream.
 
-        ``parameters`` is what the guest opens it with, any JSON value. ``call_timeout`` seconds (at
+        ``parameters`` is what the guest opens it with, any JSON value; a guest that refuses them
+        raises its RemoteError. ``call_timeout`` seconds (at
         least 2) bound each call to the guest; one that runs past them ends the session, as any call
         does. ``poll`` is how long a read waits for the guest's signal before it asks again. The
         guest's signals need no ``serve``."""

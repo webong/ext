@@ -198,12 +198,13 @@ export function loadEngine(addonPath){
    route(from,to){const f=end(from,'from'),t=end(to,'to');this.#object.call('route',{name:f.name,version:f.version,operation:f.operation,target_name:t.name,target_version:t.version,target_operation:t.operation});}
  }
  const starting=Symbol('start');
+ const guestError=error=>Object.assign(new Error(error.message),{code:error.code,...(error.retryAfterMilliseconds?{retryAfterMilliseconds:error.retryAfterMilliseconds}:{})});
  /** One event stream of a guest, on the engine's stream object: the engine keeps the position,
   * checks that no item is missing and waits for the guest's signals. One read runs at a time. */
  class EventStream{
    #object;#detached;
    constructor(config,detached){this.#object=new EngineObject(config);this.#detached=detached;}
-   [starting](signal){return this.#object.submit('start',{},signal);}
+   async [starting](signal){const {error}=await this.#object.submit('start',{},signal);if(error)throw guestError(error);}
    /** The items after the last ones read, at most limit, once there are any or the stream has ended:
     * {items:[{seq,value}],state,error?}. After timeout milliseconds (absent: as long as it takes)
     * there are none and state is running. After a failure the same read gets the same items. */
@@ -222,7 +223,7 @@ export function loadEngine(addonPath){
      while(true){
        const {items,state,error}=await this.read();
        for(const item of items){yield item;this.ack(item.seq);}
-       if(state==='failed')throw Object.assign(new Error(error.message),{code:error.code,...(error.retryAfterMilliseconds?{retryAfterMilliseconds:error.retryAfterMilliseconds}:{})});
+       if(state==='failed')throw guestError(error);
        if(state!=='running')return;
      }
    }
@@ -320,6 +321,7 @@ export function loadEngine(addonPath){
    invoke(envelope,options){return this.#invoke('invoke',{request:envelope},options);}
    call(contract,operation,payload,options){return this.#invoke('call',{call:{contract,operation,payload}},options);}
    /** Starts an event stream of the guest (ext.stream/v2); parameters is what the guest opens it with.
+    * A guest that refuses rejects with an Error that has its code and message.
     * The engine takes the guest's signals itself, so this needs no options.reverse. */
    openStream(parameters,options){return this.#stream({parameters:parameters??null},options);}
    /** Reads a stream on, on this session or a new one, from its position(). When it did not survive,

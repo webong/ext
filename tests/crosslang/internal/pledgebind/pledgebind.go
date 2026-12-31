@@ -1732,8 +1732,9 @@ func (x *Stream) Send(in json.RawMessage) (StreamSendOutput, error) {
 }
 
 // Start runs start on the stream. Opens the stream, once; for one named by id there is nothing to
-// open. Nothing else but position works before it. unsupported: the guest does not declare
-// ext.stream/v2.
+// open. Nothing else but position works before it. When the guest refuses, the answer is {error:
+// {code, message}}, the guest's own, and the stream is not open: start asks again. unsupported:
+// the guest does not declare ext.stream/v2.
 func (x *Stream) Start(in json.RawMessage) (StreamStartOutput, error) {
 	var out StreamStartOutput
 	err := x.o.CallWith("start", raw(in), &out, nil)
@@ -2463,11 +2464,12 @@ type StreamSendOutput struct {
 
 // StreamStartOutput is the JSON object the description gives for it.
 type StreamStartOutput struct {
-	Ack      int64           `json:"ack"`
-	After    int64           `json:"after"`
-	ID       json.RawMessage `json:"id"`
-	Input    int64           `json:"input"`
-	Lifetime string          `json:"lifetime"`
+	Ack      int64           `json:"ack,omitempty"`
+	After    int64           `json:"after,omitempty"`
+	Error    json.RawMessage `json:"error,omitempty"`
+	ID       json.RawMessage `json:"id,omitempty"`
+	Input    int64           `json:"input,omitempty"`
+	Lifetime string          `json:"lifetime,omitempty"`
 }
 
 // StreamSubmitInput is the JSON object the description gives for it.

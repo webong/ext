@@ -110,7 +110,8 @@ of `download-cases.json` against a local TLS origin, `testdata/origin.py`, which
 `lib/pledge/testdata/v1` of the repository; both tests skip when it is not there.
 
 A started `Host` reads an addon's event streams (`ext.stream/v2`,
-[event streams](../../../docs/adr-event-streams.md)) with `openStream(parameters, .{})`:
+[event streams](../../../docs/adr-event-streams.md)) with `openStream(parameters, .{})`.
+A plugin that refuses gives `error.Refused`, and `.refusal` takes what it said:
 
 ```zig
 var stream = try host.openStream("{\"path\":\"build.log\"}", .{});

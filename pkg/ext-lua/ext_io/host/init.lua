@@ -332,11 +332,16 @@ local function stream_call(self, operation, input)
   return json.decode(guard(self._stream.call, self._stream, operation, json.encode(input or json.object())))
 end
 
+local function stream_error(e)
+  return guest_core.remote_error(e.code, e.message, e.retryAfterMilliseconds)
+end
+
 local function open_stream(self, config, opts)
   config.call_timeout_ms = math.floor((opts.call_timeout or 30) * 1000)
   config.poll_ms = math.floor((opts.poll or 5) * 1000)
   local stream = setmetatable({ _stream = guard(self._host.open_stream, self._host, json.encode(config)) }, host.Stream_mt)
   local ok, err = pcall(stream_call, stream, "start")
+  if ok and err.error ~= nil then ok, err = false, stream_error(err.error) end
   if not ok then
     stream:detach()
     error(err, 0)
@@ -345,7 +350,7 @@ local function open_stream(self, config, opts)
 end
 
 --- Starts an event stream of the guest. parameters is what the guest opens it with, any JSON value
---- (nil is null). opts.call_timeout seconds (default 30, at least 2) bound each call to the guest; one
+--- (nil is null); a guest that refuses them raises its remote_error. opts.call_timeout seconds (default 30, at least 2) bound each call to the guest; one
 --- that runs past them ends the session, as any call does. opts.poll (default 5) is how long a read
 --- waits for the guest's signal before it asks again. The guest's signals need no Host:serve.
 function Host:open_stream(parameters, opts)
@@ -374,7 +379,7 @@ function Stream:read(timeout, limit)
     if left then left = left - slice end
     if #answer.items > 0 or answer.state ~= "running" or left == 0 then
       local e = answer.error
-      if e ~= nil then e = guest_core.remote_error(e.code, e.message, e.retryAfterMilliseconds) end
+      if e ~= nil then e = stream_error(e) end
       return { items = answer.items, state = answer.state, error = e }
     end
   end

@@ -20,6 +20,10 @@ Position = namedtuple("Position", "id lifetime after input")
 _CLOSED, _NOT_FOUND = 5, 10
 
 
+def _remote(error):
+    return RemoteError(error["code"], error["message"], error.get("retryAfterMilliseconds"))
+
+
 def bind(lib):
     P, S, I = ctypes.POINTER, ctypes.c_size_t, ctypes.c_int32
     lib.ext_pledge_host_open_stream.argtypes = [ctypes.c_void_p, ctypes.c_char_p, S, P(ctypes.c_uint64)]
@@ -53,7 +57,9 @@ class Stream:
         self._running = 0
         host._streams.add(self)
         try:
-            self._call("start")
+            refused = self._call("start").get("error")
+            if refused is not None:
+                raise _remote(refused)
         except BaseException:
             self.detach()
             raise
@@ -90,7 +96,7 @@ class Stream:
             answer = self._call("read", timeout_ms=int(left * 1000), limit=limit)
             error = answer.get("error")
             if error is not None:
-                error = RemoteError(error["code"], error["message"], error.get("retryAfterMilliseconds"))
+                error = _remote(error)
             batch = Batch([Item(i["seq"], i["value"]) for i in answer["items"]], answer["state"], error)
             if batch.items or batch.state != "running" or (until is not None and time.monotonic() >= until):
                 return batch

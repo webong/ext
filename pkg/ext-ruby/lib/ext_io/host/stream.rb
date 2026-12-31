@@ -25,7 +25,8 @@ module EXT
         def initialize(native)
           @native = native
           begin
-            call("start")
+            refused = remote_error(call("start")["error"])
+            raise refused if refused
           rescue Exception # rubocop:disable Lint/RescueException - an interrupt too
             detach
             raise

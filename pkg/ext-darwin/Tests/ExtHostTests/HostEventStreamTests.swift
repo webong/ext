@@ -10,6 +10,7 @@ final class HostEventStreamTests: XCTestCase {
         var count = 0
         var echo = false
         var fail: String?
+        var refuse: String?
     }
 
     // A read waits for the guest's signal: the timer is too far off to stand in for one.
@@ -22,6 +23,7 @@ final class HostEventStreamTests: XCTestCase {
     private func started() throws -> SocketHost {
         let streams = try EventStreams { _, parameters in
             let p = try JSONDecoder().decode(Parameters.self, from: parameters)
+            if let code = p.refuse { throw RemoteError(code: code, message: "not today") }
             return { stream in
                 for n in 0..<p.count { try stream.write(n + 1) }
                 while p.echo { try stream.write(json: try stream.input()) }
@@ -47,6 +49,14 @@ final class HostEventStreamTests: XCTestCase {
 
     private func open(_ host: SocketHost, _ parameters: Parameters) throws -> HostEventStream {
         try host.openStream(parameters: JSONEncoder().encode(parameters), options: options)
+    }
+
+    func testWhatTheGuestSaysWhenItRefuses() throws {
+        let host = try started()
+        XCTAssertThrowsError(try open(host, Parameters(refuse: "example/not_started"))) {
+            XCTAssertEqual($0 as? HostError, .remote(code: "example/not_started", message: "not today"))
+        }
+        XCTAssertEqual(try open(host, Parameters(count: 1)).read().items.count, 1)
     }
 
     func testAStreamIsReadToItsEnd() throws {

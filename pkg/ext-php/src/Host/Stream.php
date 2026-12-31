@@ -36,7 +36,10 @@ final class Stream implements \IteratorAggregate
         }
         $this->handle = $handle->cdata;
         try {
-            $this->call('start');
+            $refused = Json::get($this->call('start'), 'error');
+            if ($refused !== null) {
+                throw self::remote($refused);
+            }
         } catch (\Throwable $e) {
             $this->detach();
             throw $e;
@@ -60,10 +63,12 @@ final class Stream implements \IteratorAggregate
             }
         }
         $error = Json::get($answer, 'error');
-        if ($error !== null) {
-            $error = new RemoteError($error->code, $error->message, Json::get($error, 'retryAfterMilliseconds'));
-        }
-        return new StreamBatch(array_column($answer->items, 'value', 'seq'), $answer->state, $error);
+        return new StreamBatch(array_column($answer->items, 'value', 'seq'), $answer->state, $error === null ? null : self::remote($error));
+    }
+
+    private static function remote(\stdClass $error): RemoteError
+    {
+        return new RemoteError($error->code, $error->message, Json::get($error, 'retryAfterMilliseconds'));
     }
 
     /**

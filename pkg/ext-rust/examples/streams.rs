@@ -1,6 +1,7 @@
 //! An addon with event streams, which a host reads through the engine (`tests/engine_stream.rs`).
 //! Its parameters say what the work does: `{"count": n}` writes 1 to n and `{"echo": true}`
-//! answers each input; `{"fail": "code"}` ends with that error.
+//! answers each input; `{"fail": "code"}` ends with that error and
+//! `{"refuse": "code"}` does not start.
 use ext_io::addon::*;
 use serde_json::Value;
 use std::sync::Arc;
@@ -32,6 +33,13 @@ fn main() -> std::result::Result<(), Box<dyn std::error::Error>> {
         version: String::new(),
     })?;
     let streams = EventStreams::new(EventStreamOptions::default(), |parameters| {
+        if let Some(code) = parameters["refuse"].as_str() {
+            return Err(Error::Remote(RemoteError {
+                code: code.into(),
+                message: "told to refuse".into(),
+                retry_after_milliseconds: 0,
+            }));
+        }
         Ok(move |stream: EventStream| work(parameters, stream))
     })?;
     streams.register(&mut registry)?;

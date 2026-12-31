@@ -82,6 +82,7 @@ final class Connection: @unchecked Sendable {
     let declared: Declarations
     private let output: Int32
     private let writeLock = NSLock()
+    private var retired = false  // guarded by writeLock
     private let condition = NSCondition()
     private var waiting: [String: Slot] = [:]
     private var requests: [[UInt8]] = []
@@ -219,6 +220,7 @@ final class Connection: @unchecked Sendable {
     func write(_ frame: [UInt8]) throws {
         writeLock.lock()
         defer { writeLock.unlock() }
+        if retired { throw FrameError(.closed) }
         var bytes = frame
         bytes.append(0x0A)
         var offset = 0
@@ -232,6 +234,24 @@ final class Connection: @unchecked Sendable {
             }
             offset += written
         }
+    }
+
+    /// Serving is over: nothing is written from here on, since the descriptor is the caller's to close.
+    func retire() {
+        writeLock.lock()
+        retired = true
+        writeLock.unlock()
+    }
+
+    /// Calls a host operation on the session's behalf and does not wait for the answer, which is dropped.
+    func signal(_ contract: ContractRef, _ operation: String, payload: Data) throws {
+        condition.lock()
+        issued += 1
+        let id = "g\(issued)"
+        condition.unlock()
+        try write(try Connection.reverseRequest(
+            id: id, parent: "", contract: contract, operation: operation, payload: payload,
+            deadline: Connection.now() + Connection.sessionReverseMilliseconds))
     }
 
     /// A caller for the call whose request id is `parent`, bound by that call's deadline.

@@ -16,7 +16,7 @@ public enum HostError: Error, Equatable {
 /// engine checks the handshake, every request and every answer, and bounds them. Calls may come from
 /// several threads and run one at a time. A call that runs out of time ends the session.
 public final class SocketHost {
-    private let host: OpaquePointer
+    let host: OpaquePointer
     private let policy: Policy
 
     private final class Policy {
@@ -104,7 +104,7 @@ public final class SocketHost {
     /// Ends the session and any call that is waiting, from any thread.
     public func close() { ext_pledge_host_close(host) }
 
-    private static func check(_ status: ext_pledge_status) throws {
+    static func check(_ status: ext_pledge_status) throws {
         guard status != EXT_PLEDGE_OK else { return }
         throw HostError.engine(String(cString: ext_pledge_code_name(status)))
     }

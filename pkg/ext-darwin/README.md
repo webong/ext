@@ -130,6 +130,24 @@ let answer = try host.call(contract: "example.greeter", version: "v1", operation
 The engine authenticates nobody: the closure sees the guest's own descriptor before any call and
 decides. `ownClock` is for a guest whose clock is not this machine's.
 
+A guest's event streams (`ext.stream/v2`, [event streams](../../docs/adr-event-streams.md)) are read through
+the engine too, which holds the position, checks that no item is missing, waits for the guest's signals and
+repeats what was lost:
+
+```swift
+let stream = try host.openStream(parameters: Data(#"{"path":"build.log"}"#.utf8))
+while true {
+    let batch = try stream.read()                 // waits; each item is its seq and its value as JSON
+    try store(batch.items)
+    if let last = batch.items.last { try stream.acknowledge(last.seq) }
+    if batch.state != .running { break }          // done, stopped or failed(code:message:)
+}
+try stream.close()                                // has the guest forget it
+```
+
+`send(_:)` gives the work one JSON value and `stop()` asks it to end; another thread may do so while one reads.
+`position()` is what `SocketHost.resumeStream(at:)` takes to read on, in this session or a later one.
+
 ## System observation
 
 `ExtSurface` ships the local display and window observation model from
@@ -309,6 +327,38 @@ reproduces from the shared fixtures (`lib/pledge/testdata/v1`), and `RouterTests
 [docs/plugin-guest-frames.md](../../docs/plugin-guest-frames.md); `scripts/plugin-crosslang.sh` runs it
 through the Go session and the C engine on macOS. It is a process, so it runs on macOS, not on iOS, which
 cannot spawn one: on iOS the transport is whatever pipes the app opens.
+
+## Event streams
+
+`EventStreams` serves `ext.stream/v2` ([event streams](../../docs/adr-event-streams.md)): work that outlives
+one call, whose items are numbered and kept until the host acknowledges them, and that takes input and a stop
+from the host.
+
+```swift
+let streams = try EventStreams { call, parameters in       // a RemoteError reaches the host
+    let child = try start(parameters)
+    return { stream in                                     // on a thread of its own
+        stream.onStop { child.terminate() }
+        for line in child.lines { try stream.write(line) } // waits while the host is behind
+    }
+}
+let guest = try Guest(descriptor: Descriptor(
+    identity: identity, contracts: [EventStreams.contract, other], reverse: [EventStreams.signal])
+) { call in
+    if streams.serves(call) { return try streams.handle(call) }
+    ...
+}
+```
+
+`stream.input()` waits for the next value the host sends; `write` and `input` take a `timeout`. An
+`EventStream` may be used from several threads. The stream ends when the work returns: `done`, `stopped` if the
+host asked, or `failed`. A `RemoteError` reaches the host as it is; of any other error it sees only that the
+work failed. `EventStreamError.closed` and `.stopped`, which `write` and `input` throw, are no failure.
+`close(timeout:)` closes the streams and waits for their work, as releasing the last reference does.
+
+The rules are the engine's. Over `JSONLine` the guest signals the host when a stream has something, through
+`EventStreams.signal`; on a transport with no frames the host waits in the guest instead. The guest side works
+on iOS and macOS; reading a guest's streams needs the engine's host, which only macOS has.
 
 ## Data endpoints
 

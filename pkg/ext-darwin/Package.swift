@@ -64,7 +64,7 @@ let package = Package(
         .target(name: "CExtGuestShim", dependencies: ["CExtPledge"]),
         .target(name: "ExtGuestABI", dependencies: ["ExtGuest", "CExtGuestShim", "CExtPledge"]),
         .target(name: "ExtHost", dependencies: ["CExtPledge"]),
-        .testTarget(name: "ExtHostTests", dependencies: ["ExtHost"]),
+        .testTarget(name: "ExtHostTests", dependencies: ["ExtHost", "ExtGuest"]),
         .target(name: "ExtConformanceFixture", dependencies: ["ExtGuest", "ExtGuestABI"]),
         .executableTarget(name: "ExtFramesGuest", dependencies: ["ExtGuest"]),
         .target(name: "ExtPackageStore", dependencies: ["CExtPledge"]),

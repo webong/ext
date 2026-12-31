@@ -91,6 +91,8 @@ done
 [[ -f "$dist/Sources/ExtWasmWebView/WebViewPluginHost.swift" ]] || { echo 'distribution is missing ExtWasmWebView' >&2; exit 1; }
 [[ -f "$dist/Sources/ExtWebWorkspacePeer/AppWebViewHost.swift" ]] || { echo 'distribution is missing ExtWebWorkspacePeer' >&2; exit 1; }
 [[ -f "$dist/Sources/ExtHost/SocketHost.swift" ]] || { echo 'distribution is missing ExtHost' >&2; exit 1; }
+[[ -f "$dist/Sources/ExtHost/HostEventStream.swift" ]] || { echo 'distribution is missing ExtHost event streams' >&2; exit 1; }
+[[ -f "$dist/Sources/ExtGuest/EventStreams.swift" ]] || { echo 'distribution is missing ExtGuest event streams' >&2; exit 1; }
 [[ -f "$dist/Sources/ExtGuest/Guest.swift" ]] || { echo 'distribution is missing ExtGuest' >&2; exit 1; }
 [[ -f "$dist/Sources/ExtPeer/PeerService.swift" ]] || { echo 'distribution is missing ExtPeer' >&2; exit 1; }
 [[ -f "$dist/Sources/ExtClipboard/Clipboard.swift" ]] || { echo 'distribution is missing ExtClipboard' >&2; exit 1; }

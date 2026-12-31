@@ -35,6 +35,7 @@ final class Connection {
     private final OutputStream out;
     private final Declarations declared;
     private final Object writeLock = new Object();
+    private boolean retired; // guarded by writeLock
     private final Object lock = new Object();
     private final Map<String, CompletableFuture<Reply>> waiting = new HashMap<>();
     private final ArrayDeque<byte[]> requests = new ArrayDeque<>();
@@ -191,9 +192,35 @@ final class Connection {
     /** Writes one frame; frames never interleave. */
     void write(byte[] frame) throws IOException {
         synchronized (writeLock) {
+            if (retired) {
+                throw new IOException("the session is over");
+            }
             out.write(frame);
             out.write('\n');
             out.flush();
+        }
+    }
+
+    /** Serving is over: nothing is written from here on, since the stream is the caller's again. */
+    void retire() {
+        synchronized (writeLock) {
+            retired = true;
+        }
+    }
+
+    /** Calls a host operation on the session's behalf and waits for no answer, nor tells of a failure. */
+    void signal(ContractRef ref, String operation, byte[] payload) {
+        if (!declared.reverse(ref, operation)) {
+            return;
+        }
+        String id;
+        synchronized (lock) {
+            id = "g" + (++issued);
+        }
+        try {
+            write(reverseRequest(id, "", ref, operation, payload, System.currentTimeMillis() + SESSION_REVERSE_MILLIS));
+        } catch (IOException | FrameException e) {
+            // The session has ended, so there is nobody to tell.
         }
     }
 

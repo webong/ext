@@ -58,6 +58,15 @@ public final class GuestTests {
         run("router: what the host may not do ends the session", RouterTests::violations);
         run("router: a connection that ends releases a waiting handler", RouterTests::connectionEnds);
         run("router: a request may follow the hello right away", RouterTests::pipelinedAfterHello);
+        run("event streams: the shared cases", EventStreamsTests::cases);
+        run("event streams: a writer waits for the host", EventStreamsTests::writerWaits);
+        run("event streams: input, a stop and a close", EventStreamsTests::stopAndClose);
+        run("event streams: what the host sees of a failure", EventStreamsTests::failures);
+        run("event streams: values", EventStreamsTests::values);
+        run("event streams: a stream outlives its work safely", EventStreamsTests::outlives);
+        run("event streams: they go on when the connection has ended", EventStreamsTests::connectionEnds);
+        run("event streams: a waiting thread can be interrupted", EventStreamsTests::interrupts);
+        run("event streams: bounds out of range are refused", EventStreamsTests::bounds);
         run("router: a guest invoked directly has no frames", RouterTests::withoutFrames);
         run("router: the hello may leave out the plugin, contract and surface", RouterTests::bareHello);
         run("data endpoints reproduce the shared fixture", EndpointTests::fixture);

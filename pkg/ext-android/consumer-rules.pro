@@ -11,6 +11,15 @@
     <init>(int);
 }
 
+# ext_stream_jni.c: the engine starts, stops and signals event streams by name.
+-keepclassmembers class io.ext.guest.EventStreams$Core {
+    io.ext.guest.EventStream begin(long, byte[], byte[], java.lang.Object);
+    void ready(byte[]);
+}
+-keepclassmembers class io.ext.guest.EventStream {
+    void stop();
+}
+
 # ext_wamr_jni.c: the WAMR host calls its policies and diagnostics, and throws by name. These
 # rules cost nothing in an app that does not use the WAMR build.
 -keepclassmembers class io.ext.wasm.wamr.WamrPluginHost {

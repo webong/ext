@@ -42,6 +42,29 @@ public final class NativeEngine {
 
     static native void destroy(long handle);
 
+    // The addon's side of event streams (EventStreams, EventStream). A set's handle lives until
+    // streamsDestroy says true; a stream's until streamFinish has taken its end. The work of a
+    // stream calls its functions, whose int answers are ext_pledge_status values.
+    static native long streamsCreate(EventStreams.Core core, Class<EventStream> stream, int capacity, int maxItems, int maxInputs,
+            long maxBytes, byte[] lifetime) throws GuestException;
+
+    static native byte[] streamsCall(long handle, byte[] scope, byte[] operation, byte[] payload, int timeoutMilliseconds,
+            Object opening) throws GuestException;
+
+    static native byte[] streamsError(int status);
+
+    static native void streamsClose(long handle);
+
+    static native boolean streamsDestroy(long handle);
+
+    static native int streamWrite(long stream, byte[] value, int waitMilliseconds);
+
+    static native byte[] streamInput(long stream, int waitMilliseconds, int[] status);
+
+    static native boolean streamStopping(long stream);
+
+    static native int streamFinish(long stream, byte[] code, byte[] message);
+
     // The described live-peer object. Android reports EXT_PLEDGE_UNSUPPORTED.
     public static native long peerOpen(byte[] configuration) throws GuestException;
     public static native byte[] peerCall(long handle, String operation, byte[] input) throws GuestException;

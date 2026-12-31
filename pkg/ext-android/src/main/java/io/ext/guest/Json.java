@@ -153,7 +153,8 @@ final class Json {
             if (i >= in.length) {
                 throw new IllegalArgumentException("unexpected end");
             }
-            if (++depth > 64) {
+            // As the engine counts: 65 levels, of which the last may be a scalar.
+            if (++depth > 65) {
                 throw new IllegalArgumentException("too deep");
             }
             try {

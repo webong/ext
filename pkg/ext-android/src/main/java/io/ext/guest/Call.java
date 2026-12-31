@@ -116,6 +116,11 @@ public final class Call {
         this.reverse = connection.forCall(id, deadlineMillis, this);
     }
 
+    /** The connection the call came in on, or null when that carries no frames. */
+    Connection connection() {
+        return connection;
+    }
+
     /** The handler returned: closes progress with a marker for events never reported. */
     void finish() {
         over = true;

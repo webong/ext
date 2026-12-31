@@ -5,8 +5,8 @@ project(ext_pledge_java C)
 # (ext_store_* and ext_layered_*, which live in the host half). The same files build on
 # a desktop JDK and, unchanged, with the Android NDK toolchain file.
 #
-# libextjni links the host half as a static archive. Android references only the guest
-# and package store objects. Desktop macOS/Linux JNI also binds the described object
+# libextjni links the host half as a static archive. Android references only the guest,
+# event stream and package store objects. Desktop macOS/Linux JNI also binds the described object
 # interface for live peers. The default library carries no WebAssembly interpreter.
 #
 # EXT_WAMR_ROOT (a WAMR checkout, see scripts/plugin-wamr-source.sh) also builds
@@ -22,7 +22,8 @@ if(EXT_WAMR_ROOT)
 endif()
 add_subdirectory(../../lib/pledge plugin-engine EXCLUDE_FROM_ALL)
 
-add_library(extjni SHARED src/main/native/ext_jni.c src/main/native/ext_store_jni.c)
+add_library(extjni SHARED src/main/native/ext_jni.c src/main/native/ext_store_jni.c
+  src/main/native/ext_stream_jni.c)
 target_link_libraries(extjni PRIVATE ext_pledge_host_static)
 set_target_properties(extjni PROPERTIES C_STANDARD 11 POSITION_INDEPENDENT_CODE ON)
 if(NOT ANDROID)

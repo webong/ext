@@ -315,6 +315,39 @@ the shared fixtures, and `RouterTests` covers the router.
 [docs/plugin-guest-frames.md](../../docs/plugin-guest-frames.md), which
 `scripts/plugin-crosslang.sh` runs through the Go session and the C engine.
 
+## Event streams
+
+`EventStreams` serves `ext.stream/v2` ([event streams](../../docs/adr-event-streams.md)): work that
+outlives one call, whose items are numbered and kept until the host acknowledges them, and that takes
+input and a stop from the host.
+
+```java
+EventStreams streams = new EventStreams((call, parameters) -> {   // a RemoteError reaches the host
+    Source source = open(parameters);
+    return stream -> {                                            // on a daemon thread of its own
+        stream.onStop(source::close);
+        for (byte[] line; (line = source.next()) != null; ) {
+            stream.write(line);                                   // JSON; waits while the host is behind
+        }
+    };
+});
+Guest guest = new Guest(
+    new Descriptor(identity, List.of(EventStreams.CONTRACT, other), List.of(EventStreams.SIGNAL)),
+    call -> streams.serves(call) ? streams.handle(call) : answer(call));
+```
+
+`stream.input()` waits for the next value the host sends; `write` and `input` take a timeout, and a thread
+that waits in them can be interrupted. An `EventStream` may be used from several threads. The stream ends
+when the work returns: `done`, `stopped` if the host asked, or `failed`. A `RemoteError` reaches the host as
+it is; of anything else it throws the host sees only that the work failed. `STOPPED` and `CLOSED`, which
+`write` and `input` throw in an `EventStreamException`, are no failure. `EventStreams.Options` sets the
+bounds, the lifetime and the scope a call acts for. `close()` closes the streams and waits up to five seconds
+for their work; until then the engine keeps them.
+
+The rules are the engine's. Over `JsonLine` the guest signals the host when a stream has something, through
+`EventStreams.SIGNAL`; where there are no frames, as over Binder, the host waits in the guest instead. This SDK
+has the guest's side only: the hosts it has run WebAssembly guests, which have no threads for such work.
+
 ## Building and testing
 
 ```sh

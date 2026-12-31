@@ -1,7 +1,7 @@
 # ADR: event streams that lose nothing (`ext.stream/v2`)
 
 Status: accepted on 2026-12-30 ([#412](https://github.com/webong/ext/issues/412)). The shared cases and
-both sides in the C engine exist; [Order](#order) says what comes next.
+both sides in the C engine exist, and every language SDK has them; [Order](#order) says what comes next.
 
 Two questions were settled on acceptance:
 
@@ -175,5 +175,6 @@ runs as a process.
 
 1. Fixtures, and the C engine's two sides: the addon's and the host's. Done.
 2. Go and Python, guest and host: one compiled language and one interpreted. Done.
-3. The other languages.
+3. The other languages: Rust, Zig, TypeScript, Ruby, PHP, Lua and .NET, guest and host; Swift, whose host
+   is macOS only; and Java, guest only. Done.
 4. Existing users of v1 move when their code is next touched. v1 stays until none is left.

@@ -1,7 +1,7 @@
 # ADR: event streams that lose nothing (`ext.stream/v2`)
 
-Status: accepted on 2026-12-30 ([#412](https://github.com/webong/ext/issues/412)). Nothing here is
-implemented yet; [Order](#order) says what lands first.
+Status: accepted on 2026-12-30 ([#412](https://github.com/webong/ext/issues/412)). The shared cases and
+the addon's side in the C engine exist; [Order](#order) says what comes next.
 
 Two questions were settled on acceptance:
 
@@ -60,11 +60,17 @@ v1 rejects unknown fields, so this is a new version. A guest may serve both.
 - **`state`** is `running`, `done`, `stopped` or `failed`. A final state is reported only with, or
   after, the last item. `error` comes with `failed`.
 - **`input`** numbers what the host sends, from 1. A number already taken is answered again and has
-  no second effect, so `send` can be repeated too. A full input queue is `busy`; a stream in a final
-  state is `stale`.
+  no second effect, so `send` can be repeated too, also after the end. A number that skips one is
+  `invalid`. A full input queue is `busy`; new input for work that has ended is `stale`.
 - **`stop`** asks the work to end. The items it had produced, and any it produces while ending, are
   still read before the state becomes `stopped`. Stopping twice, or after the end, is not an error.
-- **`close`** forgets the stream, and stops the work if it is running.
+- **`close`** forgets the stream, and stops the work if it is running. Closing a stream that is not
+  there is not an error.
+
+A stream that is not there is `not_found` to every other operation. `open` is `busy` when the addon
+already has as many streams as it allows; a finished stream counts until it is closed. A request with
+an unknown field, a position after the last item, or an `ack` above `after` is `invalid`. `after`,
+`ack` and `wait_ms` are 0 when left out.
 
 Batches keep v1's bounds: 256 items and 1 MiB. `wait_ms` is at most 1000. As in v1, a stream belongs
 to an authenticated scope, and another scope gets `denied`.
@@ -131,8 +137,9 @@ runs as a process.
 
 - **Rules:** fixtures in `lib/pledge/testdata/v1/stream-cases.json`, as sequences of calls and
   answers. Every guest and host runs them.
-- **C engine, guest side:** `ext_pledge_streams` gains the kept items, acknowledgement, input and
-  stop.
+- **C engine, guest side:** `ext_pledge_event_streams`, beside v1's `ext_pledge_streams`, whose
+  callbacks and options stay as they are. It answers the five operations from their JSON, and gives
+  the work behind a stream a handle to write, take input and finish.
 - **C engine, host side:** a described `stream` object over a host session. It holds the position,
   checks for gaps, handles signals and the timer, and repeats a read whose answer was lost. Every
   binding reaches it through the engine's four functions and writes none of it again. v1 left this to
@@ -153,7 +160,7 @@ runs as a process.
 
 ## Order
 
-1. Fixtures, and the C engine's two sides.
+1. Fixtures, and the C engine's two sides: the addon's (done), then the host's.
 2. Go and Python, guest and host: one compiled language and one interpreted.
 3. The other languages.
 4. Existing users of v1 move when their code is next touched. v1 stays until none is left.

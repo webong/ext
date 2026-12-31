@@ -303,11 +303,11 @@ func pluginError(err error) error {
 		code string
 	}{
 		{inference.ErrAuthentication, "authentication"}, {inference.ErrAuthorization, "authorization"},
-		{inference.ErrRateLimit, "rateLimit"}, {inference.ErrTimeout, "timeout"},
+		{inference.ErrRateLimit, "rate_limit"}, {inference.ErrTimeout, "timeout"},
 		{inference.ErrCanceled, "canceled"}, {inference.ErrUnavailable, "unavailable"},
-		{inference.ErrUnsupported, "unsupported"}, {inference.ErrInvalidRequest, "invalidRequest"},
-		{inference.ErrInvalidResponse, "invalidResponse"}, {inference.ErrResourceExhausted, "resourceExhausted"},
-		{inference.ErrIncompatibleModel, "incompatibleModel"}, {inference.ErrTransientNative, "transientNative"},
+		{inference.ErrUnsupported, "unsupported"}, {inference.ErrInvalidRequest, "invalid_request"},
+		{inference.ErrInvalidResponse, "invalid_response"}, {inference.ErrResourceExhausted, "resource_exhausted"},
+		{inference.ErrIncompatibleModel, "incompatible_model"}, {inference.ErrTransientNative, "transient_native"},
 	} {
 		if errors.Is(err, category.err) {
 			return &plugin.RemoteError{Code: category.code, Message: category.err.Error()}

@@ -9,6 +9,7 @@ import (
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/author"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/inprocess"
 	"github.com/webong/ext/src/ctn/contract/inference"
+	"github.com/webong/ext/src/ctn/internal/contracttest"
 )
 
 // bareProvider implements no operation, and its credentials are refused.
@@ -19,14 +20,16 @@ func (bareProvider) Info(context.Context) (inference.ProviderInfo, error) {
 }
 func (bareProvider) Close() error { return nil }
 
-func TestProviderFailuresKeepTheirCategory(t *testing.T) {
+// openProvider serves the provider in process and returns a client of it.
+func openProvider(t *testing.T, provider inference.Provider) *Client {
+	t.Helper()
 	ctx := t.Context()
 	allow := func(context.Context, plugin.Request) error { return nil }
 	registry, err := author.New(plugin.Identity{ID: "bare", Revision: "r1", Version: "1"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	descriptor, err := RegisterProvider(registry, bareProvider{}, allow)
+	descriptor, err := RegisterProvider(registry, provider, allow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -46,8 +49,13 @@ func TestProviderFailuresKeepTheirCategory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer session.Close(ctx)
-	client := NewClient(session)
+	t.Cleanup(func() { _ = session.Close(context.Background()) })
+	return NewClient(session)
+}
+
+func TestProviderFailuresKeepTheirCategory(t *testing.T) {
+	ctx := t.Context()
+	client := openProvider(t, bareProvider{})
 	generation := inference.GenerationRequest{Model: "m"}
 	for name, test := range map[string]struct {
 		call func() error
@@ -64,6 +72,32 @@ func TestProviderFailuresKeepTheirCategory(t *testing.T) {
 	} {
 		if err := test.call(); !errors.Is(err, test.want) {
 			t.Errorf("%s: %v, want %v", name, err, test.want)
+		}
+	}
+}
+
+// failingProvider fails every generation with err.
+type failingProvider struct {
+	bareProvider
+	err error
+}
+
+func (p failingProvider) Generate(context.Context, inference.GenerationRequest) (inference.GenerationResponse, error) {
+	return inference.GenerationResponse{}, p.err
+}
+
+// The engine replaces a code it does not accept with operation_failed, so every
+// code of the contract has to make the trip.
+func TestEveryContractErrorReachesTheHost(t *testing.T) {
+	for _, code := range contracttest.Errors(t, contracttest.Dir(t, "intelligence", "inference", "v1")) {
+		category := inference.Category(code)
+		if code != "invalid_response" && category == inference.ErrInvalidResponse {
+			t.Errorf("ctn has no category for %q", code)
+		}
+		_, err := openProvider(t, failingProvider{err: category}).Generate(t.Context(), inference.GenerationRequest{Model: "m"})
+		var remote *inference.RemoteError
+		if !errors.As(err, &remote) || remote.Code != code || !errors.Is(err, category) {
+			t.Errorf("%s: %v", code, err)
 		}
 	}
 }

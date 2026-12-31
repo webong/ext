@@ -96,7 +96,7 @@ func inferenceError(err error) error {
 		return nil
 	}
 	var remote *plugin.RemoteError
-	if errors.As(err, &remote) && (remote.Code == "invalidResponse" || inference.Category(remote.Code) != inference.ErrInvalidResponse) {
+	if errors.As(err, &remote) && (remote.Code == "invalid_response" || inference.Category(remote.Code) != inference.ErrInvalidResponse) {
 		return &inference.RemoteError{Code: remote.Code, Message: remote.Message}
 	}
 	return err

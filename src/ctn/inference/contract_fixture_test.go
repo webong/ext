@@ -1,10 +1,8 @@
 package inference
 
 import (
-	"errors"
 	"testing"
 
-	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/stream"
 	"github.com/webong/ext/src/ctn/contract/inference"
 	"github.com/webong/ext/src/ctn/internal/contracttest"
@@ -44,20 +42,4 @@ func TestContractFixtures(t *testing.T) {
 			"StreamHandle":          contracttest.Of[stream.OpenResponse](),
 			"StreamOpen":            contracttest.Of[streamOpenParams](),
 		})
-}
-
-// Every declared code is a category of its own, and it survives the wire.
-func TestContractErrors(t *testing.T) {
-	for _, code := range contracttest.Errors(t, contracttest.Dir(t, "intelligence", "inference", "v1")) {
-		category := inference.Category(code)
-		if code != "invalidResponse" && category == inference.ErrInvalidResponse {
-			t.Errorf("ctn has no category for %q", code)
-		}
-		var sent *plugin.RemoteError
-		if err := pluginError(category); !errors.As(err, &sent) || sent.Code != code {
-			t.Errorf("%q is sent as %v", code, err)
-		} else if !errors.Is(inferenceError(sent), category) {
-			t.Errorf("%q is not received as its category", code)
-		}
-	}
 }

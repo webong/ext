@@ -52,15 +52,15 @@
   "errors": [
     "authentication",
     "authorization",
-    "rateLimit",
+    "rate_limit",
     "timeout",
     "canceled",
     "unavailable",
     "unsupported",
-    "invalidRequest",
-    "invalidResponse",
-    "resourceExhausted",
-    "incompatibleModel",
-    "transientNative"
+    "invalid_request",
+    "invalid_response",
+    "resource_exhausted",
+    "incompatible_model",
+    "transient_native"
   ]
 }

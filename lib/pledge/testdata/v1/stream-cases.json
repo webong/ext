@@ -1,0 +1,344 @@
+{
+  "about": "ext.stream/v2, the addon's side: docs/adr-event-streams.md. Every implementation runs each case on a new set of streams, with the case's options over the defaults (capacity 8, max_items 1024, max_inputs 64, lifetime session). A `call` step is a request as the scope `host`, or `scope`, and its `response` or `error` code. An `open` answers an `id` as well, which later steps name `$id`, or `$` and the step's `as`. The other steps act as the stream's producer (`stream` names one opened with `as`): `write` adds an item without waiting, or is refused because the stream is `full` or `closed`; `finish` ends the work, failed when it gives an error; `input` takes the next input and `input_empty` finds none; `stopping` is whether the host asked the work to end. `ready` counts the signals since the last such step.",
+  "cases": [
+    {
+      "name": "items are read in order, with no gap",
+      "steps": [
+        {"call": "open", "payload": {"parameters": {"follow": true}}, "response": {"lifetime": "session"}},
+        {"call": "read", "payload": {"id": "$id", "after": 0, "ack": 0, "limit": 256, "wait_ms": 0}, "response": {"items": [], "state": "running"}},
+        {"write": {"line": 1}},
+        {"write": "two"},
+        {"write": null},
+        {"call": "read", "payload": {"id": "$id", "after": 0, "ack": 0, "limit": 256, "wait_ms": 0}, "response": {"items": [{"seq": 1, "value": {"line": 1}}, {"seq": 2, "value": "two"}, {"seq": 3, "value": null}], "state": "running"}},
+        {"write": [4]},
+        {"call": "read", "payload": {"id": "$id", "after": 3, "ack": 0, "limit": 256, "wait_ms": 0}, "response": {"items": [{"seq": 4, "value": [4]}], "state": "running"}}
+      ]
+    },
+    {
+      "name": "a read is repeated until its items are acknowledged",
+      "steps": [
+        {"call": "open", "payload": {"parameters": {}}, "response": {"lifetime": "session"}},
+        {"write": 1},
+        {"write": 2},
+        {"write": 3},
+        {"call": "read", "payload": {"id": "$id", "after": 0, "ack": 0, "limit": 2, "wait_ms": 0}, "response": {"items": [{"seq": 1, "value": 1}, {"seq": 2, "value": 2}], "state": "running"}},
+        {"call": "read", "payload": {"id": "$id", "after": 0, "ack": 0, "limit": 2, "wait_ms": 0}, "response": {"items": [{"seq": 1, "value": 1}, {"seq": 2, "value": 2}], "state": "running"}},
+        {"call": "read", "payload": {"id": "$id", "after": 2, "ack": 0, "limit": 2, "wait_ms": 0}, "response": {"items": [{"seq": 3, "value": 3}], "state": "running"}},
+        {"call": "read", "payload": {"id": "$id", "after": 1, "ack": 0, "limit": 256, "wait_ms": 0}, "response": {"items": [{"seq": 2, "value": 2}, {"seq": 3, "value": 3}], "state": "running"}}
+      ]
+    },
+    {
+      "name": "a position acknowledged and forgotten is stale",
+      "steps": [
+        {"call": "open", "payload": {"parameters": {}}, "response": {"lifetime": "session"}},
+        {"write": 1},
+        {"write": 2},
+        {"write": 3},
+        {"call": "read", "payload": {"id": "$id", "after": 2, "ack": 1, "limit": 256, "wait_ms": 0}, "response": {"items": [{"seq": 3, "value": 3}], "state": "running"}},
+        {"call": "read", "payload": {"id": "$id", "after": 1, "ack": 0, "limit": 256, "wait_ms": 0}, "response": {"items": [{"seq": 2, "value": 2}, {"seq": 3, "value": 3}], "state": "running"}},
+        {"call": "read", "payload": {"id": "$id", "after": 0, "ack": 0, "limit": 256, "wait_ms": 0}, "error": "stale"},
+        {"call": "read", "payload": {"id": "$id", "after": 2, "ack": 2, "limit": 256, "wait_ms": 0}, "response": {"items": [{"seq": 3, "value": 3}], "state": "running"}},
+        {"call": "read", "payload": {"id": "$id", "after": 1, "ack": 0, "limit": 256, "wait_ms": 0}, "error": "stale"}
+      ]
+    },
+    {
+      "name": "an acknowledgement never goes back",
+      "steps": [
+        {"call": "open", "payload": {"parameters": {}}, "response": {"lifetime": "session"}},
+        {"write": 1},
+        {"write": 2},
+        {"call": "read", "payload": {"id": "$id", "after": 2, "ack": 2, "limit": 256, "wait_ms": 0}, "response": {"items": [], "state": "running"}},
+        {"call": "read", "payload": {"id": "$id", "after": 2, "ack": 0, "limit": 256, "wait_ms": 0}, "response": {"items": [], "state": "running"}},
+        {"call": "read", "payload": {"id": "$id", "after": 1, "ack": 0, "limit": 256, "wait_ms": 0}, "error": "stale"}
+      ]
+    },
+    {
+      "name": "an acknowledgement above the position is invalid",
+      "steps": [
+        {"call": "open", "payload": {"parameters": {}}, "response": {"lifetime": "session"}},
+        {"write": 1},
+        {"write": 2},
+        {"call": "read", "payload": {"id": "$id", "after": 1, "ack": 2, "limit": 256, "wait_ms": 0}, "error": "invalid"},
+        {"call": "read", "payload": {"id": "$id", "after": 0, "ack": 0, "limit": 256, "wait_ms": 0}, "response": {"items": [{"seq": 1, "value": 1}, {"seq": 2, "value": 2}], "state": "running"}}
+      ]
+    },
+    {
+      "name": "a position after the last item is invalid",
+      "steps": [
+        {"call": "open", "payload": {"parameters": {}}, "response": {"lifetime": "session"}},
+        {"write": 1},
+        {"call": "read", "payload": {"id": "$id", "after": 2, "ack": 0, "limit": 256, "wait_ms": 0}, "error": "invalid"},
+        {"call": "read", "payload": {"id": "$id", "after": 1, "ack": 0, "limit": 256, "wait_ms": 0}, "response": {"items": [], "state": "running"}}
+      ]
+    },
+    {
+      "name": "numbers left out are zero, except the limit",
+      "steps": [
+        {"call": "open", "payload": {"parameters": {}}, "response": {"lifetime": "session"}},
+        {"write": 1},
+        {"call": "read", "payload": {"id": "$id", "limit": 1}, "response": {"items": [{"seq": 1, "value": 1}], "state": "running"}},
+        {"call": "read", "payload": {"id": "$id"}, "error": "invalid"}
+      ]
+    },
+    {
+      "name": "a read's bounds",
+      "steps": [
+        {"call": "open", "payload": {"parameters": {}}, "response": {"lifetime": "session"}},
+        {"call": "read", "payload": {"id": "$id", "after": 0, "ack": 0, "limit": 0, "wait_ms": 0}, "error": "invalid"},
+        {"call": "read", "payload": {"id": "$id", "after": 0, "ack": 0, "limit": 257, "wait_ms": 0}, "error": "invalid"},
+        {"call": "read", "payload": {"id": "$id", "after": -1, "ack": 0, "limit": 256, "wait_ms": 0}, "error": "invalid"},
+        {"call": "read", "payload": {"id": "$id", "after": 0, "ack": -1, "limit": 1, "wait_ms": 0}, "error": "invalid"},
+        {"call": "read", "payload": {"id": "$id", "after": 0, "ack": 0, "limit": 256, "wait_ms": 1001}, "error": "invalid"},
+        {"call": "read", "payload": {"id": "$id", "after": 0, "limit": 1, "sequence": 1}, "error": "invalid"},
+        {"call": "read", "payload": {"id": "$id", "after": "0", "limit": 1}, "error": "invalid"},
+        {"call": "read", "payload": {"after": 0, "limit": 1}, "error": "invalid"},
+        {"call": "read", "payload": {"id": "$id", "after": 0, "ack": 0, "limit": 256, "wait_ms": 0}, "response": {"items": [], "state": "running"}}
+      ]
+    },
+    {
+      "name": "a waiting read with nothing to read answers with no items",
+      "steps": [
+        {"call": "open", "payload": {"parameters": {}}, "response": {"lifetime": "session"}},
+        {"call": "read", "payload": {"id": "$id", "after": 0, "ack": 0, "limit": 256, "wait_ms": 20}, "response": {"items": [], "state": "running"}}
+      ]
+    },
+    {
+      "name": "the final state comes with the last item",
+      "steps": [
+        {"call": "open", "payload": {"parameters": {}}, "response": {"lifetime": "session"}},
+        {"write": 1},
+        {"write": 2},
+        {"finish": null},
+        {"call": "read", "payload": {"id": "$id", "after": 0, "ack": 0, "limit": 1, "wait_ms": 0}, "response": {"items": [{"seq": 1, "value": 1}], "state": "running"}},
+        {"call": "read", "payload": {"id": "$id", "after": 1, "ack": 0, "limit": 1, "wait_ms": 0}, "response": {"items": [{"seq": 2, "value": 2}], "state": "done"}},
+        {"call": "read", "payload": {"id": "$id", "after": 2, "ack": 2, "limit": 1, "wait_ms": 0}, "response": {"items": [], "state": "done"}},
+        {"call": "read", "payload": {"id": "$id", "after": 2, "ack": 2, "limit": 1, "wait_ms": 0}, "response": {"items": [], "state": "done"}}
+      ]
+    },
+    {
+      "name": "a stream that ends with no items",
+      "steps": [
+        {"call": "open", "payload": {"parameters": {}}, "response": {"lifetime": "session"}},
+        {"finish": null},
+        {"call": "read", "payload": {"id": "$id", "after": 0, "ack": 0, "limit": 256, "wait_ms": 0}, "response": {"items": [], "state": "done"}}
+      ]
+    },
+    {
+      "name": "a failure comes after the items before it",
+      "steps": [
+        {"call": "open", "payload": {"parameters": {}}, "response": {"lifetime": "session"}},
+        {"write": 1},
+        {"finish": {"code": "exit", "message": "status 2"}},
+        {"call": "read", "payload": {"id": "$id", "after": 0, "ack": 0, "limit": 1, "wait_ms": 0}, "response": {"items": [{"seq": 1, "value": 1}], "state": "failed", "error": {"code": "exit", "message": "status 2"}}},
+        {"call": "read", "payload": {"id": "$id", "after": 1, "ack": 0, "limit": 256, "wait_ms": 0}, "response": {"items": [], "state": "failed", "error": {"code": "exit", "message": "status 2"}}}
+      ]
+    },
+    {
+      "name": "a stop still delivers every item",
+      "steps": [
+        {"call": "open", "payload": {"parameters": {}}, "response": {"lifetime": "session"}},
+        {"write": 1},
+        {"stopping": false},
+        {"call": "stop", "payload": {"id": "$id"}, "response": {}},
+        {"stopping": true},
+        {"call": "read", "payload": {"id": "$id", "after": 0, "ack": 0, "limit": 256, "wait_ms": 0}, "response": {"items": [{"seq": 1, "value": 1}], "state": "running"}},
+        {"write": "ending"},
+        {"finish": null},
+        {"call": "read", "payload": {"id": "$id", "after": 1, "ack": 0, "limit": 256, "wait_ms": 0}, "response": {"items": [{"seq": 2, "value": "ending"}], "state": "stopped"}}
+      ]
+    },
+    {
+      "name": "stopping twice, or after the end, is not an error",
+      "steps": [
+        {"call": "open", "payload": {"parameters": {}}, "response": {"lifetime": "session"}},
+        {"call": "stop", "payload": {"id": "$id"}, "response": {}},
+        {"call": "stop", "payload": {"id": "$id"}, "response": {}},
+        {"finish": null},
+        {"call": "stop", "payload": {"id": "$id"}, "response": {}},
+        {"call": "read", "payload": {"id": "$id", "after": 0, "ack": 0, "limit": 256, "wait_ms": 0}, "response": {"items": [], "state": "stopped"}}
+      ]
+    },
+    {
+      "name": "a stop after the work ended changes nothing",
+      "steps": [
+        {"call": "open", "payload": {"parameters": {}}, "response": {"lifetime": "session"}},
+        {"finish": null},
+        {"call": "stop", "payload": {"id": "$id"}, "response": {}},
+        {"call": "read", "payload": {"id": "$id", "after": 0, "ack": 0, "limit": 256, "wait_ms": 0}, "response": {"items": [], "state": "done"}}
+      ]
+    },
+    {
+      "name": "a failure after a stop is a failure",
+      "steps": [
+        {"call": "open", "payload": {"parameters": {}}, "response": {"lifetime": "session"}},
+        {"call": "stop", "payload": {"id": "$id"}, "response": {}},
+        {"finish": {"code": "exit", "message": ""}},
+        {"call": "read", "payload": {"id": "$id", "after": 0, "ack": 0, "limit": 256, "wait_ms": 0}, "response": {"items": [], "state": "failed", "error": {"code": "exit", "message": ""}}}
+      ]
+    },
+    {
+      "name": "input is taken in order, once each",
+      "steps": [
+        {"call": "open", "payload": {"parameters": {}}, "response": {"lifetime": "session"}},
+        {"call": "send", "payload": {"id": "$id", "input": 1, "value": "a"}, "response": {}},
+        {"call": "send", "payload": {"id": "$id", "input": 2, "value": {"b": 2}}, "response": {}},
+        {"call": "send", "payload": {"id": "$id", "input": 1, "value": "a"}, "response": {}},
+        {"call": "send", "payload": {"id": "$id", "input": 2, "value": "other"}, "response": {}},
+        {"input": "a"},
+        {"input": {"b": 2}},
+        {"input_empty": true},
+        {"call": "send", "payload": {"id": "$id", "input": 2, "value": {"b": 2}}, "response": {}},
+        {"input_empty": true},
+        {"call": "send", "payload": {"id": "$id", "input": 3, "value": null}, "response": {}},
+        {"input": null}
+      ]
+    },
+    {
+      "name": "input with a number left out, or none, is invalid",
+      "steps": [
+        {"call": "open", "payload": {"parameters": {}}, "response": {"lifetime": "session"}},
+        {"call": "send", "payload": {"id": "$id", "input": 2, "value": "b"}, "error": "invalid"},
+        {"call": "send", "payload": {"id": "$id", "input": 0, "value": "b"}, "error": "invalid"},
+        {"call": "send", "payload": {"id": "$id", "value": 1}, "error": "invalid"},
+        {"call": "send", "payload": {"id": "$id", "input": 1}, "error": "invalid"},
+        {"input_empty": true},
+        {"call": "send", "payload": {"id": "$id", "input": 1, "value": "a"}, "response": {}},
+        {"input": "a"}
+      ]
+    },
+    {
+      "name": "a full input queue is busy, and the number is still free",
+      "options": {"max_inputs": 2},
+      "steps": [
+        {"call": "open", "payload": {"parameters": {}}, "response": {"lifetime": "session"}},
+        {"call": "send", "payload": {"id": "$id", "input": 1, "value": 1}, "response": {}},
+        {"call": "send", "payload": {"id": "$id", "input": 2, "value": 2}, "response": {}},
+        {"call": "send", "payload": {"id": "$id", "input": 3, "value": 3}, "error": "busy"},
+        {"call": "send", "payload": {"id": "$id", "input": 2, "value": 2}, "response": {}},
+        {"input": 1},
+        {"call": "send", "payload": {"id": "$id", "input": 3, "value": 3}, "response": {}},
+        {"input": 2},
+        {"input": 3}
+      ]
+    },
+    {
+      "name": "input after the end is stale, except input already taken",
+      "steps": [
+        {"call": "open", "payload": {"parameters": {}}, "response": {"lifetime": "session"}},
+        {"call": "send", "payload": {"id": "$id", "input": 1, "value": 1}, "response": {}},
+        {"input": 1},
+        {"finish": null},
+        {"call": "send", "payload": {"id": "$id", "input": 1, "value": 1}, "response": {}},
+        {"call": "send", "payload": {"id": "$id", "input": 2, "value": 2}, "error": "stale"}
+      ]
+    },
+    {
+      "name": "a producer at the limit waits for an acknowledgement",
+      "options": {"max_items": 2},
+      "steps": [
+        {"call": "open", "payload": {"parameters": {}}, "response": {"lifetime": "session"}},
+        {"write": 1},
+        {"write": 2},
+        {"write": 3, "full": true},
+        {"call": "read", "payload": {"id": "$id", "after": 0, "ack": 0, "limit": 256, "wait_ms": 0}, "response": {"items": [{"seq": 1, "value": 1}, {"seq": 2, "value": 2}], "state": "running"}},
+        {"write": 3, "full": true},
+        {"call": "read", "payload": {"id": "$id", "after": 2, "ack": 1, "limit": 256, "wait_ms": 0}, "response": {"items": [], "state": "running"}},
+        {"write": 3},
+        {"write": 4, "full": true},
+        {"call": "read", "payload": {"id": "$id", "after": 1, "ack": 1, "limit": 256, "wait_ms": 0}, "response": {"items": [{"seq": 2, "value": 2}, {"seq": 3, "value": 3}], "state": "running"}}
+      ]
+    },
+    {
+      "name": "a closed stream is gone, and closing twice is not an error",
+      "steps": [
+        {"call": "open", "payload": {"parameters": {}}, "response": {"lifetime": "session"}},
+        {"write": 1},
+        {"call": "close", "payload": {"id": "$id"}, "response": {}},
+        {"stopping": true},
+        {"write": 2, "closed": true},
+        {"finish": null},
+        {"call": "read", "payload": {"id": "$id", "after": 0, "ack": 0, "limit": 256, "wait_ms": 0}, "error": "not_found"},
+        {"call": "send", "payload": {"id": "$id", "input": 1, "value": 1}, "error": "not_found"},
+        {"call": "stop", "payload": {"id": "$id"}, "error": "not_found"},
+        {"call": "close", "payload": {"id": "$id"}, "response": {}}
+      ]
+    },
+    {
+      "name": "a stream that is not there",
+      "steps": [
+        {"call": "read", "payload": {"id": "gone", "after": 0, "ack": 0, "limit": 256, "wait_ms": 0}, "error": "not_found"},
+        {"call": "send", "payload": {"id": "gone", "input": 1, "value": 1}, "error": "not_found"},
+        {"call": "stop", "payload": {"id": "gone"}, "error": "not_found"},
+        {"call": "close", "payload": {"id": "gone"}, "response": {}},
+        {"call": "close", "payload": {"id": ""}, "error": "invalid"},
+        {"call": "close", "payload": {"id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}, "error": "invalid"}
+      ]
+    },
+    {
+      "name": "another scope is denied",
+      "steps": [
+        {"call": "open", "payload": {"parameters": {}}, "response": {"lifetime": "session"}},
+        {"write": 1},
+        {"call": "read", "payload": {"id": "$id", "after": 0, "ack": 0, "limit": 256, "wait_ms": 0}, "scope": "other", "error": "denied"},
+        {"call": "send", "payload": {"id": "$id", "input": 1, "value": 1}, "scope": "other", "error": "denied"},
+        {"call": "stop", "payload": {"id": "$id"}, "scope": "other", "error": "denied"},
+        {"call": "close", "payload": {"id": "$id"}, "scope": "other", "error": "denied"},
+        {"stopping": false},
+        {"call": "read", "payload": {"id": "$id", "after": 0, "ack": 0, "limit": 256, "wait_ms": 0}, "response": {"items": [{"seq": 1, "value": 1}], "state": "running"}}
+      ]
+    },
+    {
+      "name": "streams are separate, and a full set is busy",
+      "options": {"capacity": 2},
+      "steps": [
+        {"call": "open", "payload": {"parameters": {}}, "as": "a", "response": {"lifetime": "session"}},
+        {"call": "open", "payload": {"parameters": {}}, "as": "b", "response": {"lifetime": "session"}},
+        {"call": "open", "payload": {"parameters": {}}, "error": "busy"},
+        {"write": "a", "stream": "a"},
+        {"write": "b", "stream": "b"},
+        {"call": "read", "payload": {"id": "$b", "after": 0, "ack": 0, "limit": 256, "wait_ms": 0}, "response": {"items": [{"seq": 1, "value": "b"}], "state": "running"}},
+        {"call": "read", "payload": {"id": "$a", "after": 0, "ack": 0, "limit": 256, "wait_ms": 0}, "response": {"items": [{"seq": 1, "value": "a"}], "state": "running"}},
+        {"finish": null, "stream": "a"},
+        {"call": "open", "payload": {"parameters": {}}, "error": "busy"},
+        {"call": "close", "payload": {"id": "$a"}, "response": {}},
+        {"call": "open", "payload": {"parameters": {}}, "as": "c", "response": {"lifetime": "session"}},
+        {"call": "read", "payload": {"id": "$c", "after": 0, "ack": 0, "limit": 256, "wait_ms": 0}, "response": {"items": [], "state": "running"}},
+        {"call": "read", "payload": {"id": "$b", "after": 0, "ack": 0, "limit": 256, "wait_ms": 0}, "response": {"items": [{"seq": 1, "value": "b"}], "state": "running"}}
+      ]
+    },
+    {
+      "name": "open needs its parameters, and nothing else",
+      "steps": [
+        {"call": "open", "payload": {}, "error": "invalid"},
+        {"call": "open", "payload": {"parameters": 1, "scope": "x"}, "error": "invalid"},
+        {"call": "open", "payload": {"parameters": 0}, "response": {"lifetime": "session"}}
+      ]
+    },
+    {
+      "name": "a set says what its streams survive",
+      "options": {"lifetime": "process"},
+      "steps": [
+        {"call": "open", "payload": {"parameters": {}}, "response": {"lifetime": "process"}}
+      ]
+    },
+    {
+      "name": "a signal comes once, when a stream read to its end has something",
+      "steps": [
+        {"call": "open", "payload": {"parameters": {}}, "response": {"lifetime": "session"}},
+        {"write": 1},
+        {"ready": 0},
+        {"call": "read", "payload": {"id": "$id", "after": 0, "ack": 0, "limit": 256, "wait_ms": 0}, "response": {"items": [{"seq": 1, "value": 1}], "state": "running"}},
+        {"write": 2},
+        {"write": 3},
+        {"ready": 1},
+        {"call": "read", "payload": {"id": "$id", "after": 1, "ack": 0, "limit": 1, "wait_ms": 0}, "response": {"items": [{"seq": 2, "value": 2}], "state": "running"}},
+        {"write": 4},
+        {"ready": 0},
+        {"call": "read", "payload": {"id": "$id", "after": 2, "ack": 0, "limit": 256, "wait_ms": 0}, "response": {"items": [{"seq": 3, "value": 3}, {"seq": 4, "value": 4}], "state": "running"}},
+        {"finish": null},
+        {"ready": 1},
+        {"call": "read", "payload": {"id": "$id", "after": 4, "ack": 0, "limit": 256, "wait_ms": 0}, "response": {"items": [], "state": "done"}}
+      ]
+    }
+  ]
+}

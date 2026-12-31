@@ -241,6 +241,14 @@ after close and all readers have joined. A stream's lifetime is independent of
 the successful open invocation. These callbacks are cooperative native code,
 not an isolation boundary.
 
+The same header has `ext_pledge_event_streams`, the addon's side of `ext.stream/v2`
+([ADR](../../docs/adr-event-streams.md)). `ext_pledge_event_streams_call` answers one operation from its
+JSON payload, and `ext_pledge_event_stream_error` names a failure's wire code. The work behind a stream
+is a writer, on a thread of its own, or a reader, called while the host reads. Items stay until the host
+acknowledges them; at the limit a writer waits and nothing is dropped. The set starts no threads, and a
+stream does not expire: it counts against `capacity` until it is closed. The cases every implementation
+runs are in `testdata/v1/stream-cases.json`.
+
 ## Bindings
 
 - Go: `cengine/pledge` (`Library.EngineCall`, `EngineValue`, the package, digest and sealing

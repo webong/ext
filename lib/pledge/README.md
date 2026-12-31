@@ -36,7 +36,7 @@ side comes next, so the host and the guest never meet and no other library of `l
 | `ext_pledge_store_*` | `ext_pledge_host.h` | the installed package store |
 | `ext_pledge_guest_*` (exports) | [`ext_pledge_guest.h`](include/ext_pledge_guest.h) | the guest ABI a plugin built as a C shared library (or a `.wasm`) exports: `abi_version`, `open`, `call`, `close`, and on wasm `alloc` and `free` |
 | `ext_pledge_guest_*` (functions) | [`ext_pledge_author.h`](include/ext_pledge_author.h) | the C guest authoring API (`create`, `descriptor`, `invoke`, `emit`, ...) |
-| `ext_pledge_instance_*`, `ext_pledge_instances_*`, `ext_pledge_stream_*`, `ext_pledge_streams_*` | [`ext_pledge_instance.h`](include/ext_pledge_instance.h), [`ext_pledge_stream.h`](include/ext_pledge_stream.h) | instance leases and pull streams |
+| `ext_pledge_instance_*`, `ext_pledge_instances_*`, `ext_pledge_stream_*`, `ext_pledge_streams_*`, `ext_pledge_event_stream_*`, `ext_pledge_event_streams_*` | [`ext_pledge_instance.h`](include/ext_pledge_instance.h), [`ext_pledge_stream.h`](include/ext_pledge_stream.h) | instance leases, pull streams and event streams (`ext.stream/v2`) |
 | `ext_pledge_surface_*` | [`ext_pledge_surface.h`](include/ext_pledge_surface.h) | the rules of the desktop contracts, and the desktops of a provider ([surface.md](surface.md)) |
 | `ext_pledge_open`, `ext_pledge_call`, `ext_pledge_close`, `ext_pledge_abi_version`, `ext_pledge_free`, `ext_pledge_code_name` | `ext_pledge_host.h` | the library interface: the engine's objects behind four functions, as every library of `lib/` has; code names are identifiers (`not_found`), as the ledger's are; [`interface.json`](interface.json) describes it and `describe` serves it |
 | `ext_pledge_services_call`, `ext_pledge_sha256` | `ext_pledge_host.h` | the engine's pure services by name on JSON (also handle 0 of the library interface), and its digest |
@@ -137,6 +137,8 @@ Go reaches it through `SealPackage` in `pkg/ext-go/cengine/pledge` (forwarded by
   original binding context; cancellation after dispatch terminates the session.
 - Shared guest dispatch, contract/schema/package/route services and integrity.
 - Instance leases and replacement, scoped pull-stream lifecycle and expiry.
+- The addon's side of `ext.stream/v2`: event streams that keep every item until the host acknowledges it,
+  and take input and a stop ([ADR](../../docs/adr-event-streams.md)).
 - Metadata-only observation and typed Go registry integration.
 - C-owned result buffers returned to the caller and freed through the same ABI.
 - Bindings in [Go](../../pkg/ext-go/README.md), [Rust](../../pkg/ext-rust/README.md),

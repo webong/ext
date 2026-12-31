@@ -402,6 +402,7 @@ static void timers(void) {
   close_handle(h);
   pthread_join(t, NULL);
   CHECK(w.status == EXT_PLEDGE_CLOSED && w.took < 5000, "read %s", ext_pledge_code_name(w.status));
+  ext_pledge_event_stream *first = a->stream;
   w.h = stream_on(s, "\"parameters\":{}");
   CHECK(!pthread_create(&t, NULL, read_on, &w), "thread");
   pause_ms(20);
@@ -411,8 +412,9 @@ static void timers(void) {
   close_handle(w.h);
   disconnect(s);
   /* Both streams' writers end now. */
-  ext_pledge_event_streams_close(a->set);
+  CHECK(!ext_pledge_event_stream_finish(first, NULL, NULL), "finish");
   CHECK(!ext_pledge_event_stream_finish(a->stream, NULL, NULL), "finish");
+  addon_free(a);
 }
 
 /* A lost answer and a lost session: nothing is missed and nothing done twice. */

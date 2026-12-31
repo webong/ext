@@ -1,0 +1,20 @@
+{
+  "apiVersion": "ext.io.pc/v1",
+  "identity": { "id": "example/run", "revision": "1" },
+  "contracts": [
+    {
+      "name": "ext.stream",
+      "version": "v2",
+      "operations": [
+        { "name": "open" },
+        { "name": "read" },
+        { "name": "send" },
+        { "name": "stop" },
+        { "name": "close" }
+      ]
+    }
+  ],
+  "reverse": [
+    { "name": "ext.stream.signal", "version": "v2", "operations": [{ "name": "ready" }] }
+  ]
+}

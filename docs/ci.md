@@ -42,7 +42,7 @@ An area is named `<workflow>/<name>`, and the workflow it names runs its jobs:
 | `runtime/go` | the Go SDK modules (`pkg/ext-go`) and the Go examples with the race detector (`sdk`); the modules on each OS and the bindings' tests against the real lib/pledge and lib/ledger, `scripts/ext-go-native.sh` (`native`); the host cases on the Go host (`hosts`, `hosts-windows`); and the C ABI guests and host cases without cgo (`purego`) |
 | `runtime/rust` | the Rust SDK (`pkg/ext-rust`): its checks, its binding of the C engine, statically or dynamically linked, and the guest core in WASI |
 | `runtime/zig` | the Zig SDK (`pkg/ext-zig`): its checks and its binding of the C engine, statically or dynamically linked |
-| `runtime/es` | the ECMAScript SDK (`pkg/ext-ts`): its Node.js addon over the C engine, statically or dynamically linked (`engine`), and the TypeScript JSON-line SDK (`sdk`) |
+| `runtime/es` | the ECMAScript SDK (`pkg/ext-ts`): its Node.js addon over the C engine, statically or dynamically linked (`engine`), the TypeScript JSON-line SDK (`sdk`), and `examples/starter` installed by its own `setup.sh` from packages built from the checkout (`starter`) |
 | `runtime/swift` | the Swift SDK (`pkg/ext-darwin`): its package tests and the Objective-C check, on macOS |
 | `runtime/java` | the Java SDK (`pkg/ext-android`) over JNI on the JVM |
 | `runtime/python`, `runtime/ruby`, `runtime/php`, `runtime/lua`, `runtime/dotnet` | each JSON-line SDK (`sdk`, and the Lua rock as `rock`) and the shared host cases on that language's host (`hosts`, `hosts-windows`) |

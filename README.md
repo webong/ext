@@ -92,6 +92,11 @@ the Go guest SDK and shared data model stay pure Go. Go libraries are independen
 versioned modules (joined by `go.work` for repository development); see
 [module versioning](docs/module-versioning.md).
 
+## Try it
+
+[`examples/starter`](examples/starter/README.md) is a host and an addon in two languages that you can run in a
+few minutes, without building this repository. To work on ext itself, see [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ## Repository map
 
 | Directory | Responsibility | Main components |

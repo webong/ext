@@ -25,6 +25,19 @@ void ext_interface_host_free(ext_interface_host *h);
  * Closing its public handle still shuts it down; storage survives until release. */
 ext_pledge_status ext_interface_host_borrow(yyjson_val *handle, ext_interface_host **out, void **token);
 void ext_interface_host_release(void *token);
+/* The session of a described host, NULL for a registry. */
+ext_pledge_host *ext_interface_host_session(ext_interface_host *h);
+/* Streams on a host (interface_stream.c) take the guest's `ready` calls of ext.stream.signal/v2, which
+ * then raise no event: notify gets the stream's id, or NULL when the host closes. It is called with
+ * the host locked, so it must return at once and not call the host. listen says whether the host is
+ * known to pass such calls: it offers services, and its descriptor declares the operation. */
+typedef struct ext_interface_ready {
+  struct ext_interface_ready *next;
+  void (*notify)(void *user, const char *id);
+  void *user;
+} ext_interface_ready;
+int ext_interface_host_listen(ext_interface_host *h, ext_interface_ready *listener);
+void ext_interface_host_unlisten(ext_interface_host *h, ext_interface_ready *listener);
 /* A graph owns one event queue and borrows it for each contained host. */
 ext_interface_host *ext_interface_events_new(void);
 /* Ask application policy for a bounded JSON result, without exposing a host. */

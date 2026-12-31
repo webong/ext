@@ -505,8 +505,8 @@ func (x *CommandScope) Answer(in json.RawMessage) error {
 }
 
 // Cancel runs cancel on the command_scope. Signals the cancellation of a submitted operation still
-// running; an operation that honours it (a host's start, call, invoke and drain, a guest's invoke)
-// ends canceled. not_found once it has finished.
+// running; an operation that honours it (a host's start, call, invoke and drain, a guest's invoke,
+// a stream's start, read and send) ends canceled. not_found once it has finished.
 func (x *CommandScope) Cancel(in CommandScopeCancelInput) error {
 	return x.o.CallWith("cancel", in, nil, nil)
 }
@@ -684,7 +684,7 @@ func (x *ExecutionGraph) CallWith(in json.RawMessage, handlers ExecutionGraphCal
 
 // Cancel runs cancel on the execution_graph. Signals the cancellation of a submitted operation
 // still running; an operation that honours it (a host's start, call, invoke and drain, a guest's
-// invoke) ends canceled. not_found once it has finished.
+// invoke, a stream's start, read and send) ends canceled. not_found once it has finished.
 func (x *ExecutionGraph) Cancel(in ExecutionGraphCancelInput) error {
 	return x.o.CallWith("cancel", in, nil, nil)
 }
@@ -840,8 +840,8 @@ func (x *Guest) Answer(in json.RawMessage) error {
 }
 
 // Cancel runs cancel on the guest. Signals the cancellation of a submitted operation still
-// running; an operation that honours it (a host's start, call, invoke and drain, a guest's invoke)
-// ends canceled. not_found once it has finished.
+// running; an operation that honours it (a host's start, call, invoke and drain, a guest's invoke,
+// a stream's start, read and send) ends canceled. not_found once it has finished.
 func (x *Guest) Cancel(in GuestCancelInput) error {
 	return x.o.CallWith("cancel", in, nil, nil)
 }
@@ -1070,8 +1070,8 @@ func (x *Host) CallWith(in HostCallInput, handlers HostCallHandlers) (json.RawMe
 }
 
 // Cancel runs cancel on the host. Signals the cancellation of a submitted operation still running;
-// an operation that honours it (a host's start, call, invoke and drain, a guest's invoke) ends
-// canceled. not_found once it has finished.
+// an operation that honours it (a host's start, call, invoke and drain, a guest's invoke, a
+// stream's start, read and send) ends canceled. not_found once it has finished.
 func (x *Host) Cancel(in HostCancelInput) error {
 	return x.o.CallWith("cancel", in, nil, nil)
 }
@@ -1185,8 +1185,8 @@ func (x *Layered) Close() error { return x.o.Close() }
 func (x *Layered) Handle() uint64 { return x.o.Handle() }
 
 // Cancel runs cancel on the layered. Signals the cancellation of a submitted operation still
-// running; an operation that honours it (a host's start, call, invoke and drain, a guest's invoke)
-// ends canceled. not_found once it has finished.
+// running; an operation that honours it (a host's start, call, invoke and drain, a guest's invoke,
+// a stream's start, read and send) ends canceled. not_found once it has finished.
 func (x *Layered) Cancel(in LayeredCancelInput) error {
 	return x.o.CallWith("cancel", in, nil, nil)
 }
@@ -1269,7 +1269,7 @@ func (x *PackageWriter) Handle() uint64 { return x.o.Handle() }
 
 // Cancel runs cancel on the package_writer. Signals the cancellation of a submitted operation
 // still running; an operation that honours it (a host's start, call, invoke and drain, a guest's
-// invoke) ends canceled. not_found once it has finished.
+// invoke, a stream's start, read and send) ends canceled. not_found once it has finished.
 func (x *PackageWriter) Cancel(in PackageWriterCancelInput) error {
 	return x.o.CallWith("cancel", in, nil, nil)
 }
@@ -1363,8 +1363,8 @@ func (x *Peer) Answer(in json.RawMessage) error {
 }
 
 // Cancel runs cancel on the peer. Signals the cancellation of a submitted operation still running;
-// an operation that honours it (a host's start, call, invoke and drain, a guest's invoke) ends
-// canceled. not_found once it has finished.
+// an operation that honours it (a host's start, call, invoke and drain, a guest's invoke, a
+// stream's start, read and send) ends canceled. not_found once it has finished.
 func (x *Peer) Cancel(in PeerCancelInput) error {
 	return x.o.CallWith("cancel", in, nil, nil)
 }
@@ -1451,8 +1451,8 @@ func (x *Registry) Close() error { return x.o.Close() }
 func (x *Registry) Handle() uint64 { return x.o.Handle() }
 
 // Cancel runs cancel on the registry. Signals the cancellation of a submitted operation still
-// running; an operation that honours it (a host's start, call, invoke and drain, a guest's invoke)
-// ends canceled. not_found once it has finished.
+// running; an operation that honours it (a host's start, call, invoke and drain, a guest's invoke,
+// a stream's start, read and send) ends canceled. not_found once it has finished.
 func (x *Registry) Cancel(in RegistryCancelInput) error {
 	return x.o.CallWith("cancel", in, nil, nil)
 }
@@ -1519,8 +1519,8 @@ func (x *Store) Close() error { return x.o.Close() }
 func (x *Store) Handle() uint64 { return x.o.Handle() }
 
 // Cancel runs cancel on the store. Signals the cancellation of a submitted operation still
-// running; an operation that honours it (a host's start, call, invoke and drain, a guest's invoke)
-// ends canceled. not_found once it has finished.
+// running; an operation that honours it (a host's start, call, invoke and drain, a guest's invoke,
+// a stream's start, read and send) ends canceled. not_found once it has finished.
 func (x *Store) Cancel(in StoreCancelInput) error {
 	return x.o.CallWith("cancel", in, nil, nil)
 }
@@ -1639,6 +1639,119 @@ func (x *Store) Upgrade(in StoreUpgradeInput) (json.RawMessage, error) {
 // Verify runs verify on the store.
 func (x *Store) Verify(in json.RawMessage) error {
 	return x.o.CallWith("verify", raw(in), nil, nil)
+}
+
+// Stream is a stream object of ext_pledge. The host's side of one ext.stream/v2 stream over an
+// open host. It holds the position, checks that no item is missing, waits for the guest's ready
+// signals (which then raise no event) or asks on a timer, and repeats what was lost. A read or
+// send may block for as long as its call takes: the timeout of a read is looked at between calls,
+// since a call given up closes the guest's session. Closing the handle leaves the stream as it is
+// in the guest, to be opened again by id.
+type Stream struct{ o *library.Object }
+
+// OpenStream opens a stream.
+func (x *Library) OpenStream(config StreamConfig) (*Stream, error) {
+	o, err := x.d.Open("stream", config, nil)
+	if err != nil {
+		return nil, err
+	}
+	return &Stream{o}, nil
+}
+
+// Close closes the stream.
+func (x *Stream) Close() error { return x.o.Close() }
+
+// Handle is the stream's handle, as another object's config names it.
+func (x *Stream) Handle() uint64 { return x.o.Handle() }
+
+// Ack runs ack on the stream. Every item up to seq is stored, so the guest may forget them; it is
+// told with the next read. The guest stops producing once it keeps as many as it allows.
+func (x *Stream) Ack(in StreamAckInput) error {
+	return x.o.CallWith("ack", in, nil, nil)
+}
+
+// Cancel runs cancel on the stream. Signals the cancellation of a submitted operation still
+// running; an operation that honours it (a host's start, call, invoke and drain, a guest's invoke,
+// a stream's start, read and send) ends canceled. not_found once it has finished.
+func (x *Stream) Cancel(in StreamCancelInput) error {
+	return x.o.CallWith("cancel", in, nil, nil)
+}
+
+// CloseOperation runs close on the stream. Has the guest forget the stream, stopping the work if
+// it runs.
+func (x *Stream) CloseOperation(in json.RawMessage) error {
+	return x.o.CallWith("close", raw(in), nil, nil)
+}
+
+// NotifyFd runs notify_fd on the stream. The object's readiness descriptor (an eventfd on Linux, a
+// pipe's read end on other POSIX systems, a manual-reset event HANDLE on Windows): readable while
+// the object has events to take, results to collect, or is closing. Owned by the handle; watch it,
+// do not read or close it.
+func (x *Stream) NotifyFd(in json.RawMessage) (int64, error) {
+	var out int64
+	err := x.o.CallWith("notify_fd", raw(in), &out, nil)
+	return out, err
+}
+
+// Position runs position on the stream. What to keep to open the stream again: its id, the last
+// item read (keep the last one stored instead), and the number of inputs sent. lifetime is null
+// for a stream named by id.
+func (x *Stream) Position(in json.RawMessage) (StreamPositionOutput, error) {
+	var out StreamPositionOutput
+	err := x.o.CallWith("position", raw(in), &out, nil)
+	return out, err
+}
+
+// Read runs read on the stream. The items after the last ones read, once there are any, or none
+// after timeout_ms (absent: 30000). state is running, done, stopped or failed, with error; the
+// last three come with or after the last item, and again for every later read. not_found: the
+// stream did not survive. protocol: the guest broke the contract. After any failure the same read
+// gets the same items.
+func (x *Stream) Read(in StreamReadInput) (StreamReadOutput, error) {
+	var out StreamReadOutput
+	err := x.o.CallWith("read", in, &out, nil)
+	return out, err
+}
+
+// Results runs results on the stream. Takes the finished submitted operations, oldest first, each
+// {id, op, status, code, result?}, waiting at most timeout_ms (0 or absent: not at all) for one;
+// closed once the handle is closed and none remain.
+func (x *Stream) Results(in StreamResultsInput) ([]json.RawMessage, error) {
+	var out []json.RawMessage
+	err := x.o.CallWith("results", in, &out, nil)
+	return out, err
+}
+
+// Send runs send on the stream. Sends one input, any JSON value. capacity: the guest's queue is
+// full. sequence: the work has ended. When the answer was lost, sending the same value again
+// repeats it without a second effect, and another value goes after it.
+func (x *Stream) Send(in json.RawMessage) (StreamSendOutput, error) {
+	var out StreamSendOutput
+	err := x.o.CallWith("send", raw(in), &out, nil)
+	return out, err
+}
+
+// Start runs start on the stream. Opens the stream, once; for one named by id there is nothing to
+// open. Nothing else but position works before it. unsupported: the guest does not declare
+// ext.stream/v2.
+func (x *Stream) Start(in json.RawMessage) (StreamStartOutput, error) {
+	var out StreamStartOutput
+	err := x.o.CallWith("start", raw(in), &out, nil)
+	return out, err
+}
+
+// Stop runs stop on the stream. Asks the work to end; what it still produces is read as before.
+func (x *Stream) Stop(in json.RawMessage) error {
+	return x.o.CallWith("stop", raw(in), nil, nil)
+}
+
+// Submit runs submit on the stream. Runs any other operation of this object on the engine's worker
+// pool and returns at once with its id; its outcome arrives in results. The asynchronous
+// operations themselves are not submitted.
+func (x *Stream) Submit(in StreamSubmitInput) (StreamSubmitOutput, error) {
+	var out StreamSubmitOutput
+	err := x.o.CallWith("submit", in, &out, nil)
+	return out, err
 }
 
 // raw is an input given as JSON: nil sends {}.
@@ -2288,4 +2401,82 @@ type StoreSubmitOutput struct {
 type StoreUpgradeInput struct {
 	PreserveExecutable bool   `json:"preserve_executable,omitempty"`
 	Source             string `json:"source"`
+}
+
+// StreamConfig is the JSON object the description gives for it.
+type StreamConfig struct {
+	After         int64           `json:"after,omitempty"`
+	CallTimeoutMS int64           `json:"call_timeout_ms,omitempty"`
+	Host          int64           `json:"host"`
+	ID            string          `json:"id,omitempty"`
+	Input         int64           `json:"input,omitempty"`
+	Parameters    json.RawMessage `json:"parameters,omitempty"`
+	PollMS        int64           `json:"poll_ms,omitempty"`
+}
+
+// StreamAckInput is the JSON object the description gives for it.
+type StreamAckInput struct {
+	Seq int64 `json:"seq"`
+}
+
+// StreamCancelInput is the JSON object the description gives for it.
+type StreamCancelInput struct {
+	ID int64 `json:"id"`
+}
+
+// StreamPositionOutput is the JSON object the description gives for it.
+type StreamPositionOutput struct {
+	Ack      int64           `json:"ack"`
+	After    int64           `json:"after"`
+	ID       json.RawMessage `json:"id"`
+	Input    int64           `json:"input"`
+	Lifetime string          `json:"lifetime"`
+}
+
+// StreamReadInput is the JSON object the description gives for it.
+type StreamReadInput struct {
+	Limit     int64 `json:"limit,omitempty"`
+	TimeoutMS int64 `json:"timeout_ms,omitempty"`
+}
+
+// StreamReadOutput is the JSON object the description gives for it.
+type StreamReadOutput struct {
+	Error json.RawMessage   `json:"error,omitempty"`
+	Items []json.RawMessage `json:"items"`
+	State string            `json:"state"`
+}
+
+// StreamResultsInput is the JSON object the description gives for it.
+type StreamResultsInput struct {
+	Max       int64 `json:"max,omitempty"`
+	TimeoutMS int64 `json:"timeout_ms,omitempty"`
+}
+
+// StreamSendOutput is the JSON object the description gives for it.
+type StreamSendOutput struct {
+	Ack      int64           `json:"ack"`
+	After    int64           `json:"after"`
+	ID       json.RawMessage `json:"id"`
+	Input    int64           `json:"input"`
+	Lifetime string          `json:"lifetime"`
+}
+
+// StreamStartOutput is the JSON object the description gives for it.
+type StreamStartOutput struct {
+	Ack      int64           `json:"ack"`
+	After    int64           `json:"after"`
+	ID       json.RawMessage `json:"id"`
+	Input    int64           `json:"input"`
+	Lifetime string          `json:"lifetime"`
+}
+
+// StreamSubmitInput is the JSON object the description gives for it.
+type StreamSubmitInput struct {
+	Input json.RawMessage `json:"input,omitempty"`
+	Op    string          `json:"op"`
+}
+
+// StreamSubmitOutput is the JSON object the description gives for it.
+type StreamSubmitOutput struct {
+	ID int64 `json:"id"`
 }

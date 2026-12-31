@@ -139,6 +139,7 @@ Go reaches it through `SealPackage` in `pkg/ext-go/cengine/pledge` (forwarded by
 - Instance leases and replacement, scoped pull-stream lifecycle and expiry.
 - The addon's side of `ext.stream/v2`: event streams that keep every item until the host acknowledges it,
   and take input and a stop ([ADR](../../docs/adr-event-streams.md)).
+- The host's side of `ext.stream/v2`: the described `stream` object ([services](services.md)).
 - Metadata-only observation and typed Go registry integration.
 - C-owned result buffers returned to the caller and freed through the same ABI.
 - Bindings in [Go](../../pkg/ext-go/README.md), [Rust](../../pkg/ext-rust/README.md),

@@ -55,6 +55,8 @@ struct ext_interface_host {
   waiter *waiters;
   uint64_t next_ticket, seq; /* seq: the last event queued */
   int verify_event, authorize_event, closing;
+  ext_interface_ready *listeners; /* the streams that take `ready` */
+  int signals;                    /* the descriptor declares `ready`, and services are offered */
   uint32_t event_timeout_ms;
 };
 
@@ -327,8 +329,34 @@ static void progress_cb(void *user, const uint8_t *json, size_t len) {
     push(h, 0, "progress", c->tag, json, len);
   pthread_mutex_unlock(&h->m);
 }
+static int is_ready(yyjson_val *contract, yyjson_val *operation) {
+  return yyjson_equals_str(yyjson_obj_get(contract, "name"), "ext.stream.signal") &&
+         yyjson_equals_str(yyjson_obj_get(contract, "version"), "v2") && yyjson_equals_str(operation, "ready");
+}
+/* Whether a reverse request is a `ready` that streams on this host take; deliver passes it on. */
+static int take_ready(ext_interface_host *h, const uint8_t *json, size_t len, int deliver) {
+  pthread_mutex_lock(&h->m);
+  int listening = h->listeners != NULL;
+  pthread_mutex_unlock(&h->m);
+  if (!listening)
+    return 0;
+  yyjson_doc *doc = ext_parse(json, len);
+  yyjson_val *root = yyjson_doc_get_root(doc);
+  int taken = is_ready(yyjson_obj_get(root, "contract"), yyjson_obj_get(root, "operation"));
+  const char *id = yyjson_get_str(yyjson_obj_get(yyjson_obj_get(root, "payload"), "id"));
+  if (taken && deliver && id) {
+    pthread_mutex_lock(&h->m);
+    for (ext_interface_ready *l = h->listeners; l; l = l->next)
+      l->notify(l->user, id);
+    pthread_mutex_unlock(&h->m);
+  }
+  yyjson_doc_free(doc);
+  return taken;
+}
 static int32_t reverse_authorize_cb(void *user, const ext_pledge_call_options *o, const uint8_t *json, size_t len) {
   ext_interface_host *h = user;
+  if (take_ready(h, json, len, 0))
+    return 0;
   char *envelope = NULL;
   size_t size = len;
   if (h->event_sink) {
@@ -358,6 +386,8 @@ static int32_t reverse_authorize_cb(void *user, const ext_pledge_call_options *o
 }
 static ext_pledge_status reverse_cb(void *user, const ext_pledge_call_options *o, const uint8_t *request,
                                     size_t len, ext_pledge_reverse_emit emit, void *sink) {
+  if (take_ready(user, request, len, 1))
+    return emit(sink, EXT_PLEDGE_HOST_REVERSE_PAYLOAD, (const uint8_t *)"{}", 2);
   waiter w;
   if (!ask_cancel(user, "reverse", request, len, o ? o->timeout_ms : 0, o ? o->cancel : NULL, o ? o->value : NULL, &w)) {
     free(w.payload);
@@ -634,6 +664,11 @@ ext_pledge_status ext_interface_host_open(yyjson_val *config, ext_interface_host
     }
     if (s)
       goto fail;
+    yyjson_val *reverse = yyjson_obj_get(yyjson_obj_get(config, "descriptor"), "reverse"), *contract, *operation;
+    size_t i, n, j, m;
+    yyjson_arr_foreach(reverse, i, n, contract)
+      yyjson_arr_foreach(yyjson_obj_get(contract, "operations"), j, m, operation)
+        h->signals |= is_ready(contract, yyjson_obj_get(operation, "name"));
   }
   free(descriptor);
   free(arguments);
@@ -653,6 +688,8 @@ fail:
 void ext_interface_host_shutdown(ext_interface_host *h) {
   pthread_mutex_lock(&h->m);
   h->closing = 1;
+  for (ext_interface_ready *l = h->listeners; l; l = l->next)
+    l->notify(l->user, NULL);
   update_notify_locked(h);
   pthread_cond_broadcast(&h->c);
   pthread_mutex_unlock(&h->m);
@@ -684,6 +721,24 @@ void ext_interface_host_free(ext_interface_host *h) {
   pthread_cond_destroy(&h->c);
   pthread_mutex_destroy(&h->m);
   free(h);
+}
+
+ext_pledge_host *ext_interface_host_session(ext_interface_host *h) { return h->host; }
+int ext_interface_host_listen(ext_interface_host *h, ext_interface_ready *listener) {
+  pthread_mutex_lock(&h->m);
+  listener->next = h->listeners;
+  h->listeners = listener;
+  int signals = h->signals;
+  pthread_mutex_unlock(&h->m);
+  return signals;
+}
+void ext_interface_host_unlisten(ext_interface_host *h, ext_interface_ready *listener) {
+  pthread_mutex_lock(&h->m);
+  ext_interface_ready **p = &h->listeners;
+  while (*p != listener)
+    p = &(*p)->next;
+  *p = listener->next;
+  pthread_mutex_unlock(&h->m);
 }
 
 /* ---- calling ---- */

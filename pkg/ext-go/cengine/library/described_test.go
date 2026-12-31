@@ -119,7 +119,7 @@ func TestCommandScopeDescription(t *testing.T) {
 // each operation the description lists, called with an empty object, gets an answer or a code other
 // than unsupported, and an operation it does not list never reaches the library.
 func TestEveryDescribedOperationIsAnswered(t *testing.T) {
-	d, _ := describedPlugin(t)
+	d, dir := describedPlugin(t)
 	if d.Description.ABIVersion != 1 || len(d.Description.Codes) == 0 {
 		t.Fatalf("description: %+v", d.Description)
 	}
@@ -159,6 +159,18 @@ func TestEveryDescribedOperationIsAnswered(t *testing.T) {
 			continue
 		case "host":
 			continue // a host's operations run a plugin: TestADescribedHost
+		case "stream":
+			// A stream belongs to a host; this one is never started, so no operation reaches a guest.
+			host, err := d.Open("host", map[string]any{"descriptor": json.RawMessage(streams), "backend": map[string]any{
+				"kind": "shared_library", "path": pluginFile(t, dir, "libext_shared_test_guest.so", "libext_shared_test_guest.dylib", "ext_shared_test_guest.dll", "libext_shared_test_guest.dll")},
+				"verify": "allow", "authorize": "allow"}, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer host.Close()
+			if o, err = d.Open(kind, map[string]any{"host": host.Handle(), "parameters": nil}, nil); err != nil {
+				t.Fatalf("open %s: %v", kind, err)
+			}
 		default:
 			var err error
 			if o, err = d.Open(kind, objects[kind], nil); err != nil {
@@ -187,6 +199,10 @@ func TestEveryDescribedOperationIsAnswered(t *testing.T) {
 const conformance = `{"apiVersion":"ext.io.pc/v1","identity":{"id":"ext/conformance","revision":"fixture-1"},` +
 	`"contracts":[{"name":"ext.conformance","version":"v1","operations":[{"name":"echo"},{"name":"wait"},` +
 	`{"name":"private-error"},{"name":"public-error"}]}]}`
+
+const streams = `{"apiVersion":"ext.io.pc/v1","identity":{"id":"ext/streams","revision":"fixture-1"},` +
+	`"contracts":[{"name":"ext.stream","version":"v2","operations":[{"name":"open"},{"name":"read"},{"name":"send"},` +
+	`{"name":"stop"},{"name":"close"}]}]}`
 
 const reverseDescriptor = `{"apiVersion":"ext.io.pc/v1","identity":{"id":"reverse/guest","revision":"r1"},` +
 	`"contracts":[{"name":"reverse.test","version":"v1","operations":[{"name":"run","progress":true}]}],` +

@@ -7,7 +7,8 @@
  * Every object handle also runs any of its operations asynchronously, the same way for every kind
  * of object: "submit" {op, input} queues the operation on the engine's worker pool and returns its
  * id at once; "results" takes the finished ones, {id, op, status, code, result?}; "cancel" {id}
- * signals the cancellation an operation honours (a host's start, call, invoke and drain do); and
+ * signals the cancellation an operation honours (a host's start, call, invoke and drain do, and a
+ * stream's start, read and send); and
  * "notify_fd" is one descriptor (an event HANDLE on Windows) that is readable while the object has
  * events to take or results to collect, or is closing. A binding on an event loop watches that one
  * descriptor and never blocks a thread; a binding without one calls operations directly, which is
@@ -19,6 +20,7 @@
 #include "interface_guest.h"
 #include "interface_scope.h"
 #include "interface_peer.h"
+#include "interface_stream.h"
 #include "interface_store.h"
 #include "package_run.h"
 #include "package_seal.h"
@@ -32,7 +34,7 @@
 #include <string.h>
 #include <time.h>
 
-enum { K_STORE = 1, K_LAYERED, K_HOST, K_WRITER, K_GRAPH, K_SCOPE, K_PEER, K_GUEST };
+enum { K_STORE = 1, K_LAYERED, K_HOST, K_WRITER, K_GRAPH, K_SCOPE, K_PEER, K_GUEST, K_STREAM };
 
 typedef struct async_state async_state;
 
@@ -66,6 +68,8 @@ static void destroy(entry *e) {
     ext_interface_peer_free(e->ptr);
   else if (e->kind == K_GUEST)
     ext_interface_guest_free(e->ptr);
+  else if (e->kind == K_STREAM)
+    ext_interface_stream_free(e->ptr);
   else
     ext_interface_host_free(e->ptr);
   /* Last: releasing the runtime may end the worker pool this runs on. */
@@ -701,6 +705,10 @@ ext_pledge_status ext_pledge_open(const char *config, size_t len, uint64_t *hand
     ext_interface_guest *guest = NULL;
     if (!(s = ext_interface_guest_open(c, &guest)) && (s = add(K_GUEST, guest, handle)))
       ext_interface_guest_free(guest);
+  } else if (object && !strcmp(object, "stream")) {
+    ext_interface_stream *stream = NULL;
+    if (!(s = ext_interface_stream_open(c, &stream)) && (s = add(K_STREAM, stream, handle)))
+      ext_interface_stream_free(stream);
   } else if (object && !strcmp(object, "peer")) {
     ext_interface_peer *peer = NULL;
     if (!(s = ext_interface_peer_open(c, &peer)) && (s = add(K_PEER, peer, handle))) ext_interface_peer_free(peer);
@@ -784,6 +792,8 @@ ext_pledge_status ext_pledge_close(uint64_t handle) {
     ext_interface_peer_shutdown(e->ptr);
   else if (e->kind == K_GUEST)
     ext_interface_guest_shutdown(e->ptr);
+  else if (e->kind == K_STREAM)
+    ext_interface_stream_shutdown(e->ptr);
   else if (e->kind == K_WRITER)
     s = ext_pledge_store_writer_release(e->ptr);
   pthread_mutex_lock(&table_lock);
@@ -1035,6 +1045,7 @@ static ext_pledge_status call_object(entry *e, const char *op, yyjson_val *in,
          : e->kind == K_GRAPH   ? ext_interface_graph_call(e->ptr, op, in, out, out_len)
          : e->kind == K_PEER    ? ext_interface_peer_call(e->ptr, op, in, out, out_len)
          : e->kind == K_GUEST   ? ext_interface_guest_call(e->ptr, op, in, cancel, out, out_len)
+         : e->kind == K_STREAM  ? ext_interface_stream_call(e->ptr, op, in, cancel, out, out_len)
          : e->kind == K_WRITER  ? EXT_PLEDGE_UNSUPPORTED
                                 : ext_interface_host_call_cancel(e->ptr, op, in, cancel, out, out_len);
 }

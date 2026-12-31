@@ -249,6 +249,16 @@ acknowledges them; at the limit a writer waits and nothing is dropped. The set s
 stream does not expire: it counts against `capacity` until it is closed. The cases every implementation
 runs are in `testdata/v1/stream-cases.json`.
 
+The host's side is the described `stream` object, opened over a `host` handle:
+`{"object":"stream","host":H,"parameters":...}` for a new stream, or `"id"` with `after` and `input` to
+carry on with one opened before. After `start`, `read` gives the items in order or fails with `protocol`
+when one is missing. Store what it gave, `ack` the last item stored, and keep `position` to open the
+stream again. `send`, `stop` and `close` work while a read waits. When the host was opened with services
+and the guest's descriptor declares `ready` of `ext.stream.signal/v2`, a waiting read sleeps until the
+guest signals; the engine takes that call, so it raises no event. Otherwise the wait is passed to the
+guest, and a send can be delayed by that long. A guest call that runs past `call_timeout_ms` closes the
+session, as any call does.
+
 ## Bindings
 
 - Go: `cengine/pledge` (`Library.EngineCall`, `EngineValue`, the package, digest and sealing

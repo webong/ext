@@ -5,7 +5,9 @@
  * A call that fails after it was sent closes the guest's session, so the timeout and the cancellation
  * of a read never reach the guest: they are looked at between calls, and each call has call_timeout_ms
  * for itself. A read that finds nothing asks again when the guest signals `ready`, or after poll_ms;
- * a guest that does not signal is asked with a wait instead, for at most a second at a time.
+ * a guest that does not signal is asked with a wait instead, for at most a second at a time. One that
+ * cannot wait, as its work runs only while it is asked, answers at once: it is asked again after a
+ * pause that grows from 5 to 100 ms, or once it has taken input or a stop.
  *
  * The position moves only when a batch arrives whole. After a failure the same read, on this session
  * or in a new one opened with the id and the position, gets the same items. */
@@ -42,6 +44,7 @@ struct ext_interface_stream {
   int closing;
 };
 enum { READING, SENDING };
+enum { FIRST_PAUSE_MS = 5, LONGEST_PAUSE_MS = 100 };
 
 static int64_t mono_ms(void) { return ext_mono_ns() / 1000000; }
 static void wait_for(ext_interface_stream *s, int64_t ms) {
@@ -318,6 +321,7 @@ static ext_pledge_status read_items(ext_interface_stream *s, yyjson_val *in, con
     return EXT_PLEDGE_INVALID;
   int64_t deadline = mono_ms() + timeout;
   int signaled = ext_host_signals(s->host); /* then a read need not wait in the guest */
+  int64_t pause = 0;
   pthread_mutex_lock(&s->m);
   ext_pledge_status status = take_turn(s, READING, deadline, cancel);
   if (status) {
@@ -337,6 +341,7 @@ static ext_pledge_status read_items(ext_interface_stream *s, yyjson_val *in, con
     snprintf(payload, sizeof payload, "{\"id\":%s,\"after\":%lld,\"ack\":%lld,\"limit\":%lld,\"wait_ms\":%lld}", s->id,
              (long long)after, (long long)s->ack, (long long)limit, (long long)wait);
     pthread_mutex_unlock(&s->m);
+    int64_t asked = mono_ms();
     yyjson_doc *doc;
     yyjson_val *batch;
     int refused, final = 0;
@@ -364,7 +369,12 @@ static ext_pledge_status read_items(ext_interface_stream *s, yyjson_val *in, con
     }
     free(text);
     /* Nothing yet. A guest that signals is asked again when it does; the timer covers a lost signal. */
-    int64_t again = mono_ms() + (signaled ? s->poll_ms : 0);
+    int64_t now = mono_ms();
+    if (signaled || now - asked >= wait / 2)
+      pause = 0;
+    else
+      pause = !pause || s->signals != seen ? FIRST_PAUSE_MS : pause * 2 < LONGEST_PAUSE_MS ? pause * 2 : LONGEST_PAUSE_MS;
+    int64_t again = now + (signaled ? s->poll_ms : pause);
     for (;;) {
       if (s->closing)
         status = EXT_PLEDGE_CLOSED;
@@ -395,6 +405,16 @@ static ext_pledge_status acknowledge(ext_interface_stream *s, yyjson_val *in, ch
   return status ? status : text_out("null", out, out_len);
 }
 
+/* The guest took something, so its work may have something to say: a read that pauses asks now. */
+static void nudge(ext_interface_stream *s) {
+  pthread_mutex_lock(&s->m);
+  if (!ext_host_signals(s->host)) {
+    s->signals++;
+    pthread_cond_broadcast(&s->c);
+  }
+  pthread_mutex_unlock(&s->m);
+}
+
 /* Send the input after the last one taken. *settled: the guest answered, either way. */
 static ext_pledge_status send_one(ext_interface_stream *s, const char *value, int *settled) {
   size_t size = strlen(value) + strlen(s->id) + 80;
@@ -414,6 +434,7 @@ static ext_pledge_status send_one(ext_interface_stream *s, const char *value, in
     pthread_mutex_lock(&s->m); /* only the sender writes it; position reads it */
     s->input++;
     pthread_mutex_unlock(&s->m);
+    nudge(s);
   }
   return status;
 }
@@ -465,6 +486,8 @@ static ext_pledge_status end_stream(ext_interface_stream *s, const char *op, cha
   int refused;
   ext_pledge_status status = guest_call(s, op, payload, &doc, &result, &refused);
   yyjson_doc_free(doc);
+  if (!status)
+    nudge(s);
   return status ? status : text_out("null", out, out_len);
 }
 

@@ -31,6 +31,7 @@ build = {
     ["ext_io.guest.capability"] = "ext_io/guest/capability.lua",
     ["ext_io.guest.clock"] = "ext_io/guest/clock.lua",
     ["ext_io.guest.core"] = "ext_io/guest/core.lua",
+    ["ext_io.guest.event_streams"] = "ext_io/guest/event_streams.lua",
     ["ext_io.guest.frames"] = "ext_io/guest/frames.lua",
     ["ext_io.guest.guest"] = "ext_io/guest/guest.lua",
   },

@@ -166,10 +166,25 @@ function Router:stream(open, read, close)
     capability.stream_close, function(v) return exactly(v, {}) end)
 end
 
---- The handler: contract is a name (version v1) or a {name, version} pair.
+--- Serves ext.stream/v2 with a guest.EventStreams.
+function Router:event_streams(streams)
+  local contract = require("ext_io.guest.event_streams")
+  for _, operation in ipairs(contract.OPERATIONS) do
+    self:on(contract.CONTRACT[1], contract.CONTRACT[2], operation, function(p) return streams(operation, p) end)
+  end
+  return self
+end
+
+--- The handler: contract is a name, at the version of the call being handled (v1 outside one), or a
+--- {name, version} pair.
 function Router:__call(contract, operation, payload)
-  local name, version = contract, "v1"
-  if type(contract) == "table" then name, version = contract.name or contract[1], contract.version or contract[2] end
+  local name, version = contract, nil
+  if type(contract) == "table" then
+    name, version = contract.name or contract[1], contract.version or contract[2]
+  else
+    local call = require("ext_io.guest.guest").current_call()
+    version = call and call.contract_version or "v1"
+  end
   local entry = self.routes[tostring(name) .. "\0" .. tostring(version) .. "\0" .. tostring(operation)]
   if entry == nil then error(core.remote_error("unsupported", "operation is not implemented"), 0) end
   if entry.check_input and not pcall(entry.check_input, payload) then

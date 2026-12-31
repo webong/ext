@@ -321,6 +321,126 @@ function Host:call(contract, operation, payload, timeout, opts)
   return result
 end
 
+--- One event stream (ext.stream/v2, docs/adr-event-streams.md), on the engine's stream object: the
+--- engine keeps the position, checks that no item is missing and waits for the guest's signals.
+--- Host:open_stream and Host:resume_stream make one. A failure raises a HostError, with the status
+--- "not_found" when the stream did not survive and "closed" once the session has ended.
+local Stream = {}
+host.Stream_mt = { __index = Stream, __name = "ext_io.host.Stream" }
+
+local function stream_call(self, operation, input)
+  return json.decode(guard(self._stream.call, self._stream, operation, json.encode(input or json.object())))
+end
+
+local function open_stream(self, config, opts)
+  config.call_timeout_ms = math.floor((opts.call_timeout or 30) * 1000)
+  config.poll_ms = math.floor((opts.poll or 5) * 1000)
+  local stream = setmetatable({ _stream = guard(self._host.open_stream, self._host, json.encode(config)) }, host.Stream_mt)
+  local ok, err = pcall(stream_call, stream, "start")
+  if not ok then
+    stream:detach()
+    error(err, 0)
+  end
+  return stream
+end
+
+--- Starts an event stream of the guest. parameters is what the guest opens it with, any JSON value
+--- (nil is null). opts.call_timeout seconds (default 30, at least 2) bound each call to the guest; one
+--- that runs past them ends the session, as any call does. opts.poll (default 5) is how long a read
+--- waits for the guest's signal before it asks again. The guest's signals need no Host:serve.
+function Host:open_stream(parameters, opts)
+  if parameters == nil then parameters = json.null end
+  return open_stream(self, { parameters = parameters }, opts or {})
+end
+
+--- Reads a stream on, on this session or a new one, with the id of its position; opts.after and
+--- opts.input (default 0) are its after and input, and the rest as for Host:open_stream. When it did
+--- not survive, the first read is "not_found".
+function Host:resume_stream(id, opts)
+  opts = opts or {}
+  return open_stream(self, { id = id, after = opts.after or 0, input = opts.input or 0 }, opts)
+end
+
+--- The items after the last ones read, at most limit (default 256), once there are any or the stream
+--- has ended: {items = {{seq = ..., value = ...}, ...}, state = ..., error = ...}. state is "running",
+--- "done", "stopped" or "failed" (with error, a remote_error); the last three come with or after the
+--- last item. After timeout seconds (nil: as long as it takes) items is empty and state "running".
+--- After a failure the same read gets the same items.
+function Stream:read(timeout, limit)
+  local left = timeout and math.max(0, math.floor(timeout * 1000))
+  while true do
+    local slice = left and math.min(left, 60000) or 60000
+    local answer = stream_call(self, "read", { timeout_ms = slice, limit = limit or 256 })
+    if left then left = left - slice end
+    if #answer.items > 0 or answer.state ~= "running" or left == 0 then
+      local e = answer.error
+      if e ~= nil then e = guest_core.remote_error(e.code, e.message, e.retryAfterMilliseconds) end
+      return { items = answer.items, state = answer.state, error = e }
+    end
+  end
+end
+
+--- Every item up to seq is stored, so the guest may forget them; it is told with the next read. The
+--- guest stops producing once it keeps as many items as it allows, so a host that never acknowledges
+--- stalls the work.
+function Stream:ack(seq)
+  stream_call(self, "ack", { seq = seq })
+end
+
+--- for seq, value in stream:each() do ... end, to the end of the stream. An item is acknowledged when
+--- the next is asked for, so store it in the loop. A failed stream raises its remote_error after its
+--- last item.
+function Stream:each()
+  local batch, at = { items = {}, state = "running" }, 0
+  return function()
+    if at > 0 then self:ack(batch.items[at].seq) end
+    while at == #batch.items do
+      if batch.state == "failed" then error(batch.error, 0) end
+      if batch.state ~= "running" then
+        at = 0
+        batch.items = {}
+        return nil
+      end
+      batch, at = self:read(), 0
+    end
+    at = at + 1
+    return batch.items[at].seq, batch.items[at].value
+  end
+end
+
+--- Gives the work one input, any JSON value (nil is null). A HostError "capacity": the guest's queue is
+--- full; "sequence": the work has ended. After any other failure, sending the same value again has no
+--- second effect.
+function Stream:send(value)
+  if value == nil then value = json.null end
+  stream_call(self, "send", { value = value })
+end
+
+--- Asks the work to end; what it still produces is read as before.
+function Stream:stop()
+  stream_call(self, "stop")
+end
+
+--- What to keep to read the stream on later (Host:resume_stream): id, lifetime, after and input. A
+--- host that stores items keeps the number of the last one it stored as after, not the last one read.
+function Stream:position()
+  return stream_call(self, "position")
+end
+
+--- Has the guest forget the stream, stopping its work, and releases it here.
+function Stream:close()
+  local ok, err = pcall(stream_call, self, "close")
+  self:detach()
+  if not ok then error(err, 0) end
+end
+
+--- Releases the stream here and leaves it in the guest; `local s <close>` and garbage collection do
+--- it too. Again is harmless.
+function Stream:detach()
+  guard(self._stream.close, self._stream)
+end
+host.Stream_mt.__close = Stream.detach
+
 --- Sends a complete request envelope (a JSON string) and returns the response envelope (a string).
 function Host:invoke(request, timeout)
   return guard(self._host.invoke, self._host, request, timeout)

@@ -61,6 +61,7 @@ typedef struct {
   ext_pledge_event_stream *stream; /* the last one opened */
   atomic_ullong host;              /* the session signals go to */
   atomic_int mute, signals, longest_wait, calls;
+  atomic_int hasty; /* a read never waits here */
   atomic_int next;  /* what becomes of the next call, after the addon took it */
   const char *fake; /* the payload of a FAKE one */
 } addon;
@@ -147,7 +148,9 @@ static void *serve(void *arg) {
         atomic_store(&s->a->longest_wait, (int)wait);
       atomic_fetch_add(&s->a->calls, 1);
       size_t pn;
-      char *json = yyjson_val_write(payload, 0, &pn);
+      char *json = yyjson_val_write(payload, 0, &pn), *waits = strstr(json, "\"wait_ms\":");
+      if (waits && atomic_load(&s->a->hasty))
+        pn = (size_t)(waits - json) + (size_t)sprintf(waits, "\"wait_ms\":0}");
       ext_pledge_call_options o = {sizeof o, 10000, NULL, NULL};
       ext_pledge_buffer out;
       ext_pledge_status status =
@@ -578,12 +581,41 @@ static void own_host(void) {
   CHECK(!ext_pledge_event_streams_close(g.set) && !ext_pledge_event_streams_destroy(g.set), "a stream is left");
 }
 
+/* A guest that cannot wait answers at once: it is asked again after a pause, not in a tight loop, and
+ * at once when it took input. */
+static void hasty(void) {
+  addon *a = addon_new();
+  atomic_store(&a->hasty, 1);
+  session *s = connect_to(a, SILENT);
+  uint64_t h = stream_on(s, "\"parameters\":null");
+  int calls = atomic_load(&a->calls);
+  expect(h, "read", "{\"timeout_ms\":600}", "{\"items\":[],\"state\":\"running\"}");
+  calls = atomic_load(&a->calls) - calls;
+  CHECK(calls >= 4 && calls <= 14, "%d calls in 600 ms", calls);
+  waiting w = {h, "{\"timeout_ms\":20000}", 0, NULL, 0};
+  pthread_t t;
+  CHECK(!pthread_create(&t, NULL, read_on, &w), "thread");
+  pause_ms(400);
+  put(a, "1");
+  ext_pledge_free(call(h, "send", "{\"value\":2}", EXT_PLEDGE_OK));
+  pthread_join(t, NULL);
+  CHECK(!w.status && w.took < 5000 && !strcmp(w.out, "{\"items\":[{\"seq\":1,\"value\":1}],\"state\":\"running\"}"),
+        "a read of a hasty guest: %s after %d ms", w.out ? w.out : ext_pledge_code_name(w.status), (int)w.took);
+  ext_pledge_free(w.out);
+  expect(h, "close", NULL, "null");
+  CHECK(!ext_pledge_event_stream_finish(a->stream, NULL, NULL), "finish");
+  close_handle(h);
+  disconnect(s);
+  addon_free(a);
+}
+
 int main(void) {
   reads_all(SILENT);
   reads_all(SERVICES);
   reads_all(ALONE);
   own_host();
   both_ways();
+  hasty();
   timers();
   resumes();
   violations();

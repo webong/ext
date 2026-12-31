@@ -127,6 +127,8 @@ final class Engine
 
     /** @internal */
     public readonly \FFI $ffi;
+    private string $library = '';
+    private ?\FFI $streams = null;
 
     /** Loads the engine; throws \FFI\Exception when no library loads, or its ABI is not 2. */
     public function __construct(?string $path = null)
@@ -144,6 +146,7 @@ final class Engine
         foreach ($candidates as $candidate) {
             try {
                 $this->ffi = \FFI::cdef(self::DECLARATIONS, $candidate);
+                $this->library = $candidate;
                 $last = null;
                 break;
             } catch (\FFI\Exception $e) {
@@ -156,6 +159,22 @@ final class Engine
         $abi = $this->ffi->ext_pledge_host_abi_version();
         if ($abi !== self::ABI_VERSION) {
             throw new \FFI\Exception("ext engine ABI $abi, this class needs " . self::ABI_VERSION);
+        }
+    }
+
+    /**
+     * @internal What opens a stream, declared apart from the rest, since cdef refuses a library that
+     * lacks one function: an older engine still hosts.
+     */
+    public function streams(): \FFI
+    {
+        try {
+            return $this->streams ??= \FFI::cdef(
+                'int32_t ext_pledge_host_open_stream(void *host, const char *config, size_t len, uint64_t *out);',
+                $this->library,
+            );
+        } catch (\FFI\Exception) {
+            throw HostError::of(4, 'stream');
         }
     }
 

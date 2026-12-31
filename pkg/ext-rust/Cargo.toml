@@ -55,6 +55,10 @@ name = "frames_inline"
 required-features = ["addon"]
 
 [[example]]
+name = "streams"
+required-features = ["addon"]
+
+[[example]]
 name = "shared"
 crate-type = ["cdylib"]
 required-features = ["addon"]
@@ -90,6 +94,10 @@ required-features = ["engine"]
 
 [[test]]
 name = "engine_host"
+required-features = ["engine"]
+
+[[test]]
+name = "engine_stream"
 required-features = ["engine"]
 
 [[test]]

@@ -136,6 +136,8 @@ if wants_host python; then
   "$python" -I -m unittest discover -s pkg/ext-python/tests -p 'test_source.py' -v
   # Progress events and reverse calls, on the frames guest as a process and as a source tree.
   "$python" -I -m unittest discover -s pkg/ext-python/tests -p 'test_frames_host.py' -v
+  # Event streams (ext.stream/v2), on a Python guest as a process and as a source tree.
+  "$python" -I -m unittest discover -s pkg/ext-python/tests -p 'test_stream_host.py' -v
 fi
 if wants_host ruby; then
   echo "== the Ruby host ($("${EXT_RUBY:-ruby}" -v))"

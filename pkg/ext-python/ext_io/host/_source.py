@@ -28,6 +28,7 @@ import importlib.machinery
 import os
 import sys
 import threading
+import time
 
 from ..guest import API_VERSION, MAX_FRAME_BYTES, Guest
 from ..guest import frames
@@ -197,6 +198,24 @@ class _EngineLink(frames.Link):
         if status:
             raise OSError("the engine refused the frame")
 
+    def signal(self, name, version, operation, payload):
+        # Any thread, between calls too: the lock keeps the host from being freed meanwhile.
+        src = self._source
+        with src.signaling:
+            if src.closing or src.host is None:
+                return
+            src.signals += 1
+            now = time.time()
+            data = encode_frame({
+                "frame": "reverse_request", "apiVersion": API_VERSION, "id": "s%d" % src.signals,
+                "contract": {"name": name, "version": version}, "operation": operation,
+                "deadline": frames._format_time(now + frames.SIGNAL_SECONDS), "payload": payload,
+            })
+            try:
+                self.round_trip(data)
+            except frames.FrameError:
+                pass
+
     def round_trip(self, data):
         src = self._source
         if src.closing or src.host is None:
@@ -232,6 +251,8 @@ class Source:
         self.lib = None   # the engine and the host the link hands frames to (Engine.source sets them)
         self.host = None
         self.closing = False
+        self.signaling = threading.Lock()
+        self.signals = 0
         self.broken = False
         self.error = None  # why connect or invoke failed, for a host to report
         self.callbacks = (
@@ -286,6 +307,8 @@ class Source:
 
     def _close(self, user):
         self.closing = True  # the call in flight runs to its end: Python cannot stop it
+        with self.signaling:  # a stream's signal has left the engine
+            pass
 
     def _release(self, user):
         self.guest = None

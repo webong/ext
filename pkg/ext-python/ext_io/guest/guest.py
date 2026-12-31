@@ -52,6 +52,7 @@ class CallInfo:
         "reverse",
         "session_reverse",
         "_reporter",
+        "_link",
     )
 
     def __init__(self, request_id, contract_name, contract_version, operation, surface, deadline):
@@ -70,6 +71,7 @@ class CallInfo:
         #: Always None here: nobody reads the connection between calls.
         self.session_reverse = None
         self._reporter = None
+        self._link = None
 
     def remaining(self):
         return self.deadline - time.time()
@@ -299,6 +301,7 @@ class Guest:
         else:
             info = _current = CallInfo(request_id, contract["name"], contract["version"], operation, surface, limit)
             reporter = caller = None
+            info._link = link
             if link is not None:
                 # A call reports progress when its operation declared it and the host asked for
                 # events; it can call the host on the connection it came in on.
@@ -349,8 +352,9 @@ def serve(guest, stdin, stdout):
     link = frames.Link(stdin, stdout)
     hello = False
     while True:
-        raw = _read_frame(stdin)
+        raw = link.read()
         if raw is None:
+            link.ended = True
             return
         request = decode_frame(raw)
         if not hello:

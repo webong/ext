@@ -32,6 +32,8 @@ from ._core import (
 MAX_PROGRESS_TEXT = 2048
 DEFAULT_PROGRESS_EVENTS = 50
 DEFAULT_PROGRESS_BYTES = 64 * 1024
+MAX_SIGNALS = 1024   # unanswered at once; more are lost
+SIGNAL_SECONDS = 30
 
 #: What progress() returns: the event was written, or the rate limit dropped it (routine).
 SENT = "sent"
@@ -288,6 +290,42 @@ class Link:
         self._issued = 0
         self.ended = False
         self.failure = None
+        self._signals = set()  # the ids of signals whose answers have not come
+
+    def signal(self, name, version, operation, payload):
+        """Calls a host operation and does not wait: the answer is dropped by whoever reads the
+        connection next. From any thread, between calls too. A signal that cannot be sent is
+        lost, which its caller must allow for."""
+        with self._write:
+            if self.ended or len(self._signals) >= MAX_SIGNALS:
+                return
+            self._issued += 1
+            request_id = "g%d" % self._issued
+            self._signals.add(request_id)
+            frame = {
+                "frame": "reverse_request", "apiVersion": API_VERSION, "id": request_id,
+                "contract": {"name": name, "version": version}, "operation": operation,
+                "deadline": _format_time(time.time() + SIGNAL_SECONDS), "payload": payload,
+            }
+            try:
+                self._out.write(encode_frame(frame) + b"\n")
+                self._out.flush()
+            except (OSError, ValueError):
+                pass  # the reader finds the connection's end
+
+    def read(self):
+        """The next frame that is not the answer to a signal, or None at the end."""
+        while True:
+            raw = _read_frame(self._in)
+            if raw is None or not self._signals or b"reverse_response" not in raw:
+                return raw
+            answer = decode_frame(raw)
+            request_id = answer.get("id") if isinstance(answer, dict) and answer.get("frame") == "reverse_response" else None
+            if not isinstance(request_id, str) or request_id not in self._signals:
+                return raw
+            validate_reverse_response(answer, request_id)
+            with self._write:
+                self._signals.discard(request_id)
 
     def write(self, frame):
         """Writes one encoded frame and its line feed; frames never interleave."""
@@ -300,8 +338,9 @@ class Link:
         belongs to; ``deadline`` is epoch seconds. Returns the host's payload."""
         if self.ended:
             raise FrameError("closed", "plugin connection ended")
-        self._issued += 1
-        request_id = "g%d" % self._issued
+        with self._write:
+            self._issued += 1
+            request_id = "g%d" % self._issued
         frame = {"frame": "reverse_request", "apiVersion": API_VERSION, "id": request_id}
         if parent:
             frame["parent"] = parent
@@ -344,9 +383,9 @@ class Link:
             self.write(data)
         except (OSError, ValueError):
             return None
-        # The host sends nothing but this answer during a call.
+        # The host sends nothing during a call but this answer and those to signals.
         try:
-            return _read_frame(self._in)
+            return self.read()
         except ProtocolError:
             raise self._violated()
         except (OSError, ValueError):

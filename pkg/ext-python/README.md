@@ -77,6 +77,32 @@ the host is given). A frame the host may not send ends the session with `Protoco
 call in flight is not answered; when the input ends during a call, the call is answered and the
 session ends. `Guest.invoke(request)` on its own has no frames: `call.reverse` is `None`.
 
+### Event streams
+
+`guest.EventStreams` serves `ext.stream/v2`
+([event streams](../../docs/adr-event-streams.md)): work that outlives one call, whose items are
+kept until the host acknowledges them, so a host that lost its connection reads on where it was.
+`open_(parameters)` returns the work, which runs on a thread of its own:
+
+```python
+def open_(parameters):
+    def work(stream):
+        for line in tail(parameters["path"]):
+            stream.write(line)              # any JSON value; waits while the host is behind
+            if stream.stopping:             # or stream.on_stop(f), called when the host asks
+                return
+    return work
+
+with guest.EventStreams(open_, lifetime="process") as streams:
+    guest.serve_stdio(DESCRIPTOR, guest.capability.Router().event_streams(streams))
+```
+
+`stream.input()` waits for the next value the host sends. The work ends the stream by returning
+(`done`, or `stopped` when it was asked to stop) or raising: a `RemoteError` reaches the host as it
+is, and of any other exception the host sees only the code `failed`. The descriptor declares the
+contract's five operations and, so that a host need not poll, `ready` of `ext.stream.signal/v2`
+under `reverse`. `capacity`, `max_items`, `max_inputs` and `max_bytes` bound what is kept.
+
 `tests/test_fixtures.py` reproduces the shared fixtures
 (`lib/pledge/testdata/v1/{frame-cases,progress-limiter-cases,model-cases}.json`, computed by the
 Go contract) with no exceptions, `tests/test_serve_frames.py` covers the router, and
@@ -163,6 +189,21 @@ with engine.shared_library(descriptor, "/opt/plugins/echo/1.0.0/libecho.so") as 
   and a call that would re-enter a host on its call chain `denied`. A destroyed host leaves the
   registry.
 
+### Read an event stream
+
+```python
+with h.open_stream({"path": "/var/log/app.log"}) as stream:
+    for item in stream:                 # to the end; a failed stream raises its RemoteError
+        store(item.seq, item.value)     # acknowledged when the next item is asked for
+```
+
+`stream.read(timeout, limit)` with `stream.ack(seq)` is the same by hand, `stream.send(value)` gives
+the work input and `stream.stop()` asks it to end, from any thread. To read on after a lost session,
+keep `stream.position` with the number of the last item stored and call
+`h.resume_stream(id, after, input)` on the next one. Leaving the `with` block only releases the
+stream here; `stream.close()` has the guest forget it. The engine takes the guest's signals itself,
+so this needs no `serve`.
+
 `tests/test_host.py` runs the shared host cases (`lib/pledge/testdata/v1/host-cases.json`), the
 same file the Go host is held to, on the reference guest as a child process and as a C ABI
 library, and the reverse services and the shared registry cases (`registry-cases.json`) against
@@ -173,7 +214,7 @@ Windows (the engine built with MinGW-w64 or MSVC).
 is imported as and one import per tree; it needs `EXT_HOST_LIBRARY`, and `scripts/host-cases.sh`
 runs it too. `tests/test_frames_host.py` runs progress events and reverse calls on the frames
 conformance guest as a process (`tests/frames_guest.py`) and as a source tree
-(`tests/testdata/frames_source_guest`).
+(`tests/testdata/frames_source_guest`), and `tests/test_stream_host.py` event streams both ways.
 
 
 ### Source guests in this process

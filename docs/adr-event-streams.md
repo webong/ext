@@ -104,7 +104,8 @@ A guest SDK offers two kinds of producer:
 - **a reader**, called for the next items, as in v1;
 - **a writer**, for work on a thread of its own, whose `write` waits when the limit is reached.
 
-A source guest in PHP or Lua has only the reader. It runs on the host's thread, so a producer that
+Where a language has threads, the writer is enough, and Go has only that: a reader is a writer in a
+loop. A source guest in PHP or Lua has only the reader. It runs on the host's thread, so a producer that
 waited for the host would wait forever.
 
 ### 4. Resume
@@ -168,6 +169,6 @@ runs as a process.
 ## Order
 
 1. Fixtures, and the C engine's two sides: the addon's and the host's. Done.
-2. Go and Python, guest and host: one compiled language and one interpreted.
+2. Go and Python, guest and host: one compiled language and one interpreted. Go is done.
 3. The other languages.
 4. Existing users of v1 move when their code is next touched. v1 stays until none is left.

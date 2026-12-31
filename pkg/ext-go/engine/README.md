@@ -37,7 +37,8 @@ four groups:
   as a shared library.
 - `guest`: what a plugin implementation uses. `guest/author` (typed operations and guest
   construction), `guest/capability` (the health and configuration contracts), `guest/instance`
-  (configured resources) and `guest/stream` (the pull-stream service). The `Guest` type itself is
+  (configured resources), `guest/stream` (the pull-stream service) and `guest/eventstream` (streams that
+  keep every item until the host acknowledges it, `ext.stream/v2`). The `Guest` type itself is
   in the root package, beside the `Options` a host session takes.
 
 `transport` and `validate` are leaves; `host` and `guest` build on them and never import each other.

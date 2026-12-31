@@ -254,6 +254,29 @@ impl Channel {
     fn abandon(&self, id: &str) {
         lock(&self.state).waiting.remove(id);
     }
+    /// Calls a host operation of the session without waiting: its answer is dropped, as one to an
+    /// abandoned request is.
+    fn notify(
+        &self,
+        descriptor: &Descriptor,
+        contract: &ContractRef,
+        operation: &str,
+        payload: &Value,
+    ) -> Result<()> {
+        descriptor.lookup_reverse(contract, operation)?;
+        let id = {
+            let mut s = lock(&self.state);
+            if s.gone {
+                return Err(Error::Closed);
+            }
+            s.issued += 1;
+            format!("g{}", s.issued)
+        };
+        let deadline = wire::timestamp(SystemTime::now() + DEFAULT_TIMEOUT)?;
+        self.write(&frames::reverse_request_frame(
+            &id, "", contract, operation, &deadline, payload,
+        ))
+    }
     fn reverse_call(
         &self,
         descriptor: &Descriptor,
@@ -356,6 +379,19 @@ impl Reverse {
                 payload,
                 deadline,
             ),
+        }
+    }
+    /// Tells the host something and does not wait for its answer, which nobody sees.
+    pub(crate) fn notify(
+        &self,
+        contract: &ContractRef,
+        operation: &str,
+        payload: &Value,
+    ) -> Result<()> {
+        match &self.via {
+            Via::Channel(channel) => channel.notify(&self.descriptor, contract, operation, payload),
+            #[cfg(target_arch = "wasm32")]
+            Via::Wasm => Err(Error::Unsupported),
         }
     }
     /// Whether requests may be outstanding at once and made from other threads: true

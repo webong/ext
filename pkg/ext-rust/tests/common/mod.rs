@@ -81,3 +81,18 @@ pub fn guest(variable: &str) -> Option<String> {
         }
     }
 }
+
+/// A file cargo built from the crate's examples, which it does before it runs the tests; None (the
+/// test skips) when it did not. Where the test itself is under the target directory differs by
+/// cargo version.
+pub fn example(file: &str) -> Option<PathBuf> {
+    let test = std::env::current_exe().ok()?;
+    let path = test
+        .ancestors()
+        .map(|directory| directory.join("examples").join(file))
+        .find(|path| path.is_file());
+    if path.is_none() {
+        eprintln!("skipped: the example {file} is not built");
+    }
+    path
+}

@@ -342,28 +342,16 @@ fn a_host_refuses_a_config_that_is_not_one() {
 }
 
 /// The crate's own `shared` example: the conformance guest exported through the guest C ABI.
-/// Cargo builds the examples before it runs the tests; EXT_SHARED_TEST_GUEST names another.
+/// EXT_SHARED_TEST_GUEST names another.
 fn shared_guest() -> Option<std::path::PathBuf> {
     if let Ok(path) = std::env::var("EXT_SHARED_TEST_GUEST") {
         return Some(path.into());
     }
-    let examples = std::env::current_exe()
-        .ok()?
-        .parent()?
-        .parent()?
-        .join("examples");
-    let name = format!(
+    common::example(&format!(
         "{}shared{}",
         std::env::consts::DLL_PREFIX,
         std::env::consts::DLL_SUFFIX
-    );
-    let path = examples.join(name);
-    if path.exists() {
-        Some(path)
-    } else {
-        eprintln!("skipped: {} is not built", path.display());
-        None
-    }
+    ))
 }
 
 #[test]

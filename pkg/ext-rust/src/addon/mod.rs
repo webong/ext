@@ -3,11 +3,13 @@
 //! engine's: see `ext-pledge`.
 pub mod cabi;
 pub mod capability;
+pub mod event_streams;
 pub mod frames;
 pub mod guest;
 pub mod serve;
 pub mod wire;
 pub use cabi::export_guest;
+pub use event_streams::{EventStream, EventStreamOptions, EventStreams, StreamError, WorkResult};
 pub use guest::{CallContext, Guest, Method, Registry};
 pub use serve::{serve, serve_stdio, serve_with, Mode, Reverse};
 pub use wire::{

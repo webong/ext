@@ -69,6 +69,40 @@ ext_io::addon::guest::serve_stdio(&guest()?)?;
 `serve_stdio` is `serve` on standard input and output; `serve` and `serve_with` take
 any `BufRead + Send + 'static` and `Write + Send + 'static`.
 
+## Event streams
+
+`EventStreams` serves `ext.stream/v2`
+([event streams](https://github.com/webong/ext/blob/main/docs/adr-event-streams.md)): work that
+outlives one call, whose items are numbered and kept until the host acknowledges them, and that
+takes input and a stop from the host.
+
+```rust,ignore
+let streams = EventStreams::new(EventStreamOptions::default(), |parameters| {
+    let mut child = start(parameters)?;          // an Error::Remote reaches the host
+    Ok(move |stream: EventStream| {              // on a thread of its own
+        let id = child.id();
+        stream.on_stop(move || kill(id));
+        for line in child.lines() {
+            stream.write(line?)?;                // waits while the host is behind
+        }
+        Ok(())
+    })
+})?;
+streams.register(&mut registry)?;
+```
+
+`stream.input()` waits for the next value the host sends, and `write_timeout` and `input_timeout`
+wait only so long. An `EventStream` can be cloned and used from several threads. The stream ends when
+the work returns: `done`, `stopped` if the host asked, or `failed`. An `Error::Remote` reaches the
+host as it is; of any other error, or a panic, it sees only that the work failed. A `StreamError`,
+which `write` and `input` return once the stream is closed or stopped, may be passed on with `?`.
+Dropping the guest and the last `EventStreams` closes the streams and waits up to five seconds for
+their work.
+
+`register` declares the contract's five operations and `ready` of `ext.stream.signal/v2`, so the
+host need not poll. Streams need threads: `open` answers `unsupported` in `Mode::Inline` and in WASI.
+`examples/streams.rs` is a whole addon; [a host reads it](#read-an-event-stream) through the engine.
+
 ## Report progress and call the host
 
 A guest can report progress while a call runs and call back into its host, over a
@@ -171,6 +205,34 @@ let response = host.call("call", br#"{"call":{"contract":{"name":"a.b","version"
 - An object that another depends on (a store under its watch, a registry its hosts name) is
   kept open with `Object::keep`; the library refuses to close it before (`Error::BUSY`).
 
+### Read an event stream
+
+`lib/pledge` reads an addon's event streams with its `stream` object, over a host that is started. The
+engine keeps the position, checks that no item is missing and waits for the addon's signals:
+
+```rust,ignore
+let config = format!(r#"{{"host":{},"parameters":{{"path":"build.log"}}}}"#, host.handle());
+let stream = pledge.open_object("stream", config.as_bytes(), Handlers::new())?;
+stream.keep(&host);
+stream.call("start", b"")?;
+loop {
+    let batch: Batch = serde_json::from_slice(&stream.call("read", b"")?)?; // waits for items
+    for item in &batch.items {
+        store(item)?;
+        stream.call("ack", format!(r#"{{"seq":{}}}"#, item.seq).as_bytes())?;
+    }
+    if batch.state != "running" {
+        break; // done, stopped or failed (with batch.error)
+    }
+}
+stream.call("close", b"")?;                      // the addon forgets it
+```
+
+`send` gives the work an input and `stop` asks it to end, from any thread while another reads. A
+`Call`'s time limit is how long a read waits, and its `Cancel` ends the wait; neither loses an item.
+`position` answers what to keep to read on later, on this host or a new one, with `"id"`, `"after"`
+and `"input"` in the config instead of `"parameters"`. `Object::close` releases the stream only here.
+
 Typed APIs for one library (a `Host`, a `Store`) are not written here: they are generated from
 its description, as `ext bundle bind` does for Go.
 
@@ -178,6 +240,7 @@ The tests hold the binding to every library: `tests/engine_core.rs` (the descrip
 library's operations, the endpoint fixture, raw and driven objects), `tests/engine_host.rs`
 (policy, reverse calls, progress, cancellation, closing a host under a waiting call, the
 shared-library backend, run against the engine's scripted guest `ext_reverse_test`),
+`tests/engine_stream.rs` (event streams, with `examples/streams.rs` as the addon),
 `tests/engine_registry.rs` (the shared registry cases, with `ext_registry_test`),
 `tests/engine_store.rs` (every archive case), `tests/engine_ledger.rs` (a memory store, a watch
 and a supervised process) and `tests/engine_agenda.rs` (Agenda's shared checks). A test whose

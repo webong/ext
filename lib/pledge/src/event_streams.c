@@ -374,10 +374,17 @@ static ext_pledge_status set_error(ext_pledge_event_stream *e, const char *code,
       yyjson_mut_obj_add_str(doc, root, "message", message)) {
     yyjson_write_err failure;
     e->error = yyjson_mut_write_opts(doc, 0, NULL, NULL, &failure);
-    if (e->error)
+    yyjson_doc *check = e->error ? ext_parse((const uint8_t *)e->error, strlen(e->error)) : NULL;
+    if (check && ext_error_valid(yyjson_doc_get_root(check)))
       status = EXT_PLEDGE_OK;
+    else if (e->error) {
+      status = EXT_PLEDGE_INVALID;
+      free(e->error);
+      e->error = NULL;
+    }
     else if (failure.code == YYJSON_WRITE_ERROR_INVALID_STRING)
       status = EXT_PLEDGE_INVALID;
+    yyjson_doc_free(check);
   }
   yyjson_mut_doc_free(doc);
   return status;

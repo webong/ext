@@ -1,0 +1,489 @@
+/* The described stream object, the host's side of ext.stream/v2, over the engine's own addon side.
+ * The guest runs in this process behind the "events" backend: a thread answers each call one at a
+ * time, as a process guest does, so a case can lose an answer, break the contract, keep a signal
+ * back, or carry the same streams over to a new session. */
+#define _POSIX_C_SOURCE 200809L
+#include "ext_pledge_stream.h"
+#include "progress.h"
+#include "sync.h"
+#include "wire.h"
+#include <stdatomic.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+#define CHECK(ok, ...)                                                         \
+  do {                                                                         \
+    if (!(ok)) {                                                               \
+      fprintf(stderr, __VA_ARGS__);                                            \
+      fprintf(stderr, " (%s:%d)\n", __FILE__, __LINE__);                       \
+      exit(1);                                                                 \
+    }                                                                          \
+  } while (0)
+#define OPS "\"operations\":[{\"name\":\"open\"},{\"name\":\"read\"},{\"name\":\"send\"},{\"name\":\"stop\"},{\"name\":\"close\"}]"
+#define DESCRIPTOR(reverse)                                                    \
+  "{\"apiVersion\":\"ext.io.pc/v1\",\"identity\":{\"id\":\"stream/guest\",\"revision\":\"r1\"}," \
+  "\"contracts\":[{\"name\":\"ext.stream\",\"version\":\"v2\"," OPS "}]" reverse "}"
+#define SIGNALS ",\"reverse\":[{\"name\":\"ext.stream.signal\",\"version\":\"v2\",\"operations\":[{\"name\":\"ready\"}]}]"
+
+static int64_t ms(void) { return ext_mono_ns() / 1000000; }
+static void pause_ms(long n) {
+  struct timespec t = {n / 1000, (n % 1000) * 1000000};
+  nanosleep(&t, NULL);
+}
+static char *call(uint64_t h, const char *op, const char *in, ext_pledge_status want) {
+  char *out = NULL;
+  size_t n = 0;
+  ext_pledge_status s = ext_pledge_call(h, op, in, in ? strlen(in) : 0, &out, &n);
+  CHECK(s == want, "%s %s: %s, not %s", op, in ? in : "", ext_pledge_code_name(s), ext_pledge_code_name(want));
+  return out;
+}
+static void expect(uint64_t h, const char *op, const char *in, const char *want) {
+  char *out = call(h, op, in, EXT_PLEDGE_OK);
+  CHECK(!strcmp(out, want), "%s %s: %s, not %s", op, in ? in : "", out, want);
+  ext_pledge_free(out);
+}
+static void refuse(uint64_t h, const char *op, const char *in, ext_pledge_status want) {
+  CHECK(!call(h, op, in, want), "%s: output with a failure", op);
+}
+static uint64_t opened(const char *config, ext_pledge_status want) {
+  uint64_t h = 0;
+  ext_pledge_status s = ext_pledge_open(config, strlen(config), &h);
+  CHECK(s == want, "open %s: %s, not %s", config, ext_pledge_code_name(s), ext_pledge_code_name(want));
+  return h;
+}
+
+/* The addon: its streams live as long as this, over any number of sessions. */
+enum { ANSWER, LOSE, FAIL, FAKE };
+typedef struct {
+  ext_pledge_event_streams *set;
+  ext_pledge_event_stream *stream; /* the last one opened */
+  atomic_ullong host;              /* the session signals go to */
+  atomic_int mute, signals, longest_wait, calls;
+  atomic_int next;  /* what becomes of the next call, after the addon took it */
+  const char *fake; /* the payload of a FAKE one */
+} addon;
+static ext_pledge_status start_work(void *user, const ext_pledge_call_options *o, const uint8_t *p, size_t n,
+                                    ext_pledge_event_stream *e, void **work) {
+  (void)o, (void)p, (void)n, (void)work;
+  ((addon *)user)->stream = e;
+  return EXT_PLEDGE_OK;
+}
+static void signal_ready(void *user, const char *id) {
+  addon *a = user;
+  char frame[512];
+  int n = atomic_fetch_add(&a->signals, 1);
+  if (atomic_load(&a->mute))
+    return;
+  snprintf(frame, sizeof frame,
+           "{\"frame\":{\"frame\":\"reverse_request\",\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"s%d\",\"contract\":"
+           "{\"name\":\"ext.stream.signal\",\"version\":\"v2\"},\"operation\":\"ready\",\"deadline\":"
+           "\"2099-01-01T00:00:00Z\",\"payload\":{\"id\":\"%s\"}}}",
+           n, id);
+  char *out = NULL;
+  size_t len;
+  ext_pledge_status s = ext_pledge_call(atomic_load(&a->host), "backend_reverse", frame, strlen(frame), &out, &len);
+  CHECK(s != EXT_PLEDGE_OK || !strstr(out, "\"error\""), "ready was refused: %s", out);
+  ext_pledge_free(out);
+}
+static addon *addon_new(void) {
+  addon *a = calloc(1, sizeof *a);
+  ext_pledge_event_stream_options o = {0};
+  o.struct_size = sizeof o;
+  o.capacity = 4;
+  o.max_items = 100;
+  o.max_inputs = 2;
+  o.lifetime = "process";
+  o.user = a;
+  o.open = start_work;
+  o.ready = signal_ready;
+  CHECK(a && !ext_pledge_event_streams_create(&o, &a->set), "create the addon's streams");
+  return a;
+}
+static void addon_free(addon *a) {
+  CHECK(!ext_pledge_event_streams_close(a->set) && !ext_pledge_event_streams_destroy(a->set), "a stream is left");
+  free(a);
+}
+static void put(addon *a, const char *json) {
+  CHECK(!ext_pledge_event_stream_write(a->stream, (const uint8_t *)json, strlen(json), 0), "write %s", json);
+}
+
+/* One session with it. */
+typedef struct {
+  addon *a;
+  uint64_t host;
+  const char *descriptor;
+  pthread_t thread;
+  int others; /* events that are not the backend's */
+} session;
+static void *serve(void *arg) {
+  session *s = arg;
+  for (;;) {
+    char *events = NULL;
+    size_t n;
+    static const char next[] = "{\"timeout_ms\":1000,\"max\":1}";
+    if (ext_pledge_call(s->host, "events", next, sizeof next - 1, &events, &n))
+      return NULL;
+    yyjson_doc *doc = ext_parse((const uint8_t *)events, n);
+    yyjson_val *event = yyjson_arr_get_first(yyjson_doc_get_root(doc)), *data = yyjson_obj_get(event, "data");
+    const char *kind = yyjson_get_str(yyjson_obj_get(event, "kind"));
+    size_t size = 1 << 21;
+    char *answer = malloc(size);
+    int len = 0;
+    long long ticket = 0;
+    int64_t t;
+    if (event && ext_int64(yyjson_obj_get(event, "ticket"), &t))
+      ticket = (long long)t;
+    if (!kind) {
+    } else if (!strcmp(kind, "backend_connect"))
+      len = snprintf(answer, size, "{\"ticket\":%lld,\"payload\":%s}", ticket, s->descriptor);
+    else if (!strcmp(kind, "backend_invoke")) {
+      yyjson_val *payload = yyjson_obj_get(data, "payload");
+      const char *op = yyjson_get_str(yyjson_obj_get(data, "operation")), *id = yyjson_get_str(yyjson_obj_get(data, "id"));
+      int64_t wait = 0;
+      ext_int64(yyjson_obj_get(payload, "wait_ms"), &wait);
+      if (wait > atomic_load(&s->a->longest_wait))
+        atomic_store(&s->a->longest_wait, (int)wait);
+      atomic_fetch_add(&s->a->calls, 1);
+      size_t pn;
+      char *json = yyjson_val_write(payload, 0, &pn);
+      ext_pledge_call_options o = {sizeof o, 10000, NULL, NULL};
+      ext_pledge_buffer out;
+      ext_pledge_status status =
+          ext_pledge_event_streams_call(s->a->set, (const uint8_t *)"host", 4, op, (const uint8_t *)json, pn, &o, &out);
+      free(json);
+      int fate = atomic_exchange(&s->a->next, ANSWER);
+      if (fate == LOSE)
+        len = snprintf(answer, size, "{\"ticket\":%lld,\"error\":{\"code\":\"operation_failed\",\"message\":\"lost\"}}", ticket);
+      else if (fate == FAIL || status)
+        len = snprintf(answer, size,
+                       "{\"ticket\":%lld,\"payload\":{\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"%s\",\"error\":{\"code\":\"%s\","
+                       "\"message\":\"no\"}}}",
+                       ticket, id, fate == FAIL ? "operation_failed" : ext_pledge_event_stream_error(status));
+      else
+        len = snprintf(answer, size, "{\"ticket\":%lld,\"payload\":{\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"%s\",\"payload\":%.*s}}",
+                       ticket, id, fate == FAKE ? (int)strlen(s->a->fake) : (int)out.len,
+                       fate == FAKE ? s->a->fake : (const char *)out.data);
+      ext_pledge_buffer_free(&out);
+    } else if (strcmp(kind, "backend_close"))
+      s->others++;
+    if (len) {
+      char *none = NULL;
+      ext_pledge_call(s->host, "answer", answer, (size_t)len, &none, &n);
+      ext_pledge_free(none);
+    }
+    free(answer);
+    yyjson_doc_free(doc);
+    ext_pledge_free(events);
+  }
+}
+static session *connect_to(addon *a, int signals) {
+  session *s = calloc(1, sizeof *s);
+  char config[2048];
+  s->a = a;
+  s->descriptor = signals ? DESCRIPTOR(SIGNALS) : DESCRIPTOR("");
+  snprintf(config, sizeof config,
+           "{\"object\":\"host\",\"descriptor\":%s,\"backend\":{\"kind\":\"events\"},\"verify\":\"allow\",\"authorize\":"
+           "\"allow\"%s}",
+           s->descriptor, signals ? ",\"services\":{}" : "");
+  s->host = opened(config, EXT_PLEDGE_OK);
+  atomic_store(&a->host, s->host);
+  atomic_store(&a->mute, !signals); /* a guest signals only what it declared */
+  CHECK(!pthread_create(&s->thread, NULL, serve, s), "thread");
+  ext_pledge_free(call(s->host, "start", "{\"timeout_ms\":5000}", EXT_PLEDGE_OK));
+  return s;
+}
+static void disconnect(session *s) {
+  ext_pledge_status closed = ext_pledge_close(s->host);
+  CHECK(!closed || closed == EXT_PLEDGE_NOT_FOUND, "close the host");
+  pthread_join(s->thread, NULL);
+  CHECK(!s->others, "%d events a binding would have had to answer", s->others);
+  free(s);
+}
+static uint64_t stream_on(session *s, const char *more) {
+  char config[512];
+  snprintf(config, sizeof config, "{\"object\":\"stream\",\"host\":%llu,%s}", (unsigned long long)s->host, more);
+  uint64_t h = opened(config, EXT_PLEDGE_OK);
+  ext_pledge_free(call(h, "start", NULL, EXT_PLEDGE_OK));
+  return h;
+}
+static void close_handle(uint64_t h) { CHECK(!ext_pledge_close(h), "close a stream"); }
+
+/* Everything arrives, in order, from a writer that is ahead of its limit. */
+#define COUNT 3000
+static void *write_all(void *arg) {
+  addon *a = arg;
+  char json[16];
+  for (int i = 1; i <= COUNT; i++) {
+    int n = snprintf(json, sizeof json, "%d", i);
+    CHECK(!ext_pledge_event_stream_write(a->stream, (const uint8_t *)json, (size_t)n, EXT_PLEDGE_EVENT_WAIT_FOREVER), "write");
+    if (i % 1000 == 0)
+      pause_ms(20); /* let the host catch up, so it waits for a signal */
+  }
+  CHECK(!ext_pledge_event_stream_finish(a->stream, NULL, NULL), "finish");
+  return NULL;
+}
+static void reads_all(int signals) {
+  addon *a = addon_new();
+  session *s = connect_to(a, signals);
+  uint64_t h = stream_on(s, "\"parameters\":{\"n\":1}");
+  pthread_t writer;
+  CHECK(!pthread_create(&writer, NULL, write_all, a), "thread");
+  long long seen = 0;
+  int done = 0;
+  int64_t began = ms();
+  while (!done) {
+    char *out = call(h, "read", "{\"timeout_ms\":4000,\"limit\":70}", EXT_PLEDGE_OK), ack[40];
+    yyjson_doc *doc = ext_parse((const uint8_t *)out, strlen(out));
+    yyjson_val *root = yyjson_doc_get_root(doc), *item;
+    size_t i, n;
+    yyjson_arr_foreach(yyjson_obj_get(root, "items"), i, n, item) {
+      int64_t seq, value;
+      CHECK(ext_int64(yyjson_obj_get(item, "seq"), &seq) && ext_int64(yyjson_obj_get(item, "value"), &value) &&
+                seq == ++seen && value == seen,
+            "item %lld of %s", seen, out);
+    }
+    done = yyjson_equals_str(yyjson_obj_get(root, "state"), "done");
+    snprintf(ack, sizeof ack, "{\"seq\":%lld}", seen);
+    ext_pledge_free(call(h, "ack", ack, EXT_PLEDGE_OK));
+    yyjson_doc_free(doc);
+    ext_pledge_free(out);
+  }
+  CHECK(seen == COUNT, "%lld items", seen);
+  CHECK(ms() - began < 4000, "reads waited for the timer, not for the items: %d ms", (int)(ms() - began));
+  pthread_join(writer, NULL);
+  CHECK(signals ? !atomic_load(&a->longest_wait) : atomic_load(&a->longest_wait) > 0 && atomic_load(&a->longest_wait) <= 1000,
+        "a read waited %d ms in the guest", atomic_load(&a->longest_wait));
+  /* The end is known, so it is answered without the guest. */
+  int calls = atomic_load(&a->calls);
+  expect(h, "read", NULL, "{\"items\":[],\"state\":\"done\"}");
+  CHECK(atomic_load(&a->calls) == calls, "a read after the end asked the guest");
+  expect(h, "close", NULL, "null");
+  close_handle(h);
+  disconnect(s);
+  addon_free(a);
+}
+
+/* A read that waits holds up neither input nor a stop, and wakes for what they cause. */
+typedef struct {
+  uint64_t h;
+  const char *in;
+  ext_pledge_status status;
+  char *out;
+  int64_t took;
+} waiting;
+static void *read_on(void *arg) {
+  waiting *w = arg;
+  size_t n;
+  int64_t began = ms();
+  w->status = ext_pledge_call(w->h, "read", w->in, strlen(w->in), &w->out, &n);
+  w->took = ms() - began;
+  return NULL;
+}
+static void both_ways(void) {
+  addon *a = addon_new();
+  session *s = connect_to(a, 1);
+  uint64_t h = stream_on(s, "\"parameters\":null");
+  waiting w = {h, "{\"timeout_ms\":20000}", 0, NULL, 0};
+  pthread_t t;
+  CHECK(!pthread_create(&t, NULL, read_on, &w), "thread");
+  pause_ms(50);
+  int64_t began = ms();
+  char *at = call(h, "send", "{\"value\":{\"key\":\"y\"}}", EXT_PLEDGE_OK);
+  CHECK(strstr(at, "\"lifetime\":\"process\",\"after\":0,\"ack\":0,\"input\":1"), "position %s", at);
+  ext_pledge_free(at);
+  ext_pledge_free(call(h, "send", "{\"value\":2}", EXT_PLEDGE_OK));
+  refuse(h, "send", "{\"value\":3}", EXT_PLEDGE_CAPACITY);
+  ext_pledge_buffer input;
+  CHECK(!ext_pledge_event_stream_input(a->stream, 0, &input) && !strcmp((char *)input.data, "{\"key\":\"y\"}"), "input");
+  ext_pledge_buffer_free(&input);
+  ext_pledge_free(call(h, "send", "{\"value\":3}", EXT_PLEDGE_OK));
+  expect(h, "stop", NULL, "null");
+  CHECK(ext_pledge_event_stream_stopping(a->stream), "the work was not asked to stop");
+  CHECK(ms() - began < 1000, "a waiting read held up the calls: %d ms", (int)(ms() - began));
+  put(a, "\"bye\"");
+  pthread_join(t, NULL);
+  CHECK(!w.status && !strcmp(w.out, "{\"items\":[{\"seq\":1,\"value\":\"bye\"}],\"state\":\"running\"}"), "read %s", w.out);
+  CHECK(w.took < 5000, "the signal did not wake the read: %d ms", (int)w.took);
+  ext_pledge_free(w.out);
+  CHECK(!ext_pledge_event_stream_finish(a->stream, "exit", "status 2"), "finish");
+  expect(h, "read", NULL, "{\"items\":[],\"state\":\"failed\",\"error\":{\"code\":\"exit\",\"message\":\"status 2\"}}");
+  expect(h, "read", NULL, "{\"items\":[],\"state\":\"failed\",\"error\":{\"code\":\"exit\",\"message\":\"status 2\"}}");
+  refuse(h, "send", "{\"value\":4}", EXT_PLEDGE_SEQUENCE);
+  close_handle(h);
+  disconnect(s);
+  addon_free(a);
+}
+
+/* A signal is only a hint: the timer finds what a lost one would have told. A
+ * read with nothing to read ends on time, and one can be canceled. */
+static void timers(void) {
+  addon *a = addon_new();
+  session *s = connect_to(a, 1);
+  uint64_t h = stream_on(s, "\"parameters\":{},\"poll_ms\":100");
+  int64_t began = ms();
+  expect(h, "read", "{\"timeout_ms\":30}", "{\"items\":[],\"state\":\"running\"}");
+  CHECK(ms() - began >= 30 && ms() - began < 1000, "a read of 30 ms took %d", (int)(ms() - began));
+  atomic_store(&a->mute, 1);
+  waiting w = {h, "{\"timeout_ms\":20000}", 0, NULL, 0};
+  pthread_t t;
+  CHECK(!pthread_create(&t, NULL, read_on, &w), "thread");
+  pause_ms(20);
+  put(a, "1");
+  pthread_join(t, NULL);
+  CHECK(!w.status && strstr(w.out, "\"seq\":1") && w.took < 5000 && atomic_load(&a->signals) == 1, "read %s", w.out);
+  ext_pledge_free(w.out);
+  ext_pledge_free(call(h, "submit", "{\"op\":\"read\",\"input\":{\"timeout_ms\":20000}}", EXT_PLEDGE_OK));
+  pause_ms(20);
+  ext_pledge_free(call(h, "cancel", "{\"id\":1}", EXT_PLEDGE_OK));
+  char *results = call(h, "results", "{\"timeout_ms\":5000}", EXT_PLEDGE_OK);
+  CHECK(strstr(results, "\"code\":\"canceled\""), "results %s", results);
+  ext_pledge_free(results);
+  expect(s->host, "state", NULL, "\"ready\""); /* a read given up does not end the session */
+  /* Closing the stream's handle, or its host, ends a waiting read. */
+  w.out = NULL;
+  CHECK(!pthread_create(&t, NULL, read_on, &w), "thread");
+  pause_ms(20);
+  close_handle(h);
+  pthread_join(t, NULL);
+  CHECK(w.status == EXT_PLEDGE_CLOSED && w.took < 5000, "read %s", ext_pledge_code_name(w.status));
+  w.h = stream_on(s, "\"parameters\":{}");
+  CHECK(!pthread_create(&t, NULL, read_on, &w), "thread");
+  pause_ms(20);
+  CHECK(!ext_pledge_close(s->host), "close the host");
+  pthread_join(t, NULL);
+  CHECK(w.status == EXT_PLEDGE_CLOSED && w.took < 5000, "read %s", ext_pledge_code_name(w.status));
+  close_handle(w.h);
+  disconnect(s);
+  /* Both streams' writers end now. */
+  ext_pledge_event_streams_close(a->set);
+  CHECK(!ext_pledge_event_stream_finish(a->stream, NULL, NULL), "finish");
+}
+
+/* A lost answer and a lost session: nothing is missed and nothing done twice. */
+static void resumes(void) {
+  addon *a = addon_new();
+  session *s = connect_to(a, 1);
+  uint64_t h = stream_on(s, "\"parameters\":{}");
+  /* The guest took an input and answered nothing useful: the session goes on. */
+  atomic_store(&a->next, FAIL);
+  refuse(h, "send", "{\"value\":\"one\"}", EXT_PLEDGE_IO);
+  ext_pledge_free(call(h, "send", "{\"value\":\"one\"}", EXT_PLEDGE_OK));
+  atomic_store(&a->next, FAIL);
+  refuse(h, "send", "{\"value\":\"two\"}", EXT_PLEDGE_IO);
+  for (int i = 0; i < 2; i++) {
+    ext_pledge_buffer input;
+    CHECK(!ext_pledge_event_stream_input(a->stream, 0, &input) && !strcmp((char *)input.data, i ? "\"two\"" : "\"one\""),
+          "input %d", i);
+    ext_pledge_buffer_free(&input);
+  }
+  char *at = call(h, "send", "{\"value\":\"three\"}", EXT_PLEDGE_OK); /* after "two", which is not sent anew */
+  CHECK(strstr(at, "\"input\":3"), "position %s", at);
+  ext_pledge_free(at);
+  ext_pledge_buffer input;
+  CHECK(!ext_pledge_event_stream_input(a->stream, 0, &input) && !strcmp((char *)input.data, "\"three\""), "input");
+  ext_pledge_buffer_free(&input);
+  CHECK(ext_pledge_event_stream_input(a->stream, 0, &input) == EXT_PLEDGE_TIMEOUT, "an input came twice");
+
+  put(a, "1");
+  put(a, "2");
+  put(a, "3");
+  expect(h, "read", "{\"limit\":1}", "{\"items\":[{\"seq\":1,\"value\":1}],\"state\":\"running\"}");
+  ext_pledge_free(call(h, "ack", "{\"seq\":1}", EXT_PLEDGE_OK));
+  atomic_store(&a->next, LOSE);
+  char *lost = NULL;
+  size_t n;
+  CHECK(ext_pledge_call(h, "read", NULL, 0, &lost, &n) && !lost, "a lost answer was read");
+  at = call(h, "position", NULL, EXT_PLEDGE_OK);
+  char id[49], more[160], want[200];
+  snprintf(id, sizeof id, "%s", ext_pledge_event_stream_id(a->stream));
+  snprintf(want, sizeof want, "{\"id\":\"%s\",\"lifetime\":\"process\",\"after\":1,\"ack\":1,\"input\":3}", id);
+  CHECK(!strcmp(at, want), "position %s", at);
+  ext_pledge_free(at);
+  close_handle(h);
+  disconnect(s);
+
+  s = connect_to(a, 1);
+  snprintf(more, sizeof more, "\"id\":\"%s\",\"after\":1,\"input\":3", id);
+  h = stream_on(s, more);
+  expect(h, "read", NULL, "{\"items\":[{\"seq\":2,\"value\":2},{\"seq\":3,\"value\":3}],\"state\":\"running\"}");
+  at = call(h, "send", "{\"value\":\"four\"}", EXT_PLEDGE_OK);
+  CHECK(strstr(at, "\"lifetime\":null") && strstr(at, "\"input\":4"), "position %s", at);
+  ext_pledge_free(at);
+  close_handle(h);
+  /* Going back behind what was acknowledged is a refusal, never a gap. */
+  snprintf(more, sizeof more, "\"id\":\"%s\",\"after\":0", id);
+  h = stream_on(s, more);
+  refuse(h, "read", NULL, EXT_PLEDGE_SEQUENCE);
+  expect(h, "close", NULL, "null");
+  refuse(h, "read", NULL, EXT_PLEDGE_NOT_FOUND);
+  close_handle(h);
+  CHECK(!ext_pledge_event_stream_finish(a->stream, NULL, NULL), "finish");
+  disconnect(s);
+  addon_free(a);
+}
+
+/* What breaks the contract is not passed on, and does not move the position. */
+static void violations(void) {
+  static const char *const batches[] = {
+      "{\"items\":[{\"seq\":2,\"value\":1}],\"state\":\"running\"}",
+      "{\"items\":[{\"seq\":1,\"value\":1},{\"seq\":3,\"value\":1}],\"state\":\"running\"}",
+      "{\"items\":[{\"seq\":1}],\"state\":\"running\"}",
+      "{\"items\":[{\"seq\":1,\"value\":1},{\"seq\":2,\"value\":1},{\"seq\":3,\"value\":1}],\"state\":\"running\"}",
+      "{\"items\":[],\"state\":\"paused\"}",
+      "{\"items\":[],\"state\":\"failed\"}",
+      "{\"items\":[],\"state\":\"done\",\"error\":{\"code\":\"x\"}}",
+      "{\"items\":[],\"state\":\"running\",\"more\":true}",
+      "{\"state\":\"running\"}",
+      "[]"};
+  addon *a = addon_new();
+  session *s = connect_to(a, 1);
+  uint64_t h = stream_on(s, "\"parameters\":{}");
+  put(a, "7");
+  for (size_t i = 0; i < sizeof batches / sizeof batches[0]; i++) {
+    a->fake = batches[i];
+    atomic_store(&a->next, FAKE);
+    refuse(h, "read", "{\"limit\":2}", EXT_PLEDGE_PROTOCOL);
+  }
+  expect(h, "read", "{\"limit\":2}", "{\"items\":[{\"seq\":1,\"value\":7}],\"state\":\"running\"}");
+  char config[512];
+#define TRY(want, ...)                                                         \
+  (snprintf(config, sizeof config, __VA_ARGS__), opened(config, want))
+  unsigned long long host = s->host;
+  TRY(EXT_PLEDGE_INVALID, "{\"object\":\"stream\",\"host\":%llu}", host);
+  TRY(EXT_PLEDGE_INVALID, "{\"object\":\"stream\",\"host\":%llu,\"parameters\":1,\"id\":\"a\"}", host);
+  TRY(EXT_PLEDGE_INVALID, "{\"object\":\"stream\",\"host\":%llu,\"parameters\":1,\"after\":1}", host);
+  TRY(EXT_PLEDGE_INVALID, "{\"object\":\"stream\",\"host\":%llu,\"id\":\"\"}", host);
+  TRY(EXT_PLEDGE_INVALID, "{\"object\":\"stream\",\"host\":%llu,\"id\":\"a\",\"after\":-1}", host);
+  TRY(EXT_PLEDGE_INVALID, "{\"object\":\"stream\",\"host\":%llu,\"parameters\":1,\"call_timeout_ms\":1000}", host);
+  TRY(EXT_PLEDGE_INVALID, "{\"object\":\"stream\",\"parameters\":1}");
+  TRY(EXT_PLEDGE_NOT_FOUND, "{\"object\":\"stream\",\"host\":999999,\"parameters\":1}");
+  uint64_t registry = opened("{\"object\":\"registry\"}", EXT_PLEDGE_OK);
+  TRY(EXT_PLEDGE_INVALID, "{\"object\":\"stream\",\"host\":%llu,\"parameters\":1}", (unsigned long long)registry);
+  CHECK(!ext_pledge_close(registry), "close the registry");
+  uint64_t early = TRY(EXT_PLEDGE_OK, "{\"object\":\"stream\",\"host\":%llu,\"parameters\":1}", host);
+  refuse(early, "read", NULL, EXT_PLEDGE_INVALID);
+  expect(early, "position", NULL, "{\"id\":null,\"lifetime\":null,\"after\":0,\"ack\":0,\"input\":0}");
+  close_handle(early);
+  refuse(h, "ack", "{\"seq\":2}", EXT_PLEDGE_INVALID);
+  refuse(h, "ack", NULL, EXT_PLEDGE_INVALID);
+  refuse(h, "read", "{\"limit\":257}", EXT_PLEDGE_INVALID);
+  refuse(h, "send", NULL, EXT_PLEDGE_INVALID);
+  refuse(h, "rewind", NULL, EXT_PLEDGE_UNSUPPORTED);
+  CHECK(!ext_pledge_event_stream_finish(a->stream, NULL, NULL), "finish");
+  close_handle(h);
+  disconnect(s);
+  addon_free(a);
+}
+
+int main(void) {
+  reads_all(1);
+  reads_all(0);
+  both_ways();
+  timers();
+  resumes();
+  violations();
+  puts("described stream checks passed: order, signals, timers, resume and violations.");
+  return 0;
+}

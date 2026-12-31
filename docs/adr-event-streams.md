@@ -1,7 +1,7 @@
 # ADR: event streams that lose nothing (`ext.stream/v2`)
 
 Status: accepted on 2026-12-30 ([#412](https://github.com/webong/ext/issues/412)). The shared cases and
-the addon's side in the C engine exist; [Order](#order) says what comes next.
+both sides in the C engine exist; [Order](#order) says what comes next.
 
 Two questions were settled on acceptance:
 
@@ -143,7 +143,8 @@ runs as a process.
 - **C engine, host side:** a described `stream` object over a host session. It holds the position,
   checks for gaps, handles signals and the timer, and repeats a read whose answer was lost. Every
   binding reaches it through the engine's four functions and writes none of it again. v1 left this to
-  each language.
+  each language. A call to the guest that times out or is given up closes the session, so a read looks
+  at its own timeout and its cancellation between calls and never passes them on to the guest.
 - **Guest SDKs:** the pure-language guests add v2 beside v1 in their own language, as they did v1.
 
 ## Alternatives considered
@@ -160,7 +161,7 @@ runs as a process.
 
 ## Order
 
-1. Fixtures, and the C engine's two sides: the addon's (done), then the host's.
+1. Fixtures, and the C engine's two sides: the addon's and the host's. Done.
 2. Go and Python, guest and host: one compiled language and one interpreted.
 3. The other languages.
 4. Existing users of v1 move when their code is next touched. v1 stays until none is left.

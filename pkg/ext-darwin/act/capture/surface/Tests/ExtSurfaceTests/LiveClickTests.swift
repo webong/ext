@@ -278,7 +278,12 @@ final class LiveClickTests: XCTestCase {
     /// Brings the app to the front through LaunchServices, since macOS may refuse an app that
     /// activates itself from the background, and makes the named window key.
     private func focus(_ name: String) async throws -> State {
-        let bundle = try XCTUnwrap(NSRunningApplication(processIdentifier: pid_t(try read().pid))?.bundleURL)
+        var found: URL?
+        for _ in 0..<20 where found == nil { // now and then macOS doesn't say at first
+            found = NSRunningApplication(processIdentifier: pid_t(try read().pid))?.bundleURL
+            if found == nil { try await Task.sleep(nanoseconds: 100_000_000) }
+        }
+        let bundle = try XCTUnwrap(found)
         let open = try Process.run(URL(fileURLWithPath: "/usr/bin/open"), arguments: [bundle.path])
         open.waitUntilExit()
         post("ext.surface.live.focus", name)

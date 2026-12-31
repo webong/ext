@@ -122,6 +122,9 @@ final class LiveScopedAccessibilityTests: XCTestCase {
 
         command("close", window: "A", path: path)
         _ = try await wait(path, "A closes") { $0.windows["A"] == nil }
+        for _ in 0..<100 where (try? controller.currentWindow(aWindow)) != nil { // macOS lists it while it fades away
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
         XCTAssertThrowsError(try controller.currentWindow(aWindow)) { error in
             XCTAssertEqual(error as? SurfaceControlError, .staleReference)
         }

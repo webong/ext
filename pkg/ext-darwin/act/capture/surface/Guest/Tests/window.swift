@@ -15,7 +15,7 @@ final class Told: NSWindow {
 setvbuf(stdout, nil, _IOLBF, 0)
 
 let app = NSApplication.shared
-app.setActivationPolicy(.accessory)
+app.setActivationPolicy(.prohibited)  // else macOS gives it the focus as it starts
 let window = Told(contentRect: NSRect(x: 200, y: 200, width: 160, height: 90), styleMask: [.titled, .miniaturizable], backing: .buffered, defer: false)
 window.title = "ext surface test"
 window.isReleasedWhenClosed = false

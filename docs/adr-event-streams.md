@@ -84,9 +84,14 @@ stream's `id`, when a stream that had nothing to read has something. The host th
 A signal is a hint. Several may become one, and one may be lost without losing an event, because the
 host also reads on a timer (5 seconds by default).
 
+The engine takes the signal itself. It runs no hook of the host's, so a host that offers no services
+has signals too, and so have hosts whose language takes hooks only on the calling thread (Ruby, Lua
+and PHP).
+
 Without signals the host reads with a wait. A stop is then delayed by at most that wait. This covers
-C ABI and Wasm ABI guests, which have no reverse calls, and hosts whose language takes hooks only on
-the calling thread (Ruby, Lua and PHP), which see a signal only while they are in a call.
+C ABI and Wasm ABI guests, which have no reverse calls. It also covers readers
+([3. A slow host](#3-a-slow-host)), which produce only while they are asked: an addon with a reader
+does not declare `ready`, or its items would wait for the timer.
 
 ### 3. A slow host
 
@@ -140,7 +145,8 @@ runs as a process.
 - **C engine, guest side:** `ext_pledge_event_streams`, beside v1's `ext_pledge_streams`, whose
   callbacks and options stay as they are. It answers the five operations from their JSON, and gives
   the work behind a stream a handle to write, take input and finish.
-- **C engine, host side:** a described `stream` object over a host session. It holds the position,
+- **C engine, host side:** a described `stream` object over a host session, whether that was opened
+  through the library interface or with the typed C functions most bindings use. It holds the position,
   checks for gaps, handles signals and the timer, and repeats a read whose answer was lost. Every
   binding reaches it through the engine's four functions and writes none of it again. v1 left this to
   each language. A call to the guest that times out or is given up closes the session, so a read looks

@@ -253,10 +253,11 @@ The host's side is the described `stream` object, opened over a `host` handle:
 `{"object":"stream","host":H,"parameters":...}` for a new stream, or `"id"` with `after` and `input` to
 carry on with one opened before. After `start`, `read` gives the items in order or fails with `protocol`
 when one is missing. Store what it gave, `ack` the last item stored, and keep `position` to open the
-stream again. `send`, `stop` and `close` work while a read waits. When the host was opened with services
-and the guest's descriptor declares `ready` of `ext.stream.signal/v2`, a waiting read sleeps until the
-guest signals; the engine takes that call, so it raises no event. Otherwise the wait is passed to the
-guest, and a send can be delayed by that long. A guest call that runs past `call_timeout_ms` closes the
+stream again. `send`, `stop` and `close` work while a read waits. When the guest's
+descriptor declares `ready` of `ext.stream.signal/v2`, a waiting read sleeps until the guest signals. The
+engine answers that call itself, so it raises no event and runs no hook, and a host that offers no
+services has it too. Otherwise the wait is passed to the guest, and a send can be delayed by that long.
+`ext_pledge_host_open_stream` opens the same object over a host made with `ext_pledge_host_create`. A guest call that runs past `call_timeout_ms` closes the
 session, as any call does.
 
 ## Bindings

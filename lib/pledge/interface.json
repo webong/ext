@@ -290,7 +290,7 @@
       "about": "The host's side of one ext.stream/v2 stream over an open host. It holds the position, checks that no item is missing, waits for the guest's ready signals (which then raise no event) or asks on a timer, and repeats what was lost. A read or send may block for as long as its call takes: the timeout of a read is looked at between calls, since a call given up closes the guest's session. Closing the handle leaves the stream as it is in the guest, to be opened again by id.",
       "config": {"type": "object", "required": ["object", "host"], "properties": {
         "object": {"const": "stream"},
-        "host": {"type": "integer", "description": "The handle of a host, held until this one is closed. With services and a descriptor whose reverse has ready of ext.stream.signal/v2, reads wait for the signal outside the guest, so a send or stop goes through at once."},
+        "host": {"type": "integer", "description": "The handle of a host, held until this one is closed. When its descriptor declares ready of ext.stream.signal/v2, reads wait for the signal outside the guest, so a send or stop goes through at once; the engine takes the signal, and services are not needed."},
         "parameters": {"description": "What the guest opens the stream with, any JSON value. Either this or id."},
         "id": {"type": "string", "description": "A stream opened before, to read on from after, on this session or a new one."},
         "after": {"type": "integer", "minimum": 0, "description": "With id: the last item the caller has kept."},

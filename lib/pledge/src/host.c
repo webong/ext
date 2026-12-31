@@ -2,6 +2,7 @@
 #include "channel.h"
 #include "handshake.h"
 #include "host_command.h"
+#include "host_signal.h"
 #include "platform.h"
 #include "progress.h"
 #include "registry.h"
@@ -77,6 +78,7 @@ struct ext_pledge_host {
    * thread of the application, oldest first. */
   uint32_t reverse_mode;
   reverse_worker *queue_head, *queue_tail;
+  ext_host_listener *listeners; /* the streams that take `ready` */
 };
 /* What the guest is held to. NULL while a guest that was given no descriptor has
  * not yet answered the handshake; once set, it stays. */
@@ -534,6 +536,43 @@ static void observe_event(ext_pledge_host *h, const ext_pledge_call_options *opt
 /* Signals the cancel of the running reverse calls: those of one call, or all of
  * them when call is NULL; the caller holds h->mu. */
 static void cancel_workers(ext_pledge_host *h, const pending_call *call);
+/* The caller holds h->mu. */
+static void tell_listeners(ext_pledge_host *h, const char *id) {
+  for (ext_host_listener *l = h->listeners; l; l = l->next)
+    l->notify(l->user, id);
+}
+void ext_host_listen(ext_pledge_host *h, ext_host_listener *listener) {
+  pthread_mutex_lock(&h->mu);
+  listener->next = h->listeners;
+  h->listeners = listener;
+  pthread_mutex_unlock(&h->mu);
+}
+void ext_host_unlisten(ext_pledge_host *h, ext_host_listener *listener) {
+  pthread_mutex_lock(&h->mu);
+  ext_host_listener **at = &h->listeners;
+  while (*at != listener)
+    at = &(*at)->next;
+  *at = listener->next;
+  pthread_mutex_unlock(&h->mu);
+}
+/* The descriptor's entry for `ready`; the caller holds h->mu. */
+static yyjson_val *declared_ready(ext_pledge_host *h) {
+  yyjson_val *reverse = yyjson_obj_get(yyjson_doc_get_root(h->selection), "reverse"), *contract, *operation;
+  size_t i, n, j, m;
+  yyjson_arr_foreach(reverse, i, n, contract)
+    if (yyjson_equals_str(yyjson_obj_get(contract, "name"), "ext.stream.signal") &&
+        yyjson_equals_str(yyjson_obj_get(contract, "version"), "v2"))
+      yyjson_arr_foreach(yyjson_obj_get(contract, "operations"), j, m, operation)
+        if (yyjson_equals_str(yyjson_obj_get(operation, "name"), "ready"))
+          return operation;
+  return NULL;
+}
+int ext_host_signals(ext_pledge_host *h) {
+  pthread_mutex_lock(&h->mu);
+  int signals = (h->frames || !extension_backend(h)) && declared_ready(h);
+  pthread_mutex_unlock(&h->mu);
+  return signals;
+}
 void ext_pledge_host_close(ext_pledge_host *h) {
   if (!h)
     return;
@@ -544,6 +583,7 @@ void ext_pledge_host_close(ext_pledge_host *h) {
     if (h->state != EXT_PLEDGE_HOST_FAILED)
       h->state = EXT_PLEDGE_HOST_CLOSED;
     notify = 1;
+    tell_listeners(h, NULL);
     if (h->channel)
       ext_channel_kill(h->channel);
     cancel_workers(h, NULL);
@@ -926,6 +966,16 @@ static size_t payload_size(const ext_reverse_request *r) {
   return n;
 }
 
+static const char TAKEN[] = "taken";
+/* The line that answers a request no hook runs for. */
+static char *answer_now(const ext_reverse_request *r, const char *code, size_t *len) {
+  const char *id = yyjson_get_str(r->id);
+  size_t n = yyjson_get_len(r->id);
+  return code == TAKEN ? ext_reverse_answer(id, n, EXT_PLEDGE_HOST_REVERSE_PAYLOAD, (const uint8_t *)"{}", 2,
+                                            EXT_REVERSE_DEFAULT_PAYLOAD, len)
+                       : ext_reverse_refusal(id, n, code, len);
+}
+
 /* Decides what becomes of a validated reverse request; the caller holds h->mu.
  * live is the id of the call in flight, or NULL. On EXT_PLEDGE_OK, *refusal is the code
  * to answer with, or NULL when the request is admitted and counted, and
@@ -933,30 +983,39 @@ static size_t payload_size(const ext_reverse_request *r) {
  * order are Session.admitReverse and the JSON-line client's: with no services
  * every request is unavailable whatever it names; otherwise a parent that is not
  * the call in flight fails the session, then undeclared, unavailable (the
- * handshake has not matched), too_large, expired, busy. */
+ * handshake has not matched), too_large, expired, busy. A `ready` that a stream
+ * listens for needs no services: it is passed on here, and its refusal is TAKEN,
+ * which answer_now answers as served. */
 static ext_pledge_status admit_reverse(ext_pledge_host *h, const ext_reverse_request *r,
                                 size_t payload_len, const char *live,
                                 const char **refusal, yyjson_val **declared) {
   *refusal = NULL;
   *declared = NULL;
-  if (!h->has_services) {
+  yyjson_val *entry = ext_lookup_in(
+      yyjson_obj_get(yyjson_doc_get_root(h->selection), "reverse"), r->contract,
+      r->operation);
+  int taken = h->listeners && entry && entry == declared_ready(h);
+  if (!h->has_services && !taken) {
     *refusal = EXT_REVERSE_UNAVAILABLE;
     return EXT_PLEDGE_OK;
   }
   if (r->parent && (!live || !yyjson_equals_str(r->parent, live)))
     return EXT_PLEDGE_PROTOCOL;
-  *declared = ext_lookup_in(
-      yyjson_obj_get(yyjson_doc_get_root(h->selection), "reverse"), r->contract,
-      r->operation);
-  if (!*declared)
+  *declared = entry;
+  if (!entry)
     *refusal = EXT_REVERSE_UNDECLARED;
   else if (!h->serving)
     *refusal = EXT_REVERSE_UNAVAILABLE;
-  else if (payload_len > h->services.max_payload_bytes)
+  else if (payload_len > (h->has_services ? h->services.max_payload_bytes : EXT_REVERSE_DEFAULT_PAYLOAD))
     *refusal = EXT_REVERSE_TOO_LARGE;
   else if (r->deadline_ms - ext_wall_ms() <= 0)
     *refusal = EXT_REVERSE_EXPIRED;
-  else if (h->reverses >= h->services.max_in_flight)
+  else if (taken) {
+    const char *id = yyjson_get_str(yyjson_obj_get(r->payload, "id"));
+    if (id)
+      tell_listeners(h, id);
+    *refusal = TAKEN;
+  } else if (h->reverses >= h->services.max_in_flight)
     *refusal = EXT_REVERSE_BUSY;
   else
     h->reverses++;
@@ -967,8 +1026,7 @@ static ext_pledge_status refuse_reverse(ext_pledge_host *h, const ext_reverse_re
                                  const char *code, int64_t deadline,
                                  const ext_pledge_call_options *o) {
   size_t len = 0;
-  char *line = ext_reverse_refusal(yyjson_get_str(r->id), yyjson_get_len(r->id),
-                                   code, &len);
+  char *line = answer_now(r, code, &len);
   if (!line)
     return EXT_PLEDGE_NOMEM;
   ext_pledge_status s = write_frame(h, (const uint8_t *)line, len, deadline, o);
@@ -1641,9 +1699,7 @@ static ext_pledge_status reverse_admit(ext_pledge_host *h, yyjson_val *frame,
     }
   }
   if (code) {
-    *refusal = ext_reverse_refusal(yyjson_get_str(request.id),
-                                   yyjson_get_len(request.id), code,
-                                   refusal_len);
+    *refusal = answer_now(&request, code, refusal_len);
     if (!*refusal)
       return EXT_PLEDGE_NOMEM;
   }

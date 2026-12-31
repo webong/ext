@@ -6,19 +6,6 @@ static void Check(bool cond, string msg)
     if (!cond) throw new Exception("FAIL: " + msg);
 }
 
-sealed class StubExecutor(PrivilegeOutcome next) : IUacExecutor
-{
-    public int Calls { get; private set; }
-    public string? LastPipe { get; private set; }
-
-    public PrivilegeOutcome Execute(string executablePath, IReadOnlyList<string> arguments, string pipeName, int timeoutMs)
-    {
-        Calls++;
-        LastPipe = pipeName;
-        return next;
-    }
-}
-
 string dir = Path.Combine(Path.GetTempPath(), "ext-win-priv-" + Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(dir);
 try
@@ -60,4 +47,17 @@ try
 finally
 {
     Directory.Delete(dir, recursive: true);
+}
+
+sealed class StubExecutor(PrivilegeOutcome next) : IUacExecutor
+{
+    public int Calls { get; private set; }
+    public string? LastPipe { get; private set; }
+
+    public PrivilegeOutcome Execute(string executablePath, IReadOnlyList<string> arguments, string pipeName, int timeoutMs)
+    {
+        Calls++;
+        LastPipe = pipeName;
+        return next;
+    }
 }

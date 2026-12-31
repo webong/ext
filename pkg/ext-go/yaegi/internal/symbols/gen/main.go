@@ -16,7 +16,7 @@ func main() {
 	}
 }
 func generate() error {
-	packages := []string{"engine/plugin", "engine/plugin/guest/author", "engine/plugin/guest/capability", "engine/plugin/guest/instance", "engine/plugin/guest/stream", "engine/plugin/transport/inprocess", "engine/plugin/validate/schema"}
+	packages := []string{"engine/plugin", "engine/plugin/guest/author", "engine/plugin/guest/capability", "engine/plugin/guest/eventstream", "engine/plugin/guest/instance", "engine/plugin/guest/stream", "engine/plugin/transport/inprocess", "engine/plugin/validate/schema"}
 	args := []string{"run", "github.com/traefik/yaegi/cmd/yaegi", "extract", "-name", "symbols"}
 	for _, p := range packages {
 		args = append(args, "github.com/webong/ext/pkg/ext-go/"+p)

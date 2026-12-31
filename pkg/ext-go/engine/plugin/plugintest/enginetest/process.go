@@ -47,6 +47,9 @@ func runGuest(mode string) int {
 	if strings.HasPrefix(mode, "stage-") {
 		return runStageGuest(mode)
 	}
+	if mode == StreamGuest {
+		return runStreamGuest()
+	}
 	guest, err := plugin.NewGuest(guestDescriptor(), plugin.GuestOptions{Handler: func(context.Context, plugin.Request) (json.RawMessage, error) {
 		return json.RawMessage(`{"done":true}`), nil
 	}})

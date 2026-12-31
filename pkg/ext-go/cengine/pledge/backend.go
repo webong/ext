@@ -70,7 +70,9 @@ func (s *Session) invokeIn(ctx context.Context, data json.RawMessage) (any, erro
 	}
 	if s.options.Reverse != nil {
 		ctx = engine.WithReverse(ctx, reverseCaller{s: s, parent: r.ID})
-		ctx = engine.WithSessionReverse(ctx, reverseCaller{s: s})
+	}
+	if _, err := s.descriptor.LookupReverse(streamSignal, "ready"); err == nil || s.options.Reverse != nil {
+		ctx = engine.WithSessionReverse(ctx, reverseCaller{s: s}) // the engine takes ready without services
 	}
 	s.mu.Lock()
 	b := s.backend

@@ -178,6 +178,8 @@ static void *serve(void *arg) {
     ext_pledge_free(events);
   }
 }
+/* What the host is offered: no signal, the signal with services, or the signal alone. */
+enum { SILENT, SERVICES, ALONE };
 static session *connect_to(addon *a, int signals) {
   session *s = calloc(1, sizeof *s);
   char config[2048];
@@ -186,7 +188,7 @@ static session *connect_to(addon *a, int signals) {
   snprintf(config, sizeof config,
            "{\"object\":\"host\",\"descriptor\":%s,\"backend\":{\"kind\":\"events\"},\"verify\":\"allow\",\"authorize\":"
            "\"allow\"%s}",
-           s->descriptor, signals ? ",\"services\":{}" : "");
+           s->descriptor, signals == SERVICES ? ",\"services\":{}" : "");
   s->host = opened(config, EXT_PLEDGE_OK);
   atomic_store(&a->host, s->host);
   atomic_store(&a->mute, !signals); /* a guest signals only what it declared */
@@ -477,9 +479,110 @@ static void violations(void) {
   addon_free(a);
 }
 
+/* A stream over a host the application made itself, whose backend is this process. */
+typedef struct {
+  ext_pledge_event_streams *set;
+  ext_pledge_event_stream *stream;
+  ext_pledge_host *host;
+  atomic_int refused, longest_wait;
+} own_guest;
+static ext_pledge_status own_open(void *user, const ext_pledge_call_options *o, const uint8_t *p, size_t n,
+                                  ext_pledge_event_stream *e, void **work) {
+  (void)o, (void)p, (void)n, (void)work;
+  ((own_guest *)user)->stream = e;
+  return EXT_PLEDGE_OK;
+}
+static void own_ready(void *user, const char *id) {
+  own_guest *g = user;
+  char frame[400];
+  int n = snprintf(frame, sizeof frame,
+                   "{\"frame\":\"reverse_request\",\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"s\",\"contract\":{\"name\":"
+                   "\"ext.stream.signal\",\"version\":\"v2\"},\"operation\":\"ready\",\"deadline\":\"2099-01-01T00:00:00Z\","
+                   "\"payload\":{\"id\":\"%s\"}}",
+                   id);
+  ext_pledge_reverse_ticket *ticket;
+  ext_pledge_buffer answer;
+  if (ext_pledge_host_backend_reverse_admit(g->host, (const uint8_t *)frame, (size_t)n, &ticket, &answer) || ticket ||
+      !answer.data || !strstr((const char *)answer.data, "\"payload\":{}"))
+    atomic_store(&g->refused, 1);
+  ext_pledge_buffer_free(&answer);
+}
+static ext_pledge_status own_connect(void *user, const ext_pledge_call_options *o, ext_pledge_emit emit, void *context) {
+  (void)user, (void)o;
+  static const char d[] = DESCRIPTOR(SIGNALS);
+  return emit(context, (const uint8_t *)d, sizeof d - 1);
+}
+static ext_pledge_status own_invoke(void *user, const uint8_t *request, size_t len, const ext_pledge_call_options *o,
+                                    ext_pledge_emit emit, void *context) {
+  own_guest *g = user;
+  yyjson_doc *doc = ext_parse(request, len);
+  yyjson_val *root = yyjson_doc_get_root(doc), *payload = yyjson_obj_get(root, "payload");
+  int64_t wait = 0;
+  size_t n;
+  ext_int64(yyjson_obj_get(payload, "wait_ms"), &wait);
+  if (wait > atomic_load(&g->longest_wait))
+    atomic_store(&g->longest_wait, (int)wait);
+  char *json = yyjson_val_write(payload, 0, &n), answer[1024];
+  ext_pledge_buffer out;
+  ext_pledge_status s = ext_pledge_event_streams_call(g->set, (const uint8_t *)"host", 4, yyjson_get_str(yyjson_obj_get(root, "operation")),
+                                                      (const uint8_t *)json, n, o, &out);
+  if (!s) {
+    int size = snprintf(answer, sizeof answer, "{\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"%s\",\"payload\":%.*s}",
+                        yyjson_get_str(yyjson_obj_get(root, "id")), (int)out.len, (const char *)out.data);
+    s = emit(context, (const uint8_t *)answer, (size_t)size);
+  }
+  ext_pledge_buffer_free(&out);
+  free(json);
+  yyjson_doc_free(doc);
+  return s;
+}
+static void own_none(void *user) { (void)user; }
+static int32_t own_allow(void *user, const uint8_t *json, size_t len) { return (void)user, (void)json, (void)len, 0; }
+static void *own_late(void *arg) {
+  own_guest *g = arg;
+  pause_ms(200);
+  CHECK(!ext_pledge_event_stream_write(g->stream, (const uint8_t *)"7", 1, 0), "write");
+  CHECK(!ext_pledge_event_stream_finish(g->stream, NULL, NULL), "finish");
+  return NULL;
+}
+static void own_host(void) {
+  static const char d[] = DESCRIPTOR(SIGNALS);
+  own_guest g = {0};
+  ext_pledge_event_stream_options o = {0};
+  o.struct_size = sizeof o, o.capacity = 1, o.user = &g, o.open = own_open, o.ready = own_ready;
+  CHECK(!ext_pledge_event_streams_create(&o, &g.set), "streams");
+  ext_pledge_backend_extension_context b = {sizeof b, EXT_PLEDGE_BACKEND_FRAMES, &g, own_connect, own_invoke, own_none, own_none, NULL};
+  ext_pledge_backend_options backend = {sizeof backend, EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT, &b, sizeof b};
+  ext_pledge_host_options h = {EXT_PLEDGE_HOST_ABI_VERSION, sizeof h, (const uint8_t *)d, sizeof d - 1, own_allow, own_allow, NULL};
+  CHECK(!ext_pledge_host_create(&h, &backend, &g.host), "create");
+  uint64_t stream = 9;
+#define OWN(config, want) \
+  CHECK(ext_pledge_host_open_stream(g.host, config, strlen(config), &stream) == want, "open over a host: %s", config)
+  OWN("{\"parameters\":1,\"host\":1}", EXT_PLEDGE_INVALID);
+  OWN("[]", EXT_PLEDGE_INVALID);
+  CHECK(!stream, "a handle with a failure");
+  OWN("{\"parameters\":1}", EXT_PLEDGE_OK);
+  ext_pledge_call_options start = {sizeof start, 5000, NULL, NULL};
+  CHECK(!ext_pledge_host_start_with_options(g.host, &start), "start");
+  ext_pledge_free(call(stream, "start", NULL, EXT_PLEDGE_OK));
+  pthread_t late;
+  CHECK(!pthread_create(&late, NULL, own_late, &g), "thread");
+  int64_t began = ms();
+  char *first = call(stream, "read", "{\"timeout_ms\":4000}", EXT_PLEDGE_OK);
+  CHECK(strstr(first, "\"value\":7") && ms() - began < 3000, "read over a host: %s after %d ms", first, (int)(ms() - began));
+  ext_pledge_free(first);
+  pthread_join(late, NULL);
+  CHECK(!atomic_load(&g.refused) && !atomic_load(&g.longest_wait), "the signal was refused, or a read waited in the guest");
+  close_handle(stream);
+  ext_pledge_host_destroy(g.host);
+  CHECK(!ext_pledge_event_streams_close(g.set) && !ext_pledge_event_streams_destroy(g.set), "a stream is left");
+}
+
 int main(void) {
-  reads_all(1);
-  reads_all(0);
+  reads_all(SILENT);
+  reads_all(SERVICES);
+  reads_all(ALONE);
+  own_host();
   both_ways();
   timers();
   resumes();

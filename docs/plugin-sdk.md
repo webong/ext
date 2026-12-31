@@ -30,6 +30,7 @@ protocols require an explicit binding or domain translation.
 | `pkg/ext-go/engine/plugin/guest/instance` | Configuration revisions, resource leases, replacement and disposal |
 | `pkg/ext-go/engine/plugin/guest/capability` | Optional health and configuration contracts |
 | `pkg/ext-go/engine/plugin/guest/stream` | Optional, scoped, bounded pull streams |
+| `pkg/ext-go/engine/plugin/guest/eventstream` | Event streams (`ext.stream/v2`): items kept until acknowledged, input, stop and resume |
 | `pkg/ext-go/engine/plugin/package` | Portable manifests, artifact verification, preflight and graph projection |
 | `pkg/ext-go/engine/plugin/plugintest` | Reusable backend conformance tests |
 | `pkg/ext-go` | Umbrella module with no root package or C code (requires `engine`, `cengine`, and `cgoengine`); C engine bindings live in `pkg/ext-go/cengine`, `pkg/ext-go/cgoengine`, and `pkg/ext-go/c2goengine` |

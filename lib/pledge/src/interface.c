@@ -690,6 +690,21 @@ static ext_pledge_status limits_of(yyjson_val *config, ext_pledge_store_limits *
 
 uint32_t ext_pledge_abi_version(void) { return EXT_PLEDGE_ABI_VERSION; }
 
+ext_pledge_status ext_pledge_host_open_stream(ext_pledge_host *host, const char *config, size_t len, uint64_t *handle) {
+  if (!handle)
+    return EXT_PLEDGE_INVALID;
+  *handle = 0;
+  yyjson_doc *doc = host && config ? ext_parse((const uint8_t *)config, len) : NULL;
+  ext_interface_stream *stream = NULL;
+  ext_pledge_status s = yyjson_is_obj(yyjson_doc_get_root(doc))
+                            ? ext_interface_stream_open(yyjson_doc_get_root(doc), host, &stream)
+                            : EXT_PLEDGE_INVALID;
+  if (!s && (s = add(K_STREAM, stream, handle)))
+    ext_interface_stream_free(stream);
+  yyjson_doc_free(doc);
+  return s;
+}
+
 ext_pledge_status ext_pledge_open(const char *config, size_t len, uint64_t *handle) {
   if (!handle)
     return EXT_PLEDGE_INVALID;
@@ -707,7 +722,7 @@ ext_pledge_status ext_pledge_open(const char *config, size_t len, uint64_t *hand
       ext_interface_guest_free(guest);
   } else if (object && !strcmp(object, "stream")) {
     ext_interface_stream *stream = NULL;
-    if (!(s = ext_interface_stream_open(c, &stream)) && (s = add(K_STREAM, stream, handle)))
+    if (!(s = ext_interface_stream_open(c, NULL, &stream)) && (s = add(K_STREAM, stream, handle)))
       ext_interface_stream_free(stream);
   } else if (object && !strcmp(object, "peer")) {
     ext_interface_peer *peer = NULL;

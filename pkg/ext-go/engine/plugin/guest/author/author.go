@@ -50,6 +50,7 @@ type Registry struct {
 	mu       sync.Mutex
 	identity plugin.Identity
 	entries  map[key]entry
+	reverse  []plugin.Contract
 	schemas  SchemaEngine
 }
 
@@ -130,8 +131,29 @@ func Register[I, O any](r *Registry, method Method[I, O], handle func(context.Co
 	return nil
 }
 
+// Reverse adds a host contract to the descriptor's reverse list: the operations
+// handlers may call on the host with plugin.ReverseFrom and SessionReverseFrom.
+func (r *Registry) Reverse(contract plugin.Contract) error {
+	if r == nil {
+		return plugin.ErrInvalid
+	}
+	contract.Operations = append([]plugin.Operation(nil), contract.Operations...)
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	d := r.descriptor()
+	d.Reverse = append(d.Reverse, contract)
+	if len(d.Contracts) == 0 { // the first operation may be registered later
+		d.Contracts = []plugin.Contract{{ContractRef: plugin.ContractRef{Name: "ext.none", Version: "v1"}, Operations: []plugin.Operation{{Name: "none"}}}}
+	}
+	if err := d.Validate(); err != nil {
+		return err
+	}
+	r.reverse = append(r.reverse, contract)
+	return nil
+}
+
 func (r *Registry) descriptor() plugin.Descriptor {
-	d := plugin.Descriptor{APIVersion: plugin.APIVersion, Identity: r.identity}
+	d := plugin.Descriptor{APIVersion: plugin.APIVersion, Identity: r.identity, Reverse: append([]plugin.Contract(nil), r.reverse...)}
 	grouped := map[plugin.ContractRef][]plugin.Operation{}
 	for k, e := range r.entries {
 		grouped[k.contract] = append(grouped[k.contract], e.op)

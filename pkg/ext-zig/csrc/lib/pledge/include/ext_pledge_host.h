@@ -1008,6 +1008,13 @@ EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_call(uint64_t handle, const cha
                                                       size_t len, char **out, size_t *out_len);
 EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_close(uint64_t handle);
 EXT_PLEDGE_HOST_API void ext_pledge_free(void *p);
+/* Opens a "stream" object, the host's side of one ext.stream/v2 stream, over a host made with
+ * ext_pledge_host_create. config is the object's without "object" and "host". The handle is used with
+ * ext_pledge_call and ext_pledge_close; close it, with no call on it running, before the host is
+ * destroyed. The guest's ready signals reach the stream in the engine: they run no hook, and need no
+ * services. */
+EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_host_open_stream(ext_pledge_host *, const char *config, size_t len,
+                                                                  uint64_t *handle);
 /* The name of a status as an identifier ("invalid", "not_found", "out_of_memory", ...), the
  * vocabulary every library of lib/ names its codes in. */
 EXT_PLEDGE_HOST_API const char *ext_pledge_code_name(int32_t code);

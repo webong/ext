@@ -104,6 +104,7 @@ type Launch struct {
 }
 
 type Session struct {
+	library       *Library
 	terminal      engine.State
 	registry      *Registry
 	life          context.Context
@@ -148,7 +149,7 @@ func (lib *Library) open(ctx context.Context, d engine.Descriptor, launch Launch
 		raw, _ := json.Marshal(value)
 		requirements = append(requirements, raw)
 	}
-	s := &Session{descriptor: d.Clone(), options: options, base: context.WithoutCancel(ctx), done: make(chan struct{})}
+	s := &Session{library: lib, descriptor: d.Clone(), options: options, base: context.WithoutCancel(ctx), done: make(chan struct{})}
 	config := map[string]any{"descriptor": json.RawMessage(descriptor), "verify": "event", "authorize": "event", "observe": options.Observer != nil, "requirements": requirements, "event_timeout_ms": timeoutMS(context.Background(), options.Timeout),
 		"backend": map[string]any{"kind": "process", "executable": launch.Executable, "arguments": launch.Arguments, "environment": launch.Environment, "working_directory": launch.Directory, "stderr_bytes": launch.StderrBytes}}
 	backendConfig := config["backend"].(map[string]any)
@@ -426,12 +427,7 @@ func (s *Session) call(ctx context.Context, contract engine.ContractRef, operati
 		return nil, ctx.Err()
 	}
 	if r.err != nil {
-		if state := s.State(); state == engine.StateFailed || state == engine.StateClosed {
-			s.mu.Lock()
-			s.terminal = state
-			s.mu.Unlock()
-			_ = s.Abort()
-		}
+		s.ended()
 		return nil, engineError(r.err)
 	}
 	var response engine.Response
@@ -442,6 +438,16 @@ func (s *Session) call(ctx context.Context, contract engine.ContractRef, operati
 		return nil, response.Error
 	}
 	return response.Payload, nil
+}
+
+// ended settles the session here when the engine has ended it.
+func (s *Session) ended() {
+	if state := s.State(); state == engine.StateFailed || state == engine.StateClosed {
+		s.mu.Lock()
+		s.terminal = state
+		s.mu.Unlock()
+		_ = s.Abort()
+	}
 }
 
 func (s *Session) Close(ctx context.Context) error {

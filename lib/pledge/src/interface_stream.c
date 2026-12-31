@@ -10,6 +10,7 @@
  * The position moves only when a batch arrives whole. After a failure the same read, on this session
  * or in a new one opened with the id and the position, gets the same items. */
 #include "interface_stream.h"
+#include "host_signal.h"
 #include "interface_host.h"
 #include "ext_pledge_stream.h"
 #include "progress.h"
@@ -21,9 +22,9 @@
 #include <time.h>
 
 struct ext_interface_stream {
-  ext_interface_host *host;
-  void *token; /* holds the host */
-  ext_interface_ready ready;
+  ext_pledge_host *host;
+  void *token; /* holds a host opened through the interface; NULL for the application's own */
+  ext_host_listener ready;
   int listening;
   pthread_mutex_t m;
   pthread_cond_t c;
@@ -37,7 +38,6 @@ struct ext_interface_stream {
   char *sent;         /* the input after it, when its answer was lost */
   char *final;        /* the answer of every read once the end was read */
   uint64_t signals;   /* `ready` calls for this stream */
-  int signaled;       /* the guest signals, so a read need not wait in it */
   int busy[2];        /* a read, and a start or send, is running */
   int closing;
 };
@@ -65,7 +65,6 @@ static void on_ready(void *user, const char *id) {
   pthread_mutex_lock(&s->m);
   if (!id || (s->id_text && !strcmp(s->id_text, id))) {
     s->signals++;
-    s->signaled |= id != NULL;
     pthread_cond_broadcast(&s->c);
   }
   pthread_mutex_unlock(&s->m);
@@ -91,12 +90,12 @@ static ext_pledge_status set_id(ext_interface_stream *s, yyjson_val *id) {
   return EXT_PLEDGE_OK;
 }
 
-ext_pledge_status ext_interface_stream_open(yyjson_val *config, ext_interface_stream **out) {
+ext_pledge_status ext_interface_stream_open(yyjson_val *config, ext_pledge_host *host, ext_interface_stream **out) {
   *out = NULL;
   yyjson_val *parameters = yyjson_obj_get(config, "parameters"), *id = yyjson_obj_get(config, "id");
   int64_t call_timeout = 30000, poll = 5000, after = 0, input = 0;
   if (!EXT_FIELDS(config, "object", "host", "parameters", "id", "after", "input", "call_timeout_ms", "poll_ms") ||
-      !parameters == !id || (parameters && (yyjson_obj_get(config, "after") || yyjson_obj_get(config, "input"))) ||
+      !parameters == !id || !host == !yyjson_obj_get(config, "host") || (parameters && (yyjson_obj_get(config, "after") || yyjson_obj_get(config, "input"))) ||
       !number_in(config, "call_timeout_ms", 2 * EXT_PLEDGE_EVENT_MAX_WAIT_MS, UINT32_MAX, &call_timeout) ||
       !number_in(config, "poll_ms", 1, UINT32_MAX, &poll) || !number_in(config, "after", 0, INT64_MAX - 1, &after) ||
       !number_in(config, "input", 0, INT64_MAX - 2, &input))
@@ -115,17 +114,20 @@ ext_pledge_status ext_interface_stream_open(yyjson_val *config, ext_interface_st
     status = set_id(s, id);
   else if (!(s->parameters = yyjson_val_write(parameters, 0, NULL)))
     status = EXT_PLEDGE_NOMEM;
-  if (!status)
-    status = ext_interface_host_borrow(yyjson_obj_get(config, "host"), &s->host, &s->token);
-  if (!status && !ext_interface_host_session(s->host))
-    status = EXT_PLEDGE_INVALID; /* a registry */
+  s->host = host;
+  if (!status && !host) {
+    ext_interface_host *owner;
+    status = ext_interface_host_borrow(yyjson_obj_get(config, "host"), &owner, &s->token);
+    if (!status && !(s->host = ext_interface_host_session(owner)))
+      status = EXT_PLEDGE_INVALID; /* a registry */
+  }
   if (status) {
     ext_interface_stream_free(s);
     return status;
   }
   s->ready.notify = on_ready;
   s->ready.user = s;
-  s->signaled = ext_interface_host_listen(s->host, &s->ready);
+  ext_host_listen(s->host, &s->ready);
   s->listening = 1;
   *out = s;
   return EXT_PLEDGE_OK;
@@ -138,7 +140,7 @@ void ext_interface_stream_shutdown(ext_interface_stream *s) {
 }
 void ext_interface_stream_free(ext_interface_stream *s) {
   if (s->listening)
-    ext_interface_host_unlisten(s->host, &s->ready);
+    ext_host_unlisten(s->host, &s->ready);
   if (s->token)
     ext_interface_host_release(s->token);
   pthread_cond_destroy(&s->c);
@@ -173,7 +175,7 @@ static ext_pledge_status guest_call(ext_interface_stream *s, const char *op, con
   ext_pledge_call_options o = {sizeof o, s->call_timeout_ms, NULL, NULL};
   ext_pledge_buffer b = {0};
   ext_pledge_status status =
-      ext_pledge_host_call(ext_interface_host_session(s->host), (const uint8_t *)json, (size_t)n, &o, &b);
+      ext_pledge_host_call(s->host, (const uint8_t *)json, (size_t)n, &o, &b);
   free(json);
   if (!status && !(*doc = ext_parse(b.data, b.len)))
     status = EXT_PLEDGE_PROTOCOL;
@@ -315,6 +317,7 @@ static ext_pledge_status read_items(ext_interface_stream *s, yyjson_val *in, con
       !number_in(in, "limit", 1, EXT_PLEDGE_EVENT_MAX_BATCH, &limit))
     return EXT_PLEDGE_INVALID;
   int64_t deadline = mono_ms() + timeout;
+  int signaled = ext_host_signals(s->host); /* then a read need not wait in the guest */
   pthread_mutex_lock(&s->m);
   ext_pledge_status status = take_turn(s, READING, deadline, cancel);
   if (status) {
@@ -327,7 +330,7 @@ static ext_pledge_status read_items(ext_interface_stream *s, yyjson_val *in, con
       break;
     }
     int64_t left = deadline - mono_ms();
-    int64_t wait = s->signaled || left < 0 ? 0 : left < EXT_PLEDGE_EVENT_MAX_WAIT_MS ? left : EXT_PLEDGE_EVENT_MAX_WAIT_MS;
+    int64_t wait = signaled || left < 0 ? 0 : left < EXT_PLEDGE_EVENT_MAX_WAIT_MS ? left : EXT_PLEDGE_EVENT_MAX_WAIT_MS;
     int64_t after = s->after;
     uint64_t seen = s->signals;
     char payload[640];
@@ -361,7 +364,7 @@ static ext_pledge_status read_items(ext_interface_stream *s, yyjson_val *in, con
     }
     free(text);
     /* Nothing yet. A guest that signals is asked again when it does; the timer covers a lost signal. */
-    int64_t again = mono_ms() + (s->signaled ? s->poll_ms : 0);
+    int64_t again = mono_ms() + (signaled ? s->poll_ms : 0);
     for (;;) {
       if (s->closing)
         status = EXT_PLEDGE_CLOSED;

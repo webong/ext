@@ -15,6 +15,26 @@ the guest. Close sessions and registries when finished. Installed packages use
 `cengine/pledge/host`. `Library.Objects()` exposes the described C library
 interface, including package-store and trust operations.
 
+`Session.OpenStream` starts an event stream of the guest (`ext.stream/v2`,
+[ADR](../../../../docs/adr-event-streams.md)), and `ResumeStream` reads one on after a saved position:
+
+```go
+stream, err := session.OpenStream(ctx, parameters, pledge.StreamOptions{})
+for {
+	batch, err := stream.Read(ctx, 0) // waits for items, or the end
+	if err != nil { return err }
+	if n := len(batch.Items); n > 0 {
+		// store batch.Items first, then let the guest forget them:
+		stream.Ack(batch.Items[n-1].Seq)
+	}
+	if batch.Ended() { break }
+}
+```
+
+`Send` and `Stop` go through while a `Read` waits. A `Read` given up through its context leaves the
+session and the position as they were. A Go guest serves streams with
+`engine/plugin/guest/eventstream`.
+
 Two subpackages hold host conventions that need no library at all:
 
 - [`home`](home): Ext's per-user roots (`Config`, `Packages`, `Adapters`, `Intelligence`, with

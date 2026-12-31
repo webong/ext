@@ -70,6 +70,7 @@ func Run(t *testing.T, name string, lib *pledge.Library) {
 	t.Run("SessionPreservesCallerContextAndTransportError", func(t *testing.T) { sessionPreservesCallerContext(t, lib) })
 	t.Run("RunPackage", func(t *testing.T) { runPackage(t, lib) })
 	t.Run("PackageWriter", func(t *testing.T) { packageWriter(t, lib) })
+	t.Run("EventStreams", func(t *testing.T) { eventStreams(t, lib) })
 }
 
 // packageWriter holds the home's writer lock to one owner at a time, creating the home if needed.

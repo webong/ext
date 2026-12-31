@@ -113,6 +113,7 @@ var GuestPackages = []string{
 	"github.com/webong/ext/pkg/ext-go/engine/plugin",
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/author",
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/capability",
+	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/eventstream",
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/instance",
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/stream",
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/inprocess",

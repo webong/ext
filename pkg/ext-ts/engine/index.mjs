@@ -197,11 +197,53 @@ export function loadEngine(addonPath){
    }
    route(from,to){const f=end(from,'from'),t=end(to,'to');this.#object.call('route',{name:f.name,version:f.version,operation:f.operation,target_name:t.name,target_version:t.version,target_operation:t.operation});}
  }
+ const starting=Symbol('start');
+ /** One event stream of a guest, on the engine's stream object: the engine keeps the position,
+  * checks that no item is missing and waits for the guest's signals. One read runs at a time. */
+ class EventStream{
+   #object;#detached;
+   constructor(config,detached){this.#object=new EngineObject(config);this.#detached=detached;}
+   [starting](signal){return this.#object.submit('start',{},signal);}
+   /** The items after the last ones read, at most limit, once there are any or the stream has ended:
+    * {items:[{seq,value}],state,error?}. After timeout milliseconds (absent: as long as it takes)
+    * there are none and state is running. After a failure the same read gets the same items. */
+   async read({timeout:most,limit=256,signal}={}){
+     const until=most===undefined?Infinity:Date.now()+natural(most,'timeout');
+     while(true){
+       const batch=await this.#object.submit('read',{timeout_ms:Math.min(30_000,Math.max(0,until-Date.now())),limit},signal);
+       if(batch.items.length||batch.state!=='running'||Date.now()>=until)return batch;
+     }
+   }
+   /** Every item up to seq is stored, so the guest may forget them; it is told with the next read. */
+   ack(seq){this.#object.call('ack',{seq});}
+   /** Every item to the end, each acknowledged when the next is asked for. A failed stream throws
+    * an Error with the code of its work after the last item. */
+   async *[Symbol.asyncIterator](){
+     while(true){
+       const {items,state,error}=await this.read();
+       for(const item of items){yield item;this.ack(item.seq);}
+       if(state==='failed')throw Object.assign(new Error(error.message),{code:error.code,...(error.retryAfterMilliseconds?{retryAfterMilliseconds:error.retryAfterMilliseconds}:{})});
+       if(state!=='running')return;
+     }
+   }
+   /** Gives the work one input. capacity: the guest's queue is full; sequence: the work has ended.
+    * After any other failure, sending the same value again has no second effect. */
+   async send(value,options){await this.#object.submit('send',{value:value??null},options?.signal);}
+   /** Asks the work to end; what it still produces is read as before. */
+   async stop(){await this.#object.submit('stop',{});}
+   /** What to keep to read the stream on later. A host that stores items keeps the number of the
+    * last one it stored as after, not the last one read. */
+   position(){const {id,lifetime,after,input}=this.#object.call('position');return {id,lifetime,after,input};}
+   /** Has the guest forget the stream, stopping its work, and releases it here. */
+   async close(){try{await this.#object.submit('close',{});}finally{this.detach();}}
+   /** Releases the stream here and leaves it in the guest. Its calls reject as closed. */
+   detach(){this.#object.close();this.#detached();}
+ }
  // Answers to events the host asks: a policy allows unless it returns false or fails; a reverse
  // handler answers {payload} or {error}, and one that fails is the engine's own failure.
  const SERVICE_FAILED={code:'operation_failed',message:'host service failed'};
  class Host{
-   #object;#policy;#calls=new Map();#next=0;#eventTimeout=30_000;#registrations=[];#closed=false;
+   #object;#policy;#calls=new Map();#next=0;#eventTimeout=30_000;#registrations=[];#streams=new Set();#closed=false;
    constructor(options){
      if(typeof options?.verify!=='function'||typeof options.authorize!=='function')throw new TypeError('verify and authorize are required');
      if(options.observe!==undefined&&typeof options.observe!=='function')throw new TypeError('observe must be a function');
@@ -277,11 +319,24 @@ export function loadEngine(addonPath){
    start(options){return this.#invoke('start',{},options);}
    invoke(envelope,options){return this.#invoke('invoke',{request:envelope},options);}
    call(contract,operation,payload,options){return this.#invoke('call',{call:{contract,operation,payload}},options);}
+   /** Starts an event stream of the guest (ext.stream/v2); parameters is what the guest opens it with.
+    * The engine takes the guest's signals itself, so this needs no options.reverse. */
+   openStream(parameters,options){return this.#stream({parameters:parameters??null},options);}
+   /** Reads a stream on, on this session or a new one, from its position(). When it did not survive,
+    * the first read rejects as not_found. */
+   resumeStream({id,after=0,input=0},options){return this.#stream({id:text(id,'id'),after,input},options);}
+   async #stream(config,options={}){
+     if(this.#closed)throw engineError('closed',CLOSED);
+     const stream=new EventStream({...config,object:'stream',host:this.#object.handle,call_timeout_ms:timeout(options.callTimeout),poll_ms:timeout(options.poll??5_000)},()=>this.#streams.delete(stream));
+     this.#streams.add(stream);
+     try{await stream[starting](options.signal);return stream;}catch(error){stream.detach();throw error;}
+   }
    async drain(options){await this.#invoke('drain',{},options);this.close();}
    /** Closes the host: it leaves every registry it serves in first, and its calls reject as closed. */
    close(){
      if(this.#closed)return;
      this.#closed=true;
+     for(const stream of [...this.#streams])stream.detach();
      for(const {registry,name,version} of this.#registrations.splice(0)){try{registry.unregister({name,version});}catch{}}
      this.#object.close();
    }

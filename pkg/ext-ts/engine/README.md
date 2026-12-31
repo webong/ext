@@ -138,6 +138,22 @@ drop events, and observer exceptions never affect plugin calls. Use it for
 telemetry, not authorization or durable audit records. Import this module as `ext-io/plugin/engine`
 when consuming the package, and supply the explicitly selected addon path.
 
+## Event streams
+
+```js
+const stream = await host.openStream({ path: '/var/log/app.log' });
+for await (const { seq, value } of stream) await store(seq, value); // acknowledged when the next is asked for
+await stream.close();                                               // a failed stream throws its error
+```
+
+`stream.read({timeout, limit, signal})` with `stream.ack(seq)` is the same by hand, `stream.send(value)`
+gives the work input and `stream.stop()` asks it to end, beside a read that waits. To read on after a
+lost session, keep `stream.position()` with the number of the last item stored as `after` and give it
+to `host.resumeStream` on the next one. `detach` only releases the stream here; `close` has the guest
+forget it. The engine takes the guest's signals itself, so this needs no `reverse` option. The
+contract is `ext.stream/v2` ([event streams](../../../docs/adr-event-streams.md)); `Streams` below is
+the manager of the older pull streams.
+
 ## Resource managers
 
 `new engine.Instances({create, dispose, validate, capacity})` wraps the C

@@ -56,7 +56,49 @@ export interface GuestOptions { descriptor: unknown; maxCallDuration?: number; h
 export interface Host {
  start(options?: CallOptions): Promise<null>; invoke(envelope: unknown, options?: CallOptions): Promise<unknown>;
  call(contract: {name: string; version: string}, operation: string, payload?: unknown, options?: CallOptions): Promise<unknown>;
+ /** Starts an event stream of the guest (`ext.stream/v2`); `parameters` is what the guest opens it
+  * with. The engine takes the guest's signals itself, so this needs no `HostOptions.reverse`. */
+ openStream(parameters?: unknown, options?: EventStreamOptions): Promise<EventStream>;
+ /** Reads a stream on, on this session or a new one, from its `position()`. When it did not
+  * survive, the first read rejects as `not_found`. */
+ resumeStream(position: { id: string; after?: number; input?: number }, options?: EventStreamOptions): Promise<EventStream>;
+ /** Ends the session; its event streams reject as `closed`. */
  drain(options?: CallOptions): Promise<void>; close(): void;
+}
+export interface EventStreamOptions {
+ /** Milliseconds each call to the guest has, at least 2000 (default 30000). One that runs past it ends the session, as any call does. */
+ callTimeout?: number;
+ /** Milliseconds a read waits for the guest's signal before it asks again (default 5000). */
+ poll?: number;
+ signal?: AbortSignal;
+}
+export interface EventStreamItem { seq: number; value: unknown }
+/** `state` is `running`, `done`, `stopped` or `failed` (with `error`); the last three come with or after the last item. */
+export interface EventStreamBatch { items: EventStreamItem[]; state: 'running' | 'done' | 'stopped' | 'failed'; error?: { code: string; message: string; retryAfterMilliseconds?: number } }
+/** One event stream of a guest. The engine keeps the position, checks that no item is missing and
+ * waits for the guest's signals. One read runs at a time; the other calls may run beside it.
+ * Iterating it gives every item to the end, each acknowledged when the next is asked for, and throws
+ * an Error with the `code` of the work's failure after the last. */
+export interface EventStream extends AsyncIterable<EventStreamItem> {
+ /** The items after the last ones read, at most `limit` (256), once there are any or the stream has
+  * ended; none after `timeout` milliseconds (absent: as long as it takes). After a failure or an
+  * aborted signal the same read gets the same items. */
+ read(options?: { timeout?: number; limit?: number; signal?: AbortSignal }): Promise<EventStreamBatch>;
+ /** Every item up to `seq` is stored, so the guest may forget them; it is told with the next read.
+  * The guest stops producing once it keeps as many items as it allows. */
+ ack(seq: number): void;
+ /** Gives the work one input. `capacity`: the guest's queue is full; `sequence`: the work has ended.
+  * After any other failure, sending the same value again has no second effect. */
+ send(value: unknown, options?: { signal?: AbortSignal }): Promise<void>;
+ /** Asks the work to end; what it still produces is read as before. */
+ stop(): Promise<void>;
+ /** What to keep to read the stream on later. A host that stores items keeps the number of the last
+  * one it stored as `after`, not the last one read. */
+ position(): { id: string; lifetime: 'session' | 'process' | 'durable' | null; after: number; input: number };
+ /** Has the guest forget the stream, stopping its work, and releases it here. */
+ close(): Promise<void>;
+ /** Releases the stream here and leaves it in the guest. */
+ detach(): void;
 }
 export interface Guest { descriptor(): Promise<unknown>; invoke(envelope: unknown, options?: CallOptions): Promise<unknown>; close(): void }
 export interface ManagerContext { timeout: number; signal: AbortSignal }

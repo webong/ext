@@ -15,6 +15,7 @@
   "files": [
     "index.mjs",
     "index.d.mts",
+    "event-streams.mjs",
     "node.mjs",
     "node.d.mts",
     "engine/index.mjs",
@@ -28,6 +29,6 @@
     "./plugin/node": { "types": "./node.d.mts", "default": "./node.mjs" },
     "./plugin/engine": { "types": "./engine/index.d.mts", "default": "./engine/index.mjs" }
   },
-  "scripts": { "test": "node --test test.mjs frames.test.mjs router.test.mjs" },
+  "scripts": { "test": "node --test test.mjs frames.test.mjs router.test.mjs event-streams.test.mjs" },
   "engines": { "node": ">=22" }
 }

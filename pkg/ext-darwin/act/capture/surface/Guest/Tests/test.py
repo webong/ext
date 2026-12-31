@@ -1,11 +1,14 @@
 """Attaches to the desktop this runs on and follows a window of its own there.
 
-test.py GUEST WINDOW    ExtSurfaceGuest, and window.swift compiled; scripts/surface-desktop-darwin.sh runs it
+test.py GUEST WINDOW [--input]    ExtSurfaceGuest, and window.swift compiled; scripts/surface-desktop-darwin.sh runs it
+
+With --input it also takes the focus and uses the mouse, which needs the Accessibility permission.
 """
 import importlib.util
 import os
 import subprocess
 import sys
+import threading
 
 here = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("linux", os.path.join(here, "../../../../../../ext-linux/act/desktop/guest/test.py"))
@@ -15,14 +18,54 @@ DESKTOP, code = linux.DESKTOP, linux.code
 KINDS = ["window-opened", "window-moved", "window-closed"]
 
 
-def main(binary, program):
+def pointer(guest, tell, said, target):
+    """Clicks, drags and scrolls the window, which has to see exactly that."""
+    def focused():
+        tell("focus?")
+        return linux.until(lambda: said and said[-1].startswith("focus") and said[-1]) == "focus true"
+
+    def send(**what):
+        guest.call("ext.system.surface", "input", {"target": target, "input": what, "max_text_runes": 100, "timeout_ms": 5000})
+
+    def saw(*lines):
+        linux.until(lambda: len(said) >= len(lines))
+        assert said == list(lines), said
+        said.clear()
+
+    point = {"x": 60, "y": 60}
+    assert code(lambda: send(kind="pointer-click", point=point)) == "not_focused"
+    tell("focus")
+    linux.until(focused)
+    said.clear()
+    send(kind="pointer-click", point=point)
+    saw("down 60 60", "up 60 60")
+    send(kind="pointer-click", point={"x": 70, "y": 65}, button="right")
+    saw("right-down 70 65", "right-up 70 65")
+    send(kind="pointer-drag", point=point, end={"x": 100, "y": 80})
+    linux.until(lambda: said and said[-1] == "up 100 80")
+    assert said[0] == "down 60 60" and "drag 100 80" in said, said
+    said.clear()
+    send(kind="pointer-scroll", point=point, delta_y=-5)
+    saw("scroll 60 60")
+    assert code(lambda: send(kind="pointer-click", point={"x": 160, "y": 0})) == "invalid"
+    for what in ({"kind": "pointer-move", "point": point}, {"kind": "keyboard-text", "text": "a"}, {"kind": "keyboard-key", "key": "enter"}):
+        assert code(lambda: send(**what)) == "unsupported", what  # macOS can't aim these at one window
+    assert not said, said
+    print("mouse ok", flush=True)
+
+
+def main(binary, program, *options):
     guest = linux.Guest(binary)
     attached = guest.call(DESKTOP, "attach", {})
     desktop = attached["desktop"]
     assert "boundary" not in attached and attached["features"]["keyboard"] == "unsupported", attached
     print("features", attached["features"], flush=True)
     assert guest.call(DESKTOP, "describe", {"desktop": desktop})["state"] == "running"
-    app = subprocess.Popen([program], stdin=subprocess.PIPE, text=True)
+    if options == ("--input",) and attached["features"]["pointer"] != "available":
+        sys.exit("the program that runs this has no Accessibility permission")
+    app = subprocess.Popen([program], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    said = []
+    threading.Thread(target=lambda: [said.append(line.strip()) for line in app.stdout], daemon=True).start()
     seen = {"cursor": guest.call(DESKTOP, "wait", {"desktop": desktop, "after": "", "events": KINDS, "limit": 256, "timeout_ms": 1})["cursor"]}
 
     def tell(what):
@@ -58,6 +101,8 @@ def main(binary, program):
             shot = guest.call("ext.system.surface", "capture", {"target": target, "max_pixels": 1 << 24, "max_bytes": 8 << 20, "timeout_ms": 5000})
             assert shot["format"] == "image/png", shot
             print("captured", shot["width"], shot["height"], flush=True)
+        if options == ("--input",):
+            pointer(guest, tell, said, {k: v for k, v in record()[0].items() if k != "window"})
         tell("hide")
         linux.until(lambda: not record()[0]["on_screen"], 5)
         tell("open")

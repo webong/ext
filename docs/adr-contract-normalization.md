@@ -66,6 +66,17 @@ knowing whether CTX, CTN, or CTO exists.
    verification, and audit for any future capability without adding domain-specific engine
    code.
 
+   An operation keeps its own name in the call (`generate`, `infer`): the engine routes,
+   authorizes and trusts by contract and operation, and the envelope is the call's payload.
+   `contract.json` says so with `"envelope": "ext.io/v1"` and a `verb` for each operation:
+   `observe` for one that only reads, `execute` for one that acts or spends. The operation's
+   request and result are the envelopes' `data`, always objects. A result has the outcome `ok`;
+   a failed call has no envelope, it fails with an error code of the contract. The host chooses
+   the `claim` of an `execute`: an ID of the work, and in a session every call has the one the
+   session was opened with. The items of an `ext.stream/v1` stream are not wrapped. `ext.action/v1`
+   and `ext.intelligence.*` use the envelope. `ext.sandbox.admission/v1` and
+   `ext.content.verify/v1` do not yet.
+
 ## Normalization table
 
 | Current name / home | Normalized contract | Owning engine library | Canonical fixtures | Provider(s) |
@@ -75,7 +86,7 @@ knowing whether CTX, CTN, or CTO exists.
 | `ctx.adapter/v1` (legacy metadata) | `ext.adapter/v1` (plus `ext.adapter/2.0`, `ext.launcher/v1`, `ext.io/v1`) | `lib/pledge` | `lib/pledge/testdata/v1` | All adapters |
 | `ext.action/v1` (`src/ctx/system/service/action`) | `ext.action/v1` (unchanged name) | `lib/agenda` + `lib/ledger` | `tests/fixtures/system/action/v1` | Installer adapters; driven by any host |
 | `src/ctx/system`, `src/ctx/web` | `ext.system.*`, `ext.web.*` | `lib/pledge` + `lib/ledger` | `tests/fixtures/system/`, `tests/fixtures/web/` | Platform packages & addons |
-| `src/ctn/contract/*` (`inference.provider`, `model.tensor`, `intelligence.perception`, `intelligence.realtime`) | `ext.intelligence.*` (or keep agnostic names with fixtures outside `src/ctn`) | `lib/pledge` (schema/route) | `tests/fixtures/intelligence/` | Model/inference adapters |
+| `src/ctn/contract/*` (`inference.provider`, `model.tensor`, `intelligence.perception`, `intelligence.realtime`) | `ext.intelligence.inference/v1`, `ext.intelligence.tensor/v1`, `ext.intelligence.perception/v1`, `ext.intelligence.realtime/v1` | `lib/pledge` (schema/route) | `tests/fixtures/intelligence/` | Model/inference adapters |
 | `src/cto/sandbox` | `ext.sandbox/v1` | `lib/pledge` (schema/route) | `tests/fixtures/sandbox/` | CTO, or any runner or sandbox addon |
 
 Third-party consumer contracts (such as Cymonkey's `content.provider/v1`,
@@ -89,9 +100,9 @@ stay outside `ext.*`.
 2. **Move schemas & fixtures to capability directories** (`tests/fixtures/sandbox/admission/v1`,
    `tests/fixtures/content/verify/v1`; `tests/fixtures/intelligence/` next) and publish the
    normalized `ext.<capability>/v1` contract schemas. Done for `sandbox/admission/v1` and
-   `content/verify/v1` (2026-12-23), and for `inference.provider/v1`, `model.tensor/v1` and
-   `intelligence.realtime/v1` in `tests/fixtures/intelligence`, which keep their names
-   (2026-12-31). `intelligence.perception/v1` is next.
+   `content/verify/v1` (2026-12-23), and for the four `ext.intelligence.*` contracts
+   (2026-12-31), which were `inference.provider`, `model.tensor`, `intelligence.perception` and
+   `intelligence.realtime`. The old names are gone, without aliases.
 3. **Cut over CTO and CTN to normalized contracts & drop legacy aliases.** CTO now
    serves `ext.sandbox.admission/v1`, CTN serves `ext.content.verify/v1` and requires
    `ext.sandbox.admission/v1`, and the legacy `cto.admission/v1` and `ctn.verify/v1`

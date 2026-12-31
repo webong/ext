@@ -1,10 +1,12 @@
 {
-  "contract": "model.tensor",
+  "contract": "ext.intelligence.tensor",
   "version": "v1",
   "schema": "schema.json",
+  "envelope": "ext.io/v1",
   "operations": [
     {
       "name": "infer",
+      "verb": "execute",
       "request": "InferRequest",
       "result": "InferResponse"
     }

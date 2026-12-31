@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
-/** Plain Java test of the optional TFLite backend through model.tensor/v1. */
+/** Plain Java test of the optional TFLite backend through ext.intelligence.tensor/v1. */
 public final class ModelTensorGuestTests {
     private ModelTensorGuestTests() {}
 
@@ -31,23 +31,39 @@ public final class ModelTensorGuestTests {
             byte[] inputs = new byte[]{0, 0, 0, 64, 0, 0, 64, 64};
             StringBuilder request = new StringBuilder("{\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"1\",\"plugin\":")
                     .append("{\"id\":\"tflite\",\"revision\":\"r1\",\"version\":\"1.0.0\"},")
-                    .append("\"contract\":{\"name\":\"model.tensor\",\"version\":\"v1\"},")
+                    .append("\"contract\":{\"name\":\"ext.intelligence.tensor\",\"version\":\"v1\"},")
                     .append("\"operation\":\"infer\",\"surface\":\"action\",\"deadline\":\"2099-01-01T00:00:00Z\",")
-                    .append("\"payload\":{\"root\":");
+                    .append("\"payload\":{\"apiVersion\":\"ext.io/v1\",\"kind\":\"request\",\"verb\":\"execute\",")
+                    .append("\"capability\":\"ext.intelligence.tensor/v1\",\"claim\":\"call-1\",\"data\":{\"root\":");
             Json.quote(request, root.toString()).append(",\"reference\":\"tflite/sample@1\",\"inputs\":[")
                     .append("{\"shape\":[1,2],\"format\":\"float32\",\"data\":");
-            Json.quote(request, Base64.getEncoder().encodeToString(inputs)).append("}]}}");
+            Json.quote(request, Base64.getEncoder().encodeToString(inputs)).append("}]}}}");
             Identity identity = new Identity("tflite", "r1", "1.0.0");
             try (Guest guest = ModelTensorGuest.create(identity, new TfliteProvider(), call -> true)) {
                 byte[] response = guest.invoke(request.toString().getBytes(StandardCharsets.UTF_8));
                 Map<String, Object> envelope = Json.object(Json.parse(response));
                 Map<String, Object> payload = Json.object(envelope.get("payload"));
+                if (payload == null || !"ext.io/v1".equals(Json.string(payload.get("apiVersion"))) ||
+                        !"response".equals(Json.string(payload.get("kind"))) ||
+                        !"execute".equals(Json.string(payload.get("verb"))) ||
+                        !"ok".equals(Json.string(payload.get("outcome"))))
+                    throw new AssertionError("no envelope: " + new String(response, StandardCharsets.UTF_8));
+                payload = Json.object(payload.get("data"));
                 if (payload == null || !(payload.get("outputs") instanceof List<?> outputs) || outputs.size() != 1)
                     throw new AssertionError("missing output: " + new String(response, StandardCharsets.UTF_8));
                 Map<String, Object> output = Json.object(outputs.get(0));
                 byte[] bytes = Base64.getDecoder().decode(Json.string(output.get("data")));
                 if (!java.util.Arrays.equals(bytes, new byte[]{0, 0, (byte) 128, 64, 0, 0, (byte) 192, 64}))
                     throw new AssertionError("wrong TFLite output");
+            }
+            for (String[] change : new String[][]{{"\"execute\"", "\"observe\""}, {"\"claim\":\"call-1\",", ""},
+                    {"ext.intelligence.tensor/v1", "ext.intelligence.tensor/v2"}, {"\"kind\":\"request\"", "\"kind\":\"response\""}}) {
+                try (Guest guest = ModelTensorGuest.create(identity, new TfliteProvider(), call -> true)) {
+                    String response = new String(guest.invoke(request.toString().replace(change[0], change[1])
+                            .getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
+                    if (!response.contains("\"code\":\"invalid_input\""))
+                        throw new AssertionError("envelope without " + change[0] + " was accepted: " + response);
+                }
             }
             try (Guest denied = ModelTensorGuest.create(identity, new TfliteProvider(), call -> false)) {
                 String response = new String(denied.invoke(request.toString().getBytes(StandardCharsets.UTF_8)),

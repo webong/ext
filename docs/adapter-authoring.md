@@ -5,7 +5,7 @@ It can be written in Go, a shell language, or another language. A ready-to-run
 adapter needs a manifest, an executable for the target OS, and any runtime
 assets or dependencies that executable uses. This guide's command examples use
 the `ext.adapter/2.0` tool contract; a provider such as `xallet.app/tab/coreml` uses
-`model.tensor/v1` and is still a sealed Ext package.
+`ext.intelligence.tensor/v1` and is still a sealed Ext package.
 
 Use `ext` as the main installation entry point. The commands below use
 `ext package`. CTX and CTN consume installed adapters and do not manage them;

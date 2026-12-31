@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$comment": "inference.provider/v1: generation, embeddings, transcription and speech from a provider the caller chose. cases.json marks the rules this schema cannot state.",
+  "$comment": "ext.intelligence.inference/v1: generation, embeddings, transcription and speech from a provider the caller chose. cases.json marks the rules this schema cannot state.",
   "$defs": {
     "Empty": {
       "type": "object",
@@ -240,11 +240,20 @@
       ]
     },
     "ModelList": {
-      "type": "array",
-      "items": {
-        "$ref": "#/$defs/ModelInfo"
+      "type": "object",
+      "description": "The models a provider can serve.",
+      "properties": {
+        "models": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ModelInfo"
+          }
+        }
       },
-      "description": "The models a provider can serve."
+      "additionalProperties": false,
+      "required": [
+        "models"
+      ]
     },
     "TokenUsage": {
       "type": "object",

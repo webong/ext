@@ -67,11 +67,11 @@ func TestRealtimeHostGuestSession(t *testing.T) {
 	}
 	defer pluginSession.Close(ctx)
 	client := bridge.NewClient(pluginSession)
-	session, err := client.Open(ctx, domain.OpenRequest{APIVersion: domain.APIVersion, Model: "m"})
+	session, err := client.Open(ctx, domain.OpenRequest{Model: "m"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := client.Open(ctx, domain.OpenRequest{APIVersion: domain.APIVersion, Model: "m"}); err == nil {
+	if _, err := client.Open(ctx, domain.OpenRequest{Model: "m"}); err == nil {
 		t.Fatal("second live session accepted")
 	}
 	if err := session.SendText(ctx, "hello"); err != nil {

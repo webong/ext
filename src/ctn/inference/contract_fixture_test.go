@@ -9,19 +9,15 @@ import (
 )
 
 func TestContractFixtures(t *testing.T) {
-	var operations []string
-	for _, operation := range Operations() {
-		operations = append(operations, operation.Name)
-	}
 	contracttest.Check(t, contracttest.Dir(t, "intelligence", "inference", "v1"),
-		Protocol, operations,
+		Protocol, Operations(),
 		map[string]contracttest.Type{
 			"Empty":                 contracttest.Of[struct{}](),
 			"Limits":                contracttest.Of[inference.Limits](),
 			"ProviderInfo":          contracttest.Of[inference.ProviderInfo](),
 			"Health":                contracttest.Of[health](),
 			"ModelInfo":             contracttest.Of[inference.ModelInfo](),
-			"ModelList":             contracttest.Of[[]inference.ModelInfo](),
+			"ModelList":             contracttest.Of[modelList](),
 			"TokenUsage":            contracttest.Of[inference.TokenUsage](),
 			"MediaReference":        contracttest.Of[inference.MediaReference](),
 			"Part":                  contracttest.Of[inference.Part](),

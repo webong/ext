@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$comment": "intelligence.realtime/v1: one duplex model session. cases.json marks the rules this schema cannot state.",
+  "$comment": "ext.intelligence.realtime/v1: one duplex model session. cases.json marks the rules this schema cannot state.",
   "$defs": {
     "Empty": {
       "type": "object",
@@ -11,12 +11,6 @@
     "OpenRequest": {
       "type": "object",
       "properties": {
-        "apiVersion": {
-          "type": "string",
-          "enum": [
-            "intelligence.realtime/v1"
-          ]
-        },
         "model": {
           "type": "string",
           "minLength": 1,
@@ -29,7 +23,6 @@
       },
       "additionalProperties": false,
       "required": [
-        "apiVersion",
         "model"
       ]
     },

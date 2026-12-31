@@ -46,7 +46,7 @@ API key and an OpenAI-compatible endpoint such as
 `http://127.0.0.1:11434/v1`. A changed package needs a newly reviewed digest.
 
 The guest interfaces are portable. A non-Go guest can serve the same
-`inference.provider/v1` operations and Ext JSON-line process transport; the Go
+`ext.intelligence.inference/v1` operations and Ext JSON-line process transport; the Go
 package helper is only a convenience for Go-built executables. The package
 manifest, not the implementation language, controls discovery.
 

@@ -12,18 +12,15 @@ import (
 	"github.com/webong/ext/src/ctn/contract/inference"
 )
 
-const APIVersion = "intelligence.realtime/v1"
-
 // OpenRequest starts a caller-selected model session. Options are interpreted
 // only by the selected provider; no endpoint or credential is implicit.
 type OpenRequest struct {
-	APIVersion string          `json:"apiVersion"`
-	Model      string          `json:"model"`
-	Options    json.RawMessage `json:"options,omitempty"`
+	Model   string          `json:"model"`
+	Options json.RawMessage `json:"options,omitempty"`
 }
 
 func (r OpenRequest) Validate() error {
-	if r.APIVersion != APIVersion || strings.TrimSpace(r.Model) == "" || len(r.Model) > 256 || len(r.Options) > 1<<20 || len(r.Options) > 0 && !json.Valid(r.Options) {
+	if strings.TrimSpace(r.Model) == "" || len(r.Model) > 256 || len(r.Options) > 1<<20 || len(r.Options) > 0 && !json.Valid(r.Options) {
 		return fmt.Errorf("%w: invalid realtime open request", inference.ErrInvalidRequest)
 	}
 	if len(r.Options) > 0 {

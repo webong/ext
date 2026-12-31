@@ -59,12 +59,8 @@ func TestTensorContractRejectsInvalidInput(t *testing.T) {
 }
 
 func TestContractFixtures(t *testing.T) {
-	var operations []string
-	for _, operation := range bridge.Descriptor(plugin.Identity{}).Contracts[0].Operations {
-		operations = append(operations, operation.Name)
-	}
 	dir := contracttest.Dir(t, "intelligence", "tensor", "v1")
-	contracttest.Check(t, dir, bridge.Protocol, operations, map[string]contracttest.Type{
+	contracttest.Check(t, dir, bridge.Protocol, bridge.Descriptor(plugin.Identity{}).Contracts[0].Operations, map[string]contracttest.Type{
 		"Tensor": contracttest.Of[domain.Tensor](),
 		"InferRequest": contracttest.With(func(r bridge.InferRequest) error {
 			// The cases use POSIX roots. A host checks roots in its own path

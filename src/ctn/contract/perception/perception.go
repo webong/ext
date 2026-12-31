@@ -14,8 +14,6 @@ import (
 	"unicode/utf8"
 )
 
-const APIVersion = "intelligence.perception/v1"
-
 var ErrInvalid = errors.New("invalid perception value")
 
 const (
@@ -36,11 +34,10 @@ type Part struct {
 }
 
 type InterpretRequest struct {
-	APIVersion string `json:"apiVersion"`
-	RequestID  string `json:"requestId,omitempty"`
-	Model      string `json:"model"`
-	Parts      []Part `json:"parts"`
-	Prompt     string `json:"prompt,omitempty"`
+	RequestID string `json:"requestId,omitempty"`
+	Model     string `json:"model"`
+	Parts     []Part `json:"parts"`
+	Prompt    string `json:"prompt,omitempty"`
 }
 
 // Finding preserves the source part indexes for model-produced claims.
@@ -52,9 +49,8 @@ type Finding struct {
 }
 
 type InterpretResponse struct {
-	APIVersion string    `json:"apiVersion"`
-	RequestID  string    `json:"requestId,omitempty"`
-	Findings   []Finding `json:"findings"`
+	RequestID string    `json:"requestId,omitempty"`
+	Findings  []Finding `json:"findings"`
 }
 
 type Region struct {
@@ -75,16 +71,14 @@ type Observation struct {
 }
 
 type ObserveRequest struct {
-	APIVersion string `json:"apiVersion"`
-	RequestID  string `json:"requestId,omitempty"`
-	Model      string `json:"model"`
-	MediaType  string `json:"mediaType"`
-	Image      []byte `json:"image"`
-	Prompt     string `json:"prompt,omitempty"`
+	RequestID string `json:"requestId,omitempty"`
+	Model     string `json:"model"`
+	MediaType string `json:"mediaType"`
+	Image     []byte `json:"image"`
+	Prompt    string `json:"prompt,omitempty"`
 }
 
 type ObserveResponse struct {
-	APIVersion   string        `json:"apiVersion"`
 	RequestID    string        `json:"requestId,omitempty"`
 	Observations []Observation `json:"observations"`
 }
@@ -111,7 +105,7 @@ type Observer interface {
 func validID(id string) bool { return len(id) <= 128 && utf8.ValidString(id) }
 
 func (r InterpretRequest) Validate() error {
-	if r.APIVersion != APIVersion || !validID(r.RequestID) || strings.TrimSpace(r.Model) == "" || len(r.Model) > 256 || !utf8.ValidString(r.Model) || len(r.Prompt) > 16<<10 || !utf8.ValidString(r.Prompt) || len(r.Parts) == 0 || len(r.Parts) > maxParts {
+	if !validID(r.RequestID) || strings.TrimSpace(r.Model) == "" || len(r.Model) > 256 || !utf8.ValidString(r.Model) || len(r.Prompt) > 16<<10 || !utf8.ValidString(r.Prompt) || len(r.Parts) == 0 || len(r.Parts) > maxParts {
 		return fmt.Errorf("%w: invalid interpretation envelope", ErrInvalid)
 	}
 	size := len(r.Prompt)
@@ -141,7 +135,7 @@ func (r InterpretResponse) Validate(request InterpretRequest) error {
 	if err := request.Validate(); err != nil {
 		return err
 	}
-	if r.APIVersion != APIVersion || !validID(r.RequestID) || (request.RequestID != "" && r.RequestID != request.RequestID) || r.Findings == nil || len(r.Findings) > maxFindings {
+	if !validID(r.RequestID) || (request.RequestID != "" && r.RequestID != request.RequestID) || r.Findings == nil || len(r.Findings) > maxFindings {
 		return fmt.Errorf("%w: invalid interpretation response envelope", ErrInvalid)
 	}
 	size := 0
@@ -166,7 +160,7 @@ func (r InterpretResponse) Validate(request InterpretRequest) error {
 
 func (r ObserveRequest) Validate() error {
 	mediaType, _, mediaErr := mime.ParseMediaType(r.MediaType)
-	if r.APIVersion != APIVersion || !validID(r.RequestID) || strings.TrimSpace(r.Model) == "" || len(r.Model) > 256 || !utf8.ValidString(r.Model) || mediaErr != nil || !strings.HasPrefix(mediaType, "image/") || len(r.Image) == 0 || len(r.Image) > maxInputBytes || len(r.Prompt) > 16<<10 || !utf8.ValidString(r.Prompt) {
+	if !validID(r.RequestID) || strings.TrimSpace(r.Model) == "" || len(r.Model) > 256 || !utf8.ValidString(r.Model) || mediaErr != nil || !strings.HasPrefix(mediaType, "image/") || len(r.Image) == 0 || len(r.Image) > maxInputBytes || len(r.Prompt) > 16<<10 || !utf8.ValidString(r.Prompt) {
 		return fmt.Errorf("%w: invalid observation request", ErrInvalid)
 	}
 	return nil
@@ -176,7 +170,7 @@ func (r ObserveResponse) Validate(request ObserveRequest) error {
 	if err := request.Validate(); err != nil {
 		return err
 	}
-	if r.APIVersion != APIVersion || !validID(r.RequestID) || (request.RequestID != "" && r.RequestID != request.RequestID) || r.Observations == nil || len(r.Observations) > maxObservations {
+	if !validID(r.RequestID) || (request.RequestID != "" && r.RequestID != request.RequestID) || r.Observations == nil || len(r.Observations) > maxObservations {
 		return fmt.Errorf("%w: invalid observation response envelope", ErrInvalid)
 	}
 	for i, o := range r.Observations {

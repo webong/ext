@@ -12,6 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Ext.Privilege.Windows.Tests" />
+    <PackageReference Include="System.Diagnostics.EventLog" Version="8.0.2" />
     <Compile Remove="Tests/**/*.cs" />
   </ItemGroup>
 </Project>

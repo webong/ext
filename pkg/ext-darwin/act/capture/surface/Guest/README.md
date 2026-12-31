@@ -13,7 +13,8 @@ go. A window's record, without its `window` handle, is the `target` of `capture`
 needs no permission, and a record holds no title. It starts and closes nothing, so it declares no
 `create`, `launch` or `destroy`.
 
-`scripts/surface-desktop-darwin.sh` follows a window of its own on the desktop it runs on.
+`scripts/surface-desktop-darwin.sh` follows a window of its own on the desktop it runs on. With `--input` it also takes the
+focus and clicks, drags and scrolls in that window, for which the program that runs it needs Accessibility.
 
 The `ext-macos` release builds and seals `system.surface.darwin.zip`. Install
 and trust that package through `ext package` before CTX desktop commands use it.

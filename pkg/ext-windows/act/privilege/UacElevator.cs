@@ -175,12 +175,13 @@ public sealed class ShellExecuteUacExecutor : IUacExecutor
             new SecurityIdentifier(WellKnownSidType.BuiltinAdministratorsSid, null),
             PipeAccessRights.ReadWrite, AccessControlType.Allow));
 
+        // The rules above say who may connect. CurrentUserOnly can't be added: .NET refuses it beside rules.
         return NamedPipeServerStreamAcl.Create(
             pipeName,
             PipeDirection.InOut,
             maxNumberOfServerInstances: 1,
             PipeTransmissionMode.Byte,
-            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly,
+            PipeOptions.Asynchronous,
             inBufferSize: 65536,
             outBufferSize: 65536,
             security);

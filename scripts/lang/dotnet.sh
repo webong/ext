@@ -9,6 +9,7 @@ lang_cmd_test() {
   dotnet run --project pkg/ext-windows/act/capture/audio/Tests/Ext.Audio.Windows.Tests.csproj
   dotnet run --project pkg/ext-windows/act/clipboard/Tests/Ext.Clipboard.Windows.Tests.csproj
   dotnet run --project pkg/ext-windows/act/desktop/Tests/Ext.Desktop.Windows.Tests.csproj
+  dotnet run --project pkg/ext-windows/act/privilege/Tests/Ext.Privilege.Windows.Tests.csproj
   dotnet run --project pkg/ext-windows/act/capture/surface/Tests/Ext.System.Windows.Tests.csproj
   dotnet run --project pkg/ext-windows/net/Tests/Ext.Network.Windows.Tests.csproj
   dotnet run --project pkg/ext-windows/int/model/Tests/Ext.ML.Windows.Tests.csproj
@@ -27,6 +28,7 @@ lang_cmd_pack() {
     pkg/ext-windows/act/capture/audio/Ext.Audio.Windows.csproj \
     pkg/ext-windows/act/clipboard/Ext.Clipboard.Windows.csproj \
     pkg/ext-windows/act/desktop/Ext.Desktop.Windows.csproj \
+    pkg/ext-windows/act/privilege/Ext.Privilege.Windows.csproj \
     pkg/ext-windows/act/capture/surface/Ext.System.Windows.csproj \
     pkg/ext-windows/net/Ext.Network.Windows.csproj \
     pkg/ext-windows/web/Ext.Web.Windows.csproj \

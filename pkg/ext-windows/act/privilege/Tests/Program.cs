@@ -1,3 +1,6 @@
+using System.IO.Pipes;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using Ext.System.Windows;
 
@@ -6,17 +9,13 @@ static void Check(bool cond, string msg)
     if (!cond) throw new Exception("FAIL: " + msg);
 }
 
-sealed class StubExecutor(PrivilegeOutcome next) : IUacExecutor
+// Started by test 7 as the program with administrator rights: it answers over the pipe it is given.
+if (args is ["--ext-privilege-pipe", var given, .. var rest])
 {
-    public int Calls { get; private set; }
-    public string? LastPipe { get; private set; }
-
-    public PrivilegeOutcome Execute(string executablePath, IReadOnlyList<string> arguments, string pipeName, int timeoutMs)
-    {
-        Calls++;
-        LastPipe = pipeName;
-        return next;
-    }
+    using var answer = new NamedPipeClientStream(".", given[@"\\.\pipe\".Length..], PipeDirection.InOut);
+    answer.Connect(5000);
+    answer.Write(Encoding.UTF8.GetBytes(string.Join('|', rest)));
+    return 7;
 }
 
 string dir = Path.Combine(Path.GetTempPath(), "ext-win-priv-" + Guid.NewGuid().ToString("N"));
@@ -55,9 +54,54 @@ try
     Check(ShellExecuteUacExecutor.QuoteArgument("plain") == "plain", "plain arg");
     Check(ShellExecuteUacExecutor.QuoteArgument("a b") == "\"a b\"", "spaced arg");
 
+    if (OperatingSystem.IsWindows())
+    {
+        // 6. The pipe opens, takes a connection of this user, and lets in only this user and administrators.
+        string name = "ext-privilege-test-" + Guid.NewGuid().ToString("N");
+        using (NamedPipeServerStream server = ShellExecuteUacExecutor.CreateRestrictedPipe(name))
+        using (var client = new NamedPipeClientStream(".", name, PipeDirection.InOut))
+        {
+            Task connected = server.WaitForConnectionAsync();
+            client.Connect(5000);
+            Check(connected.Wait(5000), "the pipe takes a connection");
+            client.WriteByte(42);
+            Check(server.ReadByte() == 42, "the pipe carries what is written");
+            var allowed = server.GetAccessControl().GetAccessRules(true, true, typeof(SecurityIdentifier))
+                .Cast<PipeAccessRule>().Select(rule => $"{rule.AccessControlType} {rule.IdentityReference.Value}").Order().ToArray();
+            var expected = new[] { WindowsIdentity.GetCurrent().User!.Value, "S-1-5-32-544" }.Select(sid => $"Allow {sid}").Order().ToArray();
+            Check(allowed.SequenceEqual(expected), "who may connect: " + string.Join(", ", allowed));
+        }
+
+        // 7. The real executor, where this already has administrator rights and Windows asks nobody.
+        if (new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
+        {
+            string self = Environment.ProcessPath!;
+            string digest = PrivilegeValidation.Sha256File(self);
+            var ran = new UacElevator().Elevate(new PrivilegeRequest("c7", "pkg/a", "install", digest, self, digest, new[] { "a b", "c" }, 30_000));
+            Check(ran.ResultCode == PrivilegeResultCode.Failed && ran.ExitStatus == 7, $"the program's own exit code: {ran}");
+            Check(Encoding.UTF8.GetString(ran.Output!) == "a b|c", "what the program answered");
+            Console.WriteLine("ran a program with administrator rights");
+        }
+        else Console.WriteLine("skipped: running a program with administrator rights would ask for them");
+    }
+
     Console.WriteLine("Ext.Privilege.Windows tests passed");
 }
 finally
 {
     Directory.Delete(dir, recursive: true);
+}
+return 0;
+
+sealed class StubExecutor(PrivilegeOutcome next) : IUacExecutor
+{
+    public int Calls { get; private set; }
+    public string? LastPipe { get; private set; }
+
+    public PrivilegeOutcome Execute(string executablePath, IReadOnlyList<string> arguments, string pipeName, int timeoutMs)
+    {
+        Calls++;
+        LastPipe = pipeName;
+        return next;
+    }
 }

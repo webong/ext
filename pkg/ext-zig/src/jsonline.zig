@@ -75,20 +75,23 @@ fn writeLink(context: *anyopaque, bytes: []const u8) anyerror!void {
 // answered. When the input ends during a call, the call is answered and the session ends.
 pub fn serve(guest: *const author.Guest, conn: *Connection, a: w.Allocator) !void {
     defer conn.close();
-    var link: frames.Link = .{ .context = conn, .read = readLink, .write = writeLink };
+    const outlet = try frames.Outlet.create(a, conn, writeLink);
+    defer outlet.release();
+    defer outlet.end(); // before the connection closes
+    var link: frames.Link = .{ .context = conn, .read = readLink, .write = writeLink, .outlet = outlet };
     var hello = false;
     while (true) {
         var arena = std.heap.ArenaAllocator.init(a);
         defer arena.deinit();
         const scratch = arena.allocator();
-        const line = (try conn.readFrame(scratch, std.math.maxInt(i128))) orelse return;
+        const line = (try link.next(scratch)) orelse return;
         const bytes = if (!hello) blk: {
             try validateHello(scratch, try w.decode(scratch, line));
             hello = true;
             break :blk try w.encode(scratch, try w.response(scratch, "hello", try w.decode(scratch, try w.encode(scratch, guest.descriptor)), null));
         } else try guest.invokeBytes(scratch, line, &link);
         if (link.violated) return error.Protocol;
-        try conn.writeFrame(bytes, w.now() + w.timeout_ns);
+        try outlet.send(bytes);
     }
 }
 fn validateHello(a: w.Allocator, value: w.Value) !void {

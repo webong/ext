@@ -109,6 +109,25 @@ of `download-cases.json` against a local TLS origin, `testdata/origin.py`, which
 `openssl` and is skipped without `python3`. The fixtures are found through `-Dfixtures`, by default
 `lib/pledge/testdata/v1` of the repository; both tests skip when it is not there.
 
+A started `Host` reads an addon's event streams (`ext.stream/v2`,
+[event streams](../../../docs/adr-event-streams.md)) with `openStream(parameters, .{})`:
+
+```zig
+var stream = try host.openStream("{\"path\":\"build.log\"}", .{});
+defer stream.deinit(); // before the host; the addon keeps the stream until stream.close()
+while (true) {
+    var batch = try stream.read(.{}); // {"items":[{"seq":1,"value":...}],"state":"running"}
+    defer batch.deinit();
+    // ... store the items, then:
+    try stream.ack(last);
+}
+```
+
+`send(value)` gives the work one JSON value and `stop()` asks it to end; another thread may do so while
+one reads. The engine holds the position, checks that no item is missing, waits for the addon's signals
+and repeats what was lost. `position()` is what `resumeStream` takes to read on, in this session or a
+later one. `src/stream_tests.zig` reads the SDK's example, named by `EXT_ZIG_STREAMS_GUEST`.
+
 The guest handler uses the C copying result sink. It must cooperate with its
 remaining time and must not retain borrowed pointers. Instance/stream APIs are
 available through both ownership wrappers and `ffi`. Release all leases and join

@@ -436,6 +436,19 @@ static void sizes(void) {
   free(json);
   /* What the work writes is checked, and so is its error. */
   assert(ext_pledge_event_stream_write(f.e, (const uint8_t *)"{", 1, 0) == EXT_PLEDGE_INVALID);
+  /* An item or input nests at most as deep as an answer can carry. */
+  char deep[300], nested[130];
+  for (int levels = 60; levels <= 61; levels++) {
+    memset(nested, '[', (size_t)levels);
+    nested[levels] = '1';
+    memset(nested + levels + 1, ']', (size_t)levels);
+    nested[2 * levels + 1] = 0;
+    ext_pledge_status want = levels == 60 ? EXT_PLEDGE_OK : EXT_PLEDGE_INVALID;
+    int n = snprintf(deep, sizeof(deep), "{\"id\":\"%s\",\"input\":1,\"value\":%s}", f.id, nested);
+    assert(call(f.s, "host", "send", deep, (size_t)n, &out) == want);
+    ext_pledge_buffer_free(&out);
+    assert(ext_pledge_event_stream_write(f.e, (const uint8_t *)nested, strlen(nested), 0) == want);
+  }
   assert(ext_pledge_event_stream_finish(f.e, "", NULL) == EXT_PLEDGE_INVALID);
   assert(ext_pledge_event_stream_finish(f.e, "\xff", NULL) == EXT_PLEDGE_INVALID);
   assert(!ext_pledge_event_stream_finish(f.e, "exit", "a \"quoted\" reason"));

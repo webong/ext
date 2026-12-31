@@ -178,7 +178,10 @@ if wants_binding rust; then
 fi
 if wants_binding zig; then
   "$zig_bin" fmt --check pkg/ext-zig/engine
-  "$zig_bin" build --build-file pkg/ext-zig/engine/build.zig -Dengine-include="$PWD/lib/pledge/include" -Dengine-lib="$build_dir/release" -Dshared="$([[ "$linkage" == dynamic ]] && echo true || echo false)" test
+  # The binding reads the event streams of the SDK's example.
+  "$zig_bin" build --build-file pkg/ext-zig/build.zig --prefix "$build_dir/zig-sdk"
+  EXT_ZIG_STREAMS_GUEST="$build_dir/zig-sdk/bin/ext-zig-streams" \
+    "$zig_bin" build --build-file pkg/ext-zig/engine/build.zig -Dengine-include="$PWD/lib/pledge/include" -Dengine-lib="$build_dir/release" -Dshared="$([[ "$linkage" == dynamic ]] && echo true || echo false)" test
 fi
 if wants_host rust; then
   EXT_ENGINE_LINK="ext_pledge=$build_dir/release/$rust_link" EXT_ENGINE_LDFLAGS="-lpthread -lm" RUSTFLAGS="-C link-arg=-Wl,-rpath,$build_dir/release" cargo build "${rust_features[@]}" --locked --manifest-path pkg/ext-rust/Cargo.toml --example engine_host

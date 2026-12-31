@@ -158,6 +158,16 @@ pub const Host = struct {
         try check(ffi.ext_pledge_host_call_progress(self.raw, request.ptr, request.len, &o, &p, &out.raw));
         return out;
     }
+    /// Opens an event stream (`ext.stream/v2`) of the plugin with `parameters`, any JSON value. The host
+    /// must be started, and outlive the stream. `error.Unsupported` when the plugin has none.
+    pub fn openStream(self: *const Host, parameters: []const u8, options: EventStreamOptions) Error!EventStream {
+        return EventStream.init(self, "{{\"parameters\":{s}}}", .{parameters}, options);
+    }
+    /// Reads on in a stream opened before, on this session or an earlier one if the stream outlives it.
+    pub fn resumeStream(self: *const Host, at: EventStreamPosition, options: EventStreamOptions) Error!EventStream {
+        for (at.id) |b| if (b < 0x20 or b == '"' or b == '\\') return error.Invalid;
+        return EventStream.init(self, "{{\"id\":\"{s}\",\"after\":{d},\"input\":{d}}}", .{ at.id, at.after, at.input }, options);
+    }
     pub fn drain(self: *const Host, options: CallOptions) Error!void {
         var o = options.raw();
         try check(ffi.ext_pledge_host_drain_with_options(self.raw, &o));
@@ -171,6 +181,91 @@ pub const Host = struct {
     pub fn deinit(self: *Host) void {
         ffi.ext_pledge_host_destroy(self.raw);
         self.raw = null;
+    }
+};
+/// JSON text an engine object answered. Owned: call deinit once.
+pub const Text = struct {
+    raw: [*c]u8 = null,
+    len: usize = 0,
+    pub fn bytes(self: *const Text) []const u8 {
+        return if (self.len == 0) &.{} else self.raw[0..self.len];
+    }
+    pub fn deinit(self: *Text) void {
+        ffi.ext_pledge_free(self.raw);
+        self.* = .{};
+    }
+};
+/// The time each call to the plugin has (at least 2000), and how long a read waits for the plugin's
+/// signal before it asks again. Zero takes the defaults, 30000 and 5000.
+pub const EventStreamOptions = struct { call_timeout_ms: u32 = 0, poll_ms: u32 = 0 };
+/// Where to read on: the stream's id, the last item kept, and the inputs sent (`EventStream.position`).
+pub const EventStreamPosition = struct { id: []const u8, after: u64 = 0, input: u64 = 0 };
+/// The host's side of one event stream. The engine holds the position, checks that no item is missing,
+/// waits for the plugin's signals and repeats what was lost. Values go in and out as JSON. Several
+/// threads may use it, such as one that reads and one that sends. Deinit it, with no call on it running,
+/// before the host; the plugin keeps the stream, which `close` has it forget.
+pub const EventStream = struct {
+    handle: u64,
+    fn init(host: *const Host, comptime format: []const u8, args: anytype, options: EventStreamOptions) Error!EventStream {
+        const a = std.heap.c_allocator;
+        const named = try std.fmt.allocPrint(a, format, args);
+        defer a.free(named);
+        const calls = if (options.call_timeout_ms == 0) 30_000 else options.call_timeout_ms;
+        const poll = if (options.poll_ms == 0) 5_000 else options.poll_ms;
+        const config = try std.fmt.allocPrint(a, "{s},\"call_timeout_ms\":{d},\"poll_ms\":{d}}}", .{ named[0 .. named.len - 1], calls, poll });
+        defer a.free(config);
+        var self: EventStream = .{ .handle = 0 };
+        try check(ffi.ext_pledge_host_open_stream(host.raw, config.ptr, config.len, &self.handle));
+        errdefer self.deinit();
+        try self.run("start", "{}");
+        return self;
+    }
+    /// Waits up to `timeout_ms` for items after the last ones read: `{"items":[{"seq","value"}],"state"}`.
+    /// `state` is `running`, `done`, `stopped` or `failed`, the last with `error`. After any failure the
+    /// same read gets the same items. `error.NotFound`: the stream did not survive.
+    pub fn read(self: *const EventStream, limits: struct { timeout_ms: u32 = 30_000, limit: u32 = 256 }) Error!Text {
+        var input: [64]u8 = undefined;
+        return self.call("read", std.fmt.bufPrint(&input, "{{\"timeout_ms\":{d},\"limit\":{d}}}", .{ limits.timeout_ms, limits.limit }) catch unreachable);
+    }
+    /// Says that every item up to `seq` is stored, so the plugin may forget them. A plugin that keeps as
+    /// many as it may produces no more until then.
+    pub fn ack(self: *const EventStream, seq: u64) Error!void {
+        var input: [40]u8 = undefined;
+        try self.run("ack", std.fmt.bufPrint(&input, "{{\"seq\":{d}}}", .{seq}) catch unreachable);
+    }
+    /// Sends one JSON value to the work. `error.Capacity`: its queue is full; `error.Sequence`: it has ended.
+    pub fn send(self: *const EventStream, value: []const u8) Error!void {
+        const input = try std.fmt.allocPrint(std.heap.c_allocator, "{{\"value\":{s}}}", .{value});
+        defer std.heap.c_allocator.free(input);
+        try self.run("send", input);
+    }
+    /// Asks the work to end. What it still produces is read as before.
+    pub fn stop(self: *const EventStream) Error!void {
+        try self.run("stop", "{}");
+    }
+    /// `{"id","lifetime","after","ack","input"}`: what `Host.resumeStream` takes. Keep the last item
+    /// stored rather than `after`, the last one read.
+    pub fn position(self: *const EventStream) Error!Text {
+        return self.call("position", "{}");
+    }
+    /// Has the plugin forget the stream, stopping its work if it runs.
+    pub fn close(self: *const EventStream) Error!void {
+        try self.run("close", "{}");
+    }
+    pub fn deinit(self: *EventStream) void {
+        _ = ffi.ext_pledge_close(self.handle);
+        self.handle = 0;
+    }
+    /// Any operation of the engine's `stream` object, such as `submit` and `results` for an event loop.
+    pub fn call(self: *const EventStream, operation: [:0]const u8, input: []const u8) Error!Text {
+        var out: Text = .{};
+        errdefer out.deinit();
+        try check(ffi.ext_pledge_call(self.handle, operation.ptr, input.ptr, input.len, @ptrCast(&out.raw), &out.len));
+        return out;
+    }
+    fn run(self: *const EventStream, operation: [:0]const u8, input: []const u8) Error!void {
+        var out = try self.call(operation, input);
+        out.deinit();
     }
 };
 /// One end of a registry edge: a contract and an operation in it.
@@ -1472,6 +1567,7 @@ test "the package store bounds an artifact" {
 }
 
 test {
+    _ = @import("stream_tests.zig");
     _ = download;
 }
 

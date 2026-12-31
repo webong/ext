@@ -91,7 +91,8 @@ pub fn Method(comptime Input: type, comptime Output: type) type {
         }.check,
     };
 }
-const Entry = struct { contract: w.Ref, operation: w.Operation, handler: *const fn (*Context, w.Request, A) anyerror!w.Value };
+pub const Handler = *const fn (?*anyopaque, *Context, w.Request, A) anyerror!w.Value;
+const Entry = struct { contract: w.Ref, operation: w.Operation, handler: Handler, user: ?*anyopaque };
 pub const Policy = *const fn (w.Request) anyerror!void;
 pub const Registry = struct {
     allocator: A,
@@ -115,9 +116,8 @@ pub const Registry = struct {
         try w.validate(arena.allocator(), try self.descriptor(arena.allocator()));
     }
     pub fn register(self: *Registry, comptime Input: type, comptime Output: type, comptime method: Method(Input, Output), comptime handler: fn (*Context, w.Request, Input) anyerror!Output) !void {
-        for (self.entries.items) |e| if (w.eq(u8, e.contract.name, method.contract.name) and w.eq(u8, e.contract.version, method.contract.version) and w.eq(u8, e.operation.name, method.operation.name)) return error.Invalid;
         const Dispatcher = struct {
-            fn dispatch(ctx: *Context, r: w.Request, a: A) !w.Value {
+            fn dispatch(_: ?*anyopaque, ctx: *Context, r: w.Request, a: A) !w.Value {
                 const input = w.typed(Input, a, r.payload) catch |err| switch (err) {
                     error.OutOfMemory => return err,
                     else => return ctx.fail(.{ .code = "invalid_input", .message = "request payload does not satisfy operation contract" }),
@@ -128,7 +128,13 @@ pub const Registry = struct {
                 return w.decode(a, try w.encode(a, output));
             }
         };
-        try self.entries.append(self.allocator, .{ .contract = method.contract, .operation = method.operation, .handler = Dispatcher.dispatch });
+        try self.registerRaw(method.contract, method.operation, Dispatcher.dispatch, null);
+    }
+    // As register, for a handler that takes the payload and answers as JSON trees. user is passed to it
+    // and must outlive the guest. The answer lives in the call's allocator.
+    pub fn registerRaw(self: *Registry, contract: w.Ref, operation: w.Operation, handler: Handler, user: ?*anyopaque) !void {
+        for (self.entries.items) |e| if (w.eq(u8, e.contract.name, contract.name) and w.eq(u8, e.contract.version, contract.version) and w.eq(u8, e.operation.name, operation.name)) return error.Invalid;
+        try self.entries.append(self.allocator, .{ .contract = contract, .operation = operation, .handler = handler, .user = user });
         errdefer _ = self.entries.pop();
         var arena = std.heap.ArenaAllocator.init(self.allocator);
         defer arena.deinit();
@@ -204,7 +210,7 @@ const State = struct {
         try ctx.check();
         for (self.entries) |e| if (w.eq(u8, e.contract.name, r.contract.name) and w.eq(u8, e.contract.version, r.contract.version) and w.eq(u8, e.operation.name, r.operation)) {
             // A handler that returns after its time is answered by the engine, not here.
-            return e.handler(ctx, r, a);
+            return e.handler(e.user, ctx, r, a);
         };
         return error.Unsupported;
     }

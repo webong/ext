@@ -8,7 +8,8 @@ over a named pipe whose name is random. A person who declines the prompt gives `
 
 It depends on Microsoft's `System.Diagnostics.EventLog`. The types are in the namespace `Ext.System.Windows`.
 
-The tests use a stand-in for the UAC prompt, so they start nothing with administrator rights:
+The pipe admits the user and administrators only. The tests never raise a UAC prompt: they run a program
+with administrator rights only where they have them already.
 
 ```powershell
 dotnet run --project .\Tests\Ext.Privilege.Windows.Tests.csproj

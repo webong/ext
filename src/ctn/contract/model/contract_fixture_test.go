@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/webong/ext/src/ctn/internal/contracttest"
 )
 
 // contractFixture holds the language-neutral contract test data.
@@ -36,7 +38,7 @@ type contractFixture struct {
 
 func loadContractFixture(t *testing.T) contractFixture {
 	t.Helper()
-	path := filepath.Join("testdata", "contract.json")
+	path := filepath.Join(contracttest.Dir(t, "intelligence", "model", "v1"), "cases.json")
 	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read contract fixture: %v", err)

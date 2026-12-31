@@ -28,9 +28,8 @@ type health struct {
 // streamOpenParams are the parameters for opening an ext.stream via the
 // stream service. The id refers to a reader owned by the inference provider.
 type streamOpenParams struct {
-	Op   string          `json:"op"`   // "stream" or "synthesize"
-	ID   string          `json:"id"`   // reader id owned by the provider
-	Data json.RawMessage `json:"data"` // request payload (generation or speech request)
+	Op string `json:"op"` // "stream" or "synthesize"
+	ID string `json:"id"` // reader id owned by the provider
 }
 
 // Provider adapts a src/ctn/contract/inference.Provider to the plugin guest contract. The
@@ -146,7 +145,7 @@ func (g *Provider) openStream(ctx context.Context, _ plugin.Request, req inferen
 		Stream(context.Context, inference.GenerationRequest, inference.EventSink) (inference.GenerationResponse, error)
 	})
 	if !ok {
-		return stream.OpenResponse{}, inference.ErrUnsupported
+		return stream.OpenResponse{}, pluginError(inference.ErrUnsupported)
 	}
 	reader := newGenReader()
 	id := newStreamID()
@@ -169,7 +168,7 @@ func (g *Provider) openStream(ctx context.Context, _ plugin.Request, req inferen
 	g.mu.Lock()
 	if len(g.genStreams) >= 128 {
 		g.mu.Unlock()
-		return stream.OpenResponse{}, inference.ErrResourceExhausted
+		return stream.OpenResponse{}, pluginError(inference.ErrResourceExhausted)
 	}
 	g.genStreams[id] = reader
 	g.mu.Unlock()
@@ -184,7 +183,7 @@ func (g *Provider) openSynthesize(ctx context.Context, _ plugin.Request, req inf
 		Synthesize(context.Context, inference.SpeechRequest) (inference.SpeechStream, error)
 	})
 	if !ok {
-		return stream.OpenResponse{}, inference.ErrUnsupported
+		return stream.OpenResponse{}, pluginError(inference.ErrUnsupported)
 	}
 	reader := newSynthReader()
 	id := newStreamID()
@@ -219,7 +218,7 @@ func (g *Provider) openSynthesize(ctx context.Context, _ plugin.Request, req inf
 	g.mu.Lock()
 	if len(g.synthStreams) >= 128 {
 		g.mu.Unlock()
-		return stream.OpenResponse{}, inference.ErrResourceExhausted
+		return stream.OpenResponse{}, pluginError(inference.ErrResourceExhausted)
 	}
 	g.synthStreams[id] = reader
 	g.mu.Unlock()
@@ -236,12 +235,13 @@ func newStreamID() string {
 }
 
 func (g *Provider) capabilities(ctx context.Context, _ plugin.Request, _ struct{}) (inference.ProviderInfo, error) {
-	return g.provider.Info(ctx)
+	info, err := g.provider.Info(ctx)
+	return info, pluginError(err)
 }
 
 func (g *Provider) health(ctx context.Context, _ plugin.Request, _ struct{}) (health, error) {
 	if _, err := g.provider.Info(ctx); err != nil {
-		return health{Status: "unhealthy", Ready: false}, err
+		return health{Status: "unhealthy", Ready: false}, pluginError(err)
 	}
 	return health{Status: "healthy", Ready: true}, nil
 }
@@ -251,7 +251,7 @@ func (g *Provider) generate(ctx context.Context, _ plugin.Request, req inference
 		Generate(context.Context, inference.GenerationRequest) (inference.GenerationResponse, error)
 	})
 	if !ok {
-		return inference.GenerationResponse{}, inference.ErrUnsupported
+		return inference.GenerationResponse{}, pluginError(inference.ErrUnsupported)
 	}
 	resp, err := gen.Generate(ctx, req)
 	return resp, pluginError(err)
@@ -262,7 +262,7 @@ func (g *Provider) embed(ctx context.Context, _ plugin.Request, req inference.Em
 		Embed(context.Context, inference.EmbeddingRequest) (inference.EmbeddingResponse, error)
 	})
 	if !ok {
-		return inference.EmbeddingResponse{}, inference.ErrUnsupported
+		return inference.EmbeddingResponse{}, pluginError(inference.ErrUnsupported)
 	}
 	resp, err := emb.Embed(ctx, req)
 	return resp, pluginError(err)
@@ -273,7 +273,7 @@ func (g *Provider) transcribe(ctx context.Context, _ plugin.Request, req inferen
 		Transcribe(context.Context, inference.TranscriptionRequest) (inference.TranscriptionResponse, error)
 	})
 	if !ok {
-		return inference.TranscriptionResponse{}, inference.ErrUnsupported
+		return inference.TranscriptionResponse{}, pluginError(inference.ErrUnsupported)
 	}
 	resp, err := tr.Transcribe(ctx, req)
 	return resp, pluginError(err)
@@ -284,7 +284,7 @@ func (g *Provider) models(ctx context.Context, _ plugin.Request, _ struct{}) ([]
 		ListModels(context.Context) ([]inference.ModelInfo, error)
 	})
 	if !ok {
-		return nil, inference.ErrUnsupported
+		return nil, pluginError(inference.ErrUnsupported)
 	}
 	resp, err := ml.ListModels(ctx)
 	return resp, pluginError(err)
@@ -318,9 +318,5 @@ func pluginError(err error) error {
 
 func (g *Provider) closeOp(ctx context.Context, _ plugin.Request, _ struct{}) (struct{}, error) {
 	_ = g.streams.Close()
-	if err := g.provider.Close(); err != nil {
-		return struct{}{}, err
-	}
-	return struct{}{}, nil
+	return struct{}{}, pluginError(g.provider.Close())
 }
-

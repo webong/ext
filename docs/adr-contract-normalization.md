@@ -89,7 +89,9 @@ stay outside `ext.*`.
 2. **Move schemas & fixtures to capability directories** (`tests/fixtures/sandbox/admission/v1`,
    `tests/fixtures/content/verify/v1`; `tests/fixtures/intelligence/` next) and publish the
    normalized `ext.<capability>/v1` contract schemas. Done for `sandbox/admission/v1` and
-   `content/verify/v1` (2026-12-23).
+   `content/verify/v1` (2026-12-23), and for `inference.provider/v1`, `model.tensor/v1` and
+   `intelligence.realtime/v1` in `tests/fixtures/intelligence`, which keep their names
+   (2026-12-31). `intelligence.perception/v1` is next.
 3. **Cut over CTO and CTN to normalized contracts & drop legacy aliases.** CTO now
    serves `ext.sandbox.admission/v1`, CTN serves `ext.content.verify/v1` and requires
    `ext.sandbox.admission/v1`, and the legacy `cto.admission/v1` and `ctn.verify/v1`

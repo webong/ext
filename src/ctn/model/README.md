@@ -12,7 +12,7 @@ A provider exposes `model.tensor.infer` through Ext. The request contains an
 absolute model-store root, a `provider/name@version` reference, and 1 to 64
 float32 tensors. The response contains 1 to 64 float32 tensors. Tensor bytes
 use JSON base64 and each direction is limited to 16 MiB of raw tensor data.
-See the [request and response fixtures](testdata/v1). Host and guest
+See the [schema and cases](../../../tests/fixtures/intelligence/tensor/v1). Host and guest
 implementations can use any language that supports Ext's plugin protocol.
 
 ## Use from an Ext host

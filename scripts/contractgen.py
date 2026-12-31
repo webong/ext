@@ -16,7 +16,9 @@ in the schema, which the implementation's tests check the cases against.
 --check writes nothing and exits 1 when the file is not what the generator would write.
 The schema subset it understands is the one pkg/ext-go/engine/plugin/validate/jsonschema
 validates: objects with properties and required, arrays, strings (with enum, or format
-"base64" for bytes), integers, booleans, free-form objects (json.RawMessage) and local $ref.
+"base64" for bytes), integers, numbers, booleans, maps (an object with an additionalProperties
+schema), free-form values (json.RawMessage: an object without properties, or a schema without a
+type) and local $ref. Only the types come from it: oneOf and the other assertions stay the schema's.
 """
 import argparse
 import json
@@ -25,7 +27,7 @@ import re
 import subprocess
 import sys
 
-INITIALISMS = {"cpu": "CPU", "id": "ID", "url": "URL", "api": "API", "uri": "URI", "http": "HTTP"}
+INITIALISMS = {"cpu": "CPU", "gpu": "GPU", "npu": "NPU", "id": "ID", "url": "URL", "api": "API", "uri": "URI", "http": "HTTP"}
 
 
 def words(name):
@@ -52,6 +54,8 @@ def go_type(node, where):
     if "$ref" in node:
         return pascal(ref_name(node))
     t = node.get("type")
+    if t is None and not set(node) - {"description"}:
+        return "json.RawMessage"
     if t == "string":
         return "[]byte" if node.get("format") == "base64" else "string"
     if t == "boolean":
@@ -59,8 +63,12 @@ def go_type(node, where):
     if t == "integer":
         maximum = node.get("maximum")
         return "int" if maximum is not None and maximum <= 2**31 - 1 else "int64"
+    if t == "number":
+        return "float64"
     if t == "array":
         return "[]" + go_type(node["items"], where + "[]")
+    if t == "object" and "properties" not in node and isinstance(node.get("additionalProperties"), dict):
+        return "map[string]" + go_type(node["additionalProperties"], where + "{}")
     if t == "object" and "properties" not in node:
         return "json.RawMessage"
     raise Fail("%s: unsupported schema %s" % (where, json.dumps(node)[:80]))
@@ -100,6 +108,10 @@ def emit_struct(name, node, defs, out):
                 # Zero is not a value of this field, so absent and present stay apart.
                 kind = "*" + kind
                 tag += ",omitempty"
+            elif schema.get("type") == "number":
+                # Zero is a value of its own (a temperature), which omitempty would drop.
+                kind = "*" + kind
+                tag += ",omitempty"
             else:
                 tag += ",omitempty"
         if schema.get("description"):
@@ -128,8 +140,11 @@ def generate(directory, package, source):
         go_name = pascal(name)
         if node.get("type") == "string" and "enum" in node:
             emit_enum(go_name, node, out)
-        elif node.get("type") == "object":
+        elif node.get("type") == "object" and "properties" in node:
             emit_struct(go_name, node, defs, out)
+        elif node.get("type") == "array":
+            out.append(doc(go_name, node.get("description")))
+            out.append("type %s %s\n\n" % (go_name, go_type(node, name)))
         else:
             raise Fail("%s: unsupported definition" % name)
     text = "".join(out)

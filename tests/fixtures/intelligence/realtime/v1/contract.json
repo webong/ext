@@ -1,0 +1,66 @@
+{
+  "contract": "intelligence.realtime",
+  "version": "v1",
+  "schema": "schema.json",
+  "operations": [
+    {
+      "name": "open",
+      "request": "OpenRequest",
+      "result": "Session"
+    },
+    {
+      "name": "send_text",
+      "request": "Text",
+      "result": "Empty"
+    },
+    {
+      "name": "send_audio",
+      "request": "Audio",
+      "result": "Empty"
+    },
+    {
+      "name": "commit_audio",
+      "request": "Session",
+      "result": "Empty"
+    },
+    {
+      "name": "respond",
+      "request": "Session",
+      "result": "Empty"
+    },
+    {
+      "name": "interrupt",
+      "request": "Session",
+      "result": "Empty"
+    },
+    {
+      "name": "send_tool_result",
+      "request": "ToolResult",
+      "result": "Empty"
+    },
+    {
+      "name": "receive",
+      "request": "Session",
+      "result": "Event"
+    },
+    {
+      "name": "clear_input_audio",
+      "request": "Session",
+      "result": "Empty"
+    },
+    {
+      "name": "truncate_audio",
+      "request": "Truncation",
+      "result": "Empty"
+    },
+    {
+      "name": "close",
+      "request": "Session",
+      "result": "Empty"
+    }
+  ],
+  "errors": [
+    "invalid_input",
+    "operation_failed"
+  ]
+}

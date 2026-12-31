@@ -25,12 +25,14 @@ func NewClient(caller author.Caller) *Client {
 
 // Capabilities returns the provider's metadata.
 func (c *Client) Capabilities(ctx context.Context) (inference.ProviderInfo, error) {
-	return author.Call(ctx, c.caller, capabilitiesMethod(), struct{}{})
+	info, err := author.Call(ctx, c.caller, capabilitiesMethod(), struct{}{})
+	return info, inferenceError(err)
 }
 
 // Health reports whether the provider is healthy and ready.
 func (c *Client) Health(ctx context.Context) (health, error) {
-	return author.Call(ctx, c.caller, healthMethod(), struct{}{})
+	report, err := author.Call(ctx, c.caller, healthMethod(), struct{}{})
+	return report, inferenceError(err)
 }
 
 // Generate runs one generation pass and returns the complete response.
@@ -103,5 +105,5 @@ func inferenceError(err error) error {
 // Close releases the provider.
 func (c *Client) Close(ctx context.Context) error {
 	_, err := author.Call(ctx, c.caller, closeMethod(), struct{}{})
-	return err
+	return inferenceError(err)
 }

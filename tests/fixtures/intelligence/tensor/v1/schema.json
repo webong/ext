@@ -1,0 +1,89 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "model.tensor/v1: one inference over tensors, with an installed model. cases.json marks the rules this schema cannot state.",
+  "$defs": {
+    "Tensor": {
+      "type": "object",
+      "description": "One tensor. data holds exactly the bytes shape needs.",
+      "properties": {
+        "shape": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1073741824
+          },
+          "minItems": 1,
+          "maxItems": 8
+        },
+        "data": {
+          "type": "string",
+          "format": "base64",
+          "minLength": 1,
+          "description": "The elements, row-major and little-endian."
+        },
+        "format": {
+          "type": "string",
+          "enum": [
+            "float32"
+          ],
+          "description": "The element type."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "shape",
+        "data",
+        "format"
+      ]
+    },
+    "InferRequest": {
+      "type": "object",
+      "description": "The tensors of one request hold at most 16 MiB.",
+      "properties": {
+        "root": {
+          "type": "string",
+          "pattern": "^(/|\\\\\\\\|[A-Za-z]:[\\\\/])",
+          "description": "The absolute path of the model store, on the machine that serves the contract."
+        },
+        "reference": {
+          "type": "string",
+          "pattern": "^[^/@]+/[^/@]+@.+$",
+          "description": "The installed model, as provider/name@version."
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Tensor"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "root",
+        "reference",
+        "inputs"
+      ]
+    },
+    "InferResponse": {
+      "type": "object",
+      "description": "The tensors of one response hold at most 16 MiB.",
+      "properties": {
+        "outputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Tensor"
+          },
+          "minItems": 1,
+          "maxItems": 64
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "outputs"
+      ]
+    }
+  }
+}

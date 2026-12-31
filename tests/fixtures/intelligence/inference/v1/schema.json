@@ -1,0 +1,852 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "inference.provider/v1: generation, embeddings, transcription and speech from a provider the caller chose. cases.json marks the rules this schema cannot state.",
+  "$defs": {
+    "Empty": {
+      "type": "object",
+      "description": "No fields.",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "Stability": {
+      "type": "string",
+      "enum": [
+        "experimental",
+        "stable",
+        "legacy",
+        "deprecated"
+      ],
+      "description": "How mature a provider or model is."
+    },
+    "Modality": {
+      "type": "string",
+      "enum": [
+        "text",
+        "image",
+        "audio",
+        "video",
+        "file"
+      ],
+      "description": "A kind of input or output content."
+    },
+    "Capability": {
+      "type": "string",
+      "enum": [
+        "generate",
+        "stream",
+        "embed",
+        "transcribe",
+        "synthesize",
+        "structuredOutput",
+        "toolProposal",
+        "modelListing"
+      ],
+      "description": "What a provider or model can do."
+    },
+    "Device": {
+      "type": "string",
+      "enum": [
+        "cpu",
+        "gpu",
+        "npu",
+        "neuralEngine"
+      ],
+      "description": "A compute device."
+    },
+    "Role": {
+      "type": "string",
+      "enum": [
+        "system",
+        "user",
+        "assistant",
+        "tool"
+      ],
+      "description": "The sender of a message."
+    },
+    "PartKind": {
+      "type": "string",
+      "enum": [
+        "text",
+        "reasoning",
+        "refusal",
+        "image",
+        "audio",
+        "video",
+        "file",
+        "context"
+      ],
+      "description": "A kind of message content. reasoning, refusal and context belong to assistant messages."
+    },
+    "FinishReason": {
+      "type": "string",
+      "enum": [
+        "stop",
+        "length",
+        "toolCalls",
+        "contentFilter",
+        "refusal",
+        "paused",
+        "other"
+      ],
+      "description": "Why generation ended. paused can be continued by sending the response back; other needs providerStopReason."
+    },
+    "EventKind": {
+      "type": "string",
+      "enum": [
+        "started",
+        "text.delta",
+        "reasoning.delta",
+        "refusal.delta",
+        "tool.delta",
+        "tool.completed",
+        "usage",
+        "completed",
+        "error"
+      ],
+      "description": "The kind of a streaming event."
+    },
+    "Limits": {
+      "type": "object",
+      "description": "Bounds. An absent or zero bound is unset.",
+      "properties": {
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxInputTokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "maxBytes": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "ProviderInfo": {
+      "type": "object",
+      "description": "What a provider is and can do. It never holds a credential.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "version": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "stability": {
+          "$ref": "#/$defs/Stability"
+        },
+        "modalities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Modality"
+          },
+          "uniqueItems": true
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Capability"
+          },
+          "uniqueItems": true
+        },
+        "devices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Device"
+          },
+          "uniqueItems": true
+        },
+        "limits": {
+          "$ref": "#/$defs/Limits"
+        },
+        "protocol": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          },
+          "description": "Protocol metadata."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ]
+    },
+    "Health": {
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "minLength": 1
+        },
+        "ready": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "ready"
+      ]
+    },
+    "ModelInfo": {
+      "type": "object",
+      "description": "One model a provider can serve.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "provider": {
+          "type": "string"
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Capability"
+          }
+        },
+        "modalities": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Modality"
+          }
+        },
+        "devices": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Device"
+          }
+        },
+        "stability": {
+          "$ref": "#/$defs/Stability"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ]
+    },
+    "ModelList": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/ModelInfo"
+      },
+      "description": "The models a provider can serve."
+    },
+    "TokenUsage": {
+      "type": "object",
+      "description": "Token accounting. An absent count is zero.",
+      "properties": {
+        "input": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "output": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cachedInput": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reasoning": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false
+    },
+    "MediaReference": {
+      "type": "object",
+      "description": "Media passed by reference. Nothing downloads or uploads it implicitly.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "url",
+            "file"
+          ],
+          "description": "url or file."
+        },
+        "uri": {
+          "type": "string",
+          "minLength": 1,
+          "description": "An HTTPS URL without a user or fragment, or the provider's own file ID."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "uri"
+      ]
+    },
+    "Part": {
+      "type": "object",
+      "description": "One item of content. An image, audio, video or file part has a mediaType and exactly one of data and reference.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/PartKind"
+        },
+        "text": {
+          "type": "string"
+        },
+        "mediaType": {
+          "type": "string"
+        },
+        "data": {
+          "type": "string",
+          "format": "base64"
+        },
+        "reference": {
+          "$ref": "#/$defs/MediaReference"
+        },
+        "providerData": {
+          "description": "Opaque provider context, returned only to the provider it came from."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ]
+    },
+    "ToolDefinition": {
+      "type": "object",
+      "description": "A tool the caller offers.",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "inputSchema": {
+          "type": "object",
+          "description": "A JSON Schema for the arguments."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "inputSchema"
+      ]
+    },
+    "ToolCall": {
+      "type": "object",
+      "description": "A tool call the model proposes. Nothing executes it automatically.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "arguments": {
+          "type": "object",
+          "description": "A JSON object."
+        },
+        "providerData": {
+          "description": "Opaque provider context, returned only to the provider it came from."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "arguments"
+      ]
+    },
+    "Message": {
+      "type": "object",
+      "description": "One message. It has a part or a tool call.",
+      "properties": {
+        "role": {
+          "$ref": "#/$defs/Role"
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Part"
+          }
+        },
+        "toolCalls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ToolCall"
+          }
+        },
+        "toolCallId": {
+          "type": "string",
+          "description": "The call a tool message answers."
+        },
+        "toolName": {
+          "type": "string"
+        },
+        "toolError": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "role"
+      ]
+    },
+    "GenerationRequest": {
+      "type": "object",
+      "description": "The input of generate and stream.",
+      "properties": {
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "messages": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Message"
+          },
+          "minItems": 1,
+          "maxItems": 4096
+        },
+        "tools": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ToolDefinition"
+          }
+        },
+        "maxOutputTokens": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "temperature": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 2
+        },
+        "outputSchema": {
+          "type": "object",
+          "description": "A JSON Schema the output follows."
+        },
+        "options": {
+          "type": "object",
+          "description": "The provider's own options."
+        },
+        "limits": {
+          "$ref": "#/$defs/Limits"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "messages"
+      ]
+    },
+    "GenerationResponse": {
+      "type": "object",
+      "description": "The result of generate. Its message is from the assistant.",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "message": {
+          "$ref": "#/$defs/Message"
+        },
+        "stopReason": {
+          "$ref": "#/$defs/FinishReason"
+        },
+        "providerStopReason": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "The provider's own name for why generation ended."
+        },
+        "usage": {
+          "$ref": "#/$defs/TokenUsage"
+        },
+        "providerMetadata": {
+          "description": "Opaque provider metadata, without credentials."
+        },
+        "reasoningContext": {
+          "description": "Opaque reasoning context, returned only to the provider and model it came from."
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "message"
+      ]
+    },
+    "GenerationEvent": {
+      "type": "object",
+      "description": "One item of the stream that stream opens. A stream that ends without an error ends with a completed event that carries the response.",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/EventKind"
+        },
+        "text": {
+          "type": "string"
+        },
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The part a delta belongs to."
+        },
+        "callId": {
+          "type": "string"
+        },
+        "toolName": {
+          "type": "string"
+        },
+        "argumentsDelta": {
+          "type": "string"
+        },
+        "response": {
+          "$ref": "#/$defs/GenerationResponse"
+        },
+        "call": {
+          "$ref": "#/$defs/ToolCall"
+        },
+        "usage": {
+          "$ref": "#/$defs/TokenUsage"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ]
+    },
+    "EmbeddingRequest": {
+      "type": "object",
+      "description": "The input of embed. It has exactly one of inputs and tokenInputs.",
+      "properties": {
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1,
+          "maxItems": 4096
+        },
+        "tokenInputs": {
+          "type": "array",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "minItems": 1
+          },
+          "minItems": 1,
+          "maxItems": 4096,
+          "description": "Inputs already tokenized for the model."
+        },
+        "options": {
+          "type": "object",
+          "description": "The provider's own options."
+        },
+        "limits": {
+          "$ref": "#/$defs/Limits"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "model"
+      ],
+      "oneOf": [
+        {
+          "required": [
+            "inputs"
+          ]
+        },
+        {
+          "required": [
+            "tokenInputs"
+          ]
+        }
+      ]
+    },
+    "Embedding": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The position of the input."
+        },
+        "vector": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "index",
+        "vector"
+      ]
+    },
+    "EmbeddingResponse": {
+      "type": "object",
+      "description": "The result of embed.",
+      "properties": {
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "embeddings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Embedding"
+          },
+          "minItems": 1
+        },
+        "usage": {
+          "$ref": "#/$defs/TokenUsage"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "embeddings"
+      ]
+    },
+    "TranscriptionRequest": {
+      "type": "object",
+      "description": "The input of transcribe.",
+      "properties": {
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "audio": {
+          "type": "string",
+          "format": "base64",
+          "minLength": 1
+        },
+        "mediaType": {
+          "type": "string",
+          "pattern": "^audio/"
+        },
+        "prompt": {
+          "type": "string",
+          "maxLength": 1048576
+        },
+        "language": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "timestamps": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "word",
+              "segment"
+            ]
+          },
+          "maxItems": 2,
+          "uniqueItems": true
+        },
+        "options": {
+          "type": "object",
+          "description": "The provider's own options."
+        },
+        "limits": {
+          "$ref": "#/$defs/Limits"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "audio",
+        "mediaType"
+      ]
+    },
+    "TranscriptionSegment": {
+      "type": "object",
+      "description": "One segment. Times are in seconds.",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "text": {
+          "type": "string"
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "text",
+        "start",
+        "end"
+      ]
+    },
+    "TranscriptionWord": {
+      "type": "object",
+      "description": "One word. Times are in seconds.",
+      "properties": {
+        "word": {
+          "type": "string"
+        },
+        "start": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "word",
+        "start",
+        "end"
+      ]
+    },
+    "TranscriptionResponse": {
+      "type": "object",
+      "description": "The result of transcribe.",
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 33554432
+        },
+        "language": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "durationSeconds": {
+          "type": "number",
+          "minimum": 0
+        },
+        "segments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TranscriptionSegment"
+          },
+          "maxItems": 100000
+        },
+        "words": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TranscriptionWord"
+          },
+          "maxItems": 100000
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "text"
+      ]
+    },
+    "SpeechRequest": {
+      "type": "object",
+      "description": "The input of synthesize.",
+      "properties": {
+        "model": {
+          "type": "string",
+          "minLength": 1
+        },
+        "input": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 33554432
+        },
+        "voice": {
+          "type": "string"
+        },
+        "format": {
+          "type": "string",
+          "description": "The audio format, such as mp3 or wav."
+        },
+        "options": {
+          "type": "object",
+          "description": "The provider's own options."
+        },
+        "limits": {
+          "$ref": "#/$defs/Limits"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "input"
+      ]
+    },
+    "StreamHandle": {
+      "type": "object",
+      "description": "A stream to open with ext.stream/v1. Its open parameters are a StreamOpen.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id"
+      ]
+    },
+    "StreamOpen": {
+      "type": "object",
+      "description": "The parameters of ext.stream/v1 open. An item of a stream is a GenerationEvent; an item of a synthesize stream is a JSON string that holds audio bytes in base64.",
+      "properties": {
+        "op": {
+          "type": "string",
+          "enum": [
+            "stream",
+            "synthesize"
+          ],
+          "description": "The operation that returned the handle."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "op",
+        "id"
+      ]
+    }
+  }
+}

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	cpledge "github.com/webong/ext/pkg/ext-go/cengine/pledge"
-	"os"
 	"runtime"
 	"testing"
 
@@ -12,6 +11,7 @@ import (
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/author"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/inprocess"
 	domain "github.com/webong/ext/src/ctn/contract/model"
+	"github.com/webong/ext/src/ctn/internal/contracttest"
 	bridge "github.com/webong/ext/src/ctn/model"
 )
 
@@ -58,40 +58,24 @@ func TestTensorContractRejectsInvalidInput(t *testing.T) {
 	}
 }
 
-func TestWireFixtures(t *testing.T) {
-	requestBytes, err := os.ReadFile("testdata/v1/request.json")
-	if err != nil {
-		t.Fatal(err)
+func TestContractFixtures(t *testing.T) {
+	var operations []string
+	for _, operation := range bridge.Descriptor(plugin.Identity{}).Contracts[0].Operations {
+		operations = append(operations, operation.Name)
 	}
-	var request bridge.InferRequest
-	if err := plugin.Decode(requestBytes, &request); err != nil {
-		t.Fatal(err)
-	}
-	// The fixture records a POSIX root. A host checks roots in its own path
-	// convention, and "/models" has no drive letter on Windows.
-	if request.Root != "/models" {
-		t.Fatalf("fixture root: %q", request.Root)
-	}
-	if runtime.GOOS == "windows" {
-		request.Root = `C:\models`
-	}
-	if err := request.Validate(); err != nil {
-		t.Fatal(err)
-	}
-	responseBytes, err := os.ReadFile("testdata/v1/response.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var response bridge.InferResponse
-	if err := plugin.Decode(responseBytes, &response); err != nil {
-		t.Fatal(err)
-	}
-	if err := response.Validate(); err != nil {
-		t.Fatal(err)
-	}
-	if len(response.Outputs) != 1 || len(response.Outputs[0].Float32()) != 2 || response.Outputs[0].Float32()[1] != 3 {
-		t.Fatalf("fixture outputs: %+v", response.Outputs)
-	}
+	dir := contracttest.Dir(t, "intelligence", "tensor", "v1")
+	contracttest.Check(t, dir, bridge.Protocol, operations, map[string]contracttest.Type{
+		"Tensor": contracttest.Of[domain.Tensor](),
+		"InferRequest": contracttest.With(func(r bridge.InferRequest) error {
+			// The cases use POSIX roots. A host checks roots in its own path
+			// convention, and "/models" has no drive letter on Windows.
+			if runtime.GOOS == "windows" && r.Root == "/models" {
+				r.Root = `C:\models`
+			}
+			return r.Validate()
+		}),
+		"InferResponse": contracttest.Of[bridge.InferResponse](),
+	})
 }
 
 // openC opens a session through the C engine.

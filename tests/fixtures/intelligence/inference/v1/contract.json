@@ -1,0 +1,66 @@
+{
+  "contract": "inference.provider",
+  "version": "v1",
+  "schema": "schema.json",
+  "operations": [
+    {
+      "name": "capabilities",
+      "request": "Empty",
+      "result": "ProviderInfo"
+    },
+    {
+      "name": "health",
+      "request": "Empty",
+      "result": "Health"
+    },
+    {
+      "name": "generate",
+      "request": "GenerationRequest",
+      "result": "GenerationResponse"
+    },
+    {
+      "name": "stream",
+      "request": "GenerationRequest",
+      "result": "StreamHandle"
+    },
+    {
+      "name": "embed",
+      "request": "EmbeddingRequest",
+      "result": "EmbeddingResponse"
+    },
+    {
+      "name": "transcribe",
+      "request": "TranscriptionRequest",
+      "result": "TranscriptionResponse"
+    },
+    {
+      "name": "synthesize",
+      "request": "SpeechRequest",
+      "result": "StreamHandle"
+    },
+    {
+      "name": "models",
+      "request": "Empty",
+      "result": "ModelList"
+    },
+    {
+      "name": "close",
+      "request": "Empty",
+      "result": "Empty"
+    }
+  ],
+  "errors": [
+    "authentication",
+    "authorization",
+    "rateLimit",
+    "timeout",
+    "canceled",
+    "unavailable",
+    "unsupported",
+    "invalidRequest",
+    "invalidResponse",
+    "resourceExhausted",
+    "incompatibleModel",
+    "transientNative"
+  ]
+}

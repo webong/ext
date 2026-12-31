@@ -13,4 +13,4 @@ Operations are `open`, `send_text`, `send_audio`, `commit_audio`, `respond`,
 never opens a microphone, plays audio, executes tool calls, or chooses an
 endpoint or model. Hosts must authorize calls and close the plugin process.
 
-`testdata/v1` contains language-neutral JSON fixtures for non-Go bindings.
+The language-neutral schema and cases are in `tests/fixtures/intelligence/realtime/v1`.

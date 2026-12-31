@@ -1,0 +1,16 @@
+{
+  "contract": "model.tensor",
+  "version": "v1",
+  "schema": "schema.json",
+  "operations": [
+    {
+      "name": "infer",
+      "request": "InferRequest",
+      "result": "InferResponse"
+    }
+  ],
+  "errors": [
+    "invalid_input",
+    "operation_failed"
+  ]
+}

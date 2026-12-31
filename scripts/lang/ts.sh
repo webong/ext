@@ -5,7 +5,7 @@
 . "$(dirname "$0")/common.sh"
 
 lang_cmd_test() {
-  node --test pkg/ext-ts/test.mjs pkg/ext-ts/frames.test.mjs pkg/ext-ts/router.test.mjs
+  node --test pkg/ext-ts/test.mjs pkg/ext-ts/frames.test.mjs pkg/ext-ts/router.test.mjs pkg/ext-ts/event-streams.test.mjs
 }
 
 lang_cmd_typecheck() {

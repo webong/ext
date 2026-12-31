@@ -1310,3 +1310,4 @@ export async function openStream(caller, parameters, signal) {
         }
     };
 }
+export { EventStreams, StreamError } from './event-streams.mjs';

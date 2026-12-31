@@ -1,4 +1,4 @@
-import { Registry, schemaCodec, call, Session, healthMethod, type Method } from './index.mjs';
+import { Registry, schemaCodec, call, Session, healthMethod, EventStreams, type Method } from './index.mjs';
 const codec = schemaCodec<{value:string}>({type:'object',properties:{value:{type:'string'}},required:['value']});
 const method: Method<{value:string},{value:string}> = {contract:{name:'example.echo',version:'v1'},operation:{name:'echo'},input:codec,output:codec};
 const registry = new Registry({id:'example/types',revision:'r1'}).register(method, async input => input);
@@ -16,6 +16,13 @@ const nativeHost=await engine.Host.open({executable:'/absolute/path/guest',descr
 await nativeHost.call({name:'example.echo',version:'v1'},'echo',{value:'ok'},{timeout:1000});
 await engine.directoryDigest('/absolute/path/package');
 await engine.verifyArtifacts({},'/absolute/path/package');
+const eventStreams:EventStreams=new EventStreams(async parameters=>async stream=>{for await(const value of stream)await stream.write({parameters,value},{signal:stream.stopping});},{lifetime:'process',scope:request=>request.id}).register(registry);
+await eventStreams.close();
+const eventStream=await nativeHost.openStream({path:'/x'},{poll:1000});
+for await(const {seq,value} of eventStream){const at:number=seq;void at;void value;}
+await (await nativeHost.resumeStream(eventStream.position())).close();
+// @ts-expect-error an unknown lifetime
+new EventStreams(()=>()=>{},{lifetime:'forever'});
 nativeHost.close();
 const packageStore=new engine.PackageStore('/absolute/path/store',{maxArtifactBytes:1<<20,maxTreeFiles:100});
 const archiveManifest:string=await packageStore.installArchive('/absolute/path/a.tar.gz','0'.repeat(64),{id:'example/a'});

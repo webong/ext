@@ -221,3 +221,48 @@ export function openStream(caller: Caller, parameters: unknown, signal?: AbortSi
     }>;
     close(signal?: AbortSignal): Promise<void>;
 }>;
+/** Why a stream took no item or gave no input: `closed`, when the host closed the stream or its work
+ * has ended, or `stopped`, when the host asked the work to stop and no input is left. */
+export class StreamError extends Error {
+    readonly code: 'closed' | 'stopped';
+}
+/** The work's side of one event stream. Iterating it takes the inputs, until the host stops or closes it. */
+export interface EventStream extends AsyncIterable<unknown> {
+    readonly id: string;
+    /** Aborted once the host stops or closes the stream, for work that waits in something else. */
+    readonly stopping: AbortSignal;
+    /** Adds one item: any JSON value of at most 1 MiB and 60 levels. While the stream keeps as many
+     * items as it may, this waits for the host to acknowledge some; an aborted signal ends the wait
+     * with nothing added. Items keep the order of the calls. A stopped stream may still be written
+     * to; `closed` says that nobody will read it. */
+    write(value: unknown, options?: { signal?: AbortSignal }): Promise<void>;
+    /** Takes the next value the host sent, waiting for one. */
+    input(options?: { signal?: AbortSignal }): Promise<unknown>;
+}
+export interface EventStreamOptions {
+    /** The streams open at once, 16 by default. A finished one counts until the host closes it. */
+    capacity?: number;
+    /** What one stream keeps: items for the host (1024), inputs for the work (64), and the bytes of each (4 MiB). */
+    maxItems?: number;
+    maxInputs?: number;
+    maxBytes?: number;
+    /** What the streams outlive; `process` when the guest can be reached again. */
+    lifetime?: 'session' | 'process' | 'durable';
+    /** The subject a call acts for, from what the host vouches for; only the scope that opened a
+     * stream reaches it. Without one, every call is the one host's. */
+    scope?(request: Request): string | Promise<string>;
+}
+/** A guest's event streams (`ext.stream/v2`). `open` checks the parameters the host sent and returns
+ * the work; a RemoteError it throws reaches the host. A stream ends when its work settles: `done`,
+ * `stopped` if the host asked, or `failed` with the code and message of a RemoteError. Any other
+ * error is reported only as `failed`, since its text may be private. */
+export class EventStreams {
+    constructor(open: (parameters: unknown) => EventStreamWork | Promise<EventStreamWork>, options?: EventStreamOptions);
+    /** Serves the streams from a registry, and declares `ready` of `ext.stream.signal/v2`. */
+    register(registry: Registry): this;
+    /** Answers one operation of the contract, for a guest without a registry. */
+    handle(operation: string, payload: unknown, request: Request, frames?: CallFrames): Promise<unknown>;
+    /** Closes every stream, refuses new ones, and resolves once the work has ended. */
+    close(): Promise<void>;
+}
+export type EventStreamWork = (stream: EventStream) => Promise<void> | void;

@@ -63,6 +63,36 @@ instance manager or package/graph tooling; the native `ext-io/plugin/engine`
 subpath exposes the C engine's `PackageStore`, `Instances` and `Streams` (see
 below).
 
+## Event streams
+
+`EventStreams` serves `ext.stream/v2` ([event streams](../../docs/adr-event-streams.md)): work that
+outlives one call, whose items are numbered and kept until the host acknowledges them, and that takes
+input and a stop from the host.
+
+```ts
+import { EventStreams, RemoteError, serveGuest } from 'ext-io/plugin';
+
+const streams = new EventStreams(async parameters => {
+  const child = start(parameters);            // a RemoteError it throws reaches the host
+  return async stream => {
+    stream.stopping.addEventListener('abort', () => child.kill());
+    for await (const line of child.lines) await stream.write(line);   // waits while the host is behind
+  };
+}).register(registry);
+await serveGuest(io, registry.guest({ authorize }));
+await streams.close();
+```
+
+`stream.input()` waits for the next value the host sends, and `for await (const value of stream)`
+takes them until the host stops the stream. The stream ends when the work settles: `done`, `stopped`
+if the host asked, or `failed`. A `RemoteError` reaches the host as it is; of any other error it sees
+only that the work failed. A `StreamError`, which `write` and `input` throw once the stream is stopped
+or closed, may be left to end the work. `register` declares the contract's five operations and
+`ready` of `ext.stream.signal/v2`, so the host need not poll.
+
+A host reads these streams through the C engine: `host.openStream` of
+[`ext-io/plugin/engine`](engine/README.md#event-streams).
+
 ## Report progress and call the host
 
 A guest can report progress while a call runs and call back into its host, over a
@@ -128,7 +158,7 @@ joins the two.
 From the repository root:
 
 ```sh
-node --test pkg/ext-ts/test.mjs pkg/ext-ts/frames.test.mjs pkg/ext-ts/router.test.mjs
+node --test pkg/ext-ts/test.mjs pkg/ext-ts/frames.test.mjs pkg/ext-ts/router.test.mjs pkg/ext-ts/event-streams.test.mjs
 tsc --noEmit --strict --module NodeNext --moduleResolution NodeNext --target ES2022 pkg/ext-ts/typecheck.mts
 go run ./examples/plugins/go/plugin-typescript
 go build -o /tmp/ext-plugin-example ./examples/plugins/go/plugin-typescript

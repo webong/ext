@@ -4,6 +4,7 @@ import {readFile,mkdtemp,writeFile,symlink,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createHash} from 'node:crypto';
+import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {loadEngine,status} from './index.mjs';
 // Archive install and the download helper; scripts/pledge-cengine.sh runs this file only.
@@ -668,4 +669,62 @@ test('EngineObject retains its watch callback across idle GC',async()=>{
    assert.deepEqual((await g.invoke(envelope())).payload,{value:7});
   }finally{g.close();}`;
  execFileSync(process.execPath,['--expose-gc','--input-type=module','-e',code],{env:process.env});
+});
+// Event streams (ext.stream/v2) on a guest written with ../index.mjs.
+const streamHost=async()=>{
+ const {registry}=await import('./testdata/stream-guest.mjs');
+ return engine.Host.open({executable:process.execPath,arguments:[fileURLToPath(new URL('./testdata/stream-guest.mjs',import.meta.url)),'--serve'],descriptor:registry.descriptor,verify:()=>true,authorize:()=>true});
+};
+test('an event stream',async()=>{
+ const host=await streamHost();
+ try{
+  const stream=await host.openStream({count:500});
+  let n=0;
+  while(n<500){
+   const batch=await stream.read({timeout:10_000});
+   assert.ok(batch.items.length>0);
+   for(const item of batch.items)assert.deepEqual(item,{seq:++n,value:n});
+   stream.ack(n);
+  }
+  assert.deepEqual(await stream.read({timeout:100}),{items:[],state:'running'});
+  // A read waits while an input goes through.
+  const reading=stream.read({timeout:10_000});
+  await stream.send({hello:1});
+  assert.deepEqual(await reading,{items:[{seq:501,value:{hello:1}}],state:'running'});
+  // Leave it, and read on from the item before.
+  const at=stream.position();
+  assert.deepEqual({...at,id:''},{id:'',lifetime:'process',after:501,input:1});
+  stream.detach();stream.detach();
+  await assert.rejects(stream.read(),e=>e.status===status.CLOSED);
+  const again=await host.resumeStream({...at,after:500});
+  assert.deepEqual((await again.read({timeout:10_000})).items,[{seq:501,value:{hello:1}}]);
+  await again.send(null);
+  assert.deepEqual((await again.read({timeout:10_000})).items,[{seq:502,value:null}]);
+  await again.stop();
+  const rest=[];for await(const item of again)rest.push(item);
+  assert.deepEqual(rest,[{seq:503,value:'bye'}]);
+  assert.equal((await again.read()).state,'stopped');
+  await assert.rejects(again.send('late'),e=>e.code==='sequence');
+  await again.close();
+  const gone=await host.resumeStream({...at,after:500});
+  await assert.rejects(gone.read({timeout:10_000}),e=>e.status===status.NOT_FOUND);
+ }finally{host.close();}
+});
+test('event stream refusals, cancellation and the end of the session',async()=>{
+ const host=await streamHost();
+ await assert.rejects(host.openStream({count:'many'}),e=>e.status===status.INVALID);
+ const streams=[];for(let i=0;i<4;i++)streams.push(await host.openStream({count:0}));
+ await assert.rejects(host.openStream({count:0}),e=>e.code==='capacity');
+ await streams.pop().close();
+ const failing=await host.openStream({count:-1});
+ await assert.rejects(async()=>{for await(const item of failing)assert.fail(item);},{code:'negative',message:'count is negative'});
+ await failing.close();
+ const abort=new AbortController();setTimeout(()=>abort.abort(),30);
+ await assert.rejects(streams[0].read({signal:abort.signal}),e=>e.status===status.CANCELED);
+ await streams[0].send(1);assert.deepEqual((await streams[0].read({timeout:10_000})).items,[{seq:1,value:1}]);
+ const reads=streams.map(stream=>assert.rejects(stream.read(),e=>e.status===status.CLOSED));
+ await new Promise(resolve=>setTimeout(resolve,30));
+ streams[1].detach();await reads[1];
+ host.close();await Promise.all(reads);
+ await assert.rejects(host.openStream({count:0}),e=>e.status===status.CLOSED);
 });

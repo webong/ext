@@ -344,6 +344,12 @@ fn a_stop_and_a_close() {
             Err(stream.input().unwrap_err().into())
         })
     });
+    // The hook runs on the thread that serves the host, beside the work it wakes: in either order.
+    let logged = || {
+        let mut entries = std::mem::take(&mut *lock(&log));
+        entries.sort_unstable();
+        entries
+    };
     let id = host.open(json!(null));
     host.call("send", json!({"id": id, "input": 1, "value": "x"}))
         .unwrap();
@@ -357,7 +363,7 @@ fn a_stop_and_a_close() {
         json!([{"seq": 2, "value": "bye"}])
     );
     assert_eq!(host.next(&id, 2), json!({"items": [], "state": "stopped"}));
-    assert_eq!(std::mem::take(&mut *lock(&log)), ["stopping", "written"]);
+    assert_eq!(logged(), ["stopping", "written"]);
 
     let id = host.open(json!(null));
     host.call("send", json!({"id": id, "input": 1, "value": 1}))
@@ -366,11 +372,11 @@ fn a_stop_and_a_close() {
     host.call("close", json!({"id": id})).unwrap();
     assert_eq!(host.read(&id, 0, 0), Err("not_found".into()));
     host.working(0);
-    assert_eq!(std::mem::take(&mut *lock(&log)), ["stopping", "closed"]);
+    assert_eq!(logged(), ["closed", "stopping"]);
 
     host.open(json!(null));
     assert!(host.streams.close(Duration::from_secs(10)));
-    assert_eq!(lock(&log).last(), Some(&"closed"));
+    assert!(lock(&log).contains(&"closed"));
     let refused = host.call("open", json!({"parameters": null}));
     assert_eq!(refused, Err("closed".into()));
 }

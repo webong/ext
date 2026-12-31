@@ -9,5 +9,6 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../ExtIO.Host/ExtIO.Host.csproj" />
+    <ProjectReference Include="../ExtIO/ExtIO.csproj" />
   </ItemGroup>
 </Project>

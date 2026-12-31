@@ -33,9 +33,43 @@ descriptor), validates every request the way the Go host does, and calls the han
   reads inline, so a handler makes one reverse call at a time, from its own thread.
 - **Capabilities.** `Capability.Router` serves `ext.health`, `ext.configuration` and `ext.stream`.
   It checks each payload before your code runs and each result after.
+- **Event streams.** `EventStreams` serves `ext.stream/v2`: see [below](#event-streams).
 - **Standard output.** `ServeStdio` sends `Console.Out` to standard error, so stray
   `Console.WriteLine` output cannot corrupt the protocol stream.
 
+## Event streams
+
+`EventStreams` serves `ext.stream/v2` ([event streams](https://github.com/webong/ext/blob/main/docs/adr-event-streams.md)): work that
+outlives one call, whose items are numbered and kept until the host acknowledges them, and that takes
+input and a stop from the host.
+
+```csharp
+using var streams = new EventStreams(parameters =>
+{
+    var path = (string?)parameters?["path"] ?? throw new RemoteError("invalid", "path is required");
+    return stream =>                              // on a thread of its own
+    {
+        foreach (var line in File.ReadLines(path))
+        {
+            stream.Write(line);                   // any JSON value; waits while the host is behind
+            if (stream.Stopping.IsCancellationRequested) return;
+        }
+    };
+});
+Guest.ServeStdio("plugin.json", new Capability.Router().EventStreams(streams).Handle);
+```
+
+`stream.Input()` waits for the next value the host sends. The work ends the stream by returning
+(`done`, or `stopped` if the host asked) or by throwing. A `RemoteError` reaches the host as it is;
+anything else is only `failed`. A `StreamError` `closed` or `stopped`, from `Write` or `Input` once the
+host closed or stopped the stream, may be left to end the work. `EventStreamOptions` bounds what is
+kept and says what the streams outlive.
+
+The descriptor declares the contract's five operations (`open`, `read`, `send`, `stop`, `close`) and,
+so that the host need not poll, `ready` of `ext.stream.signal/v2` under `reverse`.
+
+## Tests
+
 The rules are checked against the shared fixtures in `lib/pledge/testdata/v1` (frames, the progress
-rate limiter and the wire model) by `ExtIO.Tests`. The Go conformance and frames suites run the guest
+rate limiter, the wire model and event streams) by `ExtIO.Tests`. The Go conformance and frames suites run the guest
 in `ExtIO.Conformance` (`scripts/lang/csharp.sh test`).

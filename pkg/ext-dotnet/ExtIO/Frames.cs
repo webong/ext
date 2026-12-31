@@ -278,9 +278,13 @@ public static class Frames
     /// </summary>
     public sealed class Link
     {
+        const int MaxSignals = 1024; // unanswered at once; more are lost
+        const long SignalMicros = 30_000_000;
+
         readonly Wire.FrameReader input;
         readonly Stream output;
         readonly object writeLock = new();
+        readonly HashSet<string> signals = new(); // those whose answers have not come; under writeLock
         long issued;
 
         internal int Owner { get; }
@@ -307,12 +311,67 @@ public static class Frames
             }
         }
 
+        /// <summary>
+        /// Calls a host operation and does not wait: the answer is dropped by whoever reads the
+        /// connection next. From any thread, between calls too. A signal that cannot be sent is lost,
+        /// which its caller must allow for.
+        /// </summary>
+        internal void Signal(string name, string version, string operation, JsonObject payload)
+        {
+            lock (writeLock)
+            {
+                if (Ended || signals.Count >= MaxSignals) return;
+                var requestId = $"g{++issued}";
+                var frame = Wire.Encode(new JsonObject
+                {
+                    ["frame"] = "reverse_request",
+                    ["apiVersion"] = Wire.ApiVersion,
+                    ["id"] = requestId,
+                    ["contract"] = new JsonObject { ["name"] = name, ["version"] = version },
+                    ["operation"] = operation,
+                    ["deadline"] = Wire.FormatTime(Wire.NowMicros() + SignalMicros),
+                    ["payload"] = payload,
+                });
+                signals.Add(requestId);
+                try
+                {
+                    Write(frame);
+                }
+                catch (Exception e) when (e is IOException or ObjectDisposedException or NotSupportedException)
+                {
+                    // The reader finds the connection's end.
+                }
+            }
+        }
+
+        /// <summary>The next frame that is not the answer to a signal, or null at the end.</summary>
+        internal byte[]? Read()
+        {
+            while (true)
+            {
+                var raw = input.Read();
+                if (raw is null) return null;
+                lock (writeLock)
+                {
+                    if (signals.Count == 0) return raw;
+                }
+                if (raw.AsSpan().IndexOf("reverse_response"u8) < 0) return raw;
+                if (Wire.Decode(raw) is not JsonObject answer || Wire.AsString(answer["frame"]) != "reverse_response") return raw;
+                var id = Wire.AsString(answer["id"]);
+                lock (writeLock)
+                {
+                    if (id is null || !signals.Remove(id)) return raw;
+                }
+                ValidateReverseResponse(answer, id);
+            }
+        }
+
         /// <summary>Calls a host operation and waits for the answer. Returns the host's payload.</summary>
         internal JsonNode? Reverse(string parent, string name, string version, string operation, JsonNode? payload, long deadline)
         {
             if (Ended) throw new FrameError("closed", "plugin connection ended");
-            issued++;
-            var requestId = $"g{issued}";
+            string requestId;
+            lock (writeLock) requestId = $"g{++issued}";
             byte[] data;
             try
             {
@@ -340,11 +399,11 @@ public static class Frames
                 Ended = true;
                 throw new FrameError("closed", "plugin connection ended");
             }
-            // The host sends nothing but this answer during a call.
+            // The host sends nothing during a call but this answer and those to signals.
             byte[]? raw;
             try
             {
-                raw = input.Read();
+                raw = Read();
             }
             catch (ProtocolError)
             {

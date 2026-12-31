@@ -279,5 +279,7 @@ Test("the capability router checks payloads and results", () =>
     Check(S(Serve(guest, Hello() + Call("ext.health", "check", "{}"))[1]["error"]!["code"]) == "provider_error", "a bad result is the plugin's error");
 });
 
+EventStreamsTests.Run(Test, Fixture("stream-cases.json"));
+
 Console.WriteLine($"{passed} passed, {failed.Count} failed");
 return failed.Count == 0 ? 0 : 1;

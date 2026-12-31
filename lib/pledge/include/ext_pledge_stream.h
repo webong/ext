@@ -109,8 +109,8 @@ EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_event_streams_destroy(ext_pledg
 
 /* The work's side of one stream. */
 EXT_PLEDGE_HOST_API const char *ext_pledge_event_stream_id(const ext_pledge_event_stream *);
-/* Add one item, any JSON value of up to 1 MiB as compact JSON. At the limit
- * this waits for the host to acknowledge items, up to wait_ms
+/* Add one item, any JSON value of up to 1 MiB as compact JSON and 60 levels.
+ * At the limit this waits for the host to acknowledge items, up to wait_ms
  * (EXT_PLEDGE_EVENT_WAIT_FOREVER for as long as it takes), and then returns
  * EXT_PLEDGE_CAPACITY with nothing added. Inside a read callback it never
  * waits. EXT_PLEDGE_CLOSED after a close: the work should end. */

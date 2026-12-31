@@ -92,6 +92,21 @@ static value_node *node_of(yyjson_val *value) {
   free(json);
   return n;
 }
+/* Whether a read's answer can carry the value: it sits inside four of the 64 levels a frame may have
+ * (payload, items, item, value). */
+#define VALUE_LEVELS 60
+static int carried(yyjson_val *v, unsigned depth) {
+  if (depth > VALUE_LEVELS)
+    return 0;
+  size_t i, n;
+  yyjson_val *key, *child;
+  if (yyjson_is_obj(v)) {
+    yyjson_obj_foreach(v, i, n, key, child) if (!carried(child, depth + 1)) return 0;
+  } else if (yyjson_is_arr(v)) {
+    yyjson_arr_foreach(v, i, n, child) if (!carried(child, depth + 1)) return 0;
+  }
+  return 1;
+}
 static void list_add(value_list *l, value_node *n) {
   if (l->tail)
     l->tail->next = n;
@@ -473,7 +488,7 @@ static ext_pledge_status call_send(const stream_call *c) {
   yyjson_val *value = yyjson_obj_get(c->payload, "value");
   int64_t input;
   if (!EXT_FIELDS(c->payload, "id", "input", "value") || !value ||
-      !number(c->payload, "input", INT64_MAX - 1, &input) || !input)
+      !number(c->payload, "input", INT64_MAX - 1, &input) || !input || !carried(value, 0))
     return EXT_PLEDGE_INVALID;
   value_node *n = node_of(value);
   if (!n)
@@ -635,8 +650,10 @@ ext_pledge_status ext_pledge_event_stream_write(ext_pledge_event_stream *e, cons
   if (!e)
     return EXT_PLEDGE_INVALID;
   yyjson_doc *doc = ext_parse(value, len);
-  if (!doc)
+  if (!doc || !carried(yyjson_doc_get_root(doc), 0)) {
+    yyjson_doc_free(doc);
     return EXT_PLEDGE_INVALID;
+  }
   value_node *n = node_of(yyjson_doc_get_root(doc));
   yyjson_doc_free(doc);
   if (!n)

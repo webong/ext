@@ -159,6 +159,13 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
+      # As in .github/ci/workflow.yml: on the self-hosted runner a cell gets a home of its own. Without
+      # it setup-go saves the Go caches of the person whose machine it is, gigabytes of them, as the
+      # repository's cache.
+      - name: Give the cell its own home
+        if: matrix.self_hosted
+        shell: bash
+        run: mkdir -p "$RUNNER_TEMP/home" && echo "HOME=$RUNNER_TEMP/home" >>"$GITHUB_ENV"
       - name: Keep line endings as they are
         if: matrix.autocrlf_off
         run: git config --global core.autocrlf false

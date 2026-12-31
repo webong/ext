@@ -87,6 +87,16 @@ int main(int argc, char **argv) {
   requests(doc, session);
   yyjson_doc_free(doc);
 
+  doc = load(argv[1], "surface/v1/control.json");
+  requests(doc, "ext.system.surface");
+  static const char *const operations[] = {"capture", "input"};
+  for (i = 0; i < 2; i++) {
+    char *request_text = yyjson_val_write(yyjson_obj_get(yyjson_doc_get_root(doc), operations[i]), 0, NULL);
+    check(request_text && request("ext.system.surface", operations[i], request_text, 0) == EXT_PLEDGE_SURFACE_OK, operations[i]);
+    free(request_text);
+  }
+  yyjson_doc_free(doc);
+
   doc = load(argv[1], "media/v1/session.json");
   size_t len;
   char *text = yyjson_val_write(yyjson_obj_get(yyjson_obj_get(yyjson_doc_get_root(doc), "desktop"), "open"), 0, &len);

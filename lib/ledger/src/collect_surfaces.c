@@ -27,6 +27,7 @@
 #endif
 #elif defined(__linux__) && !defined(__ANDROID__)
 #include <dlfcn.h>
+#include <pthread.h>
 #define LL_X11 1
 #endif
 
@@ -392,7 +393,35 @@ typedef struct {
   Bool (*translate)(Display *, Window, Window, int, int, int *, int *, Window *);
   int (*query_tree)(Display *, Window, Window *, Window *, Window **, unsigned int *);
   int (*free_value)(void *);
+  void *(*set_error_handler)(void *);
 } x11;
+
+/* A window can go away between two requests about it, and Xlib's own handler ends the program then.
+ * So the looks in progress share a handler that ignores the errors of their connections, and the
+ * program's own comes back after the last of them. */
+typedef int (*x11_handler)(Display *, void *);
+static pthread_mutex_t looking = PTHREAD_MUTEX_INITIALIZER;
+static int looks;
+static x11_handler program_handler;
+static _Thread_local Display *own_display;
+static int x11_ignore(Display *d, void *error) {
+  return d == own_display || !program_handler ? 0 : program_handler(d, error);
+}
+static void x11_guard(x11 *x, Display *d) {
+  own_display = d;
+  pthread_mutex_lock(&looking);
+  if (!looks++) program_handler = (x11_handler)x->set_error_handler((void *)x11_ignore);
+  pthread_mutex_unlock(&looking);
+}
+static void x11_unguard(x11 *x) {
+  pthread_mutex_lock(&looking);
+  if (!--looks) {
+    x->set_error_handler((void *)program_handler);
+    program_handler = NULL;
+  }
+  pthread_mutex_unlock(&looking);
+  own_display = NULL;
+}
 
 static int x11_load(x11 *x) {
   x->lib = dlopen("libX11.so.6", RTLD_LAZY | RTLD_LOCAL);
@@ -412,6 +441,7 @@ static int x11_load(x11 *x) {
   LOAD(translate, XTranslateCoordinates);
   LOAD(query_tree, XQueryTree);
   LOAD(free_value, XFree);
+  LOAD(set_error_handler, XSetErrorHandler);
 #undef LOAD
   return 1;
 }
@@ -459,6 +489,7 @@ static int platform(lj_value *displays, lj_value **dstatus, lj_value *windows, l
     *wstatus = ll_status("unavailable", "no_device", "the X11 display could not be opened");
     return 0;
   }
+  x11_guard(&x, d);
   int screen = x.default_screen(d), width = x.display_width(d, screen), height = x.display_height(d, screen);
   Window root = x.root_window(d, screen);
   int rc = 0;
@@ -508,7 +539,7 @@ static int platform(lj_value *displays, lj_value **dstatus, lj_value *windows, l
     stored++;
     int wx = a.x, wy = a.y;
     Window child = 0;
-    x.translate(d, list[i], root, 0, 0, &wx, &wy, &child);
+    if (!x.translate(d, list[i], root, 0, 0, &wx, &wy, &child)) continue; /* it went away */
     int r = add_window(windows, &cache, pid, list[i], wx, wy, a.width, a.height, a.map_state == 2, look);
     if (r < 0) rc = EXT_LEDGER_IO;
     missing |= r == 1;
@@ -516,6 +547,7 @@ static int platform(lj_value *displays, lj_value **dstatus, lj_value *windows, l
   if (list) x.free_value(list);
   free(cache.items);
   x.close_display(d);
+  x11_unguard(&x);
   dlclose(x.lib);
   if (rc) return rc;
   if (total > stored) *wstatus = ll_status("partial", NULL, "window limit reached");

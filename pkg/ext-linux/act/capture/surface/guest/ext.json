@@ -1,0 +1,69 @@
+{
+  "apiVersion": "ext.io/v1",
+  "kind": "package",
+  "identity": {
+    "id": "system.surface.linux",
+    "revision": "",
+    "version": "1.0.0"
+  },
+  "artifacts": [
+    {
+      "name": "main",
+      "path": "surface-linux",
+      "sha256": ""
+    }
+  ],
+  "entrypoints": [
+    {
+      "name": "main",
+      "runtime": "argv",
+      "artifact": "main",
+      "protocols": [
+        "ext.system.surface/v1",
+        "ext.system.surface.desktop/v1"
+      ]
+    }
+  ],
+  "contracts": [
+    {
+      "name": "ext.system.surface",
+      "version": "v1",
+      "operations": [
+        {
+          "name": "capture",
+          "surface": "observation"
+        },
+        {
+          "name": "input",
+          "surface": "action"
+        }
+      ]
+    },
+    {
+      "name": "ext.system.surface.desktop",
+      "version": "v1",
+      "operations": [
+        {
+          "name": "attach",
+          "surface": "observation"
+        },
+        {
+          "name": "describe",
+          "surface": "observation"
+        },
+        {
+          "name": "windows",
+          "surface": "observation"
+        },
+        {
+          "name": "wait",
+          "surface": "observation"
+        },
+        {
+          "name": "detach",
+          "surface": "observation"
+        }
+      ]
+    }
+  ]
+}

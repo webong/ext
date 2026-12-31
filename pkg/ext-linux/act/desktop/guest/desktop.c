@@ -50,17 +50,6 @@ static int64_t now_us(void) {
 }
 static int64_t now_ms(void) { return now_us() / 1000; }
 
-char *error_json(const char *code, const char *message) {
-  yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
-  yyjson_mut_val *root = yyjson_mut_obj(doc);
-  yyjson_mut_doc_set_root(doc, root);
-  yyjson_mut_obj_add_str(doc, root, "code", code);
-  yyjson_mut_obj_add_str(doc, root, "message", message);
-  char *text = yyjson_mut_write(doc, 0, NULL);
-  yyjson_mut_doc_free(doc);
-  return text;
-}
-
 __attribute__((format(printf, 3, 4))) static void failed(struct call *c, const char *code, const char *format, ...) {
   va_list args;
   va_start(args, format);
@@ -132,21 +121,6 @@ static void add_window(struct state *s, yyjson_mut_doc *doc, yyjson_mut_val *out
   yyjson_mut_obj_add_strcpy(doc, out, "id", id);
   yyjson_mut_obj_add_int(doc, out, "pid", w->pid);
   yyjson_mut_obj_add_val(doc, out, "bounds", box(doc, w->bounds));
-}
-
-static void add_bytes(yyjson_mut_doc *doc, yyjson_mut_val *object, const char *key, const uint8_t *data, size_t size) {
-  static const char digits[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-  char *out = malloc(size / 3 * 4 + 5), *p = out;
-  if (!out) return;
-  for (size_t i = 0; i < size; i += 3) {
-    uint32_t v = (uint32_t)data[i] << 16 | (i + 1 < size ? (uint32_t)data[i + 1] << 8 : 0) | (i + 2 < size ? data[i + 2] : 0);
-    *p++ = digits[v >> 18];
-    *p++ = digits[v >> 12 & 63];
-    *p++ = i + 1 < size ? digits[v >> 6 & 63] : '=';
-    *p++ = i + 2 < size ? digits[v & 63] : '=';
-  }
-  yyjson_mut_obj_add_strncpy(doc, object, key, out, (size_t)(p - out));
-  free(out);
 }
 
 /* ext.system.surface.desktop/v1. */
@@ -497,7 +471,7 @@ static bool answer(struct state *s, int fd, uint32_t tag, const char *data, size
   return ok;
 }
 
-static void refuse(int fd, const char *code, const char *message) {
+static void tell_refusal(int fd, const char *code, const char *message) {
   char *body = error_json(code, message);
   if (body) frame_write(fd, REPLY_ERROR, body, (uint32_t)strlen(body));
   free(body);
@@ -507,13 +481,13 @@ void desktop_serve(int fd, uint64_t prefix, const char *runtime_dir, int width, 
   static struct state s;
   const char *problem = isolate(runtime_dir);
   if (problem) {
-    refuse(fd, "unavailable", problem);
+    tell_refusal(fd, "unavailable", problem);
     return;
   }
   ext_desktop_options options = {width, height, scale, runtime_dir, true};
   ext_desktop_status status = ext_desktop_create(&options, &s.desktop);
   if (status != EXT_DESKTOP_OK) {
-    refuse(fd, ext_desktop_code(status), "the compositor could not start");
+    tell_refusal(fd, ext_desktop_code(status), "the compositor could not start");
     return;
   }
   s.prefix = prefix, s.width = width, s.height = height, s.scale = scale;
@@ -530,7 +504,7 @@ void desktop_serve(int fd, uint64_t prefix, const char *runtime_dir, int width, 
       free(data);
       status = ext_desktop_destroy(s.desktop, (int)tag);
       if (status == EXT_DESKTOP_OK) frame_write(fd, REPLY_PAYLOAD, "{}", 2);
-      else refuse(fd, "unavailable", "a program of the desktop could not be stopped");
+      else tell_refusal(fd, "unavailable", "a program of the desktop could not be stopped");
       return;
     }
     open = answer(&s, fd, tag, data, size);

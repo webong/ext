@@ -48,7 +48,7 @@ run it. Live tests supply the actual native windows, focus and element replaceme
 `capture` and `input` requests target a nonexistent window that guests must reject, `requests`
 exercises valid and invalid wire bounds for both operations, and `darwin_unsupported` records
 the input kinds (`pointer-move`, `keyboard-text`, `keyboard-key`) that Darwin's user-desktop
-controller refuses with `unsupported`.
+controller refuses with `unsupported`. `lib/pledge` runs the requests too.
 
 `desktop.json` covers `ext.system.surface.desktop/v1` (see
 [the desktop ADR](../../../../../docs/adr-agent-desktop.md)): the bounds, the vocabulary, and request

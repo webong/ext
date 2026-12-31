@@ -21,7 +21,7 @@ docker run --rm --init --network none --security-opt seccomp=unconfined --securi
   cmake --build /tmp/build
   cp /tmp/build/desktop-linux /output/checked
   if [[ -n $RELEASE ]]; then
-    cmake -S /ext/'"$source"'/guest -B /tmp/release -G Ninja -DCMAKE_BUILD_TYPE=Release -DEXT_DESKTOP_RELEASE=ON >/dev/null
+    cmake -S /ext/'"$source"'/guest -B /tmp/release -G Ninja -DCMAKE_BUILD_TYPE=Release -DEXT_GUEST_RELEASE=ON >/dev/null
     cmake --build /tmp/release --target desktop-linux
     strip /tmp/release/desktop-linux
     cp /tmp/release/desktop-linux /output/

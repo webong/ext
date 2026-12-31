@@ -1,7 +1,7 @@
 #ifndef EXT_DESKTOP_GUEST_H
 #define EXT_DESKTOP_GUEST_H
 #include "ext_desktop.h"
-#include "yyjson.h"
+#include "guest_io.h"
 
 #include <stdint.h>
 
@@ -40,8 +40,6 @@ bool frame_read(int fd, uint32_t *tag, char **data, uint32_t *size);
 /* desktop.c: serves one desktop on fd until destroy or the end of the stream. */
 enum { REPLY_PAYLOAD, REPLY_ERROR };
 void desktop_serve(int fd, uint64_t prefix, const char *runtime_dir, int width, int height, double scale);
-/* The reply body of an error. The caller frees it. */
-char *error_json(const char *code, const char *message);
 void add_displays(yyjson_mut_doc *doc, yyjson_mut_val *object, int width, int height, double scale);
 void add_features(yyjson_mut_doc *doc, yyjson_mut_val *object);
 void add_handle(yyjson_mut_doc *doc, yyjson_mut_val *object, const char *key, uint64_t prefix, unsigned kind, uint64_t id);

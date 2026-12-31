@@ -17,8 +17,12 @@ def run(*command, text=""):
 
 def started(script):
     host = subprocess.Popen(HOST + ["sh", "-c", script], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                            stderr=subprocess.PIPE, universal_newlines=True)
+                            stderr=subprocess.PIPE, universal_newlines=True, start_new_session=True)
     return host, host.stdout.readline().strip()
+
+
+def interrupt(host):
+    os.killpg(host.pid, signal.SIGINT)  # as a terminal does it: to the whole foreground group
 
 
 class Check(unittest.TestCase):
@@ -43,9 +47,16 @@ class Check(unittest.TestCase):
     def test_stop(self):
         host, first = started("trap 'echo bye; exit 5' TERM; echo up; while :; do sleep 1; done")
         self.assertEqual(first, "up")
-        host.send_signal(signal.SIGINT)
+        interrupt(host)
         rest, errors = host.communicate(timeout=30)
         self.assertEqual((rest, host.returncode), ("bye\n", 5), errors)
+
+    def test_a_command_that_ignores_the_stop(self):
+        host, first = started("trap '' TERM; echo up; while :; do sleep 1; done")
+        self.assertEqual(first, "up")
+        interrupt(host)
+        _, errors = host.communicate(timeout=30)
+        self.assertEqual((errors, host.returncode), ("ended by SIGKILL\n", 1))
 
     def test_a_command_ends_with_its_host(self):
         host, pid = started("echo $$; while :; do sleep 1; done")

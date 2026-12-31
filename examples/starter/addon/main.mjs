@@ -67,5 +67,8 @@ const registry = new Registry(identity);
 const streams = new EventStreams(open).register(registry);
 
 // Only the program that started this one can reach it, so every request it makes is allowed.
-await serveGuest(nodeIO(process.stdin, process.stdout), registry.guest({ authorize() {} }));
-await streams.close(); // the host is gone: end the commands
+try {
+  await serveGuest(nodeIO(process.stdin, process.stdout), registry.guest({ authorize() {} }));
+} finally {
+  await streams.close(); // the host is gone, cleanly or not: end the commands
+}

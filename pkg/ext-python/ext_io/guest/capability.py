@@ -10,7 +10,8 @@ payload and result against them before and after your function runs.
 
 import json
 
-from .guest import RemoteError
+from . import event_streams
+from .guest import RemoteError, current_call
 
 MAX_STREAM_ITEMS = 256
 MAX_STREAM_BATCH_BYTES = 1 << 20
@@ -139,8 +140,18 @@ class Router:
         self.on("ext.stream", "v1", "read", lambda p: read(p["id"], p["sequence"], p["limit"]), stream_read, stream_batch)
         return self.on("ext.stream", "v1", "close", lambda p: (close(p["id"]) or {}), stream_close, lambda v: _object(v, ()))
 
+    def event_streams(self, streams):
+        """Serves ``ext.stream/v2`` with a guest.EventStreams."""
+        for operation in event_streams.OPERATIONS:
+            self.on(*event_streams.CONTRACT, operation, lambda payload, op=operation: streams(op, payload))
+        return self
+
     def __call__(self, contract, operation, payload):
-        name, version = contract if isinstance(contract, tuple) else (contract, "v1")
+        if isinstance(contract, tuple):
+            name, version = contract
+        else:
+            call = current_call()  # it knows the version; a handler is given only the name
+            name, version = contract, call.contract_version if call else "v1"
         entry = self._routes.get((name, version, operation))
         if entry is None:
             raise RemoteError("unsupported", "operation is not implemented")

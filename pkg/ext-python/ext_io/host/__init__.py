@@ -29,10 +29,11 @@ import weakref
 
 from ..guest import RemoteError
 from . import _source
+from ._stream import Batch, Item, Position, Stream
 
 __all__ = [
-    "Engine", "Host", "HostError", "PackageWriter", "Peer", "Registry", "RemoteError",
-    "ReverseCall", "STATUS_NAMES",
+    "Batch", "Engine", "Host", "HostError", "Item", "PackageWriter", "Peer", "Position", "Registry",
+    "RemoteError", "ReverseCall", "STATUS_NAMES", "Stream",
 ]
 
 _ABI_VERSION = 2
@@ -382,6 +383,7 @@ class Host:
         self._services = None       # the reverse hooks, kept alive with the host
         self._source_of = None      # the Registry this host is a source of
         self._registered = []       # (Registry, name, version) this host serves
+        self._streams = weakref.WeakSet()
 
     def _install(self, authorize, handle, timeout, max_payload_bytes, max_in_flight, registry):
         lib = self._lib
@@ -535,6 +537,24 @@ class Host:
         """Sends a complete request envelope (bytes) and returns the response envelope (bytes)."""
         return self._exchange(self._lib.ext_pledge_host_invoke_with_options, bytes(request), timeout, "invoke")
 
+    def open_stream(self, parameters=None, call_timeout=30.0, poll=5.0):
+        """Starts an event stream of the guest (``ext.stream/v2``) and returns the Stream.
+
+        ``parameters`` is what the guest opens it with, any JSON value. ``call_timeout`` seconds (at
+        least 2) bound each call to the guest; one that runs past them ends the session, as any call
+        does. ``poll`` is how long a read waits for the guest's signal before it asks again. The
+        guest's signals need no ``serve``."""
+        return self._stream({"parameters": parameters}, call_timeout, poll)
+
+    def resume_stream(self, id, after=0, input=0, call_timeout=30.0, poll=5.0):
+        """Reads a stream on after item ``after``, on this session or a new one, with the ``id`` and
+        ``input`` of its Position. When it did not survive, the first read is ``not_found``."""
+        return self._stream({"id": id, "after": after, "input": input}, call_timeout, poll)
+
+    def _stream(self, config, call_timeout, poll):
+        config.update(call_timeout_ms=_milliseconds(call_timeout), poll_ms=_milliseconds(poll))
+        return Stream(self, config, HostError)
+
     def drain(self, timeout=3.0):
         """Stops admission and waits for the calls in flight; a timeout reopens admission."""
         options = self._options(timeout)
@@ -564,8 +584,13 @@ class Host:
 
     def destroy(self):
         """Frees the host. Call it once, after every call has returned. A host that serves a
-        contract in a registry leaves it first."""
+        contract in a registry leaves it first, and its streams are detached."""
         if self._handle is not None:
+            streams = list(self._streams)
+            if streams:
+                self._lib.ext_pledge_host_close(self._handle)  # a read that waits returns
+                for stream in streams:
+                    stream.detach()
             if self._registered:
                 # Calls routed here end once the host is closed; unregister waits for them.
                 self._lib.ext_pledge_host_close(self._handle)

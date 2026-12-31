@@ -14,7 +14,8 @@ the way the Go ``plugin.ValidateRequest`` does, and calls the handler
 sequentially. It never writes to stdout except protocol frames.
 """
 
-from . import capability, frames
+from . import capability, event_streams, frames
+from .event_streams import EventStream, EventStreams, StreamClosed, StreamEmpty, StreamFull, StreamStopped
 from .frames import (
     DROPPED,
     SENT,
@@ -42,6 +43,13 @@ from .guest import (
 
 __all__ = [
     "capability",
+    "event_streams",
+    "EventStream",
+    "EventStreams",
+    "StreamClosed",
+    "StreamEmpty",
+    "StreamFull",
+    "StreamStopped",
     "frames",
     "DROPPED",
     "SENT",

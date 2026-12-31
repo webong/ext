@@ -169,6 +169,6 @@ runs as a process.
 ## Order
 
 1. Fixtures, and the C engine's two sides: the addon's and the host's. Done.
-2. Go and Python, guest and host: one compiled language and one interpreted. Go is done.
+2. Go and Python, guest and host: one compiled language and one interpreted. Done.
 3. The other languages.
 4. Existing users of v1 move when their code is next touched. v1 stays until none is left.

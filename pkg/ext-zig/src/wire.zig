@@ -280,6 +280,13 @@ pub fn sleepMillisecond() void {
     const ts: Timespec = .{ .sec = 0, .nsec = 1_000_000 };
     _ = nanosleep(&ts, null);
 }
+// Takes a lock that is held only briefly. Zig's own blocking mutex needs an Io, which a guest has none of.
+pub fn lock(mutex: *std.atomic.Mutex) void {
+    var tries: usize = 0;
+    while (!mutex.tryLock()) : (tries += 1) {
+        if (tries < 100) std.atomic.spinLoopHint() else sleepMillisecond();
+    }
+}
 fn number(s: []const u8) !i64 {
     if (s.len == 0) return error.Invalid;
     for (s) |b| if (!std.ascii.isDigit(b)) return error.Invalid;

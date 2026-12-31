@@ -7,6 +7,8 @@ const core_sources = [_][]const u8{
     "src/common.c",   "src/wire.c",  "src/progress.c",      "src/reverse.c",  "src/endpoint.c",
     "src/services.c", "src/guest.c", "src/pledge_sha256.c", "src/packages.c",
 };
+/// The addon's event streams (lib/pledge/src/event_streams.c), for a target with threads.
+const stream_sources = [_][]const u8{"src/event_streams.c"};
 const util_sources = [_][]const u8{ "sha256/sha256.c", "yyjson/yyjson.c" };
 
 /// The flags the engine is compiled with. Every function the vendored parser declares is renamed
@@ -61,6 +63,12 @@ pub fn build(b: *std.Build) void {
         .files = &core_sources,
         .flags = flags,
     });
+    if (target.result.os.tag != .wasi) {
+        const windows = target.result.os.tag == .windows;
+        engine.addCSourceFiles(.{ .root = enginePath(b, engine_dir, ""), .files = &stream_sources, .flags = flags });
+        engine.addCSourceFile(.{ .file = enginePath(b, engine_dir, if (windows) "src/random_win32.c" else "src/random_posix.c"), .flags = flags });
+        if (windows) engine.linkSystemLibrary("bcrypt", .{});
+    }
     engine.addCSourceFiles(.{
         .root = enginePath(b, util_dir, ""),
         .files = &util_sources,
@@ -83,8 +91,8 @@ pub fn build(b: *std.Build) void {
     const tests = b.addTest(.{ .root_module = sdk });
     const run = b.addRunArtifact(tests);
     b.step("test", "Run SDK conformance tests").dependOn(&run.step);
-    for ([_][]const u8{ "guest", "frames", "capability", "capability-host", "host", "shared" }) |name| {
-        if (target.result.os.tag == .wasi and (std.mem.eql(u8, name, "host") or std.mem.eql(u8, name, "shared") or std.mem.eql(u8, name, "capability-host"))) continue;
+    for ([_][]const u8{ "guest", "frames", "capability", "capability-host", "host", "shared", "streams" }) |name| {
+        if (target.result.os.tag == .wasi and (std.mem.eql(u8, name, "host") or std.mem.eql(u8, name, "shared") or std.mem.eql(u8, name, "streams") or std.mem.eql(u8, name, "capability-host"))) continue;
         const module = b.createModule(.{ .root_source_file = b.path(b.fmt("examples/{s}.zig", .{name})), .target = target, .optimize = optimize, .link_libc = true });
         module.addImport("ext_io", sdk);
         if (std.mem.eql(u8, name, "shared")) {

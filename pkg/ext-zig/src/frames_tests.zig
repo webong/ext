@@ -16,7 +16,7 @@ const libc = struct {
     extern fn fclose(*FILE) c_int;
     extern fn fread([*c]u8, usize, usize, *FILE) usize;
 };
-fn readFixture(a: A, name: []const u8) ![]u8 {
+pub fn readFixture(a: A, name: []const u8) ![]u8 {
     var candidates: [3][]const u8 = undefined;
     var count: usize = 0;
     if (libc.getenv("EXT_FIXTURES")) |dir| {

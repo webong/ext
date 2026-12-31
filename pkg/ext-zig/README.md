@@ -94,6 +94,44 @@ allocator-owned memory or free caller memory. Valid non-overlapping pointers
 are required. Panics cannot be recovered by this helper and can terminate the
 host when running natively.
 
+## Event streams
+
+`event_streams` serves `ext.stream/v2` ([event streams](../../docs/adr-event-streams.md)): work that
+outlives one call, whose items are numbered and kept until the host acknowledges them, and that takes
+input and a stop from the host. The work of a stream is a type, and each stream's runs on a thread of
+its own:
+
+```zig
+const Tail = struct {
+    path: []const u8,
+    // What a allocates lives as long as the work. A public error (ctx.fail) reaches the host.
+    pub fn open(ctx: *sdk.author.Context, a: Allocator, parameters: sdk.wire.Value) !Tail { ... }
+    pub fn run(self: *Tail, stream: *sdk.event_streams.Stream) !void {
+        while (try nextLine(self)) |line| try stream.write(line); // waits while the host is behind
+    }
+    // Optional: the host stopped or closed the stream, for work that waits in something else.
+    pub fn stop(self: *Tail) void { ... }
+    // Optional: the work has ended and the host has closed the stream.
+    pub fn deinit(self: *Tail) void { ... }
+};
+const streams = try sdk.event_streams.EventStreams(Tail).init(allocator, .{});
+defer streams.deinit(5000) catch {}; // closes them and waits for their work
+try streams.register(&registry);
+```
+
+`stream.input(a)` waits for the next value the host sends, and `writeTimeout` and `inputTimeout` wait
+only so long. The stream ends when `run` returns: `done`, `stopped` if the host asked, or `failed`.
+`return stream.fail(...)` says why; of any other error the host sees only that the work failed.
+`error.Closed` and `error.Stopped`, which `write` and `input` return, may be passed on with `try`.
+
+`register` declares the contract's five operations and `ready` of `ext.stream.signal/v2`, so the host
+need not poll. The rules are the C engine's. Streams need threads: in WASI `init` is
+`error.Unsupported`. [`examples/streams.zig`](examples/streams.zig) is a whole addon, and
+[the engine binding](engine/README.md) reads its streams.
+
+A handler that takes and returns JSON trees, with a pointer of its own, is registered with
+`Registry.registerRaw`, as these are.
+
 ## Report progress and call the host
 
 A guest served by `jsonline.serve` (a command or a WASI module, not the C ABI) can report

@@ -246,14 +246,24 @@ pub const Link = struct {
     issued: u64 = 0,
     ended: bool = false,
     violated: bool = false,
+    // What writes to the connection when other threads may signal the host over it.
+    outlet: ?*Outlet = null,
 
+    // The next frame from the host, but for the answers to signals, which nobody waits for.
+    pub fn next(self: *Link, a: A) !?[]u8 {
+        while (true) {
+            const line = (try self.read(self.context, a)) orelse return null;
+            const outlet = self.outlet orelse return line;
+            if (!outlet.answers(a, line)) return line;
+        }
+    }
     fn fail(self: *Link) error{Protocol} {
         self.violated = true;
         self.ended = true;
         return error.Protocol;
     }
     pub fn send(self: *Link, bytes: []const u8) !void {
-        self.write(self.context, bytes) catch {
+        (if (self.outlet) |outlet| outlet.send(bytes) else self.write(self.context, bytes)) catch {
             self.ended = true;
             return error.Closed;
         };
@@ -280,7 +290,7 @@ pub const Link = struct {
         judgeReverseRequest(frame) catch return error.Invalid;
         const bytes = w.encode(a, frame) catch return error.Invalid;
         try self.send(bytes);
-        const maybe = self.read(self.context, a) catch |e| {
+        const maybe = self.next(a) catch |e| {
             if (e == error.Invalid or e == error.Truncated) return self.fail();
             self.ended = true;
             return error.Closed;
@@ -298,6 +308,74 @@ pub const Link = struct {
                 return error.Remote;
             },
         }
+    }
+};
+
+// The writing half of a connection, for a guest whose other threads tell the host something while a
+// call runs or none does. Frames are written whole. It is shared: serve ends it when the session
+// ends, and it is freed when the last who retained it lets go.
+pub const Outlet = struct {
+    allocator: A,
+    context: *anyopaque,
+    write: *const fn (*anyopaque, []const u8) anyerror!void,
+    mutex: std.atomic.Mutex = .unlocked,
+    users: std.atomic.Value(usize) = .init(1),
+    ended: bool = false,
+    issued: u64 = 0,
+    answered: u64 = 0,
+
+    pub fn create(a: A, context: *anyopaque, write: *const fn (*anyopaque, []const u8) anyerror!void) !*Outlet {
+        const self = try a.create(Outlet);
+        self.* = .{ .allocator = a, .context = context, .write = write };
+        return self;
+    }
+    pub fn retain(self: *Outlet) *Outlet {
+        _ = self.users.fetchAdd(1, .monotonic);
+        return self;
+    }
+    pub fn release(self: *Outlet) void {
+        if (self.users.fetchSub(1, .acq_rel) == 1) self.allocator.destroy(self);
+    }
+    // Nothing is written from here on: the connection may go away.
+    pub fn end(self: *Outlet) void {
+        w.lock(&self.mutex);
+        defer self.mutex.unlock();
+        self.ended = true;
+    }
+    pub fn send(self: *Outlet, bytes: []const u8) !void {
+        w.lock(&self.mutex);
+        defer self.mutex.unlock();
+        if (self.ended) return error.Closed;
+        try self.write(self.context, bytes);
+    }
+    // Calls a host operation the descriptor declares, on no call's behalf, and does not wait for the
+    // answer. payload is JSON.
+    pub fn signal(self: *Outlet, a: A, ref: w.Ref, operation: []const u8, payload: []const u8) !void {
+        w.lock(&self.mutex);
+        defer self.mutex.unlock();
+        if (self.ended) return error.Closed;
+        const stamp = try w.timestamp(a, w.now() + w.timeout_ns);
+        defer a.free(stamp);
+        const frame = try std.fmt.allocPrint(a, "{{\"frame\":\"reverse_request\",\"apiVersion\":\"{s}\",\"id\":\"s{d}\",\"contract\":{{\"name\":\"{s}\",\"version\":\"{s}\"}},\"operation\":\"{s}\",\"deadline\":\"{s}\",\"payload\":{s}}}", .{ w.version, self.issued + 1, ref.name, ref.version, operation, stamp, payload });
+        defer a.free(frame);
+        self.issued += 1;
+        try self.write(self.context, frame);
+    }
+    // Whether a frame from the host answers a signal.
+    fn answers(self: *Outlet, a: A, line: []const u8) bool {
+        w.lock(&self.mutex);
+        const issued = self.issued;
+        const waiting = self.answered < issued;
+        self.mutex.unlock();
+        if (!waiting or std.mem.indexOf(u8, line, "\"reverse_response\"") == null) return false;
+        const value = w.decode(a, line) catch return false;
+        const id = w.string(w.field(value, "id") catch return false) catch return false;
+        if (id.len < 2 or id[0] != 's') return false;
+        const number = std.fmt.parseInt(u64, id[1..], 10) catch return false;
+        if (number == 0 or number > issued) return false;
+        _ = judgeReverseResponse(value, id) catch return false;
+        self.answered += 1; // only the thread that reads looks at it
+        return true;
     }
 };
 

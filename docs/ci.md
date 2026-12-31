@@ -180,9 +180,10 @@ since each runner instance takes one job at a time. It builds `lib/pledge` and `
 rather than taking the shared build: a build holds the absolute paths of the runner directory it was
 made in, which differ between the instances on one machine, and on Apple silicon it takes about 15
 seconds, no longer than the upload and download it replaces. Several instances can serve the same
-labels. On that runner each cell first sets `HOME` to a directory under `$RUNNER_TEMP`, which the
+labels. On that runner each cell, a release's build cells included, first sets `HOME` to a directory under `$RUNNER_TEMP`, which the
 runner empties after every job: Ext finds its per-user roots, caches and trust from `$HOME`, and a
-test must not touch those of the machine's owner.
+test must not touch those of the machine's owner. `setup-go` finds its caches the same way, so without
+this it would save the owner's own Go caches as the repository's.
 
 Only cells whose setup stays inside the runner's own directories are marked: Go, Node and Java come
 from the runner's tool cache, and Zig is unpacked in the job. The cells that set up Lua

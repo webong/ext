@@ -501,6 +501,17 @@ class CIPlanTests(unittest.TestCase):
         cells, _ = dry_run_cells(self.releases, "base", ["release:ext"])
         self.assertFalse(any("runs_on" in cell or "self_hosted" in cell for cell in cells))
 
+    def test_self_hosted_cells_get_a_home_of_their_own_before_any_setup(self):
+        root = Path(__file__).resolve().parents[2]
+        for name in ("ci/workflow.yml", "workflows/release.yml"):
+            with self.subTest(workflow=name):
+                text = (root / ".github" / name).read_text()
+                # The job that takes the routed cells: its steps up to the first setup.
+                steps = text[text.index("runs-on: ${{ matrix.runs_on || matrix.runner }}"):]
+                before = steps[:steps.index("uses: ./.github/actions/setup")]
+                self.assertIn("if: matrix.self_hosted\n", before)
+                self.assertIn('echo "HOME=$RUNNER_TEMP/home" >>"$GITHUB_ENV"', before)
+
     def test_self_hosted_cells_route_only_when_a_runner_is_given(self):
         labels = ("self-hosted", "ext-mac")
         marked = {cell["name"] for area in self.areas["areas"].values() for job in area["jobs"].values()

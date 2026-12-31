@@ -28,7 +28,7 @@ Gem::Specification.new do |spec|
   }
   # include/ holds the engine header only where the package stands alone (dist/ext-ruby).
   spec.files = Dir.chdir(__dir__) do
-    %w[lib/ext_io/host.rb lib/ext_io/host/source.rb ext/ext_io_host/extconf.rb ext/ext_io_host/native.c README.md LICENSE] + Dir["include/*.h"]
+    %w[lib/ext_io/host.rb lib/ext_io/host/source.rb lib/ext_io/host/stream.rb ext/ext_io_host/extconf.rb ext/ext_io_host/native.c README.md LICENSE] + Dir["include/*.h"]
   end
   spec.extensions = ["ext/ext_io_host/extconf.rb"]
   spec.require_paths = ["lib"]

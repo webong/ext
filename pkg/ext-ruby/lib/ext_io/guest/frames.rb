@@ -8,6 +8,8 @@ module EXT
       MAX_PROGRESS_TEXT = 2048
       DEFAULT_PROGRESS_EVENTS = 50
       DEFAULT_PROGRESS_BYTES = 64 * 1024
+      MAX_SIGNALS = 1024 # unanswered at once; more are lost
+      SIGNAL_SECONDS = 30
 
       # What CallInfo#progress returns: the event was written, or the rate limit dropped it
       # (routine).
@@ -254,6 +256,39 @@ module EXT
             @issued = 0
             @ended = false
             @failure = nil
+            @signals = {} # the ids of signals whose answers have not come
+          end
+
+          # Calls a host operation and does not wait: the answer is dropped by whoever reads the
+          # connection next. From any thread, between calls too. A signal that cannot be sent is
+          # lost, which its caller must allow for.
+          def signal(name, version, operation, payload)
+            @write.synchronize do
+              return if @ended || @signals.size >= MAX_SIGNALS
+
+              @issued += 1
+              request_id = "g#{@issued}"
+              @signals[request_id] = true
+              @out.write("#{signal_frame(request_id, name, version, operation, payload)}\n")
+              @out.flush
+            end
+          rescue IOError, SystemCallError
+            nil # the reader finds the connection's end
+          end
+
+          # The next frame that is not the answer to a signal, or nil at the end.
+          def read
+            loop do
+              raw = EXT::IO::Guest.read_frame(@in)
+              return raw if raw.nil? || @signals.empty? || !raw.include?("reverse_response")
+
+              answer = EXT::IO::Guest.decode_frame(raw)
+              request_id = answer["id"] if answer.is_a?(Hash) && answer["frame"] == "reverse_response"
+              return raw unless request_id.is_a?(String) && @signals.key?(request_id)
+
+              Frames.validate_reverse_response(answer, request_id)
+              @write.synchronize { @signals.delete(request_id) }
+            end
           end
 
           # Writes one encoded frame and its line feed; frames never interleave.
@@ -269,8 +304,7 @@ module EXT
           def reverse(parent, name, version, operation, payload, deadline)
             raise FrameError.new("closed", "plugin connection ended") if @ended
 
-            @issued += 1
-            request_id = "g#{@issued}"
+            request_id = @write.synchronize { "g#{@issued += 1}" }
             frame = { "frame" => "reverse_request", "apiVersion" => API_VERSION, "id" => request_id }
             frame["parent"] = parent if parent && !parent.empty?
             frame["contract"] = { "name" => name, "version" => version }
@@ -312,9 +346,9 @@ module EXT
             rescue IOError, SystemCallError
               return nil
             end
-            # The host sends nothing but this answer during a call.
+            # The host sends nothing during a call but this answer and those to signals.
             begin
-              EXT::IO::Guest.read_frame(@in)
+              read
             rescue ProtocolError
               raise violated
             rescue IOError, SystemCallError
@@ -323,6 +357,16 @@ module EXT
           end
 
           private
+
+          def signal_frame(id, name, version, operation, payload)
+            EXT::IO::Guest.encode_frame({
+                                          "frame" => "reverse_request", "apiVersion" => API_VERSION, "id" => id,
+                                          "contract" => { "name" => name, "version" => version },
+                                          "operation" => operation,
+                                          "deadline" => EXT::IO::Guest.format_time(Time.now + SIGNAL_SECONDS),
+                                          "payload" => payload
+                                        })
+          end
 
           # Records that the host broke the framing rules and returns the FrameError to raise.
           def violated

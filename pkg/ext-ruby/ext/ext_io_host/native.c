@@ -37,6 +37,7 @@ typedef struct {
   ext_pledge_status (*object_close)(uint64_t);
   ext_pledge_status (*object_call)(uint64_t, const char *, const char *, size_t, char **, size_t *);
   void (*object_free)(void *);
+  ext_pledge_status (*open_stream)(ext_pledge_host *, const char *, size_t, uint64_t *);
   ext_pledge_status (*create)(const ext_pledge_host_options *, const ext_pledge_backend_options *, ext_pledge_host **);
   ext_pledge_status (*start)(ext_pledge_host *, const ext_pledge_call_options *);
   ext_pledge_status (*call)(ext_pledge_host *, const uint8_t *, size_t, const ext_pledge_call_options *, ext_pledge_buffer *);
@@ -70,7 +71,7 @@ typedef struct {
                                            ext_pledge_buffer *);
 } engine_api;
 
-static VALUE mNative, cEngine, cHost, cRegistry, cWriter, cPeer, eHostError;
+static VALUE mNative, cEngine, cHost, cRegistry, cWriter, cPeer, cStream, eHostError;
 static ID id_new, id_call, id_policy_key, id_connect, id_invoke;
 
 static const char *const status_names[] = {
@@ -202,6 +203,7 @@ static VALUE engine_open(VALUE klass, VALUE rpath) {
   *(void **)(&api->object_close) = library_symbol(lib, "ext_pledge_close");
   *(void **)(&api->object_call) = library_symbol(lib, "ext_pledge_call");
   *(void **)(&api->object_free) = library_symbol(lib, "ext_pledge_free");
+  *(void **)(&api->open_stream) = library_symbol(lib, "ext_pledge_host_open_stream");
   obj = TypedData_Make_Struct(klass, engine_t, &engine_type, e);
   e->api = api;
   return obj;
@@ -356,6 +358,7 @@ typedef struct {
   registration *entries; /* the contracts registered, with their hosts */
 } registry_ref;
 typedef struct host_t host_t;
+typedef struct stream_t stream_t;
 struct registration {
   registry_ref *registry;
   host_t *host;
@@ -382,6 +385,7 @@ struct host_t {
   VALUE source_of;          /* the Native::Registry this host is a source of, or Qnil */
   registry_ref *source_ref; /* its native registry, counted */
   registration *registrations;
+  stream_t *streams; /* its event streams, closed before the engine's host is destroyed */
   /* An extension backend served by a Ruby object (Engine#extension), or Qnil: the engine calls
    * its connect and invoke on the Ruby thread waiting for the engine call. */
   VALUE backend;
@@ -419,8 +423,29 @@ static void leave_registries(host_t *h) {
   }
 }
 
+/* An event stream of a host (host.open_stream): the engine's stream object. It keeps its host alive,
+ * and when the collector frees both, whichever goes first lets go of the other. */
+struct stream_t {
+  host_t *host; /* NULL once released */
+  VALUE host_value;
+  uint64_t handle;
+  stream_t *next;
+};
+static void stream_release(stream_t *s) {
+  host_t *h = s->host;
+  if (!h) return;
+  for (stream_t **at = &h->streams; *at; at = &(*at)->next)
+    if (*at == s) {
+      *at = s->next;
+      break;
+    }
+  s->host = NULL;
+  h->api->object_close(s->handle); /* a call that waits on it ends with closed */
+}
+
 static void host_teardown(host_t *h) {
   h->api->close(h->handle);
+  while (h->streams) stream_release(h->streams);
   leave_registries(h);
   h->api->destroy(h->handle);
   h->handle = NULL;
@@ -770,7 +795,8 @@ static uint32_t timeout_ms(VALUE seconds) {
   return ms >= 4294967295.0 ? 0xFFFFFFFFu : (uint32_t)ms;
 }
 
-enum { OP_START, OP_CALL, OP_INVOKE, OP_DRAIN, OP_SERVE };
+#define STREAM_ACTION "stream " /* what a failure names, before the operation */
+enum { OP_START, OP_CALL, OP_INVOKE, OP_DRAIN, OP_SERVE, OP_OBJECT };
 
 /* An engine call runs on a helper thread while the Ruby thread that made it waits without the
  * lock. Ruby calls the wait's unblocking function for every interrupt: Thread#raise, Thread#kill
@@ -849,6 +875,11 @@ typedef struct {
   ext_pledge_progress_options rate;
   VALUE progress;       /* the callable, or Qnil */
   VALUE progress_error; /* what it raised: its later events are dropped, and this is raised */
+  /* OP_OBJECT: ext_pledge_call. The engine has no cancel for it, so an interrupt waits for it. */
+  uint64_t object;
+  const char *operation;
+  char *text;
+  size_t text_len;
 } blocking_call;
 
 /* helper_call is the call a helper is making; serving_call the call whose job the Ruby thread
@@ -873,6 +904,9 @@ static void run_engine_call(blocking_call *c) {
     break;
   case OP_INVOKE: c->status = api->invoke(handle, c->data, c->len, &c->options, &c->out); break;
   case OP_SERVE: c->status = api->serve_reverse(handle, &c->options); break;
+  case OP_OBJECT:
+    c->status = api->object_call(c->object, c->operation, (const char *)c->data, c->len, &c->text, &c->text_len);
+    break;
   default: c->status = api->drain(handle, &c->options); break;
   }
   helper_call = NULL;
@@ -1101,15 +1135,15 @@ typedef struct {
   uint32_t events_per_second, bytes_per_second;
 } progress_args;
 static VALUE blocking_status(VALUE self, int op, VALUE data, VALUE timeout, const char *action,
-                             ext_pledge_status *status, const progress_args *progress);
+                             ext_pledge_status *status, const progress_args *progress, uint64_t object);
 static VALUE blocking(VALUE self, int op, VALUE data, VALUE timeout, const char *action) {
-  return blocking_status(self, op, data, timeout, action, NULL, NULL);
+  return blocking_status(self, op, data, timeout, action, NULL, NULL, 0);
 }
 /* As blocking; with status, the call's status is stored there instead of raised; with progress,
  * the call is ext_pledge_host_call_progress, and what the callable raised is raised once the call
- * has returned. */
+ * has returned. For OP_OBJECT, object is the handle and action STREAM_ACTION and the operation. */
 static VALUE blocking_status(VALUE self, int op, VALUE data, VALUE timeout, const char *action,
-                             ext_pledge_status *status, const progress_args *progress) {
+                             ext_pledge_status *status, const progress_args *progress, uint64_t object) {
   host_t *h = enter(self, action);
   blocking_call c;
   ext_pledge_cancel *cancel = NULL;
@@ -1119,6 +1153,8 @@ static VALUE blocking_status(VALUE self, int op, VALUE data, VALUE timeout, cons
   memset(&c, 0, sizeof c);
   c.host = h;
   c.op = op;
+  c.object = object;
+  c.operation = op == OP_OBJECT ? action + sizeof STREAM_ACTION - 1 : NULL;
   c.options.struct_size = (uint32_t)sizeof c.options;
   c.options.timeout_ms = timeout_ms(timeout);
   c.progress = c.progress_error = Qnil;
@@ -1163,6 +1199,10 @@ static VALUE blocking_status(VALUE self, int op, VALUE data, VALUE timeout, cons
     if (!interrupted) response = rb_str_new((const char *)c.out.data, (long)c.out.len);
     h->api->buffer_free(&c.out);
   }
+  if (c.text) {
+    if (!interrupted && !c.status) response = rb_utf8_str_new(c.text, (long)c.text_len);
+    h->api->object_free(c.text);
+  }
   if (interrupted) rb_jump_tag(interrupted); /* the interrupt that canceled the call */
   if (!NIL_P(c.progress_error)) rb_exc_raise(c.progress_error);
   RB_GC_GUARD(c.progress);
@@ -1200,7 +1240,7 @@ static VALUE host_call_json(VALUE self, VALUE request, VALUE timeout, VALUE acti
     p.bytes_per_second = rate_arg(bytes, 1u << 30);
   }
   response = blocking_status(self, OP_CALL, request, timeout, StringValueCStr(action), NULL,
-                             NIL_P(progress) ? NULL : &p);
+                             NIL_P(progress) ? NULL : &p, 0);
   RB_GC_GUARD(progress);
   rb_enc_associate(response, rb_utf8_encoding());
   return response;
@@ -1235,6 +1275,42 @@ static VALUE host_frame(VALUE self, VALUE frame, int reverse) {
 
 static VALUE host_frame_progress(VALUE self, VALUE frame) { return host_frame(self, frame, 0); }
 static VALUE host_frame_reverse(VALUE self, VALUE frame) { return host_frame(self, frame, 1); }
+
+typedef struct {
+  const engine_api *api;
+  ext_pledge_host *handle;
+  ext_pledge_reverse_ticket *ticket;
+  ext_pledge_buffer *answer;
+} signal_run;
+static void *run_signal(void *arg) {
+  signal_run *r = (signal_run *)arg;
+  (void)r->api->backend_reverse_run(r->handle, r->ticket, NULL, r->answer);
+  return NULL;
+}
+
+/* host.frame_signal(frame): a reverse_request a source guest makes from any Ruby thread, between
+ * calls too, whose answer nobody reads. The engine answers a stream's `ready` where it admits it,
+ * which does not block, so the lock is kept and the host cannot be destroyed meanwhile. Another
+ * operation has a ticket, and its hooks run on this thread. */
+static VALUE host_frame_signal(VALUE self, VALUE frame) {
+  host_t *h = get_host(self);
+  ext_pledge_reverse_ticket *ticket = NULL;
+  ext_pledge_buffer answer = {0};
+  StringValue(frame);
+  if (!h->handle) return Qnil;
+  (void)h->api->backend_reverse_admit(h->handle, (const uint8_t *)RSTRING_PTR(frame), (size_t)RSTRING_LEN(frame),
+                                      &ticket, &answer);
+  if (ticket) {
+    signal_run r = {h->api, h->handle, ticket, &answer};
+    h->active++;
+    rb_thread_call_without_gvl(run_signal, &r, NULL, NULL);
+    h->active--;
+  }
+  if (answer.data) h->api->buffer_free(&answer);
+  RB_GC_GUARD(frame);
+  RB_GC_GUARD(self);
+  return Qnil;
+}
 
 /* host.invoke(request, timeout) -> response envelope bytes */
 static VALUE host_invoke(VALUE self, VALUE request, VALUE timeout) {
@@ -1286,6 +1362,60 @@ static VALUE host_destroy(VALUE self) {
 }
 
 static VALUE host_destroyed_p(VALUE self) { return get_host(self)->handle ? Qfalse : Qtrue; }
+
+/* ---- event streams ---- */
+
+static void stream_mark(void *p) { rb_gc_mark(((stream_t *)p)->host_value); }
+static void stream_free(void *p) {
+  stream_release((stream_t *)p);
+  xfree(p);
+}
+static const rb_data_type_t stream_type = {
+    "EXT::IO::Host::Native::Stream",
+    {stream_mark, stream_free, NULL, NULL, {0}},
+    0, 0, 0,
+};
+static stream_t *get_stream(VALUE self) {
+  stream_t *s;
+  TypedData_Get_Struct(self, stream_t, &stream_type, s);
+  return s;
+}
+
+/* host.open_stream(config) -> stream, with {"parameters"} or {"id","after","input"} */
+static VALUE host_open_stream(VALUE self, VALUE config) {
+  host_t *h = enter(self, "stream");
+  stream_t *s;
+  ext_pledge_status status;
+  VALUE obj;
+  if (!h->api->open_stream || !h->api->object_call || !h->api->object_close || !h->api->object_free)
+    raise_status(EXT_PLEDGE_UNSUPPORTED, "stream");
+  StringValue(config);
+  obj = TypedData_Make_Struct(cStream, stream_t, &stream_type, s);
+  s->host_value = self;
+  status = h->api->open_stream(h->handle, RSTRING_PTR(config), (size_t)RSTRING_LEN(config), &s->handle);
+  if (status) raise_status(status, "stream");
+  s->host = h;
+  s->next = h->streams;
+  h->streams = s;
+  return obj;
+}
+
+/* stream.call(operation, input) -> output, both JSON */
+static VALUE stream_call(VALUE self, VALUE operation, VALUE input) {
+  stream_t *s = get_stream(self);
+  char op[32];
+  VALUE out;
+  if (!s->host) raise_status(EXT_PLEDGE_CLOSED, "stream");
+  snprintf(op, sizeof op, STREAM_ACTION "%s", StringValueCStr(operation));
+  out = blocking_status(s->host_value, OP_OBJECT, input, Qnil, op, NULL, NULL, s->handle);
+  RB_GC_GUARD(self);
+  return out;
+}
+
+static VALUE stream_close(VALUE self) {
+  stream_release(get_stream(self));
+  return Qnil;
+}
 
 /* ---- reverse services ---- */
 
@@ -1407,7 +1537,7 @@ static VALUE host_serve(VALUE self, VALUE authorize, VALUE handle, VALUE timeout
 /* host.serve_reverse(timeout) -> true when it served a request, false when none came in time. */
 static VALUE host_serve_reverse(VALUE self, VALUE timeout) {
   ext_pledge_status s = EXT_PLEDGE_OK;
-  blocking_status(self, OP_SERVE, Qnil, timeout, "serve_reverse", &s, NULL);
+  blocking_status(self, OP_SERVE, Qnil, timeout, "serve_reverse", &s, NULL, 0);
   if (s == EXT_PLEDGE_TIMEOUT) return Qfalse;
   if (s) raise_status(s, "serve_reverse");
   return Qtrue;
@@ -1589,6 +1719,12 @@ RUBY_FUNC_EXPORTED void Init_native(void) {
   rb_define_method(cHost, "call_json", host_call_json, 6);
   rb_define_method(cHost, "frame_progress", host_frame_progress, 1);
   rb_define_method(cHost, "frame_reverse", host_frame_reverse, 1);
+  rb_define_method(cHost, "frame_signal", host_frame_signal, 1);
+  rb_define_method(cHost, "open_stream", host_open_stream, 1);
+  cStream = rb_define_class_under(mNative, "Stream", rb_cObject);
+  rb_undef_alloc_func(cStream);
+  rb_define_method(cStream, "call", stream_call, 2);
+  rb_define_method(cStream, "close", stream_close, 0);
   rb_define_method(cHost, "invoke", host_invoke, 2);
   rb_define_method(cHost, "drain", host_drain, 1);
   rb_define_method(cHost, "close", host_close, 0);

@@ -275,9 +275,14 @@ module EXT
         # frame_progress and frame_reverse, which check them as they check a process's, not to a
         # stream. A reverse call's hooks run on this thread, inside the call.
         class EngineLink < EXT::IO::Guest::Frames::Link
-          def initialize(native)
+          def initialize(native, next_signal)
             super(nil, nil)
             @native = native
+            @next_signal = next_signal
+          end
+
+          def signal(name, version, operation, payload)
+            @native.frame_signal(signal_frame(@next_signal.call, name, version, operation, payload))
           end
 
           def write(frame)
@@ -311,6 +316,13 @@ module EXT
             @guest = nil
             @broken = false
             @error = nil
+            @lock = Mutex.new
+            @signals = 0
+          end
+
+          # Each call has a link of its own, so the ids of their signals are counted here.
+          def next_signal
+            @lock.synchronize { "s#{@signals += 1}" }
           end
 
           # The descriptor as JSON, or an engine status.
@@ -332,7 +344,7 @@ module EXT
           def invoke(request)
             return CLOSED if @broken || @guest.nil?
 
-            link = @native && EngineLink.new(@native)
+            link = @native && EngineLink.new(@native, method(:next_signal))
             response = @guest.invoke(EXT::IO::Guest.decode_frame(request), link)
             if link&.failure
               @error = "the engine refused a frame"

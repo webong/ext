@@ -14,14 +14,17 @@ import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /**
- * Binds a caller-selected Android ML provider to model.tensor/v1. The app owns
+ * Binds a caller-selected Android ML provider to ext.intelligence.tensor/v1. The app owns
  * the guest identity and authorization; the model root arrives in each call.
  * This binding can serve through {@link JsonLine} or be invoked in process.
  */
 public final class ModelTensorGuest {
+    private static final String NAME = "ext.intelligence.tensor";
+    private static final String VERSION = "v1";
     private static final int MAX_TENSOR_BYTES = 16 << 20;
 
     private ModelTensorGuest() {}
@@ -31,7 +34,7 @@ public final class ModelTensorGuest {
         if (identity == null || provider == null || authorize == null) {
             throw new IllegalArgumentException("identity, provider, and authorization are required");
         }
-        Descriptor descriptor = new Descriptor(identity, List.of(new Contract("model.tensor", "v1",
+        Descriptor descriptor = new Descriptor(identity, List.of(new Contract(NAME, VERSION,
                 List.of(new Operation("infer", "action")))));
         return new Guest(descriptor, call -> {
             if (!authorize.test(call)) throw new RemoteError("denied", "operation denied");
@@ -39,11 +42,27 @@ public final class ModelTensorGuest {
         });
     }
 
+    /** The data of the ext.io/v1 envelope an infer request travels in, or null when it is not one. */
+    private static Map<String, Object> open(Map<String, Object> envelope) {
+        if (envelope == null ||
+                !Set.of("apiVersion", "kind", "verb", "capability", "claim", "data").equals(envelope.keySet()) ||
+                !"ext.io/v1".equals(Json.string(envelope.get("apiVersion"))) ||
+                !"request".equals(Json.string(envelope.get("kind"))) ||
+                !"execute".equals(Json.string(envelope.get("verb"))) ||
+                !(NAME + "/" + VERSION).equals(Json.string(envelope.get("capability"))))
+            return null;
+        String claim = Json.string(envelope.get("claim"));
+        if (claim == null || claim.isEmpty() || claim.getBytes(StandardCharsets.UTF_8).length > 1024 ||
+                claim.chars().anyMatch(c -> c < 0x20 || c == 0x7f))
+            return null;
+        return Json.object(envelope.get("data"));
+    }
+
     private static byte[] infer(Call call, MlProvider provider) throws Exception {
         Map<String, Object> request;
         try {
-            request = Json.object(Json.parse(call.payload()));
-            if (request == null) throw new IllegalArgumentException("payload must be an object");
+            request = open(Json.object(Json.parse(call.payload())));
+            if (request == null) throw new IllegalArgumentException("payload must be an infer request");
         } catch (RuntimeException e) {
             throw new RemoteError("invalid_input", "invalid tensor inference request");
         }
@@ -105,7 +124,8 @@ public final class ModelTensorGuest {
         if (outputs == null || outputs.isEmpty() || outputs.size() > 64)
             throw new IllegalStateException("provider returned invalid output count");
         total = 0;
-        StringBuilder result = new StringBuilder("{\"outputs\":[");
+        StringBuilder result = new StringBuilder("{\"apiVersion\":\"ext.io/v1\",\"kind\":\"response\",")
+                .append("\"verb\":\"execute\",\"outcome\":\"ok\",\"data\":{\"outputs\":[");
         for (int i = 0; i < outputs.size(); i++) {
             MlTensor tensor = outputs.get(i);
             tensor.validate();
@@ -121,6 +141,6 @@ public final class ModelTensorGuest {
             result.append("],\"format\":\"float32\",\"data\":");
             Json.quote(result, Base64.getEncoder().encodeToString(tensor.data)).append('}');
         }
-        return result.append("]}").toString().getBytes(StandardCharsets.UTF_8);
+        return result.append("]}}").toString().getBytes(StandardCharsets.UTF_8);
     }
 }

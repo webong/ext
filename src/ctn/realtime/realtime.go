@@ -1,4 +1,4 @@
-// Package realtime binds intelligence.realtime/v1 to the Ext plugin engine.
+// Package realtime binds ext.intelligence.realtime/v1 to the Ext plugin engine.
 // It transports explicit model-session operations and never opens devices or
 // executes proposed tools.
 package realtime
@@ -14,9 +14,10 @@ import (
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/author"
 	domain "github.com/webong/ext/src/ctn/contract/realtime"
+	"github.com/webong/ext/src/ctn/internal/envelope"
 )
 
-const ContractName = "intelligence.realtime"
+const ContractName = "ext.intelligence.realtime"
 const ContractVersion = "v1"
 const Protocol = ContractName + "/" + ContractVersion
 
@@ -139,7 +140,7 @@ func registerProvider(registry *author.Registry, provider domain.Provider, autho
 		return nil, nil, plugin.ErrInvalid
 	}
 	g := &Guest{provider: provider}
-	if err := author.Register(registry, openMethod(), func(ctx context.Context, _ plugin.Request, request domain.OpenRequest) (sessionID, error) {
+	if err := envelope.Register(registry, openMethod(), func(ctx context.Context, request domain.OpenRequest) (sessionID, error) {
 		g.mu.Lock()
 		defer g.mu.Unlock()
 		if g.session != nil {
@@ -170,7 +171,7 @@ func registerProvider(registry *author.Registry, provider domain.Provider, autho
 		}
 		return g.session, nil
 	}
-	if err := author.Register(registry, textMethod(), func(ctx context.Context, _ plugin.Request, v textInput) (struct{}, error) {
+	if err := envelope.Register(registry, textMethod(), func(ctx context.Context, v textInput) (struct{}, error) {
 		s, err := with(v.ID)
 		if err != nil {
 			return struct{}{}, err
@@ -179,7 +180,7 @@ func registerProvider(registry *author.Registry, provider domain.Provider, autho
 	}); err != nil {
 		return nil, nil, err
 	}
-	if err := author.Register(registry, audioMethod(), func(ctx context.Context, _ plugin.Request, v audioInput) (struct{}, error) {
+	if err := envelope.Register(registry, audioMethod(), func(ctx context.Context, v audioInput) (struct{}, error) {
 		s, err := with(v.ID)
 		if err != nil {
 			return struct{}{}, err
@@ -197,7 +198,7 @@ func registerProvider(registry *author.Registry, provider domain.Provider, autho
 		{"interrupt", func(ctx context.Context, s domain.Session) error { return s.Interrupt(ctx) }},
 	} {
 		operation := operation
-		if err := author.Register(registry, idMethod(operation.name), func(ctx context.Context, _ plugin.Request, v sessionID) (struct{}, error) {
+		if err := envelope.Register(registry, idMethod(operation.name), func(ctx context.Context, v sessionID) (struct{}, error) {
 			s, err := with(v.ID)
 			if err != nil {
 				return struct{}{}, err
@@ -207,7 +208,7 @@ func registerProvider(registry *author.Registry, provider domain.Provider, autho
 			return nil, nil, err
 		}
 	}
-	if err := author.Register(registry, toolMethod(), func(ctx context.Context, _ plugin.Request, v toolInput) (struct{}, error) {
+	if err := envelope.Register(registry, toolMethod(), func(ctx context.Context, v toolInput) (struct{}, error) {
 		s, err := with(v.ID)
 		if err != nil {
 			return struct{}{}, err
@@ -216,7 +217,7 @@ func registerProvider(registry *author.Registry, provider domain.Provider, autho
 	}); err != nil {
 		return nil, nil, err
 	}
-	if err := author.Register(registry, receiveMethod(), func(ctx context.Context, _ plugin.Request, v sessionID) (domain.Event, error) {
+	if err := envelope.Register(registry, receiveMethod(), func(ctx context.Context, v sessionID) (domain.Event, error) {
 		s, err := with(v.ID)
 		if err != nil {
 			return domain.Event{}, err
@@ -225,7 +226,7 @@ func registerProvider(registry *author.Registry, provider domain.Provider, autho
 	}); err != nil {
 		return nil, nil, err
 	}
-	if err := author.Register(registry, idMethod("clear_input_audio"), func(ctx context.Context, _ plugin.Request, v sessionID) (struct{}, error) {
+	if err := envelope.Register(registry, idMethod("clear_input_audio"), func(ctx context.Context, v sessionID) (struct{}, error) {
 		s, err := with(v.ID)
 		if err != nil {
 			return struct{}{}, err
@@ -238,7 +239,7 @@ func registerProvider(registry *author.Registry, provider domain.Provider, autho
 	}); err != nil {
 		return nil, nil, err
 	}
-	if err := author.Register(registry, truncationMethod(), func(ctx context.Context, _ plugin.Request, v truncationInput) (struct{}, error) {
+	if err := envelope.Register(registry, truncationMethod(), func(ctx context.Context, v truncationInput) (struct{}, error) {
 		s, err := with(v.ID)
 		if err != nil {
 			return struct{}{}, err
@@ -251,7 +252,7 @@ func registerProvider(registry *author.Registry, provider domain.Provider, autho
 	}); err != nil {
 		return nil, nil, err
 	}
-	if err := author.Register(registry, idMethod("close"), func(_ context.Context, _ plugin.Request, v sessionID) (struct{}, error) {
+	if err := envelope.Register(registry, idMethod("close"), func(_ context.Context, v sessionID) (struct{}, error) {
 		g.mu.Lock()
 		if g.session == nil || v.ID != g.id {
 			g.mu.Unlock()
@@ -290,59 +291,61 @@ func (c *Client) Open(ctx context.Context, request domain.OpenRequest) (*Session
 	if c == nil || c.caller == nil {
 		return nil, plugin.ErrInvalid
 	}
-	result, err := author.Call(ctx, c.caller, openMethod(), request)
+	claim := envelope.NewClaim()
+	result, err := envelope.Call(ctx, c.caller, claim, openMethod(), request)
 	if err != nil {
 		return nil, err
 	}
 	if err := validateID(result); err != nil {
 		return nil, err
 	}
-	return &SessionClient{caller: c.caller, id: result.ID}, nil
+	return &SessionClient{caller: c.caller, claim: claim, id: result.ID}, nil
 }
 
 // SessionClient implements the portable realtime.Session and AudioControl.
 type SessionClient struct {
 	caller author.Caller
+	claim  string // the one the session was opened with
 	id     string
 }
 
 func (c *SessionClient) SendText(ctx context.Context, value string) error {
-	_, err := author.Call(ctx, c.caller, textMethod(), textInput{ID: c.id, Text: value})
+	_, err := envelope.Call(ctx, c.caller, c.claim, textMethod(), textInput{ID: c.id, Text: value})
 	return err
 }
 func (c *SessionClient) SendAudio(ctx context.Context, value []byte) error {
-	_, err := author.Call(ctx, c.caller, audioMethod(), audioInput{ID: c.id, Audio: value})
+	_, err := envelope.Call(ctx, c.caller, c.claim, audioMethod(), audioInput{ID: c.id, Audio: value})
 	return err
 }
 func (c *SessionClient) CommitAudio(ctx context.Context) error {
-	_, err := author.Call(ctx, c.caller, idMethod("commit_audio"), sessionID{c.id})
+	_, err := envelope.Call(ctx, c.caller, c.claim, idMethod("commit_audio"), sessionID{c.id})
 	return err
 }
 func (c *SessionClient) Respond(ctx context.Context) error {
-	_, err := author.Call(ctx, c.caller, idMethod("respond"), sessionID{c.id})
+	_, err := envelope.Call(ctx, c.caller, c.claim, idMethod("respond"), sessionID{c.id})
 	return err
 }
 func (c *SessionClient) Interrupt(ctx context.Context) error {
-	_, err := author.Call(ctx, c.caller, idMethod("interrupt"), sessionID{c.id})
+	_, err := envelope.Call(ctx, c.caller, c.claim, idMethod("interrupt"), sessionID{c.id})
 	return err
 }
 func (c *SessionClient) SendToolResult(ctx context.Context, callID string, result []byte) error {
-	_, err := author.Call(ctx, c.caller, toolMethod(), toolInput{ID: c.id, CallID: callID, Result: result})
+	_, err := envelope.Call(ctx, c.caller, c.claim, toolMethod(), toolInput{ID: c.id, CallID: callID, Result: result})
 	return err
 }
 func (c *SessionClient) Receive(ctx context.Context) (domain.Event, error) {
-	return author.Call(ctx, c.caller, receiveMethod(), sessionID{c.id})
+	return envelope.Call(ctx, c.caller, c.claim, receiveMethod(), sessionID{c.id})
 }
 func (c *SessionClient) ClearInputAudio(ctx context.Context) error {
-	_, err := author.Call(ctx, c.caller, idMethod("clear_input_audio"), sessionID{c.id})
+	_, err := envelope.Call(ctx, c.caller, c.claim, idMethod("clear_input_audio"), sessionID{c.id})
 	return err
 }
 func (c *SessionClient) TruncateAudio(ctx context.Context, itemID string, contentIndex, playedMS int) error {
-	_, err := author.Call(ctx, c.caller, truncationMethod(), truncationInput{ID: c.id, ItemID: itemID, ContentIndex: contentIndex, PlayedMS: playedMS})
+	_, err := envelope.Call(ctx, c.caller, c.claim, truncationMethod(), truncationInput{ID: c.id, ItemID: itemID, ContentIndex: contentIndex, PlayedMS: playedMS})
 	return err
 }
 func (c *SessionClient) CloseContext(ctx context.Context) error {
-	_, err := author.Call(ctx, c.caller, idMethod("close"), sessionID{c.id})
+	_, err := envelope.Call(ctx, c.caller, c.claim, idMethod("close"), sessionID{c.id})
 	return err
 }
 func (c *SessionClient) Close() error {

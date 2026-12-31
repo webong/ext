@@ -16,7 +16,8 @@ import (
 // library itself and the runtime backends that implement engine.Backend
 // (pkg/ext-go/hashicorp, pkg/ext-go/wasm, pkg/ext-go/yaegi, pkg/ext-go/cengine/cguest)
 // import that root package. Public provider bridges also use the engine data
-// model directly so their consumers can choose the host implementation.
+// model directly so their consumers can choose the host implementation, and so do
+// the envelope and the contract checks those bridges share.
 func TestGoProgramsImportCgoengineNotTheEnginePackage(t *testing.T) {
 	root := repoRoot(t)
 	const pluginRoot = "github.com/webong/ext/pkg/ext-go/engine/plugin"
@@ -37,7 +38,7 @@ func TestGoProgramsImportCgoengineNotTheEnginePackage(t *testing.T) {
 			}
 			if tree == "src" {
 				rel, _ := filepath.Rel(filepath.Join(root, "src/ctn"), path)
-				for _, bridge := range []string{"inference", "model", "perception", "realtime"} {
+				for _, bridge := range []string{"inference", "model", "perception", "realtime", "internal/envelope", "internal/contracttest"} {
 					if strings.HasPrefix(filepath.ToSlash(rel), bridge+"/") {
 						return nil
 					}

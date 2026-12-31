@@ -10,12 +10,8 @@ import (
 )
 
 func TestContractFixtures(t *testing.T) {
-	var operations []string
-	for _, operation := range Descriptor(plugin.Identity{}).Contracts[0].Operations {
-		operations = append(operations, operation.Name)
-	}
 	contracttest.Check(t, contracttest.Dir(t, "intelligence", "realtime", "v1"),
-		Protocol, operations,
+		Protocol, Descriptor(plugin.Identity{}).Contracts[0].Operations,
 		map[string]contracttest.Type{
 			"Empty":       contracttest.Of[struct{}](),
 			"OpenRequest": contracttest.Of[domain.OpenRequest](),

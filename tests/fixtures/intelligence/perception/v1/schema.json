@@ -1,0 +1,274 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "ext.intelligence.perception/v1: findings about content and observations in an image. cases.json marks the rules this schema cannot state.",
+  "$defs": {
+    "Empty": {
+      "type": "object",
+      "description": "No fields.",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "Info": {
+      "type": "object",
+      "description": "What the provider declares, not a claim about every model.",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "capabilities": {
+          "type": "array",
+          "maxItems": 32,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "capabilities"
+      ]
+    },
+    "Part": {
+      "type": "object",
+      "description": "Content the caller supplies: text, or data with its media type. Never a path to open.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": [
+            "text",
+            "image",
+            "audio",
+            "video"
+          ]
+        },
+        "text": {
+          "type": "string"
+        },
+        "mediaType": {
+          "type": "string"
+        },
+        "data": {
+          "type": "string",
+          "format": "base64"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind"
+      ]
+    },
+    "InterpretRequest": {
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The caller's ID of the request. The response repeats it."
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "parts": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "$ref": "#/$defs/Part"
+          }
+        },
+        "prompt": {
+          "type": "string",
+          "maxLength": 16384
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "parts"
+      ]
+    },
+    "Finding": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sourceParts": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 15
+          },
+          "description": "Indexes of the request's parts that the finding is about."
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "text",
+        "sourceParts"
+      ]
+    },
+    "InterpretResponse": {
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The caller's ID of the request. The response repeats it."
+        },
+        "findings": {
+          "type": "array",
+          "maxItems": 128,
+          "items": {
+            "$ref": "#/$defs/Finding"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "findings"
+      ]
+    },
+    "Region": {
+      "type": "object",
+      "properties": {
+        "x": {
+          "type": "number",
+          "minimum": 0
+        },
+        "y": {
+          "type": "number",
+          "minimum": 0
+        },
+        "width": {
+          "type": "number",
+          "minimum": 0
+        },
+        "height": {
+          "type": "number",
+          "minimum": 0
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "x",
+        "y",
+        "width",
+        "height"
+      ]
+    },
+    "Observation": {
+      "type": "object",
+      "description": "A region the model detected.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "minLength": 1
+        },
+        "label": {
+          "type": "string",
+          "minLength": 1
+        },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "region": {
+          "$ref": "#/$defs/Region"
+        },
+        "mask": {
+          "type": "string",
+          "description": "A PNG, in base64."
+        },
+        "evidence": {
+          "type": "string",
+          "maxLength": 1048576
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "label",
+        "confidence",
+        "region"
+      ]
+    },
+    "ObserveRequest": {
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The caller's ID of the request. The response repeats it."
+        },
+        "model": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256
+        },
+        "mediaType": {
+          "type": "string",
+          "minLength": 1
+        },
+        "image": {
+          "type": "string",
+          "format": "base64",
+          "minLength": 1
+        },
+        "prompt": {
+          "type": "string",
+          "maxLength": 16384
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "model",
+        "mediaType",
+        "image"
+      ]
+    },
+    "ObserveResponse": {
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The caller's ID of the request. The response repeats it."
+        },
+        "observations": {
+          "type": "array",
+          "maxItems": 1024,
+          "items": {
+            "$ref": "#/$defs/Observation"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "observations"
+      ]
+    }
+  }
+}

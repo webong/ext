@@ -11,7 +11,7 @@
 // Zero values are safe where practical. Accept interfaces and return concrete
 // values. All operations accept context.Context.
 //
-// Contract: inference.provider/v1 (recorded in docs/contract-names.md).
+// Contract: ext.intelligence.inference/v1 (recorded in docs/contract-names.md).
 package inference
 
 import (

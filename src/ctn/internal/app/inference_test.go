@@ -27,7 +27,7 @@ func TestInferenceProviderRequiresTrustedPackage(t *testing.T) {
 		APIVersion:  packagekit.Version,
 		Descriptor:  ginference.Descriptor(ginference.Identity{ID: "review", Revision: "r1", Version: "1"}),
 		Artifacts:   []packagekit.Artifact{{Name: "main", Path: "provider", SHA256: hex.EncodeToString(sum[:])}},
-		Entrypoints: []packagekit.Entrypoint{{Name: "main", Runtime: "argv", Artifact: "main", Protocols: []string{"inference.provider/v1"}}},
+		Entrypoints: []packagekit.Entrypoint{{Name: "main", Runtime: "argv", Artifact: "main", Protocols: []string{"ext.intelligence.inference/v1"}}},
 	}
 	if err := store.WriteManifest(source, manifest); err != nil {
 		t.Fatal(err)

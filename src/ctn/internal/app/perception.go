@@ -72,7 +72,7 @@ func perceptionCommand(args []string, stdout, stderr io.Writer) int {
 		}
 		if !installed.Supports(bridge.ContractName, bridge.ContractVersion) {
 			_ = s.Remove(installed.Name())
-			fmt.Fprintln(stderr, "ctn: package does not declare intelligence.perception/v1")
+			fmt.Fprintln(stderr, "ctn: package does not declare ext.intelligence.perception/v1")
 			return 1
 		}
 		digest, err := installed.Digest()
@@ -280,13 +280,13 @@ func perceptionCall(args []string, stdout, stderr io.Writer) int {
 		case "observe":
 			var request domain.ObserveRequest
 			if err = readPerceptionRequest(*input, &request); err == nil {
-				request.APIVersion, request.Model = domain.APIVersion, *model
+				request.Model = *model
 				value, err = client.Observe(ctx, request)
 			}
 		case "interpret":
 			var request domain.InterpretRequest
 			if err = readPerceptionRequest(*input, &request); err == nil {
-				request.APIVersion, request.Model = domain.APIVersion, *model
+				request.Model = *model
 				value, err = client.Interpret(ctx, request)
 			}
 		}

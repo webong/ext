@@ -11,7 +11,7 @@ python3 scripts/contractgen.py go tests/fixtures/sandbox/admission/v1 --package 
 python3 scripts/contractgen.py go tests/fixtures/content/verify/v1 --package contentverify --out src/ctn/internal/contentverify/wire.go --check
 # The intelligence contracts have no binding in this repository yet; what they generate must compile.
 out=$(mktemp -d)
-for contract in inference tensor realtime; do
+for contract in inference tensor realtime perception; do
   python3 scripts/contractgen.py go "tests/fixtures/intelligence/$contract/v1" --package "$contract" --out "$out/$contract/wire.go"
   (cd "$out/$contract" && GOWORK=off go vet wire.go)
 done

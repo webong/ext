@@ -12,7 +12,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/webong/ext/pkg/ext-go/cengine/pledge"
+	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/validate/jsonschema"
+	"github.com/webong/ext/src/ctn/internal/envelope"
 )
 
 // Type binds a definition of the schema to the Go type that carries it.
@@ -79,30 +82,37 @@ func Errors(t *testing.T, dir string) []string {
 }
 
 // Check holds an implementation to the contract in dir. protocol is the name and
-// version it declares ("model.tensor/v1") and operations are its operations, in
+// version it declares ("ext.intelligence.tensor/v1") and operations are its operations, in
 // order. types binds every definition that is an object or an array.
-func Check(t *testing.T, dir, protocol string, operations []string, types map[string]Type) {
+func Check(t *testing.T, dir, protocol string, operations []plugin.Operation, types map[string]Type) {
 	t.Helper()
 	var contract struct {
 		Contract   string `json:"contract"`
 		Version    string `json:"version"`
-		Operations []struct{ Name, Request, Result string }
+		Envelope   string `json:"envelope"`
+		Operations []struct{ Name, Verb, Request, Result string }
 	}
 	read(t, filepath.Join(dir, "contract.json"), &contract)
 	if name := contract.Contract + "/" + contract.Version; name != protocol {
 		t.Errorf("the contract is %s, ctn declares %s", name, protocol)
 	}
-	var want []string
+	if contract.Envelope != envelope.Version {
+		t.Errorf("the envelope is %q, ctn uses %s", contract.Envelope, envelope.Version)
+	}
+	var want, got []string
+	for _, operation := range operations {
+		got = append(got, envelope.Verb(operation)+" "+operation.Name)
+	}
 	for _, operation := range contract.Operations {
-		want = append(want, operation.Name)
+		want = append(want, operation.Verb+" "+operation.Name)
 		for _, name := range []string{operation.Request, operation.Result} {
 			if _, bound := types[name]; !bound {
 				t.Errorf("%s: %s is not bound to a Go type", operation.Name, name)
 			}
 		}
 	}
-	if !slices.Equal(operations, want) {
-		t.Errorf("operations are %v, the contract has %v", operations, want)
+	if !slices.Equal(got, want) {
+		t.Errorf("operations are %v, the contract has %v", got, want)
 	}
 
 	var document struct {
@@ -129,10 +139,51 @@ func Check(t *testing.T, dir, protocol string, operations []string, types map[st
 			Valid      bool            `json:"valid"`
 			Rule       bool            `json:"rule"`
 		} `json:"cases"`
+		Envelopes []struct {
+			Name      string          `json:"name"`
+			Operation string          `json:"operation"`
+			Kind      string          `json:"kind"`
+			Envelope  json.RawMessage `json:"envelope"`
+			Valid     bool            `json:"valid"`
+		} `json:"envelopes"`
 	}
 	read(t, filepath.Join(dir, "cases.json"), &suite)
-	if len(suite.Cases) == 0 {
+	if len(suite.Cases) == 0 || len(suite.Envelopes) == 0 {
 		t.Fatal("no cases")
+	}
+	name, version, _ := strings.Cut(protocol, "/")
+	for _, c := range suite.Envelopes {
+		t.Run(c.Operation+" "+c.Kind+"/"+c.Name, func(t *testing.T) {
+			i := slices.IndexFunc(operations, func(o plugin.Operation) bool { return o.Name == c.Operation })
+			if i < 0 {
+				t.Fatalf("no operation %s", c.Operation)
+			}
+			data, err := openEnvelope(c.Kind, c.Envelope, plugin.ContractRef{Name: name, Version: version}, operations[i])
+			if (err == nil) != c.Valid {
+				t.Fatalf("ctn: %v", err)
+			}
+			if !c.Valid {
+				return
+			}
+			definition := contract.Operations[i].Request
+			if c.Kind == "response" {
+				definition = contract.Operations[i].Result
+			}
+			if err := schemas[definition].Validate(data); err != nil {
+				t.Errorf("data: %v", err)
+			}
+			engine, err := pledge.Default()
+			if err != nil {
+				t.Fatal(err)
+			}
+			input, err := json.Marshal(map[string]any{"kind": c.Kind, "envelope": c.Envelope})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := engine.EngineCall("envelope.validate", input); err != nil {
+				t.Errorf("the engine refuses it: %v", err)
+			}
+		})
 	}
 	for _, c := range suite.Cases {
 		t.Run(c.Definition+"/"+c.Name, func(t *testing.T) {
@@ -170,6 +221,28 @@ func Check(t *testing.T, dir, protocol string, operations []string, types map[st
 			}
 		})
 	}
+}
+
+// openEnvelope returns the data of an envelope ctn accepts for the operation.
+func openEnvelope(kind string, raw json.RawMessage, contract plugin.ContractRef, operation plugin.Operation) (json.RawMessage, error) {
+	if kind == "request" {
+		var request envelope.Request[json.RawMessage]
+		if err := plugin.Decode(raw, &request); err != nil {
+			return nil, err
+		}
+		if err := request.Check(contract, operation); err != nil {
+			return nil, err
+		}
+		return *request.Data, nil
+	}
+	var response envelope.Response[json.RawMessage]
+	if err := plugin.Decode(raw, &response); err != nil {
+		return nil, err
+	}
+	if err := response.Check(operation); err != nil {
+		return nil, err
+	}
+	return *response.Data, nil
 }
 
 // checkFields compares a definition's properties with the Go type's JSON fields.

@@ -293,7 +293,7 @@ The reusable libraries are:
 CTN owns `src/ctn/inference`, `src/ctn/perception`, and `src/ctn/realtime` for
 provider, perception, and duplex session contracts over Ext plugin sessions. They are
 packages of the ctn module and version with it.
-CTN owns the public `model.tensor/v1` bridge in `src/ctn/model`. Cymonkey
+CTN owns the public `ext.intelligence.tensor/v1` bridge in `src/ctn/model`. Cymonkey
 and other peers can import it and open an installed provider directly through
 Ext. The portable model types and inference interfaces live in `src/ctn/contract/model`.
 

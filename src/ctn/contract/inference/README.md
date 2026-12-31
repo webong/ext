@@ -24,7 +24,7 @@ plugin integration and provider adapters
 
 ## Contract
 
-The language-neutral contract is `inference.provider/v1`, recorded in
+The language-neutral contract is `ext.intelligence.inference/v1`, recorded in
 [docs/contract-names.md](../../../../docs/contract-names.md). It is served through the
 Ext plugin contract (`ext.io.pc/v1`) using the existing plugin host/guest
 mechanics (`pkg/ext-go/engine`). A separate integration package,

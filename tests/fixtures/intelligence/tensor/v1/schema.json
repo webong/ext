@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$comment": "model.tensor/v1: one inference over tensors, with an installed model. cases.json marks the rules this schema cannot state.",
+  "$comment": "ext.intelligence.tensor/v1: one inference over tensors, with an installed model. cases.json marks the rules this schema cannot state.",
   "$defs": {
     "Tensor": {
       "type": "object",

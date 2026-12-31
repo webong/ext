@@ -1,60 +1,72 @@
 {
-  "contract": "intelligence.realtime",
+  "contract": "ext.intelligence.realtime",
   "version": "v1",
   "schema": "schema.json",
+  "envelope": "ext.io/v1",
   "operations": [
     {
       "name": "open",
+      "verb": "execute",
       "request": "OpenRequest",
       "result": "Session"
     },
     {
       "name": "send_text",
+      "verb": "execute",
       "request": "Text",
       "result": "Empty"
     },
     {
       "name": "send_audio",
+      "verb": "execute",
       "request": "Audio",
       "result": "Empty"
     },
     {
       "name": "commit_audio",
+      "verb": "execute",
       "request": "Session",
       "result": "Empty"
     },
     {
       "name": "respond",
+      "verb": "execute",
       "request": "Session",
       "result": "Empty"
     },
     {
       "name": "interrupt",
+      "verb": "execute",
       "request": "Session",
       "result": "Empty"
     },
     {
       "name": "send_tool_result",
+      "verb": "execute",
       "request": "ToolResult",
       "result": "Empty"
     },
     {
       "name": "receive",
+      "verb": "execute",
       "request": "Session",
       "result": "Event"
     },
     {
       "name": "clear_input_audio",
+      "verb": "execute",
       "request": "Session",
       "result": "Empty"
     },
     {
       "name": "truncate_audio",
+      "verb": "execute",
       "request": "Truncation",
       "result": "Empty"
     },
     {
       "name": "close",
+      "verb": "execute",
       "request": "Session",
       "result": "Empty"
     }

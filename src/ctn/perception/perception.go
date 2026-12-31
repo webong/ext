@@ -1,4 +1,4 @@
-// Package perception binds the portable intelligence.perception/v1 contract to
+// Package perception binds the portable ext.intelligence.perception/v1 contract to
 // Ext plugin sessions. Its wire payloads are defined by src/ctn/contract/perception.
 package perception
 
@@ -8,9 +8,10 @@ import (
 	plugin "github.com/webong/ext/pkg/ext-go/engine/plugin"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/guest/author"
 	domain "github.com/webong/ext/src/ctn/contract/perception"
+	"github.com/webong/ext/src/ctn/internal/envelope"
 )
 
-const ContractName = "intelligence.perception"
+const ContractName = "ext.intelligence.perception"
 const ContractVersion = "v1"
 const Protocol = ContractName + "/" + ContractVersion
 
@@ -52,12 +53,12 @@ func RegisterProvider(registry *author.Registry, provider domain.Provider, autho
 	if registry == nil || provider == nil || authorize == nil {
 		return nil, plugin.ErrInvalid
 	}
-	if err := author.Register(registry, infoMethod(), func(ctx context.Context, _ plugin.Request, _ struct{}) (domain.Info, error) {
+	if err := envelope.Register(registry, infoMethod(), func(ctx context.Context, _ struct{}) (domain.Info, error) {
 		return provider.Info(ctx)
 	}); err != nil {
 		return nil, err
 	}
-	if err := author.Register(registry, observeMethod(), func(ctx context.Context, _ plugin.Request, request domain.ObserveRequest) (domain.ObserveResponse, error) {
+	if err := envelope.Register(registry, observeMethod(), func(ctx context.Context, request domain.ObserveRequest) (domain.ObserveResponse, error) {
 		observer, ok := provider.(domain.Observer)
 		if !ok {
 			return domain.ObserveResponse{}, &plugin.RemoteError{Code: "unsupported", Message: "provider does not support observation"}
@@ -70,7 +71,7 @@ func RegisterProvider(registry *author.Registry, provider domain.Provider, autho
 	}); err != nil {
 		return nil, err
 	}
-	if err := author.Register(registry, interpretMethod(), func(ctx context.Context, _ plugin.Request, request domain.InterpretRequest) (domain.InterpretResponse, error) {
+	if err := envelope.Register(registry, interpretMethod(), func(ctx context.Context, request domain.InterpretRequest) (domain.InterpretResponse, error) {
 		interpreter, ok := provider.(domain.Interpreter)
 		if !ok {
 			return domain.InterpretResponse{}, &plugin.RemoteError{Code: "unsupported", Message: "provider does not support interpretation"}
@@ -83,7 +84,7 @@ func RegisterProvider(registry *author.Registry, provider domain.Provider, autho
 	}); err != nil {
 		return nil, err
 	}
-	if err := author.Register(registry, closeMethod(), func(_ context.Context, _ plugin.Request, _ struct{}) (struct{}, error) {
+	if err := envelope.Register(registry, closeMethod(), func(_ context.Context, _ struct{}) (struct{}, error) {
 		return struct{}{}, provider.Close()
 	}); err != nil {
 		return nil, err
@@ -101,14 +102,14 @@ func (c *Client) Info(ctx context.Context) (domain.Info, error) {
 	if c == nil || c.caller == nil {
 		return domain.Info{}, plugin.ErrInvalid
 	}
-	return author.Call(ctx, c.caller, infoMethod(), struct{}{})
+	return envelope.Call(ctx, c.caller, envelope.NewClaim(), infoMethod(), struct{}{})
 }
 
 func (c *Client) Observe(ctx context.Context, request domain.ObserveRequest) (domain.ObserveResponse, error) {
 	if c == nil || c.caller == nil {
 		return domain.ObserveResponse{}, plugin.ErrInvalid
 	}
-	response, err := author.Call(ctx, c.caller, observeMethod(), request)
+	response, err := envelope.Call(ctx, c.caller, envelope.NewClaim(), observeMethod(), request)
 	if err == nil {
 		err = response.Validate(request)
 	}
@@ -119,7 +120,7 @@ func (c *Client) Interpret(ctx context.Context, request domain.InterpretRequest)
 	if c == nil || c.caller == nil {
 		return domain.InterpretResponse{}, plugin.ErrInvalid
 	}
-	response, err := author.Call(ctx, c.caller, interpretMethod(), request)
+	response, err := envelope.Call(ctx, c.caller, envelope.NewClaim(), interpretMethod(), request)
 	if err == nil {
 		err = response.Validate(request)
 	}
@@ -130,6 +131,6 @@ func (c *Client) Close(ctx context.Context) error {
 	if c == nil || c.caller == nil {
 		return plugin.ErrInvalid
 	}
-	_, err := author.Call(ctx, c.caller, closeMethod(), struct{}{})
+	_, err := envelope.Call(ctx, c.caller, envelope.NewClaim(), closeMethod(), struct{}{})
 	return err
 }

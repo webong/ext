@@ -1,50 +1,60 @@
 {
-  "contract": "inference.provider",
+  "contract": "ext.intelligence.inference",
   "version": "v1",
   "schema": "schema.json",
+  "envelope": "ext.io/v1",
   "operations": [
     {
       "name": "capabilities",
+      "verb": "observe",
       "request": "Empty",
       "result": "ProviderInfo"
     },
     {
       "name": "health",
+      "verb": "observe",
       "request": "Empty",
       "result": "Health"
     },
     {
       "name": "generate",
+      "verb": "execute",
       "request": "GenerationRequest",
       "result": "GenerationResponse"
     },
     {
       "name": "stream",
+      "verb": "execute",
       "request": "GenerationRequest",
       "result": "StreamHandle"
     },
     {
       "name": "embed",
+      "verb": "execute",
       "request": "EmbeddingRequest",
       "result": "EmbeddingResponse"
     },
     {
       "name": "transcribe",
+      "verb": "execute",
       "request": "TranscriptionRequest",
       "result": "TranscriptionResponse"
     },
     {
       "name": "synthesize",
+      "verb": "execute",
       "request": "SpeechRequest",
       "result": "StreamHandle"
     },
     {
       "name": "models",
+      "verb": "observe",
       "request": "Empty",
       "result": "ModelList"
     },
     {
       "name": "close",
+      "verb": "execute",
       "request": "Empty",
       "result": "Empty"
     }

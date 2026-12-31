@@ -8,7 +8,8 @@ provider ([contract normalization](../../../docs/adr-contract-normalization.md))
 - `realtime/v1`: `ext.intelligence.realtime/v1`, a duplex model session.
 - `perception/v1`: `ext.intelligence.perception/v1`, findings about content and observations in an image.
 - `model/v1`: cases for the installed-model format `content.model/v1` (manifest, reference and
-  digests). It is a file format, not a contract, so it has no schema or operations.
+  digests), and `store`, a model store that holds one model. They are file formats, not a
+  contract, so they have no schema or operations.
 
 Each contract has a `contract.json` (operations and error codes), a `schema.json` and a
 `cases.json`. A case is a value of one definition. An invalid case with `"rule": true` passes the
@@ -31,6 +32,21 @@ and `envelopes` in `cases.json` has examples. A result's `outcome` is `ok`:
 
 A stream carries its items over `ext.stream/v1`: `stream` and `synthesize` return a `StreamHandle`,
 and the host opens it with a `StreamOpen`.
+
+## Model store
+
+`ext.intelligence.tensor/v1` names a model by the store's `root` and a `provider/name@version` reference, so the
+host that installs a model and the provider that loads it share this layout:
+
+```text
+<root>/<provider>/<name>/<version>/manifest.json
+<root>/<provider>/<name>/<version>/<artifact file>
+```
+
+`manifest.json` is a `content.model/v1` manifest of at most `maxManifestBytes` (64 KiB). Its
+provider, name and version are those of its path, and it lists every artifact beside it with its
+SHA-256. A model without a `manifest.json` is not installed. A provider checks the digests before it
+loads the model. The root is an absolute path to a real directory that other users cannot write to.
 
 `src/ctn` is held to these by `src/ctn/internal/contracttest`. To generate a Go binding:
 

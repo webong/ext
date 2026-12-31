@@ -359,6 +359,24 @@ class CIPlanTests(unittest.TestCase):
         self.assertEqual(self.cells([path], ["platform:linux"]), [])
         self.assertEqual(self.cells(["docs/ci.md"]), [])
 
+    def test_engine_c_changes_build_with_msvc(self):
+        # The Windows release archives of the three engine libraries are built with MSVC, so a PR that
+        # changes their C sources builds them with it too, and a failure there fails the run.
+        for lib, path in (("pledge", "lib/pledge/src/host.c"), ("ledger", "lib/ledger/src/store.c"),
+                          ("agenda", "lib/agenda/src/agenda.c")):
+            with self.subTest(lib=lib):
+                cells = [cell for cell in self.cells([path]) if job_of(cell) == f"engine/{lib}/windows-msvc"]
+                self.assertEqual(len(cells), 1)
+                self.assertFalse(cells[0].get("continue_on_error"))
+        self.assertNotIn("engine/pledge/windows-msvc", self.jobs(["lib/pledge/README.md"]))
+        self.assertNotIn("engine/pledge/windows-msvc", self.jobs(["lib/pledge/src/host.c"], ["platform:linux"]))
+
+    def test_main_never_cancels_a_run(self):
+        for name in workflows(self.areas):
+            text = Path(f".github/workflows/{name}.yml").read_text()
+            self.assertIn("github.event_name == 'push' && github.sha", text)
+            self.assertIn("cancel-in-progress: ${{ github.event_name != 'push' }}", text)
+
     def test_areas_are_named_for_their_workflow(self):
         self.assertEqual(check(self.areas), 0)
         self.assertEqual(workflows(self.areas), ["base", "engine", "runtime"])
@@ -406,7 +424,8 @@ class CIPlanTests(unittest.TestCase):
                 jobs = self.jobs([path], every_platform, workflow="runtime")
                 self.assertEqual({job for job in jobs if job.rsplit("/", 1)[0] not in NATIVE_AREAS
                                   and job not in NATIVE_AREAS}, language_jobs)
-                self.assertEqual(self.jobs([path], workflow="engine"), {"engine/ledger/posix", "engine/embed"})
+                self.assertEqual(self.jobs([path], workflow="engine"),
+                                 {"engine/ledger/posix", "engine/ledger/windows-msvc", "engine/embed"})
                 # No native platform job: those run for their own paths.
                 self.assertFalse({job for job in self.jobs([path], workflow="runtime")
                                   if job in NATIVE_AREAS or job.rsplit("/", 1)[0] in NATIVE_AREAS})

@@ -20,9 +20,12 @@ on:
 permissions:
   contents: read
 
+# A newer push to a pull request replaces its run. A push to main never does: each merge gets a run of
+# its own and finishes it, so a failure stays on the commit that caused it instead of showing as
+# cancelled, and the next merge, which may not touch the same paths, cannot hide it.
 concurrency:
-  group: @workflow@-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: @workflow@-${{ github.event_name == 'push' && github.sha || github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 
 jobs:
   plan:

@@ -35,7 +35,7 @@ and the host opens it with a `StreamOpen`.
 
 ## Model store
 
-`model.tensor/v1` names a model by the store's `root` and a `provider/name@version` reference, so the
+`ext.intelligence.tensor/v1` names a model by the store's `root` and a `provider/name@version` reference, so the
 host that installs a model and the provider that loads it share this layout:
 
 ```text

@@ -25,10 +25,13 @@ Input goes through the X server's XTEST extension and moves the person's own poi
 - **The window must have the focus**, for the pointer too, and nothing may cover the point. Otherwise it is
   `NOT_FOCUSED`. A menu is a window of its own, so a point under it counts as covered.
 - **It doesn't mix with the person's.** While a modifier, a button or, for the keyboard, any key is held,
-  or a menu or a lock screen has the keyboard, it is `BUSY`.
+  or a menu or a lock screen has the keyboard, it is `BUSY`. Pointer input waits up to 200 ms for that to
+  pass, because a window manager can hold a click back for an instant.
 - **Text is any script.** Characters are typed with the keys of the current layout. For one the layout
   lacks, a key that does nothing is given that character for 100 ms, and then nothing again. Caps Lock
   doesn't change what is typed, and is on again afterwards.
+- Each character given to a key makes every program read the keymap again. openbox takes a while over it: it
+  answered about 3 seconds late after 100 different characters that the layout lacks.
 - A key the layout lacks is `UNSUPPORTED`. A window manager still acts on its own shortcuts.
 - A scroll counts wheel steps, positive to the right and up, at most 1000.
 - A program killed in the middle of a drag can leave the button down.

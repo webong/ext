@@ -188,6 +188,14 @@ def live(manager, binary, window):
     until(lambda: len(red.lines("button")) == 2)
     assert red.lines("button")[0] == "button 1 1 1 1", red.said
     red.tell("right-handed")
+    if manager == "none":  # a window manager has the presses for itself, and does this for an instant
+        red.tell("freeze")
+        red.clear()
+        for x in 5, 6, 7:
+            send(where, kind="pointer-click", point={"x": x, "y": 5})
+        until(lambda: len(red.lines("button")) == 6)
+        assert red.lines("button") == [f"button 1 {down} {x} 5" for x in (5, 6, 7) for down in (1, 0)], red.said
+        red.tell("thaw")
 
     def types(text):
         red.clear()
@@ -232,8 +240,9 @@ def live(manager, binary, window):
     # Minimized, it keeps its handle, and there is nothing to capture.
     if manager != "none":
         red.tell("hide")
-        until(lambda: not record(red)["on_screen"])
-        assert record(red)["window"] == handle and code(lambda: capture(target(red))) == "unavailable"
+        until(lambda: not record(red)["on_screen"], 60)  # openbox is still reading the keymaps of the texts above
+        assert record(red)["window"] == handle
+        until(lambda: code(lambda: capture(target(red))) == "unavailable")  # "stale" while openbox still slides it away
         red.tell("show")
         until(lambda: record(red)["on_screen"])
 

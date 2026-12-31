@@ -11,8 +11,9 @@
 /* The checks and the events they are for happen while no other program can change the display. */
 static ext_x11_status take(ext_x11 *x, const ext_x11_window *window, bool keyboard) {
   XWindowAttributes a;
-  Window found, focus;
-  int revert;
+  Window found, focus, root, child;
+  int revert, left, top, inside_x, inside_y;
+  unsigned mask;
   XkbStateRec state;
   char keys[32];
   XGrabServer(x->display);
@@ -21,8 +22,11 @@ static ext_x11_status take(ext_x11 *x, const ext_x11_window *window, bool keyboa
   XGetInputFocus(x->display, &focus, &revert);
   if (a.map_state != IsViewable || !x11_inside(x, focus, found)) return EXT_X11_NOT_FOCUSED;
   if (XkbGetState(x->display, XkbUseCoreKbd, &state)) return EXT_X11_UNAVAILABLE;
-  if (state.base_mods || state.latched_mods || (!keyboard && state.ptr_buttons)) return EXT_X11_BUSY;
-  if (!keyboard) return EXT_X11_OK;
+  if (state.base_mods || state.latched_mods) return EXT_X11_BUSY;
+  if (!keyboard) { /* the keyboard's state doesn't have a button whose release still waits; see aim */
+    if (!XQueryPointer(x->display, x->root, &root, &child, &left, &top, &inside_x, &inside_y, &mask)) return EXT_X11_UNAVAILABLE;
+    return state.ptr_buttons || mask & (Button1Mask | Button2Mask | Button3Mask | Button4Mask | Button5Mask) ? EXT_X11_BUSY : EXT_X11_OK;
+  }
   XQueryKeymap(x->display, keys);
   for (int i = 0; i < 32; i++) if (keys[i]) return EXT_X11_BUSY;
   /* A menu or a lock screen takes the keys of the window that has the focus, and shows it only this way. */
@@ -58,6 +62,22 @@ static ext_x11_status point(ext_x11 *x, const ext_x11_window *window, int32_t at
   return EXT_X11_OK;
 }
 
+/* Takes the display and puts the pointer on the point. A window manager lets the pointer stand still after a
+ * press until it has looked at it, and what comes meanwhile waits in the server: the button still seems held,
+ * or the pointer doesn't move. So this tries again for a while. */
+#define STANDSTILL_MS 200
+static ext_x11_status aim(ext_x11 *x, const ext_x11_window *window, int32_t at_x, int32_t at_y, int64_t end) {
+  int64_t limit = x11_now_ms() + STANDSTILL_MS;
+  for (;;) {
+    ext_x11_status status = take(x, window, false);
+    if (!status) status = point(x, window, at_x, at_y);
+    int64_t now = x11_now_ms();
+    if ((status != EXT_X11_BUSY && status != EXT_X11_UNAVAILABLE) || now >= limit || now >= end) return status;
+    give_back(x, status);
+    x11_sleep(5);
+  }
+}
+
 /* The button to press for what a program is to see, which differs for a left-handed mouse. */
 static unsigned physical(ext_x11 *x, unsigned button) {
   unsigned char map[256];
@@ -77,9 +97,8 @@ static ext_x11_status press(ext_x11 *x, unsigned button, int times) {
 static ext_x11_status drag(ext_x11 *x, const ext_x11_window *window, const ext_x11_input *input, int64_t end) {
   enum { STEPS = 16 };
   unsigned button = physical(x, Button1);
-  ext_x11_status status = button ? take(x, window, false) : EXT_X11_UNSUPPORTED;
-  if (!button) return status;
-  if (!status) status = point(x, window, input->x, input->y);
+  if (!button) return EXT_X11_UNSUPPORTED;
+  ext_x11_status status = aim(x, window, input->x, input->y, end);
   if (!status) XTestFakeButtonEvent(x->display, button, True, CurrentTime);
   give_back(x, status);
   if (status) return status;
@@ -108,8 +127,7 @@ static ext_x11_status pointer(ext_x11 *x, const ext_x11_window *window, const ex
   }
   int64_t right = input->delta_x, up = input->delta_y;
   if (input->kind == EXT_X11_SCROLL && (llabs(right) > EXT_X11_MAX_SCROLL || llabs(up) > EXT_X11_MAX_SCROLL)) return EXT_X11_LIMIT;
-  ext_x11_status status = take(x, window, false);
-  if (!status) status = point(x, window, input->x, input->y);
+  ext_x11_status status = aim(x, window, input->x, input->y, end);
   if (!status && input->kind == EXT_X11_CLICK) status = press(x, buttons[input->button], 1);
   if (input->kind == EXT_X11_SCROLL) {
     if (!status && up) status = press(x, up > 0 ? Button4 : Button5, (int)llabs(up));

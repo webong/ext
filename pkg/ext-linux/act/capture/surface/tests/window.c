@@ -18,6 +18,7 @@ static Display *display;
 static Window root, window;
 static GC white;
 static int width, height;
+static int freezes; /* as a window manager does: the pointer stands still until it has looked at a press */
 
 static Window make(int x, int y, int w, int h, unsigned long colour) {
   Window made = XCreateSimpleWindow(display, root, x, y, (unsigned)w, (unsigned)h, 0, 0, colour);
@@ -61,6 +62,9 @@ static void obey(char *line) {
   else if (!strcmp(line, "left-handed")) XSetPointerMapping(display, (unsigned char[]){3, 2, 1, 4, 5, 6, 7, 8, 9, 10}, 10);
   else if (!strcmp(line, "right-handed")) XSetPointerMapping(display, (unsigned char[]){1, 2, 3, 4, 5, 6, 7, 8, 9, 10}, 10);
   else if (sscanf(line, "churn %d", &x) == 1) churn(x);
+  else if (!strcmp(line, "freeze"))
+    freezes = 1, XGrabButton(display, AnyButton, AnyModifier, window, True, ButtonPressMask, GrabModeSync, GrabModeAsync, None, None);
+  else if (!strcmp(line, "thaw")) freezes = 0, XUngrabButton(display, AnyButton, AnyModifier, window);
   XSync(display, False);
   printf("did %s\n", line);
 }
@@ -69,6 +73,15 @@ static void say(XEvent *e) {
   static Atom delete;
   if (!delete) delete = XInternAtom(display, "WM_DELETE_WINDOW", False);
   if (e->type == MappingNotify) XRefreshKeyboardMapping(&e->xmapping);
+  if (freezes && e->type == ButtonPress) {
+    static int again; /* the press comes once more when it is let through */
+    if ((again = !again)) {
+      usleep(50000);
+      XAllowEvents(display, ReplayPointer, e->xbutton.time);
+      XFlush(display);
+      return;
+    }
+  }
   if (e->type == Expose) {
     XFillRectangle(display, window, white, 0, 0, 10, 10);
     XFillRectangle(display, window, white, width - 10, height - 10, 10, 10);

@@ -52,13 +52,18 @@ local plugin = {
   serve_stdio = guest.serve_stdio,
 }
 
--- The capability module loads on first use: guest.capability.Router().
+-- These load on first use: guest.capability.Router(), guest.EventStreams(open, opts).
 setmetatable(plugin, {
   __index = function(t, k)
     if k == "capability" then
       local m = require("ext_io.guest.capability")
       rawset(t, k, m)
       return m
+    end
+    if k == "EventStreams" then
+      local new = require("ext_io.guest.event_streams").EventStreams.new
+      rawset(t, k, new)
+      return new
     end
   end,
 })

@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace EXT\IO\Guest\Capability;
 
+use EXT\IO\Guest\EventStreams;
+use EXT\IO\Guest\Guest;
 use EXT\IO\Guest\RemoteError;
 
 /**
@@ -61,12 +63,22 @@ final class Router
         }, Shape::streamClose(...), static fn ($v) => Shape::object($v, []));
     }
 
+    /** Serves ext.stream/v2. */
+    public function eventStreams(EventStreams $streams): self
+    {
+        foreach (EventStreams::OPERATIONS as $operation) {
+            $this->on(...[...EventStreams::CONTRACT, $operation, static fn (mixed $p) => $streams($operation, $p)]);
+        }
+        return $this;
+    }
+
     /**
-     * @param string|array{string, string} $contract a name (version v1) or [name, version]
+     * @param string|array{string, string} $contract a name, at the version of the call being handled
+     *     (v1 outside one), or [name, version]
      */
     public function __invoke(string|array $contract, string $operation, mixed $payload): mixed
     {
-        [$name, $version] = \is_array($contract) ? array_values($contract) : [$contract, 'v1'];
+        [$name, $version] = \is_array($contract) ? array_values($contract) : [$contract, Guest::currentCall()?->contractVersion ?? 'v1'];
         $entry = $this->routes[$name . "\0" . $version . "\0" . $operation] ?? null;
         if ($entry === null) {
             throw new RemoteError('unsupported', 'operation is not implemented');

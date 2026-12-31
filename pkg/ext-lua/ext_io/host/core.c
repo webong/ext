@@ -53,6 +53,7 @@ static void compat_setfuncs(lua_State *L, const luaL_Reg *l) {
 
 #define WRITER_MT "ext_io.host.PackageWriter"
 #define PEER_MT "ext_io.host.Peer"
+#define STREAM_MT "ext_io.host.Stream"
 #define ENGINE_MT "ext_io.host.Engine"
 #define HOST_MT "ext_io.host.Host"
 #define REGISTRY_MT "ext_io.host.Registry"
@@ -65,6 +66,7 @@ typedef struct {
   ext_pledge_status (*object_close)(uint64_t);
   ext_pledge_status (*object_call)(uint64_t, const char *, const char *, size_t, char **, size_t *);
   void (*object_free)(void *);
+  ext_pledge_status (*open_stream)(ext_pledge_host *, const char *, size_t, uint64_t *);
   uint32_t (*abi_version)(void);
   ext_pledge_status (*create)(const ext_pledge_host_options *, const ext_pledge_backend_options *, ext_pledge_host **);
   ext_pledge_status (*start)(ext_pledge_host *, const ext_pledge_call_options *);
@@ -143,7 +145,27 @@ struct host_ud {
   int source_ref;            /* a reference to the registry userdata this host is a source of */
   registry_ref *source_of;   /* its native registry, counted */
   registration *registrations;
+  struct stream_ud *streams; /* its event streams, closed before the engine's host is destroyed */
 };
+
+/* An event stream of a host (host:open_stream): the engine's stream object. */
+typedef struct stream_ud {
+  host_ud *host; /* NULL once released */
+  int host_ref;  /* a strong reference: the host lives as long as its stream */
+  uint64_t handle;
+  struct stream_ud *next;
+} stream_ud;
+
+static void stream_release(lua_State *L, stream_ud *s) {
+  host_ud *h = s->host;
+  stream_ud **at;
+  if (!h) return;
+  for (at = &h->streams; *at && *at != s; at = &(*at)->next) {}
+  if (*at) *at = s->next;
+  s->host = NULL;
+  h->api->object_close(s->handle);
+  luaL_unref(L, LUA_REGISTRYINDEX, s->host_ref);
+}
 
 /* The Lua thread of the innermost engine call in progress: a registry forward call reaches
  * another host from C, inside a call on this one, and that host's policies and hooks run here. */
@@ -271,6 +293,7 @@ static int core_open(lua_State *L) {
   *(void **)(&api->object_close) = library_symbol(lib, "ext_pledge_close");
   *(void **)(&api->object_call) = library_symbol(lib, "ext_pledge_call");
   *(void **)(&api->object_free) = library_symbol(lib, "ext_pledge_free");
+  *(void **)(&api->open_stream) = library_symbol(lib, "ext_pledge_host_open_stream");
   ud = (engine_ud *)lua_newuserdata(L, sizeof *ud);
   ud->api = api; /* never freed: the library stays loaded, and so does its table */
   luaL_getmetatable(L, ENGINE_MT);
@@ -892,7 +915,14 @@ static int source_pcall(source_backend *b, const ext_pledge_call_options *o, int
   s = lua_pcall(b->G, args, results, 0);
   lua_sethook(b->G, NULL, 0, 0);
   b->cancel = NULL;
-  if (s != 0 && b->stopped) b->broken = 1;
+  if (b->stopped) {
+    b->broken = 1;
+    if (s == 0) { /* the hook stopped a coroutine, and the guest went on without it */
+      lua_pop(b->G, results);
+      lua_pushliteral(b->G, "stopped");
+      s = LUA_ERRRUN;
+    }
+  }
   return s;
 }
 
@@ -1338,6 +1368,7 @@ static int host_destroy(lua_State *L) {
   if (h->busy) return raise_status(L, EXT_PLEDGE_INVALID, "destroy");
   if (h->handle) {
     h->api->close(h->handle);
+    while (h->streams) stream_release(L, h->streams);
     /* Calls routed here have ended with the close; unregistering waits for them. */
     while (h->registrations) {
       registration *e = h->registrations;
@@ -1679,6 +1710,74 @@ static int peer_call(lua_State *L) {
 }
 static const luaL_Reg peer_methods[] = {{"close", peer_close}, {"call", peer_call}, {NULL, NULL}};
 
+/* host:open_stream(config) -> stream, with {"parameters"} or {"id","after","input"} */
+static int host_open_stream(lua_State *L) {
+  host_ud *h = enter(L, "stream");
+  size_t len;
+  const char *config = luaL_checklstring(L, 2, &len);
+  stream_ud *s;
+  ext_pledge_status status;
+  if (!h->api->open_stream || !h->api->object_call || !h->api->object_close || !h->api->object_free)
+    return raise_status(L, EXT_PLEDGE_UNSUPPORTED, "stream");
+  s = (stream_ud *)lua_newuserdata(L, sizeof *s);
+  memset(s, 0, sizeof *s);
+  luaL_getmetatable(L, STREAM_MT);
+  lua_setmetatable(L, -2);
+  lua_pushvalue(L, 1);
+  s->host_ref = luaL_ref(L, LUA_REGISTRYINDEX);
+  status = h->api->open_stream(h->handle, config, len, &s->handle);
+  if (status) {
+    luaL_unref(L, LUA_REGISTRYINDEX, s->host_ref);
+    return raise_status(L, status, "stream");
+  }
+  s->host = h;
+  s->next = h->streams;
+  h->streams = s;
+  return 1;
+}
+/* stream:call(operation, input) -> output, both JSON. The host's policies run inside it, on L. */
+static int stream_call(lua_State *L) {
+  stream_ud *s = (stream_ud *)luaL_checkudata(L, 1, STREAM_MT);
+  const char *operation = luaL_checkstring(L, 2), *action = lua_pushfstring(L, "stream %s", operation);
+  size_t len, output_len = 0;
+  const char *input = luaL_checklstring(L, 3, &len);
+  host_ud *h = s->host;
+  lua_State *outer = active_L;
+  char *output = NULL;
+  ext_pledge_status status;
+  int copy;
+  if (!h) return raise_status(L, EXT_PLEDGE_CLOSED, action);
+  if (h->busy) return raise_status(L, EXT_PLEDGE_INVALID, action);
+  lua_pushcfunction(L, peer_copy_output);
+  h->busy = 1;
+  h->L = L;
+  active_L = L;
+  status = h->api->object_call(s->handle, operation, input, len, &output, &output_len);
+  h->L = NULL;
+  h->busy = 0;
+  active_L = outer;
+  if (status) {
+    if (output) h->api->object_free(output);
+    return raise_status(L, status, action);
+  }
+  lua_pushlightuserdata(L, output ? output : (void *)"null");
+  lua_pushinteger(L, output ? (lua_Integer)output_len : 4);
+  copy = lua_pcall(L, 2, 1, 0);
+  if (output) h->api->object_free(output);
+  return copy ? lua_error(L) : 1;
+}
+static int stream_close(lua_State *L) {
+  stream_ud *s = (stream_ud *)luaL_checkudata(L, 1, STREAM_MT);
+  if (s->host && s->host->busy) return raise_status(L, EXT_PLEDGE_INVALID, "stream detach");
+  stream_release(L, s);
+  return 0;
+}
+static int stream_gc(lua_State *L) {
+  stream_release(L, (stream_ud *)luaL_checkudata(L, 1, STREAM_MT));
+  return 0;
+}
+static const luaL_Reg stream_methods[] = {{"close", stream_close}, {"call", stream_call}, {NULL, NULL}};
+
 static const luaL_Reg engine_methods[] = {
     {"package_writer", engine_package_writer},
     {"peer", engine_peer},
@@ -1695,6 +1794,7 @@ static const luaL_Reg host_methods[] = {
     {"drain", host_drain},     {"close", host_close},         {"state", host_state},
     {"stderr", host_stderr},   {"destroy", host_destroy},     {"destroyed", host_destroyed},
     {"serve", host_serve},     {"serve_reverse", host_serve_reverse}, {"attach", host_attach},
+    {"open_stream", host_open_stream},
     {NULL, NULL},
 };
 
@@ -1743,6 +1843,11 @@ EXPORT int luaopen_ext_io_host_core(lua_State *L) {
   lua_setfield(L, -2, "__gc");
   lua_pushcfunction(L, peer_close);
   lua_setfield(L, -2, "__close");
+  lua_pop(L, 1);
+  metatable(L, STREAM_MT, stream_methods, 0);
+  luaL_getmetatable(L, STREAM_MT);
+  lua_pushcfunction(L, stream_gc);
+  lua_setfield(L, -2, "__gc");
   lua_pop(L, 1);
   metatable(L, ENGINE_MT, engine_methods, 0);
   metatable(L, HOST_MT, host_methods, 1);

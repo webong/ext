@@ -105,8 +105,12 @@ A guest SDK offers two kinds of producer:
 - **a writer**, for work on a thread of its own, whose `write` waits when the limit is reached.
 
 Where a language has threads, the writer is enough, and Go has only that: a reader is a writer in a
-loop. A source guest in PHP or Lua has only the reader. It runs on the host's thread, so a producer that
-waited for the host would wait forever.
+loop. PHP and Lua have no threads, and a source guest runs on the host's. Their writer is a fiber or a
+coroutine, which runs only while the host reads: `write` gives way to the host and goes on with its
+next read. It is written like any writer and behaves like a reader, so such an addon does not declare
+`ready`, and it answers a read at once whatever wait the host allows. The engine's host asks an addon
+without signals that answers at once again only after a pause, from 5 to 100 milliseconds while
+nothing comes.
 
 ### 4. Resume
 

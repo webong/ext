@@ -119,6 +119,40 @@ On Windows PHP writes `echo` and `print` through the C runtime's stdout stream, 
 forwards the output layer to standard error instead, and a handler must not end it. `php://stdout`
 and child processes still reach standard error through descriptor 1.
 
+## Event streams
+
+`EXT\IO\Guest\EventStreams` serves `ext.stream/v2`
+([event streams](../../docs/adr-event-streams.md)): work that outlives one call, whose items are
+numbered and kept until the host acknowledges them, and that takes input and a stop from the host.
+
+```php
+use EXT\IO\Guest\{Capability\Router, EventStream, EventStreams};
+
+$streams = new EventStreams(function (stdClass $parameters): Closure {
+    return function (EventStream $stream) use ($parameters): void {
+        foreach (new SplFileObject($parameters->path) as $line) {
+            $stream->write($line);           // any JSON value; waits while the host is behind
+            if ($stream->stopping()) return; // or $stream->onStop(...), called when the host asks
+        }
+    };
+});
+EXT\IO\Guest\serveStdio('plugin.json', (new Router())->eventStreams($streams));
+```
+
+The outer function checks the request and returns the work; a `RemoteError` it throws reaches the
+host. The work ends the stream by returning (`done`, or `stopped` if the host asked) or by throwing.
+A `RemoteError` reaches the host as it is; anything else is only `failed`.
+
+PHP has one thread, so the work runs in a fiber, and only while the host reads. `write()`, `input()`
+(the next value the host sends) and `pause()` let the host in. Work must not block: to wait for
+something else, check it and `pause()`. `write()`, `input()` and `pause()` throw `StreamClosed` once
+the host closed the stream, and `input()` throws `StreamStopped` when the host asked the work to stop
+and no input is left.
+
+The descriptor declares the contract's five operations (`open`, `read`, `send`, `stop`, `close`) and
+**not** `ready` of `ext.stream.signal/v2`: a host that waited for a signal would not read, and the
+work would stand still.
+
 ## Differences from the Python guest
 
 - No threads: a reverse call is made from the handler, so there is no "other thread" refusal.
@@ -192,6 +226,23 @@ host, never on a thread of the engine's:
   declares. Undeclared edges are `reverse_undeclared`, unregistered targets `reverse_unavailable`,
   and a call that would re-enter a host on its call chain `denied`. A destroyed host leaves the
   registry.
+
+### Read an event stream
+
+```php
+$stream = $host->openStream(['path' => '/var/log/app.log']);
+foreach ($stream as $seq => $value) {
+    store($seq, $value);   // acknowledged when the next is asked for
+}                          // a failed stream throws its RemoteError
+$stream->close();
+```
+
+`$stream->read($timeout, $limit)` with `$stream->ack($seq)` is the same by hand, `$stream->send($value)`
+gives the work input and `$stream->stop()` asks it to end. To read on after a lost session, keep
+`$stream->position()` with the number of the last item stored and call
+`$host->resumeStream($id, $after, $input)` on the next one. `$stream->detach()`, or dropping the
+object, only releases the stream here; `close()` has the guest forget it. The engine takes the
+guest's signals itself, so this needs no `serve()`.
 
 ### Source guests in this process
 
@@ -281,7 +332,9 @@ one include per tree, the declaration scan and the refusal of a tree that would 
 process has. It needs FFI and `EXT_HOST_LIBRARY`; `scripts/host-cases.sh` runs it too.
 `tests/FramesHostTest.php` runs progress events and reverse calls on the frames conformance guest
 as a process (`tests/frames_guest.php`) and as a source tree (`tests/testdata/frames_source_guest`),
-with the same needs.
+with the same needs. `tests/EventStreamsTest.php` runs the guest's event streams on the shared cases
+(`lib/pledge/testdata/v1/stream-cases.json`), and `tests/StreamHostTest.php` a host against them, as a
+process and as a source tree (`tests/testdata/stream_source_guest`); `scripts/host-cases.sh` runs it too.
 
 ### Coordinating package writes
 

@@ -159,6 +159,8 @@ if wants_host lua; then
   LUA_CPATH="$lua_cpath" "${EXT_LUA:-lua}" pkg/ext-lua/tests/run.lua test_source
   # Progress events and reverse calls, on the frames guest as a process and as a source tree.
   LUA_CPATH="$lua_cpath" "${EXT_LUA:-lua}" pkg/ext-lua/tests/run.lua test_frames_host
+  # Event streams (ext.stream/v2), on a Lua guest as a process and as a source tree.
+  LUA_CPATH="$lua_cpath" "${EXT_LUA:-lua}" pkg/ext-lua/tests/run.lua test_stream_host
 fi
 if wants_host php; then
   echo "== the PHP host ($("${EXT_PHP:-php}" -r 'echo PHP_VERSION;'))"
@@ -171,6 +173,8 @@ if wants_host php; then
   (cd pkg/ext-php && PATH="$php_path" "${EXT_PHP:-php}" tests/run.php SourceTest)
   # Progress events and reverse calls, on the frames guest as a process and as a source tree.
   (cd pkg/ext-php && PATH="$php_path" "${EXT_PHP:-php}" tests/run.php FramesHostTest)
+  # Event streams (ext.stream/v2), on a PHP guest as a process and as a source tree.
+  (cd pkg/ext-php && PATH="$php_path" "${EXT_PHP:-php}" tests/run.php StreamHostTest)
 fi
 if wants_host csharp; then
   echo "== the .NET host ($("${EXT_DOTNET:-dotnet}" --version))"

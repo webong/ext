@@ -123,6 +123,42 @@ the call is answered and the session ends. `guest:invoke(request)` on its own ha
 `ext.stream` contracts that checks each payload and result against them (`router:health(check)`,
 `router:configuration(update)`, `router:stream(open, read, close)`, `router:on(...)`).
 
+## Event streams
+
+`guest.EventStreams` serves `ext.stream/v2` ([event streams](../../docs/adr-event-streams.md)): work
+that outlives one call, whose items are numbered and kept until the host acknowledges them, and that
+takes input and a stop from the host.
+
+```lua
+local streams = guest.EventStreams(function(parameters)
+  local file = io.open(parameters.path)
+  if not file then error(guest.remote_error("not_found", "no such file"), 0) end
+  return function(stream)
+    for line in file:lines() do
+      if not stream:write(line) then break end -- any JSON value; waits while the host is behind
+      if stream.stopping then break end        -- or stream:on_stop(fn), called when the host asks
+    end
+    file:close()
+  end
+end)
+guest.serve_stdio("plugin.json", guest.capability.Router():event_streams(streams))
+```
+
+The outer function checks the request and returns the work; a `remote_error` it raises reaches the
+host. The work ends the stream by returning (`done`, or `stopped` if the host asked) or by raising. A
+`remote_error` reaches the host as it is; anything else is only `failed`.
+
+Lua has one thread, so the work runs in a coroutine, and only while the host reads. `write`, `input`
+and `pause` let the host in, so they cannot be called through a `pcall` on Lua 5.1, nor from another
+coroutine. Work must not block: to wait for something else, check it and `stream:pause()`. They
+return `nil` and a reason instead of raising: `"closed"` once the host closed the stream, when the
+work should return, and from `input`, which takes the next value the host sends (null is
+`json.null`), `"stopped"` when the host asked the work to stop and no input is left.
+
+The descriptor declares the contract's five operations (`open`, `read`, `send`, `stop`, `close`) and
+**not** `ready` of `ext.stream.signal/v2`: a host that waited for a signal would not read, and the
+work would stand still.
+
 ## Time
 
 Deadlines are epoch seconds on the wall clock. Standard Lua has no sub-second wall clock and this
@@ -230,6 +266,23 @@ hooks and progress events come there too, on the Lua thread of the engine call t
   that would re-enter a host on its call chain `denied`. A registry holds its targets until they
   leave, by `unregister` or their own `destroy`.
 
+### Read an event stream
+
+```lua
+local stream = h:open_stream({ path = "/var/log/app.log" })
+for seq, value in stream:each() do
+  store(seq, value)   -- acknowledged when the next is asked for
+end                   -- a failed stream raises its remote_error
+stream:close()
+```
+
+`stream:read(timeout, limit)` with `stream:ack(seq)` is the same by hand, `stream:send(value)` gives
+the work input and `stream:stop()` asks it to end. To read on after a lost session, keep
+`stream:position()` with the number of the last item stored and call
+`h:resume_stream(id, { after = ..., input = ... })` on the next one. `stream:detach()`, or collecting
+the object, only releases the stream here; `close` has the guest forget it. The engine takes the
+guest's signals itself, so this needs no `h:serve`.
+
 ### Source guests in this process
 
 `engine:source(descriptor, directory, digest, opts)` runs a `lua-source` guest: a package whose
@@ -330,5 +383,8 @@ ownership. It needs the C module on `package.cpath`, `EXT_HOST_LIBRARY`, `EXT_GO
 deadline hook; it needs the C module and `EXT_HOST_LIBRARY`. `tests/test_frames_host.lua` runs
 progress events and reverse calls on the frames conformance guest as a process
 (`tests/frames_guest.lua`) and as a source tree (`tests/frames_source_guest`), with the same needs.
+`tests/test_event_streams.lua` runs the guest's event streams on the shared cases
+(`lib/pledge/testdata/v1/stream-cases.json`), and `tests/test_stream_host.lua` a host against them, as
+a process and as a source tree (`tests/stream_source_guest`), with the needs of `test_source.lua`.
 `scripts/host-cases.sh` builds them all and runs them, and CI (the `runtime/lua` (`hosts`) job of `.github/ci/areas.json`) runs that
 on Lua 5.1, 5.4, 5.5 and LuaJIT.

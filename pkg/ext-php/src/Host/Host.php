@@ -27,6 +27,8 @@ final class Host
     private ?Registry $sourceOf = null;
     /** @var list<array{0: Registry, 1: string, 2: string}> the contracts this host serves in registries */
     private array $registered = [];
+    /** @var \WeakMap<Stream, true> released before the engine's host is */
+    private \WeakMap $streams;
 
     /** @internal Use Engine::process() or Engine::sharedLibrary(). */
     public function __construct(
@@ -40,6 +42,7 @@ final class Host
         private readonly mixed $keep = null,
     ) {
         $this->ffi = $engine->ffi;
+        $this->streams = new \WeakMap();
         $this->callbacks = [$this->policy($verify), $this->policy($authorize)];
         $options = $this->ffi->new('ext_pledge_host_options');
         $options->abi_version = Engine::ABI_VERSION;
@@ -227,6 +230,41 @@ final class Host
         return $this->progressOptions;
     }
 
+    /**
+     * Starts an event stream of the guest (ext.stream/v2). $parameters is what the guest opens it with,
+     * any JSON value. $callTimeout seconds (at least 2) bound each call to the guest; one that runs
+     * past them ends the session, as any call does. $poll is how long a read waits for the guest's
+     * signal before it asks again. The guest's signals need no serve().
+     */
+    public function openStream(mixed $parameters = null, float $callTimeout = 30.0, float $poll = 5.0): Stream
+    {
+        return $this->stream(['parameters' => $parameters], $callTimeout, $poll);
+    }
+
+    /**
+     * Reads a stream on after item $after, on this session or a new one, with the id and input of its
+     * position. When it did not survive, the first read is "not_found".
+     */
+    public function resumeStream(string $id, int $after = 0, int $input = 0, float $callTimeout = 30.0, float $poll = 5.0): Stream
+    {
+        return $this->stream(['id' => $id, 'after' => $after, 'input' => $input], $callTimeout, $poll);
+    }
+
+    /** @param array<string, mixed> $config */
+    private function stream(array $config, float $callTimeout, float $poll): Stream
+    {
+        $config += ['call_timeout_ms' => (int) ($callTimeout * 1000), 'poll_ms' => (int) ($poll * 1000)];
+        $stream = new Stream($this->ffi, $this->engine->streams(), $this->live('stream'), $this, (object) $config);
+        $this->streams[$stream] = true;
+        return $stream;
+    }
+
+    /** @internal Refuses a stream's call from inside a policy, as one of this host's own. */
+    public function admit(string $action): void
+    {
+        $this->live($action);
+    }
+
     /** Sends a complete request envelope (JSON) and returns the response envelope (JSON). */
     public function invoke(string $request, float $timeout = 3.0): string
     {
@@ -282,6 +320,9 @@ final class Host
         }
         if ($this->handle !== null) {
             $this->ffi->ext_pledge_host_close($this->handle);
+            foreach ($this->streams as $stream => $_) {
+                $stream->detach();
+            }
             // Calls routed here end once the host is closed; unregistering waits for them.
             foreach ($this->registered as [$registry, $name, $version]) {
                 if ($registry->handle !== null) {

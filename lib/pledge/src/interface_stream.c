@@ -407,11 +407,11 @@ static ext_pledge_status acknowledge(ext_interface_stream *s, yyjson_val *in, ch
 
 /* The guest took something, so its work may have something to say: a read that pauses asks now. */
 static void nudge(ext_interface_stream *s) {
+  if (ext_host_signals(s->host)) /* not under the lock: the host holds its own when it calls on_ready */
+    return;
   pthread_mutex_lock(&s->m);
-  if (!ext_host_signals(s->host)) {
-    s->signals++;
-    pthread_cond_broadcast(&s->c);
-  }
+  s->signals++;
+  pthread_cond_broadcast(&s->c);
   pthread_mutex_unlock(&s->m);
 }
 

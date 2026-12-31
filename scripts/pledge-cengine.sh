@@ -117,6 +117,8 @@ if [[ "$run_sanitize" == 1 ]]; then
   go build -buildmode=c-shared -o "$build_dir/go-shared.$shared_ext" ./tests/crosslang/testdata/go-shared
   "$build_dir/sanitize/ext_shared_library_test" "$build_dir/go-shared.$shared_ext" lib/pledge/testdata/v1/descriptor.json
   "$build_dir/sanitize/ext_endpoint_test" lib/pledge/testdata/v1/endpoint-cases.json
+  "$build_dir/sanitize/ext_event_streams_test" lib/pledge/testdata/v1/stream-cases.json
+  "$build_dir/sanitize/ext_stream_host_test"
   "$build_dir/sanitize/ext_fixtures_test" lib/pledge/testdata/v1
   "$build_dir/sanitize/ext_host_native_test" "$EXT_CENGINE_GUEST" "$build_dir/descriptor.json" "$build_dir/echo.json" "$build_dir/wait.json"
   "$build_dir/sanitize/ext_store_test" "$build_dir/sanitize/store-package"
@@ -147,6 +149,8 @@ if [[ "$run_sanitize" == 1 ]]; then
   "$build_dir/thread-sanitize/ext_surface_user_test"
   "$build_dir/thread-sanitize/ext_shared_library_test"
   "$build_dir/thread-sanitize/ext_endpoint_test" lib/pledge/testdata/v1/endpoint-cases.json
+  "$build_dir/thread-sanitize/ext_event_streams_test" lib/pledge/testdata/v1/stream-cases.json
+  "$build_dir/thread-sanitize/ext_stream_host_test"
   "$build_dir/thread-sanitize/ext_fixtures_test" lib/pledge/testdata/v1
   "$build_dir/thread-sanitize/ext_host_native_test" "$EXT_CENGINE_GUEST" "$build_dir/descriptor.json" "$build_dir/echo.json" "$build_dir/wait.json"
   "$build_dir/thread-sanitize/ext_store_test" "$build_dir/thread-sanitize/store-package"

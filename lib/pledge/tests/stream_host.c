@@ -321,6 +321,55 @@ static void both_ways(void) {
   addon_free(a);
 }
 
+/* Inputs go in while the signals for what they cause come back: neither waits for the other. */
+#define ECHOES 2000
+static void *echo_all(void *arg) {
+  addon *a = arg;
+  ext_pledge_buffer input;
+  while (!ext_pledge_event_stream_input(a->stream, EXT_PLEDGE_EVENT_WAIT_FOREVER, &input)) {
+    put(a, (const char *)input.data);
+    ext_pledge_buffer_free(&input);
+  }
+  CHECK(!ext_pledge_event_stream_finish(a->stream, NULL, NULL), "finish");
+  return NULL;
+}
+static void *read_echoes(void *arg) {
+  uint64_t h = *(uint64_t *)arg;
+  for (int seen = 0; seen < ECHOES;) {
+    char *out = call(h, "read", "{\"timeout_ms\":20000}", EXT_PLEDGE_OK), ack[40];
+    for (char *at = out; (at = strstr(at, "\"seq\":")); at++)
+      seen++;
+    ext_pledge_free(out);
+    snprintf(ack, sizeof ack, "{\"seq\":%d}", seen);
+    ext_pledge_free(call(h, "ack", ack, EXT_PLEDGE_OK));
+  }
+  return NULL;
+}
+static void echoes(void) {
+  addon *a = addon_new();
+  session *s = connect_to(a, 1);
+  uint64_t h = stream_on(s, "\"parameters\":null,\"poll_ms\":60000");
+  pthread_t work, reader;
+  CHECK(!pthread_create(&work, NULL, echo_all, a) && !pthread_create(&reader, NULL, read_echoes, &h), "thread");
+  for (int sent = 0; sent < ECHOES;) {
+    char *out = NULL;
+    size_t n;
+    ext_pledge_status status = ext_pledge_call(h, "send", "{\"value\":1}", 11, &out, &n);
+    ext_pledge_free(out);
+    CHECK(!status || status == EXT_PLEDGE_CAPACITY, "send: %s", ext_pledge_code_name(status));
+    if (status)
+      pause_ms(1); /* the work has as many as it takes */
+    else
+      sent++;
+  }
+  pthread_join(reader, NULL);
+  expect(h, "stop", NULL, "null");
+  pthread_join(work, NULL);
+  close_handle(h);
+  disconnect(s);
+  addon_free(a);
+}
+
 /* A signal is only a hint: the timer finds what a lost one would have told. A
  * read with nothing to read ends on time, and one can be canceled. */
 static void timers(void) {
@@ -615,6 +664,7 @@ int main(void) {
   reads_all(ALONE);
   own_host();
   both_ways();
+  echoes();
   hasty();
   timers();
   resumes();

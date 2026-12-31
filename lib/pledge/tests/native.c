@@ -14,6 +14,7 @@
 #include <limits.h>
 #include <signal.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #endif
 static ext_pledge_buffer read_file(const char *p) {
@@ -54,6 +55,28 @@ static void *invoke(void *p) {
   ext_pledge_buffer_free(&out);
   return NULL;
 }
+/* Whether a child of this process has exited, without waiting for it or reaping it. */
+#ifdef _WIN32
+typedef HANDLE child_watch;
+static child_watch watch_child(uint64_t pid) {
+  HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, (DWORD)pid);
+  assert(process);
+  return process;
+}
+static int child_gone(child_watch process) {
+  int gone = WaitForSingleObject(process, 0) == WAIT_OBJECT_0;
+  CloseHandle(process);
+  return gone;
+}
+#else
+typedef pid_t child_watch;
+static child_watch watch_child(uint64_t pid) { return (pid_t)pid; }
+static int child_gone(child_watch pid) {
+  siginfo_t info;
+  memset(&info, 0, sizeof info);
+  return !waitid(P_PID, (id_t)pid, &info, WEXITED | WNOHANG | WNOWAIT) && info.si_pid == pid;
+}
+#endif
 /* Absolute paths that look right on this platform. */
 #ifdef _WIN32
 #define TEST_ROOT_DIR "C:\\"
@@ -234,7 +257,12 @@ int main(int argc, char **argv) {
     assert(!pthread_create(&thread, NULL, invoke, &active));
     struct timespec delay = {0, 5000000};
     nanosleep(&delay, NULL);
+    uint64_t pid = 0;
+    assert(ext_pledge_host_process_id(h, &pid) == EXT_PLEDGE_OK && pid);
+    child_watch child = watch_child(pid);
     ext_pledge_host_close(h);
+    /* The call has not been joined and destroy has not run, and the child is gone all the same. */
+    assert(child_gone(child));
     ext_pledge_host_close(h);
     pthread_join(thread, NULL);
     assert(active.result != EXT_PLEDGE_OK);

@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -68,9 +69,58 @@ func Run(t *testing.T, name string, lib *pledge.Library) {
 	})
 	t.Run("RegistryReleasesClosedTargets", func(t *testing.T) { registryReleasesClosedTargets(t, lib) })
 	t.Run("SessionPreservesCallerContextAndTransportError", func(t *testing.T) { sessionPreservesCallerContext(t, lib) })
+	t.Run("CloseWaitsForTheChild", func(t *testing.T) { closeWaitsForTheChild(t, lib) })
 	t.Run("RunPackage", func(t *testing.T) { runPackage(t, lib) })
 	t.Run("PackageWriter", func(t *testing.T) { packageWriter(t, lib) })
 	t.Run("EventStreams", func(t *testing.T) { eventStreams(t, lib) })
+}
+
+// closeWaitsForTheChild cancels a call in flight and closes the session: the address the plugin's
+// process held is free at once, so a caller can start the plugin again.
+func closeWaitsForTheChild(t *testing.T, lib *pledge.Library) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	probe, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := probe.Addr().String()
+	probe.Close()
+	d := enginetest.ListenDescriptor()
+	ctx := context.Background()
+	for i := range 10 {
+		called := make(chan struct{})
+		s, err := lib.OpenProcess(ctx, d, pledge.Launch{Executable: exe, Environment: append(os.Environ(),
+			enginetest.GuestEnv+"="+enginetest.ListenGuest, enginetest.ListenEnv+"="+address)}, engine.Options{
+			Timeout: 30 * time.Second,
+			Verify:  func(context.Context, engine.Descriptor) error { return nil },
+			Authorize: func(context.Context, engine.Request) error {
+				close(called)
+				return nil
+			}})
+		if err != nil {
+			t.Fatalf("round %d: %v", i, err)
+		}
+		call, cancel := context.WithCancel(ctx)
+		go func() {
+			<-called
+			time.Sleep(20 * time.Millisecond) // the request is with the plugin
+			cancel()
+		}()
+		if _, err := s.Call(call, d.Contracts[0].ContractRef, "plain", nil); !errors.Is(err, context.Canceled) {
+			t.Fatalf("round %d: a cancelled call: %v", i, err)
+		}
+		if err := s.Close(ctx); err != nil {
+			t.Fatalf("round %d: close: %v", i, err)
+		}
+		again, err := net.Listen("tcp", address)
+		if err != nil {
+			t.Fatalf("round %d: the plugin still holds its address after Close: %v", i, err)
+		}
+		again.Close()
+	}
 }
 
 // packageWriter holds the home's writer lock to one owner at a time, creating the home if needed.

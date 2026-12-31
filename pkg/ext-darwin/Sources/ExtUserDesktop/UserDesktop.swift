@@ -1,3 +1,4 @@
+#if os(macOS)
 import CExtLedger
 import CExtPledge
 import ExtSurface
@@ -129,3 +130,4 @@ private extension UserDesktopError {
         self.init(code: String(cString: ext_pledge_surface_code_name(status)), message: message)
     }
 }
+#endif

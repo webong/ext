@@ -1,3 +1,4 @@
+#if os(macOS)
 import ExtSurface
 import Foundation
 import XCTest
@@ -79,3 +80,4 @@ final class UserDesktopTests: XCTestCase {
         }
     }
 }
+#endif

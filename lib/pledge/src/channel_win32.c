@@ -429,7 +429,7 @@ ext_pledge_status ext_channel_open(const ext_launch *launch,
         goto fail;
     }
     HANDLE *stds[] = {&in_child, &out_child, &err_child};
-    for (size_t i = 0; i < 3; i++)
+    for (size_t i = 0; !launch->terminal && i < 3; i++)
       if (!DuplicateHandle(GetCurrentProcess(), (HANDLE)launch->standard[i],
                            GetCurrentProcess(), stds[i], 0, TRUE,
                            DUPLICATE_SAME_ACCESS))
@@ -473,13 +473,15 @@ ext_pledge_status ext_channel_open(const ext_launch *launch,
   inherit[1] = out_child;
   inherit[2] = err_child;
   SIZE_T attribute_size = 0;
-  InitializeProcThreadAttributeList(NULL, 3, 0, &attribute_size);
+  InitializeProcThreadAttributeList(NULL, 4, 0, &attribute_size);
   attributes = malloc(attribute_size);
   if (!attributes ||
-      !InitializeProcThreadAttributeList(attributes, 3, 0, &attribute_size) ||
-      !UpdateProcThreadAttribute(attributes, 0,
-                                 PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherit,
-                                 sizeof(inherit), NULL, NULL))
+      !InitializeProcThreadAttributeList(attributes, 4, 0, &attribute_size) ||
+      !(launch->terminal
+            ? UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_PSEUDOCONSOLE,
+                                        (void *)launch->terminal, sizeof(void *), NULL, NULL)
+            : UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherit,
+                                        sizeof(inherit), NULL, NULL)))
     goto fail;
   DWORD console = CREATE_NO_WINDOW;
 #if defined(EXT_CONFINE_APPCONTAINER)
@@ -495,8 +497,11 @@ ext_pledge_status ext_channel_open(const ext_launch *launch,
     if (!ext_appcontainer_children(c->confinement)) console = DETACHED_PROCESS;
   }
 #endif
+  if (launch->terminal)
+    console = 0; /* the one the attribute names */
   STARTUPINFOEXW startup = {0};
   startup.StartupInfo.cb = sizeof(startup);
+  /* With a terminal they stay empty and are the console's; unsaid, they would be this process's own. */
   startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
   startup.StartupInfo.hStdInput = in_child;
   startup.StartupInfo.hStdOutput = out_child;
@@ -504,7 +509,7 @@ ext_pledge_status ext_channel_open(const ext_launch *launch,
   startup.lpAttributeList = attributes;
   /* Created suspended so it joins the job before running a single instruction.
    */
-  if (!CreateProcessW(path, command, NULL, NULL, TRUE,
+  if (!CreateProcessW(path, command, NULL, NULL, !launch->terminal,
                       CREATE_SUSPENDED | console |
                           CREATE_UNICODE_ENVIRONMENT |
                           EXTENDED_STARTUPINFO_PRESENT,

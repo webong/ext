@@ -20,6 +20,10 @@ typedef struct {
   size_t stderr_limit;
   int command; /* 1: command guest socket, 2: ordinary command, no handshake */
   intptr_t standard[3]; /* OS descriptors on POSIX, HANDLE values on Windows */
+  /* A command that runs in a terminal the caller opened: on POSIX the program's side of it, which becomes
+   * its three standard streams and the controlling terminal of a session it leads; on Windows an HPCON.
+   * standard is then not used, and ending the command ends the whole session. 0 is none. */
+  intptr_t terminal;
   const int *extra_fds;
   size_t extra_count;
   int external_liveness; /* launcher supplies a private parent-death monitor */

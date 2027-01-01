@@ -644,9 +644,9 @@ func (x *CommandScope) ProcessBoundary(in CommandScopeProcessBoundaryInput) (jso
 	return out, err
 }
 
-// ProcessClose runs process_close on the command_scope. Kill the command process group/job and
-// reap its leader, then release this node. Graph close does this for all remaining nodes before
-// snapshots are removed.
+// ProcessClose runs process_close on the command_scope. Kill the command process group/job, or
+// everything in its terminal, and reap its leader, then release this node. Graph close does this
+// for all remaining nodes before snapshots are removed.
 func (x *CommandScope) ProcessClose(in CommandScopeProcessCloseInput) (json.RawMessage, error) {
 	var out json.RawMessage
 	err := x.o.CallWith("process_close", in, &out, nil)
@@ -662,9 +662,9 @@ func (x *CommandScope) ProcessPoll(in CommandScopeProcessPollInput) (json.RawMes
 }
 
 // ProcessStart runs process_start on the command_scope. Start an ordinary command node (no guest
-// handshake). Host-only policy; command_scope restricts artifact to its reviewed snapshot.
-// Borrowed standard handles are duplicated at start. extra_fds map to child descriptors 3 onward
-// (POSIX only).
+// handshake). Host-only policy; command_scope restricts artifact to its reviewed snapshot. Takes
+// standard, three borrowed handles that are duplicated at start, or terminal. extra_fds map to
+// child descriptors 3 onward (POSIX only).
 func (x *CommandScope) ProcessStart(in CommandScopeProcessStartInput) (int64, error) {
 	var out int64
 	err := x.o.CallWith("process_start", in, &out, nil)
@@ -841,9 +841,9 @@ func (x *ExecutionGraph) ProcessBoundary(in ExecutionGraphProcessBoundaryInput) 
 	return out, err
 }
 
-// ProcessClose runs process_close on the execution_graph. Kill the command process group/job and
-// reap its leader, then release this node. Graph close does this for all remaining nodes before
-// snapshots are removed.
+// ProcessClose runs process_close on the execution_graph. Kill the command process group/job, or
+// everything in its terminal, and reap its leader, then release this node. Graph close does this
+// for all remaining nodes before snapshots are removed.
 func (x *ExecutionGraph) ProcessClose(in ExecutionGraphProcessCloseInput) (json.RawMessage, error) {
 	var out json.RawMessage
 	err := x.o.CallWith("process_close", in, &out, nil)
@@ -867,9 +867,9 @@ func (x *ExecutionGraph) ProcessPoll(in ExecutionGraphProcessPollInput) (json.Ra
 }
 
 // ProcessStart runs process_start on the execution_graph. Start an ordinary command node (no guest
-// handshake). Host-only policy; command_scope restricts artifact to its reviewed snapshot.
-// Borrowed standard handles are duplicated at start. extra_fds map to child descriptors 3 onward
-// (POSIX only).
+// handshake). Host-only policy; command_scope restricts artifact to its reviewed snapshot. Takes
+// standard, three borrowed handles that are duplicated at start, or terminal. extra_fds map to
+// child descriptors 3 onward (POSIX only).
 func (x *ExecutionGraph) ProcessStart(in ExecutionGraphProcessStartInput) (int64, error) {
 	var out int64
 	err := x.o.CallWith("process_start", in, &out, nil)
@@ -2113,7 +2113,8 @@ type CommandScopeProcessStartInput struct {
 	ExternalLiveness bool                                  `json:"external_liveness,omitempty"`
 	ExtraFds         []json.RawMessage                     `json:"extra_fds,omitempty"`
 	Sandbox          *CommandScopeProcessStartInputSandbox `json:"sandbox,omitempty"`
-	Standard         []json.RawMessage                     `json:"standard"`
+	Standard         []json.RawMessage                     `json:"standard,omitempty"`
+	Terminal         int64                                 `json:"terminal,omitempty"`
 }
 
 // CommandScopeResultsInput is the JSON object the description gives for it.
@@ -2200,7 +2201,8 @@ type ExecutionGraphProcessStartInput struct {
 	ExternalLiveness bool                                    `json:"external_liveness,omitempty"`
 	ExtraFds         []json.RawMessage                       `json:"extra_fds,omitempty"`
 	Sandbox          *ExecutionGraphProcessStartInputSandbox `json:"sandbox,omitempty"`
-	Standard         []json.RawMessage                       `json:"standard"`
+	Standard         []json.RawMessage                       `json:"standard,omitempty"`
+	Terminal         int64                                   `json:"terminal,omitempty"`
 }
 
 // ExecutionGraphResultsInput is the JSON object the description gives for it.

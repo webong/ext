@@ -220,6 +220,8 @@ with everything it starts:
 - The program's environment is what the launch gives, then the grant's `entries` and secrets. A name may
   appear once. A confined guest gets no `PATH` from the host.
 - Only the descriptors the launch names are open in the program.
+- A command may have both a `sandbox` and a `terminal`. The terminal is the launch's, not the grant's: the
+  program may use it and open it by name (`/dev/tty`), and no other.
 - A path in a grant covers what is below it. It is matched after links are resolved, so give the real
   path: on macOS `/private/tmp`, not `/tmp`. On Linux a path that does not exist at launch grants
   nothing.

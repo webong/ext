@@ -10,6 +10,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
 #define get yyjson_obj_get
 #define LIMIT 1024
 struct ext_execution_processes {
@@ -87,7 +90,7 @@ static ext_pledge_status start(ext_execution_processes *p, yyjson_val *in,
                                uint64_t *id) {
   if (!EXT_FIELDS(in, "external_liveness", "artifact", "executable",
                   "arguments", "environment", "directory", "standard",
-                  "extra_fds", "sandbox") ||
+                  "extra_fds", "sandbox", "terminal") ||
       !string(get(in, "executable"), 4096, 0) ||
       !ext_path_is_absolute(yyjson_get_str(get(in, "executable"))) ||
       (get(in, "directory") && !string(get(in, "directory"), 4096, 0)))
@@ -112,11 +115,22 @@ static ext_pledge_status start(ext_execution_processes *p, yyjson_val *in,
   launch.arguments = args;
   launch.environment = env;
   launch.directory = yyjson_get_str(get(in, "directory"));
-  yyjson_val *std = get(in, "standard"), *extra = get(in, "extra_fds");
-  if (!yyjson_is_arr(std) || yyjson_arr_size(std) != 3 ||
-      (extra && (!yyjson_is_arr(extra) || yyjson_arr_size(extra) > 62)))
+  yyjson_val *std = get(in, "standard"), *extra = get(in, "extra_fds"),
+             *terminal = get(in, "terminal");
+  if (terminal) { /* instead of standard streams, and never descriptor 0 */
+    int64_t n;
+    if (std || !ext_int64(terminal, &n) || n < 1 || n > INTPTR_MAX)
+      return EXT_PLEDGE_INVALID;
+#ifndef _WIN32
+    if (n > INT_MAX || !isatty((int)n))
+      return EXT_PLEDGE_INVALID;
+#endif
+    launch.terminal = (intptr_t)n;
+  } else if (!yyjson_is_arr(std) || yyjson_arr_size(std) != 3)
     return EXT_PLEDGE_INVALID;
-  for (size_t i = 0; i < 3; i++) {
+  if ((extra && (!yyjson_is_arr(extra) || yyjson_arr_size(extra) > 62)))
+    return EXT_PLEDGE_INVALID;
+  for (size_t i = 0; std && i < 3; i++) {
     int64_t n;
     if (!ext_int64(yyjson_arr_get(std, i), &n) || n < 0 || n > INTPTR_MAX)
       return EXT_PLEDGE_INVALID;
@@ -145,6 +159,9 @@ static ext_pledge_status start(ext_execution_processes *p, yyjson_val *in,
   if (confined && !yyjson_is_null(confined)) {
     status = ext_sandbox_open(launch.path, env, confined, &sandbox, NULL);
     if (!status) {
+#ifndef _WIN32
+      sandbox->terminal = (int)launch.terminal;
+#endif
       launch.sandbox = sandbox;
       launch.environment = sandbox->environment;
     }

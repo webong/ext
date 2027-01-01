@@ -87,7 +87,7 @@ static void subpath(profile *p, const char *allow, const char *path) {
 
 /* Everything denied, then the base, then the grant. Metadata (stat, not listings or contents) is
  * readable everywhere, since resolving any path stats its parents. */
-static void write_profile(profile *p, yyjson_val *grant, unsigned proxy) {
+static void write_profile(profile *p, yyjson_val *grant, unsigned proxy, int terminal) {
   size_t i, n, j, m;
   yyjson_val *entry, *access;
   line(p, "(version 1)\n(deny default)\n(allow file-read-metadata)\n"
@@ -109,6 +109,11 @@ static void write_profile(profile *p, yyjson_val *grant, unsigned proxy) {
     char rule[80];
     snprintf(rule, sizeof rule, "(allow network-outbound (remote tcp \"localhost:%u\"))\n", proxy);
     line(p, rule);
+  }
+  char name[128];
+  if (terminal && !ttyname_r(terminal, name, sizeof name)) { /* its own, by both its names */
+    subpath(p, "(allow file-read* file-write* file-ioctl", "/dev/tty");
+    subpath(p, "(allow file-read* file-write* file-ioctl", name);
   }
 }
 
@@ -151,7 +156,7 @@ static ext_pledge_status open_seatbelt(const ext_sandbox *s, ext_confinement **o
     else
       status = EXT_PLEDGE_IO;
   }
-  if (!status) write_profile(&p, s->grant, port);
+  if (!status) write_profile(&p, s->grant, port, s->terminal);
   if (p.failed) status = EXT_PLEDGE_NOMEM;
   if (!status) {
     ext_confine_limits_of(s->grant, &c->limits);

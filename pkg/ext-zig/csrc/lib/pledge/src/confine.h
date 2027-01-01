@@ -36,6 +36,7 @@ typedef struct ext_sandbox {
   char *proxy[EXT_SANDBOX_PROXY_NAMES]; /* in environment: the egress proxy's address, for a grant of named hosts */
   const char *runtime_dir, *x11_dir;    /* the desktop's own sockets, or NULL */
   int isolate_desktop;               /* the driver, not the caller, gives the grant its own desktop */
+  int terminal;                      /* the program's side of a terminal the launch gives it, or 0; POSIX */
   int by_host;                       /* the driver leaves the program the egress proxy; else named hosts are no network */
   int report_fd;                     /* where the report goes once the child is confined, or -1; a HANDLE on Windows */
   char *report;                      /* JSON */

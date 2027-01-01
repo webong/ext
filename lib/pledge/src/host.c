@@ -2091,7 +2091,7 @@ static ext_pledge_status spawn_child(ext_pledge_host *h) {
       h->sandbox ? h->sandbox->environment : h->environment, h->directory,
       h->capture,     h->stderr_limit,
       h->command,     {h->standard[0], h->standard[1], h->standard[2]},
-      h->extra_fds,   h->extra_count, 0, 0,
+      0,              h->extra_fds,   h->extra_count, 0, 0,
       /* A session guest leads its own process group (a job object on Windows),
        * so closing the host ends everything it started, not only the guest. */
       1, h->sandbox};

@@ -1,5 +1,5 @@
 /* What tests/confine_windows.c runs inside an AppContainer: one operation, answered "ok" or "refused" on
- * standard output; or, as "guest", a JSON-line guest whose one operation reads a file. It links nothing
+ * standard output; in a terminal, tests/terminal_windows.c; or, as "guest", a JSON-line guest whose one operation reads a file. It links nothing
  * but the system, which is all a container can load. */
 #define WIN32_LEAN_AND_MEAN
 #ifndef _WIN32_WINNT
@@ -103,6 +103,42 @@ static int guest(const char *descriptor) {
   return 0;
 }
 
+/* In a terminal: its size, a line typed into it, its next size, and then a code. */
+static int terminal(void) {
+  HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
+  CONSOLE_SCREEN_BUFFER_INFO now, next;
+  char line[256];
+  if (!GetConsoleScreenBufferInfo(out, &now)) return 1;
+  printf("size %dx%d.\n", now.srWindow.Right - now.srWindow.Left + 1, now.srWindow.Bottom - now.srWindow.Top + 1);
+  fflush(stdout);
+  if (!fgets(line, sizeof line, stdin)) return 2;
+  line[strcspn(line, "\r\n")] = 0;
+  printf("got [%s].\n", line);
+  fflush(stdout);
+  for (int i = 0; i < 1000; i++) {
+    if (GetConsoleScreenBufferInfo(out, &next) && next.srWindow.Right != now.srWindow.Right) {
+      printf("now %dx%d.\n", next.srWindow.Right - next.srWindow.Left + 1, next.srWindow.Bottom - next.srWindow.Top + 1);
+      fflush(stdout);
+      return 7;
+    }
+    Sleep(10);
+  }
+  return 4;
+}
+/* Starts one more of itself, says both, and waits. */
+static int tree(const char *self, int more) {
+  STARTUPINFOA startup = {0};
+  PROCESS_INFORMATION process = {0};
+  char command[1024];
+  startup.cb = sizeof startup;
+  snprintf(command, sizeof command, "\"%s\" alone", self);
+  if (more && !CreateProcessA(self, command, NULL, NULL, FALSE, 0, NULL, NULL, &startup, &process)) return 1;
+  if (more) printf("pids %lu %lu.\n", GetCurrentProcessId(), process.dwProcessId);
+  fflush(stdout);
+  Sleep(INFINITE);
+  return 0;
+}
+
 int main(int argc, char **argv) {
   const char *op = argc > 1 ? argv[1] : "", *arg = argc > 2 ? argv[2] : "";
   WSADATA data;
@@ -111,6 +147,8 @@ int main(int argc, char **argv) {
   _setmode(_fileno(stdout), _O_BINARY);
   if (!strcmp(op, "guest")) return guest(arg);
   if (!strcmp(op, "exit")) return atoi(arg);
+  if (!strcmp(op, "terminal")) return terminal();
+  if (!strcmp(op, "tree") || !strcmp(op, "alone")) return tree(argv[0], op[0] == 't');
   if (!strcmp(op, "proxy")) return through_proxy(arg), 0;
   if (!strcmp(op, "environment")) return printf("%s", getenv(arg) ? getenv(arg) : "unset"), 0;
   if (!strcmp(op, "directory")) {

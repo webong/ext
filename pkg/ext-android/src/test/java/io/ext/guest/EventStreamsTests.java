@@ -411,7 +411,11 @@ final class EventStreamsTests {
             stream.onStop(() -> {
                 throw new IllegalStateException("a hook of its own");
             });
-            stream.onStop(() -> log.add("asked"));
+            CountDownLatch asked = new CountDownLatch(1);
+            stream.onStop(() -> {
+                log.add("asked");
+                asked.countDown();
+            });
             try {
                 while (true) {
                     stream.write(stream.input());
@@ -420,7 +424,8 @@ final class EventStreamsTests {
                 if (e.code() == EventStreamException.Code.STOPPED) {
                     stream.write(bytes("\"bye\""));
                 }
-                ended.add(e.code().name());
+                // A hook is dropped when the work returns first, so the work waits for its own.
+                ended.add(asked.await(10, TimeUnit.SECONDS) ? e.code().name() : "no hook");
                 throw e;
             }
         })) {
@@ -430,7 +435,7 @@ final class EventStreamsTests {
             host.on(id, "stop", "");
             same(List.of("bye"), host.next(id, 1).values(), "last");
             same("stopped", host.next(id, 2).state(), "state");
-            same("STOPPED", ended.take(), "why");
+            same("STOPPED", ended.poll(20, TimeUnit.SECONDS), "why");
             same(List.of("asked"), log, "hooks");
 
             String other = host.open("null");
@@ -438,7 +443,7 @@ final class EventStreamsTests {
             host.next(other, 0); // the work has set its hooks
             host.on(other, "close", "");
             refused("not_found", () -> host.read(other, 0), "read");
-            same("CLOSED", ended.poll(10, TimeUnit.SECONDS), "why");
+            same("CLOSED", ended.poll(20, TimeUnit.SECONDS), "why");
             same(List.of("asked", "asked"), log, "hooks");
         }
     }

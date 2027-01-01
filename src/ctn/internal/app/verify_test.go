@@ -106,6 +106,15 @@ func (c *standInCTO) Call(ctx context.Context, contract pledge.ContractRef, oper
 		c.t.Errorf("CTN called %v %s", contract, operation)
 		return nil, &pledge.RemoteError{Code: "invalid", Message: "wrong operation"}
 	}
+	var sent sandboxadmission.RequestEnvelope[json.RawMessage]
+	if err := json.Unmarshal(payload, &sent); err != nil {
+		c.t.Fatal(err)
+	}
+	payload, err := sent.Open(operation)
+	if err != nil {
+		c.t.Errorf("CTN's envelope: %v", err)
+		return nil, &pledge.RemoteError{Code: "invalid", Message: err.Error()}
+	}
 	var request map[string]json.RawMessage
 	if err := json.Unmarshal(payload, &request); err != nil {
 		c.t.Fatal(err)
@@ -150,7 +159,7 @@ func (c *standInCTO) Call(ctx context.Context, contract pledge.ContractRef, oper
 	if err := json.Unmarshal([]byte(line), &report); err != nil {
 		c.t.Fatal(err)
 	}
-	return json.Marshal(sandboxadmission.Result{Report: report, ExitCode: cmd.ProcessState.ExitCode(), Stdout: output, Stderr: stderr.Bytes()})
+	return json.Marshal(sandboxadmission.NewResponse(operation, sandboxadmission.Result{Report: report, ExitCode: cmd.ProcessState.ExitCode(), Stdout: output, Stderr: stderr.Bytes()}))
 }
 
 func ran(log string) bool {

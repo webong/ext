@@ -204,6 +204,12 @@ extension, the Lua `ext_io.host` with a C module (`ext_io.host.core`) and the .N
 `EXT\IO\Host` with PHP FFI; importing the guest never loads it. Every host runs
 the shared host cases (`lib/pledge/testdata/v1/host-cases.json`, `scripts/host-cases.sh`), which
 the pure-Go host is held to as well. See [hosts in every language](docs/adr-hosts-in-every-language.md).
+The engine's other libraries, `lib/ledger` and `lib/agenda`, are reached from every language through their one
+library interface (`<prefix>_open`, `_call`, `_close`, JSON in and out) by one small generic binding that names
+neither: `ext_io.engine` (Python, Lua), `EXT::IO::Engine` (Ruby), `EXT\IO\Engine` (PHP), `EXT.IO.Libraries` (.NET, in
+`EXT.IO.Host`), `ext_io::engine` (Rust), `ext_engine_library` (Zig) and `ext-io/engine` (Node.js, Bun and Deno). A new
+operation reaches them all with no change; do not add typed wrappers of one library to them. Each runs the cases of
+`lib/<library>/testdata/binding/v1` (`scripts/library-cases.sh`).
 The C engine in `lib/pledge` is the main plugin engine: every binding outside Go hosts on it. A new
 engine or host feature (sessions, reverse calls, routing, the package store) is built in C first, with
 its fixtures in `lib/pledge/testdata`, and then reaches `pkg/ext-go/cgoengine`, a regenerated
@@ -503,7 +509,8 @@ The generic `cengine/library` remains library-neutral; the `cengine/pledge` and
 `ext_io` in Python, Lua, Rust and Zig, `ext-io` in TypeScript and `io.ext` in Java. Never `Ext.*` or `webong`.
 `pkg/ext-darwin`'s Swift modules are flat, so there it is the prefix `Ext` (`ExtGuest`, `ExtAudio`). Go is named by its import path.
 
-Under the root are `guest` and `host`, or `addon` where one namespace holds both sides, and `kit`
+Under the root are `guest` and `host`, or `addon` where one namespace holds both sides; `engine` for the
+engine's other C libraries (`EXT.IO.Libraries` in .NET, where `EXT.IO.Host` has a class `Engine`); and `kit`
 for native areas: `EXT.IO.Kit.Audio`, not `EXT.IO.Audio`. The namespace says what the code does; the
 package says which system it runs on (`EXT.IO.Windows.Audio`). Android's areas (`io.ext.audio`) and TypeScript's
 `ext-io/plugin` have not moved yet. `scripts/dotnet/names.sh` checks the .NET names.

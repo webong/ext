@@ -86,7 +86,8 @@ work="$(mktemp -d)"
   luarocks make --tree "$work/rocks" --deps-mode=none "ext-io-$VERSION-1.rockspec" &&
   luarocks make --tree "$work/rocks" --deps-mode=none "ext-io-host-$VERSION-1.rockspec")
 rm -f "$tree"/ext_io/host/*.o "$tree"/ext_io/host/*.so "$tree"/ext_io/host/*.dll
-(eval "$(luarocks path --tree "$work/rocks")"; cd "$work" && lua -e 'require("ext_io.host"); print("the dist tree builds ext-io-host on its own")')
+rm -f "$tree"/ext_io/engine/*.o "$tree"/ext_io/engine/*.so "$tree"/ext_io/engine/*.dll
+(eval "$(luarocks path --tree "$work/rocks")"; cd "$work" && lua -e 'require("ext_io.host"); require("ext_io.engine"); print("the dist tree builds ext-io-host on its own")')
 sdk_stage_package ext-lua "$tree"
 )
 ci_import_env

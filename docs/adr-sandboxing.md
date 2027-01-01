@@ -345,7 +345,8 @@ consumer (decision 7).
 
 - **The contract.** `ext.sandbox.admission/v1`, operation `run`. The request names the command the
   consumer selected and trusted (absolute path, arguments, environment, working directory), the
-  boundaries it accepts, its `Policy` and a timeout. The wire is the contract in
+  boundaries it accepts, its `Policy` and a timeout. It travels in an `ext.io/v1` envelope with the
+  verb `execute` and a claim the consumer makes up, and so does the result. The wire is the contract in
   `tests/fixtures/sandbox/admission/v1` (schema, operations, error codes and cases); `Admit` and
   its `admit` cases are in `src/cto/sandbox`, whose own `cases.json` still carries the wire cases
   for consumers that run it whole.

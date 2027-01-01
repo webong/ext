@@ -14,6 +14,7 @@ import (
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/src/ctn/internal/adapter"
 	"github.com/webong/ext/src/ctn/internal/content"
+	"github.com/webong/ext/src/ctn/internal/envelope"
 	"github.com/webong/ext/src/ctn/internal/sandboxadmission"
 )
 
@@ -86,7 +87,7 @@ func (b *evaluatorBackend) Run(ctx context.Context, file, selection string, time
 		deadline = time.Now().Add(timeout)
 	}
 	request.TimeoutMs = int(max(time.Until(deadline).Milliseconds(), 1))
-	payload, err := json.Marshal(request)
+	payload, err := json.Marshal(sandboxadmission.NewRequest(sandboxadmission.OperationRun, envelope.NewClaim(), request))
 	if err != nil {
 		return content.Run{}, err
 	}
@@ -106,8 +107,12 @@ func (b *evaluatorBackend) Run(ctx context.Context, file, selection string, time
 		}
 		return content.Run{}, err
 	}
-	var result sandboxadmission.Result
-	if err := json.Unmarshal(raw, &result); err != nil {
+	var response sandboxadmission.ResponseEnvelope[sandboxadmission.Result]
+	if err := pledge.Decode(raw, &response); err != nil {
+		return content.Run{}, fmt.Errorf("malformed admission result: %w", err)
+	}
+	result, err := response.Open(sandboxadmission.OperationRun)
+	if err != nil {
 		return content.Run{}, fmt.Errorf("malformed admission result: %w", err)
 	}
 	if result.Report.Boundary == "" {

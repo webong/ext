@@ -197,7 +197,7 @@ if wants_host node; then
 fi
 if wants_binding node; then
   "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -O2 -shared -fPIC "${node_link[@]}" -I "$node_include" -I lib/pledge/include pkg/ext-ts/engine/addon.c -L "$build_dir/release" "${engine_link[@]}" "${engine_cflags[@]}" -Wl,-rpath,"$build_dir/release" -o "$build_dir/ext_engine.node"
-  EXT_ENGINE_ADDON="$build_dir/ext_engine.node" node --test pkg/ext-ts/engine/test.mjs
+  EXT_ENGINE_ADDON="$build_dir/ext_engine.node" node --test pkg/ext-ts/engine/test.mjs pkg/ext-ts/engine/source.test.mjs
 fi
 inputs=("$EXT_CENGINE_GUEST" "$build_dir/descriptor.json" "$build_dir/echo.json" "$build_dir/public-error.json")
 if wants_host go; then

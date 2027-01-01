@@ -1155,7 +1155,11 @@
             "scripts/plugin-wasi-core.sh",
             "pkg/ext-go/wasm/runtime/**",
             "scripts/ci/jobs/runtime/rust.sh",
-            "lib/ledger/**"
+            "lib/ledger/**",
+            "lib/agenda/testdata/binding/**",
+            "lib/agenda/include/**",
+            "lib/agenda/interface.json",
+            "scripts/library-cases.sh"
           ],
           "cells": [
             {
@@ -1249,7 +1253,11 @@
             "pkg/ext-zig/**",
             "scripts/ext-zig-sync.sh",
             "scripts/ci/jobs/runtime/zig.sh",
-            "lib/ledger/**"
+            "lib/ledger/**",
+            "lib/agenda/testdata/binding/**",
+            "lib/agenda/include/**",
+            "lib/agenda/interface.json",
+            "scripts/library-cases.sh"
           ],
           "cells": [
             {
@@ -1342,7 +1350,11 @@
             "pkg/ext-ts/engine/**",
             "pkg/ext-ts/examples/**",
             "scripts/ci/jobs/runtime/es/engine.sh",
-            "lib/ledger/**"
+            "lib/ledger/**",
+            "lib/agenda/testdata/binding/**",
+            "lib/agenda/include/**",
+            "lib/agenda/interface.json",
+            "scripts/library-cases.sh"
           ],
           "cells": [
             {
@@ -1637,7 +1649,14 @@
             "tests/crosslang/**",
             "scripts/ci/jobs/runtime/python/hosts.sh",
             "scripts/ci/jobs/runtime/python/hosts-windows.sh",
-            "scripts/ci/jobs/lib.sh"
+            "scripts/ci/jobs/lib.sh",
+            "lib/agenda/testdata/binding/**",
+            "lib/agenda/include/**",
+            "lib/agenda/interface.json",
+            "scripts/library-cases.sh",
+            "lib/ledger/testdata/binding/**",
+            "lib/ledger/include/**",
+            "lib/ledger/interface.json"
           ],
           "tools": [
             "python",
@@ -1660,7 +1679,11 @@
             "scripts/ci/jobs/runtime/python/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh",
             "pkg/ext-python/**",
-            "lib/ledger/**"
+            "lib/ledger/**",
+            "lib/agenda/testdata/binding/**",
+            "lib/agenda/include/**",
+            "lib/agenda/interface.json",
+            "scripts/library-cases.sh"
           ],
           "cells": [
             {
@@ -1750,7 +1773,14 @@
             "tests/crosslang/**",
             "scripts/ci/jobs/runtime/python/hosts.sh",
             "scripts/ci/jobs/runtime/python/hosts-windows.sh",
-            "scripts/ci/jobs/lib.sh"
+            "scripts/ci/jobs/lib.sh",
+            "lib/agenda/testdata/binding/**",
+            "lib/agenda/include/**",
+            "lib/agenda/interface.json",
+            "scripts/library-cases.sh",
+            "lib/ledger/testdata/binding/**",
+            "lib/ledger/include/**",
+            "lib/ledger/interface.json"
           ],
           "tools": [
             "python",
@@ -1773,7 +1803,11 @@
             "scripts/ci/jobs/runtime/python/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh",
             "pkg/ext-python/**",
-            "lib/ledger/**"
+            "lib/ledger/**",
+            "lib/agenda/testdata/binding/**",
+            "lib/agenda/include/**",
+            "lib/agenda/interface.json",
+            "scripts/library-cases.sh"
           ],
           "cells": [
             {
@@ -1959,7 +1993,14 @@
             "tests/crosslang/**",
             "scripts/ci/jobs/runtime/ruby/hosts.sh",
             "scripts/ci/jobs/runtime/ruby/hosts-windows.sh",
-            "scripts/ci/jobs/lib.sh"
+            "scripts/ci/jobs/lib.sh",
+            "lib/agenda/testdata/binding/**",
+            "lib/agenda/include/**",
+            "lib/agenda/interface.json",
+            "scripts/library-cases.sh",
+            "lib/ledger/testdata/binding/**",
+            "lib/ledger/include/**",
+            "lib/ledger/interface.json"
           ],
           "tools": [
             "ruby",
@@ -1984,7 +2025,11 @@
             "pkg/ext-ruby/**",
             "examples/plugins/ruby/**",
             "scripts/ext-ruby-host.sh",
-            "lib/ledger/**"
+            "lib/ledger/**",
+            "lib/agenda/testdata/binding/**",
+            "lib/agenda/include/**",
+            "lib/agenda/interface.json",
+            "scripts/library-cases.sh"
           ],
           "cells": [
             {
@@ -2074,7 +2119,14 @@
             "tests/crosslang/**",
             "scripts/ci/jobs/runtime/ruby/hosts.sh",
             "scripts/ci/jobs/runtime/ruby/hosts-windows.sh",
-            "scripts/ci/jobs/lib.sh"
+            "scripts/ci/jobs/lib.sh",
+            "lib/agenda/testdata/binding/**",
+            "lib/agenda/include/**",
+            "lib/agenda/interface.json",
+            "scripts/library-cases.sh",
+            "lib/ledger/testdata/binding/**",
+            "lib/ledger/include/**",
+            "lib/ledger/interface.json"
           ],
           "tools": [
             "ruby",
@@ -2099,7 +2151,11 @@
             "pkg/ext-ruby/**",
             "examples/plugins/ruby/**",
             "scripts/ext-ruby-host.sh",
-            "lib/ledger/**"
+            "lib/ledger/**",
+            "lib/agenda/testdata/binding/**",
+            "lib/agenda/include/**",
+            "lib/agenda/interface.json",
+            "scripts/library-cases.sh"
           ],
           "cells": [
             {
@@ -2255,7 +2311,14 @@
             "tests/crosslang/**",
             "scripts/ci/jobs/runtime/php/hosts.sh",
             "scripts/ci/jobs/runtime/php/hosts-windows.sh",
-            "scripts/ci/jobs/lib.sh"
+            "scripts/ci/jobs/lib.sh",
+            "lib/agenda/testdata/binding/**",
+            "lib/agenda/include/**",
+            "lib/agenda/interface.json",
+            "scripts/library-cases.sh",
+            "lib/ledger/testdata/binding/**",
+            "lib/ledger/include/**",
+            "lib/ledger/interface.json"
           ],
           "tools": [
             "php",
@@ -2279,7 +2342,11 @@
             "scripts/ci/jobs/lib.sh",
             "pkg/ext-php/**",
             "examples/plugins/php/**",
-            "lib/ledger/**"
+            "lib/ledger/**",
+            "lib/agenda/testdata/binding/**",
+            "lib/agenda/include/**",
+            "lib/agenda/interface.json",
+            "scripts/library-cases.sh"
           ],
           "cells": [
             {
@@ -2378,7 +2445,14 @@
             "tests/crosslang/**",
             "scripts/ci/jobs/runtime/php/hosts.sh",
             "scripts/ci/jobs/runtime/php/hosts-windows.sh",
-            "scripts/ci/jobs/lib.sh"
+            "scripts/ci/jobs/lib.sh",
+            "lib/agenda/testdata/binding/**",
+            "lib/agenda/include/**",
+            "lib/agenda/interface.json",
+            "scripts/library-cases.sh",
+            "lib/ledger/testdata/binding/**",
+            "lib/ledger/include/**",
+            "lib/ledger/interface.json"
           ],
           "tools": [
             "php",
@@ -2402,7 +2476,11 @@
             "scripts/ci/jobs/lib.sh",
             "pkg/ext-php/**",
             "examples/plugins/php/**",
-            "lib/ledger/**"
+            "lib/ledger/**",
+            "lib/agenda/testdata/binding/**",
+            "lib/agenda/include/**",
+            "lib/agenda/interface.json",
+            "scripts/library-cases.sh"
           ],
           "cells": [
             {
@@ -2676,7 +2754,14 @@
             "tests/crosslang/**",
             "scripts/ci/jobs/runtime/lua/hosts.sh",
             "scripts/ci/jobs/runtime/lua/hosts-windows.sh",
-            "scripts/ci/jobs/lib.sh"
+            "scripts/ci/jobs/lib.sh",
+            "lib/agenda/testdata/binding/**",
+            "lib/agenda/include/**",
+            "lib/agenda/interface.json",
+            "scripts/library-cases.sh",
+            "lib/ledger/testdata/binding/**",
+            "lib/ledger/include/**",
+            "lib/ledger/interface.json"
           ],
           "tools": [
             "lua",
@@ -2701,7 +2786,11 @@
             "pkg/ext-lua/**",
             "examples/plugins/lua/**",
             "scripts/ext-lua-host.sh",
-            "lib/ledger/**"
+            "lib/ledger/**",
+            "lib/agenda/testdata/binding/**",
+            "lib/agenda/include/**",
+            "lib/agenda/interface.json",
+            "scripts/library-cases.sh"
           ],
           "cells": [
             {
@@ -2796,7 +2885,14 @@
             "tests/crosslang/**",
             "scripts/ci/jobs/runtime/lua/hosts.sh",
             "scripts/ci/jobs/runtime/lua/hosts-windows.sh",
-            "scripts/ci/jobs/lib.sh"
+            "scripts/ci/jobs/lib.sh",
+            "lib/agenda/testdata/binding/**",
+            "lib/agenda/include/**",
+            "lib/agenda/interface.json",
+            "scripts/library-cases.sh",
+            "lib/ledger/testdata/binding/**",
+            "lib/ledger/include/**",
+            "lib/ledger/interface.json"
           ],
           "tools": [
             "lua",
@@ -2821,7 +2917,11 @@
             "pkg/ext-lua/**",
             "examples/plugins/lua/**",
             "scripts/ext-lua-host.sh",
-            "lib/ledger/**"
+            "lib/ledger/**",
+            "lib/agenda/testdata/binding/**",
+            "lib/agenda/include/**",
+            "lib/agenda/interface.json",
+            "scripts/library-cases.sh"
           ],
           "cells": [
             {
@@ -2946,7 +3046,14 @@
             "tests/crosslang/**",
             "scripts/ci/jobs/runtime/dotnet/hosts.sh",
             "scripts/ci/jobs/runtime/dotnet/hosts-windows.sh",
-            "scripts/ci/jobs/lib.sh"
+            "scripts/ci/jobs/lib.sh",
+            "lib/agenda/testdata/binding/**",
+            "lib/agenda/include/**",
+            "lib/agenda/interface.json",
+            "scripts/library-cases.sh",
+            "lib/ledger/testdata/binding/**",
+            "lib/ledger/include/**",
+            "lib/ledger/interface.json"
           ],
           "tools": [
             "csharp",
@@ -2969,7 +3076,11 @@
             "scripts/ci/jobs/runtime/dotnet/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh",
             "pkg/ext-dotnet/**",
-            "lib/ledger/**"
+            "lib/ledger/**",
+            "lib/agenda/testdata/binding/**",
+            "lib/agenda/include/**",
+            "lib/agenda/interface.json",
+            "scripts/library-cases.sh"
           ],
           "cells": [
             {
@@ -3056,7 +3167,14 @@
             "tests/crosslang/**",
             "scripts/ci/jobs/runtime/dotnet/hosts.sh",
             "scripts/ci/jobs/runtime/dotnet/hosts-windows.sh",
-            "scripts/ci/jobs/lib.sh"
+            "scripts/ci/jobs/lib.sh",
+            "lib/agenda/testdata/binding/**",
+            "lib/agenda/include/**",
+            "lib/agenda/interface.json",
+            "scripts/library-cases.sh",
+            "lib/ledger/testdata/binding/**",
+            "lib/ledger/include/**",
+            "lib/ledger/interface.json"
           ],
           "tools": [
             "csharp",
@@ -3079,7 +3197,11 @@
             "scripts/ci/jobs/runtime/dotnet/hosts-windows.sh",
             "scripts/ci/jobs/lib.sh",
             "pkg/ext-dotnet/**",
-            "lib/ledger/**"
+            "lib/ledger/**",
+            "lib/agenda/testdata/binding/**",
+            "lib/agenda/include/**",
+            "lib/agenda/interface.json",
+            "scripts/library-cases.sh"
           ],
           "cells": [
             {

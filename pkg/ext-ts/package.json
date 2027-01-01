@@ -21,13 +21,18 @@
     "engine/index.mjs",
     "engine/index.d.mts",
     "engine/download.mjs",
+    "engine/source.mjs",
     "engine/addon.c",
+    "engine/library.mjs",
+    "engine/library.d.mts",
+    "engine/library.c",
     "engine/README.md"
   ],
   "exports": {
     "./plugin": { "types": "./index.d.mts", "default": "./index.mjs" },
     "./plugin/node": { "types": "./node.d.mts", "default": "./node.mjs" },
-    "./plugin/engine": { "types": "./engine/index.d.mts", "default": "./engine/index.mjs" }
+    "./plugin/engine": { "types": "./engine/index.d.mts", "default": "./engine/index.mjs" },
+    "./engine": { "types": "./engine/library.d.mts", "default": "./engine/library.mjs" }
   },
   "scripts": { "test": "node --test test.mjs frames.test.mjs router.test.mjs event-streams.test.mjs" },
   "engines": { "node": ">=22" }

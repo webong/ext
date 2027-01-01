@@ -504,6 +504,11 @@ session that is in. One that left the session and whose parent is gone is not fo
 job ends them all. A `sandbox` applies as to any command, and the program may open its own terminal
 by name.
 
+On macOS a caller keeps the program's side open until it has read everything: when the last process that
+has it open exits, the kernel now and then drops what was written and not yet read. `posix_openpt` there
+can also fail once with an error that is not one (-6) while others open terminals, and succeeds when it is
+asked again.
+
 POSIX ordinary nodes have a native parent-death guard; Windows uses its existing
 kill-on-close job. A worker with its own private liveness channel may explicitly
 set `external_liveness` so the guard does not preempt its shutdown sequence.

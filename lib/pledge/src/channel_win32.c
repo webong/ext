@@ -20,6 +20,7 @@
 #include <string.h>
 #include <time.h>
 #include <windows.h>
+#include <winternl.h>
 
 #define QUEUE_HIGH (256u * 1024u)
 #define CHUNK (64u * 1024u)
@@ -322,6 +323,24 @@ static ext_pledge_status confine(ext_channel *c, const ext_launch *launch) {
 }
 #endif
 
+/* A process that ignores Ctrl+C, as one started in a process group of its own does, hands that down, and a
+ * program in a terminal has to hear the key. Windows says whether it does only in the process's parameters,
+ * whose field for it (ConsoleFlags) winternl.h holds room for and does not name. Nonzero when it did; then
+ * nothing else gets here until ignore_interrupts_again. */
+static SRWLOCK interrupts = SRWLOCK_INIT;
+static int heed_interrupts(void) {
+  AcquireSRWLockExclusive(&interrupts);
+  const RTL_USER_PROCESS_PARAMETERS *own = NtCurrentTeb()->ProcessEnvironmentBlock->ProcessParameters;
+  if (((ULONG_PTR)own->Reserved2[1] & 1) && SetConsoleCtrlHandler(NULL, FALSE))
+    return 1;
+  ReleaseSRWLockExclusive(&interrupts);
+  return 0;
+}
+static void ignore_interrupts_again(void) {
+  SetConsoleCtrlHandler(NULL, TRUE);
+  ReleaseSRWLockExclusive(&interrupts);
+}
+
 ext_pledge_status ext_channel_open(const ext_launch *launch,
                                    ext_channel **out) {
 #if defined(EXT_CONFINE_APPCONTAINER)
@@ -509,11 +528,15 @@ ext_pledge_status ext_channel_open(const ext_launch *launch,
   startup.lpAttributeList = attributes;
   /* Created suspended so it joins the job before running a single instruction.
    */
-  if (!CreateProcessW(path, command, NULL, NULL, !launch->terminal,
-                      CREATE_SUSPENDED | console |
-                          CREATE_UNICODE_ENVIRONMENT |
-                          EXTENDED_STARTUPINFO_PRESENT,
-                      block, directory, &startup.StartupInfo, &pi))
+  int ignoring = launch->terminal && heed_interrupts();
+  BOOL created = CreateProcessW(path, command, NULL, NULL, !launch->terminal,
+                                CREATE_SUSPENDED | console |
+                                    CREATE_UNICODE_ENVIRONMENT |
+                                    EXTENDED_STARTUPINFO_PRESENT,
+                                block, directory, &startup.StartupInfo, &pi);
+  if (ignoring)
+    ignore_interrupts_again();
+  if (!created)
     goto fail;
   c->process = pi.hProcess;
   if (!AssignProcessToJobObject(c->job, pi.hProcess)) {

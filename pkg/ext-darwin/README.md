@@ -15,7 +15,7 @@ system observation, and network observation libraries are SwiftPM products.
   ([`ext.peer.directory/v1`](../../docs/peer-directory.md)); see [mobile peers](../../docs/adr-mobile-peers.md)).
 - **Web** (`ExtWeb`, `ExtWebKit`, `ExtWebWorkspacePeer`): the cookie, userscript and bookmarklet rules of [`src/ctx/web`](../../src/ctx/web/docs/OVERVIEW.md),
   in Swift, run against the same fixtures as Go, plus the native `WKWebView` workspace and peer host. The code is `pkg/ext-darwin/web`; this package ships it. See Web rules.
-- **System, actions, intelligence and network** (`ExtClipboard`, `ExtSurface`, `ExtHostResources`, `ExtShare`, `ExtPrivilege`, `ExtAudio`, `ExtAudioPeer`, `ExtMediaPeer`, `ExtAppleEventPeer`, `ExtPointerPeer`, `ExtML`, `ExtNetwork`): Apple-native clipboard, display/window/accessibility observation, host resources, share/keyboard extensions, privilege elevation, audio/media, typed Apple Events and pointer peers, Core ML model support, and local network observation.
+- **System, actions, intelligence and network** (`ExtClipboard`, `ExtSurface`, `ExtHostResources`, `ExtShare`, `ExtPrivilege`, [`ExtTerminal`](act/terminal/README.md), `ExtAudio`, `ExtAudioPeer`, `ExtMediaPeer`, `ExtAppleEventPeer`, `ExtPointerPeer`, `ExtML`, `ExtNetwork`): Apple-native clipboard, display/window/accessibility observation, host resources, share/keyboard extensions, privilege elevation, programs in pseudo-terminals (macOS), audio/media, typed Apple Events and pointer peers, Core ML model support, and local network observation.
 
 `ExtWeb` lives in [`pkg/ext-darwin/web`](web/README.md) and imports nothing of the plugin code or
 the engine. An app that uses only `ExtWeb` links no engine code; it still resolves the package, whose manifest

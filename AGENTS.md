@@ -412,7 +412,9 @@ keyboard extensions: its Swift target ships through `pkg/ext-darwin` as `ExtShar
 The Android share and keyboard binding classes live in
 `pkg/ext-android/act/share/src/android`, beside the portable model.
 `act/capture/surface` (`ExtSurface`) and `act/capture/audio` (`ExtAudio`) follow the same
-model. The mobile `ExtHostResources` binding belongs to `pkg/ext-darwin`; C owns its resource collection.
+model. `act/terminal` runs a program in a terminal of its own, started and confined by the engine, in `pkg/ext-linux` (C),
+`pkg/ext-darwin` (`ExtTerminal`, macOS only) and `pkg/ext-windows` (`Ext.Terminal.Windows`); the guest beside each serves
+`ext.system.terminal/v1`, held to `tests/fixtures/system/terminal` by `scripts/terminal-cases.py`. The mobile `ExtHostResources` binding belongs to `pkg/ext-darwin`; C owns its resource collection.
 The C ledger owns host inventory, exact filesystem and access checks, named
 executable checks, and per-user service definition rendering and safe
 publication. CTX binds these through `pkg/ext-go/cengine/ledger` and keeps

@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../../../scripts/dotnet/Ext.Package.props" />
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>Ext.Terminal.Windows</AssemblyName>
+    <RootNamespace>Ext.Terminal.Windows</RootNamespace>
+    <PackageId>Ext.Terminal.Windows</PackageId>
+    <Description>A program in a Windows pseudo console, started and confined by Ext's engine.</Description>
+    <PackageTags>ext;windows;terminal;conpty</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../ext-dotnet/ExtIO.Host/ExtIO.Host.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Remove="Guest/**/*.cs" />
+  </ItemGroup>
+</Project>

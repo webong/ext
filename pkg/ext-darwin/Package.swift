@@ -45,6 +45,8 @@ let package = Package(
         .library(name: "ExtClipboard", targets: ["ExtClipboard"]),
         .library(name: "ExtShare", targets: ["ExtShare"]),
         .library(name: "ExtPrivilege", targets: ["ExtPrivilege"]),
+        // macOS only: a program in a pseudo-terminal, which the engine starts and can confine.
+        .library(name: "ExtTerminal", targets: ["ExtTerminal"]),
         .library(name: "ExtAudio", targets: ["ExtAudio"]),
         .library(name: "ExtAudioPeer", targets: ["ExtAudioPeer"]),
         .library(name: "ExtMediaPeer", targets: ["ExtMediaPeer"]),
@@ -101,6 +103,7 @@ let package = Package(
         .target(name: "ExtPrivilege", linkerSettings: [
             .linkedFramework("Security", .when(platforms: [.macOS])),
         ]),
+        .target(name: "ExtTerminal", dependencies: ["CExtPledge"]),
         .target(name: "ExtAudio"),
         .target(name: "ExtAudioPeer", dependencies: ["ExtAudio", "ExtSurface", "ExtGuest", "ExtPeer"]),
         .target(name: "ExtMediaPeer", dependencies: ["ExtAudio", "ExtAudioPeer", "ExtSurface", "ExtGuest", "ExtPeer"]),

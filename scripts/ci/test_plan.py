@@ -64,7 +64,7 @@ class CIPlanTests(unittest.TestCase):
         cases = {
             "pkg/ext-php/src/Host.php": {"runtime/php/sdk", "runtime/php/hosts"},
             "pkg/ext-lua/ext_io/host.lua": {"runtime/lua/sdk", "runtime/lua/rock", "runtime/lua/hosts"},
-            "pkg/ext-dotnet/ExtIO/Plugin.cs": {"runtime/dotnet/sdk", "runtime/dotnet/hosts"},
+            "pkg/ext-dotnet/EXT.IO.Guest/Guest.cs": {"runtime/dotnet/sdk", "runtime/dotnet/hosts"},
             "pkg/ext-python/ext_io/guest/guest.py": {"runtime/python/sdk", "runtime/python/hosts", "runtime/python/examples", "base/cmd"},
             "examples/test-runner/host.py": {"runtime/python/examples"},
             "pkg/ext-ts/test.mjs": {"runtime/es/sdk"},
@@ -353,7 +353,7 @@ class CIPlanTests(unittest.TestCase):
         self.assertTrue({"engine/pledge/posix", "runtime/java", "runtime/go/sdk", "runtime/darwin/peers-simulator"} <= jobs, jobs)
 
     def test_platform_specific_changes_use_their_runner(self):
-        path = "pkg/ext-windows/web/Ext.Web.Windows.csproj"
+        path = "pkg/ext-windows/web/EXT.IO.Windows.Web.csproj"
         cells = self.cells([path])
         self.assertTrue(cells)
         self.assertTrue(all(cell["runner"].startswith("windows") for cell in cells))

@@ -74,7 +74,7 @@ run_php() {
   (cd pkg/ext-php && PATH="$path" "${EXT_PHP:-php}" tests/run.php EngineTest)
 }
 run_csharp() {
-  "${EXT_DOTNET:-dotnet}" run --project pkg/ext-dotnet/ExtIO.Host.Tests -c Release -- --library-cases "$(winpath "$PWD/lib")"
+  "${EXT_DOTNET:-dotnet}" run --project pkg/ext-dotnet/EXT.IO.Host.Tests -c Release -- --library-cases "$(winpath "$PWD/lib")"
 }
 run_zig() {
   (cd pkg/ext-zig/engine && "${ZIG_BIN:-zig}" build test-library --cache-dir "$build/zig" \

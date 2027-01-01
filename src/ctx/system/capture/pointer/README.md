@@ -3,7 +3,7 @@
 A display session requires an explicit owner grant for one display snapshot,
 coordinate space, operation set and lease. A selected-window grant cannot open
 one. The native implementations are `ExtSurface.SystemDisplayPointer` on macOS
-and `Ext.System.Windows.DisplayPointer` on Windows. Apps own selection,
+and `EXT.IO.Kit.Surface.DisplayPointer` on Windows. Apps own selection,
 authentication and consent. Neither library prompts for system permissions.
 
 `displays {}` returns `displays`, supported `operations` (`move`, `down`, `up`,
@@ -99,7 +99,7 @@ go test ./src/ctx/system/capture/pointer
 swift test --package-path pkg/ext-darwin/act/capture/surface --filter PointerTests
 swift test --package-path pkg/ext-darwin --filter DisplayPointerHostTests
 scripts/pointer-provider.sh
-dotnet run --project pkg/ext-windows/act/capture/surface/Tests/Ext.System.Windows.Tests.csproj -- --require-pointer-interactive
+dotnet run --project pkg/ext-windows/act/capture/surface/Tests/EXT.IO.Windows.Surface.Tests.csproj -- --require-pointer-interactive
 ```
 
 For native macOS acceptance, run in an Accessibility-authorized interactive

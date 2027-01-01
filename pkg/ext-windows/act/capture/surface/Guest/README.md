@@ -27,10 +27,10 @@ target app continues to run after `close` or guest shutdown.
 A peer opens the C peer directory on the same ledger, chooses the exact
 installed identity and contract, and pins the selected advertisement digest.
 For example, use `Engine.LivePeerDirectory` and `Engine.LivePeerClient` in
-`ExtIO.Host`. Open a client exchange to verify its descriptor, then another
+`EXT.IO.Host`. Open a client exchange to verify its descriptor, then another
 exchange for each call using the same advertisement and Ext session. The C
 engine uses an authenticated local named pipe restricted to the current
-Windows user. See the [peer API](../../../../../ext-dotnet/ExtIO.Host/README.md).
+Windows user. See the [peer API](../../../../../ext-dotnet/EXT.IO.Host/README.md).
 
 ## Follow the desktop in use
 
@@ -48,7 +48,7 @@ The package carries the engine and the ledger, `ext_pledge_host.dll` and `ext_le
 executable, and only this contract needs them. Name both when publishing:
 
 ```powershell
-dotnet publish pkg/ext-windows/act/capture/surface/Guest/Ext.System.Surface.Guest.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:ExtPledgeLibrary=C:\path\to\ext_pledge_host.dll -p:ExtLedgerLibrary=C:\path\to\ext_ledger.dll
+dotnet publish pkg/ext-windows/act/capture/surface/Guest/EXT.IO.Windows.Surface.Guest.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:ExtPledgeLibrary=C:\path\to\ext_pledge_host.dll -p:ExtLedgerLibrary=C:\path\to\ext_ledger.dll
 ```
 
 ## Windows input
@@ -89,7 +89,7 @@ Set `EXT_SURFACE_EXT`, `EXT_SURFACE_PACKAGE`, `EXT_PLEDGE_LIBRARY` and
 current native libraries. Run on a Windows desktop from the Ext source tree.
 
 ```powershell
-dotnet run --project pkg/ext-windows/act/capture/surface/Tests/Ext.System.Windows.Tests.csproj -- --require-package-peer
+dotnet run --project pkg/ext-windows/act/capture/surface/Tests/EXT.IO.Windows.Surface.Tests.csproj -- --require-package-peer
 ```
 
 The fixture installs and trusts the archive in a temporary Ext home. It checks

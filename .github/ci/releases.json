@@ -37,7 +37,7 @@
       ],
       "workflow": "runtime",
       "version_default": "0.0.0",
-      "publishes": "ExtIO.Host, the .NET plugin host (GitHub release; NuGet when EXT_NUGET_SOURCE is set)",
+      "publishes": "EXT.IO.Host, the .NET plugin host (GitHub release; NuGet when EXT_NUGET_SOURCE is set)",
       "build": [
         {
           "name": "ext-dotnet build (ubuntu-latest)",

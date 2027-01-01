@@ -5,7 +5,7 @@
 // The testdata is EXT_SYSTEM_TESTDATA when set, else the tests/fixtures/system found by walking up.
 using System.Text;
 using System.Text.Json.Nodes;
-using Ext.System.Windows;
+using EXT.IO.Kit.Clipboard;
 
 static class Fixtures
 {

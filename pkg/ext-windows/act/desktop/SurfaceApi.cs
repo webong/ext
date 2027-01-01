@@ -1,6 +1,6 @@
 using System.Runtime.InteropServices;
 
-namespace Ext.Desktop.Windows;
+namespace EXT.IO.Kit.Desktop;
 
 [StructLayout(LayoutKind.Sequential)]
 internal struct SurfaceSize

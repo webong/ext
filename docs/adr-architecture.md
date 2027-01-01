@@ -138,7 +138,7 @@ guarantees are narrower. A language moves up a tier when a consumer depends on i
 
 ## Consequences
 
-- Fixtures for `src/ctx/system` and tests for `Ext.Audio.Windows` and `Ext.Clipboard.Windows` are the
+- Fixtures for `src/ctx/system` and tests for `EXT.IO.Windows.Audio` and `EXT.IO.Windows.Clipboard` are the
   first work under rules 1 and 4. Each later contract change brings its package in line with rules 2
   and 3.
 - The `res/graph` store contract became `lib/ledger/testdata/store/v1`. `lib/ledger` has the

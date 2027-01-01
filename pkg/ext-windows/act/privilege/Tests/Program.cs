@@ -2,7 +2,7 @@ using System.IO.Pipes;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
-using Ext.System.Windows;
+using EXT.IO.Kit.Privilege;
 
 static void Check(bool cond, string msg)
 {
@@ -85,7 +85,7 @@ try
         else Console.WriteLine("skipped: running a program with administrator rights would ask for them");
     }
 
-    Console.WriteLine("Ext.Privilege.Windows tests passed");
+    Console.WriteLine("EXT.IO.Windows.Privilege tests passed");
 }
 finally
 {

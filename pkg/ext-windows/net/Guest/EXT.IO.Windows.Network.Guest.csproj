@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>EXT.IO.Windows.Network.Guest</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../EXT.IO.Windows.Network.csproj" />
+    <ProjectReference Include="../../../ext-dotnet/EXT.IO.Guest/EXT.IO.Guest.csproj" />
+  </ItemGroup>
+</Project>

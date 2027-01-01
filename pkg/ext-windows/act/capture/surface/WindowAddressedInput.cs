@@ -2,7 +2,7 @@ using System.Buffers;
 using System.Diagnostics;
 using System.Text;
 
-namespace Ext.System.Windows;
+namespace EXT.IO.Kit.Surface;
 
 /// <summary>
 /// Input for a window on a desktop that a person is using. SendInput goes to whichever window has the focus

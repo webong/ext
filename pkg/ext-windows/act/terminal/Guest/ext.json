@@ -9,7 +9,7 @@
   "artifacts": [
     {
       "name": "main",
-      "path": "Ext.System.Terminal.Guest.exe",
+      "path": "EXT.IO.Windows.Terminal.Guest.exe",
       "sha256": ""
     },
     {

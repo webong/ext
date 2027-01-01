@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../../../../scripts/dotnet/Ext.Package.props" />
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PackageId>EXT.IO.Windows.Surface</PackageId>
+    <RootNamespace>EXT.IO.Kit.Surface</RootNamespace>
+    <Description>Selected-window observation, bounded PNG capture and window-scoped input for Windows.</Description>
+    <PackageTags>ext;windows;capture;surface;pointer;keyboard</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="EXT.IO.Windows.Surface.Tests" />
+    <InternalsVisibleTo Include="EXT.IO.Windows.Surface.Guest" />
+    <Compile Remove="Tests/**/*.cs" />
+    <Compile Remove="Guest/**/*.cs" />
+    <Compile Remove="PointerGuest/**/*.cs" />
+  </ItemGroup>
+</Project>

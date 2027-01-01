@@ -2,7 +2,7 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text.Json.Nodes;
 
-namespace Ext.Desktop.Windows;
+namespace EXT.IO.Kit.Desktop;
 
 public enum DesktopGuestOs
 {
@@ -135,7 +135,7 @@ public sealed class HcsVmBackend : IDesktopBackend
         var doc = new JsonObject
         {
             ["SchemaVersion"] = new JsonObject { ["Major"] = 2, ["Minor"] = 2 },
-            ["Owner"] = "Ext.Desktop.Windows",
+            ["Owner"] = "EXT.IO.Windows.Desktop",
             ["ShouldTerminateOnLastHandleClosed"] = true,
             ["VirtualMachine"] = vm,
         };

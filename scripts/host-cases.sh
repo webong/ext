@@ -3,7 +3,7 @@
 # runner: the pure-Go host, the oracle (tests/crosslang TestHostCases, with cgo and without it, where
 # the C ABI library is loaded through purego), and the hosts that bind the
 # C engine (pkg/ext-python and pkg/ext-lua ext_io.host, pkg/ext-ruby EXT::IO::Host, pkg/ext-php EXT\IO\Host,
-# pkg/ext-dotnet ExtIO.Host). It builds the engine's shared library and the reference
+# pkg/ext-dotnet EXT.IO.Host). It builds the engine's shared library and the reference
 # guest twice: as a JSON-line child process and as a C ABI library.
 #
 # It runs on Linux, macOS and Windows. On Windows it needs a bash with cygpath (an MSYS2 shell, or
@@ -179,5 +179,5 @@ if wants_host php; then
 fi
 if wants_host csharp; then
   echo "== the .NET host ($("${EXT_DOTNET:-dotnet}" --version))"
-  "${EXT_DOTNET:-dotnet}" run --project pkg/ext-dotnet/ExtIO.Host.Tests -c Release -- "$(winpath "$PWD/lib/pledge/testdata/v1")"
+  "${EXT_DOTNET:-dotnet}" run --project pkg/ext-dotnet/EXT.IO.Host.Tests -c Release -- "$(winpath "$PWD/lib/pledge/testdata/v1")"
 fi

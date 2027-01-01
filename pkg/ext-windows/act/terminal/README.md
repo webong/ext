@@ -1,6 +1,6 @@
 # Windows terminal
 
-`Ext.Terminal.Windows` is a .NET library: a program in a pseudo console (ConPTY, Windows 10 1809 or later). Ext's
+`EXT.IO.Windows.Terminal` is a .NET library: a program in a pseudo console (ConPTY, Windows 10 1809 or later). Ext's
 engine starts it, confines it when it is given a grant, and ends everything that was started in the console:
 
 ```csharp
@@ -18,7 +18,7 @@ makes it come to that. The engine is `ext_pledge_host.dll`, from `EXT_HOST_LIBRA
 ([what it does](../../../../tests/fixtures/system/terminal/v1/README.md)). Build it with the engine it carries:
 
 ```powershell
-dotnet publish pkg/ext-windows/act/terminal/Guest/Ext.System.Terminal.Guest.csproj -c Release -r win-x64 --self-contained -p:ExtPledgeLibrary=C:\path\ext_pledge_host.dll
+dotnet publish pkg/ext-windows/act/terminal/Guest/EXT.IO.Windows.Terminal.Guest.csproj -c Release -r win-x64 --self-contained -p:ExtPledgeLibrary=C:\path\ext_pledge_host.dll
 ```
 
 `scripts/terminal-cases.py` runs the shared cases against it, with `EXT_HOST_LIBRARY` naming the engine.

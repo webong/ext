@@ -3,7 +3,7 @@ using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace Ext.System.Windows;
+namespace EXT.IO.Kit.Clipboard;
 
 /// <summary>
 /// Bounds and permissions fixed by the embedding application before native

@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.Json.Nodes;
 
-namespace Ext.System.Windows;
+namespace EXT.IO.Kit.Surface;
 
 /// <summary>An error of the desktop contract, by its stable code (<c>tests/fixtures/system/codes.json</c>).</summary>
 public sealed class UserDesktopException(string code, string message) : Exception(message)

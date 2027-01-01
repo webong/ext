@@ -38,7 +38,7 @@ protocols require an explicit binding or domain translation.
 | `pkg/ext-ruby` | Standard-library Ruby guest SDK (`EXT::IO::Guest`) serving JSON lines on stdin and stdout, and an opt-in host SDK (`EXT::IO::Host`) that runs any plugin through the C engine with a native extension |
 | `pkg/ext-php` | PHP guest SDK (`EXT\IO\Guest`) serving JSON lines on stdin and stdout, and an opt-in host SDK (`EXT\IO\Host`) that runs any plugin through the C engine with PHP FFI |
 | `pkg/ext-lua` | Pure-Lua guest SDK (`ext_io.guest`) with its own JSON module, serving JSON lines on stdin and stdout, and an opt-in host SDK (`ext_io.host`) that runs any plugin through the C engine with a small C module |
-| `pkg/ext-dotnet` | .NET guest SDK (package `ExtIO`, namespace `EXT.IO.Guest`) serving JSON lines on stdin and stdout, and a host SDK (`EXT.IO.Host`) that runs any plugin through the C engine with P/Invoke, loading `libext_pledge_host` at run time |
+| `pkg/ext-dotnet` | .NET guest SDK (`EXT.IO.Guest`) serving JSON lines on stdin and stdout, and a host SDK (`EXT.IO.Host`) that runs any plugin through the C engine with P/Invoke, loading `libext_pledge_host` at run time |
 | `pkg/ext-ts` | Portable JavaScript runtime and TypeScript declarations for hosts and guests |
 | `pkg/ext-rust` | Rust typed registry, host sessions, JSON-line/WASI guests and C ABI host/guest bindings |
 | `pkg/ext-zig` | Zig typed registry, host sessions, JSON-line/WASI guests, C ABI host/guest bindings, and the health, configuration and stream contracts with a stream client |

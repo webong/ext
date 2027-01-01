@@ -2,7 +2,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using EXT.IO.Guest;
-using Ext.Desktop.Windows;
+using EXT.IO.Kit.Desktop;
 
 if (args is not ([] or ["run"]) || !OperatingSystem.IsWindows() ||
     Environment.ProcessPath is not { } binary)

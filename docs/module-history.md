@@ -854,3 +854,26 @@ The .NET libraries in `pkg/ext-windows` kept the prefix that the other SDKs drop
 `Ext.Web.Windows` follow; `Ext.Network.Windows` never had it. There are no aliases: a program updates its
 `using` lines on its next `ext-windows` release. The NuGet package names are unchanged. A program whose own
 namespace starts with `Ext.` writes `global::System` where it names `System` in full.
+
+### The .NET names start with `EXT.IO`, and native areas are in `Kit` (2027-01-01)
+
+`EXT.IO` is the root of every .NET name ([#447](https://github.com/webong/ext/issues/447)). It opens on
+`EXT.IO.Guest` and `EXT.IO.Host` for Ext itself and `EXT.IO.Kit` for the operating system, with one
+namespace per native area. The packages are named for the system they run on. There are no aliases: a
+program updates its packages and `using` lines on its next `ext-dotnet` or `ext-windows` release.
+
+| Package, was | Package, now | Namespace, was | Namespace, now |
+| --- | --- | --- | --- |
+| `ExtIO` | `EXT.IO.Guest` | `EXT.IO.Guest` | unchanged |
+| `ExtIO.Host` | `EXT.IO.Host` | `EXT.IO.Host` | unchanged |
+| `Ext.System.Windows` | `EXT.IO.Windows.Surface` | `Ext.System.Windows` | `EXT.IO.Kit.Surface` |
+| `Ext.Audio.Windows` | `EXT.IO.Windows.Audio` | `Ext.System.Windows` | `EXT.IO.Kit.Audio` |
+| `Ext.Clipboard.Windows` | `EXT.IO.Windows.Clipboard` | `Ext.System.Windows` | `EXT.IO.Kit.Clipboard` |
+| `Ext.Privilege.Windows` | `EXT.IO.Windows.Privilege` | `Ext.System.Windows` | `EXT.IO.Kit.Privilege` |
+| `Ext.Desktop.Windows` | `EXT.IO.Windows.Desktop` | `Ext.Desktop.Windows` | `EXT.IO.Kit.Desktop` |
+| `Ext.Network.Windows` | `EXT.IO.Windows.Network` | `Ext.Network.Windows` | `EXT.IO.Kit.Network` |
+| `Ext.ML.Windows` | `EXT.IO.Windows.ML` | `Ext.ML.Windows` | `EXT.IO.Kit.ML` |
+| `Ext.Web.Windows` | `EXT.IO.Windows.Web` | `Ext.Web.Windows` | `EXT.IO.Kit.Web` |
+
+The private guests' executables follow (`EXT.IO.Windows.Audio.Guest.exe`); their package names, such as
+`system.audio.windows`, do not change.

@@ -136,7 +136,7 @@ print(next(x["udid"] for k,v in d.items() if "iOS" in k for x in v if x["name"].
     <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
   </packageSources>
   <packageSourceMapping>
-    <packageSource key="release"><package pattern="Ext.*" /></packageSource>
+    <packageSource key="release"><package pattern="EXT.IO.*" /></packageSource>
     <packageSource key="nuget.org"><package pattern="*" /></packageSource>
   </packageSourceMapping>
 </configuration>

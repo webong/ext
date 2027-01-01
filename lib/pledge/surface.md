@@ -59,7 +59,7 @@ from the features. The provider joins the two, and neither library knows the oth
 
 [`system.desktop.linux`](../../pkg/ext-linux/act/desktop/guest/README.md) checks its requests with it.
 [`ExtDesktop`](../../pkg/ext-darwin/act/desktop/README.md) on macOS and
-[`Ext.Desktop.Windows`](../../pkg/ext-windows/act/desktop/README.md) manage their desktops with it. `ExtUserDesktop` on macOS attaches with it, for
+[`EXT.IO.Windows.Desktop`](../../pkg/ext-windows/act/desktop/README.md) manage their desktops with it. `ExtUserDesktop` on macOS attaches with it, for
 [`system.surface.darwin`](../../pkg/ext-darwin/act/capture/surface/Guest/README.md), and `UserDesktop` on Windows for
 [`system.surface.windows`](../../pkg/ext-windows/act/capture/surface/Guest/README.md).
 [`system.surface.linux`](../../pkg/ext-linux/act/capture/surface/guest/README.md) attaches to an X11 desktop with it. Its tests,

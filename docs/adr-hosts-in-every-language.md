@@ -26,7 +26,7 @@ at all.)*
 | Ruby (`pkg/ext-ruby`) | Yes, no native code | Yes (`EXT::IO::Host` via native extension) | The C engine (`lib/pledge`) |
 | PHP (`pkg/ext-php`) | Yes, no native code | Yes (`EXT\IO\Host` via PHP FFI) | The C engine (`lib/pledge`) |
 | Lua (`pkg/ext-lua`) | Yes, no native code | Yes (`ext_io.host` via C module `ext_io.host.core`) | The C engine (`lib/pledge`) |
-| .NET (`pkg/ext-dotnet`) | Yes, base class library only (`ExtIO`) | Yes (`ExtIO.Host` via P/Invoke) | The C engine (`lib/pledge`) |
+| .NET (`pkg/ext-dotnet`) | Yes, base class library only (`EXT.IO.Guest`) | Yes (`EXT.IO.Host` via P/Invoke) | The C engine (`lib/pledge`) |
 
 Every host language now binds `lib/pledge` and runs the shared host conformance
 cases (`lib/pledge/testdata/v1/host-cases.json`, `scripts/host-cases.sh`).

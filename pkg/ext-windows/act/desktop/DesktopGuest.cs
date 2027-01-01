@@ -3,17 +3,17 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using EXT.IO.Host;
 
-namespace Ext.Desktop.Windows;
+namespace EXT.IO.Kit.Desktop;
 
 /// <summary>
-/// The desktop guest inside a VM, over the VM's socket. The engine (<c>ExtIO.Host</c>) hosts it, so what
+/// The desktop guest inside a VM, over the VM's socket. The engine (<c>EXT.IO.Host</c>) hosts it, so what
 /// it sends is checked and bounded there; this adds what the desktop contracts say about errors.
 /// </summary>
 internal sealed class DesktopGuest : IDisposable
 {
     private static readonly Lazy<Engine> engine = new(() => new Engine(SurfaceApi.Carried()));
 
-    private readonly Host host;
+    private readonly EXT.IO.Host.Host host;
 
     public bool IsOpen => !host.Disposed && host.State == "ready";
 

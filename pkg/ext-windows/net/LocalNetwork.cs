@@ -2,7 +2,7 @@ using System.Net;
 using System.Net.NetworkInformation;
 using System.Net.Sockets;
 
-namespace Ext.Network.Windows;
+namespace EXT.IO.Kit.Network;
 
 public sealed record NetworkOptions(int MaxInterfaces = 256, int MaxAddresses = 256,
     int MaxRoutes = 4096, TimeSpan? Timeout = null)

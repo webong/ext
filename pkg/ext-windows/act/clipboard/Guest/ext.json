@@ -3,7 +3,7 @@
   "artifacts": [
     {
       "name": "main",
-      "path": "Ext.System.Clipboard.Guest.exe",
+      "path": "EXT.IO.Windows.Clipboard.Guest.exe",
       "sha256": ""
     }
   ],

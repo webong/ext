@@ -1,6 +1,6 @@
-# Ext.Clipboard.Windows
+# EXT.IO.Windows.Clipboard
 
-`Ext.Clipboard.Windows` is the Windows-native binding of the `capture/clipboard` contract in
+`EXT.IO.Windows.Clipboard` is the Windows-native binding of the `capture/clipboard` contract in
 `src/ctx/system`: generation-checked Win32 clipboard access (`SystemClipboard`). It accepts an
 explicit format, item, and byte policy (`ClipboardPolicy`), keeps one clipboard item per write
 (as Windows does), and converts UTF-16 text. It has no package dependencies.
@@ -20,21 +20,19 @@ No message names a format or other value it was given. The tests run the shared 
 `capability/v1` fixtures, and each Win32 failure through a fake clipboard, before the round trips.
 
 The library does not choose clipboard formats, request approval, retain credentials, or expose
-a remote-control protocol. A consumer such as Cymonkey supplies those layers. The types stay in
-the namespace `Ext.System.Windows`, as they were when the audio and clipboard code
-shared one assembly.
+a remote-control protocol. A consumer such as Cymonkey supplies those layers.
 
 ```powershell
-dotnet build .\Ext.Clipboard.Windows.csproj
+dotnet build .\EXT.IO.Windows.Clipboard.csproj
 ```
 
 ## Install
 
-`Ext.Clipboard.Windows` is released as a NuGet package of that name, at the version of the `ext-windows-vX.Y.Z` tag
-(see [module versioning](https://github.com/webong/ext/blob/main/docs/module-versioning.md)). The types are in the namespace `Ext.System.Windows`.
+`EXT.IO.Windows.Clipboard` is released as a NuGet package of that name, at the version of the `ext-windows-vX.Y.Z` tag
+(see [module versioning](https://github.com/webong/ext/blob/main/docs/module-versioning.md)). The types are in the namespace `EXT.IO.Kit.Clipboard`.
 
 ```powershell
-dotnet add package Ext.Clipboard.Windows
+dotnet add package EXT.IO.Windows.Clipboard
 ```
 
 The package is attached to the GitHub release of its tag with a checksum file and a provenance

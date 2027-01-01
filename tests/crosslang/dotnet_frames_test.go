@@ -13,10 +13,10 @@ import (
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest"
 )
 
-// TestDotnetFramesGuest runs the frames suite on the .NET guest SDK (pkg/ext-dotnet/ExtIO).
+// TestDotnetFramesGuest runs the frames suite on the .NET guest SDK (pkg/ext-dotnet/EXT.IO.Guest).
 // It reads inline, like the Python, PHP and Ruby guests, so it is not concurrent.
 // EXT_DOTNET_FRAMES_GUEST names a launcher; without one, the test writes a launcher for the
-// built ExtIO.Conformance.dll that EXT_DOTNET_GUEST names, run by EXT_DOTNET or the dotnet on
+// built EXT.IO.Conformance.dll that EXT_DOTNET_GUEST names, run by EXT_DOTNET or the dotnet on
 // PATH, and skips when there is none (or fails when EXT_FRAMES_REQUIRED lists Dotnet).
 func TestDotnetFramesGuest(t *testing.T) {
 	path := os.Getenv("EXT_DOTNET_FRAMES_GUEST")
@@ -43,7 +43,7 @@ func dotnetFramesLauncher(t *testing.T) string {
 		if dotnetFramesRequired() {
 			t.Fatal("EXT_FRAMES_REQUIRED lists Dotnet, but no dotnet launcher is available")
 		}
-		t.Skip("set EXT_DOTNET_FRAMES_GUEST, or EXT_DOTNET_GUEST to a built ExtIO.Conformance.dll")
+		t.Skip("set EXT_DOTNET_FRAMES_GUEST, or EXT_DOTNET_GUEST to a built EXT.IO.Conformance.dll")
 	}
 	descriptor, err := filepath.Abs("../../lib/pledge/testdata/v1/frames-descriptor.json")
 	if err != nil {

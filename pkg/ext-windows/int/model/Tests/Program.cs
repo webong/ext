@@ -1,5 +1,5 @@
 using System.Text;
-using Ext.ML.Windows;
+using EXT.IO.Kit.ML;
 
 // A tiny ONNX Identity graph generated here keeps the native test independent
 // of a downloaded model or a heavyweight model-authoring toolchain.

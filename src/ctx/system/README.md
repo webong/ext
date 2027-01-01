@@ -70,8 +70,8 @@ implementations live in `pkg/ext-darwin/act/share` and `pkg/ext-android/act/shar
 | `pkg/ext-darwin/act/capture/audio` (`ExtAudio`) | Bounded PCM playback |
 | `pkg/ext-darwin/act/clipboard`, `pkg/ext-darwin/net` | `ExtClipboard`, `ExtNetwork` |
 | Android implementations beside those libraries | App-visible share-intent and `InputMethodService` helpers, surface/accessibility/permission/resource APIs, MediaProjection capture, bounded PCM playback, clipboard and network observation. Java packages are `io.ext.surface`, `io.ext.resources`, `io.ext.audio`, `io.ext.share`, `io.ext.keyboard`, `io.ext.clipboard`, `io.ext.network` |
-| `pkg/ext-windows/act/capture/audio` (`Ext.Audio.Windows`) | Windows WASAPI endpoint discovery, system or microphone capture and bounded PCM playback for .NET consumers (NAudio) |
-| `pkg/ext-windows/act/clipboard` (`Ext.Clipboard.Windows`) | Generation-checked Win32 clipboard access for .NET consumers, with no package dependencies |
+| `pkg/ext-windows/act/capture/audio` (`EXT.IO.Windows.Audio`) | Windows WASAPI endpoint discovery, system or microphone capture and bounded PCM playback for .NET consumers (NAudio) |
+| `pkg/ext-windows/act/clipboard` (`EXT.IO.Windows.Clipboard`) | Generation-checked Win32 clipboard access for .NET consumers, with no package dependencies |
 
 Android observes app-visible surfaces, accessibility structure and permission
 state and exposes caller-consented MediaProjection capture and bounded PCM

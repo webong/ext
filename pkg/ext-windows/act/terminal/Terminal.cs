@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 using EXT.IO.Libraries;
 using Microsoft.Win32.SafeHandles;
 
-namespace Ext.Terminal.Windows;
+namespace EXT.IO.Kit.Terminal;
 
 /// <summary>How many characters a terminal shows, 1 to 32767 each way.</summary>
 public readonly record struct TerminalSize(short Columns, short Rows);

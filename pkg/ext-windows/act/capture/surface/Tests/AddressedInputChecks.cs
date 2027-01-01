@@ -1,4 +1,4 @@
-using Ext.System.Windows;
+using EXT.IO.Kit.Surface;
 
 /// <summary>Input for a desktop that a person is using: which messages go to which window, and when they stop.</summary>
 internal static class AddressedInputChecks

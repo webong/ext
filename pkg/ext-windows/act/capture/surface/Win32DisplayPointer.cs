@@ -2,7 +2,7 @@ using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace Ext.System.Windows;
+namespace EXT.IO.Kit.Surface;
 
 internal sealed partial class Win32Surface
 {

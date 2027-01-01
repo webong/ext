@@ -1,7 +1,7 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Text;
-using Ext.System.Windows;
+using EXT.IO.Kit.Surface;
 
 internal static class NativeFixture
 {

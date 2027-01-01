@@ -1,4 +1,4 @@
-// Ext.Audio.Windows on WASAPI: argument checks, the shared playback fixtures (Fixtures.cs), endpoint
+// EXT.IO.Windows.Audio on WASAPI: argument checks, the shared playback fixtures (Fixtures.cs), endpoint
 // listing, and, on the endpoints this machine has, capture and playback format handling and
 // playback backpressure. The error codes and the capability report are tested without a device
 // where the path can be reached without one. A hosted runner usually has no audio endpoint (and may
@@ -7,7 +7,7 @@
 // Run it with dotnet run --project pkg/ext-windows/act/capture/audio/Tests.
 using System.Runtime.InteropServices;
 using NAudio.Wave;
-using Ext.System.Windows;
+using EXT.IO.Kit.Audio;
 
 var required = Environment.GetEnvironmentVariable("EXT_AUDIO_REQUIRED") == "1";
 var passed = 0;

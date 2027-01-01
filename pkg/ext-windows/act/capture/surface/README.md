@@ -1,9 +1,9 @@
-# Ext.System.Windows
+# EXT.IO.Windows.Surface
 
-`Ext.System.Windows` gives .NET 8 applications on Windows 10 1703 or later a local API for observing an explicitly selected window, capturing a bounded PNG, and sending window-relative pointer and keyboard input. The app chooses the window, decides which actions to allow, and owns authentication and transport.
+`EXT.IO.Windows.Surface` gives .NET 8 applications on Windows 10 1703 or later a local API for observing an explicitly selected window, capturing a bounded PNG, and sending window-relative pointer and keyboard input. The app chooses the window, decides which actions to allow, and owns authentication and transport.
 
 ```csharp
-using Ext.System.Windows;
+using EXT.IO.Kit.Surface;
 
 var desktop = new WindowSurface();
 var target = desktop.ObserveWindow(selectedHwnd);
@@ -23,17 +23,17 @@ desktop.Click(target, new SurfacePoint(50, 40), cancellationToken: cancellationT
 
 ## Install and verify
 
-Download `Ext.System.Windows.<version>.nupkg` and `checksums.txt` from the corresponding `ext-windows-vX.Y.Z` GitHub release. Compare the package's SHA-256 hash with the entry in `checksums.txt`, then install from the download directory as a local NuGet source.
+Download `EXT.IO.Windows.Surface.<version>.nupkg` and `checksums.txt` from the corresponding `ext-windows-vX.Y.Z` GitHub release. Compare the package's SHA-256 hash with the entry in `checksums.txt`, then install from the download directory as a local NuGet source.
 
 ```powershell
-Get-FileHash -Algorithm SHA256 .\Ext.System.Windows.<version>.nupkg
-dotnet add package Ext.System.Windows --version <version> --source <download-directory>
+Get-FileHash -Algorithm SHA256 .\EXT.IO.Windows.Surface.<version>.nupkg
+dotnet add package EXT.IO.Windows.Surface --version <version> --source <download-directory>
 ```
 
 From the repository root, run the fixture on an interactive Windows desktop. The fixture sends input only to its own temporary windows. Use a test session while running it.
 
 ```powershell
-dotnet run --project pkg/ext-windows/act/capture/surface/Tests/Ext.System.Windows.Tests.csproj -- --require-interactive
+dotnet run --project pkg/ext-windows/act/capture/surface/Tests/EXT.IO.Windows.Surface.Tests.csproj -- --require-interactive
 ```
 
 ## Display pointer sessions

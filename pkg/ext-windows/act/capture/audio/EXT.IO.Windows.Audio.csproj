@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../../../../scripts/dotnet/Ext.Package.props" />
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>EXT.IO.Windows.Audio</AssemblyName>
+    <RootNamespace>EXT.IO.Kit.Audio</RootNamespace>
+    <PackageId>EXT.IO.Windows.Audio</PackageId>
+    <Description>Bounded WASAPI endpoint discovery, capture and PCM playback for Windows, the .NET binding of the Ext capture/audio contract.</Description>
+    <PackageTags>ext;windows;audio;wasapi;capture;pcm</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="EXT.IO.Windows.Audio.Tests" />
+    <InternalsVisibleTo Include="EXT.IO.Windows.Audio.Guest" />
+    <Compile Remove="Tests/**/*.cs;Guest/**/*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="NAudio" Version="2.2.1" />
+  </ItemGroup>
+</Project>

@@ -1,9 +1,9 @@
 using Microsoft.Win32.SafeHandles;
 using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
-using static Ext.System.Windows.WindowSurface;
+using static EXT.IO.Kit.Surface.WindowSurface;
 
-namespace Ext.System.Windows;
+namespace EXT.IO.Kit.Surface;
 
 internal sealed partial class Win32Surface : IWindowNative, IDisplayPointerNative
 {

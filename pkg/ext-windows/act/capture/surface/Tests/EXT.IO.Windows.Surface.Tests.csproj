@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../EXT.IO.Windows.Surface.csproj" />
+    <ProjectReference Include="../Guest/EXT.IO.Windows.Surface.Guest.csproj" />
+    <ProjectReference Include="../../../../../ext-dotnet/EXT.IO.Host/EXT.IO.Host.csproj" />
+    <None Include="../../../../../../tests/fixtures/system/surface/v1/session.json" Link="session.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../../tests/fixtures/system/surface/v1/cases.json" Link="cases.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../../../../../tests/fixtures/system/pointer/v1/cases.json" Link="pointer-cases.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

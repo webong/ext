@@ -20,7 +20,7 @@ ci_import_env
 
 # Validate Linux ONNX guest through CTN
 (
-dotnet run --project pkg/ext-windows/int/model/Tests/Ext.ML.Windows.Tests.csproj
+dotnet run --project pkg/ext-windows/int/model/Tests/EXT.IO.Windows.ML.Tests.csproj
 if [ -n "${EXT_ADAPTERS:-}" ]; then
   cp -RL "$EXT_ADAPTERS/onnxruntime" "$RUNNER_TEMP/onnx-source"
   python3 "$RUNNER_TEMP/onnx-source/build.py" linux-x64 --output "$RUNNER_TEMP/onnx-guest"

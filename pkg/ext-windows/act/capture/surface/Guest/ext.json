@@ -3,7 +3,7 @@
   "artifacts": [
     {
       "name": "main",
-      "path": "Ext.System.Surface.Guest.exe",
+      "path": "EXT.IO.Windows.Surface.Guest.exe",
       "sha256": ""
     },
     {

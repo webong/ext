@@ -1,8 +1,8 @@
-// Uses Ext.System.Windows the way an app would, from the published package only: observe the
+// Uses EXT.IO.Windows.Surface the way an app would, from the published package only: observe the
 // visible top-level windows, capture one, and check that input to a window that has gone away is
 // refused. The interactive pointer fixture (foreground windows, real SendInput) is the package's
-// own test, Ext.System.Windows.Tests --require-interactive.
-using Ext.System.Windows;
+// own test, EXT.IO.Windows.Surface.Tests --require-interactive.
+using EXT.IO.Kit.Surface;
 
 var surface = new WindowSurface();
 var snapshot = surface.ObserveWindows(maxWindows: 64);

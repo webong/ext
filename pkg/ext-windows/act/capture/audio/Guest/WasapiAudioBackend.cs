@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using EXT.IO.Guest;
-using Ext.System.Windows;
+using EXT.IO.Kit.Audio;
 
 internal sealed class WasapiAudioBackend : IAudioSessionBackend
 {

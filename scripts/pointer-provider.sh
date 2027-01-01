@@ -17,9 +17,9 @@ case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*)
     os=windows
     guest=pkg/ext-windows/act/capture/surface/PointerGuest
-    dotnet publish "$guest/Ext.System.Pointer.Guest.csproj" -c Release -r win-x64 --self-contained true \
+    dotnet publish "$guest/EXT.IO.Windows.Pointer.Guest.csproj" -c Release -r win-x64 --self-contained true \
       -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o "$work/publish"
-    binary="$work/publish/Ext.System.Pointer.Guest.exe"
+    binary="$work/publish/EXT.IO.Windows.Pointer.Guest.exe"
     template="$guest/ext.json"
     library=ext_pledge_host.dll
     ;;

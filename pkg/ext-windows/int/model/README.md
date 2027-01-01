@@ -1,7 +1,7 @@
 # Windows ML
 
 `pkg/ext-windows/int/model/SystemMl.cs` contains a bounded ONNX inference backend for Windows, Linux and macOS,
-exposed through the `onnxruntime` adapter. `Ext.ML.Windows.csproj` supplies the optional
+exposed through the `onnxruntime` adapter. `EXT.IO.Windows.ML.csproj` supplies the optional
 `Microsoft.ML.OnnxRuntime` runtime.
 
 `SystemMl` accepts an explicit model file path and policy. It validates float32
@@ -39,7 +39,7 @@ and verify model manifests and artifact hashes before inference. See the adapter
 README for standalone builds and installation.
 
 ```csharp
-using Ext.ML.Windows;
+using EXT.IO.Kit.ML;
 
 var policy = new MlPolicy("model.onnx", DeviceKind: "cpu");
 using var ml = new SystemMl(policy.ModelFile, policy);
@@ -49,11 +49,11 @@ var outputs = ml.Infer(new[] { MlTensor.FromFloat32(new[] { 1, 3, 224, 224 }, in
 
 ## Install
 
-`Ext.ML.Windows` is released as a NuGet package of that name, at the version of the `ext-windows-vX.Y.Z` tag
-(see [module versioning](https://github.com/webong/ext/blob/main/docs/module-versioning.md)). The types are in the namespace `Ext.ML.Windows`.
+`EXT.IO.Windows.ML` is released as a NuGet package of that name, at the version of the `ext-windows-vX.Y.Z` tag
+(see [module versioning](https://github.com/webong/ext/blob/main/docs/module-versioning.md)). The types are in the namespace `EXT.IO.Kit.ML`.
 
 ```powershell
-dotnet add package Ext.ML.Windows
+dotnet add package EXT.IO.Windows.ML
 ```
 
 The package is attached to the GitHub release of its tag with a checksum file and a provenance

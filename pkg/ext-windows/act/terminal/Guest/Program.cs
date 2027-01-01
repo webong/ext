@@ -7,7 +7,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using EXT.IO.Guest;
 using EXT.IO.Libraries;
-using Ext.Terminal.Windows;
+using EXT.IO.Kit.Terminal;
 
 if (args is not ([] or ["run"]) || !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 17763) || Environment.ProcessPath is not { } binary)
     return 2;

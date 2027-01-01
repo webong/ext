@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# ext-windows release, build: test and pack the Windows native .NET libraries (Ext.Audio.Windows,
-# Ext.Clipboard.Windows, Ext.System.Windows, Ext.Network.Windows, Ext.Web.Windows, Ext.ML.Windows), the Windows counterpart of the native
+# ext-windows release, build: test and pack the Windows native .NET libraries (EXT.IO.Windows.Audio,
+# EXT.IO.Windows.Clipboard, EXT.IO.Windows.Surface, EXT.IO.Windows.Network, EXT.IO.Windows.Web, EXT.IO.Windows.ML), the Windows counterpart of the native
 # code ext-ios and ext-android ship, plus private Ext clipboard, network, surface and terminal resource guests. Runs on Windows.
 . "$(dirname "$0")/../../ci/jobs/lib.sh"
 
@@ -16,12 +16,12 @@ ci_import_env
 (
 set -euo pipefail
 # The audio and clipboard tests skip, and say why, what needs a device or a clipboard.
-dotnet run --project pkg/ext-windows/act/capture/audio/Tests/Ext.Audio.Windows.Tests.csproj
-dotnet run --project pkg/ext-windows/act/clipboard/Tests/Ext.Clipboard.Windows.Tests.csproj
-dotnet run --project pkg/ext-windows/act/capture/surface/Tests/Ext.System.Windows.Tests.csproj
-dotnet run --project pkg/ext-windows/net/Tests/Ext.Network.Windows.Tests.csproj
-dotnet run --project pkg/ext-windows/int/model/Tests/Ext.ML.Windows.Tests.csproj
-dotnet run --project pkg/ext-windows/web/Tests/Ext.Web.Windows.Tests.csproj
+dotnet run --project pkg/ext-windows/act/capture/audio/Tests/EXT.IO.Windows.Audio.Tests.csproj
+dotnet run --project pkg/ext-windows/act/clipboard/Tests/EXT.IO.Windows.Clipboard.Tests.csproj
+dotnet run --project pkg/ext-windows/act/capture/surface/Tests/EXT.IO.Windows.Surface.Tests.csproj
+dotnet run --project pkg/ext-windows/net/Tests/EXT.IO.Windows.Network.Tests.csproj
+dotnet run --project pkg/ext-windows/int/model/Tests/EXT.IO.Windows.ML.Tests.csproj
+dotnet run --project pkg/ext-windows/web/Tests/EXT.IO.Windows.Web.Tests.csproj
 )
 ci_import_env
 
@@ -31,12 +31,12 @@ set -euo pipefail
 out="dist/ext-windows-$VERSION"
 mkdir -p "$out"
 for project in \
-  pkg/ext-windows/act/capture/audio/Ext.Audio.Windows.csproj \
-  pkg/ext-windows/act/clipboard/Ext.Clipboard.Windows.csproj \
-  pkg/ext-windows/act/capture/surface/Ext.System.Windows.csproj \
-  pkg/ext-windows/net/Ext.Network.Windows.csproj \
-  pkg/ext-windows/web/Ext.Web.Windows.csproj \
-  pkg/ext-windows/int/model/Ext.ML.Windows.csproj; do
+  pkg/ext-windows/act/capture/audio/EXT.IO.Windows.Audio.csproj \
+  pkg/ext-windows/act/clipboard/EXT.IO.Windows.Clipboard.csproj \
+  pkg/ext-windows/act/capture/surface/EXT.IO.Windows.Surface.csproj \
+  pkg/ext-windows/net/EXT.IO.Windows.Network.csproj \
+  pkg/ext-windows/web/EXT.IO.Windows.Web.csproj \
+  pkg/ext-windows/int/model/EXT.IO.Windows.ML.csproj; do
   dotnet pack "$project" -c Release -p:Version="$VERSION" -o "$out"
 done
 [[ "$(ls "$out"/*.nupkg | wc -l)" -eq 6 ]] || { echo 'expected six packages' >&2; ls "$out" >&2; exit 1; }
@@ -44,24 +44,24 @@ done
 # The clipboard mechanism also ships as a private Ext resource guest. The
 # package has one self-contained executable and no public CLI entry point.
 publish_dir="$out/clipboard-guest-publish"
-dotnet publish pkg/ext-windows/act/clipboard/Guest/Ext.System.Clipboard.Guest.csproj \
+dotnet publish pkg/ext-windows/act/clipboard/Guest/EXT.IO.Windows.Clipboard.Guest.csproj \
   -c Release -r win-x64 --self-contained true \
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
   -o "$publish_dir"
 python3 scripts/release/pack-resource-guest.py \
   pkg/ext-windows/act/clipboard/Guest/ext.json \
-  "$publish_dir/Ext.System.Clipboard.Guest.exe" "$out/system.clipboard.windows" windows amd64
+  "$publish_dir/EXT.IO.Windows.Clipboard.Guest.exe" "$out/system.clipboard.windows" windows amd64
 rm -rf "$out/system.clipboard.windows"
 rm -rf "$publish_dir"
 
 publish_dir="$out/network-guest-publish"
-dotnet publish pkg/ext-windows/net/Guest/Ext.System.Network.Guest.csproj \
+dotnet publish pkg/ext-windows/net/Guest/EXT.IO.Windows.Network.Guest.csproj \
   -c Release -r win-x64 --self-contained true \
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
   -o "$publish_dir"
 python3 scripts/release/pack-resource-guest.py \
   pkg/ext-windows/net/Guest/ext.json \
-  "$publish_dir/Ext.System.Network.Guest.exe" "$out/system.network.windows" windows amd64
+  "$publish_dir/EXT.IO.Windows.Network.Guest.exe" "$out/system.network.windows" windows amd64
 rm -rf "$out/system.network.windows"
 rm -rf "$publish_dir"
 
@@ -73,48 +73,48 @@ bash scripts/ext-ledger-release.sh "$ledger_version" windows-x86_64 "$RUNNER_TEM
 pledge="$RUNNER_TEMP/pledge-release/stage/ext-pledge-$pledge_version-windows-x86_64/bin/ext_pledge_host.dll"
 ledger="$RUNNER_TEMP/ledger-release/stage/ext-ledger-$ledger_version-windows-x86_64/bin/ext_ledger.dll"
 publish_dir="$out/surface-guest-publish"
-dotnet publish pkg/ext-windows/act/capture/surface/Guest/Ext.System.Surface.Guest.csproj \
+dotnet publish pkg/ext-windows/act/capture/surface/Guest/EXT.IO.Windows.Surface.Guest.csproj \
   -c Release -r win-x64 --self-contained true \
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
   -p:ExtPledgeLibrary="$(cygpath -m "$pledge")" -p:ExtLedgerLibrary="$(cygpath -m "$ledger")" \
   -o "$publish_dir"
 python3 scripts/release/pack-resource-guest.py \
   pkg/ext-windows/act/capture/surface/Guest/ext.json \
-  "$publish_dir/Ext.System.Surface.Guest.exe" "$out/system.surface.windows" windows amd64
+  "$publish_dir/EXT.IO.Windows.Surface.Guest.exe" "$out/system.surface.windows" windows amd64
 rm -rf "$out/system.surface.windows"
 rm -rf "$publish_dir"
 
 publish_dir="$out/terminal-guest-publish"
-dotnet publish pkg/ext-windows/act/terminal/Guest/Ext.System.Terminal.Guest.csproj \
+dotnet publish pkg/ext-windows/act/terminal/Guest/EXT.IO.Windows.Terminal.Guest.csproj \
   -c Release -r win-x64 --self-contained true \
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
   -p:ExtPledgeLibrary="$(cygpath -m "$pledge")" \
   -o "$publish_dir"
 python3 scripts/release/pack-resource-guest.py \
   pkg/ext-windows/act/terminal/Guest/ext.json \
-  "$publish_dir/Ext.System.Terminal.Guest.exe" "$out/system.terminal.windows" windows amd64
+  "$publish_dir/EXT.IO.Windows.Terminal.Guest.exe" "$out/system.terminal.windows" windows amd64
 rm -rf "$out/system.terminal.windows"
 rm -rf "$publish_dir"
 
 publish_dir="$out/pointer-guest-publish"
-dotnet publish pkg/ext-windows/act/capture/surface/PointerGuest/Ext.System.Pointer.Guest.csproj \
+dotnet publish pkg/ext-windows/act/capture/surface/PointerGuest/EXT.IO.Windows.Pointer.Guest.csproj \
   -c Release -r win-x64 --self-contained true \
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
   -o "$publish_dir"
 python3 scripts/release/pack-resource-guest.py \
   pkg/ext-windows/act/capture/surface/PointerGuest/ext.json \
-  "$publish_dir/Ext.System.Pointer.Guest.exe" "$out/system.pointer.windows" windows amd64
+  "$publish_dir/EXT.IO.Windows.Pointer.Guest.exe" "$out/system.pointer.windows" windows amd64
 rm -rf "$out/system.pointer.windows"
 rm -rf "$publish_dir"
 
 publish_dir="$out/audio-guest-publish"
-dotnet publish pkg/ext-windows/act/capture/audio/Guest/Ext.System.Audio.Guest.csproj \
+dotnet publish pkg/ext-windows/act/capture/audio/Guest/EXT.IO.Windows.Audio.Guest.csproj \
   -c Release -r win-x64 --self-contained true \
   -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
   -o "$publish_dir"
 python3 scripts/release/pack-resource-guest.py \
   pkg/ext-windows/act/capture/audio/Guest/ext.json \
-  "$publish_dir/Ext.System.Audio.Guest.exe" "$out/system.audio.windows" windows amd64
+  "$publish_dir/EXT.IO.Windows.Audio.Guest.exe" "$out/system.audio.windows" windows amd64
 rm -rf "$out/system.audio.windows"
 rm -rf "$publish_dir"
 )

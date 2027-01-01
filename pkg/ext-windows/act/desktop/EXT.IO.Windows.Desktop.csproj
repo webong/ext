@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../../../scripts/dotnet/Ext.Package.props" />
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <AssemblyName>EXT.IO.Windows.Desktop</AssemblyName>
+    <RootNamespace>EXT.IO.Kit.Desktop</RootNamespace>
+    <PackageId>EXT.IO.Windows.Desktop</PackageId>
+    <Description>Hyper-V Host Compute Service VM desktop provider for ext.system.surface.desktop/v1 on Windows.</Description>
+    <PackageTags>ext;windows;desktop;hyperv;hcs</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../../ext-dotnet/EXT.IO.Host/EXT.IO.Host.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="EXT.IO.Windows.Desktop.Tests" />
+    <InternalsVisibleTo Include="EXT.IO.Windows.Desktop.Guest" />
+    <Compile Remove="Tests/**/*.cs" />
+    <Compile Remove="Guest/**/*.cs" />
+  </ItemGroup>
+</Project>

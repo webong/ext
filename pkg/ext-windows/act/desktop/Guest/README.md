@@ -1,8 +1,8 @@
 # Windows desktop VM resource guest
 
-`Ext.System.Desktop.Guest` is a private Ext package executable (`system.desktop.windows`) that
+`EXT.IO.Windows.Desktop.Guest` is a private Ext package executable (`system.desktop.windows`) that
 serves `ext.system.surface.desktop/v1`, `ext.system.surface.session/v1` and `ext.system.media/v1` over
-`ext.io.pc/v1` JSON lines using `Ext.Desktop.Windows` and Windows's Hyper-V Host Compute Service (`computecore.dll`).
+`ext.io.pc/v1` JSON lines using `EXT.IO.Windows.Desktop` and Windows's Hyper-V Host Compute Service (`computecore.dll`).
 
 ## Configuration
 

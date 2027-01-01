@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds the Linux terminal guest (pkg/ext-linux/act/terminal) in a container and runs the shared cases
-# against it, under AddressSanitizer and UndefinedBehaviorSanitizer. Requires Docker.
+# and examples/terminal against it, under AddressSanitizer and UndefinedBehaviorSanitizer. Requires Docker.
 #
 #   linux-terminal.sh [PACKAGE ARCH]   with arguments, also builds the guest a release ships, runs the cases
 #                                      and seals it as the new directory PACKAGE and PACKAGE.zip
@@ -30,6 +30,8 @@ docker run --rm --init --network none --security-opt seccomp=unconfined -v "$PWD
   wait $guest
   export EXT_HOST_LIBRARY=/tmp/engine/libext_pledge_host.so EXT_TERMINAL_CONFINE
   ctest --test-dir /tmp/build --output-on-failure
+  python3 /ext/scripts/release/pack-resource-guest.py /ext/'"$source"'/guest/ext.json /tmp/build/terminal-linux /tmp/package linux any
+  PYTHONPATH=/ext/pkg/ext-python python3 /ext/examples/terminal/check.py /tmp/package
   [[ -z $RELEASE ]] || python3 /ext/scripts/terminal-cases.py /tmp/release/terminal-linux run
 '
 if [[ $# == 2 ]]; then

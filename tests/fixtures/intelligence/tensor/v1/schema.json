@@ -58,6 +58,16 @@
           },
           "minItems": 1,
           "maxItems": 64
+        },
+        "device": {
+          "type": "string",
+          "enum": [
+            "cpu",
+            "gpu",
+            "npu",
+            "neuralEngine"
+          ],
+          "description": "The compute device to run on. Without it the provider uses its own default. A provider that can't use the device fails with invalid_input, and never runs the model elsewhere instead."
         }
       },
       "additionalProperties": false,

@@ -1,6 +1,8 @@
 /* The portable half of confinement: reading a launch's sandbox, picking the driver, the program's whole
  * environment, and the decision and report of sandbox_rules.c over what the driver enforces here. */
 #include "confine.h"
+#include "channel.h"
+#include "confine_appcontainer.h"
 
 #include <limits.h>
 #include <stdio.h>
@@ -15,6 +17,9 @@ const ext_confine_driver *const ext_confine_drivers[] = {&ext_confine_seatbelt};
 const size_t ext_confine_driver_count = 1;
 #elif defined(EXT_CONFINE_LANDLOCK)
 const ext_confine_driver *const ext_confine_drivers[] = {&ext_confine_landlock};
+const size_t ext_confine_driver_count = 1;
+#elif defined(EXT_CONFINE_APPCONTAINER)
+const ext_confine_driver *const ext_confine_drivers[] = {&ext_confine_appcontainer};
 const size_t ext_confine_driver_count = 1;
 #else
 const ext_confine_driver *const ext_confine_drivers[] = {NULL};
@@ -72,6 +77,28 @@ static const ext_confine_driver *pick(const char *name, ext_confine_support supp
   return found;
 }
 
+/* Whether two paths, or two names of the environment, begin alike. On Windows case does not tell either
+ * apart, and a path is written with either slash. */
+static int alike(const char *a, const char *b, size_t length) {
+#ifdef _WIN32
+  for (size_t i = 0; i < length; i++) {
+    char x = a[i] == '\\' ? '/' : a[i], y = b[i] == '\\' ? '/' : b[i];
+    if (x >= 'A' && x <= 'Z') x = (char)(x + 'a' - 'A');
+    if (y >= 'A' && y <= 'Z') y = (char)(y + 'a' - 'A');
+    if (x != y) return 0;
+    if (!x) break;
+  }
+  return 1;
+#else
+  return !strncmp(a, b, length);
+#endif
+}
+static int separates(char c) {
+#ifdef _WIN32
+  if (c == '\\') return 1;
+#endif
+  return c == '/';
+}
 /* Whether a granted path at or above the program allows executing it. */
 static int executable(yyjson_val *grant, const char *path) {
   size_t i, n, j, m;
@@ -79,7 +106,7 @@ static int executable(yyjson_val *grant, const char *path) {
   yyjson_arr_foreach(get(grant, "filesystem"), i, n, entry) {
     const char *base = yyjson_get_str(get(entry, "path"));
     size_t length = strlen(base);
-    if (strncmp(path, base, length) || (path[length] && path[length] != '/' && base[length - 1] != '/')) continue;
+    if (!alike(path, base, length) || (path[length] && !separates(path[length]) && base[length - 1] != '/')) continue;
     yyjson_arr_foreach(get(entry, "access"), j, m, access) if (yyjson_equals_str(access, "execute")) return 1;
   }
   return 0;
@@ -89,14 +116,14 @@ static ext_pledge_status add(char **list, size_t *count, const char *name, const
   size_t length = strcspn(name, "=");
   if (!length || (!value && !name[length])) return EXT_PLEDGE_INVALID;
   for (size_t i = 0; i < *count; i++)
-    if (!strncmp(list[i], name, length) && list[i][length] == '=') return EXT_PLEDGE_INVALID;
+    if (alike(list[i], name, length) && list[i][length] == '=') return EXT_PLEDGE_INVALID;
   size_t size = strlen(name) + (value ? strlen(value) + 1 : 0) + 1;
   if (!(list[*count] = malloc(size))) return EXT_PLEDGE_NOMEM;
   snprintf(list[(*count)++], size, "%s%s%s", name, value ? "=" : "", value ? value : "");
   return EXT_PLEDGE_OK;
 }
 /* curl reads only http_proxy in lower case, others only the upper. */
-static const char *const proxy_names[EXT_SANDBOX_PROXY_NAMES] = {"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"};
+static const char *const proxy_names[] = {"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"};
 #define PROXY_AT "%s=http://127.0.0.1:%u"
 void ext_sandbox_proxy_at(const ext_sandbox *s, unsigned port) {
   for (int i = 0; i < EXT_SANDBOX_PROXY_NAMES; i++) /* in the room 65535 took */
@@ -109,7 +136,7 @@ static ext_pledge_status environment(ext_sandbox *s, char *const *given, yyjson_
   ext_pledge_status status = EXT_PLEDGE_OK;
   for (; given && given[total]; total++)
     ;
-  s->environment = calloc(total + yyjson_arr_size(get(granted, "entries")) + yyjson_arr_size(get(granted, "secrets")) + EXT_SANDBOX_PROXY_NAMES + 1, sizeof *s->environment);
+  s->environment = calloc(total + yyjson_arr_size(get(granted, "entries")) + yyjson_arr_size(get(granted, "secrets")) + EXT_SANDBOX_PROXY_NAMES + 4, sizeof *s->environment);
   if (!s->environment) return EXT_PLEDGE_NOMEM;
   for (i = 0; !status && i < total; i++) status = add(s->environment, &count, given[i], NULL);
   yyjson_arr_foreach(get(granted, "entries"), i, n, v) if (!status) status = add(s->environment, &count, yyjson_get_str(v), NULL);
@@ -119,6 +146,16 @@ static ext_pledge_status environment(ext_sandbox *s, char *const *given, yyjson_
   }
   for (i = 0; !status && s->by_host && i < EXT_SANDBOX_PROXY_NAMES; i++)
     if (!(status = add(s->environment, &count, proxy_names[i], "http://127.0.0.1:65535"))) s->proxy[i] = s->environment[count - 1];
+#if defined(EXT_CONFINE_APPCONTAINER)
+  /* Creating a process in a container puts the container's own folder in each of these. It finds the folder
+   * below what the first says, which so has to be the user's. One the launch gave stays. */
+  static const char *const folders[] = {"LOCALAPPDATA", "TEMP", "TMP"};
+  char *local = ext_appcontainer_local_folder();
+  if (!local && !status) status = EXT_PLEDGE_IO;
+  for (i = 0; !status && i < 3; i++)
+    if ((status = add(s->environment, &count, folders[i], local)) == EXT_PLEDGE_INVALID) status = EXT_PLEDGE_OK;
+  free(local);
+#endif
   return status;
 }
 
@@ -188,7 +225,7 @@ static ext_pledge_status open_sandbox(ext_sandbox *s, char *const *given, char *
 ext_pledge_status ext_sandbox_open(const char *path, char *const *given, yyjson_val *config, ext_sandbox **out, char **refused) {
   *out = NULL;
   if (refused) *refused = NULL;
-  if (!path || path[0] != '/' || !yyjson_is_obj(config)) return ext_confine_driver_count ? EXT_PLEDGE_INVALID : EXT_PLEDGE_UNSUPPORTED;
+  if (!ext_path_is_absolute(path) || !yyjson_is_obj(config)) return ext_confine_driver_count ? EXT_PLEDGE_INVALID : EXT_PLEDGE_UNSUPPORTED;
   ext_sandbox *s = calloc(1, sizeof *s);
   if (!s) return EXT_PLEDGE_NOMEM;
   s->report_fd = -1;

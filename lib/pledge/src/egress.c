@@ -7,22 +7,42 @@
 #endif
 #include "egress.h"
 #include "confine.h"
-#if defined(EXT_CONFINE_SEATBELT) || defined(EXT_CONFINE_LANDLOCK)
+#if defined(EXT_CONFINE_SEATBELT) || defined(EXT_CONFINE_LANDLOCK) || defined(EXT_CONFINE_APPCONTAINER)
+#include "sync.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#ifdef _WIN32
+#define poll WSAPoll
+#define SHUT_WR SD_SEND
+#define same_text _strnicmp
+typedef u_long poll_count;
+typedef int socket_length;
+static int failed_with(int a, int b) {
+  int e = WSAGetLastError();
+  return e == a || e == b;
+}
+#define again() failed_with(WSAEWOULDBLOCK, WSAEINTR)
+#define connecting() failed_with(WSAEWOULDBLOCK, WSAEINPROGRESS)
+#define interrupted() failed_with(WSAEINTR, WSAEINTR)
+#define exhausted() failed_with(WSAEMFILE, WSAENOBUFS)
+#else
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <poll.h>
-#include <pthread.h>
 #include <signal.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
 #include <strings.h>
-#include <sys/socket.h>
-#include <time.h>
-#include <unistd.h>
+#define same_text strncasecmp
+typedef nfds_t poll_count;
+typedef size_t socket_length;
+#define again() (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR)
+#define connecting() (errno == EINPROGRESS || errno == EINTR)
+#define interrupted() (errno == EINTR)
+#define exhausted() (errno == EMFILE || errno == ENFILE || errno == ENOBUFS || errno == ENOMEM)
+#endif
 
 enum {
   MAX_CONNECTIONS = 64,
@@ -31,8 +51,7 @@ enum {
   MAX_NAME = 254,
   HEAD_MS = 15000,       /* the whole request head */
   CONNECT_MS = 15000,    /* each address of a host */
-  IDLE_MS = 30 * 60000,  /* an open connection that carries nothing */
-  STACK = 512 * 1024
+  IDLE_MS = 30 * 60000   /* an open connection that carries nothing */
 };
 
 typedef struct {
@@ -44,7 +63,8 @@ struct ext_egress {
   pthread_mutex_t mu;
   pthread_cond_t idle;
   size_t references, connections;
-  int listener, stop[2]; /* stop[0] becomes readable when stop[1] is closed */
+  ext_socket listener;
+  ext_socket stop[2]; /* stop[0] becomes readable, for good, once the proxy is to end */
   int stopped;
   pthread_t acceptor;
   size_t count;
@@ -52,57 +72,90 @@ struct ext_egress {
 };
 typedef struct {
   ext_egress *e;
-  int fd;
+  ext_socket fd;
 } connection;
+
+#ifdef _WIN32
+/* Only a socket can be polled: one connected to itself, and a byte nobody reads. */
+static int stop_open(ext_socket stop[2]) {
+  struct sockaddr_in a;
+  int n = sizeof a;
+  memset(&a, 0, sizeof a);
+  a.sin_family = AF_INET;
+  a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  stop[1] = BAD_SOCKET;
+  stop[0] = socket(AF_INET, SOCK_DGRAM, 0);
+  if (stop[0] == BAD_SOCKET) return 0;
+  if (!bind(stop[0], (struct sockaddr *)&a, sizeof a) && !getsockname(stop[0], (struct sockaddr *)&a, &n) &&
+      !connect(stop[0], (struct sockaddr *)&a, sizeof a))
+    return 1;
+  close_socket(stop[0]);
+  return 0;
+}
+static void stop_now(ext_socket stop[2]) { send(stop[0], "x", 1, 0); }
+#else
+static int stop_open(ext_socket stop[2]) {
+  return !pipe(stop) && !fcntl(stop[0], F_SETFD, FD_CLOEXEC) && !fcntl(stop[1], F_SETFD, FD_CLOEXEC);
+}
+static void stop_now(ext_socket stop[2]) { close(stop[1]); }
+#endif
 
 static void release(ext_egress *e) {
   pthread_mutex_lock(&e->mu);
   int last = !--e->references;
   pthread_mutex_unlock(&e->mu);
   if (!last) return;
-  close(e->listener);
-  close(e->stop[0]);
+  close_socket(e->listener);
+  close_socket(e->stop[0]);
   pthread_cond_destroy(&e->idle);
   pthread_mutex_destroy(&e->mu);
   free(e);
+#ifdef _WIN32
+  WSACleanup();
+#endif
 }
 
-static int prepare(int fd) {
+static int prepare(ext_socket fd) {
+#ifdef _WIN32
+  u_long yes = 1;
+  return ioctlsocket(fd, FIONBIO, &yes) || !SetHandleInformation((HANDLE)fd, HANDLE_FLAG_INHERIT, 0);
+#else
 #ifdef SO_NOSIGPIPE
   int yes = 1;
   setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof yes);
 #endif
   int flags = fcntl(fd, F_GETFL);
   return flags < 0 || fcntl(fd, F_SETFL, flags | O_NONBLOCK) || fcntl(fd, F_SETFD, FD_CLOEXEC);
-}
-static ssize_t send_some(int fd, const char *data, size_t length) {
-#ifdef MSG_NOSIGNAL
-  return send(fd, data, length, MSG_NOSIGNAL);
-#else
-  return send(fd, data, length, 0);
 #endif
 }
-static int again(void) { return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR; }
+static ptrdiff_t receive(ext_socket fd, char *data, size_t length) { return recv(fd, data, (socket_length)length, 0); }
+static ptrdiff_t send_some(ext_socket fd, const char *data, size_t length) {
+#ifdef MSG_NOSIGNAL
+  return send(fd, data, (socket_length)length, MSG_NOSIGNAL);
+#else
+  return send(fd, data, (socket_length)length, 0);
+#endif
+}
 static int64_t now_ms(void) {
   struct timespec t;
   clock_gettime(CLOCK_MONOTONIC, &t);
   return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
 }
 /* Whether fd is ready for events before the deadline and before the proxy is stopped. */
-static int ready(const ext_egress *e, int fd, short events, int64_t deadline) {
+static int ready(const ext_egress *e, ext_socket fd, short events, int64_t deadline) {
   for (;;) {
     int64_t left = deadline - now_ms();
     if (left <= 0) return 0;
     struct pollfd p[2] = {{fd, events, 0}, {e->stop[0], POLLIN, 0}};
     int n = poll(p, 2, (int)left);
-    if (n < 0 && errno == EINTR) continue;
+    if (n < 0 && interrupted()) continue;
     if (n <= 0 || p[1].revents) return 0;
     return 1;
   }
 }
-static int send_all(const ext_egress *e, int fd, const char *data, size_t length, int64_t deadline) {
+static int send_all(const ext_egress *e, ext_socket fd, const char *data, size_t length, int64_t deadline) {
   while (length) {
-    ssize_t n = send_some(fd, data, length);
+    ptrdiff_t n = send_some(fd, data, length);
     if (n < 0 && again()) {
       if (!ready(e, fd, POLLOUT, deadline)) return 0;
       continue;
@@ -113,7 +166,7 @@ static int send_all(const ext_egress *e, int fd, const char *data, size_t length
   }
   return 1;
 }
-static void answer(const ext_egress *e, int fd, const char *status, const char *why) {
+static void answer(const ext_egress *e, ext_socket fd, const char *status, const char *why) {
   char text[256];
   int n = snprintf(text, sizeof text, "HTTP/1.1 %s\r\nContent-Type: text/plain\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n%s\n", status,
                    strlen(why) + 1, why);
@@ -123,7 +176,7 @@ static void answer(const ext_egress *e, int fd, const char *status, const char *
   char rest[1024];
   int64_t deadline = now_ms() + 1000;
   for (size_t read = 0; read < 64 * 1024 && ready(e, fd, POLLIN, deadline);) {
-    ssize_t got = recv(fd, rest, sizeof rest, 0);
+    ptrdiff_t got = receive(fd, rest, sizeof rest);
     if (got <= 0) return;
     read += (size_t)got;
   }
@@ -176,20 +229,21 @@ static int local_address(const struct sockaddr *a) {
   return b[0] == 0xff || (b[0] == 0xfe && (b[1] & 0xc0) == 0x80);
 }
 
-static int dial_one(const ext_egress *e, const struct addrinfo *a) {
-  int fd = socket(a->ai_family, SOCK_STREAM, 0), error = 0;
+static ext_socket dial_one(const ext_egress *e, const struct addrinfo *a) {
+  ext_socket fd = socket(a->ai_family, SOCK_STREAM, 0);
+  int error = 0;
   socklen_t n = sizeof error;
-  if (fd < 0) return -1;
+  if (fd == BAD_SOCKET) return fd;
   if (!prepare(fd) &&
-      (!connect(fd, a->ai_addr, a->ai_addrlen) ||
-       ((errno == EINPROGRESS || errno == EINTR) && ready(e, fd, POLLOUT, now_ms() + CONNECT_MS) &&
-        !getsockopt(fd, SOL_SOCKET, SO_ERROR, &error, &n) && !error)))
+      (!connect(fd, a->ai_addr, (socklen_t)a->ai_addrlen) ||
+       (connecting() && ready(e, fd, POLLOUT, now_ms() + CONNECT_MS) &&
+        !getsockopt(fd, SOL_SOCKET, SO_ERROR, (char *)&error, &n) && !error)))
     return fd;
-  close(fd);
-  return -1;
+  close_socket(fd);
+  return BAD_SOCKET;
 }
-/* -1 when no address of the host answers, -2 when every one it has is refused. */
-static int dial(const ext_egress *e, const destination *d) {
+/* BAD_SOCKET when no address of the host answers, and *local when every one it has is refused. */
+static ext_socket dial(const ext_egress *e, const destination *d, int *local) {
   struct addrinfo hints, *all = NULL;
   struct in_addr literal;
   char port[8];
@@ -199,9 +253,10 @@ static int dial(const ext_egress *e, const destination *d) {
   snprintf(port, sizeof port, "%d", d->port);
   /* An address, or this machine by its name, is in the grant because the caller meant it. */
   int meant = inet_pton(AF_INET, d->host, &literal) == 1 || !strcmp(d->host, "localhost");
-  if (getaddrinfo(d->host, port, &hints, &all)) return -1;
-  int fd = -1, refused = 0, tried = 0;
-  for (struct addrinfo *a = all; a && fd < 0; a = a->ai_next) {
+  if (getaddrinfo(d->host, port, &hints, &all)) return BAD_SOCKET;
+  ext_socket fd = BAD_SOCKET;
+  int refused = 0, tried = 0;
+  for (struct addrinfo *a = all; a && fd == BAD_SOCKET; a = a->ai_next) {
     struct pollfd stop = {e->stop[0], POLLIN, 0};
     if (poll(&stop, 1, 0)) break;
     if (!meant && local_address(a->ai_addr)) {
@@ -212,25 +267,27 @@ static int dial(const ext_egress *e, const destination *d) {
     fd = dial_one(e, a);
   }
   freeaddrinfo(all);
-  return fd < 0 && refused && !tried ? -2 : fd;
+  *local = refused && !tried;
+  return fd;
 }
 
 typedef struct {
-  int from, to, ended; /* ended: 1 from has no more, 2 and to was told */
+  ext_socket from, to;
+  int ended; /* ended: 1 from has no more, 2 and to was told */
   size_t start, length;
   char data[RELAY];
 } stream;
 /* Moves what it can. 0 when the connection is over. */
 static int move(stream *s) {
   if (!s->length && !s->ended) {
-    ssize_t n = recv(s->from, s->data, sizeof s->data, 0);
+    ptrdiff_t n = receive(s->from, s->data, sizeof s->data);
     if (n < 0 && !again()) return 0;
     if (!n) s->ended = 1;
     s->start = 0;
     s->length = n > 0 ? (size_t)n : 0;
   }
   if (s->length) {
-    ssize_t n = send_some(s->to, s->data + s->start, s->length);
+    ptrdiff_t n = send_some(s->to, s->data + s->start, s->length);
     if (n < 0 && !again()) return 0;
     if (n > 0) s->start += (size_t)n, s->length -= (size_t)n;
   }
@@ -240,30 +297,32 @@ static int move(stream *s) {
   }
   return 1;
 }
-static void relay(const ext_egress *e, int client, int host, const char *first, size_t length) {
+static void relay(const ext_egress *e, ext_socket client, ext_socket host, const char *first, size_t length) {
   stream *s = malloc(2 * sizeof *s);
   if (!s) return;
   for (int i = 0; i < 2; i++) s[i].from = i ? host : client, s[i].to = i ? client : host, s[i].ended = 0, s[i].start = s[i].length = 0;
   memcpy(s[0].data, first, length); /* at most MAX_HEAD, which fits */
   s[0].length = length;
   while (s[0].ended < 2 || s[1].ended < 2) {
-    struct pollfd p[3] = {{client, 0, 0}, {host, 0, 0}, {e->stop[0], POLLIN, 0}};
+    short events[2] = {0, 0};
     for (int i = 0; i < 2; i++)
-      if (s[i].length) p[!i].events |= POLLOUT;
-      else if (!s[i].ended) p[i].events |= POLLIN;
+      if (s[i].length) events[!i] |= POLLOUT;
+      else if (!s[i].ended) events[i] |= POLLIN;
     /* A hang-up is reported whether asked for or not: leave out a side with nothing to do. */
+    struct pollfd p[3] = {{e->stop[0], POLLIN, 0}};
+    poll_count count = 1;
     for (int i = 0; i < 2; i++)
-      if (!p[i].events) p[i].fd = -1;
-    int n = poll(p, 3, IDLE_MS);
-    if (n < 0 && errno == EINTR) continue;
-    if (n <= 0 || p[2].revents || !move(&s[0]) || !move(&s[1])) break;
+      if (events[i]) p[count].fd = i ? host : client, p[count++].events = events[i];
+    int n = poll(p, count, IDLE_MS);
+    if (n < 0 && interrupted()) continue;
+    if (n <= 0 || p[0].revents || !move(&s[0]) || !move(&s[1])) break;
   }
   free(s);
 }
 
 static int named(const char *line, size_t length, const char *name) {
   size_t n = strlen(name);
-  return length > n && line[n] == ':' && !strncasecmp(line, name, n);
+  return length > n && line[n] == ':' && !same_text(line, name, n);
 }
 /* The request an http:// one becomes: origin form, the host it was allowed for, one request only. head is
  * the whole request head, NUL-terminated. NULL when it is malformed. */
@@ -293,7 +352,12 @@ static char *origin_request(const char *head, const char *target, const char *pa
   return out;
 }
 
-static void serve(const ext_egress *e, int client) {
+static char *head_end(char *text, size_t length) {
+  for (char *at = text; length >= 4; at++, length--)
+    if (!memcmp(at, "\r\n\r\n", 4)) return at;
+  return NULL;
+}
+static void serve(const ext_egress *e, ext_socket client) {
   char head[MAX_HEAD + 1], *end = NULL;
   size_t length = 0;
   int64_t deadline = now_ms() + HEAD_MS;
@@ -302,7 +366,7 @@ static void serve(const ext_egress *e, int client) {
       answer(e, client, "431 Request Header Fields Too Large", "ext: the request head is too large");
       return;
     }
-    ssize_t n = recv(client, head + length, MAX_HEAD - length, 0);
+    ptrdiff_t n = receive(client, head + length, MAX_HEAD - length);
     if (n < 0 && again()) {
       if (!ready(e, client, POLLIN, deadline)) return;
       continue;
@@ -311,7 +375,7 @@ static void serve(const ext_egress *e, int client) {
     size_t from = length > 3 ? length - 3 : 0;
     length += (size_t)n;
     head[length] = 0;
-    end = memmem(head + from, length - from, "\r\n\r\n", 4);
+    end = head_end(head + from, length - from);
   }
   end += 4;
   size_t body = length - (size_t)(end - head);
@@ -328,7 +392,7 @@ static void serve(const ext_egress *e, int client) {
     size_t n = (size_t)(last - target);
     if (tunnel)
       ok = parse_authority(target, n, 0, &d);
-    else if ((ok = n > 7 && !strncasecmp(target, "http://", 7))) {
+    else if ((ok = n > 7 && !same_text(target, "http://", 7))) {
       const char *authority = target + 7;
       n = strcspn(authority, "/?# ");
       path = authority + n;
@@ -349,10 +413,11 @@ static void serve(const ext_egress *e, int client) {
     answer(e, client, "400 Bad Request", "ext: malformed request");
     return;
   }
-  int host = dial(e, &d);
-  if (host == -2)
+  int local = 0;
+  ext_socket host = dial(e, &d, &local);
+  if (host == BAD_SOCKET && local)
     answer(e, client, "403 Forbidden", "ext: the host's name leads to a local address");
-  else if (host < 0)
+  else if (host == BAD_SOCKET)
     answer(e, client, "502 Bad Gateway", "ext: the host could not be reached");
   else {
     static const char established[] = "HTTP/1.1 200 Connection established\r\n\r\n";
@@ -360,7 +425,7 @@ static void serve(const ext_egress *e, int client) {
     if (tunnel ? send_all(e, client, established, sizeof established - 1, now_ms() + CONNECT_MS)
                : send_all(e, host, request, request_length, now_ms() + CONNECT_MS))
       relay(e, client, host, end, body);
-    close(host);
+    close_socket(host);
   }
   free(request);
 }
@@ -369,7 +434,7 @@ static void *connected(void *raw) {
   connection c = *(connection *)raw;
   free(raw);
   if (!prepare(c.fd)) serve(c.e, c.fd);
-  close(c.fd);
+  close_socket(c.fd);
   pthread_mutex_lock(&c.e->mu);
   c.e->connections--;
   pthread_cond_signal(&c.e->idle);
@@ -379,10 +444,6 @@ static void *connected(void *raw) {
 }
 static void *accepting(void *raw) {
   ext_egress *e = raw;
-  pthread_attr_t detached;
-  pthread_attr_init(&detached);
-  pthread_attr_setdetachstate(&detached, PTHREAD_CREATE_DETACHED);
-  pthread_attr_setstacksize(&detached, STACK);
   for (;;) {
     pthread_mutex_lock(&e->mu);
     while (e->connections == MAX_CONNECTIONS && !e->stopped) pthread_cond_wait(&e->idle, &e->mu);
@@ -390,19 +451,19 @@ static void *accepting(void *raw) {
     pthread_mutex_unlock(&e->mu);
     if (stopped) break;
     struct pollfd p[2] = {{e->listener, POLLIN, 0}, {e->stop[0], POLLIN, 0}};
-    if (poll(p, 2, -1) < 0 && errno != EINTR) break;
+    if (poll(p, 2, -1) < 0 && !interrupted()) break;
     if (p[1].revents) break;
     if (!p[0].revents) continue;
-    int fd = accept(e->listener, NULL, NULL);
-    if (fd < 0) {
+    ext_socket fd = accept(e->listener, NULL, NULL);
+    if (fd == BAD_SOCKET) {
       /* Out of descriptors: the one waiting stays, so do not spin on it. */
-      if (errno == EMFILE || errno == ENFILE || errno == ENOBUFS || errno == ENOMEM) poll(&p[1], 1, 50);
+      if (exhausted()) poll(&p[1], 1, 50);
       continue;
     }
     connection *c = malloc(sizeof *c);
     pthread_t thread;
     if (!c) {
-      close(fd);
+      close_socket(fd);
       continue;
     }
     *c = (connection){e, fd};
@@ -410,28 +471,40 @@ static void *accepting(void *raw) {
     e->connections++;
     e->references++;
     pthread_mutex_unlock(&e->mu);
-    if (pthread_create(&thread, &detached, connected, c)) {
+    if (!pthread_create(&thread, NULL, connected, c))
+      pthread_detach(thread);
+    else {
       free(c);
-      close(fd);
+      close_socket(fd);
       pthread_mutex_lock(&e->mu);
       e->connections--;
       e->references--; /* the acceptor's own is still held */
       pthread_mutex_unlock(&e->mu);
     }
   }
-  pthread_attr_destroy(&detached);
   return NULL;
 }
 
-ext_pledge_status ext_egress_open(yyjson_val *hosts, int listener, ext_egress **out) {
+ext_pledge_status ext_egress_open(yyjson_val *hosts, ext_socket listener, ext_egress **out) {
   size_t count = yyjson_arr_size(hosts), i, n;
   ext_egress *e = calloc(1, sizeof *e + count * sizeof *e->allowed);
   yyjson_val *v;
   *out = NULL;
-  if (!e || pipe(e->stop)) {
-    ext_pledge_status status = e ? EXT_PLEDGE_IO : EXT_PLEDGE_NOMEM;
+#ifdef _WIN32
+  WSADATA data;
+  if (e && WSAStartup(MAKEWORD(2, 2), &data)) {
     free(e);
-    close(listener);
+    close_socket(listener);
+    return EXT_PLEDGE_IO;
+  }
+#endif
+  if (!e || !stop_open(e->stop)) {
+    ext_pledge_status status = e ? EXT_PLEDGE_IO : EXT_PLEDGE_NOMEM;
+    close_socket(listener);
+#ifdef _WIN32
+    if (e) WSACleanup();
+#endif
+    free(e);
     return status;
   }
   e->listener = listener;
@@ -445,15 +518,19 @@ ext_pledge_status ext_egress_open(yyjson_val *hosts, int listener, ext_egress **
   }
   pthread_mutex_init(&e->mu, NULL);
   pthread_cond_init(&e->idle, NULL);
+  int bad = prepare(listener);
+#ifndef _WIN32
   /* The host's signal handlers run on its threads, not on these. */
   sigset_t all, before;
   sigfillset(&all);
-  int bad = prepare(listener) || fcntl(e->stop[0], F_SETFD, FD_CLOEXEC) || fcntl(e->stop[1], F_SETFD, FD_CLOEXEC);
   pthread_sigmask(SIG_SETMASK, &all, &before);
+#endif
   bad = bad || pthread_create(&e->acceptor, NULL, accepting, e);
+#ifndef _WIN32
   pthread_sigmask(SIG_SETMASK, &before, NULL);
+#endif
   if (bad) {
-    close(e->stop[1]);
+    stop_now(e->stop);
     release(e);
     return EXT_PLEDGE_IO;
   }
@@ -467,7 +544,7 @@ void ext_egress_close(ext_egress *e) {
   e->stopped = 1;
   pthread_cond_signal(&e->idle);
   pthread_mutex_unlock(&e->mu);
-  close(e->stop[1]);
+  stop_now(e->stop);
   pthread_join(e->acceptor, NULL);
   release(e);
 }

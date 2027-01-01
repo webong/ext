@@ -90,6 +90,9 @@ func TestCheckListsTheDrivers(t *testing.T) {
 
 // exec runs the program confined, passes its output and exit status on, and writes one status line.
 func TestExecRunsAConfinedProgram(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no descriptors to pass; see TestExecConfinesOnWindows")
+	}
 	var drivers []capabilities
 	if err := rules.Call("sandbox_drivers", struct{}{}, &drivers); err != nil {
 		t.Fatal(err)
@@ -166,5 +169,29 @@ func TestExecRunsAConfinedProgram(t *testing.T) {
 	runtime.KeepAlive(r)
 	if code != 0 || out != "LANG=C\nTOKEN=s3cret\n" {
 		t.Errorf("a launch over a descriptor: exit %d, %q", code, out)
+	}
+}
+
+func TestExecConfinesOnWindows(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Windows only")
+	}
+	system := filepath.Join(os.Getenv("SystemRoot"), "System32")
+	secret := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(secret, []byte("data"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	grant := filepath.Join(t.TempDir(), "grant.json")
+	policy := fmt.Sprintf(`{"filesystem":[{"path":%q,"access":["read","execute"]}]}`, filepath.ToSlash(system))
+	if err := os.WriteFile(grant, []byte(policy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := filepath.Join(system, "cmd.exe")
+	code, out, problem := runCommand("exec", "--grant", grant, "--accept", "lifecycle.fresh", "--", cmd, "/c", "echo", "confined")
+	if code != 0 || strings.TrimSpace(out) != "confined" {
+		t.Errorf("a granted program: exit %d, %q, %s", code, out, problem)
+	}
+	if code, out, _ = runCommand("exec", "--grant", grant, "--accept", "lifecycle.fresh", "--", cmd, "/c", "type", secret); code == 0 || out != "" {
+		t.Errorf("a file outside the grant: exit %d, %q", code, out)
 	}
 }

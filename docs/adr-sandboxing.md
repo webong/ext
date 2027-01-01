@@ -191,7 +191,7 @@ is in [services.md](../lib/pledge/services.md#confined-launches), and a machine 
 | --- | --- | --- | --- |
 | Linux | Landlock, using the highest ABI the kernel reports, plus a seccomp filter (`ptrace`, `mount`, `bpf`, `perf_event_open`, `kexec_load`, `userfaultfd`, `io_uring` and other high-risk calls denied; sockets and new processes denied unless granted; calls through another architecture's table kill the process) and `no_new_privs` | A network namespace that holds only the proxy's socket, when user namespaces are allowed; otherwise `unsupported`. Landlock's TCP port rules are not enough: they allow a port on every host | A cgroup v2 leaf when the session's cgroup is delegated, otherwise rlimits, with what rlimits cannot cover reported as missing |
 | macOS | One of two drivers (below): Seatbelt or App Sandbox | Seatbelt: deny everything except the loopback proxy port. App Sandbox: no network entitlement, or the client entitlement with the proxy as the only reachable destination | rlimits, plus a wall-time kill |
-| Windows | An AppContainer token with no capabilities, plus ACL grants for the package SID on exactly the granted paths, removed afterwards | No network capabilities; loopback to the proxy through an exemption for that one SID | A job object (kill on close, process count, memory, CPU rate) |
+| Windows | An AppContainer of the launch's own with no capabilities, plus ACL grants for its SID on exactly the granted paths, removed afterwards | No network capabilities. The proxy's socket is made under the container's own token, so the container may connect to it and to nothing else of this machine; that needs no administrator, unlike a loopback exemption | A job object (kill on close, process count, memory, CPU rate, no clipboard or desktop switching) |
 
 **Confinement drivers.** An OS may have more than one mechanism. Each is a driver of the
 library with its own capabilities, and the consumer chooses one.
@@ -465,8 +465,8 @@ Where each stands, as of 2027-01-01:
 - **Phase 2 is partly done.** `cto exec` confines on Linux (Landlock and seccomp) and macOS
   (Seatbelt), with network `none`, through the engine's process launch, which any host can give a grant
   ([#415](https://github.com/webong/ext/issues/415)), and with named hosts through the egress proxy
-  (`src/egress.c`). Not yet: the Windows
-  driver ([#416](https://github.com/webong/ext/issues/416)) and the `app-sandbox` driver.
+  (`src/egress.c`), and on Windows (AppContainer) since
+  [#416](https://github.com/webong/ext/issues/416). Not yet: the `app-sandbox` driver.
 - **Phases 3 and 4 have not started.** The
   manifest has no `requests`, `lib/ledger` has no launch record, and WebAssembly has no
   per-host-call deadline.

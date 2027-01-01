@@ -8,7 +8,7 @@
 //	cto check [--json]
 //
 // With --grant the grant is read from a JSON file (a policy of the sandbox contract) and the program's base
-// environment is the caller's PATH only; a grant with secrets needs --launch-fd. With --launch-fd the
+// environment is the caller's PATH only (and SystemRoot on Windows, where nothing loads without it); a grant with secrets needs --launch-fd. With --launch-fd the
 // whole launch (Launch, secrets' values included) is read from an inherited file descriptor, which is how
 // a runner passes it without putting a secret on a command line. --status-fd gets the one status line: the
 // report of an accepted launch, or the code of a refused one. Neither descriptor reaches the program.
@@ -159,8 +159,14 @@ func execCommand(ctx context.Context, name string, args []string, stdin io.Reade
 		if *desktopRuntimeDir != "" || *desktopX11Dir != "" {
 			launch.Desktop = &Desktop{RuntimeDir: *desktopRuntimeDir, X11Dir: *desktopX11Dir}
 		}
-		if path := os.Getenv("PATH"); path != "" {
-			launch.Env = []string{"PATH=" + path}
+		names := []string{"PATH"}
+		if runtime.GOOS == "windows" {
+			names = append(names, "SystemRoot")
+		}
+		for _, name := range names {
+			if value := os.Getenv(name); value != "" {
+				launch.Env = append(launch.Env, name+"="+value)
+			}
 		}
 	default:
 		fmt.Fprintf(stderr, "usage: %s exec --grant FILE [flags] -- PATH [ARG...] | --launch-fd N\n", name)

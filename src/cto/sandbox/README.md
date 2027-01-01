@@ -5,6 +5,9 @@ The sandbox contract that ext and any runner a consumer chooses implement, from
 **boundary** (where isolation is enforced), the **policy** (what code can touch) and the
 **lifecycle** (what survives between runs).
 
+The rules are also `lib/pledge`'s, in C, and that is where they are changed. This package stays until
+CTO runs on the library, and is then deleted (decision 1 of the ADR). Do not build on it.
+
 This package of the `src/cto` module is data and rules only. It confines nothing and starts
 nothing, and it uses only the standard library and nothing else in ext. It also defines
 `ext.sandbox.admission/v1` (`AdmissionRequest`, `AdmissionResult`, `Admit`; the language-neutral contract is
@@ -32,8 +35,6 @@ Errors carry a stable code (`Code`): `invalid`, `denied` or `unsupported`.
 
 ## Fixtures
 
-`testdata/v1/cases.json` is the contract; `testdata/codes.json` lists its codes. Every
+`lib/pledge/testdata/v1/sandbox-cases.json` is the contract, with the codes it uses. Every
 implementation runs every section, and where an implementation and a fixture disagree, the
-fixture decides. The Go runner is `fixtures_test.go`; `EXT_SANDBOX_TESTDATA` points it at a copy
-elsewhere. A change to an existing case makes a `v2` directory, so a binding that has not caught up
-keeps running `v1`.
+fixture decides. The Go runner is `fixtures_test.go`.

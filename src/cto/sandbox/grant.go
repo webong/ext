@@ -16,7 +16,7 @@ type Refusal struct {
 // itself: everything in the grant is allowed by the policy. To grant a policy as it stands,
 // pass it as the request too.
 //
-// The rules, per class (testdata/v1 "grant"):
+// The rules, per class (the shared cases, "grant"):
 //   - filesystem: each requested path gets the requested access that some policy path at or
 //     above it allows; the rest is refused, and a path with no access left is dropped;
 //   - network: a requested mode is granted when the policy has the same mode (ports and hosts

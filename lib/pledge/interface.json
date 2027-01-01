@@ -62,7 +62,18 @@
         "mobile.peer.select": {"about": "services.md", "input": {"type": "object", "required": ["candidates", "requirement"]}, "output": {"type": "object"}},
         "peer.directory.request.validate": {"about": "services.md", "input": {"type": "object"}, "output": {"type": "object"}},
         "peer.directory.answer": {"about": "services.md", "input": {"type": "object", "required": ["directory", "request", "bindings"]}, "output": {"type": "object", "required": ["bindings", "truncated"]}},
-        "peer.directory.result.check": {"about": "services.md", "input": {"type": "object", "required": ["directory", "request", "result"]}, "output": {"type": "object", "required": ["bindings", "truncated"]}}
+        "peer.directory.result.check": {"about": "services.md", "input": {"type": "object", "required": ["directory", "request", "result"]}, "output": {"type": "object", "required": ["bindings", "truncated"]}},
+        "sandbox.boundary.accept": {"about": "services.md, sandbox rules", "input": {"type": "object", "required": ["boundary"]}, "output": {"type": "null"}},
+        "sandbox.policy.validate": {"about": "services.md, sandbox rules", "input": {"type": "object"}, "output": {"type": "object"}},
+        "sandbox.grant": {"about": "services.md, sandbox rules", "input": {"type": "object", "required": ["request", "policy"]}, "output": {"type": "object", "required": ["grant", "refused"]}},
+        "sandbox.required": {"about": "services.md, sandbox rules", "input": {"type": "object"}, "output": {"type": "array"}},
+        "sandbox.capabilities.validate": {"about": "services.md, sandbox rules", "input": {"type": "object", "required": ["boundary"]}, "output": {"type": "object"}},
+        "sandbox.enforce": {"about": "services.md, sandbox rules. A grant that cannot be enforced is an answer whose code is unsupported, not a failure.", "input": {"type": "object", "required": ["grant", "capabilities"]}, "output": {"type": "object", "required": ["code", "outcome"]}},
+        "sandbox.report.validate": {"about": "services.md, sandbox rules", "input": {"type": "object", "required": ["boundary", "grant", "enforced"]}, "output": {"type": "object"}},
+        "sandbox.sandboxed": {"about": "services.md, sandbox rules", "input": {"type": "object"}, "output": {"type": "boolean"}},
+        "sandbox.plan": {"about": "services.md, sandbox rules. A grant that cannot be enforced is an answer whose code is unsupported, not a failure.", "input": {"type": "object", "required": ["request", "policy", "capabilities"]}, "output": {"type": "object", "required": ["code", "report"]}},
+        "sandbox.admit": {"about": "services.md, sandbox rules", "input": {"type": "object", "required": ["report", "accept", "policy"]}, "output": {"type": "null"}},
+        "sandbox.admission.request.validate": {"about": "services.md, sandbox rules", "input": {"type": "object", "required": ["path", "accept", "policy", "timeoutMs"]}, "output": {"type": "object"}}
       }
     },
     "execution_graph": {

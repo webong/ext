@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// The bounds are numbers in testdata/v1 "limits"; these cases build inputs at and past each one,
+// The bounds are numbers in the shared cases, "limits"; these cases build inputs at and past each one,
 // which would be too large to write out as fixtures.
 func TestBounds(t *testing.T) {
 	paths := func(n int) []Path {

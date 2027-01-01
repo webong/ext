@@ -182,7 +182,7 @@ never one the sandbox makes. A runner reports whether it can enforce `desktop.ow
 `desktop.user` like every other class, and fails closed when it can't. A grant of `none` needs
 no desktop class for now: no runner proves today that code it confines can't reach a display,
 and whether `none` becomes a class every runner must enforce is an open question. This amends section 2 of
-[the sandboxing ADR](adr-sandboxing.md); its cases join `src/cto/sandbox/testdata`.
+[the sandboxing ADR](adr-sandboxing.md); its cases are in `lib/pledge/testdata/v1/sandbox-cases.json`.
 
 ### 5. Where each piece lives
 
@@ -191,7 +191,7 @@ and whether `none` becomes a class every runner must enforce is an open question
 | Fixtures | `tests/fixtures/system/surface/v1/desktop.json`, plus a desktop endpoint case in `tests/fixtures/system/media/v1` |
 | The contracts' rules, and what every provider with a machine per desktop does alike (limit, handles, which desktop a window belongs to, joined lists, deadlines) | `lib/pledge`, in C (`ext_pledge_surface_*`, [surface.md](../lib/pledge/surface.md); decided on 2026-12-30). The Linux guest checks its requests with it, and the macOS and Windows providers manage their desktops with it |
 | Go contract (records, validation, fixtures) | `src/ctx/system/device/desktop`, beside `device/image`; ctx owns the system contracts |
-| The `desktop` policy class | `src/cto/sandbox` |
+| The `desktop` policy class | The sandbox rules of `lib/pledge` |
 | Linux provider over a third-party compositor | Adapters in `xallet/tip`: [`window_sway`](https://github.com/xallet/tip/issues/2), [`window_hyprland`](https://github.com/xallet/tip/issues/3), [`window_gnome`](https://github.com/xallet/tip/issues/4) and [`window_kwin`](https://github.com/xallet/tip/issues/5), each serving the session contract first. GNOME's D-Bus won't list windows to an ordinary program, so `window_gnome` ships a GNOME Shell extension; KWin shows windows only to its own scripts, so `window_kwin` ships a KWin script |
 | Ext's own Linux compositor and the guest that serves its contracts | `pkg/ext-linux/act/desktop`, in C |
 | VM providers on the OS's own hypervisor | Ext's, as platform mechanisms: Virtualization.framework in `pkg/ext-darwin` (macOS and Linux guests) and Hyper-V's Host Compute Service in `pkg/ext-windows` (Windows and Linux guests), each with a guest beside it that serves `ext.system.surface.desktop/v1` (decision 10) |

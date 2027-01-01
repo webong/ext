@@ -427,6 +427,87 @@ func (x *Library) RouteResolve(in json.RawMessage) (json.RawMessage, error) {
 	return out, err
 }
 
+// SandboxAdmissionRequestValidate runs sandbox.admission.request.validate on the library.
+// services.md, sandbox rules
+func (x *Library) SandboxAdmissionRequestValidate(in json.RawMessage) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("sandbox.admission.request.validate", raw(in), &out, nil)
+	return out, err
+}
+
+// SandboxAdmit runs sandbox.admit on the library. services.md, sandbox rules
+func (x *Library) SandboxAdmit(in json.RawMessage) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("sandbox.admit", raw(in), &out, nil)
+	return out, err
+}
+
+// SandboxBoundaryAccept runs sandbox.boundary.accept on the library. services.md, sandbox rules
+func (x *Library) SandboxBoundaryAccept(in json.RawMessage) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("sandbox.boundary.accept", raw(in), &out, nil)
+	return out, err
+}
+
+// SandboxCapabilitiesValidate runs sandbox.capabilities.validate on the library. services.md,
+// sandbox rules
+func (x *Library) SandboxCapabilitiesValidate(in json.RawMessage) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("sandbox.capabilities.validate", raw(in), &out, nil)
+	return out, err
+}
+
+// SandboxEnforce runs sandbox.enforce on the library. services.md, sandbox rules. A grant that
+// cannot be enforced is an answer whose code is unsupported, not a failure.
+func (x *Library) SandboxEnforce(in json.RawMessage) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("sandbox.enforce", raw(in), &out, nil)
+	return out, err
+}
+
+// SandboxGrant runs sandbox.grant on the library. services.md, sandbox rules
+func (x *Library) SandboxGrant(in json.RawMessage) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("sandbox.grant", raw(in), &out, nil)
+	return out, err
+}
+
+// SandboxPlan runs sandbox.plan on the library. services.md, sandbox rules. A grant that cannot be
+// enforced is an answer whose code is unsupported, not a failure.
+func (x *Library) SandboxPlan(in json.RawMessage) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("sandbox.plan", raw(in), &out, nil)
+	return out, err
+}
+
+// SandboxPolicyValidate runs sandbox.policy.validate on the library. services.md, sandbox rules
+func (x *Library) SandboxPolicyValidate(in json.RawMessage) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("sandbox.policy.validate", raw(in), &out, nil)
+	return out, err
+}
+
+// SandboxReportValidate runs sandbox.report.validate on the library. services.md, sandbox rules
+func (x *Library) SandboxReportValidate(in json.RawMessage) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("sandbox.report.validate", raw(in), &out, nil)
+	return out, err
+}
+
+// SandboxRequired runs sandbox.required on the library. services.md, sandbox rules
+func (x *Library) SandboxRequired(in json.RawMessage) ([]json.RawMessage, error) {
+	var out []json.RawMessage
+	err := x.o.CallWith("sandbox.required", raw(in), &out, nil)
+	return out, err
+}
+
+// SandboxSandboxed runs sandbox.sandboxed on the library. services.md, sandbox rules
+func (x *Library) SandboxSandboxed(in json.RawMessage) (bool, error) {
+	var out bool
+	err := x.o.CallWith("sandbox.sandboxed", raw(in), &out, nil)
+	return out, err
+}
+
 // SchemaCheck runs schema.check on the library. services.md
 func (x *Library) SchemaCheck(in json.RawMessage) error {
 	return x.o.CallWith("schema.check", raw(in), nil, nil)

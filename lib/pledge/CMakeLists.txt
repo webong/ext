@@ -47,7 +47,7 @@ foreach(declaration IN LISTS parser_declarations)
 endforeach()
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/parser_namespace.h" "${parser_namespace}")
 
-set(core_sources src/common.c src/wire.c src/progress.c src/reverse.c src/endpoint.c src/services.c src/guest.c src/pledge_sha256.c src/packages.c ../../util/sha256/sha256.c ../../util/yyjson/yyjson.c)
+set(core_sources src/common.c src/wire.c src/progress.c src/reverse.c src/endpoint.c src/services.c src/guest.c src/pledge_sha256.c src/packages.c src/sandbox_rules.c ../../util/sha256/sha256.c ../../util/yyjson/yyjson.c)
 add_library(ext_pledge_guest_static STATIC ${core_sources})
 set_target_properties(ext_pledge_guest_static PROPERTIES EXPORT_NAME guest_static)
 target_compile_definitions(ext_pledge_guest_static PUBLIC EXT_PLEDGE_HOST_STATIC)

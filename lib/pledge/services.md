@@ -47,6 +47,17 @@ in service-owned structures are rejected. Unknown operations return
 | `peer.directory.request.validate` | `ext.peer.directory/v1` `list` request | The request |
 | `peer.directory.answer` | `{directory,request,bindings,maxBytes?}` | `{bindings,truncated}` |
 | `peer.directory.result.check` | `{directory,request,result}` | The result |
+| `sandbox.boundary.accept` | `{accepted?,boundary}` | `null` |
+| `sandbox.policy.validate` | Policy | The policy |
+| `sandbox.grant` | `{request,policy}` | `{grant,refused}` |
+| `sandbox.required` | Grant | The classes it needs enforced |
+| `sandbox.capabilities.validate` | Capabilities | The capabilities |
+| `sandbox.enforce` | `{grant,capabilities,accept?}` | `{code,outcome}` |
+| `sandbox.report.validate` | Report | The report |
+| `sandbox.sandboxed` | Report | Whether it was sandboxed |
+| `sandbox.plan` | `{request,policy,accepted?,capabilities,acceptUnenforced?}` | `{code,report}` |
+| `sandbox.admit` | `{report,accept,policy}` | `null` |
+| `sandbox.admission.request.validate` | `ext.sandbox.admission/v1` `run` request | The request |
 
 Requirements use `{contract:{name,version},operation,identity?,provider?}`.
 `provider` selects a package ID across revisions; a nonempty selector and an
@@ -140,6 +151,47 @@ so an identifier such as `a/../b` or `a//b` is valid. Nothing in the engine
 builds a filesystem path from one. A binding or application that does, for
 example to place an installed package in a directory, must encode it first (the
 Go store replaces `/` with `%2f`) and must not join it into a path as written.
+
+## Sandbox rules
+
+The contract of [the sandboxing ADR](../../docs/adr-sandboxing.md), held to
+`testdata/v1/sandbox-cases.json`. These operations decide; none of them confines anything or looks at
+the machine.
+
+A **policy** is what code may touch, and everything it leaves out is denied. One shape serves as the
+request (what a package needs), the policy (what the caller allows) and the grant:
+
+```json
+{
+  "filesystem": [{"path": "/work", "access": ["read", "write"]}],
+  "network": {"mode": "proxy", "hosts": [{"host": "api.example.com", "port": 443}]},
+  "process": {"children": true},
+  "devices": ["gpu/0"],
+  "resources": {"memoryBytes": 1073741824, "wallTimeMs": 60000},
+  "environment": {"names": ["HOME"], "entries": ["LANG=C"], "secrets": [{"name": "TOKEN", "ref": "keychain:token"}]},
+  "lifecycle": {"mode": "workspace", "name": "w1"},
+  "desktop": {"mode": "own"}
+}
+```
+
+- `sandbox.grant` is the overlap of a request and a policy, with what was refused. A request never
+  grants anything, and the values it gives for the environment are never used. To grant a policy as it
+  stands, pass it as the request too. A policy whose lifecycle keeps or restores state must name it.
+- `sandbox.enforce` checks a grant against the **capabilities** of what will run it:
+  `{boundary, driver?, classes: {name: {enforced, reason?}}}`. A class that is not listed is not
+  enforced. A grant that needs one the caller did not `accept` unenforced must not run. That is an
+  answer rather than a failure, so that the caller can show which: its `code` is `"unsupported"`, and
+  `null` when the launch may go ahead. **Check `code`.**
+- `sandbox.plan` is the whole decision before a launch: the boundary is accepted (else
+  `EXT_PLEDGE_DENIED`), the grant computed and its enforcement checked. It answers with `code` as
+  `sandbox.enforce` does, and with the **report** to record.
+- `sandbox.admit` decides on a report another runner made: it is well formed, its boundary is one of
+  `accept`, it is sandboxed (`confined`, `runtime`, `container` or `kernel`, every class enforced,
+  neither an open network nor the user's desktop) and its grant stays within `policy`.
+  `EXT_PLEDGE_DENIED` is a report that does not meet them. A report states its `grant` and `enforced`
+  even when they are empty.
+
+Unknown fields are refused, and a `null` field means the same as one left out.
 
 ## Native integrity functions
 

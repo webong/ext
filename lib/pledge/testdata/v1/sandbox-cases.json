@@ -1,6 +1,7 @@
 {
   "version": 1,
-  "about": "The sandbox contract of docs/adr-sandboxing.md. Every implementation runs every section. A case's code is null when the call succeeds, else the stable code it fails with (codes.json). A grant, outcome or report is compared as data: field order means nothing, list order does. Error text is never part of a case.",
+  "about": "The sandbox contract of docs/adr-sandboxing.md. Every implementation runs every section. A case's code is null when the call succeeds, else the stable code it fails with, one of codes. A code enters that list only with a case that uses it. A grant, outcome or report is compared as data: field order means nothing, list order does. Error text is never part of a case.",
+  "codes": ["invalid", "denied", "unsupported"],
   "limits": {
     "maxPaths": 256,
     "maxPathBytes": 4096,

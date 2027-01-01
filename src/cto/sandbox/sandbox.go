@@ -8,7 +8,7 @@
 // mechanisms that enforce a grant live elsewhere: src/cto/internal/confine for one local
 // process, runners outside ext for containers and VMs.
 //
-// The behaviour is fixed by the fixtures under testdata/v1, which every implementation runs.
+// The behaviour is fixed by lib/pledge/testdata/v1/sandbox-cases.json, which every implementation runs.
 // Where this package and a fixture disagree, the fixture is right.
 package sandbox
 

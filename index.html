@@ -90,15 +90,17 @@
       <div class="shell feature cli-feature">
         <div class="feature-copy">
           <p class="label"><span class="section-mark" aria-hidden="true">›_</span> Use the CLI</p>
-          <h2>Run the build with the JDK your project asked for.</h2>
-          <p>An Android project needs JDK 21. With the relevant adapters set up, Ext can find a compatible installation and use it for that build. Pin the choice to see when the installation changes or goes missing.</p>
+          <h2>See what’s installed and what changed.</h2>
+          <p>View packages from Homebrew and Python in one inventory, find a toolchain a project needs, and review which Ext packages you’ve trusted. Add adapters for the tools you use.</p>
           <a class="text-link" href="cli/">Try the CLI guide <span aria-hidden="true">→</span></a>
         </div>
         <div class="terminal">
-          <div class="terminal-header"><span class="terminal-window" aria-hidden="true"><i></i><i></i><i></i></span><span>Android build</span></div>
-          <pre tabindex="0" aria-label="Example Android build command"><code><span class="prompt">$</span> ext package resolve 'jdk&gt;=21,&lt;22' \
-    --exec -- ./gradlew assemble</code></pre>
-          <div class="terminal-note">Ext applies the resolved environment to this build command.</div>
+          <div class="terminal-header"><span class="terminal-window" aria-hidden="true"><i></i><i></i><i></i></span><span>Software inventory</span></div>
+          <pre tabindex="0" aria-label="Scan and view installed software"><code><span class="prompt" aria-hidden="true">$</span> ext package inventory scan
+observed the inventory of 2 of 2 installers
+
+<span class="prompt" aria-hidden="true">$</span> ext package inventory</code></pre>
+          <div class="terminal-note">One view of the reports from Homebrew and Python adapters.</div>
         </div>
       </div>
     </section>

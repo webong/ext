@@ -162,6 +162,7 @@ nav [aria-current="page"] { text-decoration: underline; text-decoration-thicknes
 .guide-section details { max-width: 730px; border-bottom: 1px solid var(--line); padding-block: 12px; }
 .guide-section summary { cursor: pointer; font-weight: 800; }
 .guide-section details p { margin-block: 9px 3px; }
+.guide-section details .terminal { margin-block: 12px; }
 .guide-section a:not(.text-link):not(.button) { text-underline-offset: 3px; }
 .guide-main { padding-bottom: 32px; }
 .guide-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 23px; }

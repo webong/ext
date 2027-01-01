@@ -182,10 +182,11 @@ def main():
 
         def fill(value):
             if isinstance(value, str):
+                # cmd's own commands take a slash for an option, so the path they are given has none.
+                value = value.replace("${DIRECTORY}\\", directory + "\\")
                 for name, real in names.items():
                     value = value.replace(name, real)
-                # cmd's own commands take a slash for an option.
-                return value.replace("/", "\\") if WINDOWS and names["${DIRECTORY}"] + "\\secret" in value else value
+                return value
             if isinstance(value, list):
                 return [fill(v) for v in value]
             return {k: fill(v) for k, v in value.items()} if isinstance(value, dict) else value

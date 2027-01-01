@@ -73,8 +73,10 @@ static int until(session *s, const char *want) {
     if (strstr(s->text, want)) return 1;
     struct pollfd p = {s->ours, POLLIN, 0};
     if (poll(&p, 1, 10) < 1) continue;
-    ssize_t got = read(s->ours, s->text + s->n, sizeof s->text - 1 - s->n);
-    if (got <= 0) return strstr(s->text, want) != NULL;
+    char some[4096];
+    ssize_t got = read(s->ours, some, sizeof some);
+    if (got <= 0 || (size_t)got >= sizeof s->text - s->n) return 0;
+    memcpy(s->text + s->n, some, (size_t)got);
     s->n += (size_t)got;
     s->text[s->n] = 0;
   }

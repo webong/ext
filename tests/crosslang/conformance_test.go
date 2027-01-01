@@ -220,8 +220,18 @@ func TestRustWasmABIGuest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Compiled once, before any session's deadline runs, as warmedCache does for a WASI guest.
+	cache := wasm.NewCompilationCache()
+	t.Cleanup(func() { _ = cache.Close(context.Background()) })
+	warm, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	first, err := wasm.OpenABI(warm, module, wasm.ABIOptions{CompilationCache: cache})
+	if err != nil {
+		t.Fatalf("compile the Wasm ABI guest: %v", err)
+	}
+	_ = first.Close()
 	runGuestConformance(t, func(ctx context.Context) (plugin.Backend, error) {
-		b, err := wasm.OpenABI(ctx, module, wasm.ABIOptions{})
+		b, err := wasm.OpenABI(ctx, module, wasm.ABIOptions{CompilationCache: cache})
 		if err != nil {
 			return nil, err
 		}

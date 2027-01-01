@@ -1,7 +1,6 @@
 package admission
 
 import (
-	"bytes"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -10,7 +9,8 @@ import (
 	"testing"
 
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/validate/jsonschema"
-	"github.com/webong/ext/src/cto/sandbox"
+	"github.com/webong/ext/src/cto/internal/rules"
+	"github.com/webong/ext/src/cto/internal/sandboxadmission"
 )
 
 // The language-neutral contract of ext.sandbox.admission/v1 is tests/fixtures/sandbox/admission/v1: a JSON
@@ -93,17 +93,17 @@ func TestContractDeclaration(t *testing.T) {
 	dir := contractDir(t)
 	var contract contractFile
 	readJSON(t, filepath.Join(dir, "contract.json"), &contract)
-	if contract.Contract != sandbox.AdmissionContractName || contract.Version != sandbox.AdmissionContractVersion {
+	if contract.Contract != sandboxadmission.ContractName || contract.Version != sandboxadmission.ContractVersion {
 		t.Fatalf("contract = %s/%s", contract.Contract, contract.Version)
 	}
-	if len(contract.Operations) != 1 || contract.Operations[0].Name != sandbox.AdmissionRun {
+	if len(contract.Operations) != 1 || contract.Operations[0].Name != sandboxadmission.OperationRun {
 		t.Fatalf("operations = %+v", contract.Operations)
 	}
 	for _, name := range []string{contract.Operations[0].Request, contract.Operations[0].Result} {
 		definition(t, dir, name) // compiles
 	}
 	// Every code Code can return is declared, and no other.
-	got := []string{Code(ErrTimeout), Code(ErrCanceled), Code(ErrUnavailable), Code(sandbox.ErrInvalid), Code(sandbox.ErrDenied)}
+	got := []string{Code(ErrTimeout), Code(ErrCanceled), Code(ErrUnavailable), Code(rules.ErrInvalid), Code(rules.ErrDenied)}
 	slices.Sort(got)
 	want := slices.Clone(contract.Errors)
 	slices.Sort(want)
@@ -112,7 +112,7 @@ func TestContractDeclaration(t *testing.T) {
 	}
 }
 
-// The schema's enums are the sandbox contract's lists: a class the Go code reports, enforces or
+// The schema's enums are the sandbox contract's lists: a class the engine reports, enforces or
 // refuses is one the wire accepts, and no other.
 func TestSchemaVocabularyMatchesSandbox(t *testing.T) {
 	dir := contractDir(t)
@@ -122,17 +122,19 @@ func TestSchemaVocabularyMatchesSandbox(t *testing.T) {
 		} `json:"$defs"`
 	}
 	readJSON(t, filepath.Join(dir, "schema.json"), &document)
-	boundaries := make([]string, len(sandbox.Boundaries))
-	for i, b := range sandbox.Boundaries {
-		boundaries[i] = string(b)
+	var vocabulary struct {
+		Boundaries     []string `json:"boundaries"`
+		Classes        []string `json:"classes"`
+		RefusalClasses []string `json:"refusalClasses"`
 	}
+	readJSON(t, rulesFile(dir), &vocabulary)
 	for name, want := range map[string][]string{
-		"Boundary":     boundaries,
-		"Class":        sandbox.Classes,
-		"RefusalClass": sandbox.RefusalClasses,
+		"Boundary":     vocabulary.Boundaries,
+		"Class":        vocabulary.Classes,
+		"RefusalClass": vocabulary.RefusalClasses,
 	} {
 		if got := document.Defs[name].Enum; !slices.Equal(got, want) {
-			t.Errorf("schema %s = %v, sandbox has %v", name, got, want)
+			t.Errorf("schema %s = %v, the rules have %v", name, got, want)
 		}
 	}
 }
@@ -147,25 +149,18 @@ func TestContractCasesMatchSchemaAndImplementation(t *testing.T) {
 	}
 	for _, c := range cases.Request {
 		schemaErr := request.Validate(c.Request)
-		var decoded sandbox.AdmissionRequest
-		decoder := json.NewDecoder(bytes.NewReader(c.Request))
-		decoder.DisallowUnknownFields()
-		decodeErr := decoder.Decode(&decoded)
-		var validateErr error
-		if decodeErr == nil {
-			validateErr = decoded.Validate()
-		}
+		ruleErr := rules.Call("sandbox.admission.request.validate", c.Request, nil)
 		if c.Code == nil {
-			if schemaErr != nil || decodeErr != nil || validateErr != nil {
-				t.Errorf("%s: valid request rejected: schema=%v decode=%v validate=%v", c.Name, schemaErr, decodeErr, validateErr)
+			if schemaErr != nil || ruleErr != nil {
+				t.Errorf("%s: valid request rejected: schema=%v rules=%v", c.Name, schemaErr, ruleErr)
 			}
 			continue
 		}
-		if validateErr == nil && decodeErr == nil {
-			t.Errorf("%s: the implementation accepts a request the case says fails with %s", c.Name, *c.Code)
+		if rules.Code(ruleErr) != *c.Code {
+			t.Errorf("%s: the rules answer %v, the case says %s", c.Name, ruleErr, *c.Code)
 		}
 		// The schema states every bound a request has. Only the policy's canonical paths and
-		// class rules are left to sandbox.Policy.Validate.
+		// class rules are left to the rules.
 		if schemaErr == nil && c.Name != "invalid-policy" {
 			t.Errorf("%s: the schema accepts a request the case says fails with %s", c.Name, *c.Code)
 		}
@@ -174,15 +169,20 @@ func TestContractCasesMatchSchemaAndImplementation(t *testing.T) {
 		if err := result.Validate(c.Result); err != nil {
 			t.Errorf("%s: %v", c.Name, err)
 		}
-		var decoded sandbox.AdmissionResult
-		decoder := json.NewDecoder(bytes.NewReader(c.Result))
-		decoder.DisallowUnknownFields()
-		if err := decoder.Decode(&decoded); err != nil {
+		var decoded struct {
+			Report json.RawMessage `json:"report"`
+		}
+		if err := json.Unmarshal(c.Result, &decoded); err != nil {
 			t.Errorf("%s: %v", c.Name, err)
-		} else if err := decoded.Report.Validate(); err != nil {
+		} else if err := rules.Call("sandbox.report.validate", decoded.Report, nil); err != nil {
 			t.Errorf("%s: report: %v", c.Name, err)
 		}
 	}
+}
+
+// rulesFile is the sandbox contract's own cases, beside the engine that owns the rules.
+func rulesFile(contractDir string) string {
+	return filepath.Join(contractDir, "..", "..", "..", "..", "..", "lib", "pledge", "testdata", "v1", "sandbox-cases.json")
 }
 
 // The sandbox contract's own cases still carry the admission wire, for the consumers that run
@@ -195,10 +195,10 @@ func TestSandboxCasesCarryTheSameWire(t *testing.T) {
 		Request []json.RawMessage `json:"admissionRequest"`
 		Result  []json.RawMessage `json:"admissionResult"`
 	}
-	readJSON(t, filepath.Join(dir, "..", "..", "..", "..", "..", "src", "cto", "sandbox", "testdata", "v1", "cases.json"), &legacy)
+	readJSON(t, rulesFile(dir), &legacy)
 	same := func(name string, a, b any) {
 		if !reflect.DeepEqual(a, b) {
-			t.Errorf("%s differ between tests/fixtures/sandbox/admission/v1 and src/cto/sandbox/testdata/v1", name)
+			t.Errorf("%s differ between tests/fixtures/sandbox/admission/v1 and lib/pledge/testdata/v1/sandbox-cases.json", name)
 		}
 	}
 	decode := func(raw []json.RawMessage) []any {

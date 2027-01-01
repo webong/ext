@@ -14,6 +14,7 @@
 #   EXT_HOST_CASES_TARGETS    space-separated hosts to run (go python ruby lua php csharp).
 #                             Empty runs every host.
 #   EXT_HOST_CASES_BUILD_DIR  where to build (default: a new temporary directory)
+#   EXT_HOST_CONFINE          require: fail where the machine has no sandbox driver, rather than skip
 #   EXT_PLEDGE_BUILD_DIR      an existing Release build of lib/pledge with its shared library
 #                             (EXT_BUILD_SHARED=ON) to use instead of building one in plugin/
 #   PYTHON                    the Python to run the Python host with (default: python3)

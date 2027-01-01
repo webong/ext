@@ -1,5 +1,5 @@
 {
-  "about": "What a host in any language must observe when it runs the reference conformance guest (descriptor.json). Every case runs once per guest: 'jsonline', the guest as a JSON-line child process (tests/crosslang/testdata/go-guest), and 'shared', the same guest as a C ABI library (tests/crosslang/testdata/go-shared). A case opens a host for the descriptor, changed as the case says, with the verify and authorize policies it names (allow when absent), starts it, expects 'start' (ok when absent), then runs its steps in order. A call step sends operation and payload (null when absent) to the contract, with timeoutMs (3000 when absent), and expects exactly one of: 'result', the payload returned; 'error', the remote error returned, compared field by field, a missing retryAfterMilliseconds meaning none; 'status', the host's failure, as one name or a list of acceptable names; or 'fails': true, which accepts any outcome but a result (a deadline can end in the host's timeout or the guest's own error, whichever comes first). Status names: ok, denied, mismatch, closed, timeout, canceled, invalid, unsupported, not_found. A state step expects the host's state: created, ready, draining, closed or failed. A close step closes the host.",
+  "about": "What a host in any language must observe when it runs the reference conformance guest (descriptor.json). Every case runs once per guest: 'jsonline', the guest as a JSON-line child process (tests/crosslang/testdata/go-guest), and 'shared', the same guest as a C ABI library (tests/crosslang/testdata/go-shared). A case opens a host for the descriptor, changed as the case says, with the verify and authorize policies it names (allow when absent), starts it, expects 'start' (ok when absent), then runs its steps in order. A call step sends operation and payload (null when absent) to the contract, with timeoutMs (3000 when absent), and expects exactly one of: 'result', the payload returned; 'error', the remote error returned, compared field by field, a missing retryAfterMilliseconds meaning none; 'status', the host's failure, as one name or a list of acceptable names; or 'fails': true, which accepts any outcome but a result (a deadline can end in the host's timeout or the guest's own error, whichever comes first). Status names: ok, denied, mismatch, closed, timeout, canceled, invalid, unsupported, not_found. A state step expects the host's state: created, ready, draining, closed or failed. A close step closes the host. 'sandboxCases' are about a guest confined to a grant, for a host that can start one. Each starts the JSON-line guest, or loads the shared one where 'guest' is 'shared', with 'sandbox' (none when absent), in which the string $guest stands for the guest's real path written with /. 'refused' is the status the host gives before anything runs; otherwise the guest starts, echoes, and the host's boundary report has 'boundary'. Where a machine has no driver a case with 'confined' may end 'unsupported' instead, and is then skipped, unless EXT_HOST_CONFINE is 'require'.",
   "descriptor": "descriptor.json",
   "contract": {"name": "ext.conformance", "version": "v1"},
   "guests": ["jsonline", "shared"],
@@ -62,6 +62,37 @@
         {"close": true},
         {"call": "echo", "payload": {"value": 7}, "status": "closed"}
       ]
+    }
+  ],
+  "sandboxCases": [
+    {"name": "no-sandbox-is-the-users-authority", "boundary": "process"},
+    {"name": "a-library-is-in-process", "guest": "shared", "boundary": "in-process"},
+    {
+      "name": "a-confined-guest-answers",
+      "sandbox": {"grant": {"filesystem": [{"path": "$guest", "access": ["read", "execute"]}]}, "runner": ["lifecycle.fresh"]},
+      "confined": true,
+      "boundary": "confined"
+    },
+    {
+      "name": "the-guest-must-be-in-its-grant",
+      "sandbox": {"grant": {}},
+      "confined": true,
+      "refused": "denied"
+    },
+    {
+      "name": "a-class-nobody-enforces-is-refused",
+      "sandbox": {"grant": {"filesystem": [{"path": "$guest", "access": ["read", "execute"]}], "resources": {"wallTimeMs": 1000}}, "runner": ["lifecycle.fresh"]},
+      "refused": "unsupported"
+    },
+    {
+      "name": "a-malformed-grant-is-refused",
+      "sandbox": {"grant": {"filesystem": [{"path": "relative", "access": ["read"]}]}},
+      "refused": "invalid"
+    },
+    {
+      "name": "a-fresh-workspace-is-the-callers",
+      "sandbox": {"grant": {"filesystem": [{"path": "$guest", "access": ["read", "execute"]}]}},
+      "refused": "unsupported"
     }
   ]
 }

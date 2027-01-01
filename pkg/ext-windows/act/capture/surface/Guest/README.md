@@ -3,7 +3,8 @@
 `system.surface.windows` uses the Windows `WindowSurface` library. The
 `ext-windows` release seals it as a single-file Windows x64 Ext package. Version
 1.1.0 added the [selected-window session contract](../../../../../../src/ctx/system/capture/surface/session.md),
-and 1.2.0 the [windows of the desktop in use](#follow-the-desktop-in-use).
+1.2.0 the [windows of the desktop in use](#follow-the-desktop-in-use), and 1.3.0 `activate`, every
+[input kind](#windows-input) on that desktop, and window titles in `discover`.
 The stateless `ext.system.surface/v1` contract remains available for CTX.
 
 ## Open a session
@@ -52,21 +53,34 @@ dotnet publish pkg/ext-windows/act/capture/surface/Guest/EXT.IO.Windows.Surface.
 
 ## Windows input
 
-Discovery takes an explicit PID. Select a candidate from that process and bind
+Discovery takes an explicit PID, and gives each window's title with `include_titles`. Select a candidate from that process and bind
 its session handle. The guest checks the HWND, window thread, process creation
 time and observed bounds. Changes detected at use time invalidate the binding.
 Each capture supplies fresh geometry and supersedes the previous capture handle.
 
-Only `pointer-click` is advertised by this Windows session. The click point
-must lie in the selected, foreground top-level window's directly exposed client
-area. Each click sends an addressed down/up pair to that HWND independently
-of the physical cursor and OS-wide button state. If focus changes during a press,
-the guest sends the paired button-up to the original live window. Applications
-that ignore button messages, or handle clicks through child HWNDs, require a
-different capability. Keyboard, pointer move, drag and scroll, and Accessibility
-return `unsupported`. Protected capture and native access refusal return
-`denied`, ineligible foreground input returns `not_focused`, and expired
-window or capture handles return `stale`.
+The session takes all six input kinds. None of them goes through the system's shared input, which Windows
+gives to whichever window has the focus when it arrives. The guest posts messages to the selected window, or
+to the control of it that is under the point or has the keyboard. If the focus changes, what is left isn't
+sent, and a button or key that is down gets its release in the window where it went down.
+
+- The window must be in front, and the point in the client area of a part of it that nothing covers. Otherwise
+  the answer is `not_focused`, or `unsupported` on the frame. `activate` asks Windows to bring the window to
+  the front. Windows often keeps a background program from doing that, and then the answer is `denied` and the
+  person has to choose the window.
+- The cursor doesn't move, and the state of the keys and buttons doesn't change. Programs that read those, or
+  raw input, don't see this input.
+- A key with modifiers is `unsupported`, because programs read Shift, Ctrl and Alt from that state.
+- Text is typed as characters. A line break is the Enter key's, and other control characters except tab are
+  `invalid`, since controls take them for shortcuts.
+- An answer says that the messages are in the window's queue. The window handles them in its own time. One
+  that doesn't respond is a `timeout`.
+- A control that belongs to another process is `unsupported`.
+
+Accessibility returns `unsupported`. Protected capture and a window that Windows keeps from the guest, such as
+an elevated program's, return `denied`. Expired window or capture handles return `stale`.
+
+With `--isolated-desktop`, on a desktop that nobody else uses, everything but a click goes through the
+system's input, and keys can have modifiers.
 
 ## Interactive verification
 
@@ -80,7 +94,8 @@ dotnet run --project pkg/ext-windows/act/capture/surface/Tests/EXT.IO.Windows.Su
 
 The fixture installs and trusts the archive in a temporary Ext home. It checks
 a real peer descriptor and capture, delivery of both button messages to the
-selected window while focus changes to the control window, display-affinity
+selected window while focus changes to the control window, drag, scroll, text and
+keys that reach only the selected window, activation, display-affinity
 denial, stale references after move and close and across peer sessions, and
 survival of both windows after detach. It also follows a window through the desktop contract.
 Without a package, the tests do the same with `UserDesktop` when `EXT_HOST_LIBRARY` and

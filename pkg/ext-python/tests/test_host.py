@@ -70,6 +70,36 @@ class HostCasesTest(unittest.TestCase):
                 with self.subTest(guest=guest, case=case["name"]):
                     self.run_case(host, eng, guest, path, descriptor, contract, case)
 
+    def test_sandbox_cases(self):
+        host, eng = engine()
+        cases = fixture("host-cases.json")
+        descriptor = fixture(cases["descriptor"])
+        for case in cases["sandboxCases"]:
+            with self.subTest(case=case["name"]):
+                if case.get("guest") == "shared":
+                    h = eng.shared_library(descriptor, need("EXT_GO_SHARED"))
+                else:
+                    path = need("EXT_GO_GUEST")
+                    real = os.path.realpath(path).replace(os.sep, "/")
+                    sandbox = case.get("sandbox")
+                    if sandbox:
+                        sandbox = json.loads(json.dumps(sandbox).replace("$guest", real))
+                    try:
+                        h = eng.process(descriptor, path, sandbox=sandbox)
+                    except host.HostError as e:
+                        if case.get("confined") and e.status == "unsupported" and os.environ.get("EXT_HOST_CONFINE") != "require":
+                            self.skipTest("no sandbox driver here")
+                        self.assertEqual(e.status, case.get("refused"))
+                        continue
+                with h:
+                    self.assertNotIn("refused", case)
+                    with self.assertRaises(host.HostError) as early:
+                        h.boundary()
+                    self.assertEqual(early.exception.status, "closed")
+                    h.start(5.0)
+                    self.assertEqual(h.call(cases["contract"], "echo", {"value": 7}), {"value": 7})
+                    self.assertEqual(h.boundary()["boundary"], case["boundary"])
+
     def run_case(self, host, eng, guest, path, descriptor, contract, case):
         d = json.loads(json.dumps(descriptor))
         if case.get("revision"):

@@ -40,7 +40,9 @@ capture (the surface controller, pointer and media capture).
 `session.json` covers the request and response wire rules for the separate
 [`ext.system.surface.session/v1` contract](../../../../../src/ctx/system/capture/surface/session.md).
 The session cases exercise handle syntax, wire bounds, capture geometry, feature profiles
-(including Darwin's user-desktop `keyboard: unsupported` with click/drag/scroll pointer kinds),
+(including Darwin's user-desktop `keyboard: unsupported` with click/drag/scroll pointer kinds, and
+all six kinds on Windows), `activate`, which a guest declares only if it can do it, window titles,
+which `discover` gives only on request,
 the scoped Accessibility result, and stable errors for stateful operations. Go, Swift and C#
 run it. Live tests supply the actual native windows, focus and element replacements.
 

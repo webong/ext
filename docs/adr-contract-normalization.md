@@ -23,8 +23,8 @@ modules**:
 - `ctx.adapter/v1` (legacy adapter metadata, named for CTX)
 - `ext.action/v1` (already `ext.*`-named, but its Go wire package still lives in
   `src/ctx/system/service/action` rather than being generated from engine-owned fixtures)
-- `src/ctx/system`, `src/ctx/web`, `src/ctn/contract`, and `src/cto/sandbox` (Go contract
-  packages still housed inside `src/<product>`)
+- `src/ctx/system`, `src/ctx/web`, and `src/ctn/contract` (Go contract packages still housed inside
+  `src/<product>`; `src/cto/sandbox` was one until 2027-01-01)
 
 Naming a contract after a product couples callers to that product's identity even when
 they only need a capability ("admit a sandboxed runner", "verify content", "install a
@@ -90,7 +90,7 @@ knowing whether CTX, CTN, or CTO exists.
 | `ext.action/v1` (`src/ctx/system/service/action`) | `ext.action/v1` (unchanged name) | `lib/agenda` + `lib/ledger` | `tests/fixtures/system/action/v1` | Installer adapters; driven by any host |
 | `src/ctx/system`, `src/ctx/web` | `ext.system.*`, `ext.web.*` | `lib/pledge` + `lib/ledger` | `tests/fixtures/system/`, `tests/fixtures/web/` | Platform packages & addons |
 | `src/ctn/contract/*` (`inference.provider`, `model.tensor`, `intelligence.perception`, `intelligence.realtime`) | `ext.intelligence.inference/v1`, `ext.intelligence.tensor/v1`, `ext.intelligence.perception/v1`, `ext.intelligence.realtime/v1` | `lib/pledge` (schema/route) | `tests/fixtures/intelligence/` | Model/inference adapters |
-| `src/cto/sandbox` | `ext.sandbox/v1` | `lib/pledge` (schema/route) | `tests/fixtures/sandbox/` | CTO, or any runner or sandbox addon |
+| `src/cto/sandbox` (deleted 2027-01-01) | `ext.sandbox/v1` | `lib/pledge` (the rules, `sandbox.*`) | `lib/pledge/testdata/v1/sandbox-cases.json`, `tests/fixtures/sandbox/` | CTO, or any runner or sandbox addon |
 
 Third-party consumer contracts (such as Cymonkey's `content.provider/v1`,
 `device.provider/v1`, `display.engine/v1`) remain owned by their external consumers and
@@ -116,6 +116,6 @@ stay outside `ext.*`.
    verify requests and responses), held directly to `tests/fixtures/system/action/v1/cases.json`
    (2026-12-23).
 5. **Generate bindings & retire product Go contract imports.** Replace remaining outside
-   imports of `src/ctx/system`, `src/ctx/web`, `src/ctn/contract`, and `src/cto/sandbox`
+   imports of `src/ctx/system`, `src/ctx/web`, and `src/ctn/contract` (`src/cto/sandbox` is gone)
    with generated bindings from `tests/fixtures/`, make the product packages private, and
    enforce the boundary in `src/ctx/internal/arch`.

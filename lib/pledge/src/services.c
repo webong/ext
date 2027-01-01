@@ -3,6 +3,7 @@
 #include "endpoint.h"
 #include "progress.h"
 #include "reverse.h"
+#include "sandbox_rules.h"
 #include "wire.h"
 #include <math.h>
 #include <stdlib.h>
@@ -259,29 +260,17 @@ int ext_schema_check(yyjson_val *s, yyjson_val *v) {
     return 0;
   return 1;
 }
-/* The sandbox boundary levels (docs/adr-sandboxing.md). A profile may state one;
- * a route's requirements may list the ones a consumer accepts. */
-static const char *const boundaries[] = {"in-process", "process", "confined",
-                                         "runtime",    "container", "kernel"};
-static int boundary(yyjson_val *v) {
-  if (!yyjson_is_str(v))
-    return 0;
-  for (size_t i = 0; i < sizeof(boundaries) / sizeof(boundaries[0]); i++)
-    if (yyjson_equals_str(v, boundaries[i]))
-      return 1;
-  return 0;
-}
 /* An absent list accepts any boundary; a present one is a list of distinct levels. */
 static int boundary_list(yyjson_val *v) {
   if (absent(v))
     return 1;
   if (!yyjson_is_arr(v) ||
-      yyjson_arr_size(v) > sizeof(boundaries) / sizeof(boundaries[0]))
+      yyjson_arr_size(v) > EXT_SANDBOX_BOUNDARIES)
     return 0;
   size_t i, n, j, m;
   yyjson_val *b, *earlier;
   yyjson_arr_foreach(v, i, n, b) {
-    if (!boundary(b))
+    if (ext_sandbox_boundary(b) < 0)
       return 0;
     EXT_ARR_BEFORE(v, i, j, m, earlier)
     if (ext_same(b, earlier)) return 0;
@@ -309,7 +298,7 @@ static int profile(yyjson_val *p) {
           yyjson_is_str(get(p, "cancellation"))) &&
          (absent(get(p, "processOwner")) ||
           yyjson_is_str(get(p, "processOwner"))) &&
-         (absent(get(p, "boundary")) || boundary(get(p, "boundary")));
+         (absent(get(p, "boundary")) || ext_sandbox_boundary(get(p, "boundary")) >= 0);
 }
 static int unique_name(yyjson_val *array, size_t i, yyjson_val *p) {
   size_t j, n;
@@ -1709,6 +1698,8 @@ static ext_pledge_status dispatch(const char *op, yyjson_val *v, ext_pledge_buff
   yyjson_val *result = NULL;
   if (!strncmp(op, "package.", 8) || !strncmp(op, "bundle.", 7))
     return ext_package_service(op, v, out);
+  if (!strncmp(op, "sandbox.", 8))
+    return ext_sandbox_service(op, v, out);
   if (!strcmp(op, "resource.operation.select")) {
     ext_pledge_status status = resource_operation_pick(v, &result);
     return status ? status : output(result, out);

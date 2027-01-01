@@ -87,6 +87,8 @@ final class Engine
         void ext_pledge_host_destroy(ext_pledge_host *);
         int ext_pledge_host_get_state(ext_pledge_host *);
         ext_pledge_status ext_pledge_host_process_stderr(ext_pledge_host *, uint8_t *buffer, size_t capacity, size_t *length);
+        ext_pledge_status ext_pledge_host_set_sandbox(ext_pledge_host *, const char *sandbox, size_t length);
+        ext_pledge_status ext_pledge_host_boundary(ext_pledge_host *, ext_pledge_buffer *report);
         void ext_pledge_buffer_free(ext_pledge_buffer *);
         ext_pledge_status ext_pledge_shared_library_backend_create(const ext_pledge_shared_library_options *, ext_pledge_backend_extension_context *);
         typedef int32_t (*ext_pledge_context_policy)(void *user, const ext_pledge_call_options *, const uint8_t *json, size_t len);
@@ -130,11 +132,14 @@ final class Engine
     private string $library = '';
     private ?\FFI $streams = null;
 
-    /** Loads the engine; throws \FFI\Exception when no library loads, or its ABI is not 2. */
+    /**
+     * Loads the engine; throws \FFI\Exception when no library loads, or its ABI is not 2, and
+     * \RuntimeException without the FFI extension.
+     */
     public function __construct(?string $path = null)
     {
         if (!\extension_loaded('ffi')) {
-            throw new \FFI\Exception('the FFI extension is not loaded');
+            throw new \RuntimeException('the FFI extension is not loaded'); // \FFI\Exception comes with the extension
         }
         $path ??= (string) getenv('EXT_HOST_LIBRARY');
         $candidates = $path !== '' ? [$path] : match (PHP_OS_FAMILY) {
@@ -211,9 +216,17 @@ final class Engine
      * starts and $authorize each validated request: each receives the decoded JSON and returns
      * true to allow; null allows, and a throw denies. Neither may block or use this host.
      *
+     * $sandbox confines the guest, and everything it starts, to a grant before it runs:
+     * ['grant' => [...]] with the fields of a confined launch (lib/pledge/services.md); write an
+     * empty object as new \stdClass(). The guest then gets only the environment named here and in the
+     * grant, no PATH. Nothing runs unconfined instead: a grant this machine cannot enforce throws
+     * HostError "unsupported", one that does not let the guest itself run "denied", a malformed one
+     * "invalid". Host::boundary() says what confines it.
+     *
      * @param array<mixed>|\stdClass|string $descriptor
      * @param list<string> $arguments
      * @param list<string> $environment
+     * @param array<mixed>|\stdClass|null $sandbox
      */
     public function process(
         array|\stdClass|string $descriptor,
@@ -224,6 +237,7 @@ final class Engine
         int $stderrBytes = 4096,
         ?callable $verify = null,
         ?callable $authorize = null,
+        array|\stdClass|null $sandbox = null,
     ): Host {
         if ($stderrBytes < 0 || $stderrBytes > 0xFFFFFFFF) {
             throw new \InvalidArgumentException('stderrBytes is out of range');
@@ -237,7 +251,16 @@ final class Engine
         $launch->working_directory = $workingDirectory === null ? null : $this->cString($workingDirectory, $keep);
         $launch->stderr_bytes = $stderrBytes;
         $backend = $this->backend(self::BACKEND_PROCESS_LAUNCH, $launch);
-        return new Host($this, self::encode($descriptor), $backend, $verify, $authorize, null);
+        $host = new Host($this, self::encode($descriptor), $backend, $verify, $authorize, null);
+        if ($sandbox !== null) {
+            try {
+                $host->confine(self::encode($sandbox));
+            } catch (\Throwable $e) {
+                $host->destroy();
+                throw $e;
+            }
+        }
+        return $host;
     }
 
     /**

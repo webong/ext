@@ -77,6 +77,37 @@ class HostCasesTest < Minitest::Test
 
   private
 
+  def test_sandbox_cases
+    spec = fixture("host-cases.json")
+    descriptor = fixture(spec["descriptor"])
+    spec["sandboxCases"].each do |c|
+      run_sandbox_case(descriptor, spec["contract"], c)
+    rescue Minitest::Assertion => e
+      raise e.class, "#{c["name"]}: #{e.message}"
+    end
+  end
+
+  def run_sandbox_case(descriptor, contract, c)
+    sandbox = c["sandbox"] && JSON.parse(JSON.generate(c["sandbox"]).gsub("$guest") { File.realpath(@guest) })
+    begin
+      h = c["guest"] == "shared" ? @engine.shared_library(descriptor, @shared) : @engine.process(descriptor, @guest, sandbox: sandbox)
+    rescue EXT::IO::Host::HostError => e
+      if c["confined"] && e.status == "unsupported" && ENV["EXT_HOST_CONFINE"] != "require"
+        warn "skip #{c["name"]}: no sandbox driver here"
+        return
+      end
+      assert_equal c["refused"], e.status
+      return
+    end
+    refute c.key?("refused"), "the grant was accepted"
+    assert_equal "closed", assert_raises(EXT::IO::Host::HostError) { h.boundary }.status
+    h.start(5.0)
+    assert_equal({ "value" => 7 }, h.call(contract, "echo", { "value" => 7 }))
+    assert_equal c["boundary"], h.boundary["boundary"]
+  ensure
+    h&.destroy
+  end
+
   def run_case(guest, path, descriptor, contract, c)
     d = JSON.parse(JSON.generate(descriptor))
     d["identity"]["revision"] = c["revision"] if c["revision"]

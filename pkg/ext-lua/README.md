@@ -209,6 +209,14 @@ print(h:call({ name = "ext.echo", version = "v1" }, "echo", { value = 7 }).value
 - `engine:process(descriptor, executable, opts)`: a JSON-line guest started as `executable` (an
   absolute path, no shell). `opts` holds `arguments`, `environment` (`NAME=value` entries added to a
   scrubbed base of `PATH`), `working_directory`, `stderr_bytes` (default 4096) and the policies.
+- `opts.sandbox` confines the guest, and everything it starts, to a grant before it runs:
+  `{ grant = { filesystem = { { path = "/opt/echo", access = { "read", "execute" } } } }, runner = { "lifecycle.fresh" } }`, with the fields of a
+  [confined launch](../../lib/pledge/services.md#confined-launches). The guest then gets only the environment named in
+  the launch and the grant, no `PATH`. Nothing runs unconfined instead: `HostError` `unsupported` is a grant
+  this machine cannot enforce, `denied` one that does not let the guest itself run, `invalid` a
+  malformed one. No driver makes the fresh workspace a grant is for: `runner` says the caller does, and
+  `accept` in its place does without. `h:boundary()` says what confines a started guest: the sandbox's report,
+  or `process` for one with the user's whole authority and `in-process` for a library.
 - `engine:shared_library(descriptor, path, opts)`: a guest library that exports the C ABI of
   `ext_pledge_guest.h`, loaded when the host starts, after `verify`, and never unloaded. Its native code
   runs in this process with its full access.

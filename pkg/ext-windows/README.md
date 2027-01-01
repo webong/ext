@@ -15,6 +15,7 @@ Each package's types are in the namespace `EXT.IO.Kit.<Area>`: `EXT.IO.Windows.A
 | [`act/capture/surface`](act/capture/surface/README.md) | `EXT.IO.Windows.Surface` | Selected-window capture and scoped input |
 | [`act/clipboard`](act/clipboard/README.md) | `EXT.IO.Windows.Clipboard` | The system clipboard, with bounded reads and change generations |
 | [`act/privilege`](act/privilege/EXT.IO.Windows.Privilege.csproj) | `EXT.IO.Windows.Privilege` | UAC elevation via `ShellExecute` (`runas`) with a restricted named-pipe relay and Event Log audit |
+| [`act/terminal`](act/terminal/README.md) | `EXT.IO.Windows.Terminal` | A program in a pseudo console, confined when it is given a grant. The guest that serves it is released; the library is used from source |
 | [`act/desktop`](act/desktop/README.md) | `EXT.IO.Windows.Desktop` | Desktops of the user's own in Windows VMs, on Hyper-V's Host Compute Service |
 | [`int/model`](int/model/README.md) | `EXT.IO.Windows.ML` | The ONNX Runtime model backend |
 | [`net`](net/README.md) | `EXT.IO.Windows.Network` | Local interface, address and resolver observation |

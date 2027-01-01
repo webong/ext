@@ -223,6 +223,82 @@ class WorkTest(unittest.TestCase):
         self.assertTrue(streams.close())
 
 
+class DurableTest(unittest.TestCase):
+    """A stream whose guest was started again: a second EventStreams over what the first kept."""
+
+    def setUp(self):
+        self.kept = {}
+
+    def guest(self):
+        def work(id_, after):
+            def run(stream):
+                items = self.kept.setdefault(stream.id, [])
+                for value in items[after:]:
+                    stream.write(value)
+                while len(items) < 5:
+                    if stream.stopping:
+                        return
+                    items.append(len(items) + 1)
+                    stream.write(items[-1])
+                    if len(items) == 3 and not after:
+                        stream.input()  # the first guest gets no further
+            return run
+
+        def restore(id_, after):
+            if id_ not in self.kept:
+                raise guest.RemoteError("not_found", "no such stream")
+            if after > len(self.kept[id_]):
+                raise guest.RemoteError("invalid", "no such position")
+            return work(id_, after), 2
+
+        streams = guest.EventStreams(lambda _: work(None, 0), lifetime="durable", restore=restore, forget=lambda id_: self.kept.pop(id_, None))
+        self.addCleanup(streams.close)
+        return streams
+
+    def read(self, streams, id_, after, until):
+        got = []
+        while True:
+            at = after + len(got)
+            batch = streams._answer("read", {"id": id_, "after": at, "ack": at, "limit": 256, "wait_ms": 1000}, "host", None)
+            got += [(i["seq"], i["value"]) for i in batch["items"]]
+            if batch["state"] != "running" or len(got) >= until:
+                return got, batch["state"]
+
+    def refused(self, code, streams, operation, payload):
+        with self.assertRaises(guest.RemoteError) as caught:
+            streams._answer(operation, payload, "host", None)
+        self.assertEqual(caught.exception.code, code)
+
+    def test_a_stream_goes_on_in_another_guest(self):
+        first = self.guest()
+        opened = first._answer("open", {"parameters": None}, "host", None)
+        self.assertEqual(opened["lifetime"], "durable")
+        id_ = opened["id"]
+        self.assertEqual(self.read(first, id_, 0, 3)[0], [(1, 1), (2, 2), (3, 3)])
+        first.close()
+        self.assertIn(id_, self.kept, "a guest that ends forgets nothing")
+
+        second = self.guest()
+        read = {"id": id_, "after": 9, "limit": 1}
+        self.refused("invalid", second, "read", read)
+        self.refused("not_found", second, "read", dict(read, id="another"))
+        self.assertEqual(self.read(second, id_, 2, 9), ([(3, 3), (4, 4), (5, 5)], "done"))
+        self.refused("stale", second, "send", {"id": id_, "input": 3, "value": 1})  # input goes on from 2
+        self.refused("stale", second, "read", dict(read, after=1))
+        second._answer("close", {"id": id_}, "host", None)
+        self.assertEqual(self.kept, {})
+        self.refused("not_found", second, "read", dict(read, after=0))
+
+    def test_closing_a_stream_the_guest_does_not_have(self):
+        self.kept["old"] = [1]
+        self.guest()._answer("close", {"id": "old"}, "host", None)
+        self.assertEqual(self.kept, {})
+
+    def test_restore_is_for_durable_streams(self):
+        with self.assertRaises(ValueError):
+            guest.EventStreams(lambda _: None, restore=lambda id_, after: None)
+
+
 class SignalTest(unittest.TestCase):
     """Signals share the connection with calls: their answers never reach a handler."""
 

@@ -201,8 +201,8 @@ static ext_pledge_status handle(void *user, void *call_user, const uint8_t *requ
 
 int main(int argc, char **argv) {
   static const struct guest_contract contracts[] = {
-      {"ext.system.surface", "?capture input"},
-      {"ext.system.surface.desktop", "?attach ?describe ?windows ?wait ?detach"},
+      {"ext.system.surface", "?capture input", NULL, 0},
+      {"ext.system.surface.desktop", "?attach ?describe ?windows ?wait ?detach", NULL, 0},
   };
   if (argc == 2 && !strcmp(argv[1], "licenses")) return fputs(guest_licenses, stdout) < 0;
   if (argc != 2 || strcmp(argv[1], "run")) {
@@ -211,7 +211,7 @@ int main(int argc, char **argv) {
   }
   ext_pledge_surface_user_options options = {.struct_size = sizeof options, .observe = observe};
   if (ext_pledge_surface_user_create(&options, &desktop)) return 1;
-  int failed = guest_serve(&(struct guest){"system.surface.linux", "1.0.0", contracts, 2, 3600000, handle});
+  int failed = guest_serve(&(struct guest){"system.surface.linux", "1.0.0", contracts, 2, 3600000, handle, NULL});
   ext_pledge_surface_user_destroy(desktop);
   return failed;
 }

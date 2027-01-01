@@ -45,13 +45,13 @@ An area is named `<workflow>/<name>`, and the workflow it names runs its jobs:
 | `runtime/es` | the ECMAScript SDK (`pkg/ext-ts`): its Node.js addon over the C engine, statically or dynamically linked (`engine`), and the TypeScript JSON-line SDK (`sdk`) |
 | `runtime/swift` | the Swift SDK (`pkg/ext-darwin`): its package tests and the Objective-C check, on macOS |
 | `runtime/java` | the Java SDK (`pkg/ext-android`) over JNI on the JVM |
-| `runtime/python`, `runtime/ruby`, `runtime/php`, `runtime/lua`, `runtime/dotnet` | each JSON-line SDK (`sdk`, and the Lua rock as `rock`) and the shared host cases on that language's host (`hosts`, `hosts-windows`) |
+| `runtime/python`, `runtime/ruby`, `runtime/php`, `runtime/lua`, `runtime/dotnet` | each JSON-line SDK (`sdk`, and the Lua rock as `rock`) and the shared host cases on that language's host (`hosts`, `hosts-windows`), and the examples whose host is Python (`examples`, in `runtime/python`) |
 | `runtime/interop` | every language against each other, statically or dynamically linked: the cross-language suite (`tests/crosslang`) on the Go engine (`go-engine`, once per OS), the Go binding and the suite on the C engine (`c-engine`, each linkage on Linux and macOS) |
 | `base/ext` | the `ext` command on each OS: package acceptance, the product programs, the Windows source installer on Windows, and the installer and native integration tests elsewhere |
 | `base/ctx` | the context manager (`src/ctx`, with its web, system and ledger contracts) and its examples, on each OS |
 | `base/ctn` | the content manager (`src/ctn`) and its intelligence contracts, with the race detector |
 | `base/cmd` | the C++ `ext` command (`bin/cmd`): a CMake build against `lib/pledge` and `lib/ledger`, its unit tests and its end-to-end scripts on the real binary, on Linux (and on macOS with `ci:full`) |
-| `base/cto` | control (`src/cto`, with its sandbox contract `src/cto/sandbox`) |
+| `base/cto` | control (`src/cto`): `cto exec` over the engine's confinement, and admission |
 | `runtime/darwin` | `pkg/ext-darwin` on Apple platforms: the iOS builds and Swift tests of the native libraries and the CoreML adapter through CTN (`swift`), the mobile peers on the iOS Simulator: `ExtPeerMobileTests` and the two-app examples, over the App Group, by push wake and by Universal Link (`peers-simulator`), the iOS and macOS packages with the web module, its port checked against Go's answers, and the WebKit workspace (`package`), and the WAMR host on Apple platforms (`wamr`) |
 | `runtime/android` | `pkg/ext-android`: the portable and Android Java contracts on the JVM (`java`), the Android package with the web module (`package`), and the WAMR host on the JDK (`wamr-jdk`) and in the Android emulator (`wamr-emulator`), and the mobile peer examples in the emulator, over Binder, by App Link and through a relay that wakes the provider with a stand-in for FCM (`peers-emulator`) |
 | `runtime/windows` | `pkg/ext-windows`: the network and clipboard guests and the ONNX guest through CTN (`guests`), the system and WebView2 libraries with the interactive pointer check (`desktop`), every .NET library's tests and NuGet packages (`libraries`), and the sealed surface and WebView2 peer guests driven through ext on a desktop (`peer`) |
@@ -131,7 +131,7 @@ cell already checks: the static linkage where the dynamic one runs (Rust, Zig, E
 Go-engine interop suite, the `ext` command's own tests (`base/cmd`), whose binary `base/ext`
 builds and drives on macOS while `base/cmd` runs the tests on Linux, and the PHP, Lua and .NET hosts,
 which load the engine's shared library on macOS as the Python host does (ctypes) while the Ruby host
-covers a native extension built against it. A push to `main` then runs only the non-`on_request`
+covers a native extension built against it, and the Python examples. A push to `main` then runs only the non-`on_request`
 macOS cells (24 instead of 42), routing the `self_hosted` subset (14) to the self-hosted runner
 when it is set so it asks GitHub for only the remaining hosted macOS runners (10).
 Starting every macOS cell at once had left some cells waiting long enough for GitHub to cancel them. They run

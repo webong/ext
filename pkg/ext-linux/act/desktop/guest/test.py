@@ -139,7 +139,7 @@ def fixtures(guest, folder):
             cases = json.load(file)["requests"]
         for case in cases:
             operation, want = case["operation"], case["code"]
-            if operation in ("attach", "detach"):
+            if operation in ("attach", "detach", "activate"):
                 continue  # of a provider that shows the user's own desktop, which this one does not declare
             if operation.startswith("ax-"):
                 want = "unsupported"
@@ -202,6 +202,9 @@ def live(binary, client, x11):
     # The session contract, on a window found by the launched PID.
     found = guest.call(SESSION, "discover", {"pid": red["pid"], "limit": 8})["windows"]
     assert len(found) == 1 and guest.call(SESSION, "discover", {"pid": 1, "limit": 8})["windows"] == []
+    assert "title" not in found[0], found
+    titled = guest.call(SESSION, "discover", {"pid": red["pid"], "limit": 8, "include_titles": True})["windows"]
+    assert titled == [{**found[0], "title": "Ext test é"}], titled
     window = found[0]["window"]
     capture = {"window": window, "max_pixels": 1000000, "max_bytes": 1 << 20, "timeout_ms": 5000}
     assert code(lambda: guest.call(SESSION, "capture", capture)) == "stale"  # not bound
@@ -271,6 +274,8 @@ echo done"""
     drawn = launch(desktop, x11, log("x11"), "ff8000", "120", "90")
     item = until(lambda: next((w for w in guest.call(DESKTOP, "windows", {"desktop": desktop, "limit": 16})["windows"]
                                if w["pid"] == drawn["pid"]), None))
+    titled = guest.call(SESSION, "discover", {"pid": drawn["pid"], "limit": 1, "include_titles": True})["windows"]
+    assert titled[0]["title"] == "X11 test", titled
     guest.call(SESSION, "bind", {"window": item["window"]})
     shot = guest.call(SESSION, "capture", {**capture, "window": item["window"]})
     guest.call(SESSION, "input", {"window": item["window"], "capture": shot["capture"], "input": {"kind": "keyboard-text", "text": "x11 ok"},

@@ -23,7 +23,8 @@ share and keyboard extension helpers (`ShareExtensionLoader`,
 access.
 
 `SystemSurfaceController.windows(pid:limit:)` discovers on-screen windows for a
-selected process. `currentWindow(_:)` refreshes the same window's geometry. Input
+selected process. `titles(of:)` gives the titles of those windows, for a person choosing between them, when the
+process has the Screen Recording grant. `currentWindow(_:)` refreshes the same window's geometry. Input
 checks the window's identity and original geometry. Click, drag, and scroll
 use the selected window. Standalone moves return `.unsupported` because AppKit
 can deliver one posted mouse move to multiple windows in the process.

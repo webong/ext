@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ext-windows release, build: test and pack the Windows native .NET libraries (EXT.IO.Windows.Audio,
 # EXT.IO.Windows.Clipboard, EXT.IO.Windows.Surface, EXT.IO.Windows.Network, EXT.IO.Windows.Web, EXT.IO.Windows.ML), the Windows counterpart of the native
-# code ext-ios and ext-android ship, plus private Ext clipboard, network and surface resource guests. Runs on Windows.
+# code ext-ios and ext-android ship, plus private Ext clipboard, network, surface and terminal resource guests. Runs on Windows.
 . "$(dirname "$0")/../../ci/jobs/lib.sh"
 
 # Version
@@ -82,6 +82,18 @@ python3 scripts/release/pack-resource-guest.py \
   pkg/ext-windows/act/capture/surface/Guest/ext.json \
   "$publish_dir/EXT.IO.Windows.Surface.Guest.exe" "$out/system.surface.windows" windows amd64
 rm -rf "$out/system.surface.windows"
+rm -rf "$publish_dir"
+
+publish_dir="$out/terminal-guest-publish"
+dotnet publish pkg/ext-windows/act/terminal/Guest/EXT.IO.Windows.Terminal.Guest.csproj \
+  -c Release -r win-x64 --self-contained true \
+  -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+  -p:ExtPledgeLibrary="$(cygpath -m "$pledge")" \
+  -o "$publish_dir"
+python3 scripts/release/pack-resource-guest.py \
+  pkg/ext-windows/act/terminal/Guest/ext.json \
+  "$publish_dir/EXT.IO.Windows.Terminal.Guest.exe" "$out/system.terminal.windows" windows amd64
+rm -rf "$out/system.terminal.windows"
 rm -rf "$publish_dir"
 
 publish_dir="$out/pointer-guest-publish"

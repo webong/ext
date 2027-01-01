@@ -41,6 +41,13 @@ internal sealed partial class Win32Surface : IWindowNative, IDisplayPointerNativ
         GetWindowThreadProcessId(window.Handle, out var pid) == window.ThreadId && pid == window.ProcessId
         && WindowProcessCreation(window.Handle, window.ThreadId, pid) == window.ProcessStart;
 
+    public string Title(nint window)
+    {
+        // Windows answers this from its own record of another process's window, so it can't hang on it.
+        var text = new char[MaxTitleBytes + 1];
+        return new string(text, 0, GetWindowTextW(window, text, text.Length));
+    }
+
     public void Enumerate(uint? processId, Func<nint, bool> visit)
     {
         var stopped = false;
@@ -111,45 +118,64 @@ internal sealed partial class Win32Surface : IWindowNative, IDisplayPointerNativ
             throw Failure(SurfaceError.Permission, "Windows restricts capture of the selected window.");
     }
 
-    public SurfacePoint WindowClientPoint(nint window, SurfacePoint screen)
+    public nint HitWindow(NativeWindow window, SurfacePoint screen)
     {
         using var dpi = new PhysicalCoordinates();
         var hit = WindowFromPoint(screen);
-        if (hit == 0 || GetAncestor(hit, 2) != window)
+        if (hit == 0 || GetAncestor(hit, 2) != window.Handle)
             throw Failure(SurfaceError.NotFocused, "The selected window is obscured at this point.");
-        if (hit != window)
-            throw Failure(SurfaceError.Unsupported, "The point addresses a child window.");
-        if (!GetClientRect(window, out var bounds) || !ScreenToClient(window, ref screen))
-            throw Win32Failure("ScreenToClient");
-        if (screen.X < 0 || screen.Y < 0 || screen.X >= bounds.Right || screen.Y >= bounds.Bottom
-            || screen.X > short.MaxValue || screen.Y > short.MaxValue)
-            throw Failure(SurfaceError.Unsupported, "The point is outside the addressable window client area.");
-        return screen;
+        if (!SameProcess(hit, window))
+            throw Failure(SurfaceError.Unsupported, "The point is in another program's part of the window.");
+        if (!GetClientRect(hit, out var bounds)) throw Win32Failure("GetClientRect");
+        var client = ToClient(hit, screen);
+        if (client.X < 0 || client.Y < 0 || client.X >= bounds.Right || client.Y >= bounds.Bottom)
+            throw Failure(SurfaceError.Unsupported, "The point is on the window's frame.");
+        return hit;
     }
 
-    public void SendWindowButton(nint window, SurfacePoint point, PointerButton button, bool down, uint timeoutMS)
+    public SurfacePoint ToClient(nint window, SurfacePoint screen)
     {
-        // These messages are addressed to one HWND. They do not inject OS-wide input.
-        var (press, flag) = button switch
-        {
-            PointerButton.Left => (0x0201u, 0x0001u),
-            PointerButton.Right => (0x0204u, 0x0002u),
-            PointerButton.Middle => (0x0207u, 0x0010u),
-            _ => throw new ArgumentOutOfRangeException(nameof(button))
-        };
-        var coordinates = (nint)((uint)point.Y << 16 | (uint)point.X);
-        const uint block = 1, abortIfHung = 2, errorOnExit = 0x20;
-        if (SendMessageTimeoutW(window, down ? press : press + 1, down ? flag : 0, coordinates,
-                block | abortIfHung | errorOnExit, timeoutMS, out _) != 0) return;
-        var code = Marshal.GetLastPInvokeError() switch
-        {
-            5 => SurfaceError.Permission,
-            1400 => SurfaceError.Stale,
-            1460 => SurfaceError.Timeout,
-            _ => SurfaceError.Unavailable
-        };
-        throw Failure(code, "Windows did not deliver the selected-window button message.");
+        using var dpi = new PhysicalCoordinates();
+        return ScreenToClient(window, ref screen) ? screen : throw Win32Failure("ScreenToClient", SurfaceError.Stale);
     }
+
+    public nint KeyboardWindow(NativeWindow window)
+    {
+        var info = new GuiThreadInfo { Size = Marshal.SizeOf<GuiThreadInfo>() };
+        return GetGUIThreadInfo(0, ref info) && info.Focus != 0 && GetAncestor(info.Focus, 2) == window.Handle
+            && SameProcess(info.Focus, window) ? info.Focus : 0;
+    }
+
+    private static bool SameProcess(nint handle, NativeWindow window) =>
+        GetWindowThreadProcessId(handle, out var pid) != 0 && pid == window.ProcessId;
+
+    public bool Responds(nint window)
+    {
+        const uint block = 1, abortIfHung = 2;
+        if (SendMessageTimeoutW(window, 0, 0, 0, block | abortIfHung, 1_000, out _) != 0) return true; // WM_NULL
+        return Marshal.GetLastPInvokeError() switch
+        {
+            5 => throw Failure(SurfaceError.Permission, "Windows refused a message to the selected window."),
+            1400 => throw Failure(SurfaceError.Stale, "The selected window closed."),
+            _ => false
+        };
+    }
+
+    public bool Post(nint window, uint message, nuint wParam, nint lParam)
+    {
+        if (PostMessageW(window, message, wParam, lParam)) return true;
+        return Marshal.GetLastPInvokeError() switch
+        {
+            1816 => false, // ERROR_NOT_ENOUGH_QUOTA: the queue is full
+            5 => throw Failure(SurfaceError.Permission, "Windows refused a message to the selected window."),
+            1400 => throw Failure(SurfaceError.Stale, "The selected window closed."),
+            _ => throw Failure(SurfaceError.Unavailable, "Windows did not queue a message for the selected window.")
+        };
+    }
+
+    public ushort ScanCode(ushort virtualKey) => (ushort)MapVirtualKeyW(virtualKey, 0);
+
+    public void Activate(nint window) => SetForegroundWindow(window);
 
     public nint Foreground() => GetForegroundWindow();
 
@@ -234,12 +260,18 @@ internal sealed partial class Win32Surface : IWindowNative, IDisplayPointerNativ
     [DllImport("user32.dll")] private static extern nint GetAncestor(nint window, uint flag);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint window);
     [DllImport("user32.dll")] private static extern bool IsIconic(nint window);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int GetWindowTextW(nint window, [Out] char[] text, int count);
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(nint window, int attribute, out int value, int size);
     [DllImport("user32.dll")] private static extern bool GetClientRect(nint window, out Rect rect);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool ScreenToClient(nint window, ref SurfacePoint point);
     [DllImport("user32.dll", SetLastError = true, ExactSpelling = true)]
     private static extern nint SendMessageTimeoutW(nint window, uint message, nuint wParam, nint lParam,
         uint flags, uint timeoutMS, out nuint result);
+    [DllImport("user32.dll", SetLastError = true, ExactSpelling = true)]
+    private static extern bool PostMessageW(nint window, uint message, nuint wParam, nint lParam);
+    [DllImport("user32.dll", ExactSpelling = true)] private static extern uint MapVirtualKeyW(uint code, uint kind);
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(nint window);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(nint window, out Rect rect);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out uint process);
     [DllImport("kernel32.dll", SetLastError = true)] private static extern SafeProcessHandle OpenProcess(uint access, bool inherit, uint process);

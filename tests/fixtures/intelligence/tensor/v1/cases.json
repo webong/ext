@@ -3,6 +3,8 @@
   "about": "Cases of ext.intelligence.tensor/v1, run by every implementation. cases holds a value of a definition in schema.json, and whether it is valid. An invalid value with \"rule\": true passes the schema, and breaks a rule only an implementation can check. envelopes holds an operation's request or response as it travels, in its ext.io/v1 envelope.",
   "cases": [
     {"name": "identity", "definition": "InferRequest", "value": {"root": "/models", "reference": "onnxruntime/identity@v1", "inputs": [{"shape": [1, 2], "format": "float32", "data": "AAAAQAAAQEA="}]}, "valid": true},
+    {"name": "on the GPU", "definition": "InferRequest", "value": {"root": "/models", "reference": "onnxruntime/identity@v1", "inputs": [{"shape": [1, 2], "format": "float32", "data": "AAAAQAAAQEA="}], "device": "gpu"}, "valid": true},
+    {"name": "unknown device", "definition": "InferRequest", "value": {"root": "/models", "reference": "onnxruntime/identity@v1", "inputs": [{"shape": [1, 2], "format": "float32", "data": "AAAAQAAAQEA="}], "device": "cuda"}, "valid": false},
     {"name": "identity result", "definition": "InferResponse", "value": {"outputs": [{"shape": [1, 2], "format": "float32", "data": "AAAAQAAAQEA="}]}, "valid": true},
     {"name": "relative root", "definition": "InferRequest", "value": {"root": "models", "reference": "onnxruntime/identity@v1", "inputs": [{"shape": [1, 2], "format": "float32", "data": "AAAAQAAAQEA="}]}, "valid": false},
     {"name": "reference without a version", "definition": "InferRequest", "value": {"root": "/models", "reference": "onnxruntime/identity", "inputs": [{"shape": [1, 2], "format": "float32", "data": "AAAAQAAAQEA="}]}, "valid": false},

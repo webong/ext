@@ -155,6 +155,35 @@ public sealed partial class WindowSurface
         return await worker.WaitAsync(token).ConfigureAwait(false);
     }
 
+    /// <summary>The longest title, in bytes of UTF-8.</summary>
+    public const int MaxTitleBytes = 1_024;
+
+    /// <summary>
+    /// What a window calls itself, as one line for a person to read, or null when it has no title or closed. It can
+    /// name a person's documents, and identifies nothing.
+    /// </summary>
+    public string? Title(WindowReference target)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        string text;
+        try
+        {
+            text = native.Title(target.Native.Handle);
+            if (!native.MatchesIdentity(target.Native)) return null;
+        }
+        catch (SurfaceException e) when (e.Code is SurfaceError.Stale or SurfaceError.Permission) { return null; }
+        var line = new StringBuilder();
+        var bytes = 0;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            var kept = Rune.IsControl(rune) ? new Rune(' ') : rune;
+            if ((bytes += kept.Utf8SequenceLength) > MaxTitleBytes) break;
+            line.Append(kept);
+        }
+        var title = line.ToString().Trim();
+        return title.Length == 0 ? null : title;
+    }
+
     internal NativeWindow Revalidate(WindowReference target)
     {
         var current = native.Observe(target.Native.Handle);
@@ -189,9 +218,15 @@ internal interface IWindowNative
     NativeWindow Observe(nint handle);
     void Enumerate(uint? processId, Func<nint, bool> visit);
     bool MatchesIdentity(NativeWindow window);
+    string Title(nint window);
     bool CaptureAllowed(nint window);
-    SurfacePoint WindowClientPoint(nint window, SurfacePoint screen);
-    void SendWindowButton(nint window, SurfacePoint point, PointerButton button, bool down, uint timeoutMS);
+    nint HitWindow(NativeWindow window, SurfacePoint screen);
+    SurfacePoint ToClient(nint window, SurfacePoint screen);
+    nint KeyboardWindow(NativeWindow window);
+    bool Responds(nint window);
+    bool Post(nint window, uint message, nuint wParam, nint lParam);
+    ushort ScanCode(ushort virtualKey);
+    void Activate(nint window);
     byte[] Capture(NativeWindow window, int maxBytes, CancellationToken token);
     nint Foreground();
     bool KeyboardTargets(nint window);

@@ -26,6 +26,8 @@ type InferRequest struct {
 	Root      string          `json:"root"`
 	Reference string          `json:"reference"`
 	Inputs    []domain.Tensor `json:"inputs"`
+	// Device is cpu, gpu, npu or neuralEngine, or empty for the provider's default.
+	Device string `json:"device,omitempty"`
 }
 
 type InferResponse struct {
@@ -38,6 +40,11 @@ func (r InferRequest) Validate() error {
 	}
 	if _, err := domain.ReferenceFrom(r.Reference); err != nil {
 		return err
+	}
+	switch r.Device {
+	case "", "cpu", "gpu", "npu", "neuralEngine":
+	default:
+		return fmt.Errorf("%w: unknown device %q", domain.ErrInvalid, r.Device)
 	}
 	if len(r.Inputs) == 0 || len(r.Inputs) > 64 {
 		return fmt.Errorf("%w: expected 1 to 64 input tensors", domain.ErrInvalid)
@@ -130,6 +137,9 @@ func RegisterProvider(registry *author.Registry, provider domain.Provider, autho
 		}
 		if ref.Provider != provider.Name() {
 			return InferResponse{}, fmt.Errorf("%w: model provider does not match guest", domain.ErrInvalid)
+		}
+		if request.Device != "" {
+			return InferResponse{}, fmt.Errorf("%w: this provider can't choose a device", domain.ErrInvalid)
 		}
 		store, err := domain.OpenStore(request.Root)
 		if err != nil {

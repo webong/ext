@@ -10,6 +10,7 @@ counterpart of [`ext-darwin`](../ext-darwin/README.md),
 | [`net`](net/README.md) | Local interface, address, route and resolver observation, without opening a remote connection |
 | [`act/desktop`](act/desktop/README.md) | A headless Wayland compositor: a desktop of its own, with per-window input and capture, and the guest that serves it |
 | [`act/capture/surface`](act/capture/surface/README.md) | Capture and input for one window of the X11 desktop in use, and the guest that serves it with that desktop's windows |
+| [`act/terminal`](act/terminal/README.md) | A program in a pseudo-terminal, confined when it is given a grant, and the guest that serves it |
 
 `act/guest` is what the guests written in C share: `ext.io.pc/v1` as JSON lines, and PNG.
 

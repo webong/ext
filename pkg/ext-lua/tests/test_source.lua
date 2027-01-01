@@ -52,7 +52,8 @@ local function quote(path) return '"' .. path .. '"' end
 
 local function mkdir(path)
   if WINDOWS then
-    assert(os.execute("mkdir " .. quote(path:gsub("/", "\\")) .. " 2>NUL"))
+    local name = quote(path:gsub("/", "\\"))
+    assert(os.execute("if not exist " .. name .. " mkdir " .. name)) -- mkdir fails when it is there already
   else
     assert(os.execute("mkdir -p " .. quote(path)))
   end
@@ -62,6 +63,9 @@ end
 local function tree(files)
   local root = os.tmpname()
   os.remove(root)
+  if WINDOWS and not root:match("^%a:") then -- the older C runtime names it from the root of the drive
+    root = os.getenv("TEMP") .. "\\" .. root:gsub("[^%w]", "")
+  end
   mkdir(root)
   for path, text in pairs(files) do
     local dir = path:match("^(.*)/[^/]*$")

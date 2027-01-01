@@ -6,6 +6,7 @@ const std = @import("std");
 const core_sources = [_][]const u8{
     "src/common.c",   "src/wire.c",  "src/progress.c",      "src/reverse.c",  "src/endpoint.c",
     "src/services.c", "src/guest.c", "src/pledge_sha256.c", "src/packages.c",
+    "src/sandbox_rules.c",
 };
 /// The addon's event streams (lib/pledge/src/event_streams.c), for a target with threads.
 const stream_sources = [_][]const u8{"src/event_streams.c"};

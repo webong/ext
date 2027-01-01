@@ -506,6 +506,8 @@ ext_pledge_status ext_interface_host_open(yyjson_val *config, ext_interface_host
   }
   yyjson_val *backend = yyjson_obj_get(config, "backend");
   const char *kind = yyjson_get_str(yyjson_obj_get(backend, "kind"));
+  yyjson_val *sandbox = yyjson_obj_get(backend, "sandbox");
+  if (yyjson_is_null(sandbox)) sandbox = NULL;
   if (!mode_of(config, "verify", &h->verify_event) || !mode_of(config, "authorize", &h->authorize_event) ||
       !uint32_of(config, "event_timeout_ms", &h->event_timeout_ms) || !kind ||
       (!(descriptor = written(yyjson_obj_get(config, "descriptor"), &descriptor_len)) && strcmp(kind, "socket")))
@@ -579,6 +581,15 @@ ext_pledge_status ext_interface_host_open(yyjson_val *config, ext_interface_host
       }
       s = ext_host_command_config(h->host, handles, fds, count);
     }
+    if (!s && sandbox) {
+      size_t length = 0;
+      char *json = written(sandbox, &length);
+      s = json ? ext_pledge_host_set_sandbox(h->host, (const uint8_t *)json, length) : EXT_PLEDGE_INVALID;
+      free(json);
+    }
+  } else if (sandbox) {
+    s = EXT_PLEDGE_UNSUPPORTED; /* the engine starts no process for it to confine */
+    goto fail;
   } else if (!strcmp(kind, "socket")) {
     int64_t socket;
     yyjson_val *own_clock = yyjson_obj_get(backend, "own_clock");
@@ -932,6 +943,11 @@ ext_pledge_status ext_interface_host_call_cancel(ext_interface_host *h, const ch
     *out = strdup(value);
     *out_len = (size_t)n;
     return *out ? EXT_PLEDGE_OK : EXT_PLEDGE_NOMEM;
+  }
+  if (!strcmp(op, "boundary")) {
+    ext_pledge_buffer b = {0};
+    ext_pledge_status s = ext_pledge_host_boundary(h->host, &b);
+    return s ? s : hand_out(&b, out, out_len);
   }
   if (!strcmp(op, "process_id")) {
     uint64_t pid = 0;

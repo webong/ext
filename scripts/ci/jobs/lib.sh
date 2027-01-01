@@ -164,6 +164,7 @@ ci_host_cases() {
   (
   export EXT_HOST_CASES_TARGETS="$language"
   export PYTHON="python"
+  export EXT_HOST_CONFINE=require # every machine here has a sandbox driver
   # Go binds the other libraries in cengine, whose own tests run elsewhere.
   export LIBRARY_LANGUAGE="${language#go}"
   if [ "$RUNNER_OS" != Windows ]; then

@@ -20,9 +20,17 @@ var result = host.Call("ext.echo", "v1", "echo", new JsonObject { ["value"] = 7 
 - `new Engine(string? path = null)`: the engine from `path`, `EXT_HOST_LIBRARY`, or `libext_pledge_host`
   on the loader path; it must have host ABI 2 (`DllNotFoundException` otherwise). An engine is
   never unloaded.
-- `engine.Process(descriptor, executable, arguments, environment, workingDirectory, stderrBytes, verify, authorize)`:
+- `engine.Process(descriptor, executable, arguments, environment, workingDirectory, stderrBytes, verify, authorize, sandbox)`:
   a JSON-line guest started as `executable` (an absolute path, no shell); `environment` entries are
   `NAME=value`, added to a scrubbed base of `PATH`.
+- `sandbox` confines the guest, and everything it starts, to a grant before it runs:
+  `{"grant": {"filesystem": [{"path": "/opt/echo", "access": ["read", "execute"]}]}, "runner": ["lifecycle.fresh"]}`, with the fields of a
+  [confined launch](../../../lib/pledge/services.md#confined-launches). The guest then gets only the environment named in
+  the launch and the grant, no `PATH`. Nothing runs unconfined instead: `HostException` `unsupported` is a grant
+  this machine cannot enforce, `denied` one that does not let the guest itself run, `invalid` a
+  malformed one. No driver makes the fresh workspace a grant is for: `runner` says the caller does, and
+  `accept` in its place does without. `Boundary()` says what confines a started guest: the sandbox's report,
+  or `process` for one with the user's whole authority and `in-process` for a library.
 - `engine.SharedLibrary(descriptor, path, verify, authorize)`: a guest library that exports the C
   ABI of `ext_pledge_guest.h`, loaded when the host starts, after `verify`, and never unloaded. Its native
   code runs in this process with its full access.

@@ -41,7 +41,7 @@ JsonNode? CallDesktop(string operation, JsonNode? payload, TimeSpan remaining)
 {
     try
     {
-        desktop ??= new UserDesktop(() => WindowSession.Features("available", "available", isolatedDesktop));
+        desktop ??= new UserDesktop(() => WindowSession.Features("available", "available"));
         return JsonNode.Parse(desktop.Call(operation, payload?.ToJsonString() ?? "null", (long)remaining.TotalMilliseconds));
     }
     catch (UserDesktopException error) { throw new RemoteError(error.Code, error.Message); }

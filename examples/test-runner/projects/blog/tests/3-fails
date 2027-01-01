@@ -1,0 +1,3 @@
+#!/bin/sh
+echo "expected a comment, found none"
+exit 3

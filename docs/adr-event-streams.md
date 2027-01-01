@@ -135,7 +135,10 @@ A host saves an item before it acknowledges it. A crash between the two gives it
 the same `seq`, and it skips it.
 
 Ext keeps no journal (decided 2026-12-30). `durable` is for the addon to provide, and the SDKs' own
-buffer is memory only.
+buffer is memory only. What an SDK gives such an addon is the way back in: when the host reads a stream
+the guest does not have, the SDK asks the addon for its work from that position on (`restore` in Python,
+the first to have it), and it tells the addon when the host closed one, so that it can delete what it kept
+(`forget`).
 
 ### 5. When the work does not stop
 

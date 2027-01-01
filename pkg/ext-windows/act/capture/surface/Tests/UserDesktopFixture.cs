@@ -8,7 +8,7 @@ using EXT.IO.Kit.Surface;
 /// </summary>
 internal static class UserDesktopFixture
 {
-    private static JsonObject Features() => WindowSession.Features("available", "available", isolatedDesktop: false);
+    private static JsonObject Features() => WindowSession.Features("available", "available");
 
     internal static void Run()
     {
@@ -47,7 +47,7 @@ internal static class UserDesktopFixture
         var capture = Do(session, "capture", SessionFixture.CaptureRequest(handle))["capture"]!.GetValue<string>();
         Do(session, "bind", request);
         Do(session, "input", SessionFixture.InputRequest(handle, capture));
-        Check(native.ButtonMessages.Count == 2, "a capture outlives binding the same window again");
+        Check(native.Posted.Count == 2, "a capture outlives binding the same window again");
 
         windows += "," + Record(surface.ObserveWindow(43));
         var said = Ask(desktop, "wait", new JsonObject

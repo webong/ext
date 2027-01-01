@@ -6,6 +6,8 @@ import (
 	"image/png"
 	"math"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -14,6 +16,7 @@ const (
 	SessionProtocol        = SessionContractName + "/" + SessionContractVersion
 
 	MaxSessionWindows         = 256
+	MaxSessionTitleBytes      = 1024
 	MaxSessionPixels          = 268_435_456
 	MaxSessionPNGBytes        = 16 << 20
 	MaxSessionTimeoutMS       = 30_000
@@ -62,6 +65,8 @@ func (h SessionHandle) Validate() error {
 type SessionDiscoverRequest struct {
 	PID   int `json:"pid"`
 	Limit int `json:"limit"`
+	// IncludeTitles asks for what each window calls itself, which can name a person's documents.
+	IncludeTitles bool `json:"include_titles,omitempty"`
 }
 
 func (r SessionDiscoverRequest) Validate() error {
@@ -78,6 +83,9 @@ type SessionWindow struct {
 	ID     string        `json:"id"`
 	PID    int           `json:"pid"`
 	Bounds SurfaceBounds `json:"bounds"`
+	// Title is the app's own text, for a person to read. It identifies nothing, and is empty when
+	// the caller did not ask for it, the window has none or the guest may not read it.
+	Title string `json:"title,omitempty"`
 }
 
 func (w SessionWindow) Validate() error {
@@ -89,6 +97,9 @@ func (w SessionWindow) Validate() error {
 	}
 	if w.PID < 1 || w.PID > math.MaxInt32 {
 		return invalid("a discovered window needs a valid PID")
+	}
+	if len(w.Title) > MaxSessionTitleBytes || !utf8.ValidString(w.Title) || strings.ContainsFunc(w.Title, unicode.IsControl) {
+		return invalid("a window title is one line of at most %d bytes", MaxSessionTitleBytes)
 	}
 	return w.Bounds.Validate()
 }
@@ -113,13 +124,16 @@ func (r SessionDiscoverRequest) ValidateResponse(out SessionDiscoverResponse) er
 		if candidate.PID != r.PID || handles[candidate.Window] || ids[candidate.ID] {
 			return invalid("discovered windows must be unique and belong to the requested process")
 		}
+		if candidate.Title != "" && !r.IncludeTitles {
+			return invalid("discovery returned a window title that was not requested")
+		}
 		handles[candidate.Window] = true
 		ids[candidate.ID] = true
 	}
 	return nil
 }
 
-// SessionWindowRequest is used by bind, describe and close.
+// SessionWindowRequest is used by bind, describe, activate and close.
 type SessionWindowRequest struct {
 	Window SessionHandle `json:"window"`
 }

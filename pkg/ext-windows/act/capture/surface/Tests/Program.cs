@@ -116,6 +116,7 @@ using (var timed = surface.OpenPointerSession(target, TimeSpan.FromMilliseconds(
 Check(native.Events is [_, { IsRelease: true }], "expiry releases held input");
 Console.WriteLine("PASS window scope, Go identity, capture bounds and denial, and input cleanup");
 
+AddressedInputChecks.Run();
 SessionFixture.Run();
 UserDesktopFixture.Run();
 await DisplayPointerChecks.Run();
@@ -179,12 +180,16 @@ internal sealed class FakeWindow : IWindowNative
     internal bool Hit = true;
     internal SurfacePoint Cursor;
     internal bool DenyCapture;
+    internal string Caption = "";
     internal int CaptureCount;
     internal int? NextAccepted;
-    internal Action? OnCapture, AfterSend, AfterWindowPress;
+    internal Action? OnCapture, AfterSend;
     internal bool Gone;
-    internal SurfaceError? PressError;
-    internal List<(nint Window, SurfacePoint Point, PointerButton Button, bool Down)> ButtonMessages { get; } = [];
+    internal nint Under = 42, Keyboard = 42; // the control under the pointer, and the one with the keyboard
+    internal bool Hung, RefuseActivation;
+    internal int FullQueue; // how many more messages the window's queue has no room for
+    internal Action<uint>? AfterPost;
+    internal List<(nint Window, uint Message, nuint WParam, nint LParam)> Posted { get; } = [];
     internal List<NativeInput> Events { get; } = [];
 
     public NativeWindow Observe(nint handle)
@@ -199,17 +204,23 @@ internal sealed class FakeWindow : IWindowNative
     }
     public bool MatchesIdentity(NativeWindow window) =>
         !(Gone && window.Handle == 42) && Observe(window.Handle) with { Bounds = window.Bounds } == window;
+    public string Title(nint window) => window == 42 ? Caption : "";
     public bool CaptureAllowed(nint window) => !DenyCapture;
-    public SurfacePoint WindowClientPoint(nint window, SurfacePoint screen) => Hit
-        ? new(screen.X - Window.Bounds.X, screen.Y - Window.Bounds.Y)
-        : throw WindowSurface.Failure(SurfaceError.NotFocused, "Fixture point missed the target.");
-    public void SendWindowButton(nint window, SurfacePoint point, PointerButton button, bool down, uint timeoutMS)
+    public nint HitWindow(NativeWindow window, SurfacePoint screen) => Hit
+        ? Under : throw WindowSurface.Failure(SurfaceError.NotFocused, "Fixture point missed the target.");
+    public SurfacePoint ToClient(nint window, SurfacePoint screen) =>
+        new(screen.X - Window.Bounds.X, screen.Y - Window.Bounds.Y);
+    public nint KeyboardWindow(NativeWindow window) => Focus == window.Handle ? Keyboard : 0;
+    public bool Responds(nint window) => !Hung;
+    public bool Post(nint window, uint message, nuint wParam, nint lParam)
     {
-        ButtonMessages.Add((window, point, button, down));
-        if (!down) return;
-        AfterWindowPress?.Invoke();
-        if (PressError is { } error) throw WindowSurface.Failure(error, "Fixture click failure.");
+        if (FullQueue > 0) { FullQueue--; return false; }
+        Posted.Add((window, message, wParam, lParam));
+        AfterPost?.Invoke(message);
+        return true;
     }
+    public ushort ScanCode(ushort virtualKey) => 0x1c;
+    public void Activate(nint window) { if (!RefuseActivation) Focus = (int)window; }
     public nint Foreground() => Focus;
     public bool KeyboardTargets(nint window) => Focus == window;
     public bool PointerTargets(nint window, SurfacePoint screen) => Hit;

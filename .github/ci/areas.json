@@ -1623,6 +1623,48 @@
             }
           ]
         },
+        "examples": {
+          "lib": true,
+          "tools": [
+            "python",
+            "c"
+          ],
+          "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/**",
+            "lib/ledger/**",
+            "pkg/ext-python/ext_io/**",
+            "examples/test-runner/**",
+            "scripts/python-examples.sh",
+            "scripts/ci/jobs/runtime/python/examples.sh"
+          ],
+          "cells": [
+            {
+              "name": "runtime/python (examples, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/runtime/python/examples.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {
+                "python": "3.13"
+              }
+            },
+            {
+              "name": "runtime/python (examples, macos-latest)",
+              "runner": "macos-latest",
+              "script": "scripts/ci/jobs/runtime/python/examples.sh",
+              "vars": {
+                "OS": "macos-latest"
+              },
+              "setup": {
+                "python": "3.13"
+              },
+              "on_request": true
+            }
+          ]
+        },
         "hosts": {
           "lib": true,
           "main_paths": [
@@ -3752,6 +3794,11 @@
             "pkg/ext-darwin/int/model/**",
             "scripts/ci/jobs/runtime/darwin/swift.sh",
             "pkg/ext-darwin/act/desktop/**",
+            "pkg/ext-darwin/act/terminal/**",
+            "tests/fixtures/system/terminal/**",
+            "examples/terminal/**",
+            "scripts/terminal-cases.py",
+            "scripts/terminal-darwin.sh",
             "pkg/ext-darwin/Sources/ExtUserDesktop/**",
             "pkg/ext-darwin/act/capture/surface/Guest/**",
             "scripts/surface-desktop-darwin.sh",
@@ -4244,6 +4291,10 @@
             "scripts/dotnet/**",
             "scripts/ci/jobs/runtime/windows/desktop.sh",
             "pkg/ext-windows/act/desktop/**",
+            "pkg/ext-windows/act/terminal/**",
+            "tests/fixtures/system/terminal/**",
+            "examples/terminal/**",
+            "scripts/terminal-cases.py",
             "lib/pledge/src/surface_*",
             "lib/pledge/include/ext_pledge_surface.h",
             "pkg/ext-dotnet/EXT.IO.Host/**",
@@ -4297,6 +4348,10 @@
             "pkg/ext-windows/act/clipboard/**",
             "pkg/ext-windows/act/privilege/**",
             "pkg/ext-windows/act/desktop/**",
+            "pkg/ext-windows/act/terminal/**",
+            "tests/fixtures/system/terminal/**",
+            "examples/terminal/**",
+            "scripts/terminal-cases.py",
             "lib/pledge/src/surface_*",
             "lib/pledge/include/ext_pledge_surface.h",
             "pkg/ext-windows/act/capture/surface/**",
@@ -4429,6 +4484,32 @@
               "name": "runtime/linux (compositor, ubuntu-latest)",
               "runner": "ubuntu-latest",
               "script": "scripts/ci/jobs/runtime/linux/compositor.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {},
+              "timeout": 20
+            }
+          ]
+        },
+        "terminal": {
+          "pr_paths": [
+            "pkg/ext-linux/act/terminal/**",
+            "pkg/ext-linux/act/guest/**",
+            "lib/pledge/include/**",
+            "lib/pledge/src/**",
+            "util/**",
+            "tests/fixtures/system/terminal/**",
+            "examples/terminal/**",
+            "scripts/terminal-cases.py",
+            "scripts/linux-terminal.sh",
+            "scripts/ci/jobs/runtime/linux/terminal.sh"
+          ],
+          "cells": [
+            {
+              "name": "runtime/linux (terminal, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/runtime/linux/terminal.sh",
               "vars": {
                 "OS": "ubuntu-latest"
               },

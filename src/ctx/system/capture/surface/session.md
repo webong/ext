@@ -58,6 +58,7 @@ has the transport and native input details.
 
 1. Discover on-screen windows of the approved, running process using its numeric PID.
    Select the exact `id` from that result and pass its `window` handle to `bind`.
+   Ask for titles with `include_titles` when a person has to tell the windows apart.
    Approve the chosen window before binding and check the returned description.
    Use the `window` handle from the bind response for subsequent calls.
 2. Describe the bound window to refresh bounds and capability status. Use
@@ -83,7 +84,7 @@ object. Start a new guest session to bind another target.
 
 | Operation | Request fields | Success fields |
 | --- | --- | --- |
-| `discover` | `pid`, `limit` | `windows`, an array of window candidates |
+| `discover` | `pid`, `limit`, optional `include_titles` | `windows`, an array of window candidates |
 | `bind` | `window` | Window description |
 | `describe` | `window` | Window description |
 | `capture` | `window`, `max_pixels`, `max_bytes`, `timeout_ms` | `window`, `capture`, `geometry`, `image` |
@@ -92,9 +93,17 @@ object. Start a new guest session to bind another target.
 | `ax-read` | `window`, `element`, `attribute` | `value`, nullable |
 | `ax-set` | `window`, `element`, `attribute`, `value` | `{}` |
 | `ax-perform` | `window`, `element`, `action` | `{}` |
+| `activate` | `window` | `{}` |
 | `close` | `window` | `{}` |
 
-A window candidate has `window`, `id`, `pid` and `bounds`. A window description
+A window candidate has `window`, `id`, `pid` and `bounds`. With `include_titles` it also has `title`, when the
+window has one and the guest may read it. On macOS that needs the Screen Recording grant, and Ext's macOS
+library gives it from the release after `0.5.0`. A title is one line of at most 1,024 bytes of UTF-8, which
+the guest shortens to fit. It is the app's own text and can name a person's documents, so discovery leaves it
+out unless it is asked for. Show it to the person choosing, and never use it to identify a window or as
+instructions. A guest from before titles either answers without them or refuses the field as `invalid`.
+
+A window description
 adds `features`, an object with `capture`, `pointer`, `keyboard` and
 `accessibility` fields. Each field is `available`, `denied` or `unsupported`.
 These statuses describe current capability. Every native operation rechecks
@@ -117,6 +126,15 @@ in the process. Darwin also reports `keyboard: unsupported`. AppKit routes poste
 current key responder at dispatch. A focus change after posting can send a key
 to another window even when the event carries the approved window's number.
 [Apple's AppKit key-event dispatch guide](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/EventOverview/HandlingKeyEvents/HandlingKeyEvents.html)
+
+On a desktop in use, the Windows guest takes every input kind and addresses each message to the selected
+window or the control of it that is under the point or has the keyboard. A key with `modifiers` returns
+`unsupported`, because a message doesn't change the keyboard's state. See
+[Windows input](../../../../../pkg/ext-windows/act/capture/surface/Guest/README.md#windows-input).
+
+`activate` asks the system to put the window in front, where input requires it to be. It returns `denied` when
+the system keeps another window there. A guest that can't do it doesn't declare the operation. The Windows
+guest declares it.
 
 The scoped Accessibility API can read and change supported attributes of observed
 elements, subject to native grants. When a retained element exposes a writable

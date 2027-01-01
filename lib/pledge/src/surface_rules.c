@@ -243,7 +243,8 @@ static const char *check_open(yyjson_val *p) {
 }
 static const char *check_discover(yyjson_val *p) {
   if (!in_range(p, "pid", 1, INT32_MAX)) return "the PID is out of range";
-  return in_range(p, "limit", 1, 256) ? NULL : "the limit must be from 1 to 256";
+  if (!in_range(p, "limit", 1, 256)) return "the limit must be from 1 to 256";
+  return flag(p, "include_titles") ? NULL : "include_titles must be a boolean";
 }
 static const char *check_windows(yyjson_val *p) {
   return in_range(p, "limit", 1, EXT_PLEDGE_SURFACE_MAX_WINDOWS) ? NULL : "the limit must be from 1 to 256";
@@ -282,7 +283,7 @@ static const struct rule {
     {DESKTOP_CONTRACT, "wait", " desktop after events limit timeout_ms ", "desktop", EXT_PLEDGE_SURFACE_MAX_TIMEOUT_MS, check_wait},
     {DESKTOP_CONTRACT, "detach", " desktop ", "desktop", 0, NULL},
     {DESKTOP_CONTRACT, "destroy", " desktop ", "desktop", 0, NULL},
-    {SESSION_CONTRACT, "discover", " pid limit ", NULL, 0, check_discover},
+    {SESSION_CONTRACT, "discover", " pid limit include_titles ", NULL, 0, check_discover},
     {SESSION_CONTRACT, "bind", " window ", "window", 0, NULL},
     {SESSION_CONTRACT, "describe", " window ", "window", 0, NULL},
     {SESSION_CONTRACT, "capture", " window max_pixels max_bytes timeout_ms ", "window", EXT_PLEDGE_SURFACE_MAX_TIMEOUT_MS, check_capture},
@@ -291,6 +292,7 @@ static const struct rule {
     {SESSION_CONTRACT, "ax-read", " window element attribute ", "window", 0, check_ax_read},
     {SESSION_CONTRACT, "ax-set", " window element attribute value ", "window", 0, check_ax_set},
     {SESSION_CONTRACT, "ax-perform", " window element action ", "window", 0, check_ax_perform},
+    {SESSION_CONTRACT, "activate", " window ", "window", 0, NULL},
     {SESSION_CONTRACT, "close", " window ", "window", 0, NULL},
     {CONTROL_CONTRACT, "capture", " target max_pixels max_bytes timeout_ms ", NULL, 3600000, check_target_capture},
     {CONTROL_CONTRACT, "input", " target input max_text_runes timeout_ms ", NULL, 3600000, check_target_input},

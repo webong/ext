@@ -312,6 +312,38 @@ final class Host
         return \FFI::string($buffer, min($length->cdata, self::STDERR_CAPACITY));
     }
 
+    /**
+     * Engine::process() confines its guest with this, before the host starts.
+     *
+     * @internal
+     */
+    public function confine(string $sandbox): void
+    {
+        $status = $this->ffi->ext_pledge_host_set_sandbox($this->live('sandbox'), $sandbox, \strlen($sandbox));
+        if ($status !== 0) {
+            throw HostError::of($status, 'sandbox');
+        }
+    }
+
+    /**
+     * What confines the guest of a started host: the report of its sandbox, or
+     * {"boundary":"process"} for a guest with the user's whole authority and
+     * {"boundary":"in-process"} for a library in this process.
+     */
+    public function boundary(): \stdClass
+    {
+        $out = $this->ffi->new('ext_pledge_buffer');
+        $status = $this->ffi->ext_pledge_host_boundary($this->live('boundary'), \FFI::addr($out));
+        if ($status !== 0) {
+            throw HostError::of($status, 'boundary');
+        }
+        try {
+            return Json::decode(\FFI::string($out->data, $out->len));
+        } finally {
+            $this->ffi->ext_pledge_buffer_free(\FFI::addr($out));
+        }
+    }
+
     /** Frees the host. Once is enough; again is harmless. */
     public function destroy(): void
     {

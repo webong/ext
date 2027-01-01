@@ -47,6 +47,17 @@ in service-owned structures are rejected. Unknown operations return
 | `peer.directory.request.validate` | `ext.peer.directory/v1` `list` request | The request |
 | `peer.directory.answer` | `{directory,request,bindings,maxBytes?}` | `{bindings,truncated}` |
 | `peer.directory.result.check` | `{directory,request,result}` | The result |
+| `sandbox.boundary.accept` | `{accepted?,boundary}` | `null` |
+| `sandbox.policy.validate` | Policy | The policy |
+| `sandbox.grant` | `{request,policy}` | `{grant,refused}` |
+| `sandbox.required` | Grant | The classes it needs enforced |
+| `sandbox.capabilities.validate` | Capabilities | The capabilities |
+| `sandbox.enforce` | `{grant,capabilities,accept?}` | `{code,outcome}` |
+| `sandbox.report.validate` | Report | The report |
+| `sandbox.sandboxed` | Report | Whether it was sandboxed |
+| `sandbox.plan` | `{request,policy,accepted?,capabilities,acceptUnenforced?}` | `{code,report}` |
+| `sandbox.admit` | `{report,accept,policy}` | `null` |
+| `sandbox.admission.request.validate` | `ext.sandbox.admission/v1` `run` request | The request |
 
 Requirements use `{contract:{name,version},operation,identity?,provider?}`.
 `provider` selects a package ID across revisions; a nonempty selector and an
@@ -140,6 +151,132 @@ so an identifier such as `a/../b` or `a//b` is valid. Nothing in the engine
 builds a filesystem path from one. A binding or application that does, for
 example to place an installed package in a directory, must encode it first (the
 Go store replaces `/` with `%2f`) and must not join it into a path as written.
+
+## Sandbox rules
+
+The contract of [the sandboxing ADR](../../docs/adr-sandboxing.md), held to
+`testdata/v1/sandbox-cases.json`. These operations decide; none of them confines anything or looks at
+the machine.
+
+A **policy** is what code may touch, and everything it leaves out is denied. One shape serves as the
+request (what a package needs), the policy (what the caller allows) and the grant:
+
+```json
+{
+  "filesystem": [{"path": "/work", "access": ["read", "write"]}],
+  "network": {"mode": "proxy", "hosts": [{"host": "api.example.com", "port": 443}]},
+  "process": {"children": true},
+  "devices": ["gpu/0"],
+  "resources": {"memoryBytes": 1073741824, "wallTimeMs": 60000},
+  "environment": {"names": ["HOME"], "entries": ["LANG=C"], "secrets": [{"name": "TOKEN", "ref": "keychain:token"}]},
+  "lifecycle": {"mode": "workspace", "name": "w1"},
+  "desktop": {"mode": "own"}
+}
+```
+
+- `sandbox.grant` is the overlap of a request and a policy, with what was refused. A request never
+  grants anything, and the values it gives for the environment are never used. To grant a policy as it
+  stands, pass it as the request too. A policy whose lifecycle keeps or restores state must name it.
+- `sandbox.enforce` checks a grant against the **capabilities** of what will run it:
+  `{boundary, driver?, classes: {name: {enforced, reason?}}}`. A class that is not listed is not
+  enforced. A grant that needs one the caller did not `accept` unenforced must not run. That is an
+  answer rather than a failure, so that the caller can show which: its `code` is `"unsupported"`, and
+  `null` when the launch may go ahead. **Check `code`.**
+- `sandbox.plan` is the whole decision before a launch: the boundary is accepted (else
+  `EXT_PLEDGE_DENIED`), the grant computed and its enforcement checked. It answers with `code` as
+  `sandbox.enforce` does, and with the **report** to record.
+- `sandbox.admit` decides on a report another runner made: it is well formed, its boundary is one of
+  `accept`, it is sandboxed (`confined`, `runtime`, `container` or `kernel`, every class enforced,
+  neither an open network nor the user's desktop) and its grant stays within `policy`.
+  `EXT_PLEDGE_DENIED` is a report that does not meet them. A report states its `grant` and `enforced`
+  even when they are empty.
+
+Unknown fields are refused, and a `null` field means the same as one left out.
+
+## Confined launches
+
+These start or describe real processes, so they are in the host library only, not among the pure
+services. A launch that names a `sandbox` is confined by an OS driver before the program runs, for good,
+with everything it starts:
+
+```json
+{"grant": {"filesystem": [{"path": "/opt/tool", "access": ["read", "execute"]}]}, "runner": ["lifecycle.fresh"]}
+```
+
+- Where it goes: the `backend` of a `host` (`process` and `command`), a graph package's `launch`, and
+  `process_start` of a command graph or scope. In C, `ext_pledge_host_set_sandbox`.
+- `grant` is a policy as above. `accept` lists the classes to run without, `runner` the ones the caller
+  enforces itself (a fresh workspace, a wall clock). A grant is for a fresh workspace unless it says
+  otherwise, and no driver makes one: name `lifecycle.fresh` in `runner` when each run gets its own, or in
+  `accept` to do without. `secrets` gives the values of the grant's secrets by
+  name. `driver` picks one by name when there are several. `desktop` gives the sockets of a desktop of the
+  program's own (`runtime_dir`, `x11_dir`). `report_fd` is a descriptor the child writes
+  `{"report":...}` and a newline to, once it is confined and before the program can write anything.
+- **Nothing runs unconfined.** `EXT_PLEDGE_UNSUPPORTED` is a class nobody enforces here, or a platform
+  without a driver; `EXT_PLEDGE_DENIED` a grant that does not let the program itself be executed;
+  `EXT_PLEDGE_IO` an OS that refused. `sandbox_prepare` answers the same without starting anything, with
+  the report that says which class is missing. `sandbox_drivers` lists what this machine enforces.
+- **A launch without a `sandbox` runs as before, with the user's whole authority, and says so**:
+  `boundary` (a host), `process_boundary` (a command node) and `observe` (a graph) answer
+  `{"boundary":"process"}`, or the full report of a confined one.
+- The program's environment is what the launch gives, then the grant's `entries` and secrets. A name may
+  appear once. A confined guest gets no `PATH` from the host.
+- Only the descriptors the launch names are open in the program.
+- A command may have both a `sandbox` and a `terminal`. The terminal is the launch's, not the grant's: the
+  program may use it and open it by name (`/dev/tty`), and no other.
+- A path in a grant covers what is below it. It is matched after links are resolved, so give the real
+  path: on macOS `/private/tmp`, not `/tmp`. On Linux a path that does not exist at launch grants
+  nothing.
+- What a program needs to start, the system's libraries and its loader (read only), `/dev/null`,
+  `/dev/zero` and the random devices, is always there and is not part of the report's grant.
+- A confined program may signal itself and what it started, and nothing else of the user's. On Linux that
+  takes Landlock ABI 6 (Linux 6.12): an older kernel lets it signal the user's other processes.
+- **Named hosts** (`"network": {"mode": "proxy", "hosts": [...]}`) go through an HTTP proxy the engine runs for
+  that one launch, and nothing else of the network is reachable: on Linux the program is in a network of its
+  own that holds only the proxy, and on macOS the one port it may connect to is the proxy's. The program
+  finds it in `HTTP_PROXY`, `HTTPS_PROXY` and the same names in lower case, which the launch may then not set
+  itself. It takes `CONNECT host:port` and `http://` requests; a host and port the grant does not name is
+  answered 403 and is never looked up. A named host is matched as it is written, so its address is another
+  host. A name that leads to a loopback or link-local address is refused, unless the grant says
+  `localhost` or the address. A program that ignores those variables has no network. On macOS a program
+  that leaves checking certificates to the system (Apple's `curl`) cannot, since that service would
+  fetch what a certificate names from outside the sandbox; one that reads its own certificates can.
+- A grant confines a process the engine starts. A guest inside the host's process, a shared library or
+  source the host interprets itself, has the host's access and takes no grant: a `sandbox` on any other
+  backend is refused. An interpreter started as a process is confined like any program, and its grant
+  must let it read the source.
+
+| | Linux | macOS | Windows |
+|---|---|---|---|
+| driver | `landlock` (Landlock, seccomp, limits, namespaces) | `seatbelt` | `appcontainer` (AppContainer, a job) |
+| files, devices, environment | yes | yes | yes |
+| no network, open network | yes | yes | yes |
+| named hosts | where unprivileged namespaces are allowed | yes | yes |
+| no child processes | yes | yes | yes |
+| CPU time, open files | yes | yes | no |
+| memory | yes | no | yes |
+| CPU share, process count | no | no | yes |
+| a desktop of its own | where unprivileged namespaces are allowed | no | no |
+
+Ports, wall time and total bytes written are enforced by no driver yet. Android and iOS have none, so there
+every launch with a `sandbox` is refused.
+
+On Windows:
+
+- A container reads what Windows opens to every app, which is the system and `C:\Program Files`, whatever the
+  grant says. That is this platform's "what a program needs to start".
+- A granted path names the container in its access list while the program runs, and no longer once the
+  launch is closed. For a large directory Windows takes time to do that to everything below it. A path whose
+  access list the user may not change is refused, unless the container has the access already.
+- `LOCALAPPDATA`, `TEMP` and `TMP` are always there and name a folder of the container's own, which the
+  program may write and which is deleted with it. Windows finds it through the host's own `LOCALAPPDATA`.
+- A program that may not start others has no console, not even a hidden one: Windows would have to start a
+  process for it. Its standard input, output and error are the launch's as ever.
+- The program needs `SystemRoot` in its environment to use the network, as any Windows program does.
+- Neither an open network nor a grant of hosts lets the program connect to this machine directly, so a
+  `command` guest cannot be confined; a `process` guest can.
+- It can neither read nor write the clipboard, and cannot open the `NUL` device by name.
+- `report_fd` is a `HANDLE`, which the engine writes before the program runs.
 
 ## Native integrity functions
 

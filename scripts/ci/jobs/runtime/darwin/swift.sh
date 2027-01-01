@@ -56,6 +56,7 @@ scripts/clipboard-macos.sh
 scripts/audio-macos.sh
 scripts/pointer-provider.sh
 scripts/surface-desktop-darwin.sh
+scripts/terminal-darwin.sh
 )
 ci_import_env
 fi

@@ -6,6 +6,7 @@
 #define _XOPEN_SOURCE 700
 #include "progress.h"
 #include "reverse.h"
+#include "sandbox_rules.h"
 #include "wire.h"
 #include <assert.h>
 #include <stdio.h>
@@ -419,6 +420,154 @@ static void test_privilege(const char *dir) {
   printf("%zu privilege cases\n", checked);
 }
 
+/* The sandbox contract (docs/adr-sandboxing.md): each section of sandbox-cases.json is one sandbox.*
+ * operation. Returns what it answered, for the caller to free, or NULL when it failed. */
+static yyjson_doc *sandbox_call(const char *op, yyjson_val *input, const char **code) {
+  size_t len;
+  char *text = yyjson_val_write(input, 0, &len);
+  assert(text);
+  ext_pledge_buffer out = {0};
+  ext_pledge_status got = ext_pledge_services_call(op, (const uint8_t *)text, len, &out);
+  *code = ext_pledge_code_name(got);
+  yyjson_doc *answer = got ? NULL : ext_parse(out.data, out.len);
+  assert(got || answer);
+  free(text);
+  ext_pledge_buffer_free(&out);
+  return answer;
+}
+/* A case's own fields that are the operation's input. */
+static yyjson_doc *sandbox_input(yyjson_val *c, const char *const *fields) {
+  yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
+  yyjson_mut_val *o = yyjson_mut_obj(doc);
+  for (; *fields; fields++)
+    if (yyjson_obj_get(c, *fields)) assert(yyjson_mut_obj_add_val(doc, o, *fields, yyjson_val_mut_copy(doc, yyjson_obj_get(c, *fields))));
+  yyjson_mut_doc_set_root(doc, o);
+  yyjson_doc *read = yyjson_mut_doc_imut_copy(doc, NULL);
+  yyjson_mut_doc_free(doc);
+  return read;
+}
+static void test_sandbox(const char *dir) {
+  static const struct {
+    const char *section, *op, *fields[6], *whole, *result;
+  } sections[] = {
+      {"accept", "sandbox.boundary.accept", {"accepted", "boundary"}, NULL, NULL},
+      {"validate", "sandbox.policy.validate", {0}, "policy", NULL},
+      {"grant", "sandbox.grant", {"request", "policy"}, NULL, NULL},
+      {"required", "sandbox.required", {0}, "grant", "classes"},
+      {"capabilities", "sandbox.capabilities.validate", {0}, "capabilities", NULL},
+      {"enforce", "sandbox.enforce", {"grant", "capabilities", "accept"}, NULL, "outcome"},
+      {"report", "sandbox.report.validate", {0}, "report", NULL},
+      {"sandboxed", "sandbox.sandboxed", {0}, "report", "sandboxed"},
+      {"plan", "sandbox.plan", {"request", "policy", "accepted", "capabilities", "acceptUnenforced"}, NULL, "report"},
+      {"admit", "sandbox.admit", {"report", "accept", "policy"}, NULL, NULL},
+      {"admissionRequest", "sandbox.admission.request.validate", {0}, "request", NULL},
+  };
+  size_t total = 0;
+  yyjson_doc *doc = load(dir, "sandbox-cases.json");
+  yyjson_val *root = yyjson_doc_get_root(doc), *c, *v;
+  size_t i, n;
+  yyjson_arr_foreach(yyjson_obj_get(root, "boundaries"), i, n, v) assert(ext_sandbox_boundary(v) == (int)i);
+  assert(n == EXT_SANDBOX_BOUNDARIES);
+  yyjson_arr_foreach(yyjson_obj_get(root, "classes"), i, n, v) assert(ext_sandbox_class(v) == (int)i);
+  assert(n == EXT_SANDBOX_CLASSES);
+  for (size_t s = 0; s < sizeof sections / sizeof *sections; s++) {
+    yyjson_val *cases = yyjson_obj_get(root, sections[s].section);
+    assert(yyjson_arr_size(cases));
+    yyjson_arr_foreach(cases, i, n, c) {
+      const char *want = yyjson_get_str(yyjson_obj_get(c, "code")), *code, *decided = NULL;
+      yyjson_doc *built = sections[s].whole ? NULL : sandbox_input(c, sections[s].fields);
+      yyjson_doc *answer = sandbox_call(sections[s].op, built ? yyjson_doc_get_root(built) : yyjson_obj_get(c, sections[s].whole), &code);
+      yyjson_val *got = yyjson_doc_get_root(answer);
+      if (!strcmp(sections[s].section, "enforce") || !strcmp(sections[s].section, "plan")) {
+        decided = yyjson_get_str(yyjson_obj_get(got, "code"));
+        got = yyjson_obj_get(got, sections[s].result);
+      }
+      if (strcmp(decided ? decided : code, want ? want : "ok"))
+        mismatch(sections[s].section, c, decided ? decided : code);
+      if (!strcmp(sections[s].section, "grant") && !want) {
+        if (!yyjson_equals(yyjson_obj_get(got, "grant"), yyjson_obj_get(c, "grant"))) mismatch("grant", c, "the grant differs");
+        if (!yyjson_equals(yyjson_obj_get(got, "refused"), yyjson_obj_get(c, "refused"))) mismatch("grant", c, "what was refused differs");
+        yyjson_doc *again = sandbox_call("sandbox.policy.validate", yyjson_obj_get(got, "grant"), &code);
+        if (!again) mismatch("grant", c, "the grant does not validate");
+        yyjson_doc_free(again);
+      } else if (sections[s].result && yyjson_obj_get(c, sections[s].result) && !yyjson_equals(got, yyjson_obj_get(c, sections[s].result)))
+        mismatch(sections[s].section, c, "the answer differs");
+      yyjson_doc_free(answer);
+      yyjson_doc_free(built);
+      total++;
+    }
+  }
+  yyjson_arr_foreach(yyjson_obj_get(root, "admissionResult"), i, n, c) {
+    const char *code;
+    yyjson_doc *answer = sandbox_call("sandbox.report.validate", yyjson_obj_get(yyjson_obj_get(c, "result"), "report"), &code);
+    if (!answer) mismatch("admissionResult", c, code);
+    yyjson_doc_free(answer);
+    total++;
+  }
+  assert(!failures);
+  yyjson_doc_free(doc);
+  printf("%zu sandbox cases\n", total);
+}
+
+/* Each bound of a policy, at it and one past it: too large to write out as cases. */
+static void sandbox_bound(const char *before, const char *item, int first, int count, const char *after, int valid) {
+  size_t size = strlen(before) + strlen(after) + (size_t)count * (strlen(item) + 8) + 1, at;
+  char *text = malloc(size), one[256];
+  assert(text);
+  at = (size_t)snprintf(text, size, "%s", before);
+  for (int i = 0; i < count; i++) {
+    snprintf(one, sizeof one, item, i + first);
+    at += (size_t)snprintf(text + at, size - at, "%s", one);
+  }
+  at += (size_t)snprintf(text + at, size - at, "%s", after);
+  assert(at < size);
+  ext_pledge_buffer out = {0};
+  ext_pledge_status got = ext_pledge_services_call("sandbox.policy.validate", (const uint8_t *)text, at, &out);
+  if (got != (valid ? EXT_PLEDGE_OK : EXT_PLEDGE_INVALID)) {
+    fprintf(stderr, "%s x%d %s: %s\n", before, count, after, ext_pledge_code_name(got));
+    failures++;
+  }
+  ext_pledge_buffer_free(&out);
+  free(text);
+}
+static void test_sandbox_bounds(void) {
+  static const struct {
+    const char *before, *item, *after;
+    int max;
+  } lists[] = {
+      {"{\"filesystem\":[{\"path\":\"/p\",\"access\":[\"read\"]}", ",{\"path\":\"/p%d\",\"access\":[\"read\"]}", "]}", 255},
+      {"{\"network\":{\"mode\":\"ports\",\"ports\":[65535", ",%d", "]}}", 255},
+      {"{\"network\":{\"mode\":\"proxy\",\"hosts\":[{\"host\":\"h\",\"port\":1}", ",{\"host\":\"h%d.example\",\"port\":443}", "]}}", 255},
+      {"{\"devices\":[\"d\"", ",\"d%d\"", "]}", 63},
+      {"{\"environment\":{\"names\":[\"N\"", ",\"N%d\"", "]}}", 255},
+      {"{\"environment\":{\"secrets\":[{\"name\":\"S\",\"ref\":\"r\"}],\"entries\":[\"E=\"", ",\"E%d=v\"", "]}}", 254},
+      /* One long value: the item is a letter, and max is what fits after the letters already there. */
+      {"{\"filesystem\":[{\"access\":[\"read\"],\"path\":\"/", "a", "\"}]}", 4095},
+      {"{\"network\":{\"mode\":\"proxy\",\"hosts\":[{\"port\":1,\"host\":\"", "a", ".com\"}]}}", 63},
+      {"{\"devices\":[\"", "d", "\"]}", 128},
+      {"{\"environment\":{\"names\":[\"", "N", "\"]}}", 256},
+      {"{\"environment\":{\"entries\":[\"A=", "v", "\"]}}", 32766},
+      {"{\"environment\":{\"secrets\":[{\"name\":\"A\",\"ref\":\"", "r", "\"}]}}", 1024},
+      {"{\"lifecycle\":{\"mode\":\"workspace\",\"name\":\"", "n", "\"}}", 256},
+  };
+  for (size_t i = 0; i < sizeof lists / sizeof *lists; i++) {
+    sandbox_bound(lists[i].before, lists[i].item, 1, lists[i].max, lists[i].after, 1);
+    sandbox_bound(lists[i].before, lists[i].item, 1, lists[i].max + 1, lists[i].after, 0);
+  }
+  /* 253 bytes of host: three labels of 63 and one of 61. */
+  for (int last = 61; last <= 62; last++) {
+    char host[300] = "", policy[400];
+    for (int label = 0; label < 4; label++) {
+      size_t at = strlen(host);
+      memset(host + at, 'a', label < 3 ? 63 : (size_t)last);
+      strcpy(host + at + (label < 3 ? 63 : last), label < 3 ? "." : "");
+    }
+    snprintf(policy, sizeof policy, "{\"network\":{\"mode\":\"proxy\",\"hosts\":[{\"port\":1,\"host\":\"%s\"}]}}", host);
+    sandbox_bound(policy, "", 0, 0, "", last == 61);
+  }
+  assert(!failures);
+}
+
 int main(int argc, char **argv) {
   assert(argc == 2);
   test_frames(argv[1]);
@@ -436,6 +585,8 @@ int main(int argc, char **argv) {
   test_services(argv[1], "execution-cases.json");
   test_services(argv[1], "mobile-peer-cases.json");
   test_peer_directory(argv[1]);
+  test_sandbox(argv[1]);
+  test_sandbox_bounds();
   puts("fixture checks passed");
   return 0;
 }

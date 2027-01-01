@@ -1,7 +1,10 @@
 #define _GNU_SOURCE
 #include "channel.h"
 #include "command_socket.h"
+#include "confine.h"
+#include "egress.h"
 #include "runtime.h"
+#include "session_posix.h"
 #include <errno.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -13,6 +16,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/types.h>
+#include <sys/ioctl.h>
 #ifdef __linux__
 #include <sys/syscall.h>
 #endif
@@ -37,11 +41,13 @@ struct ext_channel {
   pid_t pid;
   ext_command_socket *command;
   int observed, exit_code, group;
+  int session; /* it leads a session of its own, with a terminal */
   int life_fd;
   int tty_fd;
   pid_t tty_previous;
   pid_t guardian;
   int fd, stderr_fd;
+  struct ext_egress *egress; /* of a confined child whose grant names hosts */
   pthread_mutex_t mu; /* guards the retained stderr and watch id */
   ext_runtime *runtime;
   uint64_t stderr_watch;
@@ -193,7 +199,7 @@ static int terminal_group(int fd, pid_t group) {
 }
 
 static int terminal_acquire(ext_channel *c, const ext_launch *launch) {
-  if (!launch->command)
+  if (!launch->command || launch->terminal)
     return 0;
   int input = (int)launch->standard[0];
   pid_t foreground = tcgetpgrp(input);
@@ -214,15 +220,317 @@ static int terminal_acquire(ext_channel *c, const ext_launch *launch) {
   return 0;
 }
 
+#if defined(EXT_CONFINE_SEATBELT) || defined(EXT_CONFINE_LANDLOCK)
+/* A child that does something between being forked and becoming the program: it is confined (confine.h),
+ * or takes a terminal, or both. */
+typedef struct {
+  const ext_launch *launch;
+  char *const *environment;
+  const ext_confinement *confinement;
+  ext_pledge_status refused; /* why the driver would not make the confinement ready, before any child */
+  int error_fd, report_fd;
+  int gate[2]; /* for a grant of named hosts: the child waits at [1] until the proxy serves */
+  ext_egress *egress;
+  const posix_spawnattr_t *attributes;
+#if defined(EXT_CONFINE_SEATBELT)
+  posix_spawn_file_actions_t actions; /* posix_spawn itself replaces the child */
+#endif
+  int from[65], to[65]; /* the descriptors it is given; it closes the rest */
+  size_t moves;
+  long limit;
+} early_child;
+
+static int write_all(int fd, const char *data, size_t length) {
+  while (length) {
+    ssize_t n = write(fd, data, length);
+    if (n < 0 && errno == EINTR)
+      continue;
+    if (n <= 0)
+      return n < 0 ? errno : EIO;
+    data += n;
+    length -= (size_t)n;
+  }
+  return 0;
+}
+/* {"report":...}, the line cto exec's callers read. Sent from the child, once it is confined and before
+ * the program can write anything. */
+static int send_report(const early_child *k) {
+  if (!k->launch->sandbox || k->report_fd < 0)
+    return 0;
+  const ext_sandbox *s = k->launch->sandbox;
+  int error = write_all(k->report_fd, "{\"report\":", 10);
+  if (!error)
+    error = write_all(k->report_fd, s->report, s->report_len);
+  return error ? error : write_all(k->report_fd, "}\n", 2);
+}
+
+#ifdef MSG_NOSIGNAL
+#define GATE_FLAGS MSG_NOSIGNAL
+#else
+#define GATE_FLAGS 0
+#endif
+/* A session has no terminal when it is made, and its leader takes one. */
+static int take_terminal(const early_child *k) {
+  return setsid() < 0 || ioctl(k->from[0], TIOCSCTTY, 0) ? errno : 0;
+}
+static int confine_child(const early_child *k) {
+  if (!k->launch->sandbox)
+    return 0;
+  int error = k->launch->sandbox->driver->apply(k->confinement, k->gate[1]);
+  char open;
+  ssize_t n = 1;
+  if (!error && k->gate[1] >= 0)
+    while ((n = read(k->gate[1], &open, 1)) < 0 && errno == EINTR) {
+    }
+  return error ? error : n == 1 ? 0 : EIO;
+}
+/* The parent's half: takes the listener and starts the proxy, then lets the child go on. When it cannot,
+ * the gate closes and the child gives up. */
+static void open_gate(early_child *k) {
+  const ext_sandbox *s = k->launch->sandbox;
+  close(k->gate[1]);
+  k->gate[1] = -1;
+  int listener = s->driver->listener((ext_confinement *)k->confinement, k->gate[0]);
+  char open = 1;
+  if (listener >= 0 && !ext_egress_open(yyjson_obj_get(yyjson_obj_get(s->grant, "network"), "hosts"), listener, &k->egress))
+    while (send(k->gate[0], &open, 1, GATE_FLAGS) < 0 && errno == EINTR) {
+    }
+  close(k->gate[0]);
+  k->gate[0] = -1;
+}
+
+#if defined(EXT_CONFINE_SEATBELT)
+/* Its own actions: replacing a process, posix_spawn closes what is close-on-exec before it runs them, so
+ * they may name only what become clears that from. */
+static int plan_child(early_child *k) {
+  const ext_launch *launch = k->launch;
+  int error = posix_spawn_file_actions_init(&k->actions);
+  if (error)
+    return error;
+  for (size_t i = 0; i < k->moves && !error; i++)
+    error = posix_spawn_file_actions_adddup2(&k->actions, k->from[i], k->to[i]);
+  for (size_t i = 0; i < k->moves && !error; i++)
+    if (!i || k->from[i] != k->from[i - 1])
+      error = posix_spawn_file_actions_addclose(&k->actions, k->from[i]);
+  if (!error && !launch->command && !launch->capture_stderr && fcntl(STDERR_FILENO, F_GETFD) >= 0)
+    error = posix_spawn_file_actions_addinherit_np(&k->actions, STDERR_FILENO);
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
+  if (!error && launch->directory)
+    error = posix_spawn_file_actions_addchdir_np(&k->actions, launch->directory);
+#pragma GCC diagnostic pop
+  if (error)
+    posix_spawn_file_actions_destroy(&k->actions);
+  return error;
+}
+static void drop_plan(early_child *k) { posix_spawn_file_actions_destroy(&k->actions); }
+static int become(const early_child *k) {
+  int error = k->launch->terminal ? take_terminal(k) : 0;
+  if (!error)
+    error = confine_child(k);
+  if (!error)
+    error = send_report(k);
+  for (size_t i = 0; i < k->moves && !error; i++)
+    if (fcntl(k->from[i], F_SETFD, 0))
+      error = errno;
+  /* The attributes make this an exec: it returns only when it fails. */
+  return error ? error
+               : posix_spawn(NULL, k->launch->path, &k->actions, k->attributes,
+                             k->launch->arguments, k->environment);
+}
+#else
+static int plan_child(early_child *k) {
+  (void)k;
+  return 0;
+}
+static void drop_plan(early_child *k) { (void)k; }
+static void close_between(unsigned first, unsigned last, long limit) {
+  if (first > last)
+    return;
+#if defined(__linux__) && defined(SYS_close_range)
+  if (!syscall(SYS_close_range, first, last, 0u))
+    return;
+#endif
+  for (long fd = first; fd < limit && fd <= (long)last; fd++)
+    close((int)fd);
+}
+/* As posix_spawn would do it, with the confinement before the program. Descriptors first, so the
+ * confinement cannot be reached through one, and system calls only. */
+static int become(const early_child *k) {
+  const ext_launch *launch = k->launch;
+  sigset_t none;
+  sigemptyset(&none);
+  int error = launch->terminal ? take_terminal(k) : setpgid(0, 0) ? errno : 0;
+  if (error)
+    return error;
+  for (int signal = 1; signal < NSIG; signal++) {
+    struct sigaction now;
+    if (!sigaction(signal, NULL, &now) && (signal == SIGPIPE || launch->terminal || now.sa_handler != SIG_IGN)) {
+      struct sigaction plain;
+      memset(&plain, 0, sizeof plain);
+      plain.sa_handler = SIG_DFL;
+      sigaction(signal, &plain, NULL);
+    }
+  }
+  for (size_t i = 0; i < k->moves; i++)
+    if (dup2(k->from[i], k->to[i]) < 0)
+      return errno;
+  if ((error = confine_child(k)))
+    return error;
+  if (launch->directory && chdir(launch->directory))
+    return errno;
+  for (int fd = 3; fd < 65; fd++) {
+    int given = 0;
+    for (size_t i = 0; i < k->moves; i++)
+      given |= k->to[i] == fd;
+    if (!given)
+      close(fd);
+  }
+  if ((error = send_report(k)))
+    return error;
+  close_between(65, (unsigned)k->error_fd - 1, k->limit);
+  close_between((unsigned)k->error_fd + 1, ~0u, k->limit);
+  if (sigprocmask(SIG_SETMASK, &none, NULL))
+    return errno;
+  execve(launch->path, launch->arguments, k->environment);
+  return errno;
+}
+#endif
+
+/* Close-on-exec from the start where the OS can: a copy of the writing end in some other process would
+ * keep the parent waiting. */
+static int private_pipe(int ends[2]) {
+#if defined(__linux__)
+  return pipe2(ends, O_CLOEXEC);
+#else
+  return pipe(ends);
+#endif
+}
+static int high_copy(int fd) { return fcntl(fd, F_DUPFD_CLOEXEC, 65); }
+/* The gate, out of the way as the pipe is. */
+static int open_pair(int ends[2]) {
+  int pair[2], error = 0;
+  if (socketpair(AF_UNIX, SOCK_STREAM, 0, pair))
+    return errno;
+  for (int i = 0; i < 2; i++) {
+    if ((ends[i] = high_copy(pair[i])) < 0)
+      error = errno;
+    close(pair[i]);
+  }
+#ifdef SO_NOSIGPIPE
+  int yes = 1;
+  if (!error && setsockopt(ends[0], SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof yes))
+    error = errno;
+#endif
+  return error;
+}
+/* Forks the child and waits until it is the program, or has said why it is not: an errno. */
+static int start_early(early_child *k, pid_t *pid) {
+  const ext_sandbox *s = k->launch->sandbox;
+  ext_confinement *confinement = NULL;
+  int ends[2], error = 0, high;
+  if ((error = plan_child(k)))
+    return error;
+  if (s && (k->refused = s->driver->open(s, &confinement))) {
+    drop_plan(k);
+    return EPERM;
+  }
+  k->confinement = confinement;
+  k->gate[0] = k->gate[1] = -1;
+  k->report_fd = !s || s->report_fd < 0 ? -1 : high_copy(s->report_fd);
+  k->limit = sysconf(_SC_OPEN_MAX);
+  if ((s && s->report_fd >= 0 && k->report_fd < 0) || k->limit < 0 || private_pipe(ends)) {
+    error = errno ? errno : EIO;
+    goto done;
+  }
+  for (int i = 0; i < 2; i++) { /* out of the way of the descriptors the child is given */
+    high = high_copy(ends[i]);
+    error = high < 0 ? errno : error;
+    close(ends[i]);
+    ends[i] = high;
+  }
+  k->error_fd = ends[1];
+  if (!error && s && s->by_host)
+    error = open_pair(k->gate);
+  if (!error) {
+    sigset_t all, before;
+    sigfillset(&all);
+    /* No handler of the host's may run in the child. */
+    pthread_sigmask(SIG_SETMASK, &all, &before);
+    pid_t child = fork();
+    if (!child) {
+      error = become(k);
+      if (!error)
+        error = EIO;
+      ssize_t told = write(k->error_fd, &error, sizeof error);
+      _exit(told == (ssize_t)sizeof error ? 126 : 127);
+    }
+    error = child < 0 ? errno : 0;
+    pthread_sigmask(SIG_SETMASK, &before, NULL);
+    close(ends[1]);
+    ends[1] = -1;
+    if (!error && k->gate[0] >= 0)
+      open_gate(k);
+    if (!error) {
+      int why = 0;
+      ssize_t n;
+      while ((n = read(ends[0], &why, sizeof why)) < 0 && errno == EINTR) {
+      }
+      if (n) { /* it said why, or the pipe broke: either way it is not the program */
+        error = n == (ssize_t)sizeof why && why ? why : EIO;
+        kill(child, SIGKILL);
+        while (waitpid(child, NULL, 0) < 0 && errno == EINTR) {
+        }
+      } else
+        *pid = child;
+    }
+  }
+  for (int i = 0; i < 2; i++) {
+    if (ends[i] >= 0)
+      close(ends[i]);
+    if (k->gate[i] >= 0)
+      close(k->gate[i]);
+  }
+  if (error) {
+    ext_egress_close(k->egress);
+    k->egress = NULL;
+  }
+done:
+  if (k->report_fd >= 0)
+    close(k->report_fd);
+  if (s)
+    s->driver->close(confinement);
+  drop_plan(k);
+  return error;
+}
+#else
+typedef struct {
+  const ext_launch *launch;
+  char *const *environment;
+  const posix_spawnattr_t *attributes;
+  ext_pledge_status refused;
+  struct ext_egress *egress;
+  int from[65], to[65];
+  size_t moves;
+} early_child;
+static int start_early(early_child *k, pid_t *pid) {
+  (void)pid;
+  k->refused = EXT_PLEDGE_UNSUPPORTED;
+  return ENOTSUP;
+}
+#endif
+
 ext_pledge_status ext_channel_open(const ext_launch *launch,
                                    ext_channel **out) {
   struct stat st;
+  if (launch->sandbox && !launch->command && !launch->own_group)
+    return EXT_PLEDGE_UNSUPPORTED;
   if (stat(launch->path, &st))
     return EXT_PLEDGE_IO;
   if (!S_ISREG(st.st_mode))
     return EXT_PLEDGE_INVALID;
 #ifndef EXT_HAVE_SPAWN_CHDIR
-  if (launch->directory)
+  if (launch->directory && !launch->sandbox && !launch->terminal) /* such a child changes it itself */
     return EXT_PLEDGE_UNSUPPORTED;
 #endif
   ext_channel *c = calloc(1, sizeof(*c));
@@ -242,7 +550,9 @@ ext_pledge_status ext_channel_open(const ext_launch *launch,
       return EXT_PLEDGE_NOMEM;
     }
   }
+  ext_pledge_status refused = EXT_PLEDGE_IO;
   c->group = launch->command != 0 || launch->own_group;
+  c->session = launch->terminal != 0;
   if (launch->command == 1 &&
       ext_command_socket_open(launch->environment, &c->command))
     goto fail;
@@ -302,9 +612,12 @@ ext_pledge_status ext_channel_open(const ext_launch *launch,
   }
   int copies[65];
   size_t copy_count = 0;
+  early_child child;
+  memset(&child, 0, sizeof child);
+  child.launch = launch;
   if (launch->command) {
     for (size_t i = 0; i < 3 + launch->extra_count && !err; i++) {
-      int source = i < 3 ? (int)launch->standard[i] : launch->extra_fds[i - 3];
+      int source = i < 3 ? (int)(launch->terminal ? launch->terminal : launch->standard[i]) : launch->extra_fds[i - 3];
       int target = i < 3 ? (int)i : launch->map_extra ? (int)i : source;
       int duplicate = fcntl(source, F_DUPFD_CLOEXEC, 65);
       if (duplicate < 0) {
@@ -312,6 +625,8 @@ ext_pledge_status ext_channel_open(const ext_launch *launch,
         break;
       }
       copies[copy_count++] = duplicate;
+      child.from[child.moves] = duplicate;
+      child.to[child.moves++] = target;
       err = posix_spawn_file_actions_adddup2(&actions, duplicate, target);
       if (!err)
         err = posix_spawn_file_actions_addclose(&actions, duplicate);
@@ -319,6 +634,16 @@ ext_pledge_status ext_channel_open(const ext_launch *launch,
   } else if (!(err = posix_spawn_file_actions_adddup2(&actions, fds[1],
                                                       STDIN_FILENO)))
     err = posix_spawn_file_actions_adddup2(&actions, fds[1], STDOUT_FILENO);
+  if (!launch->command) {
+    child.from[0] = child.from[1] = fds[1];
+    child.to[1] = STDOUT_FILENO;
+    child.moves = 2;
+    if (launch->capture_stderr) {
+      child.from[2] = errfds[1];
+      child.to[2] = STDERR_FILENO;
+      child.moves = 3;
+    }
+  }
   if (!err)
     err = posix_spawn_file_actions_addclose(&actions, fds[0]);
   if (!err)
@@ -342,7 +667,7 @@ ext_pledge_status ext_channel_open(const ext_launch *launch,
    */
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-  if (!err && launch->directory)
+  if (!err && launch->directory && !launch->terminal)
     err = posix_spawn_file_actions_addchdir_np(&actions, launch->directory);
 #pragma GCC diagnostic pop
 #endif
@@ -385,6 +710,10 @@ ext_pledge_status ext_channel_open(const ext_launch *launch,
     sigset_t defaults, mask;
     sigemptyset(&defaults);
     sigaddset(&defaults, SIGPIPE);
+    /* What this process ignores is its own affair: a terminal's keys are signals. */
+    static const int keys[] = {SIGHUP, SIGINT, SIGQUIT, SIGTSTP, SIGTTIN, SIGTTOU, SIGCONT, SIGWINCH, SIGCHLD, SIGTERM};
+    for (size_t i = 0; launch->terminal && i < sizeof keys / sizeof *keys; i++)
+      sigaddset(&defaults, keys[i]);
     sigemptyset(&mask);
     err = posix_spawnattr_setsigdefault(&attributes, &defaults);
     if (!err)
@@ -394,17 +723,22 @@ ext_pledge_status ext_channel_open(const ext_launch *launch,
     if (!err)
       err = posix_spawnattr_setflags(
           &attributes, POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK |
-                           POSIX_SPAWN_SETPGROUP
+                           (launch->terminal ? 0 : POSIX_SPAWN_SETPGROUP)
 #ifdef POSIX_SPAWN_CLOEXEC_DEFAULT
                            | POSIX_SPAWN_CLOEXEC_DEFAULT
 #endif
+#ifdef POSIX_SPAWN_SETEXEC
+                           | (launch->sandbox || launch->terminal ? POSIX_SPAWN_SETEXEC : 0)
+#endif
       );
   }
+  child.environment = c->command ? ext_command_socket_environment(c->command)
+                                 : launch->environment;
+  child.attributes = &attributes;
   if (!err)
-    err = posix_spawn(&c->pid, launch->path, &actions, &attributes,
-                      launch->arguments,
-                      c->command ? ext_command_socket_environment(c->command)
-                                 : launch->environment);
+    err = launch->sandbox || launch->terminal ? start_early(&child, &c->pid)
+                          : posix_spawn(&c->pid, launch->path, &actions, &attributes,
+                                        launch->arguments, child.environment);
   if (initialized)
     posix_spawnattr_destroy(&attributes);
   for (size_t i = 0; i < copy_count; i++)
@@ -417,9 +751,12 @@ ext_pledge_status ext_channel_open(const ext_launch *launch,
     close(fds[0]);
     if (errfds[0] >= 0)
       close(errfds[0]);
+    if (child.refused)
+      refused = child.refused;
     goto fail;
   }
   c->fd = fds[0];
+  c->egress = child.egress;
   if (launch->capture_stderr) {
     c->stderr_fd = errfds[0];
     if (fcntl(c->stderr_fd, F_SETFL, fcntl(c->stderr_fd, F_GETFL) | O_NONBLOCK) < 0 ||
@@ -450,7 +787,7 @@ fail:
   free(c->stderr_data);
   pthread_mutex_destroy(&c->mu);
   free(c);
-  return EXT_PLEDGE_IO;
+  return refused;
 }
 
 ext_pledge_status ext_channel_adopt(intptr_t socket, ext_channel **out) {
@@ -537,6 +874,8 @@ void ext_channel_kill(ext_channel *c) {
       nanosleep(&pause, NULL);
     }
   }
+  if (c->pid > 0 && c->session)
+    ext_session_kill(c->pid);
   if (c->pid > 0 && c->group)
     kill(-c->pid, SIGKILL);
   if (c->pid > 0 && !c->observed)
@@ -591,6 +930,9 @@ void ext_channel_destroy(ext_channel *c) {
     (void)drain_stderr(c);
     close(c->stderr_fd);
   }
+#if defined(EXT_CONFINE_SEATBELT) || defined(EXT_CONFINE_LANDLOCK)
+  ext_egress_close(c->egress);
+#endif
   ext_command_socket_destroy(c->command);
   free(c->stderr_data);
   pthread_mutex_destroy(&c->mu);

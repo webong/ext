@@ -178,7 +178,7 @@ final class FixtureTests: XCTestCase {
                 switch c.operation {
                 case "discover":
                     try decoder.decode(SurfaceSessionDiscoverRequest.self, from: data).validate()
-                case "bind", "describe", "close":
+                case "bind", "describe", "activate", "close":
                     try decoder.decode(SurfaceSessionWindowRequest.self, from: data).validate()
                 case "capture":
                     try decoder.decode(SurfaceSessionCaptureRequest.self, from: data).validate()

@@ -70,6 +70,8 @@ public final class ModelTensorGuest {
         String reference = Json.string(request.get("reference"));
         if (root == null || reference == null || !Path.of(root).isAbsolute())
             throw new RemoteError("invalid_input", "invalid tensor inference request");
+        if (request.get("device") != null)
+            throw new RemoteError("invalid_input", "this provider can't choose a device");
         int slash = reference.indexOf('/');
         int at = reference.indexOf('@');
         if (slash < 1 || at <= slash + 1 || at == reference.length() - 1 ||

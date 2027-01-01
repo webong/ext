@@ -12,7 +12,7 @@ internal static class PackagePeerFixture
     private const string Contract = WindowSession.Contract;
     private static readonly TimeSpan Deadline = TimeSpan.FromSeconds(15);
 
-    internal static async Task Run(WindowReference selected, NativeFixture.FixtureWindows fixture, nint first, nint second)
+    internal static async Task Run(WindowReference selected, NativeFixture.FixtureWindows fixture, nint first, nint second, nint editor)
     {
         var ext = Setting("EXT_SURFACE_EXT");
         var archive = Setting("EXT_SURFACE_PACKAGE");
@@ -57,12 +57,36 @@ internal static class PackagePeerFixture
             Check(fixture.Focus(second, first), "could not focus the control window");
             await Call(advertisement, "input", input, "not_focused");
             Check(fixture.Focus(first, second), "could not focus the selected window");
-            var baseline = fixture.ButtonMessages.Length;
             fixture.SwitchFocusOnPress = true;
-            await Call(advertisement, "input", input);
+            await Pointer(input["input"]!.AsObject(), "click", (0x0201, 1), (0x0202, 0));
             fixture.SwitchFocusOnPress = false;
-            Check(fixture.ButtonMessages.Skip(baseline).SequenceEqual(new[] { (first, 0x0201u), (first, 0x0202u) }),
-                "the selected fixture did not receive both button messages exclusively");
+            Check(fixture.Focus(first, second), "could not focus the selected window again");
+            JsonObject Point(int part) => new() { ["x"] = selected.Bounds.Width * part / 8, ["y"] = selected.Bounds.Height * part / 8 };
+            var drag = await Pointer(new() { ["kind"] = "pointer-drag", ["point"] = Point(6), ["end"] = Point(4) },
+                "drag", (0x0201, 1), (0x0200, 1), (0x0200, 1), (0x0202, 0));
+            Check((short)drag[0].LParam - (short)drag[^1].LParam == selected.Bounds.Width * 6 / 8 - selected.Bounds.Width * 4 / 8,
+                "the drag did not end where it was sent");
+            await Pointer(new() { ["kind"] = "pointer-scroll", ["point"] = Point(6), ["delta_x"] = 1, ["delta_y"] = -2 },
+                "scroll", (0x020a, unchecked((uint)(-240 << 16))), (0x020e, 120 << 16));
+            await Input(new() { ["kind"] = "pointer-move", ["point"] = Point(6) });
+
+            // The edit control has the text an earlier check typed. Only it has the keyboard.
+            fixture.Edit(editor);
+            await NativeFixture.WaitForText(editor, "Ext");
+            await Input(new() { ["kind"] = "keyboard-text", ["text"] = "né1" });
+            await NativeFixture.WaitForText(editor, "Extné1");
+            await Input(new() { ["kind"] = "keyboard-key", ["key"] = "backspace" });
+            await NativeFixture.WaitForText(editor, "Extné");
+            await Input(new() { ["kind"] = "keyboard-key", ["key"] = "a", ["modifiers"] = new JsonArray("control") }, "unsupported");
+
+            // Whether a background program may bring a window to the front is for Windows to say.
+            Check(fixture.Focus(second, first), "could not focus the control window again");
+            await Input(new() { ["kind"] = "keyboard-text", ["text"] = "no" }, "not_focused");
+            var activation = (await Ask(advertisement, "activate", SessionFixture.Request(handle)))["error"]?["code"]?.GetValue<string>();
+            Check(activation is null ? fixture.Front() == first : activation == "denied" && fixture.Front() == second,
+                $"activation said {activation ?? "success"}, with another window in front");
+            Console.WriteLine($"Windows answered activation with {activation ?? "success"}");
+            await NativeFixture.WaitForText(editor, "Extné");
             Check(fixture.Protect(first, true), "could not enable Windows display affinity");
             try { await Call(advertisement, "capture", capture, "denied"); }
             finally { Check(fixture.Protect(first, false), "could not clear Windows display affinity"); }
@@ -94,14 +118,45 @@ internal static class PackagePeerFixture
             UserDesktopFixture.Follow(fixture, second, (op, request) => Call(desktop, op, request).GetAwaiter().GetResult());
             await StopService(desktopPeer);
 
+            async Task Input(JsonObject what, string? expected = null)
+            {
+                var request = input.DeepClone().AsObject();
+                request["input"] = what.DeepClone();
+                await Call(advertisement, "input", request, expected);
+            }
+
+            // The guest queues messages, so the window handles them after the answer.
+            async Task<(nint Window, uint Message, nuint WParam, nint LParam)[]> Pointer(
+                JsonObject what, string name, params (uint Message, uint WParam)[] expected)
+            {
+                var baseline = fixture.PointerMessages.Length;
+                await Input(what);
+                for (var attempt = 0; attempt < 100 && fixture.PointerMessages.Length < baseline + expected.Length; attempt++)
+                    await Task.Delay(10);
+                var seen = fixture.PointerMessages[baseline..];
+                Check(seen.Select(m => (m.Window, m.Message, (uint)m.WParam)).SequenceEqual(expected.Select(e => (first, e.Message, e.WParam))),
+                    $"the selected fixture alone should have received the {name}: {string.Join(" ", seen)}");
+                return seen;
+            }
+
             async Task<JsonObject> Bind(JsonObject ad, WindowReference target)
             {
-                var candidates = await Call(ad, "discover", new JsonObject { ["pid"] = target.ProcessId, ["limit"] = 32 });
+                var candidates = await Call(ad, "discover", new JsonObject { ["pid"] = target.ProcessId, ["limit"] = 32, ["include_titles"] = true });
                 var pick = candidates["windows"]!.AsArray().Single(window => window!["id"]!.GetValue<string>() == target.Id);
+                Check(pick!["title"]?.GetValue<string>().StartsWith("Ext surface fixture ", StringComparison.Ordinal) == true,
+                    "discovery gave the title of a real window");
                 return await Call(ad, "bind", SessionFixture.Request(pick!["window"]!.GetValue<string>()));
             }
 
             async Task<JsonObject> Call(JsonObject ad, string op, JsonObject payload, string? expected = null)
+            {
+                var response = await Ask(ad, op, payload);
+                var actual = response["error"]?["code"]?.GetValue<string>();
+                if (actual != expected) throw new Exception($"{op} returned {response.ToJsonString()}, expected {expected ?? "success"}");
+                return response["payload"]?.AsObject() ?? new JsonObject();
+            }
+
+            async Task<JsonObject> Ask(JsonObject ad, string op, JsonObject payload)
             {
                 var descriptor = ad["descriptor"]!.AsObject();
                 var contract = descriptor["contracts"]!.AsArray().Single()!;
@@ -117,10 +172,7 @@ internal static class PackagePeerFixture
                     ["deadline"] = DateTimeOffset.UtcNow.AddSeconds(5).ToString("O"),
                     ["payload"] = payload.DeepClone(),
                 };
-                var response = (await Exchange(ad, peer => peer.StartCall(request)))!.AsObject();
-                var actual = response["error"]?["code"]?.GetValue<string>();
-                if (actual != expected) throw new Exception($"{op} returned {response.ToJsonString()}, expected {expected ?? "success"}");
-                return response["payload"]?.AsObject() ?? new JsonObject();
+                return (await Exchange(ad, peer => peer.StartCall(request)))!.AsObject();
             }
 
             async Task<JsonNode?> Exchange(JsonObject advertisement, Action<LivePeer> start)

@@ -160,38 +160,6 @@ func TestPluginEngineUsesOnlyTheStandardLibrary(t *testing.T) {
 	}
 }
 
-// src/cto/sandbox is a package of the src/cto module. It stays on the standard library, so the
-// contract has no dependency of its own and other languages can follow it from its fixtures.
-func TestSandboxContractUsesOnlyTheStandardLibrary(t *testing.T) {
-	root := repoRoot(t)
-	dir := filepath.Join(root, "src/cto/sandbox")
-	if _, err := os.Stat(filepath.Join(dir, "go.mod")); err == nil {
-		t.Error("src/cto/sandbox has a go.mod; the sandbox contract is a package of the src/cto module")
-	}
-	var err error
-	err = filepath.WalkDir(dir, func(path string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil || entry.IsDir() || filepath.Ext(path) != ".go" {
-			return walkErr
-		}
-		file, err := parser.ParseFile(token.NewFileSet(), path, nil, parser.ImportsOnly)
-		if err != nil {
-			return err
-		}
-		for _, imp := range file.Imports {
-			name, _ := strconv.Unquote(imp.Path.Value)
-			first, _, _ := strings.Cut(name, "/")
-			if strings.Contains(first, ".") && name != "github.com/webong/ext/src/cto/sandbox" && !strings.HasPrefix(name, "github.com/webong/ext/src/cto/sandbox/") {
-				rel, _ := filepath.Rel(root, path)
-				t.Errorf("%s imports %s; src/cto/sandbox uses only the standard library", filepath.ToSlash(rel), name)
-			}
-		}
-		return nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-}
-
 // The plugin engine is layered. transport (how frames travel) and validate (how values are
 // checked) are leaves: they import neither host nor guest, and not each other. host (what runs
 // plugins on a machine) and guest (what a plugin implementation uses) build on them but never

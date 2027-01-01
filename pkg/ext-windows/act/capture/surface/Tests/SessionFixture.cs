@@ -25,6 +25,17 @@ internal static class SessionFixture
         var windows = Call(session, "discover", discover)["windows"]!.AsArray();
         Check(windows.Count == 2 && windows.All(window => window!["pid"]!.GetValue<int>() == 101),
             "discovery only returned the requested process's windows");
+        native.Caption = " Notes\r\nDraft\u0007 ";
+        Check(Call(session, "discover", discover)["windows"]!.AsArray().All(window => window!["title"] is null),
+            "discovery gave no titles unasked");
+        var titled = new JsonObject { ["pid"] = 101, ["limit"] = 2, ["include_titles"] = true };
+        windows = Call(session, "discover", titled)["windows"]!.AsArray();
+        Check(windows[0]!["title"]?.GetValue<string>() == "Notes  Draft" && windows[1]!["title"] is null,
+            "a title is one line, and a window without one has none");
+        native.Caption = new string('é', 600);
+        Check(Call(session, "discover", titled)["windows"]![0]!["title"]?.GetValue<string>() == new string('é', 512),
+            "a long title is cut between characters");
+        windows = Call(session, "discover", discover)["windows"]!.AsArray();
         var expired = Request(windows[0]!["window"]!.GetValue<string>());
         windows = Call(session, "discover", discover)["windows"]!.AsArray();
         Reject("stale", session, "bind", expired);
@@ -36,8 +47,8 @@ internal static class SessionFixture
         var handle = bound["window"]!.GetValue<string>();
         var request = Request(handle);
         Check(handle != candidate["window"]!.GetValue<string>() &&
-            bound["features"]?["input_kinds"]?[0]?.GetValue<string>() == "pointer-click" &&
-            bound["features"]?["keyboard"]?.GetValue<string>() == "unsupported",
+            bound["features"]?["input_kinds"]?.AsArray().Count == 6 &&
+            bound["features"]?["keyboard"]?.GetValue<string>() == "available",
             "binding returned a new handle and exact input capability");
         Reject("stale", session, "describe", candidate);
         Reject("stale", other, "describe", request);
@@ -59,25 +70,47 @@ internal static class SessionFixture
         Reject("stale", session, "input", InputRequest(handle, first["capture"]!.GetValue<string>()));
         var input = InputRequest(handle, receipt);
         Reject("unsupported", session, "input", InputRequest(handle, receipt,
-            new JsonObject { ["kind"] = "keyboard-text", ["text"] = "Ext" }));
+            new JsonObject { ["kind"] = "keyboard-key", ["key"] = "enter", ["modifiers"] = new JsonArray("control") }));
+        Reject("invalid", session, "input", InputRequest(handle, receipt,
+            new JsonObject { ["kind"] = "keyboard-text", ["text"] = "\u0016" }));
         Reject("unsupported", session, "ax-observe", request);
         native.Focus = 43;
         Reject("not_focused", session, "input", input);
-        Check(native.ButtonMessages.Count == 0, "unfocused click received no button messages");
+        Check(native.Posted.Count == 0, "refused input sent no messages");
+        Check(Call(session, "describe", request)["features"]?["keyboard"]?.GetValue<string>() != "available",
+            "a window that isn't in front takes no keys");
+        native.RefuseActivation = true;
+        Reject("denied", session, "activate", request);
+        native.RefuseActivation = false;
+        Call(session, "activate", request);
+        Check(native.Focus == 42, "activation brought the bound window to the front");
 
         native.Focus = 42;
-        native.AfterWindowPress = () => native.Focus = 43;
+        native.AfterPost = _ => native.Focus = 43;
         Call(session, "input", input);
-        Check(native.ButtonMessages.Count == 2 &&
-            native.ButtonMessages[0] == (42, new SurfacePoint(3, 4), PointerButton.Left, true) &&
-            native.ButtonMessages[1] == (42, new SurfacePoint(3, 4), PointerButton.Left, false) &&
+        Check(native.Posted.SequenceEqual(new (nint, uint, nuint, nint)[] { (42, 0x0201, 1, 0x40003), (42, 0x0202, 0, 0x40003) }) &&
             native.Events.Count == 0, "focus change kept both button messages in the selected window");
 
+        native.AfterPost = null;
         native.Focus = 42;
-        native.PressError = SurfaceError.Timeout;
+        native.Posted.Clear();
+        foreach (var (kind, messages) in new (JsonObject, int)[]
+        {
+            (new() { ["kind"] = "pointer-move", ["point"] = Point(2, 3) }, 1),
+            (new() { ["kind"] = "pointer-drag", ["point"] = Point(2, 3), ["end"] = Point(5, 6) }, 5),
+            (new() { ["kind"] = "pointer-scroll", ["point"] = Point(2, 3), ["delta_y"] = -1 }, 1),
+            (new() { ["kind"] = "keyboard-text", ["text"] = "Ext" }, 3),
+            (new() { ["kind"] = "keyboard-key", ["key"] = "enter" }, 2),
+        })
+        {
+            Call(session, "input", InputRequest(handle, receipt, kind));
+            Check(native.Posted.Count == messages && native.Posted.All(message => message.Window == 42) && native.Events.Count == 0,
+                $"{kind["kind"]} was addressed to the selected window");
+            native.Posted.Clear();
+        }
+        native.Hung = true;
         Reject("timeout", session, "input", input);
-        Check(native.ButtonMessages.Count == 4 && !native.ButtonMessages[3].Down &&
-            native.ButtonMessages[3].Window == 42, "uncertain press also attempts release on the original target");
+        native.Hung = false;
 
         native.Window = native.Window with { Bounds = native.Window.Bounds with { X = 10 } };
         Reject("stale", session, "input", input);
@@ -103,8 +136,6 @@ internal static class SessionFixture
 
         // Explicit isolated-desktop (in-VM) mode advertises full input and routes move and keyboard.
         native.Gone = false;
-        native.PressError = null;
-        native.AfterWindowPress = null;
         native.Focus = 42;
         native.Hit = true;
         native.Events.Clear();
@@ -122,12 +153,14 @@ internal static class SessionFixture
         Call(isolated, "input", InputRequest(isoHandle, isoReceipt,
             new JsonObject { ["kind"] = "keyboard-key", ["key"] = "enter" }));
         Check(native.Events.Count > 0, "isolated desktop session delivered move and keyboard events");
-        Console.WriteLine("PASS Windows session contract, handle scope, bounded capture, target-only clicks, isolated-desktop mode and cleanup");
+        Console.WriteLine("PASS Windows session contract, handle scope, bounded capture, target-only input, activation, isolated-desktop mode and cleanup");
     }
 
     private static JsonObject DiscoverFirst(WindowSession session) =>
         Request(Call(session, "discover", new JsonObject { ["pid"] = 101, ["limit"] = 1 })["windows"]!
             .AsArray()[0]!["window"]!.GetValue<string>());
+
+    private static JsonObject Point(int x, int y) => new() { ["x"] = x, ["y"] = y };
 
     internal static JsonObject Request(string window) => new() { ["window"] = window };
 

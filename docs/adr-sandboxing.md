@@ -8,6 +8,9 @@ containers, VMs or long-running instances; any runner a consumer chooses impleme
 contract and is held to its fixtures (section 8, decisions 1, 3 and 6). Amended the same day
 so that Ext may drive the hypervisor an OS ships ([the agent desktop ADR](adr-agent-desktop.md),
 decision 10).
+Amended on 2027-01-01 ([#415](https://github.com/webong/ext/issues/415)): the rules and the OS
+drivers move from CTO into `lib/pledge`, in C, so any host can confine what it starts without
+shipping `cto` (decisions 1 and 2, section 4). Policy stays with the caller.
 
 ## Context
 
@@ -50,7 +53,7 @@ runner either: the contract has to hold whichever one a consumer picks.
 
 | Guest runtime | Boundary | Policy today |
 | --- | --- | --- |
-| The C engine's process launch (and the test-only Go launcher `engine/plugin/plugintest/refhost/process`) | None beyond the OS user | The environment is scrubbed to `PATH` (plus `SystemRoot` on Windows), retained stderr is capped, and the guest leads its own process group (a job object on Windows), so canceling a call or closing the session ends the guest's whole tree. Filesystem, network and resources are those of the user. |
+| The C engine's process launch (and the test-only Go launcher `engine/plugin/plugintest/refhost/process`) | None beyond the OS user | The environment is scrubbed to `PATH` (plus `SystemRoot` on Windows), retained stderr is capped, and the guest leads its own process group (a job object on Windows), so canceling a call or closing the session ends the guest's whole tree. Filesystem, network and resources are those of the user, unless the launch takes a grant (section 4, since 2027-01-01). |
 | WASI (`pkg/ext-go/wasm/runtime`, `pkg/ext-go/wasm`) | Runtime | Linear memory is limited (4096 pages by default). Directories, environment and arguments are explicit grants. The guest closes when its context is done. There is no fuel: CPU is bounded only by deadlines, and a blocking host callback cannot be interrupted. |
 | yaegi (`go-source`), native Go, C shared library (`cshared`) | None: the guest runs in the host's process | yaegi checks imports against an allowlist. That is a policy inside the host's own authority, not a boundary. |
 | go-plugin (`pkg/ext-go/hashicorp`) | None beyond the OS user | As for `process`. |
@@ -67,14 +70,15 @@ Other relevant facts:
 
 ## Decision
 
-**CTO defines the sandbox contract. Ext's plugin engine and any runner a consumer chooses
-implement it. Consumers such as ctx, ctn, Xallet and Cymonkey choose the policy. Ext names no
+**`lib/pledge` holds the sandbox contract's rules and confines the processes it starts. Any runner
+a consumer chooses implements the same contract. Consumers such as ctx, ctn, Xallet and Cymonkey choose the policy. Ext names no
 runner and depends on none.**
 
 | Layer | Owns |
 | --- | --- |
-| **CTO: contract** | The boundary levels, the policy and lifecycle vocabulary, the grant and enforcement rules, capability reporting, error codes and fixtures (sections 1 to 3) |
-| **CTO: local confinement** | Confining one local process on each OS and its egress proxy (section 4) |
+| **`lib/pledge`: contract** | The boundary levels, the policy and lifecycle vocabulary, the grant and enforcement rules, capability reporting, error codes and fixtures (sections 1 to 3) |
+| **`lib/pledge`: local confinement** | Confining one local process on each OS and its egress proxy (section 4) |
+| **CTO** | The commands `cto exec` and `cto check` over that library, and admission of other runners (section 9) |
 | **Ext libraries** | Boundary reporting in the plugin engine, WebAssembly policy, and recorded evidence in `lib/ledger` (sections 5 to 7) |
 | **Runners outside ext** | Whatever implements the contract for containers (including gVisor and Kata), VMs and long-running instances, with its own leases, restarts, snapshots and confirmed stop. Each is held to the contract's fixtures (section 8) |
 | **Consumers** | What each package or assignment is granted, approval, placement and audit |
@@ -163,38 +167,39 @@ The contract defines the rules every runner applies, so they behave the same eve
 
 ### Where the contract lives
 
-The contract is CTO's package **`src/cto/sandbox`** (decision 1, as amended on 2026-12-03). It contains:
-- the types;
-- validation;
-- the grant computation;
-- the enforcement check;
-- the fixtures under `src/cto/sandbox/testdata/v1`;
-- its error codes, starting from the shared list in `tests/fixtures/system/codes.json`.
+The rules are `lib/pledge`'s, in C (`src/sandbox_rules.c`; decision 1, as amended on 2027-01-01):
+validation, the grant computation, the enforcement check, the plan of a launch and the admission of a
+runner's report. They are pure services, the `sandbox.*` operations of
+[services.md](../lib/pledge/services.md#sandbox-rules), so every language that binds the engine has
+them and none writes its own. They read nothing but their input and know no driver.
 
-The package uses **only the standard library** and imports nothing else in ext;
-`src/ctx/internal/arch` enforces it. It is not a module of its own: CTO is one module, so a Go
-consumer that imports the package requires `src/cto`. Products never import each other, so CTN
-reaches the contract only through Ext (section 9), and other languages read the same
-fixtures, under rule 1 of the architecture ADR.
+The contract itself is the fixtures, `lib/pledge/testdata/v1/sandbox-cases.json`: the vocabulary, the
+bounds, the error codes and the cases. A runner that links none of Ext holds to that file.
 
-### 4. Confining a local process (CTO)
+CTO asks the same operations and states no rule of its own. The Go package it had, `src/cto/sandbox`, was
+deleted on 2027-01-01 (decision 1).
 
-Confinement is CTO's platform implementation of its sandbox contract. It lives in
-`src/cto/internal/confine`, imports `src/cto/sandbox`, and is reported as `confined`:
+### 4. Confining a local process (`lib/pledge`)
+
+The engine starts the processes, so it confines them: its process launch takes a grant, and the
+child is restricted before the program runs (`src/confine.c` and a file for each driver). `cto exec`
+is this launch as a command. A confined launch is reported as `confined`. This is where each OS is going; what a driver enforces today
+is in [services.md](../lib/pledge/services.md#confined-launches), and a machine answers for itself with
+`sandbox_drivers`:
 
 | OS | Filesystem and process | Network | Resources |
 | --- | --- | --- | --- |
-| Linux | Landlock, using the highest ABI the kernel reports, plus a seccomp filter (`ptrace`, `mount`, `bpf`, `perf_event_open`, `kexec_load`, `userfaultfd`, `io_uring` and other high-risk calls denied; sockets and new processes denied unless granted; calls through another architecture's table kill the process) and `no_new_privs` | Landlock TCP port rules (ABI 4 or later); otherwise a network namespace that reaches only the proxy, when user namespaces are allowed; otherwise `unsupported` | A cgroup v2 leaf when the session's cgroup is delegated, otherwise rlimits, with what rlimits cannot cover reported as missing |
+| Linux | Landlock, using the highest ABI the kernel reports, plus a seccomp filter (`ptrace`, `mount`, `bpf`, `perf_event_open`, `kexec_load`, `userfaultfd`, `io_uring` and other high-risk calls denied; sockets and new processes denied unless granted; calls through another architecture's table kill the process) and `no_new_privs` | A network namespace that holds only the proxy's socket, when user namespaces are allowed; otherwise `unsupported`. Landlock's TCP port rules are not enough: they allow a port on every host | A cgroup v2 leaf when the session's cgroup is delegated, otherwise rlimits, with what rlimits cannot cover reported as missing |
 | macOS | One of two drivers (below): Seatbelt or App Sandbox | Seatbelt: deny everything except the loopback proxy port. App Sandbox: no network entitlement, or the client entitlement with the proxy as the only reachable destination | rlimits, plus a wall-time kill |
-| Windows | An AppContainer token with no capabilities, plus ACL grants for the package SID on exactly the granted paths, removed afterwards | No network capabilities; loopback to the proxy through an exemption for that one SID | A job object (kill on close, process count, memory, CPU rate) |
+| Windows | An AppContainer of the launch's own with no capabilities, plus ACL grants for its SID on exactly the granted paths, removed afterwards | No network capabilities. The proxy's socket is made under the container's own token, so the container may connect to it and to nothing else of this machine; that needs no administrator, unlike a loopback exemption | A job object (kill on close, process count, memory, CPU rate, no clipboard or desktop switching) |
 
-**Confinement drivers.** An OS may have more than one mechanism. Each is a driver inside
-`src/cto/internal/confine` with its own capabilities, and the consumer chooses one.
+**Confinement drivers.** An OS may have more than one mechanism. Each is a driver of the
+library with its own capabilities, and the consumer chooses one.
 The library never picks one by name, and a launch that names no driver fails with
 `invalid` when more than one is available. macOS has two (decision 3):
 
-- **`seatbelt`**: a profile generated from the grant and applied with `sandbox_init`
-  before exec. It is the only macOS mechanism that confines one child differently from
+- **`seatbelt`**: a profile generated from the grant, compiled before the child exists and
+  applied in it before exec (`libsandbox`). It is the only macOS mechanism that confines one child differently from
   its parent and supports filesystem grants per path. The interface is unsupported for
   third parties and deprecated as a command (`sandbox-exec`). ext accepts that risk and
   tests the profiles on each macOS release in CI.
@@ -208,41 +213,49 @@ The library never picks one by name, and a launch that names no driver fails wit
 Linux and Windows have one driver each today (`landlock` and `appcontainer`). The same
 seam takes another driver later without changing the contract.
 
-**One launch step, `cto exec`.** Go's `os/exec` cannot run code between fork and
-exec, the C engine launches processes as well, and other runners launch their own.
-So none of them confines a process directly. Each runs a launch step in a separate
-process:
-- A runner starts `cto exec` with the grant on a file descriptor or handle,
-  followed by the guest's command.
-- The command applies the grant to its own process and writes the report to a status pipe.
-- Then it execs the guest. On Windows, where there is no exec, it creates the guest in the
-  AppContainer inside the job object and waits for it.
+**The launch takes the grant** (decision 2). A launch is what a host already gives the engine for a
+process, with a `sandbox` beside it:
 
-`src/cto/internal/confine` exposes `confine.Exec` to CTO's command implementation;
-it does the three steps above in the calling process.
-`src/cto/internal/app` owns the command, and the cto program provides `cto exec|check`
-(there is no `ext cto`: products are not ext commands). Other runners run the cto program
-as a launch helper or implement the public CTO sandbox contract in their own drivers.
+| Field | What it is |
+| --- | --- |
+| `grant` | What the program may touch: a policy, already the overlap of a request and the caller's policy |
+| `accept` | Classes the caller agrees to run without |
+| `runner` | Classes the caller enforces itself (below) |
+| `driver` | The driver to use; absent takes the only one available |
+| `secrets` | The value of each secret the grant names, which the caller resolved |
+| `desktop` | The socket directories of the desktop made for this run, for a grant of `desktop: own` |
+| `report_fd` | A descriptor the child writes its report to once it is confined, before the program runs |
 
-Some classes cannot be enforced by a process that confines itself and then becomes the guest:
-a wall-time bound, and a fresh, workspace or snapshot lifecycle, need something that outlives
-the guest. The runner that starts the launch step enforces those and names them in the
-launch (`confine.Launch.Runner`); they are reported as enforced on its word. A plain
-`cto exec` from a shell has no such runner, so a person running one either accepts
-`lifecycle.fresh` unenforced (`--accept`) or is refused.
+- The same field is taken wherever the engine starts a program: an addon's session, a package in an
+  execution graph, and an ordinary command, which needs no addon session. So any launcher can
+  confine a program.
+- The engine checks the grant before it starts anything, and restricts the child between creating
+  it and running the program. There is no helper executable to ship. Only what the launch names reaches
+  the program: its descriptors, and its environment, which then takes no `PATH` from the host.
+- An addon reached over a loopback connection (a `command` backend) needs an open network, and is
+  refused without one.
+- **It fails closed.** A class the grant needs that the driver does not enforce, and that the caller
+  did not accept, is `unsupported` and nothing runs. So is a restriction the OS refuses in the child.
+- **Every launch reports its boundary**: the report of section 3 when it took a grant, and `process`
+  when it did not. A launch without a grant runs as it always has, with the user's authority, and
+  says so; refusing one is the caller's choice.
+- Policy stays with the caller. The engine never widens, narrows or invents a grant.
 
-A runner only needs a command line for the launch step and the report format, which is a
-fixture:
-- A host that confines a process invokes the standalone `cto` executable (`cto exec`).
-- Non-Go hosts, such as the Python or Ruby hosts, configure the path to `cto`.
-- A runner outside ext configures it as an absolute path plus arguments, or passes it to
-  `lib/ledger`'s supervisor as the command to start (section 8). Either way the runner links
-  no confinement code.
+A source guest (Python, Ruby, JavaScript or another interpreter in the host's process) has the host's
+access. There is no process to confine, so a grant does not apply to it and giving one is refused.
 
-The `app-sandbox` driver is the exception: `cto` cannot sign itself into App Sandbox
-without confining the whole `cto` executable. A consumer that chooses it builds a small helper that
-calls `confine.Exec`, signs it with its entitlements, and configures that helper's path in
-place of `cto exec`.
+Some classes cannot be enforced by restricting a process before it runs: a wall-time bound, and a
+fresh, workspace or snapshot lifecycle, need something that outlives it. The caller enforces those
+and names them in `runner`; they are reported as enforced on its word.
+
+**`cto exec` is that launch as a command**, for a person, or for a runner that cannot bind the
+library. It takes the grant from a file or an inherited descriptor, starts the program confined, and
+writes the report to a status descriptor before the program runs. A plain `cto exec` from a shell has
+nothing that outlives the program, so a person running one either accepts `lifecycle.fresh`
+unenforced (`--accept`) or is refused.
+
+The `app-sandbox` driver is the exception: a process cannot put another into App Sandbox. A consumer
+that chooses it signs a small helper with its entitlements and starts that helper.
 
 ### 5. The plugin engine (C first, then Go)
 
@@ -251,9 +264,8 @@ with fixtures in `lib/pledge/testdata/v1`, then reach Go through `cengine/pledge
 purego, cgo and c2go drivers) and the shared data model in `engine/plugin`:
 
 - `BackendProfile` gains `boundary`. The value is fixed per backend, except that a process
-  launch reports `confined` when it went through `cto exec`.
-- The process launch takes an optional grant and the command line of the launch step. With
-  a grant, it runs that step.
+  launch reports `confined` when it took a grant.
+- The process launch takes an optional grant (section 4).
 - Selection (`interop.Resolve` and its C counterpart) accepts a set of acceptable
   boundaries. A package whose runtime cannot meet it fails admission with `denied`.
 - A manifest entrypoint may carry `requests`, the classes of section 2. Being part of the
@@ -263,13 +275,15 @@ purego, cgo and c2go drivers) and the shared data model in `engine/plugin`:
 ### 6. Network egress and WebAssembly
 
 **Egress.** None of the OS mechanisms can filter by hostname, and neither can a plain
-container network. CTO provides one egress proxy as a mechanism, in
-`src/cto/internal/confine` (decision 4). It exists only as part of a grant and is never a
+container network. `lib/pledge` provides one egress proxy as a mechanism, beside the drivers
+(decision 4). It exists only as part of a grant and is never a
 general routing service:
 - an HTTP CONNECT and HTTP forward proxy on loopback;
-- it allows a list of hostnames, ports and schemes;
-- it reports each connection, allowed or refused;
-- it has bounds on connections, bytes and time.
+- it allows a list of hostnames and ports, and never looks up a name that is not on it;
+- a listed name that leads to a loopback or link-local address is refused, since whoever holds the name's
+  records chooses the address;
+- it has bounds on connections, request heads and idle time;
+- it is to report each connection, allowed or refused, to the ledger (section 7; not built).
 
 The consumer supplies the list, and the guest gets the address as `HTTPS_PROXY` and
 `HTTP_PROXY`. A container or VM runner can run the same proxy on the network it creates for
@@ -305,17 +319,17 @@ the consumer, or ext when it hosts the runner, records them.
 The contract is what a runner implements; ext doesn't know which runner a consumer uses, and
 nothing in ext depends on one. To be admitted by a consumer, or by CTO (section 9), a runner:
 
-- **Holds to the contract's fixtures** in `src/cto/sandbox/testdata`, in its own language,
-  describing each of its drivers by boundary and capabilities in those words. A Go runner
-  may import `src/cto/sandbox`; any other reads the fixtures.
+- **Holds to the contract's fixtures** in `lib/pledge/testdata/v1/sandbox-cases.json`, in its own
+  language, describing each of its drivers by boundary and capabilities in those words. A runner
+  that binds the engine calls its `sandbox.*` services instead.
 - **Reports honestly.** Each launch returns the report of section 3: the boundary it
   enforced, the grant, and the classes actually enforced. A container runner reports
   `container`, or `kernel` with gVisor or Kata; a VM runner reports `kernel` and declares
   `snapshot` with `memory` where its VM monitor supports it.
 - **Fails closed.** It translates the grant into what its boundary offers (mounts, the
   network, limits) and refuses with `unsupported` what it can't express.
-- **Confines local processes through `cto exec`** (section 4) when it reports `confined`,
-  rather than linking confinement code of its own.
+- **Confines local processes through the engine's launch or `cto exec`** (section 4) when it reports
+  `confined`, rather than writing confinement code of its own.
 - **Keeps its own rules.** Leases, restarts, retries and placement are the runner's or the
   host's. They are lifecycle ownership, not sandbox policy.
 
@@ -348,8 +362,8 @@ consumer (decision 7).
   boundaries it accepts, its `Policy` and a timeout. It travels in an `ext.io/v1` envelope with the
   verb `execute` and a claim the consumer makes up, and so does the result. The wire is the contract in
   `tests/fixtures/sandbox/admission/v1` (schema, operations, error codes and cases); `Admit` and
-  its `admit` cases are in `src/cto/sandbox`, whose own `cases.json` still carries the wire cases
-  for consumers that run it whole.
+  its `admit` cases are in `lib/pledge/testdata/v1/sandbox-cases.json`, which still carries the wire
+  cases for consumers that run it whole.
 - **What CTO does.** `src/cto/internal/admission` starts a C execution-graph command node (the runner's
   `run-verified`), reads its one-line report, and calls `Admit`: the report is valid, its
   boundary is accepted, it is sandboxed, and its grant stays within the policy. Only then does
@@ -409,17 +423,25 @@ Taken by the user on 2026-11-19.
    the standard library. CTN and CTO never import each other; CTN follows the admission wire and
    the fixtures. A Go runner requires `src/cto` to use the package.
    *Amended 2026-12-21:* a runner in another language holds to the package's fixtures in
-   `src/cto/sandbox/testdata` instead of importing Go.
+   `src/cto/sandbox/testdata` (now `lib/pledge/testdata/v1/sandbox-cases.json`) instead of importing Go.
    *Amended 2026-12-28:* the contract names no runner, and ext depends on none.
+   *Amended 2027-01-01:* the rules are `lib/pledge`'s, in C, and the fixtures are
+   `lib/pledge/testdata/v1/sandbox-cases.json`. They are a mechanism every host needs, and a host
+   should not have to ship `cto` for it. They are not a fourth library: the engine starts the
+   processes, so the grant belongs beside the launch. The Go package is deleted, since CTO runs on the
+   library; Go projects outside Ext that import it stay on the `src/cto` tags they have.
 2. **The launch step is CTO code.** `src/cto/internal/confine`
    exports `confine.Exec` within CTO, and the standalone `cto` executable provides `cto exec`.
    Linux and Windows need no cgo; macOS calls `sandbox_init` through purego or cgo. A
    separate `ext-confine` executable in `src/ctx/system` was rejected because the capability contracts hold no
    commands, and C in `lib/` because it would have had no Go reference.
+   *Amended 2027-01-01:* the launch is the engine's. `lib/pledge`'s host library holds the drivers and
+   its process launch takes the grant; `cto exec` stays as a command over it, with no change in what it
+   does. A launch with no grant runs as before and is reported as not confined.
 3. **macOS gets both mechanisms, as drivers:** `seatbelt` and `app-sandbox`, chosen by the
    consumer (section 4). A VM runner (Apple Virtualization, libkrun) remains the `kernel`
    option.
-4. **The egress proxy lives in `src/cto/internal/confine`.** It exists only as part of a
+4. **The egress proxy lives beside the drivers**, in `lib/pledge` since 2027-01-01. It exists only as part of a
    grant and never as a general routing service, so network observation
    (`ext.system.network/v1`, in each platform package's `net`) keeps exposing local state only.
 5. **WebAssembly CPU is bounded by wall time only,** stated as non-deterministic, until a
@@ -431,33 +453,33 @@ Taken by the user on 2026-11-19.
    same fixtures whichever runner it becomes part of.
 7. **CTO admits runners for other products** (2026-12-03, section 9). CTN asks CTO over Ext
    through `ext.sandbox.admission/v1`; CTO reads the runner's report and decides with
-   `src/cto/sandbox`. CTO admits; confining the runner as well was deferred.
+   the contract's rules. CTO admits; confining the runner as well was deferred.
 
 ## Phases
 
-Where each stands, as of 2026-12-28:
+Where each stands, as of 2027-01-01:
 
-- **Phase 1 is done.** `src/cto/sandbox` and its fixtures; `boundary` in the backend profile
+- **Phase 1 is done.** The rules, in C (`lib/pledge`), on one set of fixtures; `boundary` in the backend profile
   and boundary-aware route resolution in C (`lib/pledge/testdata/v1/route-cases.json`) and Go
   (`BackendProfile.Boundary`); CTN gets the boundary through CTO's admission (section 9).
 - **Phase 2 is partly done.** `cto exec` confines on Linux (Landlock and seccomp) and macOS
-  (Seatbelt), with network `none`. Not yet: the Windows driver (AppContainer and a job
-  object), the `app-sandbox` driver, and a grant on the engines' process launch; runners reach
-  confinement by starting `cto exec` as the command.
-- **Phases 3 and 4 have not started.** The drivers report `network.proxy` as missing, the
+  (Seatbelt), with network `none`, through the engine's process launch, which any host can give a grant
+  ([#415](https://github.com/webong/ext/issues/415)), and with named hosts through the egress proxy
+  (`src/egress.c`), and on Windows (AppContainer) since
+  [#416](https://github.com/webong/ext/issues/416). Not yet: the `app-sandbox` driver.
+- **Phases 3 and 4 have not started.** The
   manifest has no `requests`, `lib/ledger` has no launch record, and WebAssembly has no
   per-host-call deadline.
 
 1. **Contract.**
-   - `src/cto/sandbox` with its fixtures: the levels, the vocabulary, grants, capabilities and
+   - The rules with their fixtures: the levels, the vocabulary, grants, capabilities and
      reports.
    - `boundary` in `BackendProfile`, in C then Go.
    - CTN checks the boundary as well as the isolation attribute.
    - No behaviour changes, but every launch becomes honest about what it is, and any runner
      can start reporting in the same words.
 2. **Confinement.**
-   - `src/cto/internal/confine` and `cto exec` on Linux,
-     macOS and Windows.
+   - The drivers and `cto exec` on Linux, macOS and Windows.
    - Filesystem, process and resources first; network as `none` only.
    - The engines' process launch takes a grant.
    - Any local runner can use it from here on.
@@ -480,8 +502,8 @@ Runners outside ext do their own driver work in their own repositories, from pha
 - ext stays free of container code and of any runner, and writes no VM monitor: it drives
   only the hypervisor an OS ships (amended 2026-12-28). Runners keep their own rules, and ext
   neither knows nor depends on which one a consumer uses.
-- CTO adds its sandbox module and local confinement package; Ext owns command
-  dispatch in `bin/cmd`, one field in `BackendProfile`, and one in the manifest's entrypoints. The engine and
+- `lib/pledge` carries the rules and the drivers, and CTO its commands and admission; Ext owns
+  command dispatch in `bin/cmd`, one field in `BackendProfile`, and one in the manifest's entrypoints. The engine and
   manifest changes land in C first, under the rule in `AGENTS.md`.
 - The per-OS base policies have to keep working as runtimes change. They are treated as
   code: versioned fixtures, tested on each OS in CI.

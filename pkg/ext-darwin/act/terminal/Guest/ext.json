@@ -1,0 +1,72 @@
+{
+  "apiVersion": "ext.io/v1",
+  "kind": "package",
+  "identity": {
+    "id": "system.terminal.darwin",
+    "revision": "",
+    "version": "1.0.0"
+  },
+  "artifacts": [
+    {
+      "name": "main",
+      "path": "ExtTerminalGuest",
+      "sha256": ""
+    }
+  ],
+  "entrypoints": [
+    {
+      "name": "main",
+      "runtime": "argv",
+      "artifact": "main",
+      "protocols": [
+        "ext.io.pc/v1",
+        "ext.system.terminal/v1",
+        "ext.stream/v2"
+      ]
+    }
+  ],
+  "contracts": [
+    {
+      "name": "ext.system.terminal",
+      "version": "v1",
+      "operations": [
+        {
+          "name": "describe",
+          "surface": "observation"
+        }
+      ]
+    },
+    {
+      "name": "ext.stream",
+      "version": "v2",
+      "operations": [
+        {
+          "name": "open"
+        },
+        {
+          "name": "read"
+        },
+        {
+          "name": "send"
+        },
+        {
+          "name": "stop"
+        },
+        {
+          "name": "close"
+        }
+      ]
+    }
+  ],
+  "reverse": [
+    {
+      "name": "ext.stream.signal",
+      "version": "v2",
+      "operations": [
+        {
+          "name": "ready"
+        }
+      ]
+    }
+  ]
+}

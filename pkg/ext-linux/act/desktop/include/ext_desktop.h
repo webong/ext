@@ -90,6 +90,8 @@ typedef struct {
 
 /* Fills up to capacity windows, topmost first, and returns how many there are. */
 size_t ext_desktop_windows(ext_desktop *desktop, ext_desktop_window *windows, size_t capacity);
+/* What the program calls the window, in its own bytes, or NULL. Good until the next dispatch. */
+const char *ext_desktop_window_title(ext_desktop *desktop, uint64_t window);
 
 typedef enum {
   EXT_DESKTOP_WINDOW_OPENED = 1 << 0,

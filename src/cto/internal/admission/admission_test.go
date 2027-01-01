@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/webong/ext/src/cto/sandbox"
+	"github.com/webong/ext/src/cto/internal/sandboxadmission"
 )
 
 const evidence = `{"boundary":"runtime","driver":"fixture","grant":{},"enforced":["filesystem","network.none","process","devices","environment","lifecycle.fresh"]}`
@@ -74,7 +74,7 @@ func runner(mode string) int {
 	}
 	fmt.Println(report)
 	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
-	if err != nil || line != sandbox.AdmissionApproval {
+	if err != nil || line != approval {
 		return 99 // refused: no guest code runs
 	}
 	if marker := os.Getenv("CTO_EXECUTED"); marker != "" {
@@ -97,23 +97,23 @@ func runner(mode string) int {
 	return 0
 }
 
-func request(t *testing.T, mode string) sandbox.AdmissionRequest {
+func request(t *testing.T, mode string) sandboxadmission.Request {
 	t.Helper()
 	self, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
-	return sandbox.AdmissionRequest{
+	return sandboxadmission.Request{
 		Path:      self,
 		Env:       []string{"CTO_TEST_RUNNER=" + mode, "CTO_TEST_SEEN=yes"},
-		Accept:    []sandbox.Boundary{sandbox.Runtime, sandbox.Confined, sandbox.Container, sandbox.Kernel},
+		Accept:    []sandboxadmission.Boundary{sandboxadmission.BoundaryRuntime, sandboxadmission.BoundaryConfined, sandboxadmission.BoundaryContainer, sandboxadmission.BoundaryKernel},
 		TimeoutMs: 20000,
 	}
 }
 
 func TestAdmittedRunReturnsOutputAndReport(t *testing.T) {
 	result, err := Run(context.Background(), request(t, "ok"))
-	if err != nil || result.ExitCode != 0 || string(result.Stdout) != "executed yes\n" || result.Report.Boundary != sandbox.Runtime || result.Report.Driver != "fixture" {
+	if err != nil || result.ExitCode != 0 || string(result.Stdout) != "executed yes\n" || result.Report.Boundary != sandboxadmission.BoundaryRuntime || result.Report.Driver != "fixture" {
 		t.Fatalf("result = %+v, %v", result, err)
 	}
 }
@@ -143,7 +143,7 @@ func TestRefusalsRunNothing(t *testing.T) {
 
 func TestBoundaryOutsideTheAcceptedSetIsDenied(t *testing.T) {
 	r := request(t, "ok")
-	r.Accept = []sandbox.Boundary{sandbox.Kernel}
+	r.Accept = []sandboxadmission.Boundary{sandboxadmission.BoundaryKernel}
 	if _, err := Run(context.Background(), r); Code(err) != "denied" {
 		t.Fatalf("err = %v", err)
 	}
@@ -181,7 +181,7 @@ func TestOutputIsBounded(t *testing.T) {
 }
 
 func TestInvalidRequest(t *testing.T) {
-	if _, err := Run(context.Background(), sandbox.AdmissionRequest{Path: "relative"}); Code(err) != "invalid" {
+	if _, err := Run(context.Background(), sandboxadmission.Request{Path: "relative"}); Code(err) != "invalid" {
 		t.Fatalf("err = %v", err)
 	}
 	var _ io.Writer = &bounded{}

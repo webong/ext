@@ -306,3 +306,4 @@ void ext_desktop_x11_put_on_top(struct window *w) {
 }
 
 struct wlr_surface *ext_desktop_x11_surface(struct window *w) { return x11(w)->surface; }
+const char *ext_desktop_x11_title(struct window *w) { return x11(w)->title; }

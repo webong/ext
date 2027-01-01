@@ -180,6 +180,7 @@ internal sealed class FakeWindow : IWindowNative
     internal bool Hit = true;
     internal SurfacePoint Cursor;
     internal bool DenyCapture;
+    internal string Caption = "";
     internal int CaptureCount;
     internal int? NextAccepted;
     internal Action? OnCapture, AfterSend;
@@ -203,6 +204,7 @@ internal sealed class FakeWindow : IWindowNative
     }
     public bool MatchesIdentity(NativeWindow window) =>
         !(Gone && window.Handle == 42) && Observe(window.Handle) with { Bounds = window.Bounds } == window;
+    public string Title(nint window) => window == 42 ? Caption : "";
     public bool CaptureAllowed(nint window) => !DenyCapture;
     public nint HitWindow(NativeWindow window, SurfacePoint screen) => Hit
         ? Under : throw WindowSurface.Failure(SurfaceError.NotFocused, "Fixture point missed the target.");

@@ -41,6 +41,13 @@ internal sealed partial class Win32Surface : IWindowNative, IDisplayPointerNativ
         GetWindowThreadProcessId(window.Handle, out var pid) == window.ThreadId && pid == window.ProcessId
         && WindowProcessCreation(window.Handle, window.ThreadId, pid) == window.ProcessStart;
 
+    public string Title(nint window)
+    {
+        // Windows answers this from its own record of another process's window, so it can't hang on it.
+        var text = new char[MaxTitleBytes + 1];
+        return new string(text, 0, GetWindowTextW(window, text, text.Length));
+    }
+
     public void Enumerate(uint? processId, Func<nint, bool> visit)
     {
         var stopped = false;
@@ -253,6 +260,8 @@ internal sealed partial class Win32Surface : IWindowNative, IDisplayPointerNativ
     [DllImport("user32.dll")] private static extern nint GetAncestor(nint window, uint flag);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint window);
     [DllImport("user32.dll")] private static extern bool IsIconic(nint window);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode, ExactSpelling = true)]
+    private static extern int GetWindowTextW(nint window, [Out] char[] text, int count);
     [DllImport("dwmapi.dll")] private static extern int DwmGetWindowAttribute(nint window, int attribute, out int value, int size);
     [DllImport("user32.dll")] private static extern bool GetClientRect(nint window, out Rect rect);
     [DllImport("user32.dll", SetLastError = true)] private static extern bool ScreenToClient(nint window, ref SurfacePoint point);

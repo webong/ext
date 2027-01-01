@@ -14,8 +14,8 @@ The caller names the device in `MlPolicy.DeviceKind`:
 | Device | Runs on |
 | --- | --- |
 | `cpu`, the default | The CPU, everywhere |
-| `gpu` | The GPU through Core ML on macOS. Through CUDA or DirectML when the application references the ONNX Runtime build that has it, `Microsoft.ML.OnnxRuntime.Gpu` or `Microsoft.ML.OnnxRuntime.DirectML` |
-| `neuralEngine` | The Apple Neural Engine, through Core ML |
+| `gpu` | The GPU through Core ML, on macOS |
+| `neuralEngine` | The Apple Neural Engine through Core ML, on macOS |
 | `npu` | Nothing yet |
 
 A device that isn't there is `Unavailable`. The library never falls back to the CPU by itself, but ONNX Runtime
@@ -26,7 +26,8 @@ The Neural Engine computes in 16-bit floats, so its results differ from the CPU'
 28 ms on the CPU, 5 to 8 ms on the GPU with the same results, and 6 ms on the Neural Engine with class scores up to 0.05
 and boxes up to 0.7 pixels away.
 
-CUDA and DirectML are not tested in this repository.
+Vendors' runtimes, such as CUDA, TensorRT and OpenVINO, are not part of this library. Each belongs to an adapter that
+serves `ext.intelligence.tensor/v1` itself, and a caller reaches it over Ext like any other provider.
 
 Output shapes must be fixed, so that their size can be checked before the model runs. `AllowDynamicOutputs`
 takes other models, and checks the size afterwards. ONNX Runtime has allocated the output by then, so use it in a

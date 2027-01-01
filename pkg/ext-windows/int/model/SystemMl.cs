@@ -59,8 +59,8 @@ namespace Ext.ML.Windows
     /// and input tensors; the library does not download models, select devices,
     /// authorize access, or expose a remote protocol.
     ///
-    /// The Microsoft.ML.OnnxRuntime package this library references runs on the CPU, and on macOS also through
-    /// Core ML. For a GPU on Windows or Linux, the application references the build of ONNX Runtime that has it.
+    /// It runs on the CPU, and on macOS also through Core ML. Vendors' runtimes, such as CUDA, TensorRT and OpenVINO,
+    /// belong to adapters that serve ext.intelligence.tensor/v1 themselves.
     /// </summary>
     public sealed class SystemMl : IDisposable
     {
@@ -114,19 +114,6 @@ namespace Ext.ML.Windows
                         ["ModelFormat"] = device == "gpu" ? "MLProgram" : "NeuralNetwork",
                         ["MLComputeUnits"] = device == "gpu" ? "CPUAndGPU" : "CPUAndNeuralEngine",
                     });
-                    return;
-                }
-                if (device == "gpu" && has.Contains("CUDAExecutionProvider"))
-                {
-                    options.AppendExecutionProvider_CUDA();
-                    return;
-                }
-                if (device == "gpu" && has.Contains("DmlExecutionProvider"))
-                {
-                    // DirectML takes neither memory patterns nor parallel execution.
-                    options.EnableMemoryPattern = false;
-                    options.ExecutionMode = ExecutionMode.ORT_SEQUENTIAL;
-                    options.AppendExecutionProvider_DML();
                     return;
                 }
             }

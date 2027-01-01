@@ -10,7 +10,8 @@ fn matches(want: &Value, got: &Value) -> bool {
     match (want, got) {
         (Value::Object(w), Value::Object(g)) => {
             (!w.is_empty() || g.is_empty())
-                && w.iter().all(|(k, v)| g.get(k).is_some_and(|x| matches(v, x)))
+                && w.iter()
+                    .all(|(k, v)| g.get(k).is_some_and(|x| matches(v, x)))
         }
         (Value::Array(w), Value::Array(g)) => {
             w.len() == g.len() && w.iter().zip(g).all(|(w, g)| matches(w, g))

@@ -21,6 +21,7 @@
     "engine/index.mjs",
     "engine/index.d.mts",
     "engine/download.mjs",
+    "engine/source.mjs",
     "engine/addon.c",
     "engine/library.mjs",
     "engine/library.d.mts",

@@ -34,6 +34,7 @@ struct guest {
   const struct guest_contract {
     const char *name, *operations; /* names with a space between; an observation has a ? before it */
     const char *version;           /* NULL is v1 */
+    int unmarked;                  /* its operations say no surface, as in the package's ext.json */
   } *contracts;
   size_t contract_count;
   uint32_t max_call_ms;

@@ -95,7 +95,7 @@ static void add_contract(yyjson_mut_doc *doc, yyjson_mut_val *list, const struct
   for (char *name = strtok_r(names, " ", &save); name; name = strtok_r(NULL, " ", &save)) {
     yyjson_mut_val *operation = yyjson_mut_arr_add_obj(doc, operations);
     yyjson_mut_obj_add_strcpy(doc, operation, "name", name + (*name == '?'));
-    yyjson_mut_obj_add_str(doc, operation, "surface", *name == '?' ? "observation" : "action");
+    if (!served->unmarked) yyjson_mut_obj_add_str(doc, operation, "surface", *name == '?' ? "observation" : "action");
   }
 }
 

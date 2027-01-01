@@ -301,10 +301,10 @@ static ext_pledge_status handle(void *user, void *call_user, const uint8_t *requ
 }
 
 static const struct guest_contract contracts[] = {
-    {"ext.system.terminal", "?describe", "v1"},
-    {"ext.stream", "open read send stop close", "v2"},
+    {"ext.system.terminal", "?describe", "v1", 0},
+    {"ext.stream", "open read send stop close", "v2", 1},
 };
-static const struct guest_contract signal_ready = {"ext.stream.signal", "ready", "v2"};
+static const struct guest_contract signal_ready = {"ext.stream.signal", "ready", "v2", 1};
 static const struct guest served = {"system.terminal.linux", "1.0.0", contracts, 2, 30000, handle, &signal_ready};
 
 int main(int argc, char **argv) {

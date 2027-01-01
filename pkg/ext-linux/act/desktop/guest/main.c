@@ -287,9 +287,9 @@ int main(int argc, char **argv) {
   /* A desktop's process that dies leaves its programs to this one, which stops them. */
   if (prctl(PR_SET_CHILD_SUBREAPER, 1)) return 1;
   static const struct guest_contract contracts[] = {
-      {"ext.system.surface.desktop", "create ?describe launch ?windows ?wait destroy", NULL},
-      {"ext.system.surface.session", "?discover ?bind ?describe ?capture input ?ax-observe ?ax-read ax-set ax-perform close", NULL},
-      {"ext.system.media", "?endpoints open ?read stop", NULL},
+      {"ext.system.surface.desktop", "create ?describe launch ?windows ?wait destroy", NULL, 0},
+      {"ext.system.surface.session", "?discover ?bind ?describe ?capture input ?ax-observe ?ax-read ax-set ax-perform close", NULL, 0},
+      {"ext.system.media", "?endpoints open ?read stop", NULL, 0},
   };
   int failed = guest_serve(&(struct guest){"system.desktop.linux", "1.0.0", contracts, sizeof contracts / sizeof *contracts, 600000, handle, NULL});
   /* Every desktop sees its stream end and stops at the same time. */

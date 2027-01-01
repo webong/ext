@@ -37,8 +37,8 @@ final class Library
 
     /**
      * Loads the library by its prefix from the shared library at $path. \FFI\Exception when it
-     * cannot be loaded; EngineError "unsupported" when it is another library or another version of
-     * the interface.
+     * cannot be loaded, \RuntimeException without the FFI extension; EngineError "unsupported" when
+     * it is another library or another version of the interface.
      */
     public function __construct(public readonly string $name, ?string $path = null)
     {
@@ -46,7 +46,7 @@ final class Library
             throw new \InvalidArgumentException("\"$name\" is not a library's prefix");
         }
         if (!\extension_loaded('ffi')) {
-            throw new \FFI\Exception('the FFI extension is not loaded');
+            throw new \RuntimeException('the FFI extension is not loaded'); // \FFI\Exception comes with the extension
         }
         $path ??= (string) getenv(strtoupper($name) . '_LIBRARY');
         if ($path === '') {

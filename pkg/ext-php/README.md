@@ -181,7 +181,8 @@ $host->destroy();
 ```
 
 - `new Engine(?string $path)`: the engine from `$path`, `EXT_HOST_LIBRARY`, or `libext_pledge_host` on the
-  loader path; it must have host ABI 2 (`FFI\Exception` otherwise). An engine is never unloaded.
+  loader path; it must have host ABI 2 (`FFI\Exception` otherwise, `RuntimeException` when PHP has
+  no FFI extension). An engine is never unloaded.
 - `$engine->process($descriptor, $executable, $arguments, $environment, $workingDirectory, $stderrBytes, $verify, $authorize, $sandbox)`:
   a JSON-line guest started as `$executable` (an absolute path, no shell); `$environment` entries
   are `NAME=value`, added to a scrubbed base of `PATH`.

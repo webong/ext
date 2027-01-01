@@ -16,8 +16,11 @@ final class EngineTest extends TestCase
 {
     private function library(string $name): ?Library
     {
-        if ((string) getenv(strtoupper($name) . '_LIBRARY') === '') {
-            self::assertTrue((string) getenv('EXT_LIBRARY_REQUIRED') === '', "$name is required");
+        $why = !\extension_loaded('ffi') ? 'the FFI extension is not loaded'
+            : ((string) getenv(strtoupper($name) . '_LIBRARY') === '' ? "no library for $name" : null);
+        if ($why !== null) {
+            self::assertTrue((string) getenv('EXT_LIBRARY_REQUIRED') === '', $why);
+            fwrite(STDERR, "skip EngineTest: $why\n");
             return null;
         }
         return new Library($name);
@@ -90,6 +93,21 @@ final class EngineTest extends TestCase
             array_map(unlink(...), glob("$directory/*/{,.}[!.]*", GLOB_BRACE) ?: []);
             array_map(rmdir(...), glob("$directory/*") ?: []);
             rmdir($directory);
+        }
+    }
+
+    public function testWithoutTheFfiExtensionItSaysSo(): void
+    {
+        if (\extension_loaded('ffi')) {
+            return;
+        }
+        foreach ([static fn () => new Library('ext_ledger'), static fn () => new \EXT\IO\Host\Engine()] as $open) {
+            try {
+                $open();
+                self::assertTrue(false, 'it opened without the FFI extension');
+            } catch (\RuntimeException $e) {
+                self::assertTrue($e->getMessage() === 'the FFI extension is not loaded', $e->getMessage());
+            }
         }
     }
 

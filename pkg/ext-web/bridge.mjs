@@ -93,3 +93,24 @@ export function createPageBridgeReceiver({ target, channel, allowedMethods, disp
   target.addEventListener('message', receive);
   return () => target.removeEventListener('message', receive);
 }
+
+/** Storage that lasts as long as the page. */
+export function createMemoryStorage() {
+  const values = new Map();
+  return {
+    get length() { return values.size; },
+    clear() { values.clear(); },
+    getItem(key) { return values.get(String(key)) ?? null; },
+    key(index) { return [...values.keys()][Number(index)] ?? null; },
+    removeItem(key) { values.delete(String(key)); },
+    setItem(key, value) { values.set(String(key), String(value)); },
+  };
+}
+
+/** A sandbox page has an opaque origin, where reading localStorage throws. Call this before code that expects it. */
+export function installMemoryStorage(target = globalThis) {
+  for (const name of ['localStorage', 'sessionStorage']) {
+    try { if (target[name]) continue; } catch { /* an opaque origin */ }
+    Object.defineProperty(target, name, { configurable: true, value: createMemoryStorage() });
+  }
+}

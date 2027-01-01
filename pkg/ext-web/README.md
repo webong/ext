@@ -15,7 +15,8 @@ npm install https://github.com/webong/ext/releases/download/ext-web-vX.Y.Z/ext-w
 
 Check the file against `checksums.txt` first. The entry points are `ext-web`, `ext-web/native`,
 `ext-web/themes`, `ext-web/workspace`, `ext-web/userscripts`, `ext-web/bridge`,
-`ext-web/selected`, `ext-web/selected-native` and `ext-web/video`.
+`ext-web/selected`, `ext-web/selected-native`, `ext-web/video`, `ext-web/motion`,
+`ext-web/cookies` and `ext-web/blocking`.
 
 `createHost({ admit, methods })` listens for external peers. `admit(sender)`
 receives the browser-supplied sender ID and must explicitly accept it.
@@ -79,6 +80,9 @@ const reply = await tabs.send(tabId, { channel: 'my-extension', type: 'ping' });
 stopWatching();
 ```
 
+`createReaderView()` reads and sets Reader View of an explicit tab, and answers once the browser shows it.
+Only Firefox has it for extensions; elsewhere the constructor throws `unavailable`.
+
 ## Extension workspace mechanisms
 
 `ext-web/workspace` provides three independent native helpers. Each accepts
@@ -94,7 +98,8 @@ browser APIs supplied by the integrating extension:
 - `createRuleRegistry({network, storage, namespace})` records ownership of
   dynamic network-rule IDs and refuses changes by another namespace. It reads
   the current rules before mutation so a failed ownership save can restore the
-  previous browser rules.
+  previous browser rules. `list()` returns the namespace's own rules, and a
+  `check` option can stop a change just before it is made.
 
 The caller owns permission requests, manifest declarations, asset review,
 rule meaning, and selecting which pages or tabs receive behavior. The helpers
@@ -110,6 +115,59 @@ to a local Ext host through the browser's Native Messaging permission. See the
 
 `ext-web/video` adds bounded observations and gesture-driven fullscreen for one
 video in that document. See the [selected video guide](SELECTED_VIDEO.md).
+
+`ext-web/motion` measures how much a video's picture changes while it plays. Run it in the video's document.
+It reports a number from 0 to 1 for at most every 75 ms of video, and never a frame. `onReset` says that a
+pause, a seek or a gap broke the movement off. A video the document may not read, such as one from another
+site without CORS, ends with `denied`.
+
+```js
+import { createVideoMotion } from 'ext-web/motion';
+
+const motion = createVideoMotion(video, {
+  onSample: ({ mediaTime, movement }) => show(mediaTime, movement),
+  onReset: () => show(null, 0),
+  onEnd: error => finish(error),
+});
+motion.start();
+```
+
+## Cookies
+
+`ext-web/cookies` reads named cookies of named sites from one cookie store, HttpOnly ones too. It needs the
+`cookies` permission, and asks for it and the sites when they are optional. Call `read` in the click that
+agreed: Firefox refuses a permission prompt anywhere else. A cookie outside the selection fails the whole
+read. The caller decides who may ask, and where the values go.
+
+```js
+import { createCookieReader } from 'ext-web/cookies';
+
+const reader = createCookieReader();
+const selection = { storeId, tabId, sites: ['https://example.com/'], names: ['session'] };
+show(reader.describe(selection)); // what will be read, and the permissions it needs
+button.onclick = async () => {
+  const cookies = await reader.read(selection, { check: requireSameTab });
+};
+```
+
+Set `partitions` or `firstPartyDomains` only for a browser whose `cookies.getAll` filters by them.
+
+## Site blocking
+
+`ext-web/blocking` blocks requests from the sites a person enables to a list of third-party domains that the
+caller supplies. It needs `declarativeNetRequest` and `storage`. The browser holds one rule, which lasts until
+the last site is disabled. A site covers its subdomains, and page navigation is never blocked.
+
+```js
+import { createSiteBlocker } from 'ext-web/blocking';
+
+const blocker = createSiteBlocker({
+  network: browser.declarativeNetRequest, storage: browser.storage.local,
+  namespace: 'site-blocking', domains: reviewedTrackerDomains,
+});
+await blocker.set(tab.url, true);
+await blocker.enabled(tab.url);
+```
 
 ## Themes
 
@@ -147,12 +205,28 @@ longest ID the registry can register depends on its namespace;
 hook can call it to refuse such a script early. Portable userscript metadata
 and preparation remain in `src/ctx/web/artifact/userscript`.
 
+`createUserscriptHub` calls the actions of a running userscript and receives its events, over the ports of
+`runtime.onUserScriptConnect`. `authorize` decides whether a port speaks for the script and tab it names.
+`connectUserscript` is the script's end. Chrome gives scripts a port only after
+`chrome.userScripts.configureWorld({ messaging: true })`.
+
+```js
+const hub = createUserscriptHub({ channel: 'example.userscript', authorize: isInstalled, onEvent });
+chrome.runtime.onUserScriptConnect.addListener(port => hub.attach(port));
+await hub.call('reader', tabId, 'scroll', { to: 'top' });
+
+// In the userscript:
+connectUserscript({ port: chrome.runtime.connect(), channel: 'example.userscript', scriptId: 'reader',
+  actions: { scroll: ({ to }) => scrollPage(to) } });
+```
+
 `ext-web/bridge` provides a nonce-bound `MessagePort` handshake for a
 caller-created sandbox page, plus a page-visible request bridge. The sandbox
 caller creates the frame, supplies a fresh random nonce, and owns its content
 and permission policy. The page bridge exposes only methods in the caller's
 allowlist; any script on that page can invoke those methods, so they must be
-safe for page use. These APIs carry no Cymonkey or Xallet command vocabulary.
+safe for page use. `installMemoryStorage()` gives a sandbox page, whose origin is opaque, a `localStorage` and
+`sessionStorage` that last as long as the page. These APIs carry no Cymonkey or Xallet command vocabulary.
 
 ## Host and guest examples
 

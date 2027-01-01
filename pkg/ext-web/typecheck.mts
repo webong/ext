@@ -36,3 +36,19 @@ declare const runtime: Parameters<typeof createSelectedDocument>[0]['runtime'];
 const selectedDocument = createSelectedDocument({ runtime, document,
   createOperations: () => createSelectedVideoOperations({ document, navigator }) });
 selectedDocument.close();
+
+import { createCookieReader } from './cookies.mjs';
+import { createSiteBlocker } from './blocking.mjs';
+import { createVideoMotion } from './motion.mjs';
+import { createReaderView } from './native.mjs';
+import { createUserscriptHub } from './userscripts.mjs';
+import { installMemoryStorage } from './bridge.mjs';
+
+declare const video: HTMLVideoElement;
+const cookie: Promise<string> = createCookieReader().read({ storeId: '0', sites: ['https://example.com/'], names: ['a'] }).then(rows => rows[0].value);
+const blocked: Promise<boolean> = createSiteBlocker({ network, storage, namespace: 'blocking', domains: ['tracker.example'] }).set('https://example.com/', true, { check() {} });
+createVideoMotion(video, { onSample: ({ movement }) => movement.toFixed(2) }).start();
+const readerOn: Promise<boolean> = createReaderView().get(1).then(state => state.enabled);
+const total: Promise<number> = createUserscriptHub({ channel: 'example', authorize: () => true }).call<number>('script', 1, 'sum');
+installMemoryStorage();
+void cookie; void blocked; void readerOn; void total;

@@ -69,3 +69,15 @@ temporary add-ons. Their fixed IDs are `ext-peer-host@example.org` and
 The browser controls add-on loading and removal. This check covers peer
 messaging; it does not verify management, themes, userscripts, or store
 installation APIs.
+
+## Cookies, blocking, motion and Reader View
+
+Checked once by hand-run script on 2027-01-01, in a temporary extension and profile on macOS arm64:
+
+| Browser | Site blocking | Cookies | Motion | Reader View |
+| --- | --- | --- | --- | --- |
+| Chrome 159.0.8154.113 | Pass | Pass, from a click | Pass | Not offered to extensions |
+| Firefox 162.0.2 | Pass | Pass with the permission granted beforehand | Pass | Pass |
+
+The Firefox permission prompt needs a real click on an extension page, which automation can't make. The
+userscript hub has only its unit tests.

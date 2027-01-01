@@ -2,9 +2,11 @@
   "contract": "ext.sandbox.admission",
   "version": "v1",
   "schema": "schema.json",
+  "envelope": "ext.io/v1",
   "operations": [
     {
       "name": "run",
+      "verb": "execute",
       "request": "Request",
       "result": "Result"
     }

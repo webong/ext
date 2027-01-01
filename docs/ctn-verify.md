@@ -13,7 +13,8 @@ ctn verify --engine wasm --selection wasmtime component.wasm
 CTN is a standalone program (`src/ctn`, `package main`) that consumes evaluator capabilities
 from ext adapters in the configured home; CTX does not need to be running. When started by a
 host as an installed Ext package, CTN also serves `ext.content.verify/v1` over `ext.io.pc/v1`
-using the same verification flow. `ext` is the main installation entry point, through
+using the same verification flow: an `ext.io/v1` envelope with the verb `verify`, answered by one
+whose outcome is the verdict (`pass`, `fail`, `unsupported`, or `unknown` for a timeout). `ext` is the main installation entry point, through
 `ext package install`. `ctn adapter ls` lists installed adapters; CTN still applies its own
 capability, trust, and sandbox-admission checks before use.
 

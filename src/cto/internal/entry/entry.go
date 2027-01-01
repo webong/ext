@@ -24,6 +24,7 @@ import (
 	"github.com/webong/ext/src/cto/internal/admission"
 	"github.com/webong/ext/src/cto/internal/app"
 	"github.com/webong/ext/src/cto/internal/processowner"
+	"github.com/webong/ext/src/cto/internal/sandboxadmission"
 	"github.com/webong/ext/src/cto/sandbox"
 )
 
@@ -85,14 +86,16 @@ func serve() error {
 	return jsonline.ServeGuest(context.Background(), conn, guest)
 }
 
-// admit serves ext.sandbox.admission/v1 run. A refusal is a RemoteError with the stable code of its
+// admit serves ext.sandbox.admission/v1 run: an ext.io/v1 envelope in and one out. A refusal is a RemoteError with the stable code of its
 // cause, so the consumer can tell a runner without evidence from one that was denied.
 func admit(ctx context.Context, payload json.RawMessage) (any, error) {
-	var request sandbox.AdmissionRequest
-	decoder := json.NewDecoder(strings.NewReader(string(payload)))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&request); err != nil || decoder.More() {
-		return nil, &pledge.RemoteError{Code: "invalid", Message: "malformed admission request"}
+	var envelope sandboxadmission.RequestEnvelope[sandbox.AdmissionRequest]
+	if err := pledge.Decode(payload, &envelope); err != nil {
+		return nil, &pledge.RemoteError{Code: sandboxadmission.CodeInvalid, Message: "malformed admission request"}
+	}
+	request, err := envelope.Open(sandboxadmission.OperationRun)
+	if err != nil {
+		return nil, &pledge.RemoteError{Code: sandboxadmission.CodeInvalid, Message: err.Error()}
 	}
 	result, err := admission.Run(ctx, request)
 	if err != nil {
@@ -102,7 +105,7 @@ func admit(ctx context.Context, payload json.RawMessage) (any, error) {
 		}
 		return nil, &pledge.RemoteError{Code: admission.Code(err), Message: strings.ToValidUTF8(message, "?")}
 	}
-	return result, nil
+	return sandboxadmission.NewResponse(sandboxadmission.OperationRun, result), nil
 }
 
 func run(ctx context.Context, name string, args []string, stdout, stderr io.Writer) int {

@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "about": "Cases of ext.sandbox.admission/v1, run by every implementation. A request case's code is null when the request is valid, else the code it fails with; a result case is a result the contract defines. Error text is never part of a case. The decision cases (admit) are the sandbox contract's, in src/cto/sandbox/testdata/v1.",
+  "about": "Cases of ext.sandbox.admission/v1, run by every implementation. A request case's code is null when the request is valid, else the code it fails with; a result case is a result the contract defines. An envelope case is a request or a result as it travels. Error text is never part of a case. The decision cases (admit) are the sandbox contract's, in src/cto/sandbox/testdata/v1.",
   "request": [
     {
       "name": "minimal",
@@ -330,6 +330,375 @@
         },
         "exitCode": 0
       }
+    }
+  ],
+  "envelopes": [
+    {
+      "name": "run",
+      "operation": "run",
+      "kind": "request",
+      "envelope": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "execute",
+        "capability": "ext.sandbox.admission/v1",
+        "claim": "run-1",
+        "data": {
+          "path": "/bin/runner",
+          "accept": [
+            "runtime"
+          ],
+          "policy": {},
+          "timeoutMs": 1000
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "no claim",
+      "operation": "run",
+      "kind": "request",
+      "envelope": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "execute",
+        "capability": "ext.sandbox.admission/v1",
+        "data": {
+          "path": "/bin/runner",
+          "accept": [
+            "runtime"
+          ],
+          "policy": {},
+          "timeoutMs": 1000
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "empty claim",
+      "operation": "run",
+      "kind": "request",
+      "envelope": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "execute",
+        "capability": "ext.sandbox.admission/v1",
+        "claim": "",
+        "data": {
+          "path": "/bin/runner",
+          "accept": [
+            "runtime"
+          ],
+          "policy": {},
+          "timeoutMs": 1000
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "control character in the claim",
+      "operation": "run",
+      "kind": "request",
+      "envelope": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "execute",
+        "capability": "ext.sandbox.admission/v1",
+        "claim": "a\nb",
+        "data": {
+          "path": "/bin/runner",
+          "accept": [
+            "runtime"
+          ],
+          "policy": {},
+          "timeoutMs": 1000
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "another verb",
+      "operation": "run",
+      "kind": "request",
+      "envelope": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "observe",
+        "capability": "ext.sandbox.admission/v1",
+        "claim": "run-1",
+        "data": {
+          "path": "/bin/runner",
+          "accept": [
+            "runtime"
+          ],
+          "policy": {},
+          "timeoutMs": 1000
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "another capability",
+      "operation": "run",
+      "kind": "request",
+      "envelope": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "execute",
+        "capability": "ext.action/v1",
+        "claim": "run-1",
+        "data": {
+          "path": "/bin/runner",
+          "accept": [
+            "runtime"
+          ],
+          "policy": {},
+          "timeoutMs": 1000
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "another version",
+      "operation": "run",
+      "kind": "request",
+      "envelope": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "execute",
+        "capability": "ext.sandbox.admission/v2",
+        "claim": "run-1",
+        "data": {
+          "path": "/bin/runner",
+          "accept": [
+            "runtime"
+          ],
+          "policy": {},
+          "timeoutMs": 1000
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "another apiVersion",
+      "operation": "run",
+      "kind": "request",
+      "envelope": {
+        "apiVersion": "ext.io/v2",
+        "kind": "request",
+        "verb": "execute",
+        "capability": "ext.sandbox.admission/v1",
+        "claim": "run-1",
+        "data": {
+          "path": "/bin/runner",
+          "accept": [
+            "runtime"
+          ],
+          "policy": {},
+          "timeoutMs": 1000
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "unknown field",
+      "operation": "run",
+      "kind": "request",
+      "envelope": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "execute",
+        "capability": "ext.sandbox.admission/v1",
+        "claim": "run-1",
+        "data": {
+          "path": "/bin/runner",
+          "accept": [
+            "runtime"
+          ],
+          "policy": {},
+          "timeoutMs": 1000
+        },
+        "approved": true
+      },
+      "valid": false
+    },
+    {
+      "name": "no data",
+      "operation": "run",
+      "kind": "request",
+      "envelope": {
+        "apiVersion": "ext.io/v1",
+        "kind": "request",
+        "verb": "execute",
+        "capability": "ext.sandbox.admission/v1",
+        "claim": "run-1"
+      },
+      "valid": false
+    },
+    {
+      "name": "data without an envelope",
+      "operation": "run",
+      "kind": "request",
+      "envelope": {
+        "path": "/bin/runner",
+        "accept": [
+          "runtime"
+        ],
+        "policy": {},
+        "timeoutMs": 1000
+      },
+      "valid": false
+    },
+    {
+      "name": "a response as a request",
+      "operation": "run",
+      "kind": "request",
+      "envelope": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "execute",
+        "outcome": "ok",
+        "data": {
+          "report": {
+            "boundary": "runtime",
+            "driver": "wazero",
+            "grant": {},
+            "enforced": [
+              "filesystem",
+              "network.none",
+              "process",
+              "devices",
+              "environment",
+              "lifecycle.fresh"
+            ]
+          },
+          "exitCode": 0,
+          "stdout": "b2sK"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "run",
+      "operation": "run",
+      "kind": "response",
+      "envelope": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "execute",
+        "outcome": "ok",
+        "data": {
+          "report": {
+            "boundary": "runtime",
+            "driver": "wazero",
+            "grant": {},
+            "enforced": [
+              "filesystem",
+              "network.none",
+              "process",
+              "devices",
+              "environment",
+              "lifecycle.fresh"
+            ]
+          },
+          "exitCode": 0,
+          "stdout": "b2sK"
+        }
+      },
+      "valid": true
+    },
+    {
+      "name": "no data",
+      "operation": "run",
+      "kind": "response",
+      "envelope": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "execute",
+        "outcome": "ok"
+      },
+      "valid": false
+    },
+    {
+      "name": "another verb",
+      "operation": "run",
+      "kind": "response",
+      "envelope": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "observe",
+        "outcome": "ok",
+        "data": {
+          "report": {
+            "boundary": "runtime",
+            "driver": "wazero",
+            "grant": {},
+            "enforced": [
+              "filesystem",
+              "network.none",
+              "process",
+              "devices",
+              "environment",
+              "lifecycle.fresh"
+            ]
+          },
+          "exitCode": 0,
+          "stdout": "b2sK"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "another outcome",
+      "operation": "run",
+      "kind": "response",
+      "envelope": {
+        "apiVersion": "ext.io/v1",
+        "kind": "response",
+        "verb": "execute",
+        "outcome": "failed",
+        "data": {
+          "report": {
+            "boundary": "runtime",
+            "driver": "wazero",
+            "grant": {},
+            "enforced": [
+              "filesystem",
+              "network.none",
+              "process",
+              "devices",
+              "environment",
+              "lifecycle.fresh"
+            ]
+          },
+          "exitCode": 0,
+          "stdout": "b2sK"
+        }
+      },
+      "valid": false
+    },
+    {
+      "name": "data without an envelope",
+      "operation": "run",
+      "kind": "response",
+      "envelope": {
+        "report": {
+          "boundary": "runtime",
+          "driver": "wazero",
+          "grant": {},
+          "enforced": [
+            "filesystem",
+            "network.none",
+            "process",
+            "devices",
+            "environment",
+            "lifecycle.fresh"
+          ]
+        },
+        "exitCode": 0,
+        "stdout": "b2sK"
+      },
+      "valid": false
     }
   ]
 }

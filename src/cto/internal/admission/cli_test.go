@@ -18,6 +18,7 @@ import (
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
+	"github.com/webong/ext/src/cto/internal/sandboxadmission"
 	"github.com/webong/ext/src/cto/sandbox"
 )
 
@@ -123,7 +124,7 @@ func TestAdmissionCLI(t *testing.T) {
 			r := request(t, mode)
 			r.TimeoutMs = 2000
 			r.Env = append(r.Env, "CTO_HEARTBEAT="+heartbeat, "CTO_EXECUTED="+heartbeat+".executed")
-			body, err := json.Marshal(r)
+			body, err := json.Marshal(sandboxadmission.NewRequest("run", "test-"+mode, r))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -146,8 +147,12 @@ func TestAdmissionCLI(t *testing.T) {
 				if err != nil {
 					t.Fatalf("%v: %s", err, out)
 				}
-				var result sandbox.AdmissionResult
-				if err = json.Unmarshal(out, &result); err != nil {
+				var response sandboxadmission.ResponseEnvelope[sandbox.AdmissionResult]
+				if err = json.Unmarshal(out, &response); err != nil {
+					t.Fatalf("%v: %s", err, out)
+				}
+				result, err := response.Open("run")
+				if err != nil {
 					t.Fatalf("%v: %s", err, out)
 				}
 				want := 0
@@ -171,7 +176,7 @@ func TestAdmissionCLI(t *testing.T) {
 			heartbeat := filepath.Join(t.TempDir(), "heartbeat")
 			r := request(t, "slow-child")
 			r.Env = append(r.Env, "CTO_HEARTBEAT="+heartbeat, "CTO_EXECUTED="+heartbeat+".executed")
-			body, _ := json.Marshal(r)
+			body, _ := json.Marshal(sandboxadmission.NewRequest("run", "test-cancel", r))
 			c := command("admission-fixture", string(body))
 			if err := c.Start(); err != nil {
 				t.Fatal(err)

@@ -119,7 +119,7 @@ func (r SessionDiscoverRequest) ValidateResponse(out SessionDiscoverResponse) er
 	return nil
 }
 
-// SessionWindowRequest is used by bind, describe and close.
+// SessionWindowRequest is used by bind, describe, activate and close.
 type SessionWindowRequest struct {
 	Window SessionHandle `json:"window"`
 }

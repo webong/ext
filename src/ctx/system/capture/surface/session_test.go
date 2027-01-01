@@ -41,7 +41,7 @@ func TestSessionFixtures(t *testing.T) {
 			switch c.Operation {
 			case "discover":
 				err = read[SessionDiscoverRequest](c.Request)
-			case "bind", "describe", "close":
+			case "bind", "describe", "activate", "close":
 				err = read[SessionWindowRequest](c.Request)
 			case "capture":
 				err = read[SessionCaptureRequest](c.Request)

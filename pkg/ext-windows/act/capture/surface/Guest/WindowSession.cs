@@ -31,6 +31,7 @@ internal sealed class WindowSession(WindowSurface surface, bool isolatedDesktop 
                 "describe" => Describe(Handle(request, "window")),
                 "capture" => Capture(request, remaining),
                 "input" => Input(request, remaining),
+                "activate" => Activate(Handle(request, "window"), remaining),
                 "close" => Close(Handle(request, "window")),
                 "ax-observe" or "ax-read" or "ax-set" or "ax-perform" => Accessibility(request),
                 _ => throw new RemoteError("unsupported", "Unknown surface session operation.")
@@ -110,20 +111,18 @@ internal sealed class WindowSession(WindowSurface surface, bool isolatedDesktop 
     {
         var result = Window(window, handle);
         var foreground = surface.IsForeground(window) ? "available" : "denied";
-        result["features"] = Features(surface.CanCapture(window) ? "available" : "denied", foreground, isolatedDesktop);
+        result["features"] = Features(surface.CanCapture(window) ? "available" : "denied", foreground);
         return result;
     }
 
     /// <summary>What a bound window can do. The desktop's own features are these, for a window that is in front.</summary>
-    internal static JsonObject Features(string capture, string input, bool isolatedDesktop) => new()
+    internal static JsonObject Features(string capture, string input) => new()
     {
         ["capture"] = capture,
         ["pointer"] = input,
-        ["keyboard"] = isolatedDesktop ? input : "unsupported",
+        ["keyboard"] = input,
         ["accessibility"] = "unsupported",
-        ["input_kinds"] = isolatedDesktop
-            ? new JsonArray("pointer-move", "pointer-click", "pointer-drag", "pointer-scroll", "keyboard-text", "keyboard-key")
-            : new JsonArray("pointer-click")
+        ["input_kinds"] = new JsonArray("pointer-move", "pointer-click", "pointer-drag", "pointer-scroll", "keyboard-text", "keyboard-key")
     };
 
     private JsonObject Capture(JsonObject request, TimeSpan remaining)
@@ -164,9 +163,13 @@ internal sealed class WindowSession(WindowSurface surface, bool isolatedDesktop 
         var binding = Resolve(handle);
         var window = binding.Target;
         if (capture != binding.Capture) throw Stale();
-        if (!isolatedDesktop && parsed.Kind != "pointer-click")
-            throw new RemoteError("unsupported", "This input kind cannot be routed to the selected Windows window.");
+        if (!isolatedDesktop)
+        {
+            Address(window, parsed, maxRunes, timeout);
+            return new JsonObject();
+        }
 
+        // Nobody else uses an isolated desktop, so the focus stays where the last check found it.
         using var deadline = new CancellationTokenSource(timeout);
         switch (parsed.Kind)
         {
@@ -191,6 +194,25 @@ internal sealed class WindowSession(WindowSurface surface, bool isolatedDesktop 
             default:
                 throw new RemoteError("unsupported", "This input kind cannot be routed to the selected Windows window.");
         }
+        return new JsonObject();
+    }
+
+    private void Address(WindowReference window, ParsedInput input, int maxRunes, TimeSpan timeout)
+    {
+        switch (input.Kind)
+        {
+            case "pointer-click": surface.ClickWindow(window, input.Point, input.Button, timeout); break;
+            case "pointer-move": surface.MoveInWindow(window, input.Point, timeout); break;
+            case "pointer-drag": surface.DragInWindow(window, input.Point, input.End, timeout); break;
+            case "pointer-scroll": surface.ScrollWindow(window, input.Point, input.DeltaX, input.DeltaY, timeout); break;
+            case "keyboard-text": surface.TypeInWindow(window, input.Text!, maxRunes, timeout); break;
+            case "keyboard-key": surface.PressKeyInWindow(window, input.Key!, input.Modifiers.Length > 0, timeout); break;
+        }
+    }
+
+    private JsonObject Activate(string handle, TimeSpan remaining)
+    {
+        surface.ActivateWindow(Resolve(handle).Target, Timeout(remaining, TimeSpan.FromSeconds(1)));
         return new JsonObject();
     }
 

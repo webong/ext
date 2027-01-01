@@ -139,7 +139,7 @@ def fixtures(guest, folder):
             cases = json.load(file)["requests"]
         for case in cases:
             operation, want = case["operation"], case["code"]
-            if operation in ("attach", "detach"):
+            if operation in ("attach", "detach", "activate"):
                 continue  # of a provider that shows the user's own desktop, which this one does not declare
             if operation.startswith("ax-"):
                 want = "unsupported"

@@ -9,8 +9,11 @@
 #ifndef _WIN32_WINNT
 #define _WIN32_WINNT 0x0A00
 #endif
+#include "ext_socket.h"
 #include "channel.h"
 #include "command_socket.h"
+#include "confine_appcontainer.h"
+#include "egress.h"
 #include "sync.h"
 #include <errno.h>
 #include <stdlib.h>
@@ -23,6 +26,11 @@
 
 struct ext_channel {
   HANDLE process, job;
+#if defined(EXT_CONFINE_APPCONTAINER)
+  const ext_confine_driver *driver; /* of a confined child, with what it holds until the child has ended */
+  ext_confinement *confinement;
+  ext_egress *egress;
+#endif
   ext_command_socket *command;
   HANDLE in_write, out_read, err_read;
   pthread_mutex_t mu; /* guards everything below */
@@ -289,10 +297,40 @@ static void close_handle(HANDLE *h) {
   *h = NULL;
 }
 
+#if defined(EXT_CONFINE_APPCONTAINER)
+/* {"report":...}, as the POSIX child writes it: here the parent does, before the child runs. */
+static int send_report(const ext_sandbox *s) {
+  const char *parts[3] = {"{\"report\":", s->report, "}\n"};
+  for (int i = 0; s->report_fd >= 0 && i < 3; i++) {
+    DWORD written = 0, n = (DWORD)strlen(parts[i]);
+    if (!WriteFile((HANDLE)(intptr_t)s->report_fd, parts[i], n, &written, NULL) || written != n)
+      return 0;
+  }
+  return 1;
+}
+/* Makes the container and its proxy ready, which settles the program's environment. */
+static ext_pledge_status confine(ext_channel *c, const ext_launch *launch) {
+  const ext_sandbox *s = launch->sandbox;
+  ext_pledge_status status = s->driver->open(s, &c->confinement);
+  if (status)
+    return status;
+  c->driver = s->driver;
+  if (s->by_host)
+    status = ext_egress_open(yyjson_obj_get(yyjson_obj_get(s->grant, "network"), "hosts"),
+                             ext_appcontainer_listener(c->confinement), &c->egress);
+  return status;
+}
+#endif
+
 ext_pledge_status ext_channel_open(const ext_launch *launch,
                                    ext_channel **out) {
+#if defined(EXT_CONFINE_APPCONTAINER)
+  if (launch->sandbox && launch->command == 1)
+    return EXT_PLEDGE_UNSUPPORTED; /* a container does not reach the host's command socket */
+#else
   if (launch->sandbox)
-    return EXT_PLEDGE_UNSUPPORTED; /* no driver here (confine.h) */
+    return EXT_PLEDGE_UNSUPPORTED;
+#endif
   wchar_t *path = widen(launch->path), *directory = NULL, *command = NULL,
           *block = NULL;
   size_t command_length = 0, command_capacity = 0;
@@ -357,6 +395,16 @@ ext_pledge_status ext_channel_open(const ext_launch *launch,
     c = NULL;
     goto done;
   }
+#if defined(EXT_CONFINE_APPCONTAINER)
+  if (launch->sandbox) {
+    if ((status = confine(c, launch)))
+      goto fail;
+    status = EXT_PLEDGE_IO;
+    free(block);
+    if (!(block = environment_block(launch->environment)))
+      goto fail;
+  }
+#endif
   if (launch->capture_stderr) {
     c->stderr_limit = launch->stderr_limit;
     c->stderr_data = malloc(c->stderr_limit ? c->stderr_limit : 1);
@@ -417,18 +465,36 @@ ext_pledge_status ext_channel_open(const ext_launch *launch,
   if (!SetInformationJobObject(c->job, JobObjectExtendedLimitInformation,
                                &limits, sizeof(limits)))
     goto fail;
+#if defined(EXT_CONFINE_APPCONTAINER)
+  if (c->confinement && !ext_appcontainer_limit(c->confinement, c->job))
+    goto fail;
+#endif
   inherit[0] = in_child;
   inherit[1] = out_child;
   inherit[2] = err_child;
   SIZE_T attribute_size = 0;
-  InitializeProcThreadAttributeList(NULL, 1, 0, &attribute_size);
+  InitializeProcThreadAttributeList(NULL, 3, 0, &attribute_size);
   attributes = malloc(attribute_size);
   if (!attributes ||
-      !InitializeProcThreadAttributeList(attributes, 1, 0, &attribute_size) ||
+      !InitializeProcThreadAttributeList(attributes, 3, 0, &attribute_size) ||
       !UpdateProcThreadAttribute(attributes, 0,
                                  PROC_THREAD_ATTRIBUTE_HANDLE_LIST, inherit,
                                  sizeof(inherit), NULL, NULL))
     goto fail;
+  DWORD console = CREATE_NO_WINDOW;
+#if defined(EXT_CONFINE_APPCONTAINER)
+  DWORD no_children = PROCESS_CREATION_CHILD_PROCESS_RESTRICTED;
+  if (c->confinement) {
+    size_t size = 0;
+    void *security = ext_appcontainer_capabilities(c->confinement, &size);
+    if (!UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES, security, size, NULL, NULL) ||
+        (!ext_appcontainer_children(c->confinement) &&
+         !UpdateProcThreadAttribute(attributes, 0, PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY, &no_children, sizeof no_children, NULL, NULL)))
+      goto fail;
+    /* A hidden console is a process of its own, and one that may start none would die for want of it. */
+    if (!ext_appcontainer_children(c->confinement)) console = DETACHED_PROCESS;
+  }
+#endif
   STARTUPINFOEXW startup = {0};
   startup.StartupInfo.cb = sizeof(startup);
   startup.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
@@ -439,7 +505,7 @@ ext_pledge_status ext_channel_open(const ext_launch *launch,
   /* Created suspended so it joins the job before running a single instruction.
    */
   if (!CreateProcessW(path, command, NULL, NULL, TRUE,
-                      CREATE_SUSPENDED | CREATE_NO_WINDOW |
+                      CREATE_SUSPENDED | console |
                           CREATE_UNICODE_ENVIRONMENT |
                           EXTENDED_STARTUPINFO_PRESENT,
                       block, directory, &startup.StartupInfo, &pi))
@@ -450,6 +516,12 @@ ext_pledge_status ext_channel_open(const ext_launch *launch,
     CloseHandle(pi.hThread);
     goto fail;
   }
+#if defined(EXT_CONFINE_APPCONTAINER)
+  if (launch->sandbox && !send_report(launch->sandbox)) {
+    CloseHandle(pi.hThread);
+    goto fail;
+  }
+#endif
   ResumeThread(pi.hThread);
   CloseHandle(pi.hThread);
   close_handle(&in_child);
@@ -617,6 +689,19 @@ void ext_channel_destroy(ext_channel *c) {
   ext_channel_kill(c);
   if (c->process)
     WaitForSingleObject(c->process, INFINITE);
+#if defined(EXT_CONFINE_APPCONTAINER)
+  ext_egress_close(c->egress);
+  if (c->confinement) {
+    /* What the program started may be a moment behind it, and may still hold the granted files. */
+    JOBOBJECT_BASIC_ACCOUNTING_INFORMATION left;
+    for (int i = 0; c->job && i < 200 &&
+                    QueryInformationJobObject(c->job, JobObjectBasicAccountingInformation, &left, sizeof left, NULL) &&
+                    left.ActiveProcesses;
+         i++)
+      Sleep(10);
+    c->driver->close(c->confinement);
+  }
+#endif
   /* The child and its tree are gone, so every pipe end the threads block on
    * is broken. Closing our own ends releases the rest. */
   if (c->reader_started)

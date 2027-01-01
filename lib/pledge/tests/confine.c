@@ -1,6 +1,6 @@
 /* Confined launches, through the library interface: what a program in a sandbox can and cannot do on this
  * machine, every launch that is refused, and what each object reports. tests/confine_probe.c is what runs
- * inside. On a machine whose OS lacks the mechanism, and where the engine has no driver, every launch must
+ * inside, and tests/confine_windows.c the same for Windows. On a machine whose OS lacks the mechanism, and where the engine has no driver, every launch must
  * be refused: the test checks that and stops. EXT_TEST_CONFINE=require makes a missing mechanism a failure. */
 #define _GNU_SOURCE
 #include "ext_pledge_host.h"
@@ -9,7 +9,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#ifndef _WIN32
 #include <errno.h>
 #include <fcntl.h>
 #include <limits.h>
@@ -22,7 +21,6 @@
 #include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
-#endif
 
 static int failures;
 #define CHECK(ok, ...)                                                                                                                        \
@@ -42,18 +40,6 @@ static ext_pledge_status call(uint64_t h, const char *op, const char *in, char *
 }
 static const char *name_of(ext_pledge_status s) { return s ? ext_pledge_code_name(s) : "ok"; }
 
-#ifdef _WIN32
-int main(void) {
-  char *out = NULL;
-  CHECK(!call(0, "sandbox_drivers", "{}", &out) && !strcmp(out, "[]"), "drivers on Windows: %s", out ? out : "none");
-  ext_pledge_free(out);
-  ext_pledge_status s = call(0, "sandbox_prepare", "{\"executable\":\"C:/Windows/System32/cmd.exe\",\"sandbox\":{\"grant\":{}}}", &out);
-  CHECK(!s && !strcmp(out, "{\"code\":\"unsupported\",\"report\":null}"), "prepare on Windows: %s %s", name_of(s), out ? out : "");
-  ext_pledge_free(out);
-  printf("confine: no driver here, and every launch is refused\n");
-  return failures != 0;
-}
-#else
 static char probe[PATH_MAX], probe_dir[PATH_MAX], root[PATH_MAX];
 static char readable[PATH_MAX + 16], writable[PATH_MAX + 16], outside[PATH_MAX + 16];
 static uint64_t graph;
@@ -617,4 +603,3 @@ int main(void) {
   free(clean);
   return failures != 0;
 }
-#endif

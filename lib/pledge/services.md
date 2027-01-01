@@ -240,19 +240,37 @@ with everything it starts:
   backend is refused. An interpreter started as a process is confined like any program, and its grant
   must let it read the source.
 
-| | Linux | macOS |
-|---|---|---|
-| driver | `landlock` (Landlock, seccomp, limits, namespaces) | `seatbelt` |
-| files, devices, environment | yes | yes |
-| no network, open network | yes | yes |
-| named hosts | where unprivileged namespaces are allowed | yes |
-| no child processes | yes | yes |
-| CPU time, open files | yes | yes |
-| memory | yes | no |
-| a desktop of its own | where unprivileged namespaces are allowed | no |
+| | Linux | macOS | Windows |
+|---|---|---|---|
+| driver | `landlock` (Landlock, seccomp, limits, namespaces) | `seatbelt` | `appcontainer` (AppContainer, a job) |
+| files, devices, environment | yes | yes | yes |
+| no network, open network | yes | yes | yes |
+| named hosts | where unprivileged namespaces are allowed | yes | yes |
+| no child processes | yes | yes | yes |
+| CPU time, open files | yes | yes | no |
+| memory | yes | no | yes |
+| CPU share, process count | no | no | yes |
+| a desktop of its own | where unprivileged namespaces are allowed | no | no |
 
-Ports, CPU share, process count, wall time and total bytes written are enforced by no driver
-yet. Windows, Android and iOS have none, so there every launch with a `sandbox` is refused.
+Ports, wall time and total bytes written are enforced by no driver yet. Android and iOS have none, so there
+every launch with a `sandbox` is refused.
+
+On Windows:
+
+- A container reads what Windows opens to every app, which is the system and `C:\Program Files`, whatever the
+  grant says. That is this platform's "what a program needs to start".
+- A granted path names the container in its access list while the program runs, and no longer once the
+  launch is closed. For a large directory Windows takes time to do that to everything below it. A path whose
+  access list the user may not change is refused, unless the container has the access already.
+- `LOCALAPPDATA`, `TEMP` and `TMP` are always there and name a folder of the container's own, which the
+  program may write and which is deleted with it. Windows finds it through the host's own `LOCALAPPDATA`.
+- A program that may not start others has no console, not even a hidden one: Windows would have to start a
+  process for it. Its standard input, output and error are the launch's as ever.
+- The program needs `SystemRoot` in its environment to use the network, as any Windows program does.
+- Neither an open network nor a grant of hosts lets the program connect to this machine directly, so a
+  `command` guest cannot be confined; a `process` guest can.
+- It can neither read nor write the clipboard, and cannot open the `NUL` device by name.
+- `report_fd` is a `HANDLE`, which the engine writes before the program runs.
 
 ## Native integrity functions
 

@@ -77,6 +77,10 @@ static inline int pthread_join(pthread_t thread, void **result) {
   CloseHandle(thread.handle);
   return 0;
 }
+static inline int pthread_detach(pthread_t thread) {
+  CloseHandle(thread.handle);
+  return 0;
+}
 static inline int pthread_mutex_init(pthread_mutex_t *m, const void *attributes) {
   (void)attributes;
   InitializeSRWLock(&m->lock);

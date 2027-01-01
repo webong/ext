@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5ed">
+  <title>Start here | Ext</title>
+  <meta name="description" content="Find out what Ext can do for you, with examples for the CLI, the SDK, and shared workflows.">
+  <link rel="canonical" href="https://webong.github.io/ext/start/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Start here | Ext">
+  <meta property="og:description" content="Find out what Ext can do for you, with examples for the CLI, the SDK, and shared workflows.">
+  <meta property="og:url" content="https://webong.github.io/ext/start/">
+  <meta property="og:image" content="https://webong.github.io/ext/social.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../icon.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a href="../" class="wordmark" aria-label="Ext home"><span class="logo" aria-hidden="true"></span>ext</a>
+      <nav aria-label="Main">
+        <a href="./" aria-current="page">Start here</a>
+        <a href="../sdk/">SDK</a>
+        <a href="../cli/">CLI</a>
+        <a href="../examples/">Examples</a>
+        <a class="repo-link" href="https://github.com/webong/ext">GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="shell guide-main" id="main">
+    <section class="guide-hero">
+      <p class="label"><span class="signal" aria-hidden="true"></span> Start here</p>
+      <h1>What can I use Ext for?</h1>
+      <p class="lede">Use Ext when one piece of software needs something another piece can provide. That could be a build that needs Java, an app that needs text recognition, or a team that needs to run the same check every week.</p>
+      <nav class="guide-nav" aria-label="On this page">
+        <a href="#pick">Pick a starting point</a>
+        <a href="#how">How it fits together</a>
+        <a href="#questions">Common questions</a>
+      </nav>
+    </section>
+
+    <section class="guide-section" id="pick">
+      <h2>Start with what you want to do</h2>
+      <div class="guide-cards">
+        <article class="guide-card">
+          <h3>Run a project with the right tools</h3>
+          <p>See which tools are installed and run a project with a compatible Java version. Start in your terminal.</p>
+          <a class="text-link" href="../cli/">Try the CLI guide <span aria-hidden="true">→</span></a>
+        </article>
+        <article class="guide-card">
+          <h3>Build a feature using another app</h3>
+          <p>Give one app a way to ask another app for a specific result. Start with a working mobile example.</p>
+          <a class="text-link" href="../sdk/">Explore the SDK <span aria-hidden="true">→</span></a>
+        </article>
+        <article class="guide-card">
+          <h3>Share and repeat a check</h3>
+          <p>Package a check or workflow so another team can run it under its own rules and review what happened.</p>
+          <a class="text-link" href="../examples/#shared-checks">See the shared-checks scenario <span aria-hidden="true">→</span></a>
+        </article>
+      </div>
+    </section>
+
+    <section class="guide-section" id="how">
+      <h2>How it fits together</h2>
+      <p>Imagine a project that needs a Java compiler. Its requirement is a compatible JDK. One machine might have it through Homebrew. Another might have it through a different installer with an Ext adapter. Each machine can use the installation it has.</p>
+      <dl class="glossary">
+        <dt>Capability</dt><dd>Something software can provide, such as a Java toolchain or a text recognition operation.</dd>
+        <dt>Provider</dt><dd>The program or package that supplies a capability.</dd>
+        <dt>Adapter</dt><dd>A small integration that lets Ext talk to an existing tool, such as Homebrew.</dd>
+        <dt>Host</dt><dd>The app running the integration. It selects providers and decides what they are allowed to do.</dd>
+      </dl>
+    </section>
+
+    <section class="guide-section" id="questions">
+      <h2>Common questions</h2>
+      <details>
+        <summary>Do I need to be a developer?</summary>
+        <p>You can read the examples without writing code or installing anything. The CLI guide assumes you are comfortable using a terminal. The SDK guide is for people building applications.</p>
+      </details>
+      <details>
+        <summary>Can I keep the tools I already use?</summary>
+        <p>Yes. With a suitable adapter, Ext can discover and work with tools installed by their existing managers. Your supported choices depend on the adapters and platform you use.</p>
+      </details>
+      <details>
+        <summary>Do people who use my app need the Ext CLI?</summary>
+        <p>An application can embed Ext’s libraries directly. Its developers decide how to distribute the libraries and how to configure and trust any providers.</p>
+      </details>
+      <details>
+        <summary>Can I offer a capability from software I build?</summary>
+        <p>Yes. Define the operations callers can use, expose them through an Ext contract, and package the program so hosts can review and use it. <a href="https://github.com/webong/ext/blob/main/docs/adapter-authoring.md">Read the adapter authoring guide.</a></p>
+      </details>
+    </section>
+  </main>
+
+  <footer>
+    <div class="shell footer-inner">
+      <a href="../" class="wordmark" aria-label="Ext home"><span class="logo" aria-hidden="true"></span>ext</a>
+      <div><a href="https://github.com/webong/ext/blob/main/LICENSE">MIT license</a><a href="https://github.com/webong/ext">GitHub <span aria-hidden="true">↗</span></a></div>
+    </div>
+  </footer>
+</body>
+</html>

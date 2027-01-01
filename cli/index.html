@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5ed">
+  <title>Use the CLI | Ext</title>
+  <meta name="description" content="Follow a hands-on walkthrough to find a Java toolchain with Ext and run a project with it.">
+  <link rel="canonical" href="https://webong.github.io/ext/cli/">
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="Use the CLI | Ext">
+  <meta property="og:description" content="Follow a hands-on walkthrough to find a Java toolchain with Ext and run a project with it.">
+  <meta property="og:url" content="https://webong.github.io/ext/cli/">
+  <meta property="og:image" content="https://webong.github.io/ext/social.jpg">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="icon" href="../icon.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../style.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="shell header-inner">
+      <a href="../" class="wordmark" aria-label="Ext home"><span class="logo" aria-hidden="true"></span>ext</a>
+      <nav aria-label="Main">
+        <a href="../start/">Start here</a>
+        <a href="../sdk/">SDK</a>
+        <a href="./" aria-current="page">CLI</a>
+        <a href="../examples/">Examples</a>
+        <a class="repo-link" href="https://github.com/webong/ext">GitHub <span aria-hidden="true">↗</span></a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="shell guide-main" id="main">
+    <section class="guide-hero">
+      <p class="label"><span class="signal" aria-hidden="true"></span> Use the CLI</p>
+      <h1>Find the right Java for your build.</h1>
+      <p class="lede">Use Ext to see what Homebrew installed, pick a compatible Java toolchain, and use it for one command.</p>
+      <nav class="guide-nav" aria-label="On this page">
+        <a href="#set-up">Set up</a>
+        <a href="#pick-java">Pick a JDK</a>
+        <a href="#check-changes">Check what changed</a>
+      </nav>
+    </section>
+
+    <section class="guide-section" id="set-up">
+      <h2>Set up the example</h2>
+      <p>Follow this walkthrough on macOS with Homebrew and an installed Homebrew JDK from versions 17 through 21. A JDK includes Java and the compiler needed to build Java projects.</p>
+
+      <div class="guide-step">
+        <h3>1. Install Ext</h3>
+        <p>Follow the <a href="https://github.com/webong/ext#install">Ext installation instructions</a>. Open a terminal and check that the command is available.</p>
+        <div class="terminal"><pre tabindex="0" aria-label="Check the Ext version"><code>ext version</code></pre></div>
+      </div>
+
+      <div class="guide-step">
+        <h3>2. Install the Homebrew and JVM adapters</h3>
+        <p>The Homebrew adapter reports what Homebrew installed. The JVM adapter identifies which of those installations provide a JDK. These commands use the published adapter releases.</p>
+        <div class="terminal"><pre tabindex="0" aria-label="Install the two adapter packages"><code>ext source add homebrew \
+  https://github.com/xallet/zip/releases/download/homebrew-v0.1.0/index.json
+ext source add jvm \
+  https://github.com/xallet/zip/releases/download/jvm-v0.1.0/index.json
+ext package install --source homebrew
+ext package install --source jvm</code></pre></div>
+      </div>
+
+      <div class="guide-step">
+        <h3>3. Review and trust the adapters</h3>
+        <p>Inspect the installed packages. When you are ready to let Ext run them, trust each one explicitly.</p>
+        <div class="terminal"><pre tabindex="0" aria-label="Inspect and trust the adapters"><code>ext package inspect homebrew
+ext package inspect jvm
+ext package trust homebrew
+ext package trust jvm</code></pre></div>
+      </div>
+    </section>
+
+    <section class="guide-section" id="pick-java">
+      <h2>Find and use a JDK</h2>
+      <p>Scan the Homebrew inventory, list what Ext observed, and ask the JVM adapter to identify the Java toolchains.</p>
+      <div class="terminal"><pre tabindex="0" aria-label="Scan and show the software inventory"><code>ext package inventory scan --installer homebrew
+ext package inventory --installer homebrew
+ext package claims scan --adapter jvm</code></pre></div>
+      <p>Use a compatible JDK to run <code>java -version</code>. The reported version should be between 17 and 21. Ext applies the selected paths to this command’s environment.</p>
+      <div class="terminal"><pre tabindex="0" aria-label="Run Java with the selected JDK"><code>ext package resolve 'jdk&gt;=17,&lt;22' --exec -- java -version</code></pre></div>
+      <p>If your Android project needs JDK 21, run the following from the project directory with a compatible installation present.</p>
+      <div class="terminal"><pre tabindex="0" aria-label="Build with a compatible JDK 21"><code>ext package resolve 'jdk&gt;=21,&lt;22' \
+  --exec -- ./gradlew assemble</code></pre></div>
+      <details>
+        <summary>What if Ext finds no match?</summary>
+        <p>Check whether Homebrew lists your JDK in the inventory, rerun the inventory and claims scans after changing a tool, and confirm its version is within the range you asked for.</p>
+      </details>
+    </section>
+
+    <section class="guide-section" id="check-changes">
+      <h2>Check what changed later</h2>
+      <p>Save a project’s choice as a binding. Run the first command and copy the value of <code>chosen</code> from its output. Replace <code>CLAIM_ID</code> below with that value. The last command compares the machine with the saved choice and can report a change after you refresh the scans.</p>
+      <div class="terminal"><pre tabindex="0" aria-label="Pin a JDK and check for changes"><code>ext package resolve 'jdk&gt;=17,&lt;22' --json
+ext package govern bind my-app 'jdk&gt;=17,&lt;22' --pin 'CLAIM_ID'
+ext package govern drift</code></pre></div>
+      <a class="text-link" href="https://github.com/webong/ext/blob/main/docs/govern.md">Read about pins, drift, and audit output <span aria-hidden="true">↗</span></a>
+    </section>
+  </main>
+
+  <footer>
+    <div class="shell footer-inner">
+      <a href="../" class="wordmark" aria-label="Ext home"><span class="logo" aria-hidden="true"></span>ext</a>
+      <div><a href="https://github.com/webong/ext/blob/main/LICENSE">MIT license</a><a href="https://github.com/webong/ext">GitHub <span aria-hidden="true">↗</span></a></div>
+    </div>
+  </footer>
+</body>
+</html>

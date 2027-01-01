@@ -79,8 +79,11 @@ const streams = new EventStreams(async parameters => {
     for await (const line of child.lines) await stream.write(line);   // waits while the host is behind
   };
 }).register(registry);
-await serveGuest(io, registry.guest({ authorize }));
-await streams.close();
+try {
+  await serveGuest(io, registry.guest({ authorize }));
+} finally {
+  await streams.close();                      // also when the host was killed: serveGuest may throw
+}
 ```
 
 `stream.input()` waits for the next value the host sends, and `for await (const value of stream)`

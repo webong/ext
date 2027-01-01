@@ -6,6 +6,7 @@ with their owning packages or in `tests/crosslang`.
 
 | Area | Examples |
 | --- | --- |
+| **Start here** | [A Python host and a JavaScript addon](starter): streamed output, input and stop, installed from ext's releases |
 | Plugins in Go | [Basic host/guest](plugins/go/plugin), [typed SDK](plugins/go/plugin-sdk), [HashiCorp](plugins/go/plugin-hashicorp), [dynamic runtimes](plugins/go/plugin-runtimes), [Go/TypeScript interoperability](plugins/go/plugin-typescript), [package metadata](plugins/go/plugin-package), [embedded peer publisher](plugins/go/plugin-peer) |
 | Guest SDKs | [Ruby](plugins/ruby/echo), [PHP](plugins/php/echo), [Lua](plugins/lua/echo) |
 | Ledger | [Go consumer with its own graph vocabulary](ledger/go/consumer-shaped) |

@@ -1,0 +1,7 @@
+{
+  "name": "ext-starter-addon",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "dependencies": { "ext-io": "file:../.ext/ext-io.tgz" }
+}

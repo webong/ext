@@ -201,8 +201,8 @@ static ext_pledge_status handle(void *user, void *call_user, const uint8_t *requ
 
 int main(int argc, char **argv) {
   static const struct guest_contract contracts[] = {
-      {"ext.system.surface", "?capture input", NULL},
-      {"ext.system.surface.desktop", "?attach ?describe ?windows ?wait ?detach", NULL},
+      {"ext.system.surface", "?capture input", NULL, 0},
+      {"ext.system.surface.desktop", "?attach ?describe ?windows ?wait ?detach", NULL, 0},
   };
   if (argc == 2 && !strcmp(argv[1], "licenses")) return fputs(guest_licenses, stdout) < 0;
   if (argc != 2 || strcmp(argv[1], "run")) {

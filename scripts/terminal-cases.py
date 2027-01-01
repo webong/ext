@@ -163,6 +163,13 @@ def main():
     descriptor = json.loads(answer.stdout.splitlines()[0])["payload"]
     offered = {(c["name"], c["version"]) for c in descriptor["contracts"]}
     assert offered == {("ext.system.terminal", "v1"), ("ext.stream", "v2")}, offered
+    # A host starts the package by what ext.json says, and refuses a guest that then says anything else.
+    package = {"linux": "ext-linux/act/terminal/guest", "darwin": "ext-darwin/act/terminal/Guest",
+               "win32": "ext-windows/act/terminal/Guest"}[sys.platform]
+    manifest = json.loads((ROOT / "pkg" / package / "ext.json").read_text("utf-8"))
+    manifest["identity"]["revision"] = descriptor["identity"]["revision"]
+    for field in ("identity", "contracts", "reverse"):
+        assert descriptor[field] == manifest[field], f"{field}: the guest says {descriptor[field]}, ext.json {manifest[field]}"
 
     failures, skips, count = 0, 0, 0
     with tempfile.TemporaryDirectory() as made:

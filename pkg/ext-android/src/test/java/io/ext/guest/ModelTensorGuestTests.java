@@ -57,12 +57,13 @@ public final class ModelTensorGuestTests {
                     throw new AssertionError("wrong TFLite output");
             }
             for (String[] change : new String[][]{{"\"execute\"", "\"observe\""}, {"\"claim\":\"call-1\",", ""},
-                    {"ext.intelligence.tensor/v1", "ext.intelligence.tensor/v2"}, {"\"kind\":\"request\"", "\"kind\":\"response\""}}) {
+                    {"ext.intelligence.tensor/v1", "ext.intelligence.tensor/v2"}, {"\"kind\":\"request\"", "\"kind\":\"response\""},
+                    {"\"inputs\":", "\"device\":\"gpu\",\"inputs\":"}}) {
                 try (Guest guest = ModelTensorGuest.create(identity, new TfliteProvider(), call -> true)) {
                     String response = new String(guest.invoke(request.toString().replace(change[0], change[1])
                             .getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
                     if (!response.contains("\"code\":\"invalid_input\""))
-                        throw new AssertionError("envelope without " + change[0] + " was accepted: " + response);
+                        throw new AssertionError("request with " + change[1] + " for " + change[0] + " was accepted: " + response);
                 }
             }
             try (Guest denied = ModelTensorGuest.create(identity, new TfliteProvider(), call -> false)) {

@@ -4,7 +4,7 @@ import (
 	"strings"
 )
 
-// The bounds of a policy (docs/adr-architecture.md, rule 4). testdata/v1 states the same
+// The bounds of a policy (docs/adr-architecture.md, rule 4). The shared cases state the same
 // numbers under "limits".
 const (
 	MaxPaths       = 256

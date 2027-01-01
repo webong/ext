@@ -25,7 +25,7 @@ out="${EXT_SWIFT_FRAMEWORKS:-pkg/ext-darwin/Frameworks}"
 work="$(mktemp -d "${TMPDIR:-/tmp}/ext-wamr-xcframework.XXXXXX")"
 trap 'rm -rf "$work"' EXIT
 # Objects the iOS slices of CExtPledge already carry (scripts/ext-darwin-xcframework.sh).
-core=(common.c.o wire.c.o progress.c.o reverse.c.o endpoint.c.o services.c.o guest.c.o pledge_sha256.c.o packages.c.o sha256.c.o yyjson.c.o
+core=(common.c.o wire.c.o progress.c.o reverse.c.o endpoint.c.o services.c.o guest.c.o pledge_sha256.c.o packages.c.o sandbox_rules.c.o sha256.c.o yyjson.c.o
   fs_posix.c.o fs_write_posix.c.o random_posix.c.o integrity.c.o archive.c.o store.c.o event_streams.c.o)
 
 # slice | sdk | architecture | deployment target | system name

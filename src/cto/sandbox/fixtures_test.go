@@ -9,13 +9,8 @@ import (
 	"testing"
 )
 
-// testdata returns EXT_SANDBOX_TESTDATA when set, else this module's testdata.
-func testdata() string {
-	if dir := os.Getenv("EXT_SANDBOX_TESTDATA"); dir != "" {
-		return dir
-	}
-	return "testdata"
-}
+// casesFile holds the contract's cases, which the C rules run as well.
+const casesFile = "../../../lib/pledge/testdata/v1/sandbox-cases.json"
 
 func strict(t *testing.T, raw json.RawMessage, out any) {
 	t.Helper()
@@ -71,6 +66,7 @@ func checkCode(t *testing.T, err error, want *string) {
 type fixtureFile struct {
 	Version      int                `json:"version"`
 	About        string             `json:"about"`
+	Codes        []string           `json:"codes"`
 	Limits       map[string]int     `json:"limits"`
 	Boundaries   []Boundary         `json:"boundaries"`
 	Classes      []string           `json:"classes"`
@@ -178,7 +174,7 @@ type planCase struct {
 
 func loadFixtures(t *testing.T) fixtureFile {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join(testdata(), "v1", "cases.json"))
+	data, err := os.ReadFile(filepath.FromSlash(casesFile))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -215,21 +211,11 @@ func TestFixtureVocabulary(t *testing.T) {
 }
 
 func TestFixtureCodesAreListed(t *testing.T) {
-	data, err := os.ReadFile(filepath.Join(testdata(), "codes.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	var codes struct {
-		Codes []string `json:"codes"`
-	}
-	if err := json.Unmarshal(data, &codes); err != nil {
-		t.Fatal(err)
-	}
+	file := loadFixtures(t)
 	listed := map[string]bool{}
-	for _, c := range codes.Codes {
+	for _, c := range file.Codes {
 		listed[c] = true
 	}
-	file := loadFixtures(t)
 	var used []*string
 	for _, c := range file.Accept {
 		used = append(used, c.Code)
@@ -257,7 +243,7 @@ func TestFixtureCodesAreListed(t *testing.T) {
 	}
 	for _, code := range used {
 		if code != nil && !listed[*code] {
-			t.Errorf("code %q is not in codes.json", *code)
+			t.Errorf("code %q is not in codes", *code)
 		}
 	}
 }

@@ -38,6 +38,7 @@ internal static class AddressedInputChecks
         Throws<ArgumentOutOfRangeException>(() => surface.DragInWindow(target, new(1, 1), new(10, 1), Wait));
         Fails(SurfaceError.LimitExceeded, () => surface.TypeInWindow(target, "abc", 2, Wait));
         Fails(SurfaceError.Unsupported, () => surface.PressKeyInWindow(target, "enter", true, Wait));
+        Fails(SurfaceError.Unsupported, () => surface.PressKeyInWindow(target, "a", true, Wait));
         native.Hung = true;
         Fails(SurfaceError.Timeout, () => surface.ClickWindow(target, new(3, 4), PointerButton.Left, Wait));
         Fails(SurfaceError.Timeout, () => surface.TypeInWindow(target, "a", 9, Wait));

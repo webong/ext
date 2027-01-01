@@ -127,9 +127,9 @@ public sealed partial class WindowSurface
 
     internal void PressKeyInWindow(WindowReference target, string key, bool modified, TimeSpan timeout)
     {
-        if (!Keys.TryGetValue(key.Trim(), out var code)) throw new ArgumentException("Unsupported keyboard key.", nameof(key));
         // Programs read Shift, Ctrl and Alt from the keyboard's own state, which a message doesn't change.
         if (modified) throw Failure(SurfaceError.Unsupported, "A key with modifiers can't be addressed to one window.");
+        if (!Keys.TryGetValue(key.Trim(), out var code)) throw new ArgumentException("Unsupported keyboard key.", nameof(key));
         PostInput(target, timeout, (selected, token) =>
         {
             foreach (var held in Modifiers.Values) RequireReleased(held);

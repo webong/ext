@@ -30,6 +30,8 @@ build = {
   type = "builtin",
   modules = {
     ["ext_io.host"] = "ext_io/host/init.lua",
+    ["ext_io.engine"] = "ext_io/engine/init.lua",
+    ["ext_io.engine.core"] = { sources = { "ext_io/engine/core.c" } },
     ["ext_io.source"] = "ext_io/source.lua",
     ["ext_io.host.core"] = {
       sources = { "ext_io/host/core.c" },

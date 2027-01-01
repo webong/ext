@@ -21,6 +21,9 @@ scripts/pledge-cengine.sh
 )
 ci_import_env
 
+# The Rust binding of the engine's other libraries, which loads them when it runs: once per OS
+if [[ "${MATRIX_LINKAGE:-}" != static ]]; then scripts/library-cases.sh rust; fi
+
 # Portable guest core in WASI
 (
 export EXT_WASI_CORE_BUILD_DIR="$RUNNER_TEMP/ext-wasi-core"

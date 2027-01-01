@@ -117,5 +117,9 @@ name = "engine_agenda"
 required-features = ["engine"]
 
 [[test]]
+name = "engine_cases"
+required-features = ["engine"]
+
+[[test]]
 name = "download"
 required-features = ["download"]

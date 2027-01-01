@@ -82,6 +82,15 @@ and stream clients.
 
    Importing the guest never loads the host, so a guest-only user never needs the library.
 
+   The engine's other libraries, the ledger and the agenda, have no callbacks: objects, and operations
+   with JSON in and out. Each language reaches both through one generic binding of that interface
+   (2027-01-01), which knows neither by name, so what a library gains reaches every language with no
+   change: `ext_io.engine` in Python (`ctypes`) and Lua (`ext_io.engine.core`), `EXT::IO::Engine` in Ruby
+   (Fiddle, a bundled gem there, since nothing calls back into Ruby), `EXT\IO\Engine` in PHP (FFI),
+   `EXT.IO.Libraries` in .NET, `ext_io::engine` in Rust, `ext_engine_library` in Zig, and
+   `ext-io/engine` in JavaScript (`bun:ffi`, `Deno.dlopen`, `node:ffi`, or an addon built from source).
+   All run `lib/<library>/testdata/binding/v1/cases.json` (`scripts/library-cases.sh`).
+
 5. **No generated wrappers.** Each host is written against `ext_pledge_host.h` with the language's own
    foreign-function mechanism, because the work is in callbacks, threads, cancellation and buffer
    ownership, which SWIG and its kind leave to the author.

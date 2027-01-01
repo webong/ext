@@ -40,3 +40,6 @@ export EXT_CENGINE_BINDINGS="zig" EXT_CENGINE_HOSTS="zig" EXT_CENGINE_C=0
 scripts/pledge-cengine.sh
 )
 ci_import_env
+
+# The Zig binding of the engine's other libraries, which loads them when it runs: once per OS
+if [[ "${MATRIX_LINKAGE:-}" != static ]]; then scripts/library-cases.sh zig; fi

@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "library": "ext_agenda",
+  "about": "What any language's binding of this library must observe through its four functions. Steps run in order. 'open' opens an object of that kind and keeps it under 'as'; 'call' runs an operation on the object 'on', or on the library itself without one; 'close' closes an object. 'input' is the config or the operation's input, as JSON; 'objects' sets a member of it to an open object, and 'paths' to a path of that name in a directory new to the case. With 'code' the step must fail with that code, and without it the step must succeed. An object closed twice is closed once, and a call on it is 'closed', which is the binding's own code. 'expect' is matched against the result: an object matches when each member it names matches, and anything else must be equal, with 1 equal to 1.0 and an empty object never equal to an empty array.",
+  "cases": [
+    {"name": "the library describes itself", "steps": [
+      {"call": "describe", "expect": {"library": "ext_agenda", "abi_version": 1}}
+    ]},
+    {"name": "an operation with no object", "steps": [
+      {"call": "schema", "expect": {"namespace": "ext.workflow", "version": "1"}},
+      {"call": "validate", "input": {"definition": {"id": "empty", "version": "1", "steps": []}}, "expect": {"valid": true}},
+      {"call": "validate", "input": {"definition": {"id": "repeat", "version": "1", "steps": [{"id": "a", "kind": "wait", "signal": "one"}, {"id": "a", "kind": "wait", "signal": "two"}]}}, "expect": {"valid": false, "diagnostic": "duplicate_step"}}
+    ]},
+    {"name": "values keep their type both ways", "steps": [
+      {"call": "resolve_inputs", "input": {"bindings": {"all": {"source": "context", "pointer": "/all"}}, "context": {"all": {"text": "naïve 日本語 😀 \"quoted\" \\ \n", "whole": 9007199254740991, "negative": -7, "fraction": 0.5, "yes": true, "no": false, "nothing": null, "list": [1, [2], {}, []], "empty_list": [], "empty_object": {}}}}, "expect": {"input": {"all": {"text": "naïve 日本語 😀 \"quoted\" \\ \n", "whole": 9007199254740991, "negative": -7, "fraction": 0.5, "yes": true, "no": false, "nothing": null, "list": [1, [2], {}, []], "empty_list": [], "empty_object": {}}}}},
+      {"call": "resolve_inputs", "input": {"bindings": {"name": {"source": "output", "step": "emit", "pointer": "/value"}}, "outputs": {"emit": {}}}, "expect": {"input": null}}
+    ]},
+    {"name": "a failure has the library's code", "steps": [
+      {"call": "no_such_operation", "code": "unsupported"},
+      {"call": "validate", "code": "invalid"},
+      {"open": "store", "as": "x", "code": "unsupported"}
+    ]}
+  ]
+}

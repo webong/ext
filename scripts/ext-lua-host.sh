@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Builds ext_io.host.core, the C module under the Lua host (pkg/ext-lua/ext_io/host), for one Lua,
-# into <out-dir>/ext_io/host/core.so (core.dll on Windows); put "<out-dir>/?.so" ("<out-dir>/?.dll")
-# on package.cpath to load it. It needs the Lua headers and ext_pledge_host.h only: the module loads the
+# Builds the Lua package's C modules (pkg/ext-lua/ext_io/<name>/core.c), for one Lua, into
+# <out-dir>/ext_io/<name>/core.so (core.dll on Windows); put "<out-dir>/?.so" ("<out-dir>/?.dll") on
+# package.cpath to load them: ext_io.host.core, under the host, and ext_io.engine.core, under the
+# engine's other libraries. They need the Lua headers and ext_pledge_host.h only: each loads the
 # engine's shared library at run time.
 #
 # On Windows a module links against the Lua library itself, so it also needs that library: the
@@ -54,11 +55,9 @@ if [[ -z "$incdir" ]]; then
 fi
 [[ -n "$incdir" && -f "$incdir/lua.h" ]] || { echo "no lua.h for $("$lua" -v 2>&1); set LUA_INCDIR" >&2; exit 1; }
 
-mkdir -p "$out/ext_io/host"
+mkdir -p "$out/ext_io/host" "$out/ext_io/engine"
 out="$(cd "$out" && pwd)"
-module="$out/ext_io/host/core.so"
 if [[ -n "$windows" ]]; then
-  module="$out/ext_io/host/core.dll"
   # The library the interpreter was built against: the import library, or its DLL beside lua.exe.
   lib="${LUA_LIB:-}"
   if [[ -z "$lib" ]]; then
@@ -70,25 +69,29 @@ if [[ -n "$windows" ]]; then
     done
   fi
   [[ -n "$lib" && -f "$lib" ]] || { echo "no Lua library for $("$lua" -v 2>&1); set LUA_LIB" >&2; exit 1; }
+fi
+for name in host engine; do
+  source="pkg/ext-lua/ext_io/$name/core.c"
+  module="$out/ext_io/$name/core.$([[ -n "$windows" ]] && echo dll || echo so)"
   if [[ -n "$msvc" ]]; then
     # link.exe by its full path: an MSYS2 or Git Bash /usr/bin on the path has a link of its own.
     linker="$(dirname "$(command -v "$cc")")/link.exe"
     # From the scratch directory, so the object file needs no path: cl misreads an -Fo path on
     # another drive.
     { (cd "$scratch" && "$cc" -nologo -c -O2 -MD -W3 -WX -D_CRT_SECURE_NO_WARNINGS -I"$(winpath "$incdir")" \
-        -I"$(winpath "$root/lib/pledge/include")" "$(winpath "$root/pkg/ext-lua/ext_io/host/core.c")" &&
+        -I"$(winpath "$root/lib/pledge/include")" "$(winpath "$root/$source")" &&
       "$linker" -nologo -dll -out:"$(winpath "$module")" core.obj "$(winpath "$lib")")
     } >"$scratch/cl.log" 2>&1 || { cat "$scratch/cl.log" >&2; exit 1; }
-  else
+  elif [[ -n "$windows" ]]; then
     "$cc" -O2 -std=c99 -Wall -Wextra -Werror -shared -I"$(winpath "$incdir")" -Ilib/pledge/include \
-      pkg/ext-lua/ext_io/host/core.c "$(winpath "$lib")" -o "$(winpath "$module")"
+      "$source" "$(winpath "$lib")" -o "$(winpath "$module")"
+  else
+    case "$(uname -s)" in
+      Darwin) link=(-bundle -undefined dynamic_lookup) ;;
+      *) link=(-shared -fPIC) ;;
+    esac
+    "$cc" -O2 -std=c99 -Wall -Wextra -Werror -fvisibility=hidden "${link[@]}" \
+      -I"$incdir" -Ilib/pledge/include "$source" -o "$module"
   fi
-else
-  case "$(uname -s)" in
-    Darwin) link=(-bundle -undefined dynamic_lookup) ;;
-    *) link=(-shared -fPIC) ;;
-  esac
-  "$cc" -O2 -std=c99 -Wall -Wextra -Werror -fvisibility=hidden "${link[@]}" \
-    -I"$incdir" -Ilib/pledge/include pkg/ext-lua/ext_io/host/core.c -o "$module"
-fi
-echo "built $module for $("$lua" -v 2>&1 | head -1) ($incdir)"
+  echo "built $module for $("$lua" -v 2>&1 | head -1) ($incdir)"
+done

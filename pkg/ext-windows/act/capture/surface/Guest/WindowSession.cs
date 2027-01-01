@@ -64,6 +64,7 @@ internal sealed class WindowSession(WindowSurface surface, bool isolatedDesktop 
         RequireUnbound();
         int pid = Integer(request, "pid", 1, int.MaxValue);
         int limit = Integer(request, "limit", 1, 256);
+        bool titles = request["include_titles"]?.GetValue<bool>() ?? false;
         candidates.Clear();
         using var deadline = new CancellationTokenSource(Timeout(remaining, TimeSpan.FromSeconds(5)));
         var windows = new JsonArray();
@@ -71,7 +72,9 @@ internal sealed class WindowSession(WindowSurface surface, bool isolatedDesktop 
         {
             var handle = Guid.NewGuid().ToString("D");
             candidates.Add(handle, candidate);
-            windows.Add(Window(candidate, handle));
+            var window = Window(candidate, handle);
+            if (titles && surface.Title(candidate) is { } title) window["title"] = title;
+            windows.Add(window);
         }
         return new JsonObject { ["windows"] = windows };
     }

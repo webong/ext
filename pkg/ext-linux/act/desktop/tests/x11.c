@@ -37,6 +37,7 @@ int main(int argc, char **argv) {
   Window window = XCreateSimpleWindow(display, root, 0, 0, (unsigned)width, (unsigned)height, 0, 0, strtoul(argv[2], NULL, 16));
   long events = KeyPressMask | ButtonPressMask | ButtonReleaseMask | PointerMotionMask | EnterWindowMask | FocusChangeMask | StructureNotifyMask;
   XSelectInput(display, window, events);
+  XStoreName(display, window, "X11 test");
   XMapWindow(display, window);
   fprintf(out, "screen %d %d\n", DisplayWidth(display, screen), DisplayHeight(display, screen));
   for (XEvent e;;) {

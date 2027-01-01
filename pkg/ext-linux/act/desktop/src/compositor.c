@@ -145,6 +145,12 @@ size_t ext_desktop_windows(ext_desktop *d, ext_desktop_window *windows, size_t c
   return n;
 }
 
+const char *ext_desktop_window_title(ext_desktop *d, uint64_t window) {
+  struct window *w;
+  wl_list_for_each(w, &d->windows, link) if (w->id == window) return w->x11 ? ext_desktop_x11_title(w) : w->toplevel->title;
+  return NULL;
+}
+
 struct wlr_surface *ext_desktop_surface(struct window *w) {
   return w->x11 ? ext_desktop_x11_surface(w) : w->toplevel->base->surface;
 }

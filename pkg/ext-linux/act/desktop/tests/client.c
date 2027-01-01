@@ -206,6 +206,7 @@ int main(int argc, char **argv) {
   xdg_surface_add_listener(xdg, &surface_listener, NULL);
   struct xdg_toplevel *toplevel = xdg_surface_get_toplevel(xdg);
   xdg_toplevel_add_listener(toplevel, &toplevel_listener, NULL);
+  xdg_toplevel_set_title(toplevel, "Ext\ttest \xc3\xa9");
   if (maximize) xdg_toplevel_set_maximized(toplevel);
   wl_surface_commit(surface);
   while (wl_display_dispatch(display) >= 0) {}

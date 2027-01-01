@@ -4,6 +4,7 @@ package processgraph
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -35,9 +36,27 @@ type Process struct {
 // Go Cancel, SysProcAttr and WaitDelay hooks are not executed. Cancellation is
 // passed to Wait/Run. ExtraFiles map to child descriptors 3 onward.
 func Start(object *library.Object, cmd *exec.Cmd) (*Process, error) {
-	return start(object, cmd, "", false)
+	return start(object, cmd, options{})
 }
-func start(object *library.Object, cmd *exec.Cmd, artifact string, externalLiveness bool) (*Process, error) {
+
+// StartConfined starts cmd in the sandbox given: the JSON value process_start takes, with a grant
+// (lib/pledge/services.md, "Confined launches"). The engine refuses what this machine cannot enforce, and
+// nothing runs then. cmd.Env is the program's environment before the grant's own entries, and nothing is
+// taken from this process's.
+func StartConfined(object *library.Object, cmd *exec.Cmd, sandbox any) (*Process, error) {
+	if sandbox == nil {
+		return nil, errors.New("a sandbox is required")
+	}
+	return start(object, cmd, options{sandbox: sandbox})
+}
+
+type options struct {
+	artifact         string
+	externalLiveness bool
+	sandbox          any
+}
+
+func start(object *library.Object, cmd *exec.Cmd, o options) (*Process, error) {
 	if cmd == nil || len(cmd.Args) == 0 {
 		return nil, errors.New("command arguments required")
 	}
@@ -126,11 +145,15 @@ func start(object *library.Object, cmd *exec.Cmd, artifact string, externalLiven
 		}
 	}
 	config := map[string]any{"executable": cmd.Path, "arguments": args, "environment": env, "standard": []uintptr{in.Fd(), out.Fd(), failure.Fd()}}
-	if externalLiveness {
+	if o.sandbox != nil {
+		config["environment"] = append([]string{}, cmd.Env...)
+		config["sandbox"] = o.sandbox
+	}
+	if o.externalLiveness {
 		config["external_liveness"] = true
 	}
-	if artifact != "" {
-		config["artifact"] = artifact
+	if o.artifact != "" {
+		config["artifact"] = o.artifact
 	}
 	if cmd.Dir != "" {
 		config["directory"] = cmd.Dir
@@ -204,6 +227,13 @@ func Run(ctx context.Context, object *library.Object, cmd *exec.Cmd) error {
 	return p.Wait(ctx)
 }
 
+// Boundary is what confines the process, by whom, and every class left unenforced: the engine's report.
+func (p *Process) Boundary() (json.RawMessage, error) {
+	var report json.RawMessage
+	err := p.object.Call("process_boundary", map[string]any{"id": p.id}, &report)
+	return report, err
+}
+
 func (p *Process) PID() (uint64, error) {
 	var state struct {
 		PID uint64 `json:"pid"`
@@ -219,7 +249,7 @@ func RunArtifact(ctx context.Context, object *library.Object, artifact string, c
 	if e := ctx.Err(); e != nil {
 		return e
 	}
-	p, e := start(object, cmd, artifact, false)
+	p, e := start(object, cmd, options{artifact: artifact})
 	if e != nil {
 		return e
 	}
@@ -230,7 +260,7 @@ func RunArtifact(ctx context.Context, object *library.Object, artifact string, c
 // channel. Its caller must close that channel and join the worker on shutdown.
 // This prevents a second parent-death guard from preempting its cleanup.
 func StartSupervised(object *library.Object, cmd *exec.Cmd) (*Process, error) {
-	return start(object, cmd, "", true)
+	return start(object, cmd, options{externalLiveness: true})
 }
 
 type lockedWriter struct {

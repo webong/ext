@@ -6,5 +6,3 @@ github.com/webong/ext/pkg/ext-go/cgoengine v0.7.0 h1:HuHiN5cBaaaVi94+awgNrzv2Iyx
 github.com/webong/ext/pkg/ext-go/cgoengine v0.7.0/go.mod h1:8Qg4k6qEcFlq+gZ/yL6nOQ0U8yoQ5A7KtGTNJm1T3Yk=
 github.com/webong/ext/pkg/ext-go/engine v0.9.0 h1:Is8PiN07cwwyyMOthwfsxO92kSmR5cCIntpexLdYLSA=
 github.com/webong/ext/pkg/ext-go/engine v0.9.0/go.mod h1:nm++Jd/5xiYieZhffwE00zQuSerYE7MWobugYpouNns=
-golang.org/x/sys v0.49.0 h1:XbzkgYJHdqh/8m2Uu0W/dQv8nktxx4BFHp1M0gROTXA=
-golang.org/x/sys v0.49.0/go.mod h1:hNLxWAXmnKAxqDtdwIYC4bM9oQPEecfsnNMuSxOs3og=

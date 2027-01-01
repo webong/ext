@@ -138,7 +138,7 @@ their requirements like any other workspace module's, and `scripts/check-standal
 them on their own. `src/ctn/v0.1.0`, `src/ctn/v0.2.0`, `src/cto/v0.1.0` and `src/cto/v0.2.0` stay for the
 consumers that require them: outside Go code that imports a contract package (`src/ctn/contract`,
 `src/ctn/inference`, `src/cto/sandbox`) stays on those tags until it moves to the bindings generated from
-`tests/fixtures`.
+`tests/fixtures`. `src/cto/sandbox` is no longer in the repository: its rules are `lib/pledge`'s `sandbox.*` operations.
 
 Retired paths keep their tags for consumers that still require them: `res/system`, `res/int`, `res/web/host`
 and `pkg/ext-go/inference`. Nothing new is tagged under them, and a published path is never reused by a

@@ -64,7 +64,7 @@ and host-routed execution plans without importing one another's implementation.
 | Author a tool or provider adapter | [Adapter authoring](docs/adapter-authoring.md), [Adapter API](docs/adapter-api.md), [Adapter repositories](docs/adapter-repositories.md) |
 | Pack, seal, test and publish a package | [Package authoring](docs/package-authoring.md), [Source management](docs/source-management.md) |
 | Implement an addon contract or runtime guest | [Plugin contract](docs/adr-plugin-contract.md), [Runtime authoring](docs/plugin-runtimes.md), [Extension author DX](docs/adr-extension-authoring-dx.md) |
-| Expose or consume machine/web/intelligence capabilities | [`src/ctx/system`](src/ctx/system/README.md), [`src/ctx/web`](src/ctx/web/docs/OVERVIEW.md), [`src/ctn/contract`](src/ctn/contract/README.md), [`src/cto/sandbox`](src/cto/sandbox/README.md) |
+| Expose or consume machine/web/intelligence capabilities | [`src/ctx/system`](src/ctx/system/README.md), [`src/ctx/web`](src/ctx/web/docs/OVERVIEW.md), [`src/ctn/contract`](src/ctn/contract/README.md), [the sandbox rules](lib/pledge/services.md#sandbox-rules) |
 
 Provider- and tool-specific adapters live outside this repository in the
 [adapter repositories](docs/adapter-repositories.md) (`xallet/tab`, `xallet/zip`,

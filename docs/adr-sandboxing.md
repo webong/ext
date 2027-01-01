@@ -176,15 +176,14 @@ them and none writes its own. They read nothing but their input and know no driv
 The contract itself is the fixtures, `lib/pledge/testdata/v1/sandbox-cases.json`: the vocabulary, the
 bounds, the error codes and the cases. A runner that links none of Ext holds to that file.
 
-The Go package `src/cto/sandbox` states the same rules and runs the same cases. CTO uses it until it is
-rebuilt on the library, and then the package is removed (decision 1).
+CTO asks the same operations and states no rule of its own. The Go package it had, `src/cto/sandbox`, was
+deleted on 2027-01-01 (decision 1).
 
 ### 4. Confining a local process (`lib/pledge`)
 
 The engine starts the processes, so it confines them: its process launch takes a grant, and the
 child is restricted before the program runs (`src/confine.c` and a file for each driver). `cto exec`
-still uses CTO's own copy of the drivers, `src/cto/internal/confine`, until it is rebuilt on these. A
-confined launch is reported as `confined`. This is where each OS is going; what a driver enforces today
+is this launch as a command. A confined launch is reported as `confined`. This is where each OS is going; what a driver enforces today
 is in [services.md](../lib/pledge/services.md#confined-launches), and a machine answers for itself with
 `sandbox_drivers`:
 
@@ -427,7 +426,7 @@ Taken by the user on 2026-11-19.
    *Amended 2027-01-01:* the rules are `lib/pledge`'s, in C, and the fixtures are
    `lib/pledge/testdata/v1/sandbox-cases.json`. They are a mechanism every host needs, and a host
    should not have to ship `cto` for it. They are not a fourth library: the engine starts the
-   processes, so the grant belongs beside the launch. The Go package is deleted once CTO runs on the
+   processes, so the grant belongs beside the launch. The Go package is deleted, since CTO runs on the
    library; Go projects outside Ext that import it stay on the `src/cto` tags they have.
 2. **The launch step is CTO code.** `src/cto/internal/confine`
    exports `confine.Exec` within CTO, and the standalone `cto` executable provides `cto exec`.
@@ -458,12 +457,12 @@ Taken by the user on 2026-11-19.
 
 Where each stands, as of 2027-01-01:
 
-- **Phase 1 is done.** The rules, in C (`lib/pledge`) and in Go (`src/cto/sandbox`), on one set of fixtures; `boundary` in the backend profile
+- **Phase 1 is done.** The rules, in C (`lib/pledge`), on one set of fixtures; `boundary` in the backend profile
   and boundary-aware route resolution in C (`lib/pledge/testdata/v1/route-cases.json`) and Go
   (`BackendProfile.Boundary`); CTN gets the boundary through CTO's admission (section 9).
 - **Phase 2 is partly done.** `cto exec` confines on Linux (Landlock and seccomp) and macOS
-  (Seatbelt), with network `none`, and so does the engine's process launch when it takes a grant. Not yet:
-  `cto exec` on the engine's drivers ([#415](https://github.com/webong/ext/issues/415)), the Windows
+  (Seatbelt), with network `none`, through the engine's process launch, which any host can give a grant
+  ([#415](https://github.com/webong/ext/issues/415)). Not yet: the Windows
   driver ([#416](https://github.com/webong/ext/issues/416)) and the `app-sandbox` driver.
 - **Phases 3 and 4 have not started.** The drivers report `network.proxy` as missing, the
   manifest has no `requests`, `lib/ledger` has no launch record, and WebAssembly has no

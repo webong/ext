@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# base/cto: control (src/cto, with its sandbox contract) on each OS.
+# base/cto: control (src/cto) on each OS.
 . "$(dirname "$0")/../lib.sh"
 
 # The shared libraries of lib/pledge and lib/ledger that the Go hosts and the ledger binding load.

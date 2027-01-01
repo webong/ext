@@ -169,7 +169,7 @@ static int can_confine(void) {
 }
 static void confined(void) {
   const char *grant = ",\"sandbox\":{\"runner\":[\"lifecycle.fresh\"],\"accept\":[\"lifecycle.fresh\"],\"grant\":{\"filesystem\":[{\"path\":\"/bin\",\"access\":[\"read\",\"execute\"]},"
-                      "{\"path\":\"/usr/bin\",\"access\":[\"read\",\"execute\"]},{\"path\":\"/private/var/select\",\"access\":[\"read\"]}],\"process\":{\"children\":true},\"lifecycle\":{\"mode\":\"fresh\"}}}";
+                      "{\"path\":\"/usr\",\"access\":[\"read\",\"execute\"]},{\"path\":\"/private/var/select\",\"access\":[\"read\"]}],\"process\":{\"children\":true},\"lifecycle\":{\"mode\":\"fresh\"}}}";
   ext_pledge_status status = start(&s, "stty size && stty -echo && : < /dev/tty && echo mine; cat /etc/passwd || echo confined", grant);
   if (status == EXT_PLEDGE_UNSUPPORTED && !getenv("EXT_TEST_CONFINE")) {
     printf("terminal: this machine cannot confine\n");

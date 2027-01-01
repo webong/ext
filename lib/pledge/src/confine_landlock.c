@@ -244,12 +244,13 @@ static void build_filter(ext_confinement *c, yyjson_val *grant) {
 static uint64_t handled(int abi) {
   return ((FS_MAKE_SYM << 1) - 1) | (abi >= 2 ? FS_REFER : 0) | (abi >= 3 ? FS_TRUNCATE : 0) | (abi >= 5 ? FS_IOCTL_DEV : 0);
 }
-enum { READ = 1, WRITE = 2, EXECUTE = 4 };
+enum { READ = 1, WRITE = 2, EXECUTE = 4, CONTROL = 8 /* a device */ };
 /* A rule for a file may not carry a directory's rights. */
 static uint64_t rights(int access, int directory) {
   uint64_t r = 0;
   if (access & (READ | EXECUTE)) r |= FS_READ_FILE | (directory ? FS_READ_DIR : 0);
   if (access & EXECUTE) r |= FS_EXECUTE;
+  if (access & CONTROL) r |= FS_IOCTL_DEV;
   if (access & WRITE)
     r |= FS_WRITE_FILE | FS_TRUNCATE |
          (directory ? FS_REMOVE_DIR | FS_REMOVE_FILE | FS_MAKE_DIR | FS_MAKE_REG | FS_MAKE_SOCK | FS_MAKE_FIFO | FS_MAKE_SYM | FS_REFER : 0);
@@ -325,6 +326,11 @@ static ext_pledge_status build_ruleset(ext_confinement *c, const ext_sandbox *s)
     yyjson_arr_foreach(get(entry, "access"), j, m, kind)
       access |= yyjson_equals_str(kind, "read") ? READ : yyjson_equals_str(kind, "write") ? WRITE : EXECUTE;
     if (!status) status = allow(c->ruleset, abi, yyjson_get_str(get(entry, "path")), access);
+  }
+  char name[128];
+  if (!status && s->terminal && !ttyname_r(s->terminal, name, sizeof name)) { /* its own, by both its names */
+    status = allow(c->ruleset, abi, "/dev/tty", READ | WRITE | CONTROL);
+    if (!status) status = allow(c->ruleset, abi, name, READ | WRITE | CONTROL);
   }
   if (!status && s->runtime_dir) status = allow(c->ruleset, abi, s->runtime_dir, READ | WRITE);
   if (!status && s->x11_dir) status = allow(c->ruleset, abi, s->x11_dir, READ | WRITE);

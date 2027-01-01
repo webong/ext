@@ -4,7 +4,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json.Nodes;
 using EXT.IO.Host;
-using Ext.System.Windows;
+using EXT.IO.Kit.Surface;
 
 internal static class PackagePeerFixture
 {

@@ -1,7 +1,7 @@
 // A clipboard in process memory behind the library's IClipboardApi seam, so each Win32 failure and
 // its code can be tested without a clipboard. Each Fail* flag makes that one call fail.
 using System.Runtime.InteropServices;
-using Ext.System.Windows;
+using EXT.IO.Kit.Clipboard;
 
 sealed class FakeClipboard : IClipboardApi
 {

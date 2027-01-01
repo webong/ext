@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text.Json.Nodes;
-using Ext.Desktop.Windows;
+using EXT.IO.Kit.Desktop;
 
 internal static class DesktopsTests
 {

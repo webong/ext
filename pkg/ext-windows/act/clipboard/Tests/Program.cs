@@ -1,4 +1,4 @@
-// Ext.Clipboard.Windows on the real Win32 clipboard: the policy checks, the Win32 failures through a
+// EXT.IO.Windows.Clipboard on the real Win32 clipboard: the policy checks, the Win32 failures through a
 // fake clipboard (FakeClipboard.cs) and the shared fixtures (Fixtures.cs), which need no clipboard,
 // and round trips of text, a DIB and a registered format, which replace the clipboard's content
 // and restore nothing. When this session has no clipboard (SystemClipboard.Status is not complete,
@@ -6,7 +6,7 @@
 // EXT_CLIPBOARD_REQUIRED=1. Run it with
 // dotnet run --project pkg/ext-windows/act/clipboard/Tests.
 using System.Text;
-using Ext.System.Windows;
+using EXT.IO.Kit.Clipboard;
 
 var required = Environment.GetEnvironmentVariable("EXT_CLIPBOARD_REQUIRED") == "1";
 var passed = 0;
@@ -46,7 +46,7 @@ static ClipboardException Fails(ClipboardErrorKind kind, Action f, string what)
     throw new Exception($"{what}: no ClipboardException, want {kind}");
 }
 
-const string Binary = "Ext.Clipboard.Windows.Tests.Binary";
+const string Binary = "EXT.IO.Windows.Clipboard.Tests.Binary";
 ClipboardPolicy Policy(params string[] formats) =>
     new(formats, AllowRead: true, AllowWrite: true);
 ClipboardItem Item(params (string Format, byte[] Data)[] representations) =>

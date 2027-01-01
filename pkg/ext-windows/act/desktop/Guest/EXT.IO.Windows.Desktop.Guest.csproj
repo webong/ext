@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>EXT.IO.Windows.Desktop.Guest</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="ext.json" LogicalName="ext.json" />
+    <ProjectReference Include="../EXT.IO.Windows.Desktop.csproj" />
+    <ProjectReference Include="../../../../ext-dotnet/EXT.IO.Guest/EXT.IO.Guest.csproj" />
+  </ItemGroup>
+  <!-- The engine the package carries beside its executable. -->
+  <ItemGroup Condition="'$(ExtPledgeLibrary)' != ''">
+    <None Include="$(ExtPledgeLibrary)" Link="ext_pledge_host.dll" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+  </ItemGroup>
+</Project>

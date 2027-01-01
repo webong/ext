@@ -120,6 +120,6 @@ None.
    Linux) in `bin/cmd/src/privilege.cpp`, macOS Authorization Services in
    `pkg/ext-darwin/act/privilege` (`ExtPrivilege`), and Windows UAC with its restricted
    named-pipe relay and Event Log audit in `pkg/ext-windows/act/privilege`
-   (`Ext.Privilege.Windows`). Done (2026-12-23).
+   (`EXT.IO.Windows.Privilege`). Done (2026-12-23).
 6. The first elevated operation in a first-class installer, after install under approval
    (decision 5) works unprivileged with Homebrew. Tracked in `xallet/zip#8`.

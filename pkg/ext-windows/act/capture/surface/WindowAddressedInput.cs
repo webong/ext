@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Ext.System.Windows;
+namespace EXT.IO.Kit.Surface;
 
 public sealed partial class WindowSurface
 {

@@ -2,7 +2,7 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using Ext.System.Windows;
+using EXT.IO.Kit.Surface;
 
 var native = new FakeWindow();
 var surface = new WindowSurface(native);

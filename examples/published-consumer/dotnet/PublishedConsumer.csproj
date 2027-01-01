@@ -1,6 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <!-- Built by scripts/published-consumer.sh from a temporary copy, with the release's .nupkg
-       files as the only source of Ext.* packages (nuget.config) and -p:ExtVersion=<version>. -->
+       files as the only source of EXT.IO.* packages (nuget.config) and -p:ExtVersion=<version>. -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
@@ -10,6 +10,6 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="Ext.System.Windows" Version="[$(ExtVersion)]" />
+    <PackageReference Include="EXT.IO.Windows.Surface" Version="[$(ExtVersion)]" />
   </ItemGroup>
 </Project>

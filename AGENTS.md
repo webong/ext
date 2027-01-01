@@ -195,7 +195,7 @@ decoder in `lib/pledge/vendor/miniz` is used by the package store to install
 from zip or tar.gz archives. Vendored sources stay unmodified and
 their symbols are renamed at build time; adding one is a decision for the user. The compiled language bindings (`pkg/ext-go`, `pkg/ext-rust`, `pkg/ext-zig`, `pkg/ext-ts`) and the mobile SDKs (`pkg/ext-darwin`, `pkg/ext-android`) build on it.
 The JSON-line guest SDKs (`pkg/ext-python`, `pkg/ext-ruby`, `pkg/ext-php`, `pkg/ext-lua`, and
-`ExtIO` in `pkg/ext-dotnet`) are written in their own language only: they speak `ext.io.pc/v1` as JSON lines over stdio,
+`EXT.IO.Guest` in `pkg/ext-dotnet`) are written in their own language only: they speak `ext.io.pc/v1` as JSON lines over stdio,
 need no C or native build, and are checked against the same fixtures. A host binding for one of
 them binds `lib/pledge` through that language's own native extension mechanism, not a generated
 wrapper, as the Python `ext_io.host` does with `ctypes`, the Ruby `EXT::IO::Host` with a native
@@ -274,7 +274,7 @@ The reusable libraries are:
 
 - `src/ctx/web` for ctx's Go web contracts: browser management, the kit browser adapters serve the browser protocols with, and the portable web artifact rules. Native WKWebView, Android WebView and WebView2 libraries live in `pkg/ext-darwin/web`, `pkg/ext-android/web` and `pkg/ext-windows/web`; `src/ctx/web` owns the Ext-facing web capability and shared fixtures.
 - `pkg/ext-web` for the JavaScript/TypeScript library that runs inside a browser extension: peer messaging, in-browser management, workspace helpers, a userscript registry, a page bridge and themes. It is built and tested with Node, is `private: true` under the npm name `ext-web`, and depends on neither the plugin engine nor any Go code.
-- `lib/pledge` for the portable C plugin engine shared by the language bindings under `pkg/` (`ext-go`, `ext-rust`, `ext-zig`, `ext-ts`) and the mobile SDKs. The JSON-line guest SDKs (`ext-python`, `ext-ruby`, `ext-php`, `ext-lua`, and the .NET `ExtIO`) do not link it; the Python and Lua hosts (`ext_io.host`), the Ruby host (`EXT::IO::Host`, gem `ext-io-host`), the PHP host (`EXT\IO\Host`, through FFI) and the .NET host (`EXT.IO.Host`, package `ExtIO.Host`) load its shared library at run time.
+- `lib/pledge` for the portable C plugin engine shared by the language bindings under `pkg/` (`ext-go`, `ext-rust`, `ext-zig`, `ext-ts`) and the mobile SDKs. The JSON-line guest SDKs (`ext-python`, `ext-ruby`, `ext-php`, `ext-lua`, and the .NET `EXT.IO.Guest`) do not link it; the Python and Lua hosts (`ext_io.host`), the Ruby host (`EXT::IO::Host`, gem `ext-io-host`), the PHP host (`EXT\IO\Host`, through FFI) and the .NET host (`EXT.IO.Host`, package `EXT.IO.Host`) load its shared library at run time.
 - `src/ctx/system` for ctx's Go system contracts (clipboard, capture, surface, credentials, per-user services). Native Apple, Android, .NET and Linux system libraries live under `act` and `net` in their platform packages, with resource guests beside them; shared fixtures live in `tests/fixtures/system`; mobile bindings to the C ledger live in `pkg/ext-darwin` and `pkg/ext-android`. No resource chooses product policy or authorization.
 - `lib/ledger` for the ledger in C, the main implementation: the store over its file layout (`lib/ledger/testdata/store/v1/ledger.json`) or an object backend the program that links it supplies, held to the same fixtures.
 - `src/ctn/contract` for ctn's Go intelligence contracts (inference, model, perception, realtime). Native Core ML, Android model and .NET inference libraries live under `int/model` in `pkg/ext-darwin`, `pkg/ext-android` and `pkg/ext-windows`. The Core ML and ONNX Runtime provider guests live in `xallet.app/tab/coreml` and `xallet.app/tab/onnxruntime`; CTN chooses providers, models, credentials and policy.
@@ -495,6 +495,21 @@ Native collection and supervision return unsupported, and unavailable targets
 fail explicitly. Regenerate and validate with `scripts/ledger-c2go.sh`.
 The generic `cengine/library` remains library-neutral; the `cengine/pledge` and
 `cengine/ledger` bindings own their respective contracts.
+
+## Names in every language
+
+`EXT.IO` is the root of ext's names, in each language's own form (decided 2027-01-01,
+[#447](https://github.com/webong/ext/issues/447)): `EXT.IO` in .NET, `EXT::IO` in Ruby, `EXT\IO` in PHP,
+`ext_io` in Python, Lua, Rust and Zig, `ext-io` in TypeScript and `io.ext` in Java. Never `Ext.*` or `webong`.
+Swift modules are flat, so there it is the prefix `Ext` (`ExtGuest`, `ExtAudio`). Go is named by its import path.
+
+Under the root are `guest` and `host`, or `addon` where one namespace holds both sides, and `kit`
+for native areas: `EXT.IO.Kit.Audio`, not `EXT.IO.Audio`. The namespace says what the code does; the
+package says which system it runs on (`EXT.IO.Windows.Audio`). Android's areas (`io.ext.audio`) and TypeScript's
+`ext-io/plugin` have not moved yet. `scripts/dotnet/names.sh` checks the .NET names.
+
+When naming a runtime, say Swift, not Darwin. `darwin` stays where it is an operating system's identifier
+(`GOOS`, package targets) or an existing path.
 
 ## CI areas
 

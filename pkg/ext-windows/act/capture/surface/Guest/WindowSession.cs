@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json.Nodes;
 using EXT.IO.Guest;
-using Ext.System.Windows;
+using EXT.IO.Kit.Surface;
 
 /// <param name="listed">The ID of the window that an attached desktop lists under a handle, or null.</param>
 internal sealed class WindowSession(WindowSurface surface, bool isolatedDesktop = false, Func<string, string?>? listed = null)

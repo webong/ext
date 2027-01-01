@@ -1,5 +1,5 @@
 using System.Runtime.InteropServices;
-using Ext.System.Windows;
+using EXT.IO.Kit.Surface;
 
 internal static class DisplayPointerNativeFixture
 {

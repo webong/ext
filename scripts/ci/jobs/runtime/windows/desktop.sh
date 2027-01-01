@@ -11,28 +11,28 @@ export EXT_HOST_LIBRARY="$EXT_PLEDGE_LIBRARY"
 if [ "$RUNNER_OS" = Windows ]; then
 (
 ci_pwsh <<'PWSH'
-dotnet build pkg/ext-windows/act/capture/audio/Ext.Audio.Windows.csproj
-dotnet run --project pkg/ext-windows/act/capture/audio/Tests/Ext.Audio.Windows.Tests.csproj
+dotnet build pkg/ext-windows/act/capture/audio/EXT.IO.Windows.Audio.csproj
+dotnet run --project pkg/ext-windows/act/capture/audio/Tests/EXT.IO.Windows.Audio.Tests.csproj
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-dotnet build pkg/ext-windows/act/clipboard/Ext.Clipboard.Windows.csproj
-dotnet run --project pkg/ext-windows/act/clipboard/Tests/Ext.Clipboard.Windows.Tests.csproj
+dotnet build pkg/ext-windows/act/clipboard/EXT.IO.Windows.Clipboard.csproj
+dotnet run --project pkg/ext-windows/act/clipboard/Tests/EXT.IO.Windows.Clipboard.Tests.csproj
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-dotnet build pkg/ext-windows/act/clipboard/Guest/Ext.System.Clipboard.Guest.csproj
-dotnet build pkg/ext-windows/act/desktop/Ext.Desktop.Windows.csproj
-dotnet run --project pkg/ext-windows/act/desktop/Tests/Ext.Desktop.Windows.Tests.csproj
+dotnet build pkg/ext-windows/act/clipboard/Guest/EXT.IO.Windows.Clipboard.Guest.csproj
+dotnet build pkg/ext-windows/act/desktop/EXT.IO.Windows.Desktop.csproj
+dotnet run --project pkg/ext-windows/act/desktop/Tests/EXT.IO.Windows.Desktop.Tests.csproj
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-dotnet build pkg/ext-windows/act/desktop/Guest/Ext.System.Desktop.Guest.csproj
+dotnet build pkg/ext-windows/act/desktop/Guest/EXT.IO.Windows.Desktop.Guest.csproj
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-dotnet build pkg/ext-windows/net/Guest/Ext.System.Network.Guest.csproj
+dotnet build pkg/ext-windows/net/Guest/EXT.IO.Windows.Network.Guest.csproj
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-dotnet run --project pkg/ext-windows/act/capture/surface/Tests/Ext.System.Windows.Tests.csproj -- --require-pointer-interactive
+dotnet run --project pkg/ext-windows/act/capture/surface/Tests/EXT.IO.Windows.Surface.Tests.csproj -- --require-pointer-interactive
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-dotnet run --project pkg/ext-windows/net/Tests/Ext.Network.Windows.Tests.csproj
+dotnet run --project pkg/ext-windows/net/Tests/EXT.IO.Windows.Network.Tests.csproj
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-dotnet build pkg/ext-windows/int/model/Ext.ML.Windows.csproj
-dotnet run --project pkg/ext-windows/int/model/Tests/Ext.ML.Windows.Tests.csproj
-dotnet build pkg/ext-windows/web/Ext.Web.Windows.csproj
-dotnet run --project pkg/ext-windows/web/Tests/Ext.Web.Windows.Tests.csproj
+dotnet build pkg/ext-windows/int/model/EXT.IO.Windows.ML.csproj
+dotnet run --project pkg/ext-windows/int/model/Tests/EXT.IO.Windows.ML.Tests.csproj
+dotnet build pkg/ext-windows/web/EXT.IO.Windows.Web.csproj
+dotnet run --project pkg/ext-windows/web/Tests/EXT.IO.Windows.Web.Tests.csproj
 PWSH
 )
 ci_import_env
@@ -44,13 +44,13 @@ if [ "$RUNNER_OS" = Windows ]; then
 ci_pwsh <<'PWSH'
 $out = Join-Path $env:RUNNER_TEMP 'nupkg'
 foreach ($project in @(
-    'pkg/ext-windows/act/capture/audio/Ext.Audio.Windows.csproj',
-    'pkg/ext-windows/act/clipboard/Ext.Clipboard.Windows.csproj',
-    'pkg/ext-windows/act/desktop/Ext.Desktop.Windows.csproj',
-    'pkg/ext-windows/act/capture/surface/Ext.System.Windows.csproj',
-    'pkg/ext-windows/net/Ext.Network.Windows.csproj',
-    'pkg/ext-windows/web/Ext.Web.Windows.csproj',
-    'pkg/ext-windows/int/model/Ext.ML.Windows.csproj')) {
+    'pkg/ext-windows/act/capture/audio/EXT.IO.Windows.Audio.csproj',
+    'pkg/ext-windows/act/clipboard/EXT.IO.Windows.Clipboard.csproj',
+    'pkg/ext-windows/act/desktop/EXT.IO.Windows.Desktop.csproj',
+    'pkg/ext-windows/act/capture/surface/EXT.IO.Windows.Surface.csproj',
+    'pkg/ext-windows/net/EXT.IO.Windows.Network.csproj',
+    'pkg/ext-windows/web/EXT.IO.Windows.Web.csproj',
+    'pkg/ext-windows/int/model/EXT.IO.Windows.ML.csproj')) {
   dotnet pack $project -c Release -p:Version=0.0.0-ci -o $out
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }

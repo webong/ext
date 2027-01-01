@@ -2,7 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;
 
-namespace Ext.Desktop.Windows;
+namespace EXT.IO.Kit.Desktop;
 
 /// <summary>The size of a desktop, in points.</summary>
 public readonly record struct DesktopSize(int Width, int Height, double Scale);

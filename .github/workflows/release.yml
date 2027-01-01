@@ -323,7 +323,7 @@ jobs:
       - name: Interactive fixture from the release's source
         shell: pwsh
         run: |
-          dotnet run --project pkg/ext-windows/act/capture/surface/Tests/Ext.System.Windows.Tests.csproj -- --require-interactive
+          dotnet run --project pkg/ext-windows/act/capture/surface/Tests/EXT.IO.Windows.Surface.Tests.csproj -- --require-interactive
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   crates:

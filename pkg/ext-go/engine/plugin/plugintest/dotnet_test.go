@@ -12,14 +12,14 @@ import (
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/plugintest/refhost/process"
 )
 
-// The .NET guest SDK (pkg/ext-dotnet/ExtIO) must pass the same suite through the
-// process backend. EXT_DOTNET_GUEST names the built ExtIO.Conformance.dll and
+// The .NET guest SDK (pkg/ext-dotnet/EXT.IO.Guest) must pass the same suite through the
+// process backend. EXT_DOTNET_GUEST names the built EXT.IO.Conformance.dll and
 // EXT_DOTNET the dotnet launcher (default: dotnet on PATH); skipped without the
 // guest, which scripts/lang/csharp.sh builds.
 func TestDotnetGuest(t *testing.T) {
 	guest := os.Getenv("EXT_DOTNET_GUEST")
 	if guest == "" {
-		t.Skip("set EXT_DOTNET_GUEST to a built ExtIO.Conformance.dll (scripts/lang/csharp.sh test)")
+		t.Skip("set EXT_DOTNET_GUEST to a built EXT.IO.Conformance.dll (scripts/lang/csharp.sh test)")
 	}
 	dotnet := os.Getenv("EXT_DOTNET")
 	if dotnet == "" {

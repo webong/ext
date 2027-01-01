@@ -60,7 +60,7 @@ by a new version. Tag a version only after a dry run of it has passed on `main`.
 | `ext-macos` | `ext-macos-vX.Y.Z` | `pkg/ext-darwin` | the Apple SDK for macOS, and the sealed `system.surface.darwin`, `system.clipboard.macos`, `system.pointer.macos` and `system.audio.macos` guests | SwiftPM by branch or revision, through `dist/ext-macos` | the tag |
 | `ext-android` | `ext-android-vX.Y.Z` | `pkg/ext-android` | the Android AARs `ext-android` and `ext-android-wamr` | none | the tag |
 | `ext-windows` | `ext-windows-vX.Y.Z` | `pkg/ext-windows` | the NuGet packages of the Windows platform libraries, and the sealed Windows clipboard, network, surface, display-pointer and audio (`system.audio.windows`) guests | NuGet, when configured | the tag |
-| `ext-dotnet` | `ext-dotnet-vX.Y.Z` | `pkg/ext-dotnet` | the NuGet packages `ExtIO` and `ExtIO.Host` | NuGet, when configured | the tag |
+| `ext-dotnet` | `ext-dotnet-vX.Y.Z` | `pkg/ext-dotnet` | the NuGet packages `EXT.IO.Guest` and `EXT.IO.Host` | NuGet, when configured | the tag |
 | `ext-zig` | `ext-zig-vX.Y.Z` | `pkg/ext-zig` | the Zig package `ext_io` | none (Zig fetches `dist/ext-zig`) | `.version` in `build.zig.zon` |
 | `ext-web` | `ext-web-vX.Y.Z` | `pkg/ext-web` | the private npm tarball `ext-web`, installed from the release | none | `version` in `package.json` |
 | `ext-python` | `ext-python-vX.Y.Z` | `pkg/ext-python` | the `ext-io` wheel and sdist | PyPI, when enabled | `version` in `pyproject.toml` |
@@ -271,7 +271,7 @@ or builds `pkg/ext-darwin` from source.
 
 The Rust, TypeScript, Python, Ruby, PHP and Lua SDKs are each one package named `ext-io` (`webong/ext-io` on
 Composer), because the bare `ext` is taken on crates.io, PyPI, npm and RubyGems; the Zig package is `ext_io`
-and the .NET packages are `ExtIO` and `ExtIO.Host`. The host parts that Ruby and Lua build as native code are
+and the .NET packages are `EXT.IO.Guest` and `EXT.IO.Host`. The host parts that Ruby and Lua build as native code are
 separate packages, `ext-io-host`, so that a guest needs no native build.
 
 **One namespace per area.** A package offers each area of ext as a namespace: `ext_io::addon` behind the
@@ -279,8 +279,8 @@ Cargo feature `addon` (on by default), `ext_io::engine` behind `engine` (every l
 the interface they share, linked or loaded at run time) and `ext_io::download` behind `download`, and the subpaths `ext-io/plugin`, `ext-io/plugin/node` and
 `ext-io/plugin/engine`, which hold both sides; the SDKs that split the sides name them `guest` and `host`
 (`ext_io.guest` and `ext_io.host`, `EXT::IO::Guest` and `EXT::IO::Host`, `EXT\IO\Guest` and `EXT\IO\Host`,
-`EXT.IO.Guest` and `EXT.IO.Host`). Only the plugin area exists. The names `system`,
-`web` and `int` are reserved, but no area is scheduled: those libraries are Go with Swift, Java and .NET
+`EXT.IO.Guest` and `EXT.IO.Host`). Only the plugin area exists. The name `kit`
+is reserved for native areas, the one .NET already uses on Windows (`EXT.IO.Kit.Audio`), but no area is scheduled: those libraries are Go with Swift, Java and .NET
 platform code and export no C ABI. An area is added when a consumer in one of these languages needs it,
 preferably as the Go implementation served over `ext.io.pc/v1` with a thin typed wrapper, and as an optional
 part of the same package (a Cargo feature, a Python extra, a subpath export), so a plugin-only user pays

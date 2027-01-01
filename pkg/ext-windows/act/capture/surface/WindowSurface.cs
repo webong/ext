@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 
-namespace Ext.System.Windows;
+namespace EXT.IO.Kit.Surface;
 
 [StructLayout(LayoutKind.Sequential)]
 public readonly record struct SurfacePoint(int X, int Y);

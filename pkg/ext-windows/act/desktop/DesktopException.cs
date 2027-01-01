@@ -1,4 +1,4 @@
-namespace Ext.Desktop.Windows;
+namespace EXT.IO.Kit.Desktop;
 
 /// <summary>The error words of the desktop contracts, numbered as the engine numbers them.</summary>
 public enum DesktopErrorCode

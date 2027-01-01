@@ -3,7 +3,7 @@
   "artifacts": [
     {
       "name": "main",
-      "path": "Ext.System.Network.Guest.exe",
+      "path": "EXT.IO.Windows.Network.Guest.exe",
       "sha256": ""
     }
   ],

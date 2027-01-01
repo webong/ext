@@ -168,7 +168,7 @@ renewal.
 ### Embedded hosts
 
 The Go [`cengine/pledge/peer`](../pkg/ext-go/cengine/pledge/peer) package and
-[.NET `ExtIO.Host`](../pkg/ext-dotnet/ExtIO.Host) support macOS, Linux and
+[.NET `EXT.IO.Host`](../pkg/ext-dotnet/EXT.IO.Host) support macOS, Linux and
 Windows. Swift's `ExtPeer` product supports macOS. Participants supply
 the same absolute path to a per-user **file** ledger. The transport verifies
 the other end's OS user over a private Unix socket on macOS and Linux or

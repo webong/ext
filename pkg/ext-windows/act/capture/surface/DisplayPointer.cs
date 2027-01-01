@@ -1,4 +1,4 @@
-namespace Ext.System.Windows;
+namespace EXT.IO.Kit.Surface;
 
 /// <summary>An explicit display snapshot, in physical desktop pixels.</summary>
 public sealed record PointerDisplay(string Id, int X, int Y, int Width, int Height,

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <Import Project="../../../scripts/dotnet/Ext.Package.props" />
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>EXT.IO.Windows.Network</AssemblyName>
+    <RootNamespace>EXT.IO.Kit.Network</RootNamespace>
+    <PackageId>EXT.IO.Windows.Network</PackageId>
+    <Description>Bounded observation of local Windows network interfaces and resolver state.</Description>
+    <PackageTags>ext;windows;network</PackageTags>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Remove="Tests/**/*.cs" />
+    <Compile Remove="Guest/**/*.cs" />
+  </ItemGroup>
+</Project>

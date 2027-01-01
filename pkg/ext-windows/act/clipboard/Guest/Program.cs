@@ -1,7 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using EXT.IO.Guest;
-using Ext.System.Windows;
+using EXT.IO.Kit.Clipboard;
 
 if (args.Length != 1 || args[0] != "run" || !OperatingSystem.IsWindows() ||
     Environment.ProcessPath is not { } binary)

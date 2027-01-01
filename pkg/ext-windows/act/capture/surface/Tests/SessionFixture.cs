@@ -1,6 +1,6 @@
 using System.Text.Json.Nodes;
 using EXT.IO.Guest;
-using Ext.System.Windows;
+using EXT.IO.Kit.Surface;
 
 internal static class SessionFixture
 {

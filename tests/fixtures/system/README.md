@@ -52,4 +52,4 @@ case.
 | `pointer` | v1 | Go (`src/ctx/system/capture/pointer`), Swift (`pkg/ext-darwin`), C# (`pkg/ext-windows`) |
 | `resolve` | v1 | C (`lib/ledger`), Go (`pkg/ext-go/cengine/ledger`) |
 | `share` | v1 | Swift, Java |
-| `surface` | v1 | Go, Swift, Java; `desktop.json`: Go (`src/ctx/system/device/desktop`), Swift (`ExtDesktop`), C# (`Ext.Desktop.Windows`), C (`pkg/ext-linux/act/desktop/guest`) |
+| `surface` | v1 | Go, Swift, Java; `desktop.json`: Go (`src/ctx/system/device/desktop`), Swift (`ExtDesktop`), C# (`EXT.IO.Windows.Desktop`), C (`pkg/ext-linux/act/desktop/guest`) |

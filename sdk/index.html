@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f5ed">
   <title>Build with the SDK | Ext</title>
-  <meta name="description" content="Use Ext inside the software you build. Start with app-to-app calls on Android and iOS or a Go app calling JavaScript.">
+  <meta name="description" content="Embed Ext inside your own software. Start with cross-language calls, Android and iOS peer apps, or approval workflows — no CLI required.">
   <link rel="canonical" href="https://webong.github.io/ext/sdk/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Build with the SDK | Ext">
-  <meta property="og:description" content="Use Ext inside the software you build. Start with app-to-app calls on Android and iOS or a Go app calling JavaScript.">
+  <meta property="og:description" content="Embed Ext inside your own software. Start with cross-language calls, Android and iOS peer apps, or approval workflows — no CLI required.">
   <meta property="og:url" content="https://webong.github.io/ext/sdk/">
   <meta property="og:image" content="https://webong.github.io/ext/social.jpg">
   <meta name="twitter:card" content="summary_large_image">
@@ -25,7 +25,7 @@
     <div class="shell header-inner">
       <a href="../" class="wordmark" aria-label="Ext home"><span class="logo" aria-hidden="true"></span>ext</a>
       <nav aria-label="Main">
-        <a href="../start/">What Ext does</a>
+        <a href="../start/">How it works</a>
         <a href="../examples/">Examples</a>
         <a href="../docs/">Docs</a>
       </nav>
@@ -35,55 +35,47 @@
   <main class="shell guide-main" id="main">
     <section class="guide-hero">
       <p class="label"><span class="signal" aria-hidden="true"></span> Build with the SDK</p>
-      <h1>Give your app a capability another program already provides.</h1>
-      <p class="lede">Embed the Ext SDK so your app can call a separately shipped program. Your app owns the user experience and chooses which providers it trusts. You can use the SDK without installing the Ext CLI for your users.</p>
+      <h1>Embed Ext directly in your application.</h1>
+      <p class="lede">Let your app discover, verify, and call capabilities supplied by independently shipped programs — in any language, under your own trust policy, with no Ext CLI required for your users.</p>
       <nav class="guide-nav" aria-label="On this page">
-        <a href="#first-demo">Two apps working together</a>
-        <a href="#desktop-demo">Try it from a terminal</a>
+        <a href="#desktop-demo">Go calling TypeScript</a>
+        <a href="#first-demo">Two mobile apps</a>
         <a href="#choose">Find your SDK</a>
       </nav>
     </section>
 
-    <section class="guide-section" id="first-demo">
-      <h2>Start with two apps</h2>
-      <p>In the Android demo, one app offers an operation that echoes a message. The other app finds the provider, checks it against a trusted signing certificate, sends a message, and gets a reply. The demo also includes an iOS example.</p>
-      <a class="text-link" href="https://github.com/webong/ext/tree/main/examples/mobile-peers">Run the Android or iOS demo <span aria-hidden="true">↗</span></a>
-
-      <div class="guide-step">
-        <h3>What could you build with that?</h3>
-        <p>An inspection app could ask a trusted text recognition app to read an equipment label and then fill in the serial number. The same provider could serve an inventory app. Text recognition in this scenario is something you could add by defining and implementing a contract.</p>
-        <figure class="field guide-figure">
-          <img src="../field-inspection.webp" width="1120" height="747" loading="lazy" alt="A technician aims a phone camera at the plate on an industrial machine.">
-          <figcaption><span>Illustrative workflow</span><span>Inspection app <b aria-hidden="true">→</b> Text recognition</span></figcaption>
-        </figure>
-      </div>
-    </section>
-
     <section class="guide-section" id="desktop-demo">
-      <h2>Try a Go app calling JavaScript</h2>
-      <p>You’ll need a checkout of Ext, Go, Node.js, and the <a href="https://github.com/webong/ext/tree/main/lib/pledge#build-and-consume">Pledge host library</a>. From the repository root on macOS, point <code>EXT_PLEDGE_LIBRARY</code> to that library and run the example. The <a href="https://github.com/webong/ext/tree/main/examples#readme">examples guide</a> shows how to point the SDK to a library on other platforms.</p>
-      <div class="terminal"><pre tabindex="0" aria-label="Run the Go to JavaScript SDK example"><code>EXT_PLEDGE_LIBRARY=/path/to/libext_pledge_host.dylib \
+      <h2>Try a Go app calling TypeScript</h2>
+      <p>You’ll need a checkout of Ext, Go, Node.js, and the <a href="https://github.com/webong/ext/tree/main/lib/pledge#build-and-consume">Pledge host library</a>. From the repository root on macOS, point <code>EXT_PLEDGE_LIBRARY</code> to that library and run the example. The <a href="https://github.com/webong/ext/tree/main/examples#readme">examples guide</a> shows the library path for Linux and Windows.</p>
+      <div class="terminal"><pre tabindex="0" aria-label="Run the Go to TypeScript SDK example"><code>EXT_PLEDGE_LIBRARY=/path/to/libext_pledge_host.dylib \
   go run ./examples/plugins/go/plugin-typescript</code></pre></div>
-      <p>The Go host verifies the local example it is about to launch, allows the echo operation, and prints the reply from the JavaScript guest.</p>
+      <p>The Go host verifies the local addon before launching it, authorizes the operation, and prints the structured reply from the TypeScript guest:</p>
       <div class="terminal"><pre tabindex="0" aria-label="Expected SDK example output"><code>{"message":"hello from Go to TypeScript"}</code></pre></div>
     </section>
 
+    <section class="guide-section" id="first-demo">
+      <h2>Connect two apps on Android or iOS</h2>
+      <p>Ext’s mobile peer demo shows two separate apps cooperating on-device. One app exposes a capability; the other discovers it, verifies its signing identity against a trusted certificate, invokes the operation, and receives the result — all without leaving the calling app.</p>
+      <p>The same pattern works for sharing native capabilities across companion apps, desktop suites, or embedded tooling where each team ships on its own release cycle.</p>
+      <a class="text-link" href="https://github.com/webong/ext/tree/main/examples/mobile-peers">Run the Android or iOS peer demo <span aria-hidden="true">↗</span></a>
+    </section>
+
     <section class="guide-section" id="choose">
-      <h2>Choose the SDK that fits your app</h2>
+      <h2>Choose the SDK that fits your stack</h2>
       <div class="guide-cards">
         <article class="guide-card">
-          <h3>Mobile apps</h3>
-          <p>Use Swift on Apple platforms or Java on Android to build apps that offer or call capabilities.</p>
-          <a class="text-link" href="https://github.com/webong/ext/tree/main/examples/mobile-peers">Mobile setup guides <span aria-hidden="true">↗</span></a>
+          <h3>Desktop &amp; backend</h3>
+          <p>Embed Pledge, Ledger, or Agenda from C, Go, Rust, Zig, .NET, Node.js, Python, Ruby, PHP, or Lua — picking only the pieces your app needs.</p>
+          <a class="text-link" href="https://github.com/webong/ext/tree/main/pkg#plugin-language-sdks-and-bindings">Language SDKs &amp; bindings <span aria-hidden="true">↗</span></a>
         </article>
         <article class="guide-card">
-          <h3>Desktop apps and services</h3>
-          <p>Start with Go, Rust, .NET, Node.js, or another supported language. Pick the libraries your app needs.</p>
-          <a class="text-link" href="https://github.com/webong/ext/tree/main/pkg#plugin-language-sdks-and-bindings">Language SDKs and bindings <span aria-hidden="true">↗</span></a>
+          <h3>Mobile platforms</h3>
+          <p>Use Swift on Apple platforms (iOS &amp; macOS) or Java/Kotlin on Android to build apps that host or provide verified capabilities.</p>
+          <a class="text-link" href="https://github.com/webong/ext/tree/main/examples/mobile-peers">Mobile peer setup guides <span aria-hidden="true">↗</span></a>
         </article>
         <article class="guide-card">
           <h3>Browser extensions</h3>
-          <p>Use Ext’s browser package for messaging between extensions and for in-browser workspace features.</p>
+          <p>Use Ext’s web package for structured messaging between extensions and in-browser workspace tooling across Chromium and Firefox.</p>
           <a class="text-link" href="https://github.com/webong/ext/tree/main/examples/web/extensions">Browser extension examples <span aria-hidden="true">↗</span></a>
         </article>
       </div>

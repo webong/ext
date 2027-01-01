@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f5ed">
-  <title>What Ext can do | Ext</title>
-  <meta name="description" content="See how Ext can help on your machine, inside an app, or across a team.">
+  <title>How Ext works | Ext</title>
+  <meta name="description" content="Understand how Ext connects software safely: the core workflow, the CLI and SDK paths, and how Ext compares to tools you already know.">
   <link rel="canonical" href="https://webong.github.io/ext/start/">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="What Ext can do | Ext">
-  <meta property="og:description" content="See how Ext can help on your machine, inside an app, or across a team.">
+  <meta property="og:title" content="How Ext works | Ext">
+  <meta property="og:description" content="Understand how Ext connects software safely: the core workflow, the CLI and SDK paths, and how Ext compares to tools you already know.">
   <meta property="og:url" content="https://webong.github.io/ext/start/">
   <meta property="og:image" content="https://webong.github.io/ext/social.jpg">
   <meta name="twitter:card" content="summary_large_image">
@@ -25,7 +25,7 @@
     <div class="shell header-inner">
       <a href="../" class="wordmark" aria-label="Ext home"><span class="logo" aria-hidden="true"></span>ext</a>
       <nav aria-label="Main">
-        <a href="./" aria-current="page">What Ext does</a>
+        <a href="./" aria-current="page">How it works</a>
         <a href="../examples/">Examples</a>
         <a href="../docs/">Docs</a>
       </nav>
@@ -34,42 +34,88 @@
 
   <main class="shell marketing-detail" id="main">
     <section class="guide-hero">
-      <h1>What can you do with Ext?</h1>
-      <p class="lede">Ext helps you get more out of the software you already use. Start with what you need to do on your own machine, inside an app, or with a team.</p>
+      <p class="label"><span class="signal" aria-hidden="true"></span> How it works</p>
+      <h1>One way for software to ask for what it needs — and stay in control.</h1>
+      <p class="lede">Instead of hardcoding tool paths, bundling fragile scripts, or trusting binaries blindly, Ext separates what software needs from who provides it — and puts you in charge of trust.</p>
       <nav class="guide-nav" aria-label="On this page">
-        <a href="#your-tools">On your machine</a>
-        <a href="#your-apps">Inside an app</a>
-        <a href="#your-team">Across a team</a>
+        <a href="#core-loop">The core idea</a>
+        <a href="#cli">Using the CLI</a>
+        <a href="#sdk">Embedding the SDK</a>
+        <a href="#compare">How Ext compares</a>
       </nav>
     </section>
 
-    <section id="your-tools" class="guide-section story">
-      <div>
-        <h2>Make sense of the software you rely on.</h2>
-        <p>Ever had a project stop working after a tool updated? Ext can show what different installers put on your machine and help a project find a version it can use. You can save that choice and check later if it changed.</p>
-        <a class="text-link" href="../examples/#software-list">See an example you can try <span aria-hidden="true">→</span></a>
+    <section id="core-loop" class="guide-section">
+      <h2>The core shift in three steps</h2>
+      <p>Whether you run Ext from a terminal or embed it inside an application, the same three rules always hold: installing never grants permission to run, observations never grant authority to change anything, and you decide what gets trusted.</p>
+      <div class="steps-grid">
+        <article class="step-card">
+          <span class="problem-num">STEP 01</span>
+          <h3>Declare what you need</h3>
+          <p>A project asks for a compatible runtime, or an app asks for a named capability — without baking in one installer, vendor, or machine path.</p>
+        </article>
+        <article class="step-card">
+          <span class="problem-num">STEP 02</span>
+          <h3>Verify and trust explicitly</h3>
+          <p>Ext checks the package or program that answers the request against your trust rules. Elevated permissions are granted separately from basic trust.</p>
+        </article>
+        <article class="step-card">
+          <span class="problem-num">STEP 03</span>
+          <h3>Record and verify changes</h3>
+          <p>Choices, installed tools, approvals, and drift are recorded in an inspectable ledger — so you always know what ran and whether your setup changed.</p>
+        </article>
       </div>
     </section>
 
-    <section id="your-apps" class="guide-section story">
-      <div>
-        <h2>Let one app pick up where another leaves off.</h2>
-        <p>Picture a field inspector who takes a photo of a machine’s label. Their inspection app could ask a text reader to pull out the serial number and then fill in the report. The inspector stays in the app they already know. An inventory app could put that same reader to work.</p>
-        <p>Today you can see an Android example where two apps find each other and exchange a message. The text reader is a feature you could build on that pattern.</p>
-        <a class="text-link" href="../examples/#apps">See two apps connect <span aria-hidden="true">→</span></a>
-      </div>
-      <figure class="field story-photo">
-        <img src="../field-inspection.webp" width="1120" height="747" loading="lazy" alt="A field technician photographs a piece of equipment with a phone.">
-        <figcaption>One photo could fill in a field report.</figcaption>
-      </figure>
+    <section id="cli" class="guide-section">
+      <h2>Path 1: Managing the software on your machine</h2>
+      <p>Most developers and teams juggle half a dozen managers at once — Homebrew for utilities, Python and Node tools for dependencies, Docker for containers, Xcode or Android SDK for mobile builds. Ext doesn’t ask you to throw any of them away.</p>
+      <p>Instead, lightweight adapters read what each manager already knows and bring it into one inventory. From there, you can match a project’s requirements to an existing installation, pin the choice so updates don’t surprise you, and audit which adapters are trusted to run.</p>
+      <a class="text-link" href="../cli/">Walk through the CLI guide <span aria-hidden="true">→</span></a>
     </section>
 
-    <section id="your-team" class="guide-section story">
-      <div>
-        <h2>Make routine checks something teams can share.</h2>
-        <p>Think of a public library for security checks. Small organizations could pool the work of maintaining checks they all need, such as finding out which software changed after an update. Each organization could decide which checks to run and what results to share.</p>
-        <p>Ext has working examples for collecting an inventory and asking for approval before a change. A community could use those pieces to build a shared library of checks.</p>
-        <a class="text-link" href="../examples/#shared-checks">See the pieces you can try today <span aria-hidden="true">→</span></a>
+    <section id="sdk" class="guide-section">
+      <h2>Path 2: Building extensible, cross-language apps</h2>
+      <p>You don’t need the CLI to use Ext. Any application — desktop software, a mobile app on iOS or Android, a browser extension, or a backend service — can embed Ext’s engine directly through its native SDK.</p>
+      <p>That lets your app discover and call independently shipped addons written in another language, keep a tamper-evident log of state, or pause sensitive actions for human review. Your app keeps complete control over its user experience and security policy.</p>
+      <a class="text-link" href="../sdk/">Walk through the SDK guide <span aria-hidden="true">→</span></a>
+    </section>
+
+    <section id="compare" class="guide-section">
+      <h2>How Ext differs from tools you already know</h2>
+      <p>Ext overlaps with a few familiar categories, because it connects the layer beneath them into one model.</p>
+      <div class="compare-wrap">
+        <table class="compare-table">
+          <thead>
+            <tr>
+              <th scope="col">Category</th>
+              <th scope="col">What it does well</th>
+              <th scope="col">Where Ext goes further</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td>Version managers<br><small>(mise, asdf)</small></td>
+              <td>Switching language runtimes on a developer laptop.</td>
+              <td>Covers package managers, containers, mobile SDKs, and custom addons — with explicit trust and a drift ledger.</td>
+            </tr>
+            <tr>
+              <td>Reproducible managers<br><small>(Nix, Devbox)</small></td>
+              <td>Replacing existing installers with one declarative store.</td>
+              <td>Works on top of the managers you already use (Homebrew, pip, Docker, Xcode) instead of replacing them.</td>
+            </tr>
+            <tr>
+              <td>Plugin frameworks<br><small>(WASM, gRPC plugins)</small></td>
+              <td>Letting one host app load extensions.</td>
+              <td>Adds signed packaging, cross-language host/guest contracts, state tracking, and approval workflows in one portable C core.</td>
+            </tr>
+            <tr>
+              <td>Agent protocols<br><small>(MCP)</small></td>
+              <td>Exposing tools and context to AI agents.</td>
+              <td>Adds package verification, local trust separation, supervision, and native execution across desktop and mobile — for humans and agents alike.</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </section>
   </main>

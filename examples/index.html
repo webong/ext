@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f5ed">
-  <title>See Ext in action | Ext</title>
-  <meta name="description" content="See what’s possible today with Ext, from finding installed software to connecting apps and approving changes.">
+  <title>Examples | Ext</title>
+  <meta name="description" content="Explore what works today with Ext — from multi-manager software inventory and cross-language addons to approval workflows — plus what teams can build next.">
   <link rel="canonical" href="https://webong.github.io/ext/examples/">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="See Ext in action | Ext">
-  <meta property="og:description" content="See what’s possible today with Ext, from finding installed software to connecting apps and approving changes.">
+  <meta property="og:title" content="Examples | Ext">
+  <meta property="og:description" content="Explore what works today with Ext — from multi-manager software inventory and cross-language addons to approval workflows — plus what teams can build next.">
   <meta property="og:url" content="https://webong.github.io/ext/examples/">
   <meta property="og:image" content="https://webong.github.io/ext/social.jpg">
   <meta name="twitter:card" content="summary_large_image">
@@ -25,7 +25,7 @@
     <div class="shell header-inner">
       <a href="../" class="wordmark" aria-label="Ext home"><span class="logo" aria-hidden="true"></span>ext</a>
       <nav aria-label="Main">
-        <a href="../start/">What Ext does</a>
+        <a href="../start/">How it works</a>
         <a href="./" aria-current="page">Examples</a>
         <a href="../docs/">Docs</a>
       </nav>
@@ -34,40 +34,69 @@
 
   <main class="shell marketing-detail" id="main">
     <section class="guide-hero">
-      <h1>See Ext in action.</h1>
-      <p class="lede">These examples show how Ext can help you understand what’s installed, connect apps, or review a change before it happens.</p>
+      <p class="label"><span class="signal" aria-hidden="true"></span> Examples</p>
+      <h1>What works today — and what you can build next.</h1>
+      <p class="lede">Every example in the first section is backed by real code you can run right now. The second section shows larger products and team workflows built on those exact same building blocks.</p>
+      <nav class="guide-nav" aria-label="On this page">
+        <a href="#working-today">Working today</a>
+        <a href="#build-next">What you can build next</a>
+      </nav>
     </section>
 
-    <section class="guide-section" id="runnable">
-      <h2>What you can try today</h2>
+    <section class="guide-section" id="working-today">
+      <h2>Working today</h2>
+      <p>Start with a working demo in the terminal, inside a cross-language app, or on mobile.</p>
       <div class="guide-examples">
-        <article class="guide-card" id="software-list">
-          <h3>See what’s installed in one place.</h3>
-          <p>Your computer might use one installer for everyday utilities and another for Python packages. See both lists together and find out where each piece of software came from.</p>
-          <a class="text-link" href="../cli/#inventory">See the software inventory guide <span aria-hidden="true">→</span></a>
+        <article class="guide-card" id="inventory">
+          <span class="pill pill-live">CLI · Works today</span>
+          <h3>Unified software inventory across managers</h3>
+          <p>Scan what Homebrew, Python, Docker, Xcode, or Android SDK installed and view every tool, version, and source in one consistent ledger — after reviewing and trusting each adapter.</p>
+          <a class="text-link" href="../cli/#inventory">See the inventory walkthrough <span aria-hidden="true">→</span></a>
         </article>
+
+        <article class="guide-card" id="toolchains">
+          <span class="pill pill-live">CLI · Works today</span>
+          <h3>Project toolchain matching &amp; drift detection</h3>
+          <p>Declare the tool version a project requires, run a build with a matching installation already on the machine, pin that choice, and detect immediately if an update changes or removes it.</p>
+          <a class="text-link" href="../cli/java/">See the Java toolchain walkthrough <span aria-hidden="true">→</span></a>
+        </article>
+
         <article class="guide-card" id="apps">
-          <h3>Watch two apps talk to each other.</h3>
-          <p>One phone app asks another to repeat a message. It’s a simple example of how one app can use something another app knows how to do.</p>
-          <a class="text-link" href="../sdk/#first-demo">See the mobile app example <span aria-hidden="true">→</span></a>
+          <span class="pill pill-live">SDK · Works today</span>
+          <h3>Cross-language &amp; app-to-app calls</h3>
+          <p>Watch a Go app verify and invoke a TypeScript addon over a versioned contract, or run two independent Android or iOS apps that discover each other, verify identity, and exchange messages.</p>
+          <a class="text-link" href="../sdk/#first-demo">See the SDK &amp; mobile demos <span aria-hidden="true">→</span></a>
         </article>
+
         <article class="guide-card" id="approvals">
-          <h3>Approve a change before it happens.</h3>
-          <p>See a program propose a change so you can review it first. Once you approve it, the program makes the change and checks the result.</p>
-          <a class="text-link" href="https://github.com/webong/ext/tree/main/examples/agenda/go/approved-action">See the approval example <span aria-hidden="true">↗</span></a>
-        </article>
-        <article class="guide-card">
-          <h3>Find a tool that fits your project.</h3>
-          <p>Start with a project that needs a particular version of Java. Find a copy that’s already installed and use it for that project.</p>
-          <a class="text-link" href="../cli/java/">See the Java walkthrough <span aria-hidden="true">→</span></a>
+          <span class="pill pill-live">Engine · Works today</span>
+          <h3>Approval-gated actions with crash recovery</h3>
+          <p>Run a workflow that inspects current state, proposes a specific change, waits for explicit approval, verifies the result afterward, and recovers cleanly if interrupted mid-run.</p>
+          <a class="text-link" href="https://github.com/webong/ext/tree/main/examples/agenda/go/approved-action">Explore the approval demo on GitHub <span aria-hidden="true">↗</span></a>
         </article>
       </div>
     </section>
 
-    <section class="guide-section" id="shared-checks">
-      <h2>What could a small team do with this?</h2>
-      <p>Several nonprofits could share a check that lists what changed on their computers after an update. Each team could run the check when it needs it, then show an auditor only the results it chooses to share.</p>
-      <p>A shared collection like this is something a community could build. The <a href="#software-list">software list</a> and <a href="#approvals">approval example</a> show two pieces to start with.</p>
+    <section class="guide-section" id="build-next">
+      <h2>What teams can build next</h2>
+      <p>Ext gives builders the trust boundary, state ledger, and approval engine so they can focus on their product instead of reinventing infrastructure.</p>
+      <div class="guide-cards">
+        <article class="guide-card">
+          <span class="pill pill-next">Community &amp; Security</span>
+          <h3>A public library of security &amp; audit checks</h3>
+          <p>Startups, nonprofits, or industry groups can maintain shared checks once. Each organization decides locally which checks to trust, runs them on its own machines, and shares only selected evidence with an auditor.</p>
+        </article>
+        <article class="guide-card">
+          <span class="pill pill-next">Developer Tools</span>
+          <h3>IDE &amp; build-tool environment panels</h3>
+          <p>Embed Ext’s inventory and resolution engine directly inside an editor or desktop dev tool so users see compatible local toolchains and drift warnings without writing custom discovery logic for every installer.</p>
+        </article>
+        <article class="guide-card">
+          <span class="pill pill-next">AI &amp; Automation</span>
+          <h3>Guardrailed tool execution for agents</h3>
+          <p>Give coding and operations agents access to real local capabilities through verified contracts — keeping discovery read-only, requiring explicit grants for elevated steps, and leaving a full audit trail.</p>
+        </article>
+      </div>
     </section>
   </main>
 

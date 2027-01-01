@@ -4,17 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f5ed">
-  <title>Ext — Build with the software you already use</title>
-  <meta name="description" content="Ext helps your software work together. See what’s installed, connect useful apps, and share the work of checking software.">
+  <title>Ext — Let software work together, on your terms</title>
+  <meta name="description" content="Ext is an open-source CLI and embeddable framework that lets programs discover, trust, and use each other across tools, languages, and devices.">
   <link rel="canonical" href="https://webong.github.io/ext/">
   <meta property="og:type" content="website">
-  <meta property="og:title" content="Ext — Build with the software you already use">
-  <meta property="og:description" content="Ext helps your software work together. See what’s installed, connect useful apps, and share the work of checking software.">
+  <meta property="og:title" content="Ext — Let software work together, on your terms">
+  <meta property="og:description" content="One open-source foundation for managing the tools on your machine and building modular apps that safely call other programs.">
   <meta property="og:url" content="https://webong.github.io/ext/">
   <meta property="og:image" content="https://webong.github.io/ext/social.jpg">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Ext. Build with the software you already use.">
+  <meta property="og:image:alt" content="Ext. Let software work together, on your terms.">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="icon.png" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -28,7 +28,7 @@
     <div class="shell header-inner">
       <a href="./" class="wordmark" aria-label="Ext home"><span class="logo" aria-hidden="true"></span>ext</a>
       <nav aria-label="Main">
-        <a href="start/">What Ext does</a>
+        <a href="start/">How it works</a>
         <a href="examples/">Examples</a>
         <a href="docs/">Docs</a>
       </nav>
@@ -38,38 +38,201 @@
   <main id="main">
     <section class="shell hero" aria-labelledby="headline">
       <div class="hero-copy">
-        <p class="label"><span class="signal" aria-hidden="true"></span> Open source</p>
-        <h1 id="headline">Build with the software you already use<span>.</span></h1>
-        <p class="lede">Ext helps your software work together. Find the tools you need, bring useful features from one app into another, and share the work your team does again and again.</p>
+        <p class="label"><span class="signal" aria-hidden="true"></span> Open-source CLI &amp; SDK</p>
+        <h1 id="headline">Let software work together, on your terms<span>.</span></h1>
+        <p class="lede">Ext is a shared foundation that lets programs find, trust, and use each other — across tools, languages, and devices. Use it as a CLI to bring all your machine’s tools under one roof, or embed it inside your own apps to add safe, cross-language capabilities.</p>
         <div class="actions">
-          <a class="button primary" href="start/">See what Ext can do <span aria-hidden="true">→</span></a>
-          <a class="button secondary" href="examples/">See examples <span aria-hidden="true">→</span></a>
+          <a class="button primary" href="#two-ways">See how it’s used <span aria-hidden="true">→</span></a>
+          <a class="button secondary" href="start/">How Ext works <span aria-hidden="true">→</span></a>
         </div>
       </div>
-      <figure class="field hero-field">
-        <img src="field-inspection.webp" width="1120" height="747" fetchpriority="high" alt="A technician uses a phone to photograph an equipment label.">
-        <figcaption>Imagine taking a photo and having the equipment details fill themselves in.</figcaption>
-      </figure>
+
+      <aside class="arch-board" aria-label="How Ext connects software safely">
+        <div class="arch-top">
+          <span class="arch-kicker">The Ext model</span>
+          <span class="arch-note">Declare · Verify · Record</span>
+        </div>
+
+        <div class="arch-tier">
+          <div class="arch-tier-title">
+            <span>Your machine or your app</span>
+            <small>Asks for what it needs</small>
+          </div>
+          <div class="arch-chips">
+            <span class="arch-chip">CLI &amp; CI builds</span>
+            <span class="arch-chip">Desktop &amp; mobile apps</span>
+            <span class="arch-chip">Agents &amp; automation</span>
+          </div>
+        </div>
+
+        <div class="arch-flow" aria-hidden="true"><span>Verified contract</span></div>
+
+        <div class="arch-tier arch-tier-core">
+          <div class="arch-tier-title">
+            <span>Ext</span>
+            <small>You keep policy &amp; control</small>
+          </div>
+          <div class="arch-gates">
+            <div class="arch-gate">
+              <strong>Trust</strong>
+              <span>Nothing runs without explicit approval.</span>
+            </div>
+            <div class="arch-gate">
+              <strong>Record</strong>
+              <span>Know what’s installed and what changed.</span>
+            </div>
+            <div class="arch-gate">
+              <strong>Approve</strong>
+              <span>Review risky changes before they happen.</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="arch-flow" aria-hidden="true"><span>Independent programs</span></div>
+
+        <div class="arch-tier">
+          <div class="arch-tier-title">
+            <span>Tools &amp; addons you already rely on</span>
+            <small>Any language</small>
+          </div>
+          <div class="arch-chips">
+            <span class="arch-chip">Homebrew</span>
+            <span class="arch-chip">Python</span>
+            <span class="arch-chip">Docker</span>
+            <span class="arch-chip">Xcode</span>
+            <span class="arch-chip">Android</span>
+            <span class="arch-chip">Custom addons</span>
+          </div>
+        </div>
+      </aside>
     </section>
 
-    <section id="framework" class="band marketing-band">
-      <div class="shell marketing-section">
-        <h2>See what’s possible with Ext.</h2>
-        <div class="marketing-cards">
-          <article id="cli" class="marketing-card">
-            <h3>Know what’s on your machine.</h3>
-            <p>See software from different installers in one place. Find a tool your project can use and check what changed after an update.</p>
-            <a class="text-link" href="start/#your-tools">Explore tools and updates <span aria-hidden="true">→</span></a>
+    <section class="band band-cream">
+      <div class="shell band-section">
+        <div class="section-head">
+          <p class="label">Why Ext exists</p>
+          <h2>Software shouldn’t be a black box of glue scripts.</h2>
+          <p class="section-lead">Every team runs into the same three walls when software has to depend on other software.</p>
+        </div>
+        <div class="problem-grid">
+          <article class="problem-card">
+            <span class="problem-num">01 / SILOED TOOLS</span>
+            <h3>Every manager hides its own corner.</h3>
+            <p>Homebrew, pip, npm, Docker, Xcode, and Android SDK each track only what they installed. When a build breaks after an update, you’re left guessing which version moved and where it came from.</p>
           </article>
-          <article id="sdk" class="marketing-card">
-            <h3>Give your apps new abilities.</h3>
-            <p>Imagine an inspection app that can read a label by asking another app for help. The same reader could also fill in a stock record in an inventory app.</p>
-            <a class="text-link" href="start/#your-apps">Explore apps working together <span aria-hidden="true">→</span></a>
+          <article class="problem-card">
+            <span class="problem-num">02 / LOCKED-IN PLUGINS</span>
+            <h3>Extending an app locks you into one language.</h3>
+            <p>Want your app to call another program or accept addons? Usually you have to rewrite features in your app’s language, wrap fragile shell commands, or run unverified binaries with wide-open access.</p>
           </article>
-          <article class="marketing-card">
-            <h3>Share the work of checking software.</h3>
-            <p>A group of small organizations could maintain one set of checks. Each team could decide what to run and what findings to share.</p>
-            <a class="text-link" href="start/#your-team">Explore shared checks <span aria-hidden="true">→</span></a>
+          <article class="problem-card">
+            <span class="problem-num">03 / BLIND AUTOMATION</span>
+            <h3>Scripts and agents act without guardrails.</h3>
+            <p>Installing a tool, letting it run, and giving it admin privileges get lumped together. There’s rarely a clear approval step beforehand or an honest record of what changed afterward.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="two-ways" class="band">
+      <div class="shell band-section">
+        <div class="section-head">
+          <p class="label">Two ways to use Ext</p>
+          <h2>Start from your terminal, or build Ext into your product.</h2>
+          <p class="section-lead">Both paths run on the same open-source engine. Use the CLI directly on your machine, embed the SDK inside your own software, or combine both.</p>
+        </div>
+        <div class="paths-grid">
+          <article id="cli" class="path-card">
+            <p class="label"><span class="signal" aria-hidden="true"></span> On your machine · CLI</p>
+            <h3>One control layer over the tools you already use.</h3>
+            <p class="path-summary">Ext doesn’t replace Homebrew, pip, Docker, or Xcode. It connects to them through adapters so you can see, pick, and govern everything from one place.</p>
+            <ul class="path-list">
+              <li><strong>Unified inventory:</strong> See what’s installed across package managers, along with version and source.</li>
+              <li><strong>Smart tool matching:</strong> Declare what a project needs and let each laptop or CI runner use a compatible copy already on disk.</li>
+              <li><strong>Explicit trust &amp; drift checks:</strong> Installing an adapter never lets it run automatically. Pin critical tools and spot when an update changes them.</li>
+            </ul>
+            <div class="path-links">
+              <a class="text-link" href="start/#cli">See how the CLI works <span aria-hidden="true">→</span></a>
+              <a class="text-link" href="cli/">Try the CLI guide <span aria-hidden="true">→</span></a>
+            </div>
+          </article>
+
+          <article id="sdk" class="path-card">
+            <p class="label"><span class="signal" aria-hidden="true"></span> Inside your app · SDK</p>
+            <h3>Give your app safe, cross-language capabilities.</h3>
+            <p class="path-summary">Embed Ext directly inside desktop apps, mobile apps, browser extensions, or backend services — with no CLI required for your users.</p>
+            <ul class="path-list">
+              <li><strong>Call programs in any language:</strong> Connect Go, Rust, Swift, Java, C#, TypeScript, Python, or WebAssembly behind clean versioned contracts.</li>
+              <li><strong>Your app owns the rules:</strong> Verify signatures before launching an addon, control what it’s allowed to do, and keep your own UI.</li>
+              <li><strong>Reviewable workflows:</strong> Record state changes in a local ledger and pause multi-step actions for user approval before executing them.</li>
+            </ul>
+            <div class="path-links">
+              <a class="text-link" href="start/#sdk">See how the SDK works <span aria-hidden="true">→</span></a>
+              <a class="text-link" href="sdk/">Try the SDK guide <span aria-hidden="true">→</span></a>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="band band-cream">
+      <div class="shell band-section">
+        <div class="section-head">
+          <p class="label">Under the hood</p>
+          <h2>Three focused pieces. Use one or all three.</h2>
+          <p class="section-lead">Ext’s portable C core stays lightweight and independent, with native bindings across major languages and mobile platforms.</p>
+        </div>
+        <div class="pillars-grid">
+          <article class="pillar-card">
+            <span class="pillar-role">Pledge · Talk safely</span>
+            <h3>Control what runs.</h3>
+            <p>Programs declare what they provide and what they need. Before anything launches, Pledge checks its identity and enforces your trust rules.</p>
+          </article>
+          <article class="pillar-card">
+            <span class="pillar-role">Ledger · Remember state</span>
+            <h3>Keep an honest record.</h3>
+            <p>Store what software was observed, which tool a project chose, what drifted after an upgrade, and which permissions were granted.</p>
+          </article>
+          <article class="pillar-card">
+            <span class="pillar-role">Agenda · Approve actions</span>
+            <h3>Make changes reviewable.</h3>
+            <p>Turn multi-step work into proposals that wait for explicit approval, verify the result afterward, and recover cleanly if interrupted.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="band">
+      <div class="shell band-section">
+        <div class="section-head">
+          <p class="label">What you can do with it</p>
+          <h2>Built for real workflows today — and open for what’s next.</h2>
+          <p class="section-lead">Because Ext separates the core engine from specific tools, the same pattern scales from a single laptop to an entire ecosystem of apps.</p>
+        </div>
+        <div class="cases-grid">
+          <article class="case-card">
+            <span class="pill pill-live">Works today</span>
+            <h3>Stop guessing what’s on laptops &amp; CI.</h3>
+            <p>Pull Homebrew, Python, Docker, Xcode, and Android SDK into one inventory, match projects to compatible toolchains, and catch version drift before a release fails.</p>
+            <a class="text-link" href="examples/#inventory">See the inventory &amp; toolchain examples <span aria-hidden="true">→</span></a>
+          </article>
+          <article class="case-card">
+            <span class="pill pill-live">Works today</span>
+            <h3>Ship modular apps that talk across languages.</h3>
+            <p>Let separate programs collaborate over versioned contracts instead of merging codebases — from a Go app calling TypeScript, to two mobile apps connecting on iOS or Android.</p>
+            <a class="text-link" href="examples/#apps">See cross-language &amp; mobile examples <span aria-hidden="true">→</span></a>
+          </article>
+          <article class="case-card">
+            <span class="pill pill-live">Works today</span>
+            <h3>Put real guardrails on automation &amp; agents.</h3>
+            <p>Instead of giving scripts or AI agents blind shell access, route actions through proposals that ask for approval, check preconditions, and verify the outcome.</p>
+            <a class="text-link" href="examples/#approvals">See the approval workflow example <span aria-hidden="true">→</span></a>
+          </article>
+          <article class="case-card">
+            <span class="pill pill-next">Build with Ext</span>
+            <h3>Share routine security &amp; audit checks.</h3>
+            <p>Small organizations can pool effort to maintain one library of checks. Each team decides locally what to trust and run, and shares only the findings an auditor needs.</p>
+            <a class="text-link" href="examples/#build-next">See what teams can build next <span aria-hidden="true">→</span></a>
           </article>
         </div>
       </div>
@@ -78,10 +241,13 @@
     <section class="proof">
       <div class="shell proof-inner">
         <div>
-          <h2>Try it today.</h2>
-          <p>See one list of software installed by different tools, watch two phone apps exchange a message, or try a workflow that asks for approval before making a change.</p>
+          <h2>See how Ext fits your stack.</h2>
+          <p>Walk through the core model in plain English, browse working demos, or jump straight into the CLI and SDK guides.</p>
         </div>
-        <a class="button primary" href="examples/">See what’s working today <span aria-hidden="true">→</span></a>
+        <div class="actions">
+          <a class="button primary" href="start/">Read how Ext works <span aria-hidden="true">→</span></a>
+          <a class="button secondary-dark" href="docs/">Browse the guides <span aria-hidden="true">→</span></a>
+        </div>
       </div>
     </section>
   </main>

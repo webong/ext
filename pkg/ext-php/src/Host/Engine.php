@@ -132,11 +132,14 @@ final class Engine
     private string $library = '';
     private ?\FFI $streams = null;
 
-    /** Loads the engine; throws \FFI\Exception when no library loads, or its ABI is not 2. */
+    /**
+     * Loads the engine; throws \FFI\Exception when no library loads, or its ABI is not 2, and
+     * \RuntimeException without the FFI extension.
+     */
     public function __construct(?string $path = null)
     {
         if (!\extension_loaded('ffi')) {
-            throw new \FFI\Exception('the FFI extension is not loaded');
+            throw new \RuntimeException('the FFI extension is not loaded'); // \FFI\Exception comes with the extension
         }
         $path ??= (string) getenv('EXT_HOST_LIBRARY');
         $candidates = $path !== '' ? [$path] : match (PHP_OS_FAMILY) {

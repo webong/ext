@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createExtensionCatalog, createExtensionManager, createTabMessenger } from './native.mjs';
+import { createExtensionCatalog, createExtensionManager, createTabMessenger, createReaderView } from './native.mjs';
 
 function event() { const listeners = new Set(); return { addListener: x => listeners.add(x), removeListener: x => listeners.delete(x), emit: value => { for (const listener of listeners) listener(value); }, count: () => listeners.size }; }
 
@@ -53,4 +53,28 @@ test('tab messaging refuses attachment on browser pages and unrelated errors', a
   await assert.rejects(protectedTab.send(1, {}), { code: 'denied' }); assert.equal(attached, 0);
   const unrelated = createTabMessenger({ tabs: { get: async () => ({ url: 'https://example.com/' }), sendMessage: async () => { throw new Error('other'); } }, attach: async () => { attached++; }, isMissingReceiver: error => error.message === 'missing' });
   await assert.rejects(unrelated.send(1, {}), /other/); assert.equal(attached, 0);
+});
+
+test('Reader View changes only the tab that still qualifies', async () => {
+  const tab = { isArticle: true, isInReaderMode: false };
+  let toggles = 0;
+  const tabs = {
+    get: async () => ({ ...tab }),
+    async toggleReaderMode() {
+      toggles++;
+      const enabled = !tab.isInReaderMode;
+      Object.assign(tab, { isArticle: false, isInReaderMode: false });
+      setTimeout(() => Object.assign(tab, { isArticle: true, isInReaderMode: enabled }), 20);
+    },
+  };
+  const reader = createReaderView({ tabs, timeoutMs: 1_000 });
+  await assert.rejects(reader.set(1, true, { check() { throw new Error('moved'); } }), /moved/);
+  assert.equal(toggles, 0);
+  assert.deepEqual(await reader.set(1, true), { available: true, enabled: true });
+  assert.deepEqual(await reader.set(1, true), { available: true, enabled: true });
+  assert.deepEqual(await reader.set(1, false), { available: true, enabled: false });
+  assert.equal(toggles, 2);
+  tab.isArticle = false;
+  await assert.rejects(reader.set(1, true), { code: 'unavailable' });
+  assert.throws(() => createReaderView({ tabs: { get() {} } }), { code: 'unavailable' });
 });

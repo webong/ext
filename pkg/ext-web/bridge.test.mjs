@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { connectSandboxHost, startSandboxGuest, createPageBridgeClient, createPageBridgeReceiver } from './bridge.mjs';
+import { connectSandboxHost, startSandboxGuest, createPageBridgeClient, createPageBridgeReceiver, installMemoryStorage } from './bridge.mjs';
 
 function pair() {
   const hostListeners = new Set(); const guestListeners = new Set();
@@ -26,4 +26,16 @@ test('page bridge allows only declared page-safe methods and closes pending call
   await assert.rejects(client.call('echo', 'x'.repeat(1024 * 1024)), { code: 'too_large' });
   client.close(); dispose();
   await assert.rejects(client.call('echo', 'later'), { code: 'closed' });
+});
+
+test('memory storage stands in where a sandbox page has none', () => {
+  const page = { sessionStorage: 'its own' };
+  Object.defineProperty(page, 'localStorage', { configurable: true, get() { throw new Error('opaque origin'); } });
+  installMemoryStorage(page);
+  page.localStorage.setItem('a', 1);
+  assert.equal(page.localStorage.getItem('a'), '1');
+  assert.equal(page.localStorage.key(0), 'a');
+  page.localStorage.removeItem('a');
+  assert.deepEqual([page.localStorage.length, page.localStorage.getItem('a')], [0, null]);
+  assert.equal(page.sessionStorage, 'its own');
 });

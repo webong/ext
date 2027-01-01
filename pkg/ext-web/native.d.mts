@@ -24,3 +24,11 @@ export function createTabMessenger(options: {
   attach?: (tabId: number) => Promise<void>;
   isMissingReceiver?: (error: unknown) => boolean;
 }): { send<T = unknown>(tabId: number, message: unknown, options?: { frameId?: number; documentId?: string }): Promise<T> };
+export type ReaderViewState = { available: boolean; enabled: boolean };
+export function createReaderView(options?: {
+  tabs?: { get(id: number): Promise<{ isArticle?: boolean; isInReaderMode?: boolean }>; toggleReaderMode(id: number): Promise<void> };
+  timeoutMs?: number;
+}): {
+  get(tabId: number): Promise<ReaderViewState>;
+  set(tabId: number, enabled: boolean, options?: { check?: () => void | Promise<void> }): Promise<ReaderViewState>;
+};

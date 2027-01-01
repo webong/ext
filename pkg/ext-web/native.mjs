@@ -91,3 +91,31 @@ export function createTabMessenger({ tabs, attach, isMissingReceiver } = {}) {
     },
   };
 }
+
+/** Reader View of an explicit tab, where the browser has one for extensions (Firefox). */
+export function createReaderView({ tabs = globalThis.browser?.tabs, timeoutMs = 5_000 } = {}) {
+  if (!tabs?.get || !tabs?.toggleReaderMode) throw new PeerError('unavailable', 'Reader View API unavailable');
+  const get = async id => {
+    const { isArticle, isInReaderMode } = await tabs.get(tabId(id));
+    return { available: isArticle === true || isInReaderMode === true, enabled: isInReaderMode === true };
+  };
+  return {
+    get,
+    /** `check` may throw when the tab no longer shows what the person chose. It runs just before the change. */
+    async set(id, enabled, { check } = {}) {
+      if (typeof enabled !== 'boolean') throw new PeerError('invalid', 'Enabled must be a boolean');
+      const before = await get(id);
+      if (before.enabled === enabled) return before;
+      if (!before.available) throw new PeerError('unavailable', 'This tab has no Reader View');
+      await check?.();
+      await tabs.toggleReaderMode(id);
+      // Firefox clears both flags while it brings the page back.
+      for (const end = Date.now() + timeoutMs; ;) {
+        const state = await get(id);
+        if (state.enabled === enabled && state.available) return state;
+        if (Date.now() >= end) throw new PeerError('timeout', 'Reader View did not change');
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+    },
+  };
+}

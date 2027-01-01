@@ -9,6 +9,7 @@ with their owning packages or in `tests/crosslang`.
 | Plugins in Go | [Basic host/guest](plugins/go/plugin), [typed SDK](plugins/go/plugin-sdk), [HashiCorp](plugins/go/plugin-hashicorp), [dynamic runtimes](plugins/go/plugin-runtimes), [Go/TypeScript interoperability](plugins/go/plugin-typescript), [package metadata](plugins/go/plugin-package), [embedded peer publisher](plugins/go/plugin-peer) |
 | Guest SDKs | [Ruby](plugins/ruby/echo), [PHP](plugins/php/echo), [Lua](plugins/lua/echo) |
 | Confined work | [Test runner](test-runner): a Python host runs an addon under a grant, and takes a run up again after either was killed |
+| Terminals | [Terminal](terminal): a Python host opens your shell, or a confined one, through ext's terminal addon |
 | Ledger | [Go consumer with its own graph vocabulary](ledger/go/consumer-shaped) |
 | Agenda | [Embedded Go host that recovers a workflow](agenda/go), [signal workflow](agenda/go/signal-workflow), [approved action with recovery](agenda/go/approved-action) |
 | Inventory | [Embedded host keeping an inventory across installers](inventory/go/embedded-host) |

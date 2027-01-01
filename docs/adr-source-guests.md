@@ -4,7 +4,8 @@ Status: accepted (2026-12-28) and implemented. Go's runtime is `pkg/ext-go/yaegi
 PHP's, Ruby's and Python's are each host's `source` (2026-12-29): `engine:source` in `pkg/ext-lua`'s
 `ext_io.host` (`lua-source`), `Engine::source()` in `pkg/ext-php`'s `EXT\IO\Host` (`php-source`),
 `Engine#source` in `pkg/ext-ruby`'s `EXT::IO::Host` (`ruby-source`) and `Engine.source` in
-`pkg/ext-python`'s `ext_io.host` (`python-source`).
+`pkg/ext-python`'s `ext_io.host` (`python-source`). JavaScript's is `new engine.Host({source})` in
+`pkg/ext-ts`'s `ext-io/plugin/engine` (`js-source`, 2027-01-01).
 
 ## Context
 
@@ -35,7 +36,7 @@ rather than keep its own, so this belongs to Ext.
 
 1. **Ext owns the source runtimes.** A source guest is a package entrypoint whose runtime is
    `<language>-source` and whose artifact is a tree: `go-source`, then `lua-source`, `php-source`,
-   `ruby-source` and `python-source`. The runtime, its loader and its limits live in that language's
+   `ruby-source`, `python-source` and `js-source`. The runtime, its loader and its limits live in that language's
    SDK beside its host (`pkg/ext-lua`, `pkg/ext-php`, `pkg/ext-ruby`, `pkg/ext-python`), as yaegi's
    live in `pkg/ext-go/yaegi`. Products and any other host use these runtimes and do not define
    their own; what each decides is which packages may run in its process.
@@ -132,6 +133,13 @@ rather than keep its own, so this belongs to Ext.
 3. Ruby and Python after, each as its host needs it.
 
 All four were built together (2026-12-29).
+
+JavaScript followed (`js-source`, 2027-01-01), for a host that is a Node.js program. It differs in two
+ways. Its backend is the described interface's `events` kind rather than a C callback: the engine asks
+`backend_connect` and `backend_invoke` as events on Node's own loop, since a callback on an engine thread
+could not run JavaScript, and the guest is served by the SDK's `serveGuest` over memory, so its frames take
+the path a process's take. And its modules come from memory through `module.registerHooks`, under URLs of
+the tree's own, so as in Python two trees never collide, and each has its own copy of what it ships.
 
 .NET is not on this list: its guests are compiled, and a collectible `AssemblyLoadContext` would be
 a separate decision, since it is the one route here that could unload.

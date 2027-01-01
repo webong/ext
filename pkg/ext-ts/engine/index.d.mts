@@ -18,11 +18,25 @@ export interface ReverseOptions {
  /** Milliseconds; zero or absent uses 30000. */
  timeout?: number; maxPayloadBytes?: number; maxInFlight?: number;
 }
-export const status: Readonly<{ INVALID: 1; DENIED: 2; MISMATCH: 3; UNSUPPORTED: 4; CLOSED: 5; TIMEOUT: 6; NOT_FOUND: 10; CANCELED: 12; PROTOCOL: 16; EXPIRED: 17; EXISTS: 18; MISSING: 19 }>;
+export const status: Readonly<{ INVALID: 1; DENIED: 2; MISMATCH: 3; UNSUPPORTED: 4; CLOSED: 5; TIMEOUT: 6; IO: 7; NOT_FOUND: 10; CANCELED: 12; PROTOCOL: 16; EXPIRED: 17; EXISTS: 18; MISSING: 19 }>;
 export interface CallbackContext { timeout: number; signal: AbortSignal }
 export interface GuestReply { payload?: unknown; error?: { code: string; message: string; retryAfterMilliseconds?: number } }
+/** A `js-source` guest: a tree of JavaScript modules run in this process. Its root `index.mjs` has the
+ * SDK's `Guest` as its default export. */
+export interface SourceOptions {
+ /** The tree's absolute path. It is read once, when the host starts. */
+ directory: string;
+ /** The tree's directory digest, as its manifest records it and `directoryDigest` computes it. */
+ digest: string;
+ /** The most bytes (16 MiB when absent) and files (4096 when absent) the tree may have. */
+ maxBytes?: number; maxFiles?: number;
+}
 export interface HostOptions {
- executable: string; descriptor: unknown; arguments?: string[]; environment?: string[];
+ /** The guest's program; not given with `source`. */
+ executable?: string;
+ /** Runs a source guest in this process, in place of `executable`. */
+ source?: SourceOptions;
+ descriptor: unknown; arguments?: string[]; environment?: string[];
  verify(descriptor: unknown, context: CallbackContext): void | boolean | Promise<void | boolean>;
  authorize(request: unknown, context: CallbackContext): void | boolean | Promise<void | boolean>;
  /** Asynchronous metadata only. Best effort, sharing the host's queue of 1024 events. */

@@ -214,12 +214,14 @@ applies to all C ABI guests, including Go `c-shared` libraries.
 
 A source guest is shipped as source and runs in the host's own interpreter instead of a child
 process. Go's is yaegi (`go-source`, above). Ext owns the same route for the interpreted SDKs:
-`lua-source`, `php-source`, `ruby-source` and `python-source`, each in its language's SDK beside
+`lua-source`, `php-source`, `ruby-source`, `python-source` and `js-source`, each in its language's SDK beside
 its host, decided in [source guests](adr-source-guests.md) and built: `engine:source` in Lua's
 `ext_io.host`, `Engine::source()` in PHP's `EXT\IO\Host`, `Engine#source` in Ruby's
-`EXT::IO::Host` and `Engine.source` in Python's `ext_io.host` (each SDK's guide: [Lua](../pkg/ext-lua/README.md#source-guests-in-this-process),
+`EXT::IO::Host`, `Engine.source` in Python's `ext_io.host` and `new engine.Host({source})` in
+JavaScript's `ext-io/plugin/engine` (each SDK's guide: [Lua](../pkg/ext-lua/README.md#source-guests-in-this-process),
 [PHP](../pkg/ext-php/README.md#source-guests-in-this-process), [Ruby](../pkg/ext-ruby/README.md#source-guests-in-this-process),
-[Python](../pkg/ext-python/README.md#source-guests-in-this-process)). The products and any other
+[Python](../pkg/ext-python/README.md#source-guests-in-this-process),
+[JavaScript](../pkg/ext-ts/engine/README.md#source-guests-in-this-process)). The products and any other
 host use these runtimes rather than keep their own.
 
 How one works, in every language:
@@ -228,15 +230,16 @@ How one works, in every language:
   root holds one entry file, and evaluating it gives the host the guest: the same SDK `Guest`, with
   the same descriptor and handler, that the language's JSON-line guest serves over stdio. Lua's
   `init.lua` and PHP's `init.php` return it, Ruby's `init.rb` ends with it, and Python's
-  `__init__.py` sets `GUEST` to it. The tree's other files are loaded from the same verified bytes
-  (Lua's `require`, PHP's `require __DIR__ . '/...'`, Ruby's `require_relative`, Python's relative
-  imports). One tree can be shipped under a process entrypoint and a source entrypoint both.
+  `__init__.py` sets `GUEST` to it; JavaScript's `index.mjs` exports it as its default. The tree's other files are loaded from the same verified bytes
+  (Lua's `require`, PHP's `require __DIR__ . '/...'`, Ruby's `require_relative`, Python's and
+  JavaScript's relative imports). One tree can be shipped under a process entrypoint and a source entrypoint both.
 - **The host.** The host opens an ordinary engine session whose backend is an extension
   (`EXT_PLEDGE_BACKEND_EXTENSION_CONTEXT`): connect evaluates the entry file and answers with the
   guest's `handshake()`, invoke calls its `invoke(request)`. The engine still runs the policies,
   checks the handshake against the descriptor, validates requests and responses and applies
   deadlines. It calls invoke on the thread that called the session, so the callbacks are like the
-  policy callbacks each host already takes.
+  policy callbacks each host already takes. JavaScript's host uses the `events` backend instead, which
+  asks the same two questions on Node's event loop.
 - **Verification.** The host re-verifies the installed package and runs its verify policy, then
   reads the tree once, holds it to the artifact's digest and evaluates what it read.
 - **Selection.** A host lists `<language>-source` among the runtimes it gives entrypoint
@@ -245,11 +248,11 @@ How one works, in every language:
 
 What a source guest cannot have:
 
-| | Go (`go-source`) | Lua (`lua-source`) | PHP, Ruby, Python |
+| | Go (`go-source`) | Lua (`lua-source`) | PHP, Ruby, Python, JavaScript |
 | --- | --- | --- | --- |
 | Limits on what the guest reaches | an import allow-list | an environment table holding only what the host grants | none: the guest has the host's access |
 | Stopping a call at its deadline | stops the interpreter | a count hook (on LuaJIT the guest's state runs with its compiler off), except inside a C function | only if the guest returns |
-| Two versions of one library | separate interpreters | separate states | no: one copy of each class or module per process. PHP and Ruby refuse a tree that would declare what the process has; Python names each tree's modules under a package of its own |
+| Two versions of one library | separate interpreters | separate states | no: one copy of each class or module per process. PHP and Ruby refuse a tree that would declare what the process has; Python names each tree's modules under a package of its own, and JavaScript under URLs of its own |
 | Unloading | the interpreter goes with its session | a closed state is freed | no: a tree is loaded once per process, and its hosts share its guest |
 
 A source guest reports progress and calls its host as it does over stdio: its backend is a frames

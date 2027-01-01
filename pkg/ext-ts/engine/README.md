@@ -154,6 +154,51 @@ forget it. The engine takes the guest's signals itself, so this needs no `revers
 contract is `ext.stream/v2` ([event streams](../../../docs/adr-event-streams.md)); `Streams` below is
 the manager of the older pull streams.
 
+## Source guests in this process
+
+`new engine.Host({source, descriptor, verify, authorize, ...})` runs a `js-source` guest: a package whose
+artifact is a tree of JavaScript modules, run in this process instead of a child process
+([source guests](../../../docs/adr-source-guests.md),
+[runtime guide](../../../docs/plugin-runtimes.md#source-guests-in-other-interpreters)). The tree's root
+`index.mjs` exports the same `Guest` a JSON-line guest serves over stdio:
+
+```js
+// index.mjs, at the root of the tree
+import {Guest} from 'ext-io/plugin';
+import {handler} from './handler.mjs'; // in the same tree
+
+export default new Guest(descriptor,{handler}); // or registry.guest({authorize})
+```
+
+```js
+const host=await engine.Host.open({
+  source:{directory:'/opt/plugins/echo/1.0.0/tree',digest}, // in place of executable
+  descriptor,verify:()=>true,authorize:()=>true,
+});
+```
+
+- `directory` is the tree's absolute path and `digest` its directory digest, the 64 lowercase hexadecimal
+  digits a manifest records as a tree artifact's `sha256` (`engine.directoryDigest(path)` computes it).
+  Pass a tree the host has verified. When the host starts, after `verify`, the tree is read once into
+  memory and held to the digest (`mismatch` otherwise), and its modules are imported from those bytes,
+  never from disk. Links and special files are refused, and `maxBytes` (16 MiB) and `maxFiles` (4096)
+  bound it. `start` rejects with the reason, and with what the tree threw as its `cause`.
+- The tree's modules are `.mjs`, `.js` (always an ES module) and `.json` files, compiled beforehand from
+  anything else, and import each other relatively. What they import by name is this process's: Node's
+  modules, and packages as `ext-io` itself would find them, so `ext-io/plugin` is the host's copy. A tree
+  that needs other packages ships them bundled.
+- A tree is imported once per process, and every host of it shares its guest; two trees never collide.
+- JavaScript has no boundary inside a process: the guest has this process's full access, is never
+  unloaded, and cannot be stopped at its deadline. It shares the event loop too, so a handler that
+  computes without awaiting holds up the whole host. Its `signal` aborts at the deadline and when the host
+  closes. Run in-process only the packages the host has chosen to; one that arrives from elsewhere is
+  better run as a process session, which stays warm while it is open.
+- Progress, reverse calls, event streams and registries work as they do for a process, and calls are
+  served one at a time.
+
+It needs Node.js 22.15 or later (`module.registerHooks`). `source.test.mjs` runs the shared host cases, the
+frames guest and the streams guest as trees.
+
 ## Resource managers
 
 `new engine.Instances({create, dispose, validate, capacity})` wraps the C

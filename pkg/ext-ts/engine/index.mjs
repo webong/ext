@@ -3,6 +3,7 @@ import {mkdtemp,rm} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {download} from './download.mjs';
+import {Source} from './source.mjs';
 export {download,MAX_REDIRECTS,DEFAULT_MAX_BYTES} from './download.mjs';
 const require=createRequire(import.meta.url);
 const json=value=>JSON.stringify(value??null);
@@ -29,7 +30,7 @@ const natural=(value,name)=>{
   return value;
 };
 /** The statuses the engine reports in the `status` of a rejection. */
-export const status=Object.freeze({INVALID:1,DENIED:2,MISMATCH:3,UNSUPPORTED:4,CLOSED:5,TIMEOUT:6,NOT_FOUND:10,CANCELED:12,PROTOCOL:16,EXPIRED:17,EXISTS:18,MISSING:19});
+export const status=Object.freeze({INVALID:1,DENIED:2,MISMATCH:3,UNSUPPORTED:4,CLOSED:5,TIMEOUT:6,IO:7,NOT_FOUND:10,CANCELED:12,PROTOCOL:16,EXPIRED:17,EXISTS:18,MISSING:19});
 /** Load a caller-selected addon built from this package and the C engine. */
 export function loadEngine(addonPath){
  const native=require(addonPath);
@@ -244,7 +245,7 @@ export function loadEngine(addonPath){
  // handler answers {payload} or {error}, and one that fails is the engine's own failure.
  const SERVICE_FAILED={code:'operation_failed',message:'host service failed'};
  class Host{
-   #object;#policy;#calls=new Map();#next=0;#eventTimeout=30_000;#registrations=[];#streams=new Set();#closed=false;
+   #object;#policy;#calls=new Map();#next=0;#eventTimeout=30_000;#registrations=[];#streams=new Set();#source;#closed=false;
    constructor(options){
      if(typeof options?.verify!=='function'||typeof options.authorize!=='function')throw new TypeError('verify and authorize are required');
      if(options.observe!==undefined&&typeof options.observe!=='function')throw new TypeError('observe must be a function');
@@ -256,8 +257,15 @@ export function loadEngine(addonPath){
      const reverse=options.reverse,registry=options.registry;
      if(registry!==undefined&&!(registry instanceof Registry))throw new TypeError('registry must be a Registry');
      if(registry!==undefined&&(typeof reverse?.authorize!=='function'||reverse.handle!==undefined))throw new TypeError('a registry source needs reverse.authorize and no reverse.handle');
+     // A source guest runs here: its backend is events this process answers (source.mjs). The engine then
+     // leaves a call its own time, however long, and the policies keep to the event timeout themselves.
+     if(options.source!==undefined){
+       if(options.executable!==undefined||options.arguments!==undefined||options.environment!==undefined)throw new TypeError('a source guest has no executable, arguments or environment');
+       this.#source=new Source(options.source);
+     }
      const config={object:'host',descriptor:options.descriptor,
-       backend:{kind:'process',executable:options.executable,arguments:options.arguments??[],environment:options.environment??[]},
+       ...(this.#source?{event_timeout_ms:0xffffffff}:{}),
+       backend:this.#source?{kind:'events'}:{kind:'process',executable:options.executable,arguments:options.arguments??[],environment:options.environment??[]},
        verify:'event',authorize:'event',observe:options.observe!==undefined};
      if(reverse!==undefined){
        if(typeof reverse.authorize!=='function'||(registry===undefined&&typeof reverse.handle!=='function'))throw new TypeError('reverse.authorize and reverse.handle are required');
@@ -291,6 +299,7 @@ export function loadEngine(addonPath){
        .finally(()=>this.#calls.delete(tag));
    }
    #event(event){
+     if(this.#source?.event(event,this.#object))return;
      switch(event.kind){
        case 'verify':return this.#ask(event,this.#policy.verify,true);
        case 'authorize':return this.#ask(event,this.#policy.authorize,true);
@@ -310,14 +319,25 @@ export function loadEngine(addonPath){
    }
    #ask(event,fn,policy){
      const remaining=this.#remaining(event),controller=new AbortController();
-     const timer=setTimeout(()=>controller.abort(),remaining);timer.unref();
+     const timer=setTimeout(()=>{
+       controller.abort();
+       // A source guest's engine waits for a policy as long as the call has, so its time ends here.
+       if(policy&&this.#source&&!this.#closed)try{this.#object.call('answer',{ticket:event.ticket,allow:false});}catch{}
+     },remaining);timer.unref();
      Promise.resolve().then(()=>fn(event.data,{signal:controller.signal,timeout:remaining})).then(
        value=>policy?{ticket:event.ticket,allow:value!==false}
          :value?.error!==undefined?{ticket:event.ticket,error:value.error}:{ticket:event.ticket,payload:value?.payload??null},
        ()=>policy?{ticket:event.ticket,allow:false}:{ticket:event.ticket,error:SERVICE_FAILED},
      ).then(reply=>{if(!this.#closed&&!controller.signal.aborted){try{this.#object.call('answer',reply);}catch{}}}).finally(()=>clearTimeout(timer));
    }
-   start(options){return this.#invoke('start',{},options);}
+   async start(options){
+     try{return await this.#invoke('start',{},options);}
+     catch(error){
+       // The engine knows a source guest that did not start as a backend that failed; this is why.
+       const refusal=this.#source?.refusal;
+       throw refusal?Object.assign(new Error(refusal.message,{cause:refusal.cause}),{code:refusal.code,status:status[refusal.code.toUpperCase()]}):error;
+     }
+   }
    invoke(envelope,options){return this.#invoke('invoke',{request:envelope},options);}
    call(contract,operation,payload,options){return this.#invoke('call',{call:{contract,operation,payload}},options);}
    /** Starts an event stream of the guest (ext.stream/v2); parameters is what the guest opens it with.
@@ -340,6 +360,7 @@ export function loadEngine(addonPath){
      this.#closed=true;
      for(const stream of [...this.#streams])stream.detach();
      for(const {registry,name,version} of this.#registrations.splice(0)){try{registry.unregister({name,version});}catch{}}
+     this.#source?.close();
      this.#object.close();
    }
  }

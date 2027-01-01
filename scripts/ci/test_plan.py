@@ -15,7 +15,7 @@ LANGUAGES = ["go", "rust", "zig", "es", "swift", "java", "python", "ruby", "php"
 HOSTS = {"go": "go", "python": "python", "ruby": "ruby", "php": "php", "lua": "lua", "dotnet": "csharp"}
 # The Runtime jobs that use lib/pledge or lib/ledger builds: they take them from the build stage.
 NATIVE_AREAS = {"runtime/darwin", "runtime/android", "runtime/windows", "runtime/linux", "runtime/web", "runtime/publish"}
-LIB_JOBS = {"runtime/go/sdk", "runtime/go/native", "runtime/go/hosts", "runtime/rust", "runtime/zig", "runtime/swift", "runtime/es/engine", "runtime/es/sdk",
+LIB_JOBS = {"runtime/go/sdk", "runtime/go/native", "runtime/go/hosts", "runtime/rust", "runtime/zig", "runtime/swift", "runtime/es/engine", "runtime/es/sdk", "runtime/python/examples",
             "runtime/interop/go-engine", "runtime/interop/c-engine"} | {f"runtime/{language}/hosts" for language in ("python", "ruby", "php", "lua", "dotnet")}
 
 
@@ -65,7 +65,8 @@ class CIPlanTests(unittest.TestCase):
             "pkg/ext-php/src/Host.php": {"runtime/php/sdk", "runtime/php/hosts"},
             "pkg/ext-lua/ext_io/host.lua": {"runtime/lua/sdk", "runtime/lua/rock", "runtime/lua/hosts"},
             "pkg/ext-dotnet/ExtIO/Plugin.cs": {"runtime/dotnet/sdk", "runtime/dotnet/hosts"},
-            "pkg/ext-python/ext_io/guest/guest.py": {"runtime/python/sdk", "runtime/python/hosts", "base/cmd"},
+            "pkg/ext-python/ext_io/guest/guest.py": {"runtime/python/sdk", "runtime/python/hosts", "runtime/python/examples", "base/cmd"},
+            "examples/test-runner/host.py": {"runtime/python/examples"},
             "pkg/ext-ts/test.mjs": {"runtime/es/sdk"},
             "pkg/ext-rust/src/lib.rs": {"runtime/rust", "runtime/interop/go-engine", "runtime/interop/c-engine", "runtime/android/wamr-jdk"},
             "pkg/ext-zig/src/root.zig": {"runtime/zig", "runtime/interop/go-engine", "runtime/interop/c-engine"},

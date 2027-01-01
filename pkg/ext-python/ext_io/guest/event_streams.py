@@ -231,17 +231,35 @@ class EventStreams:
     or ``durable``. ``scope(call)`` gives the subject a call acts for, from what the host vouches
     for; only the scope that opened a stream reaches it. Without one, every call is the one host's.
 
+    ``restore(id, after)`` is how a ``durable`` stream goes on in a guest that was started again. It
+    is called when the host reads a stream this guest does not have, and returns its work, whose first
+    ``write`` is item ``after + 1``: the work writes again what it kept after that one, and then goes
+    on. It raises RemoteError ``not_found`` for an id it does not know, and ``invalid`` for an
+    ``after`` beyond the last item it kept. The work finds the id to keep its items under in
+    ``stream.id``, and keeps an item before it writes it. Return ``(work, input)`` for a stream that
+    had taken ``input`` values from the host. With a ``scope``, ``restore`` is also what decides
+    whether the call being handled may have the stream.
+
+    ``forget(id)`` is called after the host closed a stream, one this guest does not have included:
+    what was kept for it can be deleted, so that ``restore`` does not know it any more. A guest that
+    ends does not call it.
+
     Close the set when the guest is done, or use it in a ``with`` block: that stops the work."""
 
     def __init__(self, open_, capacity=16, max_items=1024, max_inputs=64, max_bytes=4 << 20, lifetime="session",
-                 scope=None):
+                 scope=None, restore=None, forget=None):
         if not callable(open_):
             raise TypeError("open_ is required")
         if not 1 <= capacity <= 1024 or max_items < 1 or max_inputs < 1 or max_bytes < MAX_BATCH_BYTES:
             raise ValueError("the bounds are out of range")
         if lifetime not in ("session", "process", "durable"):
             raise ValueError("lifetime is session, process or durable")
+        if restore is not None and (not callable(restore) or lifetime != "durable"):
+            raise ValueError("restore is a function, for durable streams")
+        if forget is not None and not callable(forget):
+            raise TypeError("forget is a function")
         self._open, self._capacity, self._lifetime, self._scope = open_, capacity, lifetime, scope
+        self._restore, self._forget = restore, forget
         self._max_items, self._max_inputs, self._max_bytes = max_items, max_inputs, max_bytes
         self._lock = threading.RLock()
         self._streams = {}
@@ -277,18 +295,25 @@ class EventStreams:
     def _start(self, payload, scope, link):
         if "parameters" not in payload:
             raise _invalid()
+        stream = self._begin(lambda: self._open(payload["parameters"]), secrets.token_hex(24), 0, scope, link)
+        return {"id": stream.id, "lifetime": self._lifetime}
+
+    def _begin(self, prepare, id_, after, scope, link):
         with self._lock:
             if self._closed:
                 raise RemoteError("closed", "the guest is closing")
             if len(self._streams) + self._opening >= self._capacity:
                 raise RemoteError("busy", "too many streams are open")
             self._opening += 1
-        stream = None
+        stream, taken = None, 0
         try:
-            work = self._open(payload["parameters"])
+            work = prepare()
+            if self._restore and isinstance(work, tuple):
+                work, taken = work
             if not callable(work):
-                raise TypeError("open_ must return the stream's work")
-            stream = EventStream(self, secrets.token_hex(24), scope, link)
+                raise TypeError("open_ and restore must return the stream's work")
+            stream = EventStream(self, id_, scope, link)
+            stream._last, stream._input = after, taken
             stream._thread = threading.Thread(target=self._run, args=(stream, work), name="ext-stream", daemon=True)
         finally:
             with self._lock:
@@ -299,7 +324,7 @@ class EventStreams:
                     stream._thread.start()
         if stream._thread.ident is None:
             raise RemoteError("closed", "the guest is closing")
-        return {"id": stream.id, "lifetime": self._lifetime}
+        return stream
 
     def _run(self, stream, work):
         try:
@@ -339,6 +364,9 @@ class EventStreams:
         limit, wait_ms = _number(payload, "limit"), _number(payload, "wait_ms")
         if ack > after or not 1 <= limit <= MAX_ITEMS or wait_ms > MAX_WAIT_MS:
             raise _invalid()
+        id_ = payload.get("id")
+        if self._restore and isinstance(id_, str) and 1 <= len(id_) <= 64 and id_ not in self._streams:
+            self._begin(lambda: self._restore(id_, after), id_, after, scope, link)
         until = time.monotonic() + wait_ms / 1000.0
         stale = RemoteError("stale", "the position was acknowledged and forgotten")
         with self._lock:
@@ -395,14 +423,16 @@ class EventStreams:
 
     def _end(self, payload, scope, link, close):
         with self._lock:
+            stops = []
             try:
                 stream = self._find(payload, scope, link)
+                stops = self._retire(stream) if close else stream._stop()
             except RemoteError as exc:
-                if close and exc.code == "not_found":
-                    return {}  # closing twice is not an error
-                raise
-            stops = self._retire(stream) if close else stream._stop()
+                if not close or exc.code != "not_found":
+                    raise  # closing twice is not an error
         _call_all(stops)
+        if close and self._forget:
+            self._forget(payload["id"])
         return {}
 
     def _retire(self, stream):

@@ -44,7 +44,7 @@ enum {
   FS_REMOVE_FILE = 1 << 5, FS_MAKE_CHAR = 1 << 6, FS_MAKE_DIR = 1 << 7, FS_MAKE_REG = 1 << 8, FS_MAKE_SOCK = 1 << 9,
   FS_MAKE_FIFO = 1 << 10, FS_MAKE_BLOCK = 1 << 11, FS_MAKE_SYM = 1 << 12, FS_REFER = 1 << 13, FS_TRUNCATE = 1 << 14,
   FS_IOCTL_DEV = 1 << 15,
-  SCOPE_ABSTRACT_UNIX_SOCKET = 1 << 0
+  SCOPE_ABSTRACT_UNIX_SOCKET = 1 << 0, SCOPE_SIGNAL = 1 << 1
 };
 struct ruleset_attr {
   uint64_t handled_fs, handled_net, scoped;
@@ -305,7 +305,10 @@ static ext_pledge_status build_ruleset(ext_confinement *c, const ext_sandbox *s)
   if (abi < 1) return EXT_PLEDGE_UNSUPPORTED; /* accepted unenforced, or this would not run */
   struct ruleset_attr attr = {handled(abi), 0, 0};
   size_t size = sizeof attr.handled_fs;
-  if (s->isolate_desktop && c->network) attr.scoped = SCOPE_ABSTRACT_UNIX_SOCKET, size = sizeof attr;
+  /* Signals reach the program and what it started. Before ABI 6 nothing keeps them from the user's
+   * other processes. */
+  if (abi >= 6) attr.scoped = SCOPE_SIGNAL, size = sizeof attr;
+  if (s->isolate_desktop && c->network) attr.scoped |= SCOPE_ABSTRACT_UNIX_SOCKET, size = sizeof attr;
   int ruleset = (int)syscall(LL_CREATE_RULESET, &attr, size, 0);
   if (ruleset < 0) return EXT_PLEDGE_IO;
   /* Above every descriptor the launch gives the child. */

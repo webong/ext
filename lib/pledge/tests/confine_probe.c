@@ -103,6 +103,26 @@ static int can_fork(const char *program) {
   }
   return child > 0 && waitpid(child, &status, 0) == child && !status;
 }
+/* Starts a program in a session of its own, which starts another, and ends both. */
+static int can_end(void) {
+  int ready[2], status = 0;
+  char byte;
+  if (pipe(ready)) return 0;
+  pid_t child = fork();
+  if (!child) {
+    close(ready[0]);
+    setsid();
+    int started = fork() >= 0;
+    alarm(10); /* where nobody may end them */
+    if (started && write(ready[1], "", 1) == 1) pause();
+    _exit(1);
+  }
+  close(ready[1]);
+  int ok = child > 0 && read(ready[0], &byte, 1) == 1 && read(ready[0], &byte, 1) == 1 && !kill(-child, SIGKILL);
+  ok = ok && waitpid(child, &status, 0) == child && WIFSIGNALED(status) && !read(ready[0], &byte, 1); /* the other one too */
+  close(ready[0]);
+  return ok;
+}
 static void *nothing(void *p) { return p; }
 
 /* Just enough of a guest: the handshake, then "read" with {"path"} in the payload. */
@@ -138,6 +158,8 @@ int main(int argc, char **argv) {
   else if (!strcmp(op, "abstract")) ok = can_connect_unix(arg, 1);
   else if (!strcmp(op, "fork")) ok = can_fork(NULL);
   else if (!strcmp(op, "spawn")) ok = can_fork(arg);
+  else if (!strcmp(op, "end")) ok = can_end();
+  else if (!strcmp(op, "signal")) ok = !kill((pid_t)atoi(arg), 0);
   else if (!strcmp(op, "exec")) {
     execl(arg, arg, "exit", "0", (char *)NULL);
   } else if (!strcmp(op, "thread")) {

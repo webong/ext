@@ -18,6 +18,9 @@
 #include <stddef.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#ifdef __linux__
+#include <sys/syscall.h>
+#endif
 #include <sys/un.h>
 #include <time.h>
 #include <unistd.h>
@@ -167,6 +170,11 @@ static void confined_program(void) {
   char *in_outside = format("%s/f", outside), *new_outside = format("%s/g", outside), *socket_path = format("%s/s", writable);
   char *port = format("%d", serve_tcp()), *other = format("%s/program", outside);
   serve_unix(socket_path, 0);
+  char *host = format("%d", (int)getpid());
+  const char *signaled = "refused";
+#ifdef __linux__
+  if (syscall(444 /* landlock_create_ruleset */, NULL, 0, 1) < 6) signaled = "ok"; /* the kernel cannot tell them apart */
+#endif
   struct {
     const char *what, *sandbox, *op, *arg, *want;
   } cases[] = {
@@ -185,6 +193,8 @@ static void confined_program(void) {
       {"has an open network", open, "connect", port, "ok"},
       {"has local sockets with an open network", open, "unix", socket_path, "ok"},
       {"forks with children granted", open, "fork", "", "ok"},
+      {"ends what it started", open, "end", "", "ok"},
+      {"signals nothing else of the user's", open, "signal", host, signaled},
       {"still reads only the grant", open, "read", in_outside, "refused"},
 #ifdef __linux__
       {"makes no namespace", none, "unshare", "", "refused"},
@@ -237,7 +247,7 @@ static void confined_program(void) {
   o = run(NULL, "", "read", in_outside);
   CHECK(!o.status && !strcmp(o.output, "ok") && !strcmp(o.boundary, "{\"boundary\":\"process\"}"), "unconfined: %s \"%s\" %s", name_of(o.status), o.output,
         o.boundary);
-  free(none), free(open), free(in_readable), free(new_readable), free(in_writable), free(in_outside), free(new_outside), free(socket_path), free(port), free(other);
+  free(none), free(open), free(in_readable), free(new_readable), free(in_writable), free(in_outside), free(new_outside), free(socket_path), free(port), free(other), free(host);
 }
 
 /* A server that answers a request with what it was sent, and a tunnel's "ping" with "pong". */

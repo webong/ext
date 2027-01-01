@@ -133,14 +133,14 @@
       "name": "a grant confines the program, which still has its terminal",
       "confined": true,
       "program": {
-        "posix": ["/bin/sh", "-c", "cat ${DIRECTORY}/secret || : < /dev/tty && stty size && echo refused; read line; echo \"<$line>\""],
-        "windows": ["${SYSTEM}/cmd.exe", "/v:on", "/c", "type ${DIRECTORY}\\secret || echo refused& set /p line=& echo {!line!}"]
+        "posix": ["/bin/sh", "-c", "read line; echo \"<$line>\"; cat ${DIRECTORY}/secret || : < /dev/tty && stty size && echo refused"],
+        "windows": ["${SYSTEM}/cmd.exe", "/v:on", "/c", "set /p line=& echo {!line!}& type ${DIRECTORY}\\secret || echo refused"]
       },
       "grant": {
         "posix": {"filesystem": [{"path": "/bin", "access": ["read", "execute"]}, {"path": "/usr", "access": ["read", "execute"]}, {"path": "/private/var/select", "access": ["read"]}], "process": {"children": true}},
         "windows": {"filesystem": [{"path": "${SYSTEM}", "access": ["read", "execute"]}]}
       },
-      "steps": [{"expect": "refused"}, {"write": "typed\r"}, {"expect": {"posix": "<typed>", "windows": "{typed}"}}],
+      "steps": [{"write": "typed\r"}, {"expect": {"posix": "<typed>", "windows": "{typed}"}}, {"expect": "refused"}],
       "absent": "keepout",
       "boundary": "confined",
       "state": "done"

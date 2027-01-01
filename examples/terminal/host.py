@@ -38,7 +38,7 @@ def open_package(engine, directory):
 
 def size():
     columns, rows = shutil.get_terminal_size()
-    return {"columns": columns, "rows": rows}
+    return {"columns": columns or 80, "rows": rows or 24}  # a terminal nobody gave a size says 0
 
 
 def only(directory):
@@ -48,7 +48,7 @@ def only(directory):
         "accept": ["lifecycle.fresh"],
         "grant": {
             "filesystem": [{"path": directory, "access": ["read", "write", "execute"]}]
-            + [{"path": p, "access": ["read", "execute"]} for p in sorted({os.path.realpath(p) for p in ("/bin", "/usr")})]
+            + [{"path": p, "access": ["read", "execute"]} for p in ("/bin", "/usr")]
             + [{"path": p, "access": ["read"]} for p in ("/etc", "/private/etc", "/private/var/select") if os.path.isdir(p)],
             "process": {"children": True},
         },

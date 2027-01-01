@@ -103,6 +103,12 @@ is, and of any other exception the host sees only the code `failed`. The descrip
 contract's five operations and, so that a host need not poll, `ready` of `ext.stream.signal/v2`
 under `reverse`. `capacity`, `max_items`, `max_inputs` and `max_bytes` bound what is kept.
 
+A stream can outlive the guest too, when its work keeps each item on disk before it writes it:
+`EventStreams(open_, lifetime="durable", restore=restore, forget=forget)`. `restore(id, after)` returns the
+work of a stream the host had from an earlier guest, whose first `write` is item `after + 1`, or
+raises `RemoteError("not_found", ...)`; `forget(id)` is called once the host closed the stream.
+[The test runner](../../examples/test-runner) does this.
+
 `tests/test_fixtures.py` reproduces the shared fixtures
 (`lib/pledge/testdata/v1/{frame-cases,progress-limiter-cases,model-cases}.json`, computed by the
 Go contract) with no exceptions, `tests/test_serve_frames.py` covers the router, and

@@ -1623,6 +1623,48 @@
             }
           ]
         },
+        "examples": {
+          "lib": true,
+          "tools": [
+            "python",
+            "c"
+          ],
+          "pr_paths": [
+            "util/yyjson/**",
+            "util/sha256/**",
+            "lib/pledge/**",
+            "lib/ledger/**",
+            "pkg/ext-python/ext_io/**",
+            "examples/test-runner/**",
+            "scripts/python-examples.sh",
+            "scripts/ci/jobs/runtime/python/examples.sh"
+          ],
+          "cells": [
+            {
+              "name": "runtime/python (examples, ubuntu-latest)",
+              "runner": "ubuntu-latest",
+              "script": "scripts/ci/jobs/runtime/python/examples.sh",
+              "vars": {
+                "OS": "ubuntu-latest"
+              },
+              "setup": {
+                "python": "3.13"
+              }
+            },
+            {
+              "name": "runtime/python (examples, macos-latest)",
+              "runner": "macos-latest",
+              "script": "scripts/ci/jobs/runtime/python/examples.sh",
+              "vars": {
+                "OS": "macos-latest"
+              },
+              "setup": {
+                "python": "3.13"
+              },
+              "on_request": true
+            }
+          ]
+        },
         "hosts": {
           "lib": true,
           "main_paths": [

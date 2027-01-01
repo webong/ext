@@ -288,7 +288,13 @@ final class EventStreamsTests: XCTestCase {
         let host = try Host { _, _ in
             return { stream in
                 defer { ended.signal() }
-                stream.onStop { log.use { $0.append("asked") } }
+                let asked = DispatchSemaphore(value: 0)
+                stream.onStop {
+                    log.use { $0.append("asked") }
+                    asked.signal()
+                }
+                // A hook is dropped when the work returns first, so the work waits for its own.
+                defer { _ = asked.wait(timeout: .now() + 10) }
                 do {
                     while true { try stream.write(json: try stream.input()) }
                 } catch EventStreamError.stopped {

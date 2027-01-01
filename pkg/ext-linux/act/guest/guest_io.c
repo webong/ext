@@ -3,10 +3,11 @@
 
 #include "sha256.h"
 
-#include <png.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 char *error_json(const char *code, const char *message) {
   yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
@@ -52,6 +53,8 @@ void add_bytes(yyjson_mut_doc *doc, yyjson_mut_val *object, const char *key, con
   free(out);
 }
 
+#if defined(EXT_GUEST_PNG)
+#include <png.h>
 int guest_png(const uint8_t *rgba, int width, int height, size_t max_bytes, uint8_t **data, size_t *size) {
   png_image png = {.version = PNG_IMAGE_VERSION, .width = (png_uint_32)width, .height = (png_uint_32)height,
                    .format = PNG_FORMAT_RGBA, .flags = PNG_IMAGE_FLAG_FAST};
@@ -66,6 +69,7 @@ int guest_png(const uint8_t *rgba, int width, int height, size_t max_bytes, uint
   /* It gives the length it needed when the space was the only problem. */
   return length > max_bytes ? IMAGE_TOO_LARGE : IMAGE_FAILED;
 }
+#endif
 
 static bool own_digest(char out[65]) {
   uint8_t block[65536], digest[32];
@@ -81,8 +85,22 @@ static bool own_digest(char out[65]) {
   return ok;
 }
 
+static void add_contract(yyjson_mut_doc *doc, yyjson_mut_val *list, const struct guest_contract *served) {
+  char names[128], *save = NULL;
+  yyjson_mut_val *contract = yyjson_mut_arr_add_obj(doc, list);
+  yyjson_mut_obj_add_str(doc, contract, "name", served->name);
+  yyjson_mut_obj_add_str(doc, contract, "version", served->version ? served->version : "v1");
+  yyjson_mut_val *operations = yyjson_mut_obj_add_arr(doc, contract, "operations");
+  strcpy(names, served->operations);
+  for (char *name = strtok_r(names, " ", &save); name; name = strtok_r(NULL, " ", &save)) {
+    yyjson_mut_val *operation = yyjson_mut_arr_add_obj(doc, operations);
+    yyjson_mut_obj_add_strcpy(doc, operation, "name", name + (*name == '?'));
+    if (!served->unmarked) yyjson_mut_obj_add_str(doc, operation, "surface", *name == '?' ? "observation" : "action");
+  }
+}
+
 static char *descriptor(const struct guest *guest) {
-  char revision[65], names[128];
+  char revision[65];
   if (!own_digest(revision)) return NULL;
   yyjson_mut_doc *doc = yyjson_mut_doc_new(NULL);
   yyjson_mut_val *root = yyjson_mut_obj(doc), *identity, *list;
@@ -93,26 +111,42 @@ static char *descriptor(const struct guest *guest) {
   yyjson_mut_obj_add_str(doc, identity, "revision", revision);
   yyjson_mut_obj_add_str(doc, identity, "version", guest->version);
   list = yyjson_mut_obj_add_arr(doc, root, "contracts");
-  for (size_t i = 0; i < guest->contract_count; i++) {
-    yyjson_mut_val *contract = yyjson_mut_arr_add_obj(doc, list);
-    yyjson_mut_obj_add_str(doc, contract, "name", guest->contracts[i].name);
-    yyjson_mut_obj_add_str(doc, contract, "version", "v1");
-    yyjson_mut_val *operations = yyjson_mut_obj_add_arr(doc, contract, "operations");
-    char *save = NULL;
-    strcpy(names, guest->contracts[i].operations);
-    for (char *name = strtok_r(names, " ", &save); name; name = strtok_r(NULL, " ", &save)) {
-      yyjson_mut_val *operation = yyjson_mut_arr_add_obj(doc, operations);
-      yyjson_mut_obj_add_strcpy(doc, operation, "name", name + (*name == '?'));
-      yyjson_mut_obj_add_str(doc, operation, "surface", *name == '?' ? "observation" : "action");
-    }
-  }
+  for (size_t i = 0; i < guest->contract_count; i++) add_contract(doc, list, &guest->contracts[i]);
+  if (guest->signal) add_contract(doc, yyjson_mut_obj_add_arr(doc, root, "reverse"), guest->signal);
   char *text = yyjson_mut_write(doc, 0, NULL);
   yyjson_mut_doc_free(doc);
   return text;
 }
 
 static bool put_line(const char *data, size_t size) {
-  return fwrite(data, 1, size, stdout) == size && putchar('\n') != EOF && !fflush(stdout);
+  flockfile(stdout); /* a signal is another thread's */
+  bool ok = fwrite(data, 1, size, stdout) == size && putchar('\n') != EOF && !fflush(stdout);
+  funlockfile(stdout);
+  return ok;
+}
+
+void guest_signal(const struct guest *guest, const char *payload) {
+  static atomic_uint issued;
+  char deadline[32], *text;
+  time_t until = time(NULL) + 30;
+  struct tm utc;
+  strftime(deadline, sizeof deadline, "%Y-%m-%dT%H:%M:%SZ", gmtime_r(&until, &utc));
+  int n = asprintf(&text,
+                   "{\"frame\":\"reverse_request\",\"apiVersion\":\"ext.io.pc/v1\",\"id\":\"g%u\",\"contract\":{\"name\":\"%s\",\"version\":\"%s\"},"
+                   "\"operation\":\"%s\",\"deadline\":\"%s\",\"payload\":%s}",
+                   atomic_fetch_add(&issued, 1) + 1, guest->signal->name, guest->signal->version ? guest->signal->version : "v1",
+                   guest->signal->operations, deadline, payload);
+  if (n < 0) return;
+  put_line(text, (size_t)n);
+  free(text);
+}
+
+/* The host's answer to a signal. */
+static bool is_answer(const char *line, size_t size) {
+  yyjson_doc *doc = yyjson_read(line, size, 0);
+  bool is = yyjson_equals_str(yyjson_obj_get(yyjson_doc_get_root(doc), "frame"), "reverse_response");
+  yyjson_doc_free(doc);
+  return is;
 }
 
 /* Answers session.hello. Returns false when the line is another request. */
@@ -154,6 +188,7 @@ int guest_serve(const struct guest *served) {
       ok = ok && greeted;
       continue;
     }
+    if (served->signal && is_answer(line, (size_t)n - 1)) continue;
     ext_pledge_buffer out = {0};
     ok = ext_pledge_guest_invoke(guest, (const uint8_t *)line, (size_t)n - 1, served->max_call_ms, NULL, &out) == EXT_PLEDGE_OK &&
          out.len <= EXT_PLEDGE_HOST_MAX_FRAME && put_line((const char *)out.data, out.len);

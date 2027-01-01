@@ -148,6 +148,7 @@ int main(int argc, char **argv) {
   if (!strcmp(op, "guest")) return guest(arg);
   if (!strcmp(op, "exit")) return atoi(arg);
   if (!strcmp(op, "terminal")) return terminal();
+  if (!strcmp(op, "wait")) return puts("waits."), fflush(stdout), Sleep(INFINITE), 0;
   if (!strcmp(op, "tree") || !strcmp(op, "alone")) return tree(argv[0], op[0] == 't');
   if (!strcmp(op, "proxy")) return through_proxy(arg), 0;
   if (!strcmp(op, "environment")) return printf("%s", getenv(arg) ? getenv(arg) : "unset"), 0;

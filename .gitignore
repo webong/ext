@@ -19,6 +19,7 @@ ctx.toml
 /pkg/ext-darwin/act/clipboard/.build/
 /pkg/ext-darwin/act/desktop/.build/
 /pkg/ext-darwin/act/desktop/Guest/.build/
+/pkg/ext-darwin/act/terminal/Guest/.build/
 /pkg/ext-darwin/act/clipboard/.swiftpm/
 /pkg/ext-darwin/net/.build/
 /pkg/ext-darwin/net/.swiftpm/

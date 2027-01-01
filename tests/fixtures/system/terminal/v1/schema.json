@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "ext.system.terminal/v1. A guest of this contract also serves ext.stream/v2, and every stream it opens is a terminal: Open is the stream's parameters, Input what the host sends and Item what it reads. README.md says what each does.",
+  "$defs": {
+    "DescribeRequest": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "Description": {
+      "type": "object",
+      "properties": {
+        "driver": {
+          "type": "string",
+          "enum": ["pty", "conpty"],
+          "description": "What the terminal is made with."
+        },
+        "confines": {
+          "type": "boolean",
+          "description": "Whether this machine can confine a program to a grant at all. A particular grant may still be refused."
+        }
+      },
+      "additionalProperties": false,
+      "required": ["driver", "confines"]
+    },
+    "Size": {
+      "type": "object",
+      "properties": {
+        "columns": {"type": "integer", "minimum": 1, "maximum": 1000},
+        "rows": {"type": "integer", "minimum": 1, "maximum": 1000}
+      },
+      "additionalProperties": false,
+      "required": ["columns", "rows"]
+    },
+    "Sandbox": {
+      "type": "object",
+      "properties": {
+        "grant": {
+          "type": "object",
+          "description": "A policy of ext's sandbox contract (docs/adr-sandboxing.md)."
+        },
+        "accept": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {"type": "string", "maxLength": 64},
+          "description": "The classes to run without where this machine does not enforce them."
+        },
+        "driver": {"type": "string", "minLength": 1, "maxLength": 64},
+        "secrets": {
+          "type": "object",
+          "additionalProperties": {"type": "string", "maxLength": 8192},
+          "description": "The values of the grant's secrets, by name."
+        }
+      },
+      "additionalProperties": false,
+      "required": ["grant"]
+    },
+    "Open": {
+      "type": "object",
+      "properties": {
+        "argv": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 257,
+          "items": {"type": "string", "maxLength": 4096},
+          "description": "The program, by absolute path, and its arguments."
+        },
+        "environment": {
+          "type": "array",
+          "maxItems": 255,
+          "items": {"type": "string", "pattern": "^[^=]+=", "maxLength": 8192},
+          "description": "NAME=value entries. Nothing is taken from the guest's own environment but SystemRoot on Windows, and TERM is xterm-256color on the others unless an entry sets it."
+        },
+        "directory": {"type": "string", "minLength": 1, "maxLength": 4096},
+        "size": {"$ref": "#/$defs/Size"},
+        "sandbox": {"$ref": "#/$defs/Sandbox"}
+      },
+      "additionalProperties": false,
+      "required": ["argv", "size"]
+    },
+    "Input": {
+      "type": "object",
+      "properties": {
+        "write": {
+          "type": "string",
+          "format": "base64",
+          "maxLength": 87384,
+          "description": "What is typed, at most 64 KiB."
+        },
+        "resize": {"$ref": "#/$defs/Size"}
+      },
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1
+    },
+    "Started": {
+      "type": "object",
+      "properties": {
+        "pid": {"type": "integer", "minimum": 1},
+        "boundary": {
+          "type": "object",
+          "description": "The engine's report of what confines the program: {\"boundary\":\"process\"} without a grant."
+        }
+      },
+      "additionalProperties": false,
+      "required": ["pid", "boundary"]
+    },
+    "Exit": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "integer",
+          "description": "The program's exit code; on POSIX 128 and the signal when one ended it. Absent when it was still running and was ended."
+        }
+      },
+      "additionalProperties": false
+    },
+    "Item": {
+      "type": "object",
+      "properties": {
+        "started": {"$ref": "#/$defs/Started"},
+        "output": {
+          "type": "string",
+          "format": "base64",
+          "description": "What the program wrote, at most 64 KiB, as the terminal passes it on. An item may end inside a character or a control sequence."
+        },
+        "exit": {"$ref": "#/$defs/Exit"}
+      },
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1
+    }
+  }
+}

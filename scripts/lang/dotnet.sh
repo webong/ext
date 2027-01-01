@@ -17,6 +17,7 @@ lang_cmd_test() {
   dotnet build pkg/ext-windows/act/capture/audio/Guest/Ext.System.Audio.Guest.csproj
   dotnet build pkg/ext-windows/act/clipboard/Guest/Ext.System.Clipboard.Guest.csproj
   dotnet build pkg/ext-windows/act/desktop/Guest/Ext.System.Desktop.Guest.csproj
+  dotnet build pkg/ext-windows/act/terminal/Guest/Ext.System.Terminal.Guest.csproj
   dotnet build pkg/ext-windows/net/Guest/Ext.System.Network.Guest.csproj
 }
 
@@ -28,6 +29,7 @@ lang_cmd_pack() {
     pkg/ext-windows/act/capture/audio/Ext.Audio.Windows.csproj \
     pkg/ext-windows/act/clipboard/Ext.Clipboard.Windows.csproj \
     pkg/ext-windows/act/desktop/Ext.Desktop.Windows.csproj \
+    pkg/ext-windows/act/terminal/Ext.Terminal.Windows.csproj \
     pkg/ext-windows/act/privilege/Ext.Privilege.Windows.csproj \
     pkg/ext-windows/act/capture/surface/Ext.System.Windows.csproj \
     pkg/ext-windows/net/Ext.Network.Windows.csproj \

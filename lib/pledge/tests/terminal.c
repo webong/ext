@@ -41,13 +41,15 @@ static void pause_ms(int ms) { nanosleep(&(struct timespec){ms / 1000, (long)(ms
 
 typedef struct {
   int ours, id;
+  int program; /* kept open: macOS now and then drops what the last one that had it wrote */
   size_t n;
   char text[65536];
 } session;
 static int open_terminal(int *ours, int *program) {
   char *name;
   struct winsize size = {24, 80, 0, 0};
-  *ours = posix_openpt(O_RDWR | O_NOCTTY);
+  *ours = -1;
+  for (int i = 0; i < 10 && *ours < 0; i++) *ours = posix_openpt(O_RDWR | O_NOCTTY); /* macOS may ask for another try */
   if (*ours < 0 || grantpt(*ours) || unlockpt(*ours) || !(name = ptsname(*ours)) || (*program = open(name, O_RDWR | O_NOCTTY)) < 0) return 0;
   fcntl(*ours, F_SETFD, FD_CLOEXEC);
   fcntl(*program, F_SETFD, FD_CLOEXEC);
@@ -61,8 +63,8 @@ static ext_pledge_status start(session *s, const char *script, const char *more)
   CHECK(open_terminal(&s->ours, &program), "open a terminal: %s", strerror(errno));
   snprintf(in, sizeof in, "{\"executable\":\"/bin/sh\",\"arguments\":[\"-c\",\"%s\"],\"environment\":[\"PATH=/usr/bin:/bin\",\"SELF=%s\"],\"terminal\":%d%s}", script, self, program, more);
   ext_pledge_status status = call(graph, "process_start", in, &out);
-  close(program);
-  if (status) close(s->ours);
+  s->program = program;
+  if (status) close(s->ours), close(program);
   else s->id = atoi(out);
   ext_pledge_free(out);
   return status;
@@ -100,7 +102,7 @@ static void end(session *s) {
   snprintf(in, sizeof in, "{\"id\":%d}", s->id);
   CHECK(!call(graph, "process_close", in, &out), "process_close");
   ext_pledge_free(out);
-  close(s->ours);
+  close(s->ours), close(s->program);
 }
 static int gone(pid_t pid) { /* init takes a moment to reap it */
   for (int i = 0; i < 300; i++) {

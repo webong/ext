@@ -1,0 +1,20 @@
+{
+  "contract": "ext.system.terminal",
+  "version": "v1",
+  "schema": "schema.json",
+  "operations": [
+    {
+      "name": "describe",
+      "request": "DescribeRequest",
+      "result": "Description"
+    }
+  ],
+  "errors": [
+    "invalid",
+    "denied",
+    "unsupported",
+    "not_found",
+    "busy",
+    "io"
+  ]
+}

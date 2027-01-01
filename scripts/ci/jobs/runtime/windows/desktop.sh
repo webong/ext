@@ -23,6 +23,11 @@ dotnet run --project pkg/ext-windows/act/desktop/Tests/Ext.Desktop.Windows.Tests
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 dotnet build pkg/ext-windows/act/desktop/Guest/Ext.System.Desktop.Guest.csproj
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+dotnet build pkg/ext-windows/act/terminal/Guest/Ext.System.Terminal.Guest.csproj
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+$env:EXT_TERMINAL_CONFINE = 'require'
+python scripts/terminal-cases.py pkg/ext-windows/act/terminal/Guest/bin/Debug/net8.0-windows/Ext.System.Terminal.Guest.exe run
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 dotnet build pkg/ext-windows/net/Guest/Ext.System.Network.Guest.csproj
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 dotnet run --project pkg/ext-windows/act/capture/surface/Tests/Ext.System.Windows.Tests.csproj -- --require-pointer-interactive
@@ -47,6 +52,7 @@ foreach ($project in @(
     'pkg/ext-windows/act/capture/audio/Ext.Audio.Windows.csproj',
     'pkg/ext-windows/act/clipboard/Ext.Clipboard.Windows.csproj',
     'pkg/ext-windows/act/desktop/Ext.Desktop.Windows.csproj',
+    'pkg/ext-windows/act/terminal/Ext.Terminal.Windows.csproj',
     'pkg/ext-windows/act/capture/surface/Ext.System.Windows.csproj',
     'pkg/ext-windows/net/Ext.Network.Windows.csproj',
     'pkg/ext-windows/web/Ext.Web.Windows.csproj',
@@ -54,7 +60,7 @@ foreach ($project in @(
   dotnet pack $project -c Release -p:Version=0.0.0-ci -o $out
   if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
-if ((Get-ChildItem $out -Filter *.nupkg).Count -ne 7) { throw 'expected seven packages' }
+if ((Get-ChildItem $out -Filter *.nupkg).Count -ne 8) { throw 'expected eight packages' }
 PWSH
 )
 ci_import_env

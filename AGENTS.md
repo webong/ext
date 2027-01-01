@@ -501,15 +501,12 @@ The generic `cengine/library` remains library-neutral; the `cengine/pledge` and
 `EXT.IO` is the root of ext's names, in each language's own form (decided 2027-01-01,
 [#447](https://github.com/webong/ext/issues/447)): `EXT.IO` in .NET, `EXT::IO` in Ruby, `EXT\IO` in PHP,
 `ext_io` in Python, Lua, Rust and Zig, `ext-io` in TypeScript and `io.ext` in Java. Never `Ext.*` or `webong`.
-Swift modules are flat, so there it is the prefix `Ext` (`ExtGuest`, `ExtAudio`). Go is named by its import path.
+`pkg/ext-darwin`'s Swift modules are flat, so there it is the prefix `Ext` (`ExtGuest`, `ExtAudio`). Go is named by its import path.
 
 Under the root are `guest` and `host`, or `addon` where one namespace holds both sides, and `kit`
 for native areas: `EXT.IO.Kit.Audio`, not `EXT.IO.Audio`. The namespace says what the code does; the
 package says which system it runs on (`EXT.IO.Windows.Audio`). Android's areas (`io.ext.audio`) and TypeScript's
 `ext-io/plugin` have not moved yet. `scripts/dotnet/names.sh` checks the .NET names.
-
-When naming a runtime, say Swift, not Darwin. `darwin` stays where it is an operating system's identifier
-(`GOOS`, package targets) or an existing path.
 
 ## CI areas
 

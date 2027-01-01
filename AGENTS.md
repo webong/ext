@@ -204,6 +204,12 @@ extension, the Lua `ext_io.host` with a C module (`ext_io.host.core`) and the .N
 `EXT\IO\Host` with PHP FFI; importing the guest never loads it. Every host runs
 the shared host cases (`lib/pledge/testdata/v1/host-cases.json`, `scripts/host-cases.sh`), which
 the pure-Go host is held to as well. See [hosts in every language](docs/adr-hosts-in-every-language.md).
+The engine's other libraries, `lib/ledger` and `lib/agenda`, are reached from every language through their one
+library interface (`<prefix>_open`, `_call`, `_close`, JSON in and out) by one small generic binding that names
+neither: `ext_io.engine` (Python, Lua), `EXT::IO::Engine` (Ruby), `EXT\IO\Engine` (PHP), `EXT.IO.Libraries` (.NET, in
+`ExtIO.Host`), `ext_io::engine` (Rust), `ext_engine_library` (Zig) and `ext-io/engine` (Node.js, Bun and Deno). A new
+operation reaches them all with no change; do not add typed wrappers of one library to them. Each runs the cases of
+`lib/<library>/testdata/binding/v1` (`scripts/library-cases.sh`).
 The C engine in `lib/pledge` is the main plugin engine: every binding outside Go hosts on it. A new
 engine or host feature (sessions, reverse calls, routing, the package store) is built in C first, with
 its fixtures in `lib/pledge/testdata`, and then reaches `pkg/ext-go/cgoengine`, a regenerated

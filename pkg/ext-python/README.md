@@ -258,6 +258,31 @@ with engine.source(descriptor, "/opt/plugins/echo/1.0.0/tree", digest) as h:
   `call.progress` and calls its host through `call.reverse`, and the host's `progress` callback
   and reverse hooks see them as they see a process's.
 
+## The ledger and the agenda (`ext_io.engine`)
+
+The engine's other C libraries, `ext_ledger` (the graph store, the recorder and the process
+supervisor) and `ext_agenda` (workflow graphs), have one interface: objects to open, operations with JSON
+in and out. `ext_io.engine` is that interface from Python, with the standard library only, and names no
+library itself:
+
+```python
+from ext_io import engine
+
+ledger = engine.Library("ext_ledger")   # EXT_LEDGER_LIBRARY, a path as the second argument, or the loader's
+with ledger.open("store", backend="file", path="/var/lib/app/graph") as store:
+    store.call("register", schema={"namespace": "app.jobs", "version": "1"})
+    with ledger.open("watch", store=store, buffer=8) as watch:
+        store.call("apply", transaction={"namespace": "app.jobs", "vertices": [{"id": "a", "kind": "app.jobs/job"}]})
+        change = watch.call("next", timeout_ms=1000)
+```
+
+What a library can do is its description (its `interface.json`, `Library.description`):
+[the ledger's](../../lib/ledger/README.md#the-library-interface) and [the agenda's](../../lib/agenda/README.md).
+A failure is an `EngineError` whose `status` is the library's code by name
+(`not_found`, `busy`, ...), and `closed` once the object is closed. A call that waits holds up no other
+thread. `scripts/library-cases.sh python` runs the cases every language's binding runs on both libraries
+(`lib/<library>/testdata/binding/v1/cases.json`).
+
 ### Coordinating package writes
 
 With a C library that exposes `package_writer`, hold a native writer across your

@@ -229,7 +229,7 @@ the `runtime/android` area, not its Java ones.
 Each language's own tests live in `scripts/lang/<language>.sh` (`test`, and commands such as `pack`
 or `typecheck`), which the job scripts call. The cross-runtime suites
 (`scripts/plugin-crosslang.sh`, `pledge-cengine.sh`, `plugin-wasi-core.sh`,
-`host-cases.sh`) test the languages against each other: they run in `runtime/interop` and in each
+`host-cases.sh`, `library-cases.sh`) test the languages against each other: they run in `runtime/interop` and in each
 language's `hosts` jobs.
 
 ## Adding to CI

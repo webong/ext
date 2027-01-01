@@ -64,3 +64,12 @@ withFrames.guest({authorize(){}});
 const limiter = new Limiter({eventsPerSecond:5}, 0);
 const admitted: number | null = limiter.admit(3, 1);
 void admitted; void splitProgressText('text'); void FrameError;
+
+import { Library, type LibraryObject } from './engine/library.mjs';
+const ledger = new Library('ext_ledger', {path: '/absolute/libext_ledger.so'});
+const store: LibraryObject = ledger.open('store', {backend: 'memory'});
+store.call('changes', {limit: 10});
+await ledger.open('watch', {store, buffer: 8}).callAsync('next', {timeout_ms: 1000});
+store.close();
+// @ts-expect-error an input is an object
+store.call('changes', 'limit');

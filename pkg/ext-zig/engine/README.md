@@ -129,6 +129,33 @@ one reads. The engine holds the position, checks that no item is missing, waits 
 and repeats what was lost. `position()` is what `resumeStream` takes to read on, in this session or a
 later one. `src/stream_tests.zig` reads the SDK's example, named by `EXT_ZIG_STREAMS_GUEST`.
 
+## The ledger and the agenda
+
+The module `ext_engine_library` reaches the engine's other C libraries, `ext_ledger` (the graph store, the
+recorder and the process supervisor) and `ext_agenda` (workflow graphs), through the one interface they
+have: objects to open, operations with JSON in and out. It names no library and links none (a build that
+uses only this module needs no `-Dengine-lib`): `Library.load` loads one when it runs, on Linux and macOS.
+
+```zig
+const Library = @import("ext_engine_library").Library;
+
+const ledger = try Library.load(gpa, "ext_ledger", "/opt/app/libext_ledger.so");
+var store = try ledger.open("store", "{\"backend\":\"memory\"}", &.{});
+defer store.close() catch {};
+var watch = try ledger.open("watch", "{\"buffer\":8}", &.{.{ "store", &store }});
+defer watch.close() catch {};
+var change = try watch.call("next", "{\"timeout_ms\":1000}"); // error.Timeout when none came
+defer change.deinit(); // change.json() is the answer
+```
+
+What a library can do is its description (its `interface.json`, `Library.describe`):
+[the ledger's](../../../lib/ledger/README.md#the-library-interface) and [the agenda's](../../../lib/agenda/README.md).
+A failure is the library's code as an error (`error.NotFound`, `error.Busy`, ...), and `error.Closed` once
+the object is closed. `scripts/library-cases.sh zig` runs the cases every language's binding runs on both
+libraries (`lib/<library>/testdata/binding/v1/cases.json`).
+
+## Guests and ownership
+
 The guest handler uses the C copying result sink. It must cooperate with its
 remaining time and must not retain borrowed pointers. Instance/stream APIs are
 available through both ownership wrappers and `ffi`. Release all leases and join

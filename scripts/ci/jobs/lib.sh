@@ -157,23 +157,29 @@ ci_install_zig() {
 }
 
 # Runs the shared host cases (scripts/host-cases.sh) for one host language: go, python, ruby, lua,
-# php or csharp. On Windows the cell's MATRIX_TOOLCHAIN (mingw or msvc) picks the compiler.
+# php or csharp, and then, for any but Go, the cases of the engine's other libraries on its binding of
+# them (scripts/library-cases.sh). On Windows the cell's MATRIX_TOOLCHAIN (mingw or msvc) picks the compiler.
 ci_host_cases() {
   local language="$1"
   (
   export EXT_HOST_CASES_TARGETS="$language"
   export PYTHON="python"
+  # Go binds the other libraries in cengine, whose own tests run elsewhere.
+  export LIBRARY_LANGUAGE="${language#go}"
   if [ "$RUNNER_OS" != Windows ]; then
     if [[ "${MATRIX_LUA:-}" == luajit* ]]; then export EXT_LUA=luajit; else export EXT_LUA=lua; fi
     scripts/host-cases.sh
+    [ -z "$LIBRARY_LANGUAGE" ] || scripts/library-cases.sh "$LIBRARY_LANGUAGE"
   elif [ "${MATRIX_TOOLCHAIN:-}" = mingw ]; then
     ci_msys2 <<'MSYS2'
 scripts/host-cases.sh
+[ -z "$LIBRARY_LANGUAGE" ] || scripts/library-cases.sh "$LIBRARY_LANGUAGE"
 MSYS2
   else
     export EXT_ENGINE_CC="cl"
     export EXT_LUA_CC="cl"
     scripts/host-cases.sh
+    [ -z "$LIBRARY_LANGUAGE" ] || scripts/library-cases.sh "$LIBRARY_LANGUAGE"
   fi
   )
   ci_import_env

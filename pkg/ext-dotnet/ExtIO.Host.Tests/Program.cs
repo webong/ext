@@ -15,6 +15,11 @@ if (args is ["--peer-driver"])
     return PeerDriver.Run();
 }
 
+if (args is ["--library-cases", var lib])
+{
+    return LibraryCases.Run(lib);
+}
+
 if (args is ["--stream-guest"])
 {
     return StreamGuest.Run();

@@ -279,6 +279,32 @@ For graceful withdrawal call `stop` and drain events until the server reports
 The transport uses same-user Unix sockets on macOS and Linux.
 [Ext peer protocol](https://github.com/webong/ext/blob/main/docs/plugin-interoperability.md#embedded-hosts)
 
+## The ledger and the agenda (`EXT::IO::Engine`)
+
+The engine's other C libraries, `ext_ledger` (the graph store, the recorder and the process
+supervisor) and `ext_agenda` (workflow graphs), have one interface: objects to open, operations with JSON
+in and out. `require "ext_io/engine"` is that interface from Ruby, and names no library itself. It comes
+with `ext-io` and needs no native build: it uses Fiddle, which ships with Ruby (since 3.5 as a bundled
+gem, so a program that uses Bundler adds `gem "fiddle"`).
+
+```ruby
+ledger = EXT::IO::Engine::Library.new("ext_ledger") # EXT_LEDGER_LIBRARY, a path as the second argument, or the loader's
+ledger.open("store", backend: "file", path: "/var/lib/app/graph") do |store|
+  store.call("register", schema: { namespace: "app.jobs", version: "1" })
+  ledger.open("watch", store: store, buffer: 8) do |watch|
+    store.call("apply", transaction: { namespace: "app.jobs", vertices: [{ id: "a", kind: "app.jobs/job" }] })
+    change = watch.call("next", timeout_ms: 1000)
+  end
+end
+```
+
+What a library can do is its description (its `interface.json`, `Library#description`):
+[the ledger's](../../lib/ledger/README.md#the-library-interface) and [the agenda's](../../lib/agenda/README.md).
+A failure is an `EngineError` whose `status` is the library's code by name
+(`not_found`, `busy`, ...), and `closed` once the object is closed. A call that waits lets other threads
+run. `scripts/library-cases.sh ruby` runs the cases every language's binding runs on both libraries
+(`lib/<library>/testdata/binding/v1/cases.json`).
+
 ## Tests
 
 `ruby test/all.rb` here (Minitest, bundled with Ruby) runs:

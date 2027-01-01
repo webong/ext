@@ -308,6 +308,27 @@ server reports `closed` before calling `close()`. Closing a client releases
 its own handle. The transport uses same-user Unix sockets on macOS and Linux.
 [Ext peer protocol](https://github.com/webong/ext/blob/main/docs/plugin-interoperability.md#embedded-hosts)
 
+## The ledger and the agenda (`EXT\IO\Engine`)
+
+The engine's other C libraries, `ext_ledger` (the graph store, the recorder and the process
+supervisor) and `ext_agenda` (workflow graphs), have one interface: objects to open, operations with JSON
+in and out. `EXT\IO\Engine\Library` is that interface from PHP, through FFI, and names no library itself:
+
+```php
+$ledger = new EXT\IO\Engine\Library('ext_ledger'); // EXT_LEDGER_LIBRARY, a path as the second argument, or the loader's
+$store = $ledger->open('store', ['backend' => 'file', 'path' => '/var/lib/app/graph']);
+$store->call('register', ['schema' => ['namespace' => 'app.jobs', 'version' => '1']]);
+$watch = $ledger->open('watch', ['store' => $store, 'buffer' => 8]);
+$store->call('apply', ['transaction' => ['namespace' => 'app.jobs', 'vertices' => [['id' => 'a', 'kind' => 'app.jobs/job']]]]);
+$change = $watch->call('next', ['timeout_ms' => 1000]);
+```
+
+What a library can do is its description (its `interface.json`, `$ledger->description`):
+[the ledger's](../../lib/ledger/README.md#the-library-interface) and [the agenda's](../../lib/agenda/README.md).
+A failure is an `EngineError` whose `status` is the library's code by name
+(`not_found`, `busy`, ...), and `closed` once the object is closed. `scripts/library-cases.sh php` runs the cases every language's binding runs on both libraries
+(`lib/<library>/testdata/binding/v1/cases.json`).
+
 ## Tests
 
 `php tests/run.php` here (no dependencies; CI runs it on PHP 8.1 and the latest release on Linux, and on macOS and Windows).

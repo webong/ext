@@ -6,7 +6,7 @@ package.path = root .. "/?.lua;" .. root .. "/?/init.lua;" .. here .. "/?.lua;" 
 EXT_LUA_TESTS = here
 
 local files = { "test_json", "test_guest", "test_fixtures", "test_serve_frames", "test_capability", "test_host", "test_source", "test_frames_host",
-  "test_event_streams", "test_stream_host" }
+  "test_event_streams", "test_stream_host", "test_engine" }
 local file_pattern, test_pattern = arg and arg[1], arg and arg[2]
 
 local clock = require("ext_io.guest.clock")

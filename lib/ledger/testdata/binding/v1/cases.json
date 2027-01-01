@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "library": "ext_ledger",
+  "about": "What any language's binding of this library must observe through its four functions. Steps run in order. 'open' opens an object of that kind and keeps it under 'as'; 'call' runs an operation on the object 'on', or on the library itself without one; 'close' closes an object. 'input' is the config or the operation's input, as JSON; 'objects' sets a member of it to an open object, and 'paths' to a path of that name in a directory new to the case. With 'code' the step must fail with that code, and without it the step must succeed. An object closed twice is closed once, and a call on it is 'closed', which is the binding's own code. 'expect' is matched against the result: an object matches when each member it names matches, and anything else must be equal, with 1 equal to 1.0 and an empty object never equal to an empty array.",
+  "cases": [
+    {"name": "the library describes itself", "steps": [
+      {"call": "describe", "expect": {"library": "ext_ledger", "abi_version": 1}}
+    ]},
+    {"name": "an operation of the library itself", "steps": [
+      {"call": "govern_validate_rule", "input": {"rule": {}}, "code": "invalid"},
+      {"call": "validate_attributes", "input": {"attributes": {"a": 1}}, "expect": null},
+      {"call": "code_name", "input": {"code": 2}, "expect": "not_found"}
+    ]},
+    {"name": "values keep their type both ways", "steps": [
+      {"open": "store", "as": "store", "input": {"backend": "memory"}},
+      {"call": "register", "on": "store", "input": {"schema": {"namespace": "test.binding", "version": "1"}}, "expect": null},
+      {"call": "apply", "on": "store", "input": {"transaction": {"namespace": "test.binding", "vertices": [{"id": "values", "kind": "test.binding/node", "attributes": {"text": "naïve 日本語 😀 \"quoted\" \\ \n", "whole": 9007199254740991, "negative": -7, "fraction": 0.5, "yes": true, "no": false, "nothing": null, "list": [1, [2], {}, []], "empty_list": [], "empty_object": {}}}]}}, "expect": {"revision": 1, "cursor": 1}},
+      {"call": "get_vertex", "on": "store", "input": {"namespace": "test.binding", "id": "values"}, "expect": {"id": "values", "revision": 1, "attributes": {"text": "naïve 日本語 😀 \"quoted\" \\ \n", "whole": 9007199254740991, "negative": -7, "fraction": 0.5, "yes": true, "no": false, "nothing": null, "list": [1, [2], {}, []], "empty_list": [], "empty_object": {}}}},
+      {"close": "store"}
+    ]},
+    {"name": "a failure has the library's code, and the object stays usable", "steps": [
+      {"open": "store", "as": "store", "input": {"backend": "memory"}},
+      {"call": "register", "on": "store", "input": {"schema": {"namespace": "test.binding", "version": "1"}}, "expect": null},
+      {"call": "get_vertex", "on": "store", "input": {"namespace": "test.binding", "id": "missing"}, "code": "not_found"},
+      {"call": "apply", "on": "store", "input": {"transaction": {"namespace": "test.binding", "vertices": [{"id": "b", "kind": "another/node"}]}}, "code": "invalid"},
+      {"call": "no_such_operation", "on": "store", "code": "unsupported"},
+      {"call": "apply", "on": "store", "input": {"transaction": {"namespace": "test.binding", "vertices": [{"id": "a", "kind": "test.binding/node"}]}}},
+      {"call": "query_vertices", "on": "store", "input": {"query": {"namespace": "test.binding", "limit": 10}}, "expect": [{"id": "a"}]},
+      {"call": "query_vertices", "on": "store", "input": {"query": {"namespace": "test.other", "limit": 10}}, "expect": []},
+      {"close": "store"},
+      {"call": "snapshot", "on": "store", "input": {"namespace": "test.binding"}, "code": "closed"},
+      {"close": "store"}
+    ]},
+    {"name": "a bad config opens nothing", "steps": [
+      {"open": "store", "as": "x", "input": {"backend": "no_such_backend"}, "code": "invalid"}
+    ]},
+    {"name": "an object keeps the one it is built on open", "steps": [
+      {"open": "store", "as": "store", "input": {"backend": "memory"}},
+      {"call": "register", "on": "store", "input": {"schema": {"namespace": "test.binding", "version": "1"}}, "expect": null},
+      {"open": "watch", "as": "watch", "input": {"namespace": "test.binding", "after": 0, "buffer": 8}, "objects": {"store": "store"}},
+      {"call": "next", "on": "watch", "input": {"timeout_ms": 20}, "code": "timeout"},
+      {"call": "apply", "on": "store", "input": {"transaction": {"namespace": "test.binding", "vertices": [{"id": "a", "kind": "test.binding/node"}]}}},
+      {"call": "next", "on": "watch", "input": {"timeout_ms": 5000}, "expect": {"cursor": 1}},
+      {"close": "store", "code": "busy"},
+      {"call": "get_vertex", "on": "store", "input": {"namespace": "test.binding", "id": "a"}, "expect": {"id": "a"}},
+      {"close": "watch"},
+      {"close": "store"}
+    ]},
+    {"name": "a file store keeps its records", "steps": [
+      {"open": "store", "as": "store", "input": {"backend": "file"}, "paths": {"path": "graph"}},
+      {"call": "register", "on": "store", "input": {"schema": {"namespace": "test.binding", "version": "1"}}, "expect": null},
+      {"call": "apply", "on": "store", "input": {"transaction": {"namespace": "test.binding", "vertices": [{"id": "kept", "kind": "test.binding/node", "attributes": {"n": 1}}]}}},
+      {"close": "store"},
+      {"open": "store", "as": "store", "input": {"backend": "reader"}, "paths": {"path": "graph"}},
+      {"call": "get_vertex", "on": "store", "input": {"namespace": "test.binding", "id": "kept"}, "expect": {"revision": 1, "attributes": {"n": 1}}},
+      {"call": "apply", "on": "store", "input": {"transaction": {"namespace": "test.binding", "vertices": [{"id": "more", "kind": "test.binding/node"}]}}, "code": "unsupported"},
+      {"close": "store"}
+    ]}
+  ]
+}

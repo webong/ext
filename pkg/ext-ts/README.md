@@ -153,6 +153,43 @@ archive (`installArchive`, `receipt`). The subpath exports `download`, an HTTPS 
 `https` under the rules every binding shares, which needs no addon; `PackageStore.installArchiveFrom`
 joins the two.
 
+## The ledger and the agenda (`ext-io/engine`)
+
+The engine's other C libraries, `ext_ledger` (the graph store, the recorder and the process
+supervisor) and `ext_agenda` (workflow graphs), have one interface: objects to open, operations with JSON
+in and out. `ext-io/engine` is that interface from JavaScript, and names no library itself:
+
+```js
+import {Library} from 'ext-io/engine';
+
+const ledger=new Library('ext_ledger'); // EXT_LEDGER_LIBRARY, {path}, or where the system's loader looks
+const store=ledger.open('store',{backend:'file',path:'/var/lib/app/graph'});
+store.call('register',{schema:{namespace:'app.jobs',version:'1'}});
+const watch=ledger.open('watch',{store,buffer:8});
+const next=watch.callAsync('next',{timeout_ms:60_000}); // waits on a worker thread
+store.call('apply',{transaction:{namespace:'app.jobs',vertices:[{id:'a',kind:'app.jobs/job'}]}});
+console.log(await next);
+watch.close();store.close();
+```
+
+It uses the runtime's own way to call C, so most need no build:
+
+| Runtime | What it uses |
+| --- | --- |
+| Bun | `bun:ffi` |
+| Deno | `Deno.dlopen` (`--allow-ffi`, `--allow-env`, and `--allow-read` for the library) |
+| Node.js 26 or later with `--experimental-ffi` | `node:ffi` |
+| any other Node.js | `engine/library.c`, a Node-API addon that needs only Node's headers to build (the command is at its top) and links no library; give its path as `{addon}` or in `EXT_LIBRARY_ADDON` |
+
+What a library can do is its description (its `interface.json`, `library.description`):
+[the ledger's](../../lib/ledger/README.md#the-library-interface) and [the agenda's](../../lib/agenda/README.md).
+`call` blocks the thread until the library answers, which is right for short
+operations; `callAsync` is the same on a worker thread, for one that waits, and each call still waiting has a
+thread of its own. A failure is an `EngineError` whose `code` is the library's code by name (`not_found`, `busy`,
+...), and `closed` once the object is closed. Numbers are JavaScript's: an integer above 2^53 loses digits.
+`scripts/library-cases.sh node` runs the cases every language's binding runs on both libraries
+(`lib/<library>/testdata/binding/v1/cases.json`).
+
 ## Run
 
 From the repository root:

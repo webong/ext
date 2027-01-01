@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#f6f5ed">
   <title>Ext — Build with the software you already use</title>
-  <meta name="description" content="Ext turns the software you already use into building blocks for new applications and workflows. Use the CLI or embed the SDK.">
+  <meta name="description" content="Ext helps your software work together. See what’s installed, connect useful apps, and share the work of checking software.">
   <link rel="canonical" href="https://webong.github.io/ext/">
   <meta property="og:type" content="website">
   <meta property="og:title" content="Ext — Build with the software you already use">
-  <meta property="og:description" content="An open-source framework for connecting software across applications, tools, and workflows.">
+  <meta property="og:description" content="Ext helps your software work together. See what’s installed, connect useful apps, and share the work of checking software.">
   <meta property="og:url" content="https://webong.github.io/ext/">
   <meta property="og:image" content="https://webong.github.io/ext/social.jpg">
   <meta property="og:image:width" content="1200">
@@ -28,11 +28,9 @@
     <div class="shell header-inner">
       <a href="./" class="wordmark" aria-label="Ext home"><span class="logo" aria-hidden="true"></span>ext</a>
       <nav aria-label="Main">
-        <a href="start/">Start here</a>
-        <a href="sdk/">SDK</a>
-        <a href="cli/">CLI</a>
+        <a href="start/">What Ext does</a>
         <a href="examples/">Examples</a>
-        <a class="repo-link" href="https://github.com/webong/ext">GitHub <span aria-hidden="true">↗</span></a>
+        <a href="docs/">Docs</a>
       </nav>
     </div>
   </header>
@@ -40,102 +38,50 @@
   <main id="main">
     <section class="shell hero" aria-labelledby="headline">
       <div class="hero-copy">
-        <p class="label"><span class="signal" aria-hidden="true"></span> Open-source software framework</p>
+        <p class="label"><span class="signal" aria-hidden="true"></span> Open source</p>
         <h1 id="headline">Build with the software you already use<span>.</span></h1>
-        <p class="lede">Ext turns independently shipped software into building blocks for new applications and workflows.</p>
+        <p class="lede">Ext helps your software work together. Find the tools you need, bring useful features from one app into another, and share the work your team does again and again.</p>
         <div class="actions">
-          <a class="button primary" href="start/">Find a use for Ext <span aria-hidden="true">→</span></a>
-          <a class="button secondary" href="sdk/">Build with the SDK <span aria-hidden="true">↗</span></a>
+          <a class="button primary" href="start/">See what Ext can do <span aria-hidden="true">→</span></a>
+          <a class="button secondary" href="examples/">See examples <span aria-hidden="true">→</span></a>
         </div>
       </div>
-
-      <figure class="topology" aria-label="Tools, apps, and services connect through Ext to power new apps, workflows, and command-line tools.">
-        <div class="topology-top" aria-hidden="true"><span>Capabilities</span><span>Places you use them</span></div>
-        <div class="topology-grid" aria-hidden="true">
-          <div class="nodes sources">
-            <div class="node"><span class="node-symbol">›_</span> Tools</div>
-            <div class="node"><span class="node-symbol">⊞</span> Apps</div>
-            <div class="node"><span class="node-symbol">↑↓</span> Services</div>
-          </div>
-          <div class="wire wire-in"><i></i><i></i><i></i></div>
-          <div class="hub"><span class="logo"></span><strong>ext</strong></div>
-          <div class="wire wire-out"><i></i><i></i><i></i></div>
-          <div class="nodes uses">
-            <div class="node">New apps <span class="node-symbol">↗</span></div>
-            <div class="node">Workflows <span class="node-symbol">↗</span></div>
-            <div class="node">Terminals <span class="node-symbol">↗</span></div>
-          </div>
-        </div>
-        <figcaption>Programs declare what they offer. The host decides what to trust.</figcaption>
+      <figure class="field hero-field">
+        <img src="field-inspection.webp" width="1120" height="747" fetchpriority="high" alt="A technician uses a phone to photograph an equipment label.">
+        <figcaption>Imagine taking a photo and having the equipment details fill themselves in.</figcaption>
       </figure>
     </section>
 
-    <section id="sdk" class="band">
-      <div class="shell feature">
-        <div class="feature-copy">
-          <p class="label"><span class="section-mark" aria-hidden="true">↗</span> Build with the SDK</p>
-          <h2>Let one app use what another app can do.</h2>
-          <p>Imagine a field inspector who photographs an equipment label. Their inspection app asks a trusted text recognition provider on the device to read it, then fills in the serial number. An inventory app can use the same provider.</p>
-          <p>Ext’s Android example already shows two apps finding each other, checking the provider’s identity, and making a call. Text recognition is one feature you could build on that pattern.</p>
-          <a class="text-link" href="sdk/#first-demo">Try the app-to-app example <span aria-hidden="true">→</span></a>
-        </div>
-        <figure class="field">
-          <img src="field-inspection.webp" width="1120" height="747" loading="lazy" alt="A field technician holds a phone up to the metal serial plate of an industrial machine.">
-          <figcaption><span>Illustrative workflow</span><span>Inspection app <b aria-hidden="true">→</b> Text recognition</span></figcaption>
-        </figure>
-      </div>
-    </section>
-
-    <section id="cli" class="band cli-band">
-      <div class="shell feature cli-feature">
-        <div class="feature-copy">
-          <p class="label"><span class="section-mark" aria-hidden="true">›_</span> Use the CLI</p>
-          <h2>See what’s installed and what changed.</h2>
-          <p>View packages from Homebrew and Python in one inventory, find a toolchain a project needs, and review which Ext packages you’ve trusted. Add adapters for the tools you use.</p>
-          <a class="text-link" href="cli/">Try the CLI guide <span aria-hidden="true">→</span></a>
-        </div>
-        <div class="terminal">
-          <div class="terminal-header"><span class="terminal-window" aria-hidden="true"><i></i><i></i><i></i></span><span>Software inventory</span></div>
-          <pre tabindex="0" aria-label="Scan and view installed software"><code><span class="prompt" aria-hidden="true">$</span> ext package inventory scan
-observed the inventory of 2 of 2 installers
-
-<span class="prompt" aria-hidden="true">$</span> ext package inventory</code></pre>
-          <div class="terminal-note">One view of the reports from Homebrew and Python adapters.</div>
-        </div>
-      </div>
-    </section>
-
-    <section id="framework" class="band framework-band">
-      <div class="shell">
-        <div class="framework-intro">
-          <h2>What Ext provides</h2>
-          <p>Embed the libraries you need and keep your own interface, provider choices, and approval rules.</p>
-        </div>
-        <div class="libraries">
-          <article>
-            <h3>Pledge</h3>
-            <p>Connect programs through versioned contracts with verification and authorization controlled by the host.</p>
-            <a class="text-link" href="https://github.com/webong/ext/tree/main/lib/pledge">Pledge docs <span aria-hidden="true">↗</span></a>
+    <section id="framework" class="band marketing-band">
+      <div class="shell marketing-section">
+        <h2>See what’s possible with Ext.</h2>
+        <div class="marketing-cards">
+          <article id="cli" class="marketing-card">
+            <h3>Know what’s on your machine.</h3>
+            <p>See software from different installers in one place. Find a tool your project can use and check what changed after an update.</p>
+            <a class="text-link" href="start/#your-tools">Explore tools and updates <span aria-hidden="true">→</span></a>
           </article>
-          <article>
-            <h3>Ledger</h3>
-            <p>Keep records of what you observed, what software is installed, and where it came from.</p>
-            <a class="text-link" href="https://github.com/webong/ext/tree/main/lib/ledger">Ledger docs <span aria-hidden="true">↗</span></a>
+          <article id="sdk" class="marketing-card">
+            <h3>Give your apps new abilities.</h3>
+            <p>Imagine an inspection app that can read a label by asking another app for help. The same reader could also fill in a stock record in an inventory app.</p>
+            <a class="text-link" href="start/#your-apps">Explore apps working together <span aria-hidden="true">→</span></a>
           </article>
-          <article>
-            <h3>Agenda</h3>
-            <p>Define repeatable workflows and track proposals, approval, execution, and verification.</p>
-            <a class="text-link" href="https://github.com/webong/ext/tree/main/lib/agenda">Agenda docs <span aria-hidden="true">↗</span></a>
+          <article class="marketing-card">
+            <h3>Share the work of checking software.</h3>
+            <p>A group of small organizations could maintain one set of checks. Each team could decide what to run and what findings to share.</p>
+            <a class="text-link" href="start/#your-team">Explore shared checks <span aria-hidden="true">→</span></a>
           </article>
         </div>
       </div>
     </section>
 
-    <section class="shell closing" aria-labelledby="closing-heading">
-      <h2 id="closing-heading">Build something with Ext.</h2>
-      <div class="actions">
-        <a class="button primary" href="sdk/">Explore the SDKs <span aria-hidden="true">→</span></a>
-        <a class="button secondary" href="examples/">Browse examples <span aria-hidden="true">→</span></a>
+    <section class="proof">
+      <div class="shell proof-inner">
+        <div>
+          <h2>Try it today.</h2>
+          <p>See one list of software installed by different tools, watch two phone apps exchange a message, or try a workflow that asks for approval before making a change.</p>
+        </div>
+        <a class="button primary" href="examples/">See what’s working today <span aria-hidden="true">→</span></a>
       </div>
     </section>
   </main>

@@ -189,7 +189,7 @@ is in [services.md](../lib/pledge/services.md#confined-launches), and a machine 
 
 | OS | Filesystem and process | Network | Resources |
 | --- | --- | --- | --- |
-| Linux | Landlock, using the highest ABI the kernel reports, plus a seccomp filter (`ptrace`, `mount`, `bpf`, `perf_event_open`, `kexec_load`, `userfaultfd`, `io_uring` and other high-risk calls denied; sockets and new processes denied unless granted; calls through another architecture's table kill the process) and `no_new_privs` | Landlock TCP port rules (ABI 4 or later); otherwise a network namespace that reaches only the proxy, when user namespaces are allowed; otherwise `unsupported` | A cgroup v2 leaf when the session's cgroup is delegated, otherwise rlimits, with what rlimits cannot cover reported as missing |
+| Linux | Landlock, using the highest ABI the kernel reports, plus a seccomp filter (`ptrace`, `mount`, `bpf`, `perf_event_open`, `kexec_load`, `userfaultfd`, `io_uring` and other high-risk calls denied; sockets and new processes denied unless granted; calls through another architecture's table kill the process) and `no_new_privs` | A network namespace that holds only the proxy's socket, when user namespaces are allowed; otherwise `unsupported`. Landlock's TCP port rules are not enough: they allow a port on every host | A cgroup v2 leaf when the session's cgroup is delegated, otherwise rlimits, with what rlimits cannot cover reported as missing |
 | macOS | One of two drivers (below): Seatbelt or App Sandbox | Seatbelt: deny everything except the loopback proxy port. App Sandbox: no network entitlement, or the client entitlement with the proxy as the only reachable destination | rlimits, plus a wall-time kill |
 | Windows | An AppContainer token with no capabilities, plus ACL grants for the package SID on exactly the granted paths, removed afterwards | No network capabilities; loopback to the proxy through an exemption for that one SID | A job object (kill on close, process count, memory, CPU rate) |
 
@@ -279,9 +279,11 @@ container network. `lib/pledge` provides one egress proxy as a mechanism, beside
 (decision 4). It exists only as part of a grant and is never a
 general routing service:
 - an HTTP CONNECT and HTTP forward proxy on loopback;
-- it allows a list of hostnames, ports and schemes;
-- it reports each connection, allowed or refused;
-- it has bounds on connections, bytes and time.
+- it allows a list of hostnames and ports, and never looks up a name that is not on it;
+- a listed name that leads to a loopback or link-local address is refused, since whoever holds the name's
+  records chooses the address;
+- it has bounds on connections, request heads and idle time;
+- it is to report each connection, allowed or refused, to the ledger (section 7; not built).
 
 The consumer supplies the list, and the guest gets the address as `HTTPS_PROXY` and
 `HTTP_PROXY`. A container or VM runner can run the same proxy on the network it creates for
@@ -462,9 +464,10 @@ Where each stands, as of 2027-01-01:
   (`BackendProfile.Boundary`); CTN gets the boundary through CTO's admission (section 9).
 - **Phase 2 is partly done.** `cto exec` confines on Linux (Landlock and seccomp) and macOS
   (Seatbelt), with network `none`, through the engine's process launch, which any host can give a grant
-  ([#415](https://github.com/webong/ext/issues/415)). Not yet: the Windows
+  ([#415](https://github.com/webong/ext/issues/415)), and with named hosts through the egress proxy
+  (`src/egress.c`). Not yet: the Windows
   driver ([#416](https://github.com/webong/ext/issues/416)) and the `app-sandbox` driver.
-- **Phases 3 and 4 have not started.** The drivers report `network.proxy` as missing, the
+- **Phases 3 and 4 have not started.** The
   manifest has no `requests`, `lib/ledger` has no launch record, and WebAssembly has no
   per-host-call deadline.
 

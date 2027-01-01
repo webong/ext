@@ -1,6 +1,7 @@
 /* What the confinement tests run inside a sandbox: one operation, answered "ok" or "refused" on standard
  * output; or, as "guest", a JSON-line guest whose one operation reads a file. */
 #define _GNU_SOURCE
+#include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <netinet/in.h>
@@ -37,6 +38,50 @@ static int can_connect(int port) {
   a.sin_family = AF_INET;
   a.sin_port = htons((uint16_t)port);
   a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  int fd = socket(AF_INET, SOCK_STREAM, 0);
+  return fd >= 0 && !connect(fd, (struct sockaddr *)&a, sizeof a);
+}
+/* Sends one request to the proxy the environment names and prints the status line's code, and the body's
+ * first line for what is not a tunnel. target "host:port" is a tunnel, "http://..." a request. */
+static int through_proxy(const char *target) {
+  const char *at = getenv("https_proxy");
+  struct sockaddr_in a = {0};
+  char text[4096];
+  size_t n = 0;
+  ssize_t got;
+  int port = 0, tunnel = strncmp(target, "http://", 7) != 0, fd = socket(AF_INET, SOCK_STREAM, 0);
+  if (!at || sscanf(at, "http://127.0.0.1:%d", &port) != 1) return printf("no proxy"), 0;
+  a.sin_family = AF_INET;
+  a.sin_port = htons((uint16_t)port);
+  a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  if (fd < 0 || connect(fd, (struct sockaddr *)&a, sizeof a)) return printf("no connection"), 0;
+  int length = tunnel ? snprintf(text, sizeof text, "CONNECT %s HTTP/1.1\r\nHost: %s\r\n\r\n", target, target)
+                      : snprintf(text, sizeof text, "GET %s HTTP/1.1\r\nHost: elsewhere\r\nProxy-Authorization: x\r\nX-Kept: yes\r\n\r\n", target);
+  if (write(fd, text, (size_t)length) != length) return printf("no request"), 0;
+  if (tunnel) {
+    while (n < sizeof text - 1 && read(fd, text + n, 1) == 1) {
+      text[++n] = 0;
+      if (strstr(text, "\r\n\r\n")) break;
+    }
+    text[n] = 0;
+    printf("%.3s", n > 12 ? text + 9 : "?");
+    if (strncmp(text + 9, "200", 3)) return 0;
+    if (write(fd, "ping", 4) != 4) return 0;
+    shutdown(fd, SHUT_WR);
+    n = 0;
+  }
+  while (n < sizeof text - 1 && (got = read(fd, text + n, sizeof text - 1 - n)) > 0) n += (size_t)got;
+  text[n] = 0;
+  if (tunnel) return printf(" %s", text), 0;
+  char *body = strstr(text, "\r\n\r\n");
+  printf("%.3s %s", n > 12 ? text + 9 : "?", body ? body + 4 : "");
+  return 0;
+}
+static int can_connect_to(const char *address, int port) {
+  struct sockaddr_in a = {0};
+  a.sin_family = AF_INET;
+  a.sin_port = htons((uint16_t)port);
+  if (inet_pton(AF_INET, address, &a.sin_addr) != 1) return 0;
   int fd = socket(AF_INET, SOCK_STREAM, 0);
   return fd >= 0 && !connect(fd, (struct sockaddr *)&a, sizeof a);
 }
@@ -85,7 +130,11 @@ int main(int argc, char **argv) {
   if (!strcmp(op, "read")) ok = can_read(arg);
   else if (!strcmp(op, "write")) ok = can_write(arg);
   else if (!strcmp(op, "connect")) ok = can_connect(atoi(arg));
-  else if (!strcmp(op, "unix")) ok = can_connect_unix(arg, 0);
+  else if (!strcmp(op, "proxy")) return through_proxy(arg);
+  else if (!strcmp(op, "proxy-port")) { /* the proxy's port, at another address of this machine */
+    const char *at = getenv("https_proxy");
+    ok = at && can_connect_to(arg, atoi(strrchr(at, ':') + 1));
+  } else if (!strcmp(op, "unix")) ok = can_connect_unix(arg, 0);
   else if (!strcmp(op, "abstract")) ok = can_connect_unix(arg, 1);
   else if (!strcmp(op, "fork")) ok = can_fork(NULL);
   else if (!strcmp(op, "spawn")) ok = can_fork(arg);

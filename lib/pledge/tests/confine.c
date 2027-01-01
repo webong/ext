@@ -254,6 +254,95 @@ static void confined_program(void) {
   free(none), free(open), free(in_readable), free(new_readable), free(in_writable), free(in_outside), free(new_outside), free(socket_path), free(port), free(other);
 }
 
+/* A server that answers a request with what it was sent, and a tunnel's "ping" with "pong". */
+static void *answer_one(void *fd) {
+  int c = (int)(intptr_t)fd;
+  char text[4096];
+  size_t n = 0;
+  ssize_t got;
+  while (n < sizeof text - 1 && (got = read(c, text + n, sizeof text - 1 - n)) > 0) {
+    n += (size_t)got;
+    text[n] = 0;
+    if (strstr(text, "\r\n\r\n")) break;
+  }
+  text[n] = 0;
+  char *out = !strcmp(text, "ping") ? strdup("pong") : format("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n%s", text);
+  CHECK(write(c, out, strlen(out)) == (ssize_t)strlen(out), "answer");
+  free(out);
+  close(c);
+  return NULL;
+}
+static void *answer_all(void *fd) {
+  int c;
+  pthread_t t;
+  while ((c = accept((int)(intptr_t)fd, NULL, NULL)) >= 0)
+    if (!pthread_create(&t, NULL, answer_one, (void *)(intptr_t)c)) pthread_detach(t);
+  return NULL;
+}
+/* Named hosts: the program reaches what the grant names, through the proxy, and nothing else. */
+static void named_hosts(const char *drivers) {
+  struct sockaddr_in a = {0};
+  socklen_t n = sizeof a;
+  pthread_t t;
+  int fd = socket(AF_INET, SOCK_STREAM, 0), other = serve_tcp();
+  a.sin_family = AF_INET;
+  a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  CHECK(!bind(fd, (struct sockaddr *)&a, sizeof a) && !getsockname(fd, (struct sockaddr *)&a, &n) && !listen(fd, 16) &&
+            !pthread_create(&t, NULL, answer_all, (void *)(intptr_t)fd) && !pthread_detach(t), "serve");
+  int port = ntohs(a.sin_port);
+  char *rest = format(",\"network\":{\"mode\":\"proxy\",\"hosts\":[{\"host\":\"localhost\",\"port\":%d},{\"host\":\"2130706433\",\"port\":%d},"
+                      "{\"host\":\"nowhere.invalid\",\"port\":80},{\"host\":\"localhost\",\"port\":1}]}", port, port);
+  char *s = sandbox_of("", rest, ""), *local = format("%s/s", outside);
+  if (!strstr(drivers, "\"network.proxy\":{\"enforced\":true")) {
+    outcome o = run(s, "", "exit", "0");
+    CHECK(o.status == EXT_PLEDGE_UNSUPPORTED, "named hosts without namespaces: %s", name_of(o.status));
+    CHECK(!getenv("EXT_TEST_CONFINE_DESKTOP"), "no namespaces here: %s", drivers);
+    printf("confine: named hosts are refused here (no unprivileged namespaces)\n");
+    free(rest), free(s), free(local);
+    return;
+  }
+  serve_unix(local, 0);
+#define REFUSED "ext: the grant does not name this host and port\n"
+#define MALFORMED "400 ext: this proxy takes CONNECT host:port and http:// requests\n"
+  struct {
+    const char *what, *op;
+    char *arg, *want;
+  } cases[] = {
+      {"tunnels to a named host", "proxy", format("localhost:%d", port), strdup("200 pong")},
+      {"a name is the same in any case, and with its final dot", "proxy", format("LocalHost.:%d", port), strdup("200 pong")},
+      {"requests from a named host", "proxy", format("http://localhost:%d/a?b", port),
+       format("200 GET /a?b HTTP/1.1\r\nHost: localhost:%d\r\nConnection: close\r\nX-Kept: yes\r\n\r\n", port)},
+      {"requests the root of a named host", "proxy", format("http://localhost:%d", port),
+       format("200 GET / HTTP/1.1\r\nHost: localhost:%d\r\nConnection: close\r\nX-Kept: yes\r\n\r\n", port)},
+      {"does not reach another port of it", "proxy", format("http://localhost:%d/", other), strdup("403 " REFUSED)},
+      {"does not reach a named host by its address", "proxy", format("http://127.0.0.1:%d/", port), strdup("403 " REFUSED)},
+      {"does not tunnel elsewhere", "proxy", strdup("example.com:443"), strdup("403")},
+      {"does not reach a local address through a name", "proxy", format("http://2130706433:%d/", port), strdup("403 ext: the host's name leads to a local address\n")},
+      {"hears that a host has no address", "proxy", strdup("http://nowhere.invalid/"), strdup("502 ext: the host could not be reached\n")},
+      {"hears that a host does not answer", "proxy", strdup("http://localhost:1/"), strdup("502 ext: the host could not be reached\n")},
+      {"takes no user name", "proxy", format("http://localhost@localhost:%d/", port), strdup(MALFORMED)},
+      {"takes no other scheme", "proxy", strdup("ftp://localhost/"), strdup("400")},
+      {"does not connect by itself, to a port the grant names", "connect", format("%d", port), strdup("refused")},
+      {"does not connect to the proxy's port elsewhere", "proxy-port", strdup("192.0.2.1"), strdup("refused")},
+      {"has no local socket", "unix", strdup(local), strdup("refused")},
+  };
+  for (size_t i = 0; i < sizeof cases / sizeof *cases; i++) {
+    expect(cases[i].what, s, cases[i].op, cases[i].arg, cases[i].want);
+    free(cases[i].arg), free(cases[i].want);
+  }
+  outcome o = run(s, "", "exit", "0");
+  CHECK(!o.status && strstr(o.boundary, "\"enforced\":[\"filesystem\",\"network.proxy\""), "report of named hosts: %s", o.status ? name_of(o.status) : o.boundary);
+  free(s);
+  s = sandbox_of("", rest, ",\"accept\":[\"network.proxy\"]");
+  expect("is the same with the class accepted as well", s, "proxy", "example.com:443", "403");
+  free(s);
+  char *taken = format("%s,\"environment\":{\"entries\":[\"https_proxy=http://elsewhere\"]}", rest);
+  s = sandbox_of("", taken, "");
+  o = run(s, "", "exit", "0");
+  CHECK(o.status == EXT_PLEDGE_INVALID, "a proxy of the caller's beside ours: %s", name_of(o.status));
+  free(rest), free(s), free(local), free(taken);
+}
+
 static void refused_launches(void) {
   char *plain = grant_of("", ""), *shares = grant_of("", ",\"resources\":{\"milliCpu\":500}"), *devices = grant_of("", ",\"devices\":[\"gpu/0\"]");
   char *secret = grant_of("", ",\"environment\":{\"secrets\":[{\"name\":\"TOKEN\",\"ref\":\"r\"}]}"), *twice = grant_of("", ",\"environment\":{\"entries\":[\"PATH=/x\"]}");
@@ -442,16 +531,18 @@ static void *launch_many(void *grant) {
   }
   return NULL;
 }
-static void concurrent_launches(void) {
+static void concurrent_launches(const char *drivers) {
   pthread_t threads[6];
   char *sandbox = sandbox_of("", CLOSED, "");
-  for (int i = 0; i < 6; i++) CHECK(!pthread_create(&threads[i], NULL, launch_many, sandbox), "thread");
+  /* Half of them each with an egress proxy of its own. */
+  char *hosts = sandbox_of("", strstr(drivers, "\"network.proxy\":{\"enforced\":true") ? ",\"network\":{\"mode\":\"proxy\"}" : CLOSED, "");
+  for (int i = 0; i < 6; i++) CHECK(!pthread_create(&threads[i], NULL, launch_many, i % 2 ? hosts : sandbox), "thread");
   for (int i = 0; i < 6; i++) {
     void *problem = NULL;
     pthread_join(threads[i], &problem);
     CHECK(!problem, "%s", (char *)problem);
   }
-  free(sandbox);
+  free(sandbox), free(hosts);
 }
 
 #ifdef __linux__
@@ -509,10 +600,11 @@ int main(void) {
     free(s);
   } else {
     confined_program();
+    named_hosts(drivers);
     refused_launches();
     confined_session();
     confined_graph();
-    concurrent_launches();
+    concurrent_launches(drivers);
 #ifdef __linux__
     own_desktop(drivers);
 #endif

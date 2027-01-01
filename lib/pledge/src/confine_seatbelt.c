@@ -7,11 +7,15 @@
 #include "confine_rlimit.h"
 
 #include <dlfcn.h>
+#include <fcntl.h>
+#include <netinet/in.h>
 #include <pthread.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
 #define get yyjson_obj_get
 
@@ -33,11 +37,10 @@ static void seatbelt_load(void) {
 }
 
 static void capabilities(ext_confine_support classes[EXT_SANDBOX_CLASSES]) {
-  /* Missing: remote ports can be filtered only for loopback and named hosts; the egress proxy is a later
-   * phase; macOS does not enforce RLIMIT_AS; RLIMIT_NPROC counts every process of the user; only
+  /* Missing: remote ports can be filtered only for loopback, which is enough for the egress proxy; macOS does not enforce RLIMIT_AS; RLIMIT_NPROC counts every process of the user; only
    * something that outlives the program bounds wall time; RLIMIT_FSIZE bounds each file, not the total;
    * lifecycles and desktops are the caller's. */
-  static const char *const enforced[] = {"filesystem", "network.none", "network.open", "process", "devices", "environment",
+  static const char *const enforced[] = {"filesystem", "network.none", "network.proxy", "network.open", "process", "devices", "environment",
                                          "resources.cpuTimeMs", "resources.openFiles"};
   pthread_once(&seatbelt_once, seatbelt_load);
   for (int i = 0; i < EXT_SANDBOX_CLASSES; i++) classes[i].reason = "unsupported";
@@ -84,7 +87,7 @@ static void subpath(profile *p, const char *allow, const char *path) {
 
 /* Everything denied, then the base, then the grant. Metadata (stat, not listings or contents) is
  * readable everywhere, since resolving any path stats its parents. */
-static void write_profile(profile *p, yyjson_val *grant) {
+static void write_profile(profile *p, yyjson_val *grant, unsigned proxy) {
   size_t i, n, j, m;
   yyjson_val *entry, *access;
   line(p, "(version 1)\n(deny default)\n(allow file-read-metadata)\n"
@@ -102,18 +105,54 @@ static void write_profile(profile *p, yyjson_val *grant) {
   }
   if (yyjson_get_bool(get(get(grant, "process"), "children"))) line(p, "(allow process-fork)\n");
   if (!strcmp(ext_sandbox_network_mode(grant), "open")) line(p, "(allow network*)\n(allow system-socket)\n(allow mach-lookup)\n");
+  if (proxy) { /* one port of this machine, where the egress proxy listens */
+    char rule[80];
+    snprintf(rule, sizeof rule, "(allow network-outbound (remote tcp \"localhost:%u\"))\n", proxy);
+    line(p, rule);
+  }
 }
 
 struct ext_confinement {
   void *compiled;
+  int listener; /* or -1 */
   ext_confine_limits limits;
 };
+static void close_seatbelt(ext_confinement *c) {
+  if (c && c->compiled) seatbelt.free(c->compiled);
+  if (c && c->listener >= 0) close(c->listener);
+  free(c);
+}
+/* A port nothing else has, held before the profile names it. */
+static int listen_here(int *listener, unsigned *port) {
+  struct sockaddr_in a = {0};
+  socklen_t n = sizeof a;
+  int fd = socket(AF_INET, SOCK_STREAM, 0);
+  a.sin_family = AF_INET;
+  a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  if (fd < 0 || fcntl(fd, F_SETFD, FD_CLOEXEC) || bind(fd, (struct sockaddr *)&a, sizeof a) || listen(fd, 64) ||
+      getsockname(fd, (struct sockaddr *)&a, &n)) {
+    if (fd >= 0) close(fd);
+    return 0;
+  }
+  *listener = fd;
+  *port = ntohs(a.sin_port);
+  return 1;
+}
 static ext_pledge_status open_seatbelt(const ext_sandbox *s, ext_confinement **out) {
   profile p = {0};
   char *error = NULL;
   ext_confinement *c = calloc(1, sizeof *c);
-  write_profile(&p, s->grant);
-  ext_pledge_status status = c && !p.failed ? EXT_PLEDGE_OK : EXT_PLEDGE_NOMEM;
+  unsigned port = 0;
+  ext_pledge_status status = c ? EXT_PLEDGE_OK : EXT_PLEDGE_NOMEM;
+  if (c) c->listener = -1;
+  if (c && s->by_host) {
+    if (listen_here(&c->listener, &port))
+      ext_sandbox_proxy_at(s, port);
+    else
+      status = EXT_PLEDGE_IO;
+  }
+  if (!status) write_profile(&p, s->grant, port);
+  if (p.failed) status = EXT_PLEDGE_NOMEM;
   if (!status) {
     ext_confine_limits_of(s->grant, &c->limits);
     /* The error quotes the profile, and with it the grant's paths, so it goes no further. */
@@ -122,22 +161,25 @@ static ext_pledge_status open_seatbelt(const ext_sandbox *s, ext_confinement **o
   }
   free(p.text);
   if (status) {
-    free(c);
+    close_seatbelt(c);
     return status;
   }
   *out = c;
   return EXT_PLEDGE_OK;
 }
-static int apply(const ext_confinement *c) {
+static int apply(const ext_confinement *c, int gate) {
+  (void)gate;
   int error = ext_confine_limits_apply(&c->limits);
   if (error) return error;
   return seatbelt.apply(c->compiled) ? EPERM : 0;
 }
-static void close_seatbelt(ext_confinement *c) {
-  if (c) seatbelt.free(c->compiled);
-  free(c);
+static int listener(ext_confinement *c, int gate) {
+  (void)gate;
+  int fd = c->listener;
+  c->listener = -1;
+  return fd;
 }
-const ext_confine_driver ext_confine_seatbelt = {"seatbelt", capabilities, NULL, open_seatbelt, apply, close_seatbelt};
+const ext_confine_driver ext_confine_seatbelt = {"seatbelt", capabilities, NULL, open_seatbelt, apply, listener, close_seatbelt};
 #else
 typedef int ext_confine_seatbelt_is_macos_only;
 #endif

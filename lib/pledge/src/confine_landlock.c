@@ -1,6 +1,6 @@
 /* Linux: Landlock for the filesystem, a seccomp filter for the network, new processes and the high-risk
- * system calls, no_new_privs and resource limits; and, for a grant of a desktop of its own, private
- * user, mount and network namespaces. Everything that opens, reads or allocates is done in the parent.
+ * system calls, no_new_privs and resource limits; and, for a grant of a desktop of its own or of named
+ * hosts, private user, mount and network namespaces. Everything that opens, reads or allocates is done in the parent.
  * The child, forked from a process with threads, makes system calls only, and the program inherits all
  * of it. None of it can be undone. */
 #if defined(__linux__) && !defined(_GNU_SOURCE)
@@ -15,12 +15,15 @@
 #include <linux/audit.h>
 #include <linux/filter.h>
 #include <linux/seccomp.h>
+#include <net/if.h>
+#include <netinet/in.h>
 #include <pthread.h>
 #include <sched.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/ioctl.h>
 #include <sys/mount.h>
 #include <sys/prctl.h>
 #include <sys/socket.h>
@@ -134,7 +137,7 @@ static void probe_namespaces(void) {
 }
 
 static void capabilities(ext_confine_support classes[EXT_SANDBOX_CLASSES]) {
-  /* Missing: Landlock's port rules cover TCP only; the egress proxy is a later phase; CPU share and process
+  /* Missing: Landlock's port rules cover TCP only, and a port on every host; CPU share and process
    * count need a cgroup; only something that outlives the program bounds wall time; RLIMIT_FSIZE bounds
    * each file, not the total; lifecycles are the caller's, as the user's session is. */
   static const char *const always[] = {"network.open", "environment", "resources.memoryBytes", "resources.cpuTimeMs", "resources.openFiles"};
@@ -148,6 +151,8 @@ static void capabilities(ext_confine_support classes[EXT_SANDBOX_CLASSES]) {
   if (files && calls) {
     pthread_once(&namespaces_once, probe_namespaces);
     classes[ext_sandbox_class_named("desktop.own")].reason = namespaces_reason;
+    /* A network of its own, whose loopback holds the egress proxy's socket and nothing else. */
+    classes[ext_sandbox_class_named("network.proxy")].reason = namespaces_reason;
   }
 }
 
@@ -158,12 +163,13 @@ static ext_pledge_status check(const ext_sandbox *s) {
 }
 
 #define MAX_FILTER 160
+#define PROXY_PORT 3128 /* in a new network, so it is free */
 struct ext_confinement {
   int ruleset, abi;
   ext_confine_limits limits;
   struct sock_filter filter[MAX_FILTER];
   unsigned short filter_length;
-  int isolate, network;
+  int isolate, network, by_host;
   id_maps maps;
   char *hidden[2]; /* the user's runtime directories, which the program must not see */
   size_t hidden_count;
@@ -176,7 +182,8 @@ struct ext_confinement {
  *  - without a network, refuse socket() for every domain, AF_UNIX included: Landlock does not mediate
  *    connecting to a named Unix socket, so that would reach local daemons. socketpair() stays: its
  *    sockets have no name and reach nothing. With a desktop of its own, whose namespaces hide every
- *    socket of the host, AF_UNIX alone is allowed, to reach that desktop;
+ *    socket of the host, AF_UNIX is allowed, to reach that desktop. With named hosts the internet domains
+ *    are, in a network that has only the egress proxy;
  *  - without children, refuse fork and vfork, clone3 with ENOSYS so that the C library falls back to
  *    clone, and clone unless it makes a thread.
  * Everything else is allowed: files are Landlock's, and resources are limits. */
@@ -198,13 +205,16 @@ static void build_filter(ext_confinement *c, yyjson_val *grant) {
   STMT(BPF_RET | BPF_K, SECCOMP_RET_KILL_PROCESS);
 #endif
   for (size_t i = 0; i < sizeof high_risk / sizeof *high_risk; i++) REFUSE(high_risk[i], EPERM);
-  if (!c->network && !strcmp(ext_sandbox_desktop_mode(grant), "own")) {
-    /* Both halves of the domain are checked. Another call skips all six, its number still loaded. */
-    JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_socket, 0, 6);
+  int own = !strcmp(ext_sandbox_desktop_mode(grant), "own");
+  if (!c->network && (own || c->by_host)) {
+    /* Both halves of the domain are checked. Another call skips all eight, its number still loaded. */
+    JUMP(BPF_JMP | BPF_JEQ | BPF_K, __NR_socket, 0, 8);
     LOAD(arg0 + 4);
-    JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 0, 2);
+    JUMP(BPF_JMP | BPF_JEQ | BPF_K, 0, 0, 4);
     LOAD(arg0);
-    JUMP(BPF_JMP | BPF_JEQ | BPF_K, AF_UNIX, 1, 0);
+    JUMP(BPF_JMP | BPF_JEQ | BPF_K, own ? AF_UNIX : AF_INET, 3, 0);
+    JUMP(BPF_JMP | BPF_JEQ | BPF_K, c->by_host ? AF_INET : AF_UNIX, 2, 0);
+    JUMP(BPF_JMP | BPF_JEQ | BPF_K, c->by_host ? AF_INET6 : AF_UNIX, 1, 0);
     STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | EACCES);
     STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW);
   } else if (!c->network)
@@ -365,13 +375,13 @@ static ext_pledge_status open_landlock(const ext_sandbox *s, ext_confinement **o
   c->ruleset = -1;
   c->network = open_network(s);
   c->isolate = s->isolate_desktop;
+  c->by_host = s->by_host;
   ext_confine_limits_of(s->grant, &c->limits);
   if (ARCH) build_filter(c, s->grant);
   ext_pledge_status status = EXT_PLEDGE_OK;
-  if (c->isolate) {
-    id_maps_of(&c->maps);
-    status = plan_mounts(c, s);
-  }
+  id_maps_of(&c->maps);
+  if (c->by_host) ext_sandbox_proxy_at(s, PROXY_PORT);
+  if (c->isolate) status = plan_mounts(c, s);
   if (!status) status = build_ruleset(c, s);
   if (status) {
     close_landlock(c);
@@ -381,8 +391,56 @@ static ext_pledge_status open_landlock(const ext_sandbox *s, ext_confinement **o
   return EXT_PLEDGE_OK;
 }
 
-static int apply(const ext_confinement *c) {
-  int error = c->isolate ? private_namespaces(&c->maps, c->network) : 0;
+/* Brings up the loopback of the child's own network, listens on it, and hands the socket to the parent:
+ * it stays in this network, while the proxy that accepts from it connects from the host's. */
+static int hand_over_listener(int gate) {
+  struct ifreq loopback = {0};
+  struct sockaddr_in a = {0};
+  int fd = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0), error = 0;
+  if (fd < 0) return errno;
+  memcpy(loopback.ifr_name, "lo", 3);
+  loopback.ifr_flags = IFF_UP | IFF_RUNNING;
+  a.sin_family = AF_INET;
+  a.sin_port = htons(PROXY_PORT);
+  a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
+  union {
+    struct cmsghdr header;
+    char space[CMSG_SPACE(sizeof(int))];
+  } control = {0};
+  char byte = 0;
+  struct iovec data = {&byte, 1};
+  struct msghdr m = {0};
+  m.msg_iov = &data, m.msg_iovlen = 1, m.msg_control = control.space, m.msg_controllen = sizeof control.space;
+  struct cmsghdr *h = CMSG_FIRSTHDR(&m);
+  h->cmsg_level = SOL_SOCKET, h->cmsg_type = SCM_RIGHTS, h->cmsg_len = CMSG_LEN(sizeof fd);
+  memcpy(CMSG_DATA(h), &fd, sizeof fd);
+  if (ioctl(fd, SIOCSIFFLAGS, &loopback) || bind(fd, (struct sockaddr *)&a, sizeof a) || listen(fd, 64) || sendmsg(gate, &m, MSG_NOSIGNAL) != 1)
+    error = errno ? errno : EIO;
+  close(fd);
+  return error;
+}
+static int listener(ext_confinement *c, int gate) {
+  union {
+    struct cmsghdr header;
+    char space[CMSG_SPACE(sizeof(int))];
+  } control = {0};
+  char byte;
+  struct iovec data = {&byte, 1};
+  struct msghdr m = {0};
+  int fd = -1;
+  ssize_t n;
+  (void)c;
+  m.msg_iov = &data, m.msg_iovlen = 1, m.msg_control = control.space, m.msg_controllen = sizeof control.space;
+  while ((n = recvmsg(gate, &m, MSG_CMSG_CLOEXEC)) < 0 && errno == EINTR) {
+  }
+  struct cmsghdr *h = n == 1 ? CMSG_FIRSTHDR(&m) : NULL;
+  if (h && h->cmsg_level == SOL_SOCKET && h->cmsg_type == SCM_RIGHTS && h->cmsg_len == CMSG_LEN(sizeof fd)) memcpy(&fd, CMSG_DATA(h), sizeof fd);
+  return fd;
+}
+
+static int apply(const ext_confinement *c, int gate) {
+  int error = c->isolate || c->by_host ? private_namespaces(&c->maps, c->network) : 0;
+  if (!error && c->by_host) error = hand_over_listener(gate);
   for (size_t i = 0; !error && i < c->hidden_count; i++) error = mask(c->hidden[i]);
   if (!error && c->isolate && c->has_x11)
     error = !c->x11 ? mask("/tmp/.X11-unix") : mount(c->x11, "/tmp/.X11-unix", "", MS_BIND, NULL) ? errno : 0;
@@ -395,7 +453,7 @@ static int apply(const ext_confinement *c) {
   struct sock_fprog program = {c->filter_length, (struct sock_filter *)c->filter};
   return ARCH && prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &program, 0, 0) ? errno : 0;
 }
-const ext_confine_driver ext_confine_landlock = {"landlock", capabilities, check, open_landlock, apply, close_landlock};
+const ext_confine_driver ext_confine_landlock = {"landlock", capabilities, check, open_landlock, apply, listener, close_landlock};
 #else
 typedef int ext_confine_landlock_is_linux_only;
 #endif

@@ -231,7 +231,7 @@ with everything it starts:
   finds it in `HTTP_PROXY`, `HTTPS_PROXY` and the same names in lower case, which the launch may then not set
   itself. It takes `CONNECT host:port` and `http://` requests; a host and port the grant does not name is
   answered 403 and is never looked up. A named host is matched as it is written, so its address is another
-  host. A name that leads to this machine's own or a link-local address is refused, unless the grant says
+  host. A name that leads to a loopback or link-local address is refused, unless the grant says
   `localhost` or the address. A program that ignores those variables has no network. On macOS a program
   that leaves checking certificates to the system (Apple's `curl`) cannot, since that service would
   fetch what a certificate names from outside the sandbox; one that reads its own certificates can.

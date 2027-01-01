@@ -93,7 +93,9 @@ static void write_profile(profile *p, yyjson_val *grant, unsigned proxy, int ter
   line(p, "(version 1)\n(deny default)\n(allow file-read-metadata)\n"
           /* The dynamic linker opens the root directory itself, nothing below it, at start. */
           "(allow file-read* (literal \"/\"))\n"
-          "(allow sysctl-read)\n(allow process-info* (target self))\n(allow signal (target self))\n"
+          "(allow sysctl-read)\n(allow process-info* (target self))\n"
+          /* Its own launch: what it started, and no other program of the same grant. */
+          "(allow signal (target same-sandbox))\n"
           "(allow file-write-data (literal \"/dev/null\"))\n");
   for (i = 0; i < sizeof base / sizeof *base; i++) subpath(p, "(allow file-read* file-map-executable", base[i]);
   yyjson_arr_foreach(get(grant, "filesystem"), i, n, entry) {

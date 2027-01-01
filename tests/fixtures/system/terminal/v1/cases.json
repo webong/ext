@@ -1,0 +1,149 @@
+{
+  "version": 1,
+  "area": "terminal",
+  "about": "Cases of ext.system.terminal/v1, which scripts/terminal-cases.py runs against a guest. An open case is a stream's parameters and the code they are refused with. A session case starts program in a terminal and takes its steps in order: expect waits until the text has been written, control sequences left out; write types; resize, stop and close do that; child keeps the process id after the text, and ended waits until that process is gone. The session then ends with state and exit (left out when it does not matter), after which absent must not have been written. ${DIRECTORY} is a directory with a file called secret, which holds the text keepout. ${PROGRAM} is the program's absolute path. A program differs by system: posix or windows.",
+  "open": [
+    {"name": "nothing", "parameters": null, "code": "invalid"},
+    {"name": "no program", "parameters": {"size": {"columns": 80, "rows": 24}}, "code": "invalid"},
+    {"name": "an empty argv", "parameters": {"argv": [], "size": {"columns": 80, "rows": 24}}, "code": "invalid"},
+    {"name": "no size", "parameters": {"argv": ["${PROGRAM}"]}, "code": "invalid"},
+    {"name": "no columns", "parameters": {"argv": ["${PROGRAM}"], "size": {"columns": 0, "rows": 24}}, "code": "invalid"},
+    {"name": "too many rows", "parameters": {"argv": ["${PROGRAM}"], "size": {"columns": 80, "rows": 1001}}, "code": "invalid"},
+    {"name": "a size that is not whole", "parameters": {"argv": ["${PROGRAM}"], "size": {"columns": 80.5, "rows": 24}}, "code": "invalid"},
+    {"name": "an unknown field", "parameters": {"argv": ["${PROGRAM}"], "size": {"columns": 80, "rows": 24}, "shell": true}, "code": "invalid"},
+    {"name": "a relative program", "parameters": {"argv": ["sh"], "size": {"columns": 80, "rows": 24}}, "code": "invalid"},
+    {"name": "an argument that is not text", "parameters": {"argv": ["${PROGRAM}", 1], "size": {"columns": 80, "rows": 24}}, "code": "invalid"},
+    {"name": "a variable with no name", "parameters": {"argv": ["${PROGRAM}"], "environment": ["=x"], "size": {"columns": 80, "rows": 24}}, "code": "invalid"},
+    {"name": "a variable with no value", "parameters": {"argv": ["${PROGRAM}"], "environment": ["NAME"], "size": {"columns": 80, "rows": 24}}, "code": "invalid"},
+    {"name": "a sandbox with no grant", "parameters": {"argv": ["${PROGRAM}"], "size": {"columns": 80, "rows": 24}, "sandbox": {}}, "code": "invalid"},
+    {"name": "a sandbox with the engine's own fields", "parameters": {"argv": ["${PROGRAM}"], "size": {"columns": 80, "rows": 24}, "sandbox": {"grant": {}, "report_fd": 1}}, "code": "invalid"},
+    {"name": "a program that is not there", "parameters": {"argv": ["${DIRECTORY}/absent"], "size": {"columns": 80, "rows": 24}}, "code": "not_found"},
+    {"name": "a grant that does not let the program run", "confined": true, "parameters": {"argv": ["${PROGRAM}"], "size": {"columns": 80, "rows": 24}, "sandbox": {"grant": {"filesystem": [{"path": "${DIRECTORY}", "access": ["read"]}]}, "accept": ["lifecycle.fresh"]}}, "code": "denied"}
+  ],
+  "session": [
+    {
+      "name": "a terminal of the size asked for, and an exit code",
+      "program": {
+        "posix": ["/bin/sh", "-c", "test -t 0 && test -t 1 && test -t 2 && : < /dev/tty && stty size && echo $TERM; exit 7"],
+        "windows": ["${SYSTEM}/WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-Command", "if (-not [Console]::IsOutputRedirected) { \"$([Console]::WindowHeight) $([Console]::WindowWidth)\" }; exit 7"]
+      },
+      "size": {"columns": 97, "rows": 31},
+      "steps": [{"expect": "31 97"}],
+      "state": "done",
+      "exit": 7
+    },
+    {
+      "name": "what is typed, the environment and the directory",
+      "program": {
+        "posix": ["/bin/sh", "-c", "echo \"$GREETING\"; ls secret; read line; echo \"<$line>\""],
+        "windows": ["${SYSTEM}/cmd.exe", "/v:on", "/c", "echo %GREETING%& dir /b secret& set /p line=& echo {!line!}"]
+      },
+      "environment": ["GREETING=good day"],
+      "directory": "${DIRECTORY}",
+      "steps": [{"expect": "good day"}, {"expect": "secret"}, {"write": "one two\r"}, {"expect": {"posix": "<one two>", "windows": "{one two}"}}],
+      "state": "done",
+      "exit": 0
+    },
+    {
+      "name": "a new size",
+      "program": {
+        "posix": ["/bin/sh", "-c", "trap 'stty size; exit 0' WINCH; echo ready; while :; do sleep 0.1; done"],
+        "windows": ["${SYSTEM}/WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-Command", "$w = [Console]::WindowWidth; 'ready'; while ([Console]::WindowWidth -eq $w) { Start-Sleep -Milliseconds 50 }; \"$([Console]::WindowHeight) $([Console]::WindowWidth)\""]
+      },
+      "steps": [{"expect": "ready"}, {"resize": {"columns": 101, "rows": 33}}, {"expect": "33 101"}],
+      "state": "done",
+      "exit": 0
+    },
+    {
+      "name": "the interrupt key",
+      "program": {
+        "posix": ["/bin/sh", "-c", "trap 'echo interrupted; exit 3' INT; echo ready; while :; do sleep 0.1; done"],
+        "windows": ["${SYSTEM}/ping.exe", "-n", "100", "127.0.0.1"]
+      },
+      "steps": [{"expect": {"posix": "ready", "windows": "127.0.0.1"}}, {"write": "\u0003"}],
+      "state": "done",
+      "exit": {"posix": 3, "windows": -1073741510}
+    },
+    {
+      "name": "stopping hangs up, and what the program still says is read",
+      "program": {
+        "posix": ["/bin/sh", "-c", "trap 'echo bye; exit 5' HUP; echo ready; while :; do sleep 0.1; done"],
+        "windows": ["${SYSTEM}/ping.exe", "-n", "100", "127.0.0.1"]
+      },
+      "steps": [{"expect": {"posix": "ready", "windows": "127.0.0.1"}}, {"stop": true}, {"expect": {"posix": "bye", "windows": ""}}],
+      "state": "stopped",
+      "exit": {"posix": 5}
+    },
+    {
+      "name": "stopping ends a program that ignores the hangup",
+      "program": {
+        "posix": ["/bin/sh", "-c", "trap '' HUP; echo ready; while :; do sleep 0.1; done"]
+      },
+      "steps": [{"expect": "ready"}, {"stop": true}],
+      "state": "stopped"
+    },
+    {
+      "name": "the end of the program ends what it left running",
+      "program": {
+        "posix": ["/bin/sh", "-c", "set -m; (trap '' HUP; exec sleep 1000) & echo \"child:$!.\"; read line"],
+        "windows": ["${SYSTEM}/WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-Command", "$i = [Diagnostics.ProcessStartInfo]::new('${SYSTEM}/ping.exe', '-n 1000 127.0.0.1'); $i.UseShellExecute = $false; $p = [Diagnostics.Process]::Start($i); \"child:$($p.Id).\"; $null = [Console]::ReadLine()"]
+      },
+      "steps": [{"child": "child:"}, {"write": "\r"}, {"ended": true}],
+      "state": "done"
+    },
+    {
+      "name": "closing ends everything",
+      "program": {
+        "posix": ["/bin/sh", "-c", "set -m; (trap '' HUP; exec sleep 1000) & echo \"child:$!.\"; wait"],
+        "windows": ["${SYSTEM}/WindowsPowerShell/v1.0/powershell.exe", "-NoProfile", "-Command", "$i = [Diagnostics.ProcessStartInfo]::new('${SYSTEM}/ping.exe', '-n 1000 127.0.0.1'); $i.UseShellExecute = $false; $p = [Diagnostics.Process]::Start($i); \"child:$($p.Id).\"; $p.WaitForExit()"]
+      },
+      "steps": [{"child": "child:"}, {"close": true}, {"ended": true}]
+    },
+    {
+      "name": "input that is not one ends the session",
+      "program": {
+        "posix": ["/bin/sh", "-c", "echo ready; read line"],
+        "windows": ["${SYSTEM}/cmd.exe", "/c", "echo ready& pause"]
+      },
+      "steps": [{"expect": "ready"}, {"send": {"resize": {"columns": 0, "rows": 1}}}],
+      "state": "failed",
+      "code": "invalid"
+    },
+    {
+      "name": "more output than is kept is all there",
+      "program": {
+        "posix": ["/bin/sh", "-c", "i=0; while [ $i -lt 20000 ]; do echo \"line $i of a long text that is written faster than it is read\"; i=$((i+1)); done; echo the end"]
+      },
+      "steps": [{"expect": "line 19999 of"}, {"expect": "the end"}],
+      "state": "done",
+      "exit": 0
+    },
+    {
+      "name": "without a grant there is no confinement, and it says so",
+      "program": {
+        "posix": ["/bin/cat", "${DIRECTORY}/secret"],
+        "windows": ["${SYSTEM}/cmd.exe", "/c", "type", "${DIRECTORY}\\secret"]
+      },
+      "steps": [{"expect": "keepout"}],
+      "boundary": "process",
+      "state": "done",
+      "exit": 0
+    },
+    {
+      "name": "a grant confines the program, which still has its terminal",
+      "confined": true,
+      "program": {
+        "posix": ["/bin/sh", "-c", "cat ${DIRECTORY}/secret || : < /dev/tty && stty size && echo refused; read line; echo \"<$line>\""],
+        "windows": ["${SYSTEM}/cmd.exe", "/v:on", "/c", "type ${DIRECTORY}\\secret || echo refused& set /p line=& echo {!line!}"]
+      },
+      "grant": {
+        "posix": {"filesystem": [{"path": "/bin", "access": ["read", "execute"]}, {"path": "/usr", "access": ["read", "execute"]}, {"path": "/private/var/select", "access": ["read"]}], "process": {"children": true}},
+        "windows": {"filesystem": [{"path": "${SYSTEM}", "access": ["read", "execute"]}]}
+      },
+      "steps": [{"expect": "refused"}, {"write": "typed\r"}, {"expect": {"posix": "<typed>", "windows": "{typed}"}}],
+      "absent": "keepout",
+      "boundary": "confined",
+      "state": "done"
+    }
+  ]
+}

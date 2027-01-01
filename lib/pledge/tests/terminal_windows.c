@@ -126,6 +126,19 @@ static void a_terminal(const char *what, const char *more) {
   }
   end(!status);
 }
+/* This process ignores the key, and the program hears it all the same. */
+static void interrupted(const char *what, const char *more) {
+  DWORD n;
+  ext_pledge_status status = start("wait", more);
+  CHECK(!status, "%s: start: %s", what, name_of(status));
+  if (!status) {
+    CHECK(until("waits."), "%s: waits: \"%s\"", what, s.text);
+    CHECK(WriteFile(s.keys, "\x03", 1, &n, NULL), "%s: the interrupt key", what);
+    int code = exit_of();
+    CHECK(code == (int)0xC000013A, "%s: exit code %d after the interrupt key", what, code);
+  }
+  end(!status);
+}
 static void ends_everything(const char *what, const char *more) {
   unsigned long pids[2] = {0};
   ext_pledge_status status = start("tree", more);
@@ -151,13 +164,16 @@ int main(void) {
   strcpy(probe_dir, probe);
   *strrchr(probe_dir, '/') = 0;
   CHECK(!ext_pledge_open(config, strlen(config), &graph), "open a command graph");
+  SetConsoleCtrlHandler(NULL, TRUE);
   a_terminal("a terminal", "");
+  interrupted("a terminal", "");
   ends_everything("a terminal", "");
   snprintf(alone, sizeof alone, ",\"sandbox\":{\"runner\":[\"lifecycle.fresh\"],\"grant\":{\"filesystem\":[{\"path\":\"%s\",\"access\":[\"read\",\"execute\"]}],\"lifecycle\":{\"mode\":\"fresh\"}}}", probe_dir);
   snprintf(grant, sizeof grant, ",\"sandbox\":{\"runner\":[\"lifecycle.fresh\"],\"grant\":{\"filesystem\":[{\"path\":\"%s\",\"access\":[\"read\",\"execute\"]}],\"process\":{\"children\":true},\"lifecycle\":{\"mode\":\"fresh\"}}}", probe_dir);
   a_terminal("confined", alone);
   a_terminal("confined with children", grant);
   ends_everything("confined with children", grant);
+  interrupted("confined", alone);
   CHECK(call(graph, "process_start", "{\"executable\":\"C:/x.exe\",\"arguments\":[],\"environment\":[],\"terminal\":1,\"standard\":[1,1,1]}", &out) == EXT_PLEDGE_INVALID, "a terminal and standard streams");
   CHECK(!ext_pledge_close(graph), "close");
   if (!failures) printf("terminal: passed\n");

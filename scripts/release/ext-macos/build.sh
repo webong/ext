@@ -105,4 +105,17 @@ rm -rf "$out"
 )
 ci_import_env
 
+# Programs in terminals, for a host in any language.
+(
+set -euo pipefail
+guest="pkg/ext-darwin/act/terminal/Guest"
+swift build --disable-sandbox --package-path "$guest" -c release --product ExtTerminalGuest
+binary="$(swift build --disable-sandbox --package-path "$guest" -c release --show-bin-path)/ExtTerminalGuest"
+case "$(uname -m)" in arm64) guest_arch=arm64 ;; x86_64) guest_arch=amd64 ;; *) exit 1 ;; esac
+out="dist/ext-macos-$VERSION/system.terminal.macos"
+python3 scripts/release/pack-resource-guest.py "$guest/ext.json" "$binary" "$out" darwin "$guest_arch"
+rm -rf "$out"
+)
+ci_import_env
+
 apple_ship ext-macos

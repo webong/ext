@@ -18,6 +18,12 @@ ext_pledge_status ext_sandbox_policy_check(yyjson_val *policy);
 const char *ext_sandbox_network_mode(yyjson_val *policy);
 const char *ext_sandbox_desktop_mode(yyjson_val *policy);
 
+/* Classes by name as bits; false when one is unknown, or repeated while distinct. */
+int ext_sandbox_class_set(yyjson_val *names, uint32_t *set, int distinct);
+/* The report of a launch under a valid grant and capabilities. UNSUPPORTED is a class neither enforced
+ * nor accepted unenforced, and the report is there as well. */
+ext_pledge_status ext_sandbox_report(yyjson_val *grant, yyjson_val *capabilities, yyjson_val *accept, ext_pledge_buffer *out);
+
 /* A sandbox.* operation of ext_pledge_services_call. */
 ext_pledge_status ext_sandbox_service(const char *operation, yyjson_val *input, ext_pledge_buffer *out);
 #endif

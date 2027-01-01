@@ -534,8 +534,7 @@ static ext_pledge_status capabilities_check(yyjson_val *caps) {
   return EXT_PLEDGE_OK;
 }
 
-/* Classes by name, known ones only, as bits; false when one is unknown. */
-static bool class_set(yyjson_val *names, uint32_t *set, bool distinct) {
+int ext_sandbox_class_set(yyjson_val *names, uint32_t *set, int distinct) {
   size_t i, n;
   yyjson_val *v;
   if (!absent(names) && !yyjson_is_arr(names)) return false;
@@ -553,7 +552,7 @@ static ext_pledge_status enforce(answer *a, uint32_t need, yyjson_val *caps, yyj
                                  yyjson_mut_val *missing, yyjson_mut_val *unenforced) {
   uint32_t accepted = 0;
   bool refused = false;
-  if (!class_set(accept, &accepted, false)) return EXT_PLEDGE_INVALID;
+  if (!ext_sandbox_class_set(accept, &accepted, false)) return EXT_PLEDGE_INVALID;
   for (int i = 0; i < EXT_SANDBOX_CLASSES; i++) {
     const char *class = ext_sandbox_classes[i];
     yyjson_val *support = get(get(caps, "classes"), class);
@@ -584,7 +583,7 @@ static ext_pledge_status report_check(yyjson_val *r) {
   size_t i, n;
   if (!EXT_FIELDS(r, "boundary", "driver", "grant", "refused", "enforced", "unenforced") || ext_sandbox_boundary(get(r, "boundary")) < 0 ||
       !driver_valid(get(r, "driver")) || ext_sandbox_policy_check(get(r, "grant")) || !yyjson_is_arr(get(r, "enforced")) ||
-      !class_set(get(r, "enforced"), &seen, true) || !class_set(get(r, "unenforced"), &seen, true) || (required(get(r, "grant")) & ~seen) ||
+      !ext_sandbox_class_set(get(r, "enforced"), &seen, true) || !ext_sandbox_class_set(get(r, "unenforced"), &seen, true) || (required(get(r, "grant")) & ~seen) ||
       (!absent(refused) && !yyjson_is_arr(refused)))
     return EXT_PLEDGE_INVALID;
   yyjson_arr_foreach(refused, i, n, v)
@@ -657,6 +656,23 @@ static ext_pledge_status plan_service(yyjson_val *v, ext_pledge_buffer *out) {
   put(&a, report, "enforced", enforced);
   put_list(&a, report, "unenforced", unenforced);
   return decide(&a, s, "report", report, out);
+}
+
+ext_pledge_status ext_sandbox_report(yyjson_val *grant, yyjson_val *caps, yyjson_val *accept, ext_pledge_buffer *out) {
+  answer a = {yyjson_mut_doc_new(NULL), false};
+  if (!a.doc) return EXT_PLEDGE_NOMEM;
+  yyjson_mut_val *report = obj(&a), *enforced = arr(&a), *missing = arr(&a), *unenforced = arr(&a);
+  ext_pledge_status s = enforce(&a, required(grant), caps, accept, enforced, missing, unenforced), written;
+  if (s && s != EXT_PLEDGE_UNSUPPORTED) {
+    yyjson_mut_doc_free(a.doc);
+    return s;
+  }
+  put(&a, report, "boundary", copy(&a, get(caps, "boundary")));
+  put(&a, report, "driver", copy(&a, get(caps, "driver")));
+  put(&a, report, "grant", copy(&a, grant));
+  put(&a, report, "enforced", enforced);
+  put_list(&a, report, "unenforced", unenforced);
+  return (written = finish(&a, report, out)) ? written : s;
 }
 
 /* Whether a runner's report meets what a consumer accepts: sandboxed, and its grant within the policy. */

@@ -24,7 +24,7 @@ const ext_channel_ops *ext_channel_ops_table;
 
 int ext_path_is_absolute(const char *path) { return ops.is_absolute(path); }
 ext_pledge_status ext_channel_open(const ext_launch *launch, ext_channel **out) {
-  if (launch->command) return EXT_PLEDGE_UNSUPPORTED;
+  if (launch->command || launch->sandbox) return EXT_PLEDGE_UNSUPPORTED;
   return ops.open(launch, out);
 }
 /* The Go channel runs child processes only, so the socket backend is not in the translation. */

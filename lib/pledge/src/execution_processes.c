@@ -3,6 +3,7 @@
  * and borrowed I/O handles. No guest protocol is imposed on a command. */
 #include "execution_processes.h"
 #include "channel.h"
+#include "confine.h"
 #include "services.h"
 #include "sync.h"
 #include <limits.h>
@@ -18,6 +19,7 @@ struct ext_execution_processes {
   struct {
     uint64_t id;
     ext_channel *channel;
+    char *boundary; /* its report; NULL is none */
   } nodes[LIMIT];
 };
 ext_execution_processes *ext_execution_processes_new(void) {
@@ -30,6 +32,12 @@ ext_execution_processes *ext_execution_processes_new(void) {
     p->next = 1;
   }
   return p;
+}
+static void release(ext_execution_processes *p, size_t slot) {
+  ext_channel_destroy(p->nodes[slot].channel);
+  p->nodes[slot].channel = NULL;
+  free(p->nodes[slot].boundary);
+  p->nodes[slot].boundary = NULL;
 }
 void ext_execution_processes_shutdown(ext_execution_processes *p) {
   if (!p)
@@ -48,8 +56,7 @@ void ext_execution_processes_shutdown(ext_execution_processes *p) {
       }
     if (selected == LIMIT)
       break;
-    ext_channel_destroy(p->nodes[selected].channel);
-    p->nodes[selected].channel = NULL;
+    release(p, selected);
   }
   pthread_mutex_unlock(&p->mu);
 }
@@ -80,7 +87,7 @@ static ext_pledge_status start(ext_execution_processes *p, yyjson_val *in,
                                uint64_t *id) {
   if (!EXT_FIELDS(in, "external_liveness", "artifact", "executable",
                   "arguments", "environment", "directory", "standard",
-                  "extra_fds") ||
+                  "extra_fds", "sandbox") ||
       !string(get(in, "executable"), 4096, 0) ||
       !ext_path_is_absolute(yyjson_get_str(get(in, "executable"))) ||
       (get(in, "directory") && !string(get(in, "directory"), 4096, 0)))
@@ -132,26 +139,45 @@ static ext_pledge_status start(ext_execution_processes *p, yyjson_val *in,
     slot++;
   if (slot == LIMIT)
     return EXT_PLEDGE_CAPACITY;
-  ext_pledge_status status = ext_channel_open(&launch, &p->nodes[slot].channel);
+  ext_sandbox *sandbox = NULL;
+  yyjson_val *confined = get(in, "sandbox");
+  ext_pledge_status status = EXT_PLEDGE_OK;
+  if (confined && !yyjson_is_null(confined)) {
+    status = ext_sandbox_open(launch.path, env, confined, &sandbox, NULL);
+    if (!status) {
+      launch.sandbox = sandbox;
+      launch.environment = sandbox->environment;
+    }
+  }
+  if (!status)
+    status = ext_channel_open(&launch, &p->nodes[slot].channel);
   if (!status) {
     *id = p->next++;
     p->nodes[slot].id = *id;
+    if (sandbox) { /* the node outlives the sandbox it was started in */
+      p->nodes[slot].boundary = sandbox->report;
+      sandbox->report = NULL;
+    }
   }
+  ext_sandbox_close(sandbox);
   return status;
 }
 ext_pledge_status ext_execution_processes_call(ext_execution_processes *p,
                                                const char *op, yyjson_val *in,
                                                char **out, size_t *len) {
   ext_pledge_status status = EXT_PLEDGE_OK;
-  char result[128];
+  char fixed[128];
+  const char *result = fixed;
+  char *report = NULL;
   pthread_mutex_lock(&p->mu);
   if (p->closed)
     status = EXT_PLEDGE_CLOSED;
   else if (!strcmp(op, "process_start")) {
     uint64_t id = 0;
     status = start(p, in, &id);
-    snprintf(result, sizeof result, "%llu", (unsigned long long)id);
-  } else if (!strcmp(op, "process_poll") || !strcmp(op, "process_close")) {
+    snprintf(fixed, sizeof fixed, "%llu", (unsigned long long)id);
+  } else if (!strcmp(op, "process_poll") || !strcmp(op, "process_close") ||
+             !strcmp(op, "process_boundary")) {
     int64_t id = 0;
     size_t slot = 0;
     if (!EXT_FIELDS(in, "id") || !ext_int64(get(in, "id"), &id) || id < 1)
@@ -163,12 +189,17 @@ ext_pledge_status ext_execution_processes_call(ext_execution_processes *p,
       if (slot == LIMIT)
         status = EXT_PLEDGE_NOT_FOUND;
       else if (!strcmp(op, "process_close")) {
-        ext_channel_destroy(p->nodes[slot].channel);
-        p->nodes[slot].channel = NULL;
-        strcpy(result, "null");
+        release(p, slot);
+        result = "null";
+      } else if (!strcmp(op, "process_boundary")) {
+        /* Copied before the lock is let go: closing the node frees it. */
+        const char *held = p->nodes[slot].boundary;
+        result = report = strdup(held ? held : EXT_SANDBOX_NONE_REPORT);
+        if (!report)
+          status = EXT_PLEDGE_NOMEM;
       } else
         snprintf(
-            result, sizeof result, "{\"pid\":%llu,\"exit\":%d}",
+            fixed, sizeof fixed, "{\"pid\":%llu,\"exit\":%d}",
             (unsigned long long)ext_channel_process_id(p->nodes[slot].channel),
             ext_channel_exit_code(p->nodes[slot].channel));
     }
@@ -176,11 +207,10 @@ ext_pledge_status ext_execution_processes_call(ext_execution_processes *p,
     status = EXT_PLEDGE_UNSUPPORTED;
   pthread_mutex_unlock(&p->mu);
   if (!status) {
-    *out = malloc(strlen(result) + 1);
+    *out = report ? report : strdup(result);
     if (!*out)
       return EXT_PLEDGE_NOMEM;
-    strcpy(*out, result);
-    *len = strlen(result);
+    *len = strlen(*out);
   }
   return status;
 }

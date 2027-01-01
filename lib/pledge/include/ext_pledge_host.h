@@ -554,6 +554,19 @@ EXT_PLEDGE_HOST_API void ext_pledge_host_destroy(ext_pledge_host *);
  * EXT_PLEDGE_BACKEND_JSONLINE_PROCESS_LAUNCH, and sets *length to the retained size.
  * The output is bounded, possibly truncated, and untrusted text. Hosts of other
  * kinds retain none (length 0). */
+/* Confines the guest a process backend starts to a grant, before start and once: sandbox is the JSON object
+ * {"grant", "accept", "runner", "driver", "secrets", "desktop", "report_fd"} (services.md, "Confined
+ * launches"). Checked here, so a grant this machine cannot enforce is refused before anything runs:
+ * EXT_PLEDGE_UNSUPPORTED for a class nobody enforces or a backend that starts no process, and
+ * EXT_PLEDGE_DENIED for a grant that does not let the guest itself run. The guest's environment is then only
+ * what the launch and the grant name: nothing is taken from the host's. */
+EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_host_set_sandbox(ext_pledge_host *, const uint8_t *sandbox,
+                                                size_t sandbox_len);
+/* The boundary report of a ready host: what confines the guest, by whom, and every class left unenforced.
+ * {"boundary":"process"} is a guest with the user's whole authority, {"boundary":"in-process"} one that runs
+ * inside this process. Closed unless ready; unsupported where the engine did not start the guest. Free the
+ * buffer with ext_pledge_buffer_free. */
+EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_host_boundary(ext_pledge_host *, ext_pledge_buffer *report);
 /* Live child locator, not a durable process identity. Closed unless ready;
  * unsupported for non-process backends. */
 EXT_PLEDGE_HOST_API ext_pledge_status ext_pledge_host_process_id(ext_pledge_host *, uint64_t *pid);

@@ -9,6 +9,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+struct ext_sandbox;
 typedef struct ext_channel ext_channel;
 typedef struct {
   const char *path;         /* absolute path of a regular file */
@@ -24,6 +25,10 @@ typedef struct {
   int external_liveness; /* launcher supplies a private parent-death monitor */
   int map_extra; /* map extra_fds to 3.. instead of retaining their numbers */
   int own_group; /* a guest (command 0) in its own process group, killed as one */
+  /* Confines the child before it becomes the program; NULL runs it with the user's authority. Only for a
+   * command or a guest in its own group, and its environment is the one above. EXT_PLEDGE_UNSUPPORTED
+   * where no driver exists, EXT_PLEDGE_IO when the OS refuses: nothing runs unconfined. */
+  const struct ext_sandbox *sandbox;
 } ext_launch;
 
 /* Whether path is absolute on this platform: begins with "/" on POSIX; a drive

@@ -138,7 +138,7 @@ ext_pledge_status ext_interface_graph_open(yyjson_val *config, ext_interface_gra
     }
     yyjson_val *launch = get(row, "launch");
     if (launch && (!EXT_FIELDS(launch, "kind", "standard", "extra_fds",
-                               "environment", "working_directory") ||
+                               "environment", "working_directory", "sandbox") ||
                    !text(launch, "kind") ||
                    (strcmp(text(launch, "kind"), "process") &&
                     strcmp(text(launch, "kind"), "command")) ||
@@ -357,11 +357,18 @@ static ext_pledge_status observe(ext_interface_graph *g,yyjson_doc **out) {
     yyjson_doc *pid=!s&&!binding?ext_parse((uint8_t *)json,len):NULL;
     ext_pledge_free(json);
     if(!s && !binding && !pid) s=EXT_PLEDGE_NOMEM;
+    /* What confines it; a node the application supplies is not the engine's to describe. */
+    json=NULL;
+    if(!s && !binding) s=ext_pledge_call(g->hosts[i],"boundary","{}",2,&json,&len);
+    yyjson_doc *boundary=!s&&!binding?ext_parse((uint8_t *)json,len):NULL;
+    ext_pledge_free(json);
+    if(!s && !binding && !boundary) s=EXT_PLEDGE_NOMEM;
     yyjson_mut_val *v=!s?yyjson_val_mut_copy(d,yyjson_arr_get(nodes(g),i)):NULL;
     char id[80]; session_id(g,i,id);
     if(!s && (!v || !yyjson_mut_obj_add_strcpy(d,v,"session",id) ||
-       !(binding ? (yyjson_mut_obj_add_null(d,v,"pid") && copy(d,v,"binding",binding)) : copy(d,v,"pid",yyjson_doc_get_root(pid))) || !yyjson_mut_arr_append(a,v))) s=EXT_PLEDGE_NOMEM;
+       !(binding ? (yyjson_mut_obj_add_null(d,v,"pid") && copy(d,v,"binding",binding)) : (copy(d,v,"pid",yyjson_doc_get_root(pid)) && copy(d,v,"boundary",yyjson_doc_get_root(boundary)))) || !yyjson_mut_arr_append(a,v))) s=EXT_PLEDGE_NOMEM;
     yyjson_doc_free(pid);
+    yyjson_doc_free(boundary);
   }
   pthread_mutex_unlock(&g->mu);
   if(!s) {

@@ -33,7 +33,7 @@ var edits = []struct{ file, old, new string }{
 // translator plain C where yyjson would use compiler extensions: no alignment or inlining attributes
 // and no 128-bit integers (the last is also set in the source, see edits).
 var flags = []string{
-	"-DEXT_PLEDGE_HOST_STATIC", "-DEXT_PLEDGE_HOST_BUILD", "-DEXT_REACTOR_USE_POLL",
+	"-DEXT_PLEDGE_HOST_STATIC", "-DEXT_PLEDGE_HOST_BUILD", "-DEXT_REACTOR_USE_POLL", "-DEXT_CONFINE_NONE",
 	"-Dyyjson_align(x)=", "-Dyyjson_inline=", "-Dyyjson_noinline=", "-U__SIZEOF_INT128__",
 }
 
@@ -52,6 +52,7 @@ var hostSources = []string{
 	"lib/pledge/src/interface.c", "lib/pledge/src/interface_host.c", "lib/pledge/src/interface_graph.c",
 	"lib/pledge/src/execution_processes.c", "lib/pledge/src/interface_scope.c",
 	"lib/pledge/src/interface_peer.c", "lib/pledge/src/interface_guest.c", "lib/pledge/src/interface_stream.c", "lib/pledge/src/peer_io.c",
+	"lib/pledge/src/confine.c", // with no driver: the Go channel starts no confined child
 	descriptionSource,
 }
 

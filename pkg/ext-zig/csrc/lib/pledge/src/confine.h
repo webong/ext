@@ -19,6 +19,7 @@ typedef struct ext_confine_driver ext_confine_driver;
 /* What a driver made ready in the parent for the child: native state, opaque to everyone else. */
 typedef struct ext_confinement ext_confinement;
 
+#define EXT_SANDBOX_PROXY_NAMES 4
 /* A checked sandbox: nothing is confined yet and nothing of the OS is held. */
 typedef struct ext_sandbox {
   yyjson_doc *config; /* owned; grant and the directories point into it */
@@ -26,8 +27,10 @@ typedef struct ext_sandbox {
   const ext_confine_driver *driver;
   char *path;
   char **environment; /* NULL-terminated: the launch's, the grant's entries, its secrets' values */
-  const char *runtime_dir, *x11_dir; /* the desktop's own sockets, or NULL */
+  char *proxy[EXT_SANDBOX_PROXY_NAMES]; /* in environment: the egress proxy's address, for a grant of named hosts */
+  const char *runtime_dir, *x11_dir;    /* the desktop's own sockets, or NULL */
   int isolate_desktop;               /* the driver, not the caller, gives the grant its own desktop */
+  int by_host;                       /* the driver leaves the program the egress proxy; else named hosts are no network */
   int report_fd;                     /* where the child writes the report once confined, or -1 */
   char *report;                      /* JSON */
   size_t report_len;
@@ -44,8 +47,12 @@ struct ext_confine_driver {
   ext_pledge_status (*check)(const ext_sandbox *);
   ext_pledge_status (*open)(const ext_sandbox *, ext_confinement **);
   /* Confines the calling process, for good. It runs in a child forked from a process with threads, so
-   * it only makes system calls. 0, or an errno. */
-  int (*apply)(const ext_confinement *);
+   * it only makes system calls. 0, or an errno. gate is one end of a socket pair when the grant names hosts. */
+  int (*apply)(const ext_confinement *, int gate);
+  /* The listening socket through which the program reaches the egress proxy, which open named with
+   * ext_sandbox_proxy_at: in the parent, with the other end of gate, while the child applies. The caller
+   * closes it. -1 when the child did not get that far. */
+  int (*listener)(ext_confinement *, int gate);
   void (*close)(ext_confinement *);
 };
 /* The drivers of this OS, in a fixed order; a driver whose mechanism is missing is still one. */
@@ -59,6 +66,7 @@ extern const ext_confine_driver ext_confine_seatbelt, ext_confine_landlock;
  * launch would have had, if it got that far; the caller frees it. */
 ext_pledge_status ext_sandbox_open(const char *path, char *const *environment, yyjson_val *config, ext_sandbox **out, char **report);
 void ext_sandbox_close(ext_sandbox *);
+void ext_sandbox_proxy_at(const ext_sandbox *, unsigned port);
 /* sandbox_drivers and sandbox_prepare of the library interface. */
 ext_pledge_status ext_sandbox_drivers(ext_pledge_buffer *out);
 ext_pledge_status ext_sandbox_prepare(yyjson_val *input, ext_pledge_buffer *out);

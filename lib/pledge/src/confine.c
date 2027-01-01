@@ -95,6 +95,13 @@ static ext_pledge_status add(char **list, size_t *count, const char *name, const
   snprintf(list[(*count)++], size, "%s%s%s", name, value ? "=" : "", value ? value : "");
   return EXT_PLEDGE_OK;
 }
+/* curl reads only http_proxy in lower case, others only the upper. */
+static const char *const proxy_names[EXT_SANDBOX_PROXY_NAMES] = {"HTTP_PROXY", "HTTPS_PROXY", "http_proxy", "https_proxy"};
+#define PROXY_AT "%s=http://127.0.0.1:%u"
+void ext_sandbox_proxy_at(const ext_sandbox *s, unsigned port) {
+  for (int i = 0; i < EXT_SANDBOX_PROXY_NAMES; i++) /* in the room 65535 took */
+    snprintf(s->proxy[i], strlen(proxy_names[i]) + sizeof "=http://127.0.0.1:65535", PROXY_AT, proxy_names[i], port);
+}
 /* The program's whole environment. A name appears once. */
 static ext_pledge_status environment(ext_sandbox *s, char *const *given, yyjson_val *secrets) {
   yyjson_val *granted = get(s->grant, "environment"), *v;
@@ -102,7 +109,7 @@ static ext_pledge_status environment(ext_sandbox *s, char *const *given, yyjson_
   ext_pledge_status status = EXT_PLEDGE_OK;
   for (; given && given[total]; total++)
     ;
-  s->environment = calloc(total + yyjson_arr_size(get(granted, "entries")) + yyjson_arr_size(get(granted, "secrets")) + 1, sizeof *s->environment);
+  s->environment = calloc(total + yyjson_arr_size(get(granted, "entries")) + yyjson_arr_size(get(granted, "secrets")) + EXT_SANDBOX_PROXY_NAMES + 1, sizeof *s->environment);
   if (!s->environment) return EXT_PLEDGE_NOMEM;
   for (i = 0; !status && i < total; i++) status = add(s->environment, &count, given[i], NULL);
   yyjson_arr_foreach(get(granted, "entries"), i, n, v) if (!status) status = add(s->environment, &count, yyjson_get_str(v), NULL);
@@ -110,6 +117,8 @@ static ext_pledge_status environment(ext_sandbox *s, char *const *given, yyjson_
     const char *name = yyjson_get_str(get(v, "name")), *value = string(get(secrets, name));
     status = value ? add(s->environment, &count, name, value) : EXT_PLEDGE_INVALID;
   }
+  for (i = 0; !status && s->by_host && i < EXT_SANDBOX_PROXY_NAMES; i++)
+    if (!(status = add(s->environment, &count, proxy_names[i], "http://127.0.0.1:65535"))) s->proxy[i] = s->environment[count - 1];
   return status;
 }
 
@@ -148,6 +157,8 @@ static ext_pledge_status open_sandbox(ext_sandbox *s, char *const *given, char *
   s->report_fd = (int)fd;
   if (!(s->driver = pick(yyjson_get_str(name), support))) return EXT_PLEDGE_UNSUPPORTED;
   if (!executable(s->grant, s->path)) return EXT_PLEDGE_DENIED;
+  int named = ext_sandbox_class_named("network.proxy");
+  s->by_host = !strcmp(ext_sandbox_network_mode(s->grant), "proxy") && !support[named].reason && !(runner & 1u << named);
   ext_pledge_status status = environment(s, given, secrets);
   if (status) return status;
 

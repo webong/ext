@@ -81,7 +81,7 @@ if(EXT_BUILD_HOST)
     set(platform_sources src/channel_win32.c src/fs_win32.c src/random_win32.c src/peer_win32.c)
   else()
     set(platform_sources src/channel_posix.c src/fs_posix.c src/fs_write_posix.c src/random_posix.c)
-    set(confine_sources src/confine_seatbelt.c src/confine_landlock.c)
+    set(confine_sources src/confine_seatbelt.c src/confine_landlock.c src/egress.c)
   endif()
   # interface.json is the library interface's description, which describe serves: it is compiled in as
   # bytes, so the file stays the one source of it.

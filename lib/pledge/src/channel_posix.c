@@ -2,6 +2,7 @@
 #include "channel.h"
 #include "command_socket.h"
 #include "confine.h"
+#include "egress.h"
 #include "runtime.h"
 #include <errno.h>
 #include <fcntl.h>
@@ -43,6 +44,7 @@ struct ext_channel {
   pid_t tty_previous;
   pid_t guardian;
   int fd, stderr_fd;
+  struct ext_egress *egress; /* of a confined child whose grant names hosts */
   pthread_mutex_t mu; /* guards the retained stderr and watch id */
   ext_runtime *runtime;
   uint64_t stderr_watch;
@@ -223,6 +225,8 @@ typedef struct {
   const ext_confinement *confinement;
   ext_pledge_status refused; /* why the driver would not make the confinement ready, before any child */
   int error_fd, report_fd;
+  int gate[2]; /* for a grant of named hosts: the child waits at [1] until the proxy serves */
+  ext_egress *egress;
   const posix_spawnattr_t *attributes;
 #if defined(EXT_CONFINE_SEATBELT)
   posix_spawn_file_actions_t actions; /* posix_spawn itself replaces the child */
@@ -256,6 +260,35 @@ static int send_report(const confined_child *k) {
   return error ? error : write_all(k->report_fd, "}\n", 2);
 }
 
+#ifdef MSG_NOSIGNAL
+#define GATE_FLAGS MSG_NOSIGNAL
+#else
+#define GATE_FLAGS 0
+#endif
+static int confine_child(const confined_child *k) {
+  int error = k->launch->sandbox->driver->apply(k->confinement, k->gate[1]);
+  char open;
+  ssize_t n = 1;
+  if (!error && k->gate[1] >= 0)
+    while ((n = read(k->gate[1], &open, 1)) < 0 && errno == EINTR) {
+    }
+  return error ? error : n == 1 ? 0 : EIO;
+}
+/* The parent's half: takes the listener and starts the proxy, then lets the child go on. When it cannot,
+ * the gate closes and the child gives up. */
+static void open_gate(confined_child *k) {
+  const ext_sandbox *s = k->launch->sandbox;
+  close(k->gate[1]);
+  k->gate[1] = -1;
+  int listener = s->driver->listener((ext_confinement *)k->confinement, k->gate[0]);
+  char open = 1;
+  if (listener >= 0 && !ext_egress_open(yyjson_obj_get(yyjson_obj_get(s->grant, "network"), "hosts"), listener, &k->egress))
+    while (send(k->gate[0], &open, 1, GATE_FLAGS) < 0 && errno == EINTR) {
+    }
+  close(k->gate[0]);
+  k->gate[0] = -1;
+}
+
 #if defined(EXT_CONFINE_SEATBELT)
 /* Its own actions: replacing a process, posix_spawn closes what is close-on-exec before it runs them, so
  * they may name only what become clears that from. */
@@ -282,7 +315,7 @@ static int plan_child(confined_child *k) {
 }
 static void drop_plan(confined_child *k) { posix_spawn_file_actions_destroy(&k->actions); }
 static int become(const confined_child *k) {
-  int error = k->launch->sandbox->driver->apply(k->confinement);
+  int error = confine_child(k);
   if (!error)
     error = send_report(k);
   for (size_t i = 0; i < k->moves && !error; i++)
@@ -329,7 +362,7 @@ static int become(const confined_child *k) {
   for (size_t i = 0; i < k->moves; i++)
     if (dup2(k->from[i], k->to[i]) < 0)
       return errno;
-  int error = launch->sandbox->driver->apply(k->confinement);
+  int error = confine_child(k);
   if (error)
     return error;
   if (launch->directory && chdir(launch->directory))
@@ -362,6 +395,23 @@ static int private_pipe(int ends[2]) {
 #endif
 }
 static int high_copy(int fd) { return fcntl(fd, F_DUPFD_CLOEXEC, 65); }
+/* The gate, out of the way as the pipe is. */
+static int open_pair(int ends[2]) {
+  int pair[2], error = 0;
+  if (socketpair(AF_UNIX, SOCK_STREAM, 0, pair))
+    return errno;
+  for (int i = 0; i < 2; i++) {
+    if ((ends[i] = high_copy(pair[i])) < 0)
+      error = errno;
+    close(pair[i]);
+  }
+#ifdef SO_NOSIGPIPE
+  int yes = 1;
+  if (!error && setsockopt(ends[0], SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof yes))
+    error = errno;
+#endif
+  return error;
+}
 /* Forks the child and waits until it is the program, or has said why it is not: an errno. */
 static int start_confined(confined_child *k, pid_t *pid) {
   const ext_sandbox *s = k->launch->sandbox;
@@ -374,6 +424,7 @@ static int start_confined(confined_child *k, pid_t *pid) {
     return EPERM;
   }
   k->confinement = confinement;
+  k->gate[0] = k->gate[1] = -1;
   k->report_fd = s->report_fd < 0 ? -1 : high_copy(s->report_fd);
   k->limit = sysconf(_SC_OPEN_MAX);
   if ((s->report_fd >= 0 && k->report_fd < 0) || k->limit < 0 || private_pipe(ends)) {
@@ -387,6 +438,8 @@ static int start_confined(confined_child *k, pid_t *pid) {
     ends[i] = high;
   }
   k->error_fd = ends[1];
+  if (!error && s->by_host)
+    error = open_pair(k->gate);
   if (!error) {
     sigset_t all, before;
     sigfillset(&all);
@@ -404,6 +457,8 @@ static int start_confined(confined_child *k, pid_t *pid) {
     pthread_sigmask(SIG_SETMASK, &before, NULL);
     close(ends[1]);
     ends[1] = -1;
+    if (!error && k->gate[0] >= 0)
+      open_gate(k);
     if (!error) {
       int why = 0;
       ssize_t n;
@@ -418,9 +473,16 @@ static int start_confined(confined_child *k, pid_t *pid) {
         *pid = child;
     }
   }
-  for (int i = 0; i < 2; i++)
+  for (int i = 0; i < 2; i++) {
     if (ends[i] >= 0)
       close(ends[i]);
+    if (k->gate[i] >= 0)
+      close(k->gate[i]);
+  }
+  if (error) {
+    ext_egress_close(k->egress);
+    k->egress = NULL;
+  }
 done:
   if (k->report_fd >= 0)
     close(k->report_fd);
@@ -434,6 +496,7 @@ typedef struct {
   char *const *environment;
   const posix_spawnattr_t *attributes;
   ext_pledge_status refused;
+  struct ext_egress *egress;
   int from[65], to[65];
   size_t moves;
 } confined_child;
@@ -454,7 +517,7 @@ ext_pledge_status ext_channel_open(const ext_launch *launch,
   if (!S_ISREG(st.st_mode))
     return EXT_PLEDGE_INVALID;
 #ifndef EXT_HAVE_SPAWN_CHDIR
-  if (launch->directory)
+  if (launch->directory && !launch->sandbox) /* a confined child changes it itself */
     return EXT_PLEDGE_UNSUPPORTED;
 #endif
   ext_channel *c = calloc(1, sizeof(*c));
@@ -675,6 +738,7 @@ ext_pledge_status ext_channel_open(const ext_launch *launch,
     goto fail;
   }
   c->fd = fds[0];
+  c->egress = child.egress;
   if (launch->capture_stderr) {
     c->stderr_fd = errfds[0];
     if (fcntl(c->stderr_fd, F_SETFL, fcntl(c->stderr_fd, F_GETFL) | O_NONBLOCK) < 0 ||
@@ -846,6 +910,9 @@ void ext_channel_destroy(ext_channel *c) {
     (void)drain_stderr(c);
     close(c->stderr_fd);
   }
+#if defined(EXT_CONFINE_SEATBELT) || defined(EXT_CONFINE_LANDLOCK)
+  ext_egress_close(c->egress);
+#endif
   ext_command_socket_destroy(c->command);
   free(c->stderr_data);
   pthread_mutex_destroy(&c->mu);

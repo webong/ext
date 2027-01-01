@@ -225,6 +225,16 @@ with everything it starts:
   nothing.
 - What a program needs to start, the system's libraries and its loader (read only), `/dev/null`,
   `/dev/zero` and the random devices, is always there and is not part of the report's grant.
+- **Named hosts** (`"network": {"mode": "proxy", "hosts": [...]}`) go through an HTTP proxy the engine runs for
+  that one launch, and nothing else of the network is reachable: on Linux the program is in a network of its
+  own that holds only the proxy, and on macOS the one port it may connect to is the proxy's. The program
+  finds it in `HTTP_PROXY`, `HTTPS_PROXY` and the same names in lower case, which the launch may then not set
+  itself. It takes `CONNECT host:port` and `http://` requests; a host and port the grant does not name is
+  answered 403 and is never looked up. A named host is matched as it is written, so its address is another
+  host. A name that leads to a loopback or link-local address is refused, unless the grant says
+  `localhost` or the address. A program that ignores those variables has no network. On macOS a program
+  that leaves checking certificates to the system (Apple's `curl`) cannot, since that service would
+  fetch what a certificate names from outside the sandbox; one that reads its own certificates can.
 - A grant confines a process the engine starts. A guest inside the host's process, a shared library or
   source the host interprets itself, has the host's access and takes no grant: a `sandbox` on any other
   backend is refused. An interpreter started as a process is confined like any program, and its grant
@@ -235,12 +245,13 @@ with everything it starts:
 | driver | `landlock` (Landlock, seccomp, limits, namespaces) | `seatbelt` |
 | files, devices, environment | yes | yes |
 | no network, open network | yes | yes |
+| named hosts | where unprivileged namespaces are allowed | yes |
 | no child processes | yes | yes |
 | CPU time, open files | yes | yes |
 | memory | yes | no |
 | a desktop of its own | where unprivileged namespaces are allowed | no |
 
-Ports, named hosts, CPU share, process count, wall time and total bytes written are enforced by no driver
+Ports, CPU share, process count, wall time and total bytes written are enforced by no driver
 yet. Windows, Android and iOS have none, so there every launch with a `sandbox` is refused.
 
 ## Native integrity functions

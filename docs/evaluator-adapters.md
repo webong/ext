@@ -134,14 +134,13 @@ operation. External WASM runtimes require their own enforcement evidence to
 participate in verified execution.
 
 A consumer can ask CTO to admit the runner through `ext.sandbox.admission/v1`, as CTN
-does. A Go consumer that runs the handshake itself can call
-`sandbox.ReadAdmissionReport` (from the `src/cto` module) with a buffered reader
-on the trusted launcher's stdout and decide with `sandbox.Admit`. The
-consumer can then apply `sandbox.Accept` with its own boundary set and inspect
-the grant and enforced classes before writing `sandbox.AdmissionApproval` to
-stdin. Use the same reader to drain stdout after approval. Consumers own the
+does. A consumer in any language that runs the handshake itself reads the one bounded
+line from the trusted launcher's stdout and asks the engine to decide, with the
+`sandbox.admit` operation, the boundaries it accepts and its policy. It can inspect
+the grant and enforced classes before writing `run\n` to
+stdin. Use the same buffered reader to drain stdout after approval. Consumers own the
 launch timeout and close the approval channel when they deny or cancel a run.
-[Sandbox contract](../src/cto/sandbox/admission.go)
+See [the sandbox rules](../lib/pledge/services.md#sandbox-rules).
 
 ## Flags for `run`
 

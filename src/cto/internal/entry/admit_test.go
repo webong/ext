@@ -9,7 +9,6 @@ import (
 
 	"github.com/webong/ext/pkg/ext-go/cgoengine/pledge"
 	"github.com/webong/ext/src/cto/internal/sandboxadmission"
-	"github.com/webong/ext/src/cto/sandbox"
 )
 
 func envelopeCases(t *testing.T) []byte {
@@ -50,7 +49,7 @@ func TestAdmitFollowsTheEnvelopeCases(t *testing.T) {
 	for _, c := range suite.Envelopes {
 		t.Run(c.Kind+"/"+c.Name, func(t *testing.T) {
 			if c.Kind == "response" {
-				var response sandboxadmission.ResponseEnvelope[sandbox.AdmissionResult]
+				var response sandboxadmission.ResponseEnvelope[sandboxadmission.Result]
 				err := pledge.Decode(c.Envelope, &response)
 				if err == nil {
 					_, err = response.Open(sandboxadmission.OperationRun)

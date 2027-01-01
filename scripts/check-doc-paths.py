@@ -49,6 +49,11 @@ ALLOW = [
     # The names this ADR replaced, in its table of before and after.
     "docs/adr-contract-normalization.md:tests/fixtures/cto/",
     "docs/adr-contract-normalization.md:tests/fixtures/ctn/",
+    # CTO's Go copy of the sandbox contract and its drivers, in the decisions that made and deleted them.
+    "docs/adr-contract-normalization.md:src/cto/sandbox",
+    "docs/adr-products-as-programs.md:src/cto/sandbox",
+    "docs/adr-sandboxing.md:src/cto/sandbox",
+    "docs/adr-sandboxing.md:src/cto/internal/confine",
     # Planned files, named as plans.
     "docs/adr-agent-desktop.md:src/ctx/system/device/desktop",
     # Version tags, not paths.

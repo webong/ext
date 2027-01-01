@@ -176,7 +176,7 @@ class CIPlanTests(unittest.TestCase):
             "src/ctx/internal/app/app.go": {"base/ctx", "base/ext"},
             "src/ctx/web/manage/cookie/cookie.go": {"base/ctx", "base/ext"},
             "src/ctn/contract/model/model.go": {"base/ctn", "base/ext"},
-            "src/cto/sandbox/policy.go": {"base/cto", "base/ext"},
+            "src/cto/internal/app/app.go": {"base/cto", "base/ext"},
             "bin/cmd/src/main.cpp": {"base/ext", "base/cmd"},
             "examples/web/go/plugin-webview/main.go": {"base/ctx"},
         }

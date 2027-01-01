@@ -193,5 +193,6 @@ Each needs the contract written down as schema and fixtures first, then a genera
 place of the import. The packages inside a product can then become private. `src/ctx/internal/arch`
 should enforce it once the last outside importer is gone. The adapters among them are the
 `xallet/tab` providers (`anthropic`, `gemini`, `ollama`, `openai`), which import `src/ctn/inference`, and
-`xallet/zip` (`wasm`, `evm`), which imports `src/cto/sandbox`; they bind with `ext bundle bind` once it
+`xallet/zip` (`wasm`, `evm`), which imports `src/cto/sandbox` from its last tag (the package was deleted
+on 2027-01-01, when `cto` moved onto the engine's rules); they bind with `ext bundle bind` once it
 binds contracts ([above](#ext-installs-the-products-decided-2026-12-28), item 6).

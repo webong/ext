@@ -19,7 +19,6 @@ import (
 	packagekit "github.com/webong/ext/pkg/ext-go/engine/plugin/package"
 	"github.com/webong/ext/pkg/ext-go/engine/plugin/transport/jsonline"
 	"github.com/webong/ext/src/cto/internal/sandboxadmission"
-	"github.com/webong/ext/src/cto/sandbox"
 )
 
 var commandContract = pledge.Contract{ContractRef: pledge.ContractRef{Name: "ext.command", Version: "v1"}, Operations: []pledge.Operation{{Name: "run", Progress: true}}}
@@ -147,7 +146,7 @@ func TestAdmissionCLI(t *testing.T) {
 				if err != nil {
 					t.Fatalf("%v: %s", err, out)
 				}
-				var response sandboxadmission.ResponseEnvelope[sandbox.AdmissionResult]
+				var response sandboxadmission.ResponseEnvelope[sandboxadmission.Result]
 				if err = json.Unmarshal(out, &response); err != nil {
 					t.Fatalf("%v: %s", err, out)
 				}

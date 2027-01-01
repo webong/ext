@@ -1,6 +1,6 @@
 // Package admission is CTO's side of ext.sandbox.admission/v1: it runs a consumer's selected runner,
 // reads the sandbox report the runner sends before it executes guest code, decides with
-// sandbox.Admit and approves or refuses. The consumer states what it accepts; it never reads
+// the engine's rules and approves or refuses. The consumer states what it accepts; it never reads
 // the report before execution. See docs/adr-sandboxing.md, section 9.
 package admission
 
@@ -17,7 +17,8 @@ import (
 
 	"github.com/webong/ext/pkg/ext-go/cengine/pledge/processgraph"
 	"github.com/webong/ext/src/cto/internal/processowner"
-	"github.com/webong/ext/src/cto/sandbox"
+	"github.com/webong/ext/src/cto/internal/rules"
+	"github.com/webong/ext/src/cto/internal/sandboxadmission"
 )
 
 var (
@@ -28,6 +29,14 @@ var (
 	ErrTimeout = errors.New("timeout")
 	// ErrCanceled: the caller canceled the run before the runner was admitted.
 	ErrCanceled = errors.New("canceled")
+)
+
+// approval is the complete approval written to the runner.
+const approval = "run\n"
+
+const (
+	defaultOutput  = 4 << 10
+	maxReportBytes = 64 << 10 // with the terminating newline
 )
 
 // Code returns the stable code of an error from Run: a sandbox code (invalid, denied,
@@ -43,22 +52,22 @@ func Code(err error) string {
 	case errors.Is(err, ErrUnavailable):
 		return "unavailable"
 	}
-	if code := sandbox.Code(err); code != "" {
+	if code := rules.Code(err); code != "" {
 		return code
 	}
 	return "unavailable"
 }
 
 // Run runs request's command under admission. It returns the admitted report and the command's
-// result, or an error whose Code says why nothing ran: no guest code runs unless Admit accepts
+// result, or an error whose Code says why nothing ran: no guest code runs unless the rules accept
 // the report. After approval the command's own failure is a result, not an error.
-func Run(ctx context.Context, request sandbox.AdmissionRequest) (sandbox.AdmissionResult, error) {
-	if err := request.Validate(); err != nil {
-		return sandbox.AdmissionResult{}, err
+func Run(ctx context.Context, request sandboxadmission.Request) (sandboxadmission.Result, error) {
+	if err := rules.ValidateRequest(request); err != nil {
+		return sandboxadmission.Result{}, err
 	}
 	limit := request.MaxOutputBytes
 	if limit == 0 {
-		limit = sandbox.DefaultAdmissionOutput
+		limit = defaultOutput
 	}
 	runCtx, cancel := context.WithTimeout(ctx, time.Duration(request.TimeoutMs)*time.Millisecond)
 	defer cancel()
@@ -68,18 +77,18 @@ func Run(ctx context.Context, request sandbox.AdmissionRequest) (sandbox.Admissi
 	command.Dir = request.Dir
 	graph, err := processowner.Open()
 	if err != nil {
-		return sandbox.AdmissionResult{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
+		return sandboxadmission.Result{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
 	defer graph.Close()
 	input, stdin, err := os.Pipe()
 	if err != nil {
-		return sandbox.AdmissionResult{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
+		return sandboxadmission.Result{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
 	defer input.Close()
 	defer stdin.Close()
 	stdout, outputPipe, err := os.Pipe()
 	if err != nil {
-		return sandbox.AdmissionResult{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
+		return sandboxadmission.Result{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
 	defer stdout.Close()
 	defer outputPipe.Close()
@@ -87,7 +96,7 @@ func Run(ctx context.Context, request sandbox.AdmissionRequest) (sandbox.Admissi
 	command.Stdin, command.Stdout, command.Stderr = input, outputPipe, stderr
 	process, err := processgraph.Start(graph, command)
 	if err != nil {
-		return sandbox.AdmissionResult{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
+		return sandboxadmission.Result{}, fmt.Errorf("%w: %v", ErrUnavailable, err)
 	}
 	input.Close()
 	outputPipe.Close()
@@ -102,12 +111,13 @@ func Run(ctx context.Context, request sandbox.AdmissionRequest) (sandbox.Admissi
 	defer stop()
 
 	reader := bufio.NewReader(stdout)
-	report, err := sandbox.ReadAdmissionReport(reader)
+	line, err := readReport(reader)
 	if errors.Is(err, io.EOF) {
 		err = fmt.Errorf("%w: runner supplied no sandbox evidence", ErrUnavailable)
 	}
+	var report sandboxadmission.Report
 	if err == nil {
-		err = sandbox.Admit(report, request.Accept, request.Policy)
+		report, err = rules.Admit(line, request.Accept, request.Policy)
 	}
 	if err == nil {
 		err = contextError(runCtx)
@@ -115,7 +125,7 @@ func Run(ctx context.Context, request sandbox.AdmissionRequest) (sandbox.Admissi
 		err = ctxErr // the report was cut short by the deadline or the caller
 	}
 	if err == nil {
-		_, err = io.WriteString(stdin, sandbox.AdmissionApproval)
+		_, err = io.WriteString(stdin, approval)
 		if err != nil {
 			err = fmt.Errorf("%w: %v", ErrUnavailable, err)
 		}
@@ -126,30 +136,50 @@ func Run(ctx context.Context, request sandbox.AdmissionRequest) (sandbox.Admissi
 		_ = process.Close()
 		<-waited
 		if detail := strings.TrimSpace(string(stderr.data)); detail != "" {
-			return sandbox.AdmissionResult{}, fmt.Errorf("%w: %s", err, detail)
+			return sandboxadmission.Result{}, fmt.Errorf("%w: %s", err, detail)
 		}
-		return sandbox.AdmissionResult{}, err
+		return sandboxadmission.Result{}, err
 	}
 
 	output := &bounded{limit: limit}
 	_, _ = io.Copy(output, reader)
 	waitErr := <-waited
-	result := sandbox.AdmissionResult{Report: report, Stdout: output.data, Stderr: stderr.data}
+	result := sandboxadmission.Result{Report: report, Stdout: output.data, Stderr: stderr.data}
 	if errors.Is(runCtx.Err(), context.DeadlineExceeded) {
 		result.ExitCode, result.TimedOut = -1, true
 		return result, nil
 	}
 	if err := ctx.Err(); err != nil {
-		return sandbox.AdmissionResult{}, fmt.Errorf("%w after admission", ErrCanceled)
+		return sandboxadmission.Result{}, fmt.Errorf("%w after admission", ErrCanceled)
 	}
 	if waitErr != nil {
 		var exit *processgraph.ExitError
 		if !errors.As(waitErr, &exit) {
-			return sandbox.AdmissionResult{}, fmt.Errorf("%w: %v", ErrUnavailable, waitErr)
+			return sandboxadmission.Result{}, fmt.Errorf("%w: %v", ErrUnavailable, waitErr)
 		}
 		result.ExitCode = exit.ExitCode()
 	}
 	return result, nil
+}
+
+// readReport reads the runner's one bounded JSON line. Later output comes from the same reader. An empty
+// stream is io.EOF.
+func readReport(input *bufio.Reader) ([]byte, error) {
+	line := make([]byte, 0, 512)
+	for len(line) < maxReportBytes {
+		b, err := input.ReadByte()
+		if err != nil {
+			if len(line) == 0 {
+				return nil, err
+			}
+			return nil, fmt.Errorf("%w: incomplete admission report", rules.ErrInvalid)
+		}
+		line = append(line, b)
+		if b == '\n' {
+			return line, nil
+		}
+	}
+	return nil, fmt.Errorf("%w: admission report exceeds the size limit", rules.ErrInvalid)
 }
 
 func contextError(ctx context.Context) error {

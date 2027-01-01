@@ -66,3 +66,21 @@ test('network rule update rolls back when ownership storage fails', async () => 
   await assert.rejects(rules.install([{ id: 7, action: { type: 'block' } }]), /disk full/);
   assert.deepEqual(calls[1].addRules, [{ id: 7, action: { type: 'allow' } }]);
 });
+
+test('a registry lists its own rules, and a check stops a change after the read', async () => {
+  const saved = {};
+  let rules = [{ id: 7, action: { type: 'allow' } }];
+  const storage = { get: async key => ({ [key]: saved[key] }), set: async values => { Object.assign(saved, structuredClone(values)); } };
+  const network = {
+    getDynamicRules: async () => rules,
+    updateDynamicRules: async ({ removeRuleIds, addRules = [] }) => { rules = [...rules.filter(rule => !removeRuleIds.includes(rule.id)), ...addRules]; },
+  };
+  const registry = createRuleRegistry({ network, storage, namespace: 'one' });
+  const check = () => { throw new Error('moved'); };
+  await assert.rejects(registry.install([{ id: 1 }], { check }), /moved/);
+  assert.deepEqual(await registry.list(), []);
+  await registry.install([{ id: 1 }]);
+  await createRuleRegistry({ network, storage, namespace: 'two' }).install([{ id: 2 }]);
+  await assert.rejects(registry.remove([1], { check }), /moved/);
+  assert.deepEqual(await registry.list(), [{ id: 1 }]);
+});

@@ -96,9 +96,10 @@ export function createRuleRegistry({ network, storage, namespace, scope = 'dynam
     if (!Array.isArray(values) || !values.length || values.some(value => !Number.isSafeInteger(value) || value <= 0) || new Set(values).size !== values.length) throw new PeerError('invalid', 'Invalid rule IDs');
     return values;
   };
-  async function removeOwned(owners, ids) {
+  async function removeOwned(owners, ids, check) {
     if (!ids.length) return [];
     const previous = (await get()).filter(rule => ids.includes(rule.id));
+    await check?.();
     if (!session || previous.length) await update({ removeRuleIds: ids });
     for (const ruleId of ids) delete owners[ruleId];
     try { await storage.set({ [key]: owners }); }
@@ -109,7 +110,14 @@ export function createRuleRegistry({ network, storage, namespace, scope = 'dynam
     return ids;
   }
   return {
-    install(rules) {
+    /** The browser's rules that this namespace owns. */
+    list() {
+      return serialize(storage, async () => {
+        const owners = await read();
+        return (await get()).filter(rule => owners[rule.id] === owner).map(clone);
+      });
+    },
+    install(rules, { check } = {}) {
       if (!Array.isArray(rules) || rules.some(rule => !object(rule))) throw new PeerError('invalid', 'Invalid network rules');
       const ids = ruleIds(rules.map(rule => rule.id));
       return serialize(storage, async () => {
@@ -117,6 +125,7 @@ export function createRuleRegistry({ network, storage, namespace, scope = 'dynam
         for (const ruleId of ids) if (owners[ruleId] && owners[ruleId] !== owner) throw new PeerError('denied', `Rule ${ruleId} belongs to another namespace`);
         const previous = (await get()).filter(rule => ids.includes(rule.id));
         if (session && previous.some(rule => owners[rule.id] !== owner)) throw new PeerError('denied', 'Rule ID is already in use');
+        await check?.();
         if (session) {
           const reserved = { ...owners };
           for (const ruleId of ids) reserved[ruleId] = owner;
@@ -132,12 +141,12 @@ export function createRuleRegistry({ network, storage, namespace, scope = 'dynam
         return ids;
       });
     },
-    remove(ids) {
+    remove(ids, { check } = {}) {
       ruleIds(ids);
       return serialize(storage, async () => {
         const owners = await read();
         for (const ruleId of ids) if (owners[ruleId] !== owner) throw new PeerError('denied', `Rule ${ruleId} is not owned by this namespace`);
-        return await removeOwned(owners, ids);
+        return await removeOwned(owners, ids, check);
       });
     },
     clear() {

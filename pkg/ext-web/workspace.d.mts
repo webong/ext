@@ -7,7 +7,9 @@ type RuleBackend =
   | { scope?: 'dynamic'; network: { getDynamicRules(): Promise<Record<string, unknown>[]>; updateDynamicRules(changes: RuleChanges): Promise<void> } }
   | { scope: 'session'; network: { getSessionRules(): Promise<Record<string, unknown>[]>; updateSessionRules(changes: RuleChanges): Promise<void> } };
 export function createRuleRegistry(options: RuleBackend & { storage: StorageArea; namespace: string }): {
-  install(rules: Record<string, unknown>[]): Promise<number[]>;
-  remove(ids: number[]): Promise<number[]>;
+  list(): Promise<Record<string, unknown>[]>;
+  /** `check` runs after the current rules are read and just before they change. If it throws, nothing changes. */
+  install(rules: Record<string, unknown>[], options?: { check?: () => void | Promise<void> }): Promise<number[]>;
+  remove(ids: number[], options?: { check?: () => void | Promise<void> }): Promise<number[]>;
   clear(): Promise<number[]>;
 };

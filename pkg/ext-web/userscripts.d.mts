@@ -21,3 +21,32 @@ export function createUserscriptRegistry<T = unknown>(options: {
   remove(id: string): Promise<void>;
   reconcile(): Promise<{ restored: number; removed: number }>;
 };
+
+export type UserscriptPort = {
+  sender?: { tab?: { id?: number } };
+  onMessage: { addListener(listener: (message: any) => void): void; removeListener(listener: (message: any) => void): void };
+  onDisconnect: { addListener(listener: () => void): void; removeListener(listener: () => void): void };
+  postMessage(message: unknown): void;
+  disconnect?(): void;
+};
+export type UserscriptEvent = { id: string; tabId: number } & (
+  | { type: 'connected' | 'disconnected' }
+  | { type: 'registered'; actions: string[] }
+  | { type: 'event'; name: string; data: Record<string, unknown> });
+export function createUserscriptHub(options: {
+  channel: string;
+  authorize(scriptId: string, tabId: number, port: UserscriptPort): boolean;
+  onEvent?(event: UserscriptEvent): void | Promise<void>;
+  timeoutMs?: number;
+}): {
+  attach(port: UserscriptPort): () => void;
+  describe(scriptId: string, tabId: number): { connected: boolean; actions: string[] };
+  call<T = unknown>(scriptId: string, tabId: number, action: string, input?: Record<string, unknown>): Promise<T>;
+  close(): void;
+};
+export function connectUserscript(options: {
+  port: UserscriptPort;
+  channel: string;
+  scriptId: string;
+  actions?: Record<string, (input: any) => unknown>;
+}): { emit(name: string, data?: Record<string, unknown>): void; close(): void };

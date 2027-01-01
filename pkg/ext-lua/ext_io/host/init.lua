@@ -185,11 +185,26 @@ end
 --- Host:stderr()), and the policies verify (sees the descriptor before the child starts) and
 --- authorize (each validated request). A policy returns true to allow; an error denies. Neither
 --- may block or use this host.
+---
+--- opts.sandbox confines the guest, and everything it starts, to a grant before it runs: a table
+--- { grant = {...} } with the fields of a confined launch (lib/pledge/services.md). The guest then
+--- gets only the environment named here and in the grant, no PATH. Nothing runs unconfined instead: a
+--- grant this machine cannot enforce raises a host error "unsupported", one that does not let the
+--- guest itself run "denied", a malformed one "invalid". Host:boundary() says what confines it.
 function Engine:process(descriptor, executable, opts)
   opts = opts or {}
-  return wrap(guard(self._engine.process, self._engine, encode(descriptor), executable,
+  local sandbox = opts.sandbox ~= nil and encode(opts.sandbox) or nil
+  local raw = guard(self._engine.process, self._engine, encode(descriptor), executable,
     opts.arguments, opts.environment, opts.working_directory, opts.stderr_bytes,
-    policy(opts.verify), policy(opts.authorize)))
+    policy(opts.verify), policy(opts.authorize))
+  if sandbox then
+    local ok, err = pcall(guard, raw.confine, raw, sandbox)
+    if not ok then
+      raw:destroy()
+      error(err, 0)
+    end
+  end
+  return wrap(raw)
 end
 
 --- A host for a guest library that exports the C ABI of ext_pledge_guest.h. path is an absolute path to
@@ -469,6 +484,13 @@ end
 --- What a process guest wrote to stderr, bounded and untrusted.
 function Host:stderr()
   return guard(self._host.stderr, self._host)
+end
+
+--- What confines the guest of a started host, as a table: the report of its sandbox, or
+--- { boundary = "process" } for a guest with the user's whole authority and
+--- { boundary = "in-process" } for a library in this process.
+function Host:boundary()
+  return json.decode(guard(self._host.boundary, self._host))
 end
 
 --- Frees the host. Once is enough; again is harmless. Garbage collection does it too.

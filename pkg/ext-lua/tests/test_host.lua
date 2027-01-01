@@ -268,6 +268,31 @@ case("a destroyed host refuses use", function()
   expect_host_error(function() h:start() end, "closed")
 end)
 
+for _, c in ipairs(t.fixture("host-cases.json").sandboxCases) do
+  case("sandbox case " .. c.name, function()
+    local opened, h = pcall(function()
+      if c.guest == "shared" then return engine:shared_library(descriptor, SHARED) end
+      local sandbox = c.sandbox and json.encode(c.sandbox):gsub("%$guest", function() return GUEST end) or nil
+      return engine:process(descriptor, GUEST, { sandbox = sandbox })
+    end)
+    if not opened then
+      if not host.is_host_error(h) then error(h, 0) end
+      if c.confined and h.status == "unsupported" and os.getenv("EXT_HOST_CONFINE") ~= "require" then
+        print("skip " .. c.name .. ": no sandbox driver here")
+        return
+      end
+      t.eq(h.status, c.refused)
+      return
+    end
+    t.eq(c.refused, nil, "the grant was accepted")
+    expect_host_error(function() h:boundary() end, "closed")
+    h:start(5)
+    t.eq(h:call(echo, "echo", { value = 7 }), { value = 7 })
+    t.eq(h:boundary().boundary, c.boundary)
+    h:destroy()
+  end)
+end
+
 case("stderr is kept", function()
   local h = engine:process(descriptor, GUEST)
   h:start()

@@ -86,6 +86,12 @@ public sealed unsafe class Engine
     /// PATH; the child's stderr is kept up to <paramref name="stderrBytes"/>. <paramref name="verify"/>
     /// sees the descriptor before the child starts and <paramref name="authorize"/> each validated
     /// request; null allows, and an exception denies. Neither may block or use this host.
+    /// <paramref name="sandbox"/> confines the guest, and everything it starts, to a grant before it
+    /// runs: <c>{"grant": {...}}</c> with the fields of a confined launch (lib/pledge/services.md). The
+    /// guest then gets only the environment named here and in the grant, no PATH. Nothing runs
+    /// unconfined instead: a grant this machine cannot enforce throws <see cref="HostException"/>
+    /// unsupported, one that does not let the guest itself run denied, a malformed one invalid.
+    /// <see cref="Host.Boundary"/> says what confines it.
     /// </summary>
     public Host Process(
         JsonNode descriptor,
@@ -95,7 +101,8 @@ public sealed unsafe class Engine
         string? workingDirectory = null,
         uint stderrBytes = 4096,
         Policy? verify = null,
-        Policy? authorize = null)
+        Policy? authorize = null,
+        JsonNode? sandbox = null)
     {
         using var strings = new Utf8Strings();
         var launch = new ExtProcessLaunch
@@ -114,7 +121,20 @@ public sealed unsafe class Engine
             Config = &launch,
             ConfigSize = (nuint)sizeof(ExtProcessLaunch),
         };
-        return new Host(this, Encode(descriptor), &backend, verify, authorize, null);
+        var host = new Host(this, Encode(descriptor), &backend, verify, authorize, null);
+        if (sandbox is not null)
+        {
+            try
+            {
+                host.Confine(Encode(sandbox));
+            }
+            catch
+            {
+                host.Dispose();
+                throw;
+            }
+        }
+        return host;
     }
 
     /// <summary>
@@ -845,6 +865,58 @@ public sealed unsafe class Host : IDisposable
                 throw new HostException(status, "stderr");
             }
             return buffer.AsSpan(0, (int)Math.Min(length, (nuint)StderrCapacity)).ToArray();
+        }
+        finally
+        {
+            Leave();
+        }
+    }
+
+    internal void Confine(byte[] sandbox)
+    {
+        var h = Enter("sandbox");
+        try
+        {
+            int status;
+            fixed (byte* data = sandbox)
+            {
+                status = api.SetSandbox(h, data, (nuint)sandbox.Length);
+            }
+            if (status != 0)
+            {
+                throw new HostException(status, "sandbox");
+            }
+        }
+        finally
+        {
+            Leave();
+        }
+    }
+
+    /// <summary>
+    /// What confines the guest of a started host: the report of its sandbox, or
+    /// <c>{"boundary":"process"}</c> for a guest with the user's whole authority and
+    /// <c>{"boundary":"in-process"}</c> for a library in this process.
+    /// </summary>
+    public JsonObject Boundary()
+    {
+        var h = Enter("boundary");
+        try
+        {
+            var report = default(ExtBuffer);
+            var status = api.Boundary(h, &report);
+            if (status != 0)
+            {
+                throw new HostException(status, "boundary");
+            }
+            try
+            {
+                return JsonNode.Parse(new ReadOnlySpan<byte>(report.Data, checked((int)report.Len)))!.AsObject();
+            }
+            finally
+            {
+                api.BufferFree(&report);
+            }
         }
         finally
         {

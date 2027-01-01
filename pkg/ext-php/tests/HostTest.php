@@ -93,6 +93,45 @@ final class HostTest extends TestCase
         }
     }
 
+    public function testSandboxCases(): void
+    {
+        $engine = self::engine('EXT_GO_GUEST', 'EXT_GO_SHARED');
+        if ($engine === null) {
+            return;
+        }
+        $spec = self::fixture('host-cases.json');
+        $descriptor = self::fixture($spec->descriptor);
+        $guest = (string) getenv('EXT_GO_GUEST');
+        $real = str_replace('\\', '/', (string) realpath($guest));
+        foreach ($spec->sandboxCases as $case) {
+            $sandbox = isset($case->sandbox) ? Json::decode(str_replace('$guest', $real, Json::encode($case->sandbox))) : null;
+            try {
+                $h = ($case->guest ?? '') === 'shared'
+                    ? $engine->sharedLibrary($descriptor, (string) getenv('EXT_GO_SHARED'))
+                    : $engine->process($descriptor, $guest, sandbox: $sandbox);
+            } catch (HostError $e) {
+                if (isset($case->confined) && $e->status === 'unsupported' && getenv('EXT_HOST_CONFINE') !== 'require') {
+                    fwrite(STDERR, "skip {$case->name}: no sandbox driver here\n");
+                    continue;
+                }
+                self::assertSame($case->refused ?? null, $e->status, $case->name);
+                continue;
+            }
+            self::assertTrue(!isset($case->refused), "{$case->name}: the grant was accepted");
+            try {
+                $h->boundary();
+                $early = 'ok';
+            } catch (HostError $e) {
+                $early = $e->status;
+            }
+            self::assertSame('closed', $early, $case->name);
+            $h->start(5.0);
+            self::assertSame(7, $h->call($spec->contract, 'echo', ['value' => 7])->value, $case->name);
+            self::assertSame($case->boundary, $h->boundary()->boundary, $case->name);
+            $h->destroy();
+        }
+    }
+
     private function runCase(Engine $engine, string $guest, string $path, \stdClass $descriptor, \stdClass $contract, \stdClass $case): void
     {
         $d = Json::decode(Json::encode($descriptor));

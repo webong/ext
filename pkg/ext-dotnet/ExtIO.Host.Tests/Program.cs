@@ -235,6 +235,44 @@ foreach (var guestKind in spec["guests"]!.AsArray().Select(g => g!.GetValue<stri
     }
 }
 
+foreach (var c in spec["sandboxCases"]!.AsArray().Select(c => c!.AsObject()))
+{
+    Test($"sandbox case {c["name"]}", () =>
+    {
+        var sandbox = c["sandbox"] is JsonNode s
+            ? JsonNode.Parse(s.ToJsonString().Replace("$guest", Path.GetFullPath(guest).Replace('\\', '/')))
+            : null;
+        Host h;
+        try
+        {
+            h = c["guest"]?.GetValue<string>() == "shared"
+                ? engine.SharedLibrary(descriptor, shared)
+                : engine.Process(descriptor, guest, sandbox: sandbox);
+        }
+        catch (HostException e)
+        {
+            if (c["confined"] is not null && e.Status == "unsupported" &&
+                Environment.GetEnvironmentVariable("EXT_HOST_CONFINE") != "require")
+            {
+                Console.WriteLine($"skip {c["name"]}: no sandbox driver here");
+                return;
+            }
+            Check(e.Status == c["refused"]?.GetValue<string>(), $"refused as {e.Status}, want {c["refused"]}");
+            return;
+        }
+        using (h)
+        {
+            Check(c["refused"] is null, "the grant was accepted");
+            Check(Throws<HostException>(() => h.Boundary(), "boundary before start").Status == "closed", "boundary before start");
+            h.Start(TimeSpan.FromSeconds(5));
+            var answer = h.Call(contractName, contractVersion, "echo", new JsonObject { ["value"] = 7 });
+            Check(answer?["value"]?.GetValue<int>() == 7, $"echo: {answer}");
+            var boundary = h.Boundary()["boundary"]!.GetValue<string>();
+            Check(boundary == c["boundary"]!.GetValue<string>(), $"boundary {boundary}, want {c["boundary"]}");
+        }
+    });
+}
+
 void RunCall(Host h, int i, JsonObject step)
 {
     var where = $"step {i} ({step["call"]})";

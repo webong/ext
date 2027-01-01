@@ -84,6 +84,8 @@ typedef struct {
   void (*destroy)(ext_pledge_host *);
   ext_pledge_host_state (*state)(ext_pledge_host *);
   ext_pledge_status (*stderr_copy)(ext_pledge_host *, uint8_t *, size_t, size_t *);
+  ext_pledge_status (*set_sandbox)(ext_pledge_host *, const uint8_t *, size_t);
+  ext_pledge_status (*boundary)(ext_pledge_host *, ext_pledge_buffer *);
   void (*buffer_free)(ext_pledge_buffer *);
   ext_pledge_status (*shared_library)(const ext_pledge_shared_library_options *, ext_pledge_backend_extension_context *);
   ext_pledge_status (*set_services)(ext_pledge_host *, const ext_pledge_host_services *);
@@ -274,6 +276,8 @@ static int core_open(lua_State *L) {
   RESOLVE(destroy, "ext_pledge_host_destroy");
   RESOLVE(state, "ext_pledge_host_get_state");
   RESOLVE(stderr_copy, "ext_pledge_host_process_stderr");
+  RESOLVE(set_sandbox, "ext_pledge_host_set_sandbox");
+  RESOLVE(boundary, "ext_pledge_host_boundary");
   RESOLVE(buffer_free, "ext_pledge_buffer_free");
   RESOLVE(shared_library, "ext_pledge_shared_library_backend_create");
   RESOLVE(set_services, "ext_pledge_host_set_services");
@@ -1343,6 +1347,27 @@ static int host_stderr(lua_State *L) {
   return 1;
 }
 
+/* host:confine(sandbox): confines the guest to the grant of a JSON launch, before start and once */
+static int host_confine(lua_State *L) {
+  host_ud *h = enter(L, "sandbox");
+  size_t len;
+  const char *sandbox = luaL_checklstring(L, 2, &len);
+  ext_pledge_status s = h->api->set_sandbox(h->handle, (const uint8_t *)sandbox, len);
+  if (s) return raise_status(L, s, "sandbox");
+  return 0;
+}
+
+/* host:boundary() -> the JSON boundary report of a ready host */
+static int host_boundary(lua_State *L) {
+  host_ud *h = enter(L, "boundary");
+  ext_pledge_buffer out = {NULL, 0};
+  ext_pledge_status s = h->api->boundary(h->handle, &out);
+  if (s) return raise_status(L, s, "boundary");
+  lua_pushlstring(L, (const char *)out.data, out.len);
+  h->api->buffer_free(&out);
+  return 1;
+}
+
 /* host:destroy(): frees the host once; again is harmless. Also __gc and __close. */
 static void unref(lua_State *L, int *ref) {
   if (*ref != LUA_NOREF) luaL_unref(L, LUA_REGISTRYINDEX, *ref);
@@ -1792,6 +1817,7 @@ static const luaL_Reg engine_methods[] = {
 static const luaL_Reg host_methods[] = {
     {"start", host_start},     {"call_json", host_call_json}, {"invoke", host_invoke},
     {"drain", host_drain},     {"close", host_close},         {"state", host_state},
+    {"confine", host_confine}, {"boundary", host_boundary},
     {"stderr", host_stderr},   {"destroy", host_destroy},     {"destroyed", host_destroyed},
     {"serve", host_serve},     {"serve_reverse", host_serve_reverse}, {"attach", host_attach},
     {"open_stream", host_open_stream},

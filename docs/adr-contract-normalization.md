@@ -73,9 +73,12 @@ knowing whether CTX, CTN, or CTO exists.
    request and result are the envelopes' `data`, always objects. A result has the outcome `ok`;
    a failed call has no envelope, it fails with an error code of the contract. The host chooses
    the `claim` of an `execute`: an ID of the work, and in a session every call has the one the
-   session was opened with. The items of an `ext.stream/v1` stream are not wrapped. `ext.action/v1`
-   and `ext.intelligence.*` use the envelope. `ext.sandbox.admission/v1` and
-   `ext.content.verify/v1` do not yet.
+   session was opened with. An operation that judges something has the verb `verify`, and its
+   outcome is what it found (`pass`, `fail`, `unsupported` or `unknown`) in place of `ok`: its
+   `outcome` in `contract.json` says which field of the result decides it, so the two never
+   differ. A `verify` may have a claim. The items of an `ext.stream/v1` stream are not wrapped. `ext.action/v1`,
+   `ext.intelligence.*`, `ext.sandbox.admission/v1` (`execute`) and `ext.content.verify/v1`
+   (`verify`) use the envelope.
 
 ## Normalization table
 

@@ -68,11 +68,25 @@ func TestDescriptorIsThePackageDeclaration(t *testing.T) {
 
 func TestVerifyServesTheContractsErrorCodes(t *testing.T) {
 	t.Setenv("EXT_HOME", t.TempDir())
+	file := filepath.Join(t.TempDir(), "x.wasm")
+	if err := os.WriteFile(file, []byte("payload"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	quoted, err := json.Marshal(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in := func(data string) string {
+		return `{"apiVersion":"ext.io/v1","kind":"request","verb":"verify","capability":"ext.content.verify/v1","data":` + data + `}`
+	}
 	for name, test := range map[string]struct{ payload, code string }{
 		"malformed":     {`{"file":`, "invalid"},
-		"unknown field": {`{"file":"/x.wasm","timeoutMs":1000,"args":[]}`, "invalid"},
-		"relative":      {`{"file":"x.wasm","timeoutMs":1000}`, "invalid"},
-		"unreadable":    {`{"file":"/nonexistent/x.wasm","timeoutMs":1000}`, "invalid"},
+		"unknown field": {in(`{"file":"/x.wasm","timeoutMs":1000,"args":[]}`), "invalid"},
+		"relative":      {in(`{"file":"x.wasm","timeoutMs":1000}`), "invalid"},
+		"unreadable":    {in(`{"file":"/nonexistent/x.wasm","timeoutMs":1000}`), "invalid"},
+		"no evaluator":  {in(`{"file":` + string(quoted) + `,"timeoutMs":1000}`), "unavailable"},
+		"no envelope":   {`{"file":` + string(quoted) + `,"timeoutMs":1000}`, "invalid"},
+		"no data":       {in("null"), "invalid"},
 	} {
 		_, err := verify(t.Context(), json.RawMessage(test.payload))
 		var remote *pledge.RemoteError

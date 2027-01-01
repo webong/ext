@@ -6,7 +6,6 @@
 package entry
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -85,13 +84,16 @@ func descriptor() pledge.Descriptor {
 	return d
 }
 
-// verify serves ext.content.verify/v1 run. A failure is a RemoteError with the contract's stable code.
+// verify serves ext.content.verify/v1 run: an ext.io/v1 envelope in and one out, whose outcome is
+// the verdict. A failure is a RemoteError with the contract's stable code.
 func verify(ctx context.Context, payload json.RawMessage) (any, error) {
-	var request contentverify.Request
-	decoder := json.NewDecoder(bytes.NewReader(payload))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&request); err != nil || decoder.More() {
+	var envelope contentverify.RequestEnvelope[contentverify.Request]
+	if err := pledge.Decode(payload, &envelope); err != nil {
 		return nil, &pledge.RemoteError{Code: contentverify.CodeInvalid, Message: "malformed verify request"}
+	}
+	request, err := envelope.Open(contentverify.OperationRun)
+	if err != nil {
+		return nil, &pledge.RemoteError{Code: contentverify.CodeInvalid, Message: err.Error()}
 	}
 	result, err := app.Verify(ctx, request)
 	if err != nil {
@@ -105,5 +107,5 @@ func verify(ctx context.Context, payload json.RawMessage) (any, error) {
 		}
 		return nil, &pledge.RemoteError{Code: failure.Code, Message: strings.ToValidUTF8(message, "?")}
 	}
-	return result, nil
+	return contentverify.NewResponse(contentverify.OperationRun, result), nil
 }

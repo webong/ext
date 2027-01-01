@@ -11,7 +11,8 @@ The generator reads only the first two and writes types, never behaviour: the bo
 in the schema, which the implementation's tests check the cases against. The exception is a
 contract that travels in ext.io/v1 envelopes ("envelope": "ext.io/v1", and a "verb" for each
 operation): its binding also has the envelopes, which are the same for every contract, and
-their checks.
+their checks. An operation with the verb "verify" says in "outcome" which field of its result
+is the envelope's outcome, and what each value of that field is called there.
 
   scripts/contractgen.py go <contract-dir> --package <name> --out <file>
   scripts/contractgen.py go <contract-dir> --package <name> --out <file> --check
@@ -135,12 +136,12 @@ var ErrEnvelope = errors.New("invalid ext.io/v1 envelope")
 // Verb is the verb of an operation's envelopes.
 func Verb(operation string) string {
 	switch operation {
-%s	}
+%(verbs)s	}
 	return ""
 }
 
-// RequestEnvelope is an operation's request as it travels. Every verb but observe
-// carries a claim, the host's ID of the work.
+// RequestEnvelope is an operation's request as it travels. To execute takes a claim,
+// the host's ID of the work; to verify may have one; to observe or prepare has none.
 type RequestEnvelope[Data any] struct {
 	APIVersion string `json:"apiVersion"`
 	Kind       string `json:"kind"`
@@ -151,10 +152,10 @@ type RequestEnvelope[Data any] struct {
 }
 
 // NewRequest puts an operation's request in its envelope. A request that only
-// observes leaves the claim out.
+// observes or prepares leaves the claim out.
 func NewRequest[Data any](operation, claim string, data Data) RequestEnvelope[Data] {
 	verb := Verb(operation)
-	if verb == "observe" {
+	if verb == "observe" || verb == "prepare" {
 		claim = ""
 	}
 	return RequestEnvelope[Data]{APIVersion: EnvelopeVersion, Kind: "request", Verb: verb, Capability: Protocol, Claim: claim, Data: &data}
@@ -168,7 +169,7 @@ func (r RequestEnvelope[Data]) Open(operation string) (data Data, err error) {
 		return data, fmt.Errorf("%%w: not a request for %%q", ErrEnvelope, operation)
 	case r.Capability != Protocol:
 		return data, fmt.Errorf("%%w: capability %%q is not %%s", ErrEnvelope, r.Capability, Protocol)
-	case (verb == "observe") != (r.Claim == "") || len(r.Claim) > 1024 || strings.ContainsFunc(r.Claim, func(c rune) bool { return c < 0x20 || c == 0x7f }):
+	case verb == "execute" && r.Claim == "" || (verb == "observe" || verb == "prepare") && r.Claim != "" || len(r.Claim) > 1024 || strings.ContainsFunc(r.Claim, func(c rune) bool { return c < 0x20 || c == 0x7f }):
 		return data, fmt.Errorf("%%w: claim", ErrEnvelope)
 	}
 	return *r.Data, nil
@@ -186,12 +187,12 @@ type ResponseEnvelope[Data any] struct {
 
 // NewResponse puts an operation's result in its envelope.
 func NewResponse[Data any](operation string, data Data) ResponseEnvelope[Data] {
-	return ResponseEnvelope[Data]{APIVersion: EnvelopeVersion, Kind: "response", Verb: Verb(operation), Outcome: "ok", Data: &data}
+	return ResponseEnvelope[Data]{APIVersion: EnvelopeVersion, Kind: "response", Verb: Verb(operation), Outcome: %(new)s, Data: &data}
 }
 
 // Open returns the data of a result of the operation.
 func (r ResponseEnvelope[Data]) Open(operation string) (data Data, err error) {
-	if verb := Verb(operation); r.APIVersion != EnvelopeVersion || r.Kind != "response" || verb == "" || r.Verb != verb || r.Outcome != "ok" || r.Data == nil {
+	if verb := Verb(operation); r.APIVersion != EnvelopeVersion || r.Kind != "response" || verb == "" || r.Verb != verb || r.Data == nil || r.Outcome != %(read)s {
 		return data, fmt.Errorf("%%w: not a result of %%q", ErrEnvelope, operation)
 	}
 	return *r.Data, nil
@@ -200,10 +201,38 @@ func (r ResponseEnvelope[Data]) Open(operation string) (data Data, err error) {
 """
 
 
+OUTCOME = """// outcome is the outcome of an envelope with this result. It is never one the
+// result itself does not say.
+func outcome(data any) string {
+	if judged, ok := data.(interface{ Outcome() string }); ok {
+		return judged.Outcome()
+	}
+	return "ok"
+}
+
+"""
+
+
+def emit_outcome(op, defs, out):
+    field, values = op["outcome"]["field"], op["outcome"]["values"]
+    kind = ref_name(defs[op["result"]]["properties"][field])
+    if sorted(values) != sorted(defs[kind]["enum"]) or field not in defs[op["result"]].get("required", []):
+        raise Fail("%s: the outcome needs a value for every %s, which the result requires" % (op["name"], kind))
+    bad = set(values.values()) - {"satisfied", "not_satisfied", "pass", "fail", "unsupported", "unknown"}
+    if bad:
+        raise Fail("%s: %s is no outcome of verify" % (op["name"], ", ".join(sorted(bad))))
+    name = pascal(op["result"])
+    out.append("// Outcome is the outcome of the result's envelope, empty when the result has none.\n")
+    out.append("func (r %s) Outcome() string {\n\tswitch r.%s {\n" % (name, pascal(field)))
+    for value, result in values.items():
+        out.append("\tcase %s:\n\t\treturn %s\n" % (json.dumps(value), json.dumps(result)))
+    out.append('\t}\n\treturn ""\n}\n\n')
+
+
 def emit_envelope(contract, defs, out):
     if contract["envelope"] != "ext.io/v1":
         raise Fail("unsupported envelope %s" % contract["envelope"])
-    verbs = {}
+    verbs, judged = {}, []
     for op in contract["operations"]:
         if op.get("verb") not in ("observe", "prepare", "execute", "verify"):
             raise Fail("%s: an operation in an envelope needs a verb" % op["name"])
@@ -211,7 +240,19 @@ def emit_envelope(contract, defs, out):
             if defs[name].get("type") != "object":
                 raise Fail("%s: an envelope's data is an object, %s is not" % (op["name"], name))
         verbs.setdefault(op["verb"], []).append("Operation" + pascal(op["name"]))
-    out.append(ENVELOPE % "".join('\tcase %s:\n\t\treturn "%s"\n' % (", ".join(names), verb) for verb, names in verbs.items()))
+        if ("outcome" in op) != (op["verb"] == "verify"):
+            raise Fail("%s: an operation that verifies, and no other, says what its outcome is" % op["name"])
+        if "outcome" in op:
+            judged.append(op)
+    out.append(ENVELOPE % {
+        "verbs": "".join('\tcase %s:\n\t\treturn "%s"\n' % (", ".join(names), verb) for verb, names in verbs.items()),
+        "new": "outcome(data)" if judged else '"ok"',
+        "read": "outcome(*r.Data)" if judged else '"ok"',
+    })
+    if judged:
+        out.append(OUTCOME)
+    for op in judged:
+        emit_outcome(op, defs, out)
 
 
 def generate(directory, package, source):

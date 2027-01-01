@@ -3,7 +3,12 @@
 // Package contentverify is the Go binding of ext.content.verify/v1.
 package contentverify
 
-import "encoding/json"
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+)
 
 const (
 	ContractName    = "ext.content.verify"
@@ -21,6 +26,106 @@ const (
 	CodeUnavailable = "unavailable"
 	CodeCanceled    = "canceled"
 )
+
+// Protocol names the contract in an envelope and in a package's entrypoint.
+const Protocol = ContractName + "/" + ContractVersion
+
+// EnvelopeVersion is the apiVersion of an envelope.
+const EnvelopeVersion = "ext.io/v1"
+
+// ErrEnvelope reports an envelope that is not one of the operation's.
+var ErrEnvelope = errors.New("invalid ext.io/v1 envelope")
+
+// Verb is the verb of an operation's envelopes.
+func Verb(operation string) string {
+	switch operation {
+	case OperationRun:
+		return "verify"
+	}
+	return ""
+}
+
+// RequestEnvelope is an operation's request as it travels. To execute takes a claim,
+// the host's ID of the work; to verify may have one; to observe or prepare has none.
+type RequestEnvelope[Data any] struct {
+	APIVersion string `json:"apiVersion"`
+	Kind       string `json:"kind"`
+	Verb       string `json:"verb"`
+	Capability string `json:"capability"`
+	Claim      string `json:"claim,omitempty"`
+	Data       *Data  `json:"data"`
+}
+
+// NewRequest puts an operation's request in its envelope. A request that only
+// observes or prepares leaves the claim out.
+func NewRequest[Data any](operation, claim string, data Data) RequestEnvelope[Data] {
+	verb := Verb(operation)
+	if verb == "observe" || verb == "prepare" {
+		claim = ""
+	}
+	return RequestEnvelope[Data]{APIVersion: EnvelopeVersion, Kind: "request", Verb: verb, Capability: Protocol, Claim: claim, Data: &data}
+}
+
+// Open returns the data of a request for the operation.
+func (r RequestEnvelope[Data]) Open(operation string) (data Data, err error) {
+	verb := Verb(operation)
+	switch {
+	case r.APIVersion != EnvelopeVersion || r.Kind != "request" || verb == "" || r.Verb != verb || r.Data == nil:
+		return data, fmt.Errorf("%w: not a request for %q", ErrEnvelope, operation)
+	case r.Capability != Protocol:
+		return data, fmt.Errorf("%w: capability %q is not %s", ErrEnvelope, r.Capability, Protocol)
+	case verb == "execute" && r.Claim == "" || (verb == "observe" || verb == "prepare") && r.Claim != "" || len(r.Claim) > 1024 || strings.ContainsFunc(r.Claim, func(c rune) bool { return c < 0x20 || c == 0x7f }):
+		return data, fmt.Errorf("%w: claim", ErrEnvelope)
+	}
+	return *r.Data, nil
+}
+
+// ResponseEnvelope is an operation's result as it travels. A failed operation has
+// none: it fails with a code of the contract.
+type ResponseEnvelope[Data any] struct {
+	APIVersion string `json:"apiVersion"`
+	Kind       string `json:"kind"`
+	Verb       string `json:"verb"`
+	Outcome    string `json:"outcome"`
+	Data       *Data  `json:"data"`
+}
+
+// NewResponse puts an operation's result in its envelope.
+func NewResponse[Data any](operation string, data Data) ResponseEnvelope[Data] {
+	return ResponseEnvelope[Data]{APIVersion: EnvelopeVersion, Kind: "response", Verb: Verb(operation), Outcome: outcome(data), Data: &data}
+}
+
+// Open returns the data of a result of the operation.
+func (r ResponseEnvelope[Data]) Open(operation string) (data Data, err error) {
+	if verb := Verb(operation); r.APIVersion != EnvelopeVersion || r.Kind != "response" || verb == "" || r.Verb != verb || r.Data == nil || r.Outcome != outcome(*r.Data) {
+		return data, fmt.Errorf("%w: not a result of %q", ErrEnvelope, operation)
+	}
+	return *r.Data, nil
+}
+
+// outcome is the outcome of an envelope with this result. It is never one the
+// result itself does not say.
+func outcome(data any) string {
+	if judged, ok := data.(interface{ Outcome() string }); ok {
+		return judged.Outcome()
+	}
+	return "ok"
+}
+
+// Outcome is the outcome of the result's envelope, empty when the result has none.
+func (r Result) Outcome() string {
+	switch r.Verdict {
+	case "PASS":
+		return "pass"
+	case "FAIL":
+		return "fail"
+	case "UNSUPPORTED":
+		return "unsupported"
+	case "TIMEOUT":
+		return "unknown"
+	}
+	return ""
+}
 
 // Verdict: What running the content showed. UNSUPPORTED means nothing could be checked, for example because no evaluator or no control service was available; the content did not run.
 type Verdict string

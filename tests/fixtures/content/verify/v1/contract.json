@@ -2,11 +2,22 @@
   "contract": "ext.content.verify",
   "version": "v1",
   "schema": "schema.json",
+  "envelope": "ext.io/v1",
   "operations": [
     {
       "name": "run",
+      "verb": "verify",
       "request": "Request",
-      "result": "Result"
+      "result": "Result",
+      "outcome": {
+        "field": "verdict",
+        "values": {
+          "PASS": "pass",
+          "FAIL": "fail",
+          "UNSUPPORTED": "unsupported",
+          "TIMEOUT": "unknown"
+        }
+      }
     }
   ],
   "errors": [

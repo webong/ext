@@ -190,8 +190,13 @@ internal interface IWindowNative
     void Enumerate(uint? processId, Func<nint, bool> visit);
     bool MatchesIdentity(NativeWindow window);
     bool CaptureAllowed(nint window);
-    SurfacePoint WindowClientPoint(nint window, SurfacePoint screen);
-    void SendWindowButton(nint window, SurfacePoint point, PointerButton button, bool down, uint timeoutMS);
+    nint HitWindow(NativeWindow window, SurfacePoint screen);
+    SurfacePoint ToClient(nint window, SurfacePoint screen);
+    nint KeyboardWindow(NativeWindow window);
+    bool Responds(nint window);
+    bool Post(nint window, uint message, nuint wParam, nint lParam);
+    ushort ScanCode(ushort virtualKey);
+    void Activate(nint window);
     byte[] Capture(NativeWindow window, int maxBytes, CancellationToken token);
     nint Foreground();
     bool KeyboardTargets(nint window);

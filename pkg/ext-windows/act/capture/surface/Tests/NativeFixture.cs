@@ -83,7 +83,7 @@ internal static class NativeFixture
 
         if (packagePeer)
         {
-            await PackagePeerFixture.Run(selected, fixture, first, second);
+            await PackagePeerFixture.Run(selected, fixture, first, second, editor);
             Console.WriteLine("PASS the installed surface guest used an authenticated peer with real Windows window isolation");
             return;
         }
@@ -97,7 +97,7 @@ internal static class NativeFixture
         Console.WriteLine("PASS real Windows observation, capture, pixel and byte bounds, and stale references");
     }
 
-    private static async Task WaitForText(nint editor, string expected)
+    internal static async Task WaitForText(nint editor, string expected)
     {
         var text = new StringBuilder(32);
         for (var attempt = 0; attempt < 100; attempt++)
@@ -140,8 +140,9 @@ internal static class NativeFixture
         private readonly bool receivePointer;
         internal Task<(nint, nint, nint)> Ready => ready.Task;
         private WindowProcedure? firstProcedure, secondProcedure;
-        private readonly ConcurrentQueue<(nint Window, uint Message)> buttonMessages = new();
-        internal (nint Window, uint Message)[] ButtonMessages => buttonMessages.ToArray();
+        private readonly ConcurrentQueue<(nint Window, uint Message, nuint WParam, nint LParam)> pointerMessages = new();
+        // Moves with no button held are left out, since the person's own pointer sends them too.
+        internal (nint Window, uint Message, nuint WParam, nint LParam)[] PointerMessages => pointerMessages.ToArray();
         internal bool SwitchFocusOnPress { get; set; }
 
         internal bool Protect(nint window, bool protect) => Invoke(() => SetWindowDisplayAffinity(window, protect ? 1u : 0u));
@@ -149,21 +150,23 @@ internal static class NativeFixture
         internal bool Minimize(nint window, bool minimize) => Invoke(() => { ShowWindow(window, minimize ? 7 : 4); return IsIconic(window) == minimize; });
         internal bool Close(nint window) => Invoke(() => DestroyWindow(window));
         internal bool Exists(nint window) => IsWindow(window);
+        internal bool Edit(nint editor) => Invoke(() => { SetFocus(editor); return true; });
+        internal nint Front() => GetForegroundWindow();
 
-        private WindowProcedure ObserveButtons(nint window, nint other)
+        private WindowProcedure ObservePointer(nint window, nint other)
         {
             nint original = 0;
             WindowProcedure callback = (hwnd, message, wParam, lParam) =>
             {
-                if (message is 0x0201 or 0x0202)
+                if (message is 0x0201 or 0x0202 or 0x020a or 0x020e || message == 0x0200 && wParam != 0)
                 {
-                    buttonMessages.Enqueue((hwnd, message));
+                    pointerMessages.Enqueue((hwnd, message, wParam, lParam));
                     if (message == 0x0201 && SwitchFocusOnPress) SetForegroundWindow(other);
                 }
                 return CallWindowProcW(original, hwnd, message, wParam, lParam);
             };
             original = SetWindowLongPtrW(window, -4, Marshal.GetFunctionPointerForDelegate(callback));
-            if (original == 0) throw new Exception("Could not observe fixture button messages.");
+            if (original == 0) throw new Exception("Could not observe fixture pointer messages.");
             return callback;
         }
 
@@ -211,8 +214,8 @@ internal static class NativeFixture
             {
                 if (first != 0 && second != 0 && Environment.Is64BitProcess)
                 {
-                    firstProcedure = ObserveButtons(first, second);
-                    secondProcedure = ObserveButtons(second, first);
+                    firstProcedure = ObservePointer(first, second);
+                    secondProcedure = ObservePointer(second, first);
                 }
                 ready.SetResult((first, second, editor));
             }

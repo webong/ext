@@ -92,6 +92,7 @@ object. Start a new guest session to bind another target.
 | `ax-read` | `window`, `element`, `attribute` | `value`, nullable |
 | `ax-set` | `window`, `element`, `attribute`, `value` | `{}` |
 | `ax-perform` | `window`, `element`, `action` | `{}` |
+| `activate` | `window` | `{}` |
 | `close` | `window` | `{}` |
 
 A window candidate has `window`, `id`, `pid` and `bounds`. A window description
@@ -117,6 +118,15 @@ in the process. Darwin also reports `keyboard: unsupported`. AppKit routes poste
 current key responder at dispatch. A focus change after posting can send a key
 to another window even when the event carries the approved window's number.
 [Apple's AppKit key-event dispatch guide](https://developer.apple.com/library/archive/documentation/Cocoa/Conceptual/EventOverview/HandlingKeyEvents/HandlingKeyEvents.html)
+
+On a desktop in use, the Windows guest takes every input kind and addresses each message to the selected
+window or the control of it that is under the point or has the keyboard. A key with `modifiers` returns
+`unsupported`, because a message doesn't change the keyboard's state. See
+[Windows input](../../../../../pkg/ext-windows/act/capture/surface/Guest/README.md#windows-input).
+
+`activate` asks the system to put the window in front, where input requires it to be. It returns `denied` when
+the system keeps another window there. A guest that can't do it doesn't declare the operation. The Windows
+guest declares it.
 
 The scoped Accessibility API can read and change supported attributes of observed
 elements, subject to native grants. When a retained element exposes a writable

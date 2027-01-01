@@ -291,6 +291,7 @@ static const struct rule {
     {SESSION_CONTRACT, "ax-read", " window element attribute ", "window", 0, check_ax_read},
     {SESSION_CONTRACT, "ax-set", " window element attribute value ", "window", 0, check_ax_set},
     {SESSION_CONTRACT, "ax-perform", " window element action ", "window", 0, check_ax_perform},
+    {SESSION_CONTRACT, "activate", " window ", "window", 0, NULL},
     {SESSION_CONTRACT, "close", " window ", "window", 0, NULL},
     {CONTROL_CONTRACT, "capture", " target max_pixels max_bytes timeout_ms ", NULL, 3600000, check_target_capture},
     {CONTROL_CONTRACT, "input", " target input max_text_runes timeout_ms ", NULL, 3600000, check_target_input},

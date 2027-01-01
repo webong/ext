@@ -15,7 +15,7 @@ final class WamrNative {
     private WamrNative() {}
 
     static native long create(byte[] module, byte[] descriptor, int memoryPages, int stack,
-            long instructionLimit, int maxDiagnostic, boolean wantDiagnostic, WamrPluginHost owner)
+            long instructionLimit, int maxDiagnostic, boolean wantDiagnostic, WamrHost owner)
             throws WamrException;
 
     static native void start(long handle, int timeoutMilliseconds) throws WamrException;

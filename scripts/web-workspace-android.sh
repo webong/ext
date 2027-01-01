@@ -30,7 +30,7 @@ if [[ -z "$without_androidx" ]]; then
   : "${EXT_ANDROIDX_CLASSPATH:?provide AndroidX WebKit and runtime dependency AARs or JARs}"
 fi
 work="$(mktemp -d "${TMPDIR:-/tmp}/ext-workspace-android.XXXXXX")"
-package=io.ext.web.workspacetest
+package=io.ext.kit.web.workspacetest
 installed=""
 cleanup() {
   if [[ -n "$installed" ]]; then "$adb" uninstall "$package" >/dev/null 2>&1 || true; fi
@@ -39,10 +39,10 @@ cleanup() {
 trap cleanup EXIT
 if [[ -z "$build_only" ]]; then "$adb" get-state >/dev/null; fi
 mkdir -p "$work/classes" "$work/dex"
-sources=(pkg/ext-android/web/src/androidTest/java/io/ext/web/workspacetest/*.java
-  pkg/ext-android/web/src/androidTest/java/io/ext/web/android/*.java
-  pkg/ext-android/web/src/test/java/io/ext/web/CookieQueryChecks.java
-  pkg/ext-android/web/src/test/java/io/ext/web/ExtensionArtifactChecks.java)
+sources=(pkg/ext-android/web/src/androidTest/java/io/ext/kit/web/workspacetest/*.java
+  pkg/ext-android/web/src/androidTest/java/io/ext/kit/web/android/*.java
+  pkg/ext-android/web/src/test/java/io/ext/kit/web/CookieQueryChecks.java
+  pkg/ext-android/web/src/test/java/io/ext/kit/web/ExtensionArtifactChecks.java)
 classpath="$platform"
 inputs=()
 if [[ -n "$aar" ]]; then
@@ -51,8 +51,8 @@ if [[ -n "$aar" ]]; then
   classpath="$classpath:$work/sdk.jar"
   inputs+=("$work/sdk.jar")
 else
-  sources+=(pkg/ext-android/web/src/main/java/io/ext/web/*.java
-    pkg/ext-android/web/src/android/java/io/ext/web/android/*.java)
+  sources+=(pkg/ext-android/web/src/main/java/io/ext/kit/web/*.java
+    pkg/ext-android/web/src/android/java/io/ext/kit/web/android/*.java)
 fi
 javac --release 17 -Xlint:all -Werror -classpath "$classpath" -d "$work/classes" "${sources[@]}"
 inputs+=($(find "$work/classes" -name '*.class'))
@@ -77,7 +77,7 @@ if [[ -z "$without_androidx" ]]; then
 fi
 if [[ -n "$minify" ]]; then
   cat >>"$work/consumer.pro" <<'RULES'
--keep public class io.ext.web.workspacetest.TestActivity { public <init>(); }
+-keep public class io.ext.kit.web.workspacetest.TestActivity { public <init>(); }
 -dontwarn androidx.annotation.**
 RULES
   java -cp "$build_tools/lib/d8.jar" com.android.tools.r8.R8 --release \

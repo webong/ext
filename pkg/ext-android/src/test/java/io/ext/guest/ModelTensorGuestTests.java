@@ -1,11 +1,11 @@
 package io.ext.guest;
 
-import io.ext.ml.MlArtifact;
-import io.ext.ml.MlContract;
-import io.ext.ml.MlDigest;
-import io.ext.ml.MlManifest;
-import io.ext.ml.MlStore;
-import io.ext.ml.android.TfliteProvider;
+import io.ext.kit.ml.MlArtifact;
+import io.ext.kit.ml.MlContract;
+import io.ext.kit.ml.MlDigest;
+import io.ext.kit.ml.MlManifest;
+import io.ext.kit.ml.MlStore;
+import io.ext.kit.ml.android.TfliteProvider;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;

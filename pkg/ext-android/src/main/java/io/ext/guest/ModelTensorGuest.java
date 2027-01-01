@@ -1,12 +1,12 @@
 package io.ext.guest;
 
-import io.ext.ml.MlInstalledModel;
-import io.ext.ml.MlProvider;
-import io.ext.ml.MlReference;
-import io.ext.ml.MlSession;
-import io.ext.ml.MlStore;
-import io.ext.ml.MlTensor;
-import io.ext.ml.MlValidation;
+import io.ext.kit.ml.MlInstalledModel;
+import io.ext.kit.ml.MlProvider;
+import io.ext.kit.ml.MlReference;
+import io.ext.kit.ml.MlSession;
+import io.ext.kit.ml.MlStore;
+import io.ext.kit.ml.MlTensor;
+import io.ext.kit.ml.MlValidation;
 
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
@@ -109,7 +109,7 @@ public final class ModelTensorGuest {
                 tensor.validate();
                 inputs.add(tensor);
             }
-        } catch (RuntimeException | io.ext.ml.MlException e) {
+        } catch (RuntimeException | io.ext.kit.ml.MlException e) {
             throw new RemoteError("invalid_input", "invalid tensor inference request");
         }
         call.checkDeadline();

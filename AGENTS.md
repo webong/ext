@@ -378,7 +378,7 @@ same module names, so an app depends on one of them, or on `pkg/ext-darwin` from
 written there, and the web code (the cookie, userscript and bookmarklet rules), which is not:
 `src/ctx/web` holds the Go web packages inside the `src/ctx` module; the native web libraries are the iOS module (`pkg/ext-darwin/web`, the SwiftPM packages `ExtWeb`
 and `ExtWebKit`) and the Android module (`pkg/ext-android/web`, the Java packages
-`io.ext.web` and `io.ext.web.android`) of the same web library.
+`io.ext.kit.web` and `io.ext.kit.web.android`) of the same web library.
 Portable rules are checked against one set of fixtures; native workspace targets and source sets
 remain separate from those portable rules. The native mobile web libraries in `pkg/ext-darwin/web` and `pkg/ext-android/web` import nothing of
 the plugin code or the C engine and build and test with Swift or a JDK/Android SDK
@@ -514,8 +514,8 @@ The generic `cengine/library` remains library-neutral; the `cengine/pledge` and
 Under the root are `guest` and `host`, or `addon` where one namespace holds both sides; `engine` for the
 engine's other C libraries (`EXT.IO.Libraries` in .NET, where `EXT.IO.Host` has a class `Engine`); and `kit`
 for native areas: `EXT.IO.Kit.Audio`, not `EXT.IO.Audio`. The namespace says what the code does; the
-package says which system it runs on (`EXT.IO.Windows.Audio`). Android's areas (`io.ext.audio`) and TypeScript's
-`ext-io/plugin` have not moved yet. `scripts/dotnet/names.sh` checks the .NET names.
+package says which system it runs on (`EXT.IO.Windows.Audio`). Android's areas are under `io.ext.kit` in the
+same way (`io.ext.kit.audio`), and TypeScript's both-sides namespace is `ext-io/addon`. `scripts/dotnet/names.sh` checks the .NET names.
 
 ## CI areas
 

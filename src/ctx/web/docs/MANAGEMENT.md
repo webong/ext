@@ -1,7 +1,7 @@
 # Mobile browser-management protocol
 
 `BrowserManagement` in Swift `ExtWeb` (`pkg/ext-darwin/web`) and Java
-`io.ext.web` (`pkg/ext-android/web`) ports Go's `contract.Request`, `Response`,
+`io.ext.kit.web` (`pkg/ext-android/web`) ports Go's `contract.Request`, `Response`,
 the operation vocabulary, statuses, and endpoint validation (`src/ctx/web`). The
 platform SDKs ship it without an extra dependency.
 

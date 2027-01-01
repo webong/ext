@@ -1,7 +1,7 @@
 # Local web bundles
 
 Go `bundle.Run`, Swift `ExtWebKit.BundleRunner`, and Java
-`io.ext.web.android.BundleRunner` run an immutable directory of web
+`io.ext.kit.web.android.BundleRunner` run an immutable directory of web
 content. The Go implementation lives in `src/ctx/web/engine/bundle`, Swift in
 `pkg/ext-darwin/web`, and Java in `pkg/ext-android/web`. They do not depend on
 the plugin engine, Expo, or product adapters.

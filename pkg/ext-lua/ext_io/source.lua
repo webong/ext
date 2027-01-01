@@ -6,8 +6,8 @@
 --- invoke with the Guest that init.lua returns. A guest is written against ext_io.guest, as a
 --- JSON-line guest is; it returns its Guest instead of serving it:
 ---
----     local plugin = require("ext_io.guest")
----     return plugin.Guest(descriptor, function(contract, operation, payload) return payload end)
+---     local guest = require("ext_io.guest")
+---     return guest.Guest(descriptor, function(contract, operation, payload) return payload end)
 ---
 --- The environment holds only what the host grants. By default that is the base functions that
 --- reach nothing outside the state, copies of string, table, math, coroutine and (where the Lua

@@ -7,7 +7,7 @@ import io.ext.guest.Guest;
 import io.ext.guest.Identity;
 import io.ext.guest.Operation;
 import io.ext.guest.RemoteError;
-import io.ext.wasm.webview.WebViewPluginHost;
+import io.ext.wasm.webview.WebViewHost;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -62,7 +62,7 @@ public final class Roundtrips {
 
     /** Hosts the Wasm ABI guest in a WebView and echoes through it. */
     public static String webView(Context context) throws Exception {
-        WebViewPluginHost host = new WebViewPluginHost(context, wasmModule(context), null, line -> {});
+        WebViewHost host = new WebViewHost(context, wasmModule(context), null, line -> {});
         try {
             host.start(120_000).get(130, TimeUnit.SECONDS);
             host.handshake(10_000).get(15, TimeUnit.SECONDS);

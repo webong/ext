@@ -54,8 +54,8 @@ work="$(mktemp -d)"
 cd "$work"
 npm init -y >/dev/null
 npm install "$GITHUB_WORKSPACE/dist/ext-ts-$VERSION/ext-io-$VERSION.tgz" >/dev/null
-# ext-io/plugin/engine loads a consumer-built addon on first use, so only its module is imported.
-for entry in ext-io/plugin ext-io/plugin/node ext-io/plugin/engine; do
+# ext-io/addon/engine loads a consumer-built addon on first use, so only its module is imported.
+for entry in ext-io/addon ext-io/addon/node ext-io/addon/engine; do
   node --input-type=module -e "await import('$entry'); console.log('imports', '$entry')"
 done
 )

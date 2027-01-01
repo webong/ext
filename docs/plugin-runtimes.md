@@ -218,7 +218,7 @@ process. Go's is yaegi (`go-source`, above). Ext owns the same route for the int
 its host, decided in [source guests](adr-source-guests.md) and built: `engine:source` in Lua's
 `ext_io.host`, `Engine::source()` in PHP's `EXT\IO\Host`, `Engine#source` in Ruby's
 `EXT::IO::Host`, `Engine.source` in Python's `ext_io.host` and `new engine.Host({source})` in
-JavaScript's `ext-io/plugin/engine` (each SDK's guide: [Lua](../pkg/ext-lua/README.md#source-guests-in-this-process),
+JavaScript's `ext-io/addon/engine` (each SDK's guide: [Lua](../pkg/ext-lua/README.md#source-guests-in-this-process),
 [PHP](../pkg/ext-php/README.md#source-guests-in-this-process), [Ruby](../pkg/ext-ruby/README.md#source-guests-in-this-process),
 [Python](../pkg/ext-python/README.md#source-guests-in-this-process),
 [JavaScript](../pkg/ext-ts/engine/README.md#source-guests-in-this-process)). The products and any other

@@ -197,7 +197,7 @@ in a hidden `WKWebView`, the phone's own web engine. This is the first route of
 network, files or process, but the browser's rules and not a capability sandbox.
 
 ```swift
-let host = WebViewPluginHost(module: guestBytes)   // uses the embedded page shim
+let host = WebViewHost(module: guestBytes)   // uses the embedded page shim
 try await host.start()
 let descriptor = try await host.handshake(deadline: Date().addingTimeInterval(10))
 let response = try await host.invoke(requestJSON, timeout: 10)
@@ -223,12 +223,12 @@ Tested on macOS and in the iOS Simulator, not on a physical device. Set
 ## Hosting a plugin in WAMR (optional)
 
 `ExtWasmWamr` is the in-process fallback for a Wasm ABI guest when a web view is not wanted: a
-`WamrPluginHost` runs it on WAMR's interpreter (no JIT or AOT, which iOS forbids) through
+`WamrHost` runs it on WAMR's interpreter (no JIT or AOT, which iOS forbids) through
 the engine's host half. It is built only when `Frameworks/CExtWamr.xcframework` exists, so
 the default package stays free of it.
 
 ```swift
-let host = try WamrPluginHost(module: guestBytes, descriptor: descriptor,
+let host = try WamrHost(module: guestBytes, descriptor: descriptor,
                               verify: { _ in true }, authorize: { _ in true })
 try host.start(timeout: 10)
 let response = try host.invoke(requestJSON, timeout: 10)
@@ -237,7 +237,7 @@ host.close()
 
 - The host enforces the request deadline, a linear-memory cap and an optional
   instruction budget; a guest that overruns, traps or exhausts either ends the instance.
-- `WamrPluginHost.descriptor(of:)` reads a module's descriptor before it is trusted.
+- `WamrHost.descriptor(of:)` reads a module's descriptor before it is trusted.
 - A Wasm ABI guest may call its host (`ext_pledge.reverse`, [the Wasm ABI](../../docs/wasm-abi.md#calling-the-host)).
   `host.serve(authorize:handle:)`, before `start`, offers it the operations its descriptor
   lists under `reverse`: the hooks get the Request JSON on the thread inside `invoke` or
@@ -583,10 +583,10 @@ plugin needs no Swift code of its own:
   takes a block that returns the payload JSON, or returns `nil` and sets its error.
   `+[EXTGuest remoteErrorWithCode:message:retryAfterMilliseconds:]` makes a public error;
   any other error is private. `EXTCall` is what the block receives.
-- `EXTPluginExport` is the C ABI hook. Define `ext_pledge_guest_factory` as
-  `return [EXTPluginExport retainedPointerFor:MakeGuest()];` and the plugin exports the
+- `EXTGuestExport` is the C ABI hook. Define `ext_pledge_guest_factory` as
+  `return [EXTGuestExport retainedPointerFor:MakeGuest()];` and the plugin exports the
   four `ext_pledge_guest_*` symbols.
-- `EXTWebViewPluginHost` hosts a Wasm ABI guest in a web view, with completion blocks.
+- `EXTWebViewHost` hosts a Wasm ABI guest in a web view, with completion blocks.
 
 `scripts/ext-darwin-objc.sh` compiles and runs an Objective-C program
 (`Tests/ObjC/main.m`) that uses all three and calls the C ABI directly; it passes on

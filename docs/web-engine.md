@@ -158,7 +158,7 @@ opposed to a simulator and an emulator.
 The two-way channel (the page answering a host's `ping` with `pong`, then exiting on
 `bye`) ran in Chrome, Safari and Firefox on macOS, in Mobile Safari in the iOS
 Simulator, and in Chrome on an Android emulator. Both native webview transports
-(`WebViewPluginHost` over `WKWebView` in `pkg/ext-darwin` and over Android `WebView`
+(`WebViewHost` over `WKWebView` in `pkg/ext-darwin` and over Android `WebView`
 in `pkg/ext-android`) are also verified with the Rust Wasm ABI guest passing
 all 9 conformance checks on macOS, in the iOS 18.3 Simulator, and on an Android 14
 (API 34) emulator (see [the Wasm ABI](wasm-abi.md#hosts-and-what-is-verified)).

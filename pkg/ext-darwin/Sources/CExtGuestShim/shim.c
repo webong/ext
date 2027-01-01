@@ -5,4 +5,4 @@
 #include "ext_pledge_shim.h"
 
 _Static_assert(EXT_PLEDGE_GUEST_MAX_FRAME_BYTES == 25165824u,
-               "update extPluginMaxFrameBytes in ExtGuestABI to match ext_pledge_guest.h");
+               "update extGuestMaxFrameBytes in ExtGuestABI to match ext_pledge_guest.h");

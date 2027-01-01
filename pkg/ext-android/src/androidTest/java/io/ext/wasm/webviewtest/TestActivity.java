@@ -3,8 +3,8 @@ package io.ext.wasm.webviewtest;
 import android.app.Activity;
 import android.os.Bundle;
 import android.util.Log;
-import io.ext.wasm.webview.WebViewPluginHost;
-import io.ext.wasm.webview.WebViewPluginHost.Failure;
+import io.ext.wasm.webview.WebViewHost;
+import io.ext.wasm.webview.WebViewHost.Failure;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
@@ -80,8 +80,8 @@ public final class TestActivity extends Activity {
         }
     }
 
-    private WebViewPluginHost host() throws Exception {
-        WebViewPluginHost host = new WebViewPluginHost(this, guest, null, line -> Log.i(TAG, "page: " + line));
+    private WebViewHost host() throws Exception {
+        WebViewHost host = new WebViewHost(this, guest, null, line -> Log.i(TAG, "page: " + line));
         host.start(120_000).get(130, TimeUnit.SECONDS);
         return host;
     }
@@ -104,7 +104,7 @@ public final class TestActivity extends Activity {
     }
 
     private void handshake() throws Exception {
-        WebViewPluginHost host = host();
+        WebViewHost host = host();
         try {
             String descriptor = text(host.handshake(10_000).get(15, TimeUnit.SECONDS));
             require(descriptor.contains("\"id\":\"ext/conformance\""), descriptor);
@@ -115,7 +115,7 @@ public final class TestActivity extends Activity {
     }
 
     private void echo() throws Exception {
-        WebViewPluginHost host = host();
+        WebViewHost host = host();
         try {
             host.handshake(10_000).get(15, TimeUnit.SECONDS);
             String payload = "{\"n\":1.10,\"big\":12345678901234567890,\"s\":\"héllo 日本語 🙂\",\"list\":[1,{\"x\":null}]}";
@@ -130,7 +130,7 @@ public final class TestActivity extends Activity {
     }
 
     private void publicError() throws Exception {
-        WebViewPluginHost host = host();
+        WebViewHost host = host();
         try {
             host.handshake(10_000).get(15, TimeUnit.SECONDS);
             String reply = text(host.invoke(bytes(request("public-error", null, "1", 30_000)), 15_000).get(20, TimeUnit.SECONDS));
@@ -141,7 +141,7 @@ public final class TestActivity extends Activity {
     }
 
     private void privateError() throws Exception {
-        WebViewPluginHost host = host();
+        WebViewHost host = host();
         try {
             host.handshake(10_000).get(15, TimeUnit.SECONDS);
             String reply = text(host.invoke(bytes(request("private-error", null, "1", 30_000)), 15_000).get(20, TimeUnit.SECONDS));
@@ -152,7 +152,7 @@ public final class TestActivity extends Activity {
     }
 
     private void ordering() throws Exception {
-        WebViewPluginHost host = host();
+        WebViewHost host = host();
         try {
             host.handshake(10_000).get(15, TimeUnit.SECONDS);
             for (int i = 0; i < 25; i++) {
@@ -165,7 +165,7 @@ public final class TestActivity extends Activity {
     }
 
     private void honoursDeadline() throws Exception {
-        WebViewPluginHost host = host();
+        WebViewHost host = host();
         try {
             host.handshake(10_000).get(15, TimeUnit.SECONDS);
             long began = System.nanoTime();
@@ -178,7 +178,7 @@ public final class TestActivity extends Activity {
     }
 
     private void overrun() throws Exception {
-        WebViewPluginHost host = host();
+        WebViewHost host = host();
         host.handshake(10_000).get(15, TimeUnit.SECONDS);
         long began = System.nanoTime();
         try {
@@ -197,7 +197,7 @@ public final class TestActivity extends Activity {
     }
 
     private void closedHost() throws Exception {
-        WebViewPluginHost host = host();
+        WebViewHost host = host();
         host.close();
         host.close();
         try {
@@ -211,7 +211,7 @@ public final class TestActivity extends Activity {
     private void notAWasmABIModule() throws Exception {
         // A valid module exporting only _start: a command, which the page refuses.
         byte[] command = {0, 97, 115, 109, 1, 0, 0, 0, 1, 4, 1, 96, 0, 0, 3, 2, 1, 0, 7, 10, 1, 6, 95, 115, 116, 97, 114, 116, 0, 0, 10, 4, 1, 2, 0, 11};
-        WebViewPluginHost host = new WebViewPluginHost(this, command, null, null);
+        WebViewHost host = new WebViewHost(this, command, null, null);
         try {
             host.start(120_000).get(130, TimeUnit.SECONDS);
             throw new AssertionError("a command must not start as a Wasm ABI guest");

@@ -24,7 +24,7 @@ aar="$(cd "$(dirname "$aar")" && pwd -P)/$(basename "$aar")"
 cd "$(dirname "$0")/.."
 fixture=pkg/ext-android/fixtures/media
 work="$(mktemp -d "${TMPDIR:-/tmp}/ext-android-media.XXXXXX")"
-package=io.ext.surface.mediatest
+package=io.ext.kit.surface.mediatest
 adb="$sdk/platform-tools/adb"
 installed=
 cleanup() {

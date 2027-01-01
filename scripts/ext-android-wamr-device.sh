@@ -67,7 +67,7 @@ cp "$guest" "$work/assets/wasm-guest.wasm"
 cp "$work/native/libextwamrjni.so" "$work/apk/lib/$abi/"
 javac -Xlint:all --release 17 -classpath "$jar" -d "$work/classes" \
   $sdkpkg/src/main/java/io/ext/wasm/wamr/Wamr*.java \
-  $sdkpkg/src/test/java/io/ext/wasm/wamr/WamrPluginHostTests.java \
+  $sdkpkg/src/test/java/io/ext/wasm/wamr/WamrHostTests.java \
   $sdkpkg/src/androidTest/java/io/ext/wasm/wamrtest/WamrTestActivity.java
 "$tools/d8" --lib "$jar" --min-api 28 --output "$work/dex" $(find "$work/classes" -name '*.class')
 "$tools/aapt2" link -o "$work/base.apk" -I "$jar" --manifest "$sdkpkg/src/androidTest/AndroidManifestWamr.xml" \

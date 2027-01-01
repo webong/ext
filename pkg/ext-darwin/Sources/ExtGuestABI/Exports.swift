@@ -19,8 +19,8 @@ private var sessions: [UInt64: Session] = [:]
 private var lastHandle: UInt64 = 0
 private let maxSessions = 64
 /// EXT_PLEDGE_GUEST_MAX_FRAME_BYTES; Swift cannot import an expression macro.
-public let extPluginMaxFrameBytes: UInt32 = 24 * 1024 * 1024
-private let maxFrame = extPluginMaxFrameBytes
+public let extGuestMaxFrameBytes: UInt32 = 24 * 1024 * 1024
+private let maxFrame = extGuestMaxFrameBytes
 
 /// Builds a guest for ext_pledge_guest_open and hands it to the exports.
 /// Use it as the body of the one function a plugin defines:
@@ -37,10 +37,10 @@ public func exportGuest(_ make: () throws -> Guest) -> UnsafeMutableRawPointer? 
 /// Objective-C hook for the one function a plugin defines. From Objective-C:
 ///
 ///     void *ext_pledge_guest_factory(void) {
-///         return [EXTPluginExport retainedPointerFor:makeGuest()];
+///         return [EXTGuestExport retainedPointerFor:makeGuest()];
 ///     }
-@objc(EXTPluginExport)
-public final class ObjCPluginExport: NSObject {
+@objc(EXTGuestExport)
+public final class ObjCGuestExport: NSObject {
     /// A retained pointer for ext_pledge_guest_factory, or NULL when `guest` is nil.
     @objc public static func retainedPointer(for guest: ObjCGuest?) -> UnsafeMutableRawPointer? {
         guard let guest else { return nil }
@@ -49,10 +49,10 @@ public final class ObjCPluginExport: NSObject {
 }
 
 @_cdecl("ext_pledge_guest_abi_version")
-public func extPluginABIVersion() -> UInt32 { UInt32(EXT_PLEDGE_GUEST_ABI_VERSION) }
+public func extGuestABIVersion() -> UInt32 { UInt32(EXT_PLEDGE_GUEST_ABI_VERSION) }
 
 @_cdecl("ext_pledge_guest_open")
-public func extPluginOpen() -> UInt64 {
+public func extGuestOpen() -> UInt64 {
     registryLock.lock()
     defer { registryLock.unlock() }
     guard sessions.count < maxSessions, lastHandle < UInt64.max,
@@ -63,7 +63,7 @@ public func extPluginOpen() -> UInt64 {
 }
 
 @_cdecl("ext_pledge_guest_close")
-public func extPluginClose(_ handle: UInt64) {
+public func extGuestClose(_ handle: UInt64) {
     registryLock.lock()
     let session = sessions.removeValue(forKey: handle)
     registryLock.unlock()
@@ -73,7 +73,7 @@ public func extPluginClose(_ handle: UInt64) {
 }
 
 @_cdecl("ext_pledge_guest_call")
-public func extPluginCall(
+public func extGuestCall(
     _ handle: UInt64, _ operation: UInt32,
     _ request: UnsafePointer<UInt8>?, _ requestLength: UInt32,
     _ response: UnsafeMutablePointer<UInt8>?, _ capacity: UInt32,

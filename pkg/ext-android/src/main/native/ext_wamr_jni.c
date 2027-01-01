@@ -13,7 +13,7 @@
 
 typedef struct {
   JavaVM *vm;
-  jobject owner;     /* global reference to the WamrPluginHost */
+  jobject owner;     /* global reference to the WamrHost */
   jmethodID verify;  /* boolean verify(byte[]) */
   jmethodID authorize;
   jmethodID diagnostic; /* void diagnostic(byte[]) */

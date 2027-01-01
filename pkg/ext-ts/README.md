@@ -7,12 +7,12 @@ ES modules with `.d.mts` declarations; Node-specific stream wiring is a separate
 export. It has not been published to npm yet.
 
 Use a local `file:` dependency on this directory, or import `index.mjs` directly.
-The `ext-io/plugin` and `ext-io/plugin/node` export maps provide runtime and type
-entry points, and `ext-io/plugin/engine` binds the C engine (see below). Modern browser bundlers can use the portable entry point with a
+The `ext-io/addon` and `ext-io/addon/node` export maps provide runtime and type
+entry points, and `ext-io/addon/engine` binds the C engine (see below). Modern browser bundlers can use the portable entry point with a
 caller-supplied authenticated duplex transport. Node examples require Node 22.
 
 ```ts
-import { Registry, schemaCodec, call, type Method } from 'ext-io/plugin';
+import { Registry, schemaCodec, call, type Method } from 'ext-io/addon';
 
 type Echo = { message: string };
 const codec = schemaCodec<Echo>({
@@ -58,8 +58,8 @@ required. Contract schemas should avoid relying on decoder-specific coercions.
 `healthMethod` and `openStream` consume the same optional contracts as Go. Host
 callbacks use a separately admitted reverse session. Application UI frameworks,
 translations, credentials and process launch policy belong to the embedding
-application. The pure-JS `ext-io/plugin` entry point does not duplicate Go's
-instance manager or package/graph tooling; the native `ext-io/plugin/engine`
+application. The pure-JS `ext-io/addon` entry point does not duplicate Go's
+instance manager or package/graph tooling; the native `ext-io/addon/engine`
 subpath exposes the C engine's `PackageStore`, `Instances` and `Streams` (see
 below).
 
@@ -70,7 +70,7 @@ outlives one call, whose items are numbered and kept until the host acknowledges
 input and a stop from the host.
 
 ```ts
-import { EventStreams, RemoteError, serveGuest } from 'ext-io/plugin';
+import { EventStreams, RemoteError, serveGuest } from 'ext-io/addon';
 
 const streams = new EventStreams(async parameters => {
   const child = start(parameters);            // a RemoteError it throws reaches the host
@@ -91,7 +91,7 @@ or closed, may be left to end the work. `register` declares the contract's five 
 `ready` of `ext.stream.signal/v2`, so the host need not poll.
 
 A host reads these streams through the C engine: `host.openStream` of
-[`ext-io/plugin/engine`](engine/README.md#event-streams).
+[`ext-io/addon/engine`](engine/README.md#event-streams).
 
 ## Report progress and call the host
 
@@ -138,10 +138,10 @@ is the frames conformance guest of
 [docs/plugin-guest-frames.md](https://github.com/webong/ext/blob/main/docs/plugin-guest-frames.md), which
 `scripts/plugin-crosslang.sh` runs through the Go session and the C engine.
 
-## Native engine (`ext-io/plugin/engine`)
+## Native engine (`ext-io/addon/engine`)
 
-The portable entry point and `ext-io/plugin/node` are plain ES modules and need nothing native. The
-`ext-io/plugin/engine` subpath is different: `loadEngine(absoluteAddonPath)` loads a Node-API addon that
+The portable entry point and `ext-io/addon/node` are plain ES modules and need nothing native. The
+`ext-io/addon/engine` subpath is different: `loadEngine(absoluteAddonPath)` loads a Node-API addon that
 **you build yourself** from `engine/addon.c` (shipped in the package) against the ext engine headers,
 the Node headers and `libext_pledge_host_static` or `libext_pledge_host`. No prebuilt addons are published for any
 platform, so installing this package does not give you a working engine binding: `loadEngine` fails

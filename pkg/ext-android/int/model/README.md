@@ -1,9 +1,9 @@
 # Android ML library
 
-The portable Java model contracts live under `pkg/ext-android/int/model/src/main/java/io/ext/ml/`
-and compile into the `pkg/ext-android` AAR as `io.ext.ml`.
+The portable Java model contracts live under `pkg/ext-android/int/model/src/main/java/io/ext/kit/ml/`
+and compile into the `pkg/ext-android` AAR as `io.ext.kit.ml`.
 
-The Android-native binding lives under `src/android/java/io/ext/ml/android/`
+The Android-native binding lives under `src/android/java/io/ext/kit/ml/android/`
 and is compiled into the same AAR. `TfliteProvider` runs verified `.tflite`
 artifacts with float32 tensors when the host app supplies the optional
 `org.tensorflow.lite.Interpreter` runtime. It does not bundle or select that

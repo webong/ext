@@ -3,8 +3,8 @@
 `system.surface.windows` uses the Windows `WindowSurface` library. The
 `ext-windows` release seals it as a single-file Windows x64 Ext package. Version
 1.1.0 added the [selected-window session contract](../../../../../../src/ctx/system/capture/surface/session.md),
-1.2.0 the [windows of the desktop in use](#follow-the-desktop-in-use), and 1.3.0 `activate` and every
-[input kind](#windows-input) on that desktop.
+1.2.0 the [windows of the desktop in use](#follow-the-desktop-in-use), and 1.3.0 `activate`, every
+[input kind](#windows-input) on that desktop, and window titles in `discover`.
 The stateless `ext.system.surface/v1` contract remains available for CTX.
 
 ## Open a session
@@ -53,7 +53,7 @@ dotnet publish pkg/ext-windows/act/capture/surface/Guest/Ext.System.Surface.Gues
 
 ## Windows input
 
-Discovery takes an explicit PID. Select a candidate from that process and bind
+Discovery takes an explicit PID, and gives each window's title with `include_titles`. Select a candidate from that process and bind
 its session handle. The guest checks the HWND, window thread, process creation
 time and observed bounds. Changes detected at use time invalidate the binding.
 Each capture supplies fresh geometry and supersedes the previous capture handle.

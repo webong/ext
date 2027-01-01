@@ -106,6 +106,7 @@ void ext_desktop_x11_wait_key(struct window *w, uint32_t code, bool down);
 void ext_desktop_x11_wait_pointer(struct window *w, double x, double y);
 void ext_desktop_x11_wait_button(struct window *w, ext_desktop_button button, bool down);
 struct wlr_surface *ext_desktop_x11_surface(struct window *w);
+const char *ext_desktop_x11_title(struct window *w);
 
 /* process.c */
 bool ext_desktop_socket_open(ext_desktop *d);

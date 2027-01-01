@@ -141,8 +141,10 @@ internal static class PackagePeerFixture
 
             async Task<JsonObject> Bind(JsonObject ad, WindowReference target)
             {
-                var candidates = await Call(ad, "discover", new JsonObject { ["pid"] = target.ProcessId, ["limit"] = 32 });
+                var candidates = await Call(ad, "discover", new JsonObject { ["pid"] = target.ProcessId, ["limit"] = 32, ["include_titles"] = true });
                 var pick = candidates["windows"]!.AsArray().Single(window => window!["id"]!.GetValue<string>() == target.Id);
+                Check(pick!["title"]?.GetValue<string>().StartsWith("Ext surface fixture ", StringComparison.Ordinal) == true,
+                    "discovery gave the title of a real window");
                 return await Call(ad, "bind", SessionFixture.Request(pick!["window"]!.GetValue<string>()));
             }
 

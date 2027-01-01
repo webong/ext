@@ -25,6 +25,17 @@ internal static class SessionFixture
         var windows = Call(session, "discover", discover)["windows"]!.AsArray();
         Check(windows.Count == 2 && windows.All(window => window!["pid"]!.GetValue<int>() == 101),
             "discovery only returned the requested process's windows");
+        native.Caption = " Notes\r\nDraft\u0007 ";
+        Check(Call(session, "discover", discover)["windows"]!.AsArray().All(window => window!["title"] is null),
+            "discovery gave no titles unasked");
+        var titled = new JsonObject { ["pid"] = 101, ["limit"] = 2, ["include_titles"] = true };
+        windows = Call(session, "discover", titled)["windows"]!.AsArray();
+        Check(windows[0]!["title"]?.GetValue<string>() == "Notes  Draft" && windows[1]!["title"] is null,
+            "a title is one line, and a window without one has none");
+        native.Caption = new string('é', 600);
+        Check(Call(session, "discover", titled)["windows"]![0]!["title"]?.GetValue<string>() == new string('é', 512),
+            "a long title is cut between characters");
+        windows = Call(session, "discover", discover)["windows"]!.AsArray();
         var expired = Request(windows[0]!["window"]!.GetValue<string>());
         windows = Call(session, "discover", discover)["windows"]!.AsArray();
         Reject("stale", session, "bind", expired);

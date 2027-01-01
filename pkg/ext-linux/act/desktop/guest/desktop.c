@@ -216,13 +216,40 @@ static void op_wait(struct state *s, struct call *c) {
 
 /* ext.system.surface.session/v1, for this desktop's windows. */
 
+/* A title as the contract has it: one line of at most 1024 bytes of UTF-8. A program's may be any bytes. */
+static void add_title(yyjson_mut_doc *doc, yyjson_mut_val *out, const char *from) {
+  char title[1025];
+  size_t used = 0;
+  const unsigned char *s = (const unsigned char *)(from ? from : "");
+  while (*s) {
+    size_t n = *s < 0x80 ? 1 : *s >= 0xc2 && *s < 0xe0 ? 2 : *s >= 0xe0 && *s < 0xf0 ? 3 : *s >= 0xf0 && *s < 0xf5 ? 4 : 0, i = 1;
+    while (i < n && (s[i] & 0xc0) == 0x80) i++;
+    bool good = n && i == n && !(*s == 0xe0 && s[1] < 0xa0) && !(*s == 0xed && s[1] > 0x9f) &&
+                !(*s == 0xf0 && s[1] < 0x90) && !(*s == 0xf4 && s[1] > 0x8f);
+    bool control = *s < 0x20 || *s == 0x7f || (*s == 0xc2 && s[1] < 0xa0);
+    size_t step = good ? n : 1;
+    if (!good || control) {
+      if (used && used < sizeof title - 1 && title[used - 1] != ' ') title[used++] = ' ';
+    } else {
+      if (used + n > sizeof title - 1) break;
+      if (used || *s != ' ') memcpy(title + used, s, n), used += n;
+    }
+    s += step;
+  }
+  while (used && title[used - 1] == ' ') used--;
+  if (used) yyjson_mut_obj_add_strncpy(doc, out, "title", title, used);
+}
+
 static void op_discover(struct state *s, struct call *c) {
   static ext_desktop_window windows[EXT_DESKTOP_MAX_WINDOWS];
   size_t count = ext_desktop_windows(s->desktop, windows, EXT_DESKTOP_MAX_WINDOWS), given = 0;
+  bool titles = yyjson_get_bool(yyjson_obj_get(c->request, "include_titles"));
   yyjson_mut_val *list = yyjson_mut_obj_add_arr(c->doc, c->out, "windows");
   for (size_t i = 0; i < count && given < (size_t)integer(c->request, "limit"); i++) {
     if (windows[i].pid != integer(c->request, "pid")) continue;
-    add_window(s, c->doc, yyjson_mut_arr_add_obj(c->doc, list), &windows[i]);
+    yyjson_mut_val *out = yyjson_mut_arr_add_obj(c->doc, list);
+    add_window(s, c->doc, out, &windows[i]);
+    if (titles) add_title(c->doc, out, ext_desktop_window_title(s->desktop, windows[i].id));
     given++;
   }
 }

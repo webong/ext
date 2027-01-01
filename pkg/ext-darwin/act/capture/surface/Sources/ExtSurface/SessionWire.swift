@@ -41,6 +41,7 @@ public enum SurfaceSessionWire {
     public static let protocolName = "\(contractName)/\(contractVersion)"
 
     public static let maxWindows = 256
+    public static let maxTitleBytes = 1_024
     public static let maxPixels = 268_435_456
     public static let maxPNGBytes = 16 << 20
     public static let maxTimeoutMS = 30_000
@@ -53,6 +54,20 @@ public enum SurfaceSessionWire {
         "invalid", "denied", "unsupported", "stale", "not_focused",
         "limit", "timeout", "unavailable", "canceled",
     ]
+
+    /// The text an app gave its window as a wire title: one line of at most `maxTitleBytes`, or nil
+    /// when nothing is left of it.
+    public static func title(_ text: String) -> String? {
+        var line = "", bytes = 0
+        for scalar in text.unicodeScalars {
+            let kept: Unicode.Scalar = scalar.properties.generalCategory == .control ? " " : scalar
+            bytes += UTF8.width(kept)
+            if bytes > maxTitleBytes { break }
+            line.unicodeScalars.append(kept)
+        }
+        line = line.trimmingCharacters(in: .whitespaces)
+        return line.isEmpty ? nil : line
+    }
 
     /// Checks that a session handle is a canonical 36-character lowercase UUID.
     public static func validateHandle(_ handle: String) throws {
@@ -105,10 +120,18 @@ public enum SurfaceSessionWire {
 public struct SurfaceSessionDiscoverRequest: Codable, Equatable, Sendable {
     public let pid: Int64
     public let limit: Int
+    /// Asks for what each window calls itself, which can name a person's documents.
+    public let includeTitles: Bool?
 
-    public init(pid: Int64, limit: Int) {
+    private enum CodingKeys: String, CodingKey {
+        case pid, limit
+        case includeTitles = "include_titles"
+    }
+
+    public init(pid: Int64, limit: Int, includeTitles: Bool? = nil) {
         self.pid = pid
         self.limit = limit
+        self.includeTitles = includeTitles
     }
 
     public func validate() throws {
@@ -129,6 +152,9 @@ public struct SurfaceSessionDiscoverRequest: Codable, Equatable, Sendable {
             guard window.pid == pid, handles.insert(window.window).inserted, ids.insert(window.id).inserted else {
                 throw SurfaceSessionError.invalid("discovered windows must be unique and belong to the requested process")
             }
+            guard window.title == nil || includeTitles == true else {
+                throw SurfaceSessionError.invalid("discovery returned a window title that was not requested")
+            }
         }
     }
 }
@@ -138,12 +164,16 @@ public struct SurfaceSessionWindow: Codable, Equatable, Sendable {
     public let id: String
     public let pid: Int64
     public let bounds: SurfaceBounds
+    /// The app's own text, for a person to read. It identifies nothing, and is nil when the caller did
+    /// not ask for it, the window has none or the guest may not read it.
+    public let title: String?
 
-    public init(window: String, id: String, pid: Int64, bounds: SurfaceBounds) {
+    public init(window: String, id: String, pid: Int64, bounds: SurfaceBounds, title: String? = nil) {
         self.window = window
         self.id = id
         self.pid = pid
         self.bounds = bounds
+        self.title = title
     }
 
     public func validate() throws {
@@ -156,6 +186,12 @@ public struct SurfaceSessionWindow: Codable, Equatable, Sendable {
         }
         guard bounds.width > 0, bounds.height > 0 else {
             throw SurfaceSessionError.invalid("window bounds must be positive")
+        }
+        if let title {
+            guard title.utf8.count <= SurfaceSessionWire.maxTitleBytes,
+                  !title.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) else {
+                throw SurfaceSessionError.invalid("a window title is one line of at most 1024 bytes")
+            }
         }
     }
 }

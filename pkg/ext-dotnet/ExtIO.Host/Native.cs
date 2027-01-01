@@ -135,6 +135,8 @@ internal sealed unsafe class NativeApi
     public readonly delegate* unmanaged<nint, void> Destroy;
     public readonly delegate* unmanaged<nint, int> State;
     public readonly delegate* unmanaged<nint, byte*, nuint, nuint*, int> Stderr;
+    public readonly delegate* unmanaged<nint, byte*, nuint, int> SetSandbox;
+    public readonly delegate* unmanaged<nint, ExtBuffer*, int> Boundary;
     public readonly delegate* unmanaged<ExtBuffer*, void> BufferFree;
     public readonly delegate* unmanaged<ExtSharedLibraryOptions*, ExtExtensionContext*, int> SharedLibrary;
     public readonly delegate* unmanaged<nint*, int> CancelCreate;
@@ -181,6 +183,8 @@ internal sealed unsafe class NativeApi
         Destroy = (delegate* unmanaged<nint, void>)Export("ext_pledge_host_destroy");
         State = (delegate* unmanaged<nint, int>)Export("ext_pledge_host_get_state");
         Stderr = (delegate* unmanaged<nint, byte*, nuint, nuint*, int>)Export("ext_pledge_host_process_stderr");
+        SetSandbox = (delegate* unmanaged<nint, byte*, nuint, int>)Export("ext_pledge_host_set_sandbox");
+        Boundary = (delegate* unmanaged<nint, ExtBuffer*, int>)Export("ext_pledge_host_boundary");
         BufferFree = (delegate* unmanaged<ExtBuffer*, void>)Export("ext_pledge_buffer_free");
         SharedLibrary = (delegate* unmanaged<ExtSharedLibraryOptions*, ExtExtensionContext*, int>)Export("ext_pledge_shared_library_backend_create");
         CancelCreate = (delegate* unmanaged<nint*, int>)Export("ext_pledge_cancel_create");

@@ -200,13 +200,15 @@ services. A launch that names a `sandbox` is confined by an OS driver before the
 with everything it starts:
 
 ```json
-{"grant": {"filesystem": [{"path": "/opt/tool", "access": ["read", "execute"]}]}}
+{"grant": {"filesystem": [{"path": "/opt/tool", "access": ["read", "execute"]}]}, "runner": ["lifecycle.fresh"]}
 ```
 
 - Where it goes: the `backend` of a `host` (`process` and `command`), a graph package's `launch`, and
   `process_start` of a command graph or scope. In C, `ext_pledge_host_set_sandbox`.
 - `grant` is a policy as above. `accept` lists the classes to run without, `runner` the ones the caller
-  enforces itself (a fresh workspace, a wall clock). `secrets` gives the values of the grant's secrets by
+  enforces itself (a fresh workspace, a wall clock). A grant is for a fresh workspace unless it says
+  otherwise, and no driver makes one: name `lifecycle.fresh` in `runner` when each run gets its own, or in
+  `accept` to do without. `secrets` gives the values of the grant's secrets by
   name. `driver` picks one by name when there are several. `desktop` gives the sockets of a desktop of the
   program's own (`runtime_dir`, `x11_dir`). `report_fd` is a descriptor the child writes
   `{"report":...}` and a newline to, once it is confined and before the program can write anything.

@@ -47,6 +47,8 @@ typedef struct {
   void (*destroy)(ext_pledge_host *);
   ext_pledge_host_state (*state)(ext_pledge_host *);
   ext_pledge_status (*stderr_copy)(ext_pledge_host *, uint8_t *, size_t, size_t *);
+  ext_pledge_status (*set_sandbox)(ext_pledge_host *, const uint8_t *, size_t);
+  ext_pledge_status (*boundary)(ext_pledge_host *, ext_pledge_buffer *);
   void (*buffer_free)(ext_pledge_buffer *);
   ext_pledge_status (*shared_library)(const ext_pledge_shared_library_options *, ext_pledge_backend_extension_context *);
   ext_pledge_status (*cancel_create)(ext_pledge_cancel **);
@@ -178,6 +180,8 @@ static VALUE engine_open(VALUE klass, VALUE rpath) {
   RESOLVE(destroy, "ext_pledge_host_destroy");
   RESOLVE(state, "ext_pledge_host_get_state");
   RESOLVE(stderr_copy, "ext_pledge_host_process_stderr");
+  RESOLVE(set_sandbox, "ext_pledge_host_set_sandbox");
+  RESOLVE(boundary, "ext_pledge_host_boundary");
   RESOLVE(buffer_free, "ext_pledge_buffer_free");
   RESOLVE(shared_library, "ext_pledge_shared_library_backend_create");
   RESOLVE(cancel_create, "ext_pledge_cancel_create");
@@ -1347,6 +1351,34 @@ static VALUE host_stderr(VALUE self) {
   return buf;
 }
 
+/* host.confine(sandbox): confines the guest to the grant of a JSON launch, before start and once */
+static VALUE host_confine(VALUE self, VALUE sandbox) {
+  host_t *h = enter(self, "sandbox");
+  StringValue(sandbox);
+  ext_pledge_status s = h->api->set_sandbox(h->handle, (const uint8_t *)RSTRING_PTR(sandbox), (size_t)RSTRING_LEN(sandbox));
+  RB_GC_GUARD(sandbox);
+  if (s) raise_status(s, "sandbox");
+  return Qnil;
+}
+
+static VALUE buffer_string(VALUE buffer) {
+  const ext_pledge_buffer *out = (const ext_pledge_buffer *)buffer;
+  return rb_utf8_str_new((const char *)out->data, (long)out->len);
+}
+
+/* host.boundary -> the JSON boundary report of a ready host */
+static VALUE host_boundary(VALUE self) {
+  host_t *h = enter(self, "boundary");
+  ext_pledge_buffer out = {NULL, 0};
+  int raised = 0;
+  ext_pledge_status s = h->api->boundary(h->handle, &out);
+  if (s) raise_status(s, "boundary");
+  VALUE report = rb_protect(buffer_string, (VALUE)&out, &raised);
+  h->api->buffer_free(&out);
+  if (raised) rb_jump_tag(raised);
+  return report;
+}
+
 /* host.destroy: frees the host once; again is harmless. Refused while calls are in flight. */
 static VALUE host_destroy(VALUE self) {
   host_t *h = get_host(self);
@@ -1730,6 +1762,8 @@ RUBY_FUNC_EXPORTED void Init_native(void) {
   rb_define_method(cHost, "close", host_close, 0);
   rb_define_method(cHost, "state", host_state, 0);
   rb_define_method(cHost, "stderr", host_stderr, 0);
+  rb_define_method(cHost, "confine", host_confine, 1);
+  rb_define_method(cHost, "boundary", host_boundary, 0);
   rb_define_method(cHost, "destroy", host_destroy, 0);
   rb_define_method(cHost, "destroyed?", host_destroyed_p, 0);
   rb_define_method(cHost, "serve", host_serve, 5);

@@ -164,6 +164,14 @@ with engine.shared_library(descriptor, "/opt/plugins/echo/1.0.0/libecho.so") as 
 - `verify(descriptor)` runs before the guest starts and `authorize(request)` before each call;
   each returns True to allow, gets the JSON as a dict, and an exception denies. They run on the
   calling thread and must not call back into the host.
+- `engine.process(..., sandbox=...)` confines the guest, and everything it starts, to a grant before it runs:
+  `{"grant": {"filesystem": [{"path": "/opt/echo", "access": ["read", "execute"]}]}, "runner": ["lifecycle.fresh"]}`, with the fields of a
+  [confined launch](../../lib/pledge/services.md#confined-launches). The guest then gets only the environment named in
+  the launch and the grant, no `PATH`. Nothing runs unconfined instead: `HostError` `unsupported` is a grant
+  this machine cannot enforce, `denied` one that does not let the guest itself run, `invalid` a
+  malformed one. No driver makes the fresh workspace a grant is for: `runner` says the caller does, and
+  `accept` in its place does without. `h.boundary()` says what confines a started guest: the sandbox's report,
+  or `process` for one with the user's whole authority and `in-process` for a library.
 - `call` returns the payload, or raises `guest.RemoteError` for a domain error and
   `host.HostError` for a host failure. `invoke` sends and returns complete envelopes as bytes.
 - `h.call(contract, operation, payload, progress=events.append, events_per_second=0,

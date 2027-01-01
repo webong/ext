@@ -262,6 +262,10 @@ class Engine:
         lib.ext_pledge_host_get_state.restype = ctypes.c_int
         lib.ext_pledge_host_process_stderr.argtypes = [ctypes.c_void_p, P(ctypes.c_uint8), S, P(S)]
         lib.ext_pledge_host_process_stderr.restype = I
+        lib.ext_pledge_host_set_sandbox.argtypes = [ctypes.c_void_p, ctypes.c_char_p, S]
+        lib.ext_pledge_host_set_sandbox.restype = I
+        lib.ext_pledge_host_boundary.argtypes = [ctypes.c_void_p, P(_Buffer)]
+        lib.ext_pledge_host_boundary.restype = I
         lib.ext_pledge_buffer_free.argtypes = [P(_Buffer)]
         lib.ext_pledge_buffer_free.restype = None
         lib.ext_pledge_shared_library_backend_create.argtypes = [P(_SharedLibrary), P(_Extension)]
@@ -286,20 +290,37 @@ class Engine:
         lib.ext_pledge_directory_digest.restype = I
 
     def process(self, descriptor, executable, arguments=(), environment=(), working_directory=None,
-                stderr_bytes=4096, verify=None, authorize=None):
+                stderr_bytes=4096, verify=None, authorize=None, sandbox=None):
         """A host for a JSON-line guest started as ``executable`` (an absolute path, no shell).
 
         ``environment`` is a list of ``NAME=value`` entries added to a scrubbed base of PATH;
         the child's stderr is kept up to ``stderr_bytes`` (``Host.stderr``). ``verify`` sees the
         descriptor before the child starts and ``authorize`` each validated request; each
-        returns True to allow. Neither may block or call back into the host."""
+        returns True to allow. Neither may block or call back into the host.
+
+        ``sandbox`` confines the guest, and everything it starts, to a grant before it runs: a dict
+        ``{"grant": {...}}`` with the fields of a confined launch (lib/pledge/services.md). The
+        guest then gets only the environment named here and in the grant, no PATH. Nothing runs
+        unconfined instead: a grant this machine cannot enforce raises ``HostError``
+        ``unsupported``, one that does not let the guest itself run ``denied``, a malformed one
+        ``invalid``. ``Host.boundary`` says what confines it."""
         args, argc, keep_args = _strings(arguments)
         env, envc, keep_env = _strings(environment)
         launch = _Launch(ctypes.sizeof(_Launch), os.fsencode(executable), args, argc, env, envc,
                          os.fsencode(working_directory) if working_directory else None, stderr_bytes)
         backend = _BackendOptions(ctypes.sizeof(_BackendOptions), _BACKEND_PROCESS_LAUNCH,
                                   ctypes.cast(ctypes.byref(launch), ctypes.c_void_p), ctypes.sizeof(launch))
-        return Host(self, descriptor, backend, verify, authorize, (launch, args, env, keep_args, keep_env))
+        host = Host(self, descriptor, backend, verify, authorize, (launch, args, env, keep_args, keep_env))
+        if sandbox is not None:
+            try:
+                data = _encode(sandbox)
+                status = self._lib.ext_pledge_host_set_sandbox(host._live(), data, len(data))
+                if status:
+                    raise HostError(status, "sandbox")
+            except BaseException:
+                host.destroy()
+                raise
+        return host
 
     def shared_library(self, descriptor, path, verify=None, authorize=None):
         """A host for a guest library that exports the C ABI of ``ext_pledge_guest.h``.
@@ -582,6 +603,19 @@ class Host:
         if status:
             raise HostError(status, "stderr")
         return bytes(buf[: min(size.value, len(buf))])
+
+    def boundary(self):
+        """What confines the guest of a started host, as a dict: the report of its sandbox, or
+        ``{"boundary": "process"}`` for a guest with the user's whole authority and
+        ``{"boundary": "in-process"}`` for a library in this process."""
+        out = _Buffer()
+        status = self._lib.ext_pledge_host_boundary(self._live(), ctypes.byref(out))
+        if status:
+            raise HostError(status, "boundary")
+        try:
+            return json.loads(ctypes.string_at(out.data, out.len))
+        finally:
+            self._lib.ext_pledge_buffer_free(ctypes.byref(out))
 
     def destroy(self):
         """Frees the host. Call it once, after every call has returned. A host that serves a

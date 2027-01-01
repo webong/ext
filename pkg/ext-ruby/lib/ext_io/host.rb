@@ -124,11 +124,24 @@ module EXT
         # before the child starts and +authorize+ each validated request; each returns truthy to
         # allow, and an exception denies. Neither may block or use this host. With a block, yields
         # the host and destroys it afterwards.
+        #
+        # +sandbox+ confines the guest, and everything it starts, to a grant before it runs: a Hash
+        # <tt>{ "grant" => {...} }</tt> with the fields of a confined launch (lib/pledge/services.md).
+        # The guest then gets only the environment named here and in the grant, no PATH. Nothing runs
+        # unconfined instead: a grant this machine cannot enforce raises HostError +unsupported+, one that
+        # does not let the guest itself run +denied+, a malformed one +invalid+. Session#boundary says
+        # what confines it.
         def process(descriptor, executable, arguments: [], environment: [], working_directory: nil,
-                    stderr_bytes: 4096, verify: nil, authorize: nil, &block)
+                    stderr_bytes: 4096, verify: nil, authorize: nil, sandbox: nil, &block)
           native = @engine.process(Host.encode(descriptor), executable.to_s, arguments.map(&:to_s),
                                    environment.map(&:to_s), working_directory&.to_s, stderr_bytes,
                                    Host.policy(verify), Host.policy(authorize))
+          begin
+            native.confine(Host.encode(sandbox)) unless sandbox.nil?
+          rescue StandardError
+            native.destroy
+            raise
+          end
           Host.open(native, &block)
         end
 
@@ -416,6 +429,13 @@ module EXT
         # What a process guest wrote to stderr, bounded and untrusted (a binary String).
         def stderr
           @native.stderr
+        end
+
+        # What confines the guest of a started host, as a Hash: the report of its sandbox, or
+        # <tt>{"boundary" => "process"}</tt> for a guest with the user's whole authority and
+        # <tt>{"boundary" => "in-process"}</tt> for a library in this process.
+        def boundary
+          JSON.parse(@native.boundary)
         end
 
         # Frees the host. Once is enough; again is harmless.

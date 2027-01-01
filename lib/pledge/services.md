@@ -229,6 +229,8 @@ with everything it starts:
   nothing.
 - What a program needs to start, the system's libraries and its loader (read only), `/dev/null`,
   `/dev/zero` and the random devices, is always there and is not part of the report's grant.
+- A confined program may signal itself and what it started, and nothing else of the user's. On Linux that
+  takes Landlock ABI 6 (Linux 6.12): an older kernel lets it signal the user's other processes.
 - **Named hosts** (`"network": {"mode": "proxy", "hosts": [...]}`) go through an HTTP proxy the engine runs for
   that one launch, and nothing else of the network is reachable: on Linux the program is in a network of its
   own that holds only the proxy, and on macOS the one port it may connect to is the proxy's. The program

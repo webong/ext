@@ -1,14 +1,36 @@
 # Windows ML
 
-`pkg/ext-windows/int/model/SystemMl.cs` contains a bounded Windows/Linux ONNX inference backend
+`pkg/ext-windows/int/model/SystemMl.cs` contains a bounded ONNX inference backend for Windows, Linux and macOS,
 exposed through the `onnxruntime` adapter. `Ext.ML.Windows.csproj` supplies the optional
-`Microsoft.ML.OnnxRuntime` runtime. The initial backend uses CPU execution.
+`Microsoft.ML.OnnxRuntime` runtime.
 
 `SystemMl` accepts an explicit model file path and policy. It validates float32
 input shapes and byte bounds, runs all model outputs, and releases native
-session resources. Output shapes must be fixed so their size can be checked
-before native execution. It does not download models, select devices, authorize
+session resources. It does not download models, select devices, authorize
 access, or expose a remote protocol.
+
+The caller names the device in `MlPolicy.DeviceKind`:
+
+| Device | Runs on |
+| --- | --- |
+| `cpu`, the default | The CPU, everywhere |
+| `gpu` | The GPU through Core ML on macOS. Through CUDA or DirectML when the application references the ONNX Runtime build that has it, `Microsoft.ML.OnnxRuntime.Gpu` or `Microsoft.ML.OnnxRuntime.DirectML` |
+| `neuralEngine` | The Apple Neural Engine, through Core ML |
+| `npu` | Nothing yet |
+
+A device that isn't there is `Unavailable`. The library never falls back to the CPU by itself, but ONNX Runtime
+runs on the CPU the parts of a model that the device can't, and Core ML itself decides what
+the Neural Engine takes.
+
+The Neural Engine computes in 16-bit floats, so its results differ from the CPU's. On an M3 Pro, a 640x640 `yolo11n` took
+28 ms on the CPU, 5 to 8 ms on the GPU with the same results, and 6 ms on the Neural Engine with class scores up to 0.05
+and boxes up to 0.7 pixels away.
+
+CUDA and DirectML are not tested in this repository.
+
+Output shapes must be fixed, so that their size can be checked before the model runs. `AllowDynamicOutputs`
+takes other models, and checks the size afterwards. ONNX Runtime has allocated the output by then, so use it in a
+process that may run out of memory, such as a guest. An output with no elements is refused.
 
 The provider guests live in [`xallet.app/tab/onnxruntime`](https://github.com/xallet/tab/tree/main/onnxruntime).
 They consume the published library, serve `ext.intelligence.tensor/v1` over Ext JSON lines,

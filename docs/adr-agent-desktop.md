@@ -446,7 +446,8 @@ What that leaves:
     - The windows that are there at `attach` are not events. The one with the keyboard is the first
       event. A minimized window stays listed, with `on_screen` false, and keeps its handle.
     - A window's record has no title. On macOS, `windows` needs no permission; capture and input need
-      theirs.
+      theirs. *Since 2027-01-01*, the session contract's `discover` gives titles to a caller that asks
+      with `include_titles`, for a person who has to tell two windows of one program apart.
     - The desktop is looked at only while a call waits for it, about ten times a second during a `wait`.
       A window that opens and closes between two calls is never seen. `damage` is `unsupported`.
     - The parts are the ledger's look at the windows (`windows`, for macOS, Windows and X11) and the

@@ -12,13 +12,22 @@ namespace Ext.ML.Windows
     /// ONNX Runtime access. The caller selects the model file and device
     /// kind; the library does not choose a model, download weights, or select a
     /// device.
+    ///
+    /// <c>DeviceKind</c> is <c>cpu</c>, <c>gpu</c>, <c>npu</c> or <c>neuralEngine</c>. A device this machine or its
+    /// ONNX Runtime doesn't have is <see cref="MlExceptionKind.Unavailable"/>, never replaced by the CPU. The runtime
+    /// still runs on the CPU the parts of a model that the device can't.
+    ///
+    /// A model whose output shape isn't fixed is refused unless <c>AllowDynamicOutputs</c> is set. Its output can only
+    /// be measured against <c>MaxTensorBytes</c> after the run, when ONNX Runtime has already allocated it, so set it
+    /// in a process that may run out of memory.
     /// </summary>
     public sealed record MlPolicy(
         string ModelFile,
         string DeviceKind = "cpu",
         int MaxInputTensors = 16,
         int MaxOutputTensors = 16,
-        int MaxTensorBytes = 64 * 1024 * 1024)
+        int MaxTensorBytes = 64 * 1024 * 1024,
+        bool AllowDynamicOutputs = false)
     {
         public MlPolicy Validate()
         {
@@ -46,11 +55,12 @@ namespace Ext.ML.Windows
     }
 
     /// <summary>
-    /// Bounded ONNX inference for local Windows and Linux callers. The caller selects the model, device,
+    /// Bounded ONNX inference for local Windows, Linux and macOS callers. The caller selects the model, device,
     /// and input tensors; the library does not download models, select devices,
     /// authorize access, or expose a remote protocol.
     ///
-    /// This target uses the optional Microsoft.ML.OnnxRuntime CPU package.
+    /// The Microsoft.ML.OnnxRuntime package this library references runs on the CPU, and on macOS also through
+    /// Core ML. For a GPU on Windows or Linux, the application references the build of ONNX Runtime that has it.
     /// </summary>
     public sealed class SystemMl : IDisposable
     {
@@ -65,14 +75,15 @@ namespace Ext.ML.Windows
         public SystemMl(string modelFile, MlPolicy? policy = null)
         {
             if (!RuntimeInformation.IsOSPlatform(OSPlatform.Windows) &&
-                !RuntimeInformation.IsOSPlatform(OSPlatform.Linux))
-                throw new MlException(MlExceptionKind.Unavailable, "this ONNX backend is available on Windows and Linux");
+                !RuntimeInformation.IsOSPlatform(OSPlatform.Linux) &&
+                !RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+                throw new MlException(MlExceptionKind.Unavailable, "this ONNX backend is available on Windows, Linux and macOS");
             this.modelFile = modelFile ?? throw new ArgumentNullException(nameof(modelFile));
             this.policy = policy ?? new MlPolicy(modelFile);
             this.policy.Validate();
             if (!string.Equals(this.policy.ModelFile, modelFile, StringComparison.Ordinal) ||
-                !string.Equals(this.policy.DeviceKind, "cpu", StringComparison.OrdinalIgnoreCase))
-                throw new MlException(MlExceptionKind.Invalid, "this backend requires the selected model and cpu device");
+                this.policy.DeviceKind is not ("cpu" or "gpu" or "npu" or "neuralEngine"))
+                throw new MlException(MlExceptionKind.Invalid, "this backend requires the selected model and a known device kind");
         }
 
         /// <summary>
@@ -82,8 +93,48 @@ namespace Ext.ML.Windows
         public MlSession LoadSession()
         {
             if (disposed) throw new ObjectDisposedException(nameof(SystemMl));
-            try { return new MlSession(new InferenceSession(modelFile), policy); }
+            using var options = new SessionOptions();
+            UseDevice(options, policy.DeviceKind);
+            try { return new MlSession(new InferenceSession(modelFile, options), policy); }
             catch (OnnxRuntimeException e) { throw new MlException(MlExceptionKind.NativeFailure, "load ONNX model failed", e); }
+        }
+
+        private static void UseDevice(SessionOptions options, string device)
+        {
+            if (device == "cpu") return;
+            var has = OrtEnv.Instance().GetAvailableProviders();
+            try
+            {
+                if (device is "gpu" or "neuralEngine" && has.Contains("CoreMLExecutionProvider"))
+                {
+                    options.AppendExecutionProvider("CoreML", new Dictionary<string, string>
+                    {
+                        // Core ML keeps an ML program's 32-bit floats, which the Neural Engine can't compute, and
+                        // would run it all on the CPU. It turns a neural network's into the 16-bit ones it can.
+                        ["ModelFormat"] = device == "gpu" ? "MLProgram" : "NeuralNetwork",
+                        ["MLComputeUnits"] = device == "gpu" ? "CPUAndGPU" : "CPUAndNeuralEngine",
+                    });
+                    return;
+                }
+                if (device == "gpu" && has.Contains("CUDAExecutionProvider"))
+                {
+                    options.AppendExecutionProvider_CUDA();
+                    return;
+                }
+                if (device == "gpu" && has.Contains("DmlExecutionProvider"))
+                {
+                    // DirectML takes neither memory patterns nor parallel execution.
+                    options.EnableMemoryPattern = false;
+                    options.ExecutionMode = ExecutionMode.ORT_SEQUENTIAL;
+                    options.AppendExecutionProvider_DML();
+                    return;
+                }
+            }
+            catch (OnnxRuntimeException e)
+            {
+                throw new MlException(MlExceptionKind.Unavailable, $"the {device} device did not start", e);
+            }
+            throw new MlException(MlExceptionKind.Unavailable, $"this ONNX Runtime has no {device} device");
         }
 
         /// <summary>
@@ -138,7 +189,8 @@ namespace Ext.ML.Windows
                 long elements = 1;
                 foreach (int dim in metadata.Dimensions)
                 {
-                    // Dynamic output dimensions cannot be bounded before the native run.
+                    // A dynamic dimension can only be measured after the native run.
+                    if (dim < 1 && policy.AllowDynamicOutputs) continue;
                     if (dim < 1 || elements > policy.MaxTensorBytes / 4L / dim)
                         throw new MlException(MlExceptionKind.Invalid, "output tensor shape is dynamic or exceeds size limit");
                     elements *= dim;

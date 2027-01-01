@@ -177,6 +177,25 @@ public final class SystemSurfaceController {
         return result
     }
 
+    /// What the listed windows call themselves, by `WindowInfo.id`, as one-line titles for a person to
+    /// read. macOS gives another app's titles only to a process with the Screen Recording grant. A
+    /// window without one, or that closed, is left out.
+    public func titles(of windows: [WindowInfo]) throws -> [String: String] {
+        let wanted = Dictionary(windows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var titles: [String: String] = [:]
+        for (pid, startID) in Dictionary(windows.map { ($0.pid, $0.processStartID) }, uniquingKeysWith: { first, _ in first }) {
+            guard let pid = pid_t(exactly: pid), pid > 0, !startID.isEmpty else { throw SurfaceControlError.invalidInput }
+            let records = try windowRecords()
+            guard generation(pid) == startID else { continue }
+            for record in records {
+                guard let id = window(record, pid: pid, startID: startID)?.info.id, wanted[id] != nil,
+                      let text = record[kCGWindowName as String] as? String else { continue }
+                titles[id] = SurfaceSessionWire.title(text)
+            }
+        }
+        return titles
+    }
+
     /// Refreshes the geometry of the same window and process generation. Capture and input
     /// require matching geometry, so callers can keep the original `WindowInfo` for those calls.
     public func currentWindow(_ target: WindowInfo) throws -> WindowInfo {

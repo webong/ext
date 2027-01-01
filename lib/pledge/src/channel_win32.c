@@ -291,6 +291,8 @@ static void close_handle(HANDLE *h) {
 
 ext_pledge_status ext_channel_open(const ext_launch *launch,
                                    ext_channel **out) {
+  if (launch->sandbox)
+    return EXT_PLEDGE_UNSUPPORTED; /* no driver here (confine.h) */
   wchar_t *path = widen(launch->path), *directory = NULL, *command = NULL,
           *block = NULL;
   size_t command_length = 0, command_capacity = 0;

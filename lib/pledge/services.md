@@ -193,6 +193,56 @@ request (what a package needs), the policy (what the caller allows) and the gran
 
 Unknown fields are refused, and a `null` field means the same as one left out.
 
+## Confined launches
+
+These start or describe real processes, so they are in the host library only, not among the pure
+services. A launch that names a `sandbox` is confined by an OS driver before the program runs, for good,
+with everything it starts:
+
+```json
+{"grant": {"filesystem": [{"path": "/opt/tool", "access": ["read", "execute"]}]}}
+```
+
+- Where it goes: the `backend` of a `host` (`process` and `command`), a graph package's `launch`, and
+  `process_start` of a command graph or scope. In C, `ext_pledge_host_set_sandbox`.
+- `grant` is a policy as above. `accept` lists the classes to run without, `runner` the ones the caller
+  enforces itself (a fresh workspace, a wall clock). `secrets` gives the values of the grant's secrets by
+  name. `driver` picks one by name when there are several. `desktop` gives the sockets of a desktop of the
+  program's own (`runtime_dir`, `x11_dir`). `report_fd` is a descriptor the child writes
+  `{"report":...}` and a newline to, once it is confined and before the program can write anything.
+- **Nothing runs unconfined.** `EXT_PLEDGE_UNSUPPORTED` is a class nobody enforces here, or a platform
+  without a driver; `EXT_PLEDGE_DENIED` a grant that does not let the program itself be executed;
+  `EXT_PLEDGE_IO` an OS that refused. `sandbox_prepare` answers the same without starting anything, with
+  the report that says which class is missing. `sandbox_drivers` lists what this machine enforces.
+- **A launch without a `sandbox` runs as before, with the user's whole authority, and says so**:
+  `boundary` (a host), `process_boundary` (a command node) and `observe` (a graph) answer
+  `{"boundary":"process"}`, or the full report of a confined one.
+- The program's environment is what the launch gives, then the grant's `entries` and secrets. A name may
+  appear once. A confined guest gets no `PATH` from the host.
+- Only the descriptors the launch names are open in the program.
+- A path in a grant covers what is below it. It is matched after links are resolved, so give the real
+  path: on macOS `/private/tmp`, not `/tmp`. On Linux a path that does not exist at launch grants
+  nothing.
+- What a program needs to start, the system's libraries and its loader (read only), `/dev/null`,
+  `/dev/zero` and the random devices, is always there and is not part of the report's grant.
+- A grant confines a process the engine starts. A guest inside the host's process, a shared library or
+  source the host interprets itself, has the host's access and takes no grant: a `sandbox` on any other
+  backend is refused. An interpreter started as a process is confined like any program, and its grant
+  must let it read the source.
+
+| | Linux | macOS |
+|---|---|---|
+| driver | `landlock` (Landlock, seccomp, limits, namespaces) | `seatbelt` |
+| files, devices, environment | yes | yes |
+| no network, open network | yes | yes |
+| no child processes | yes | yes |
+| CPU time, open files | yes | yes |
+| memory | yes | no |
+| a desktop of its own | where unprivileged namespaces are allowed | no |
+
+Ports, named hosts, CPU share, process count, wall time and total bytes written are enforced by no driver
+yet. Windows, Android and iOS have none, so there every launch with a `sandbox` is refused.
+
 ## Native integrity functions
 
 - `ext_pledge_sha256`: bytes to a 32-byte digest.

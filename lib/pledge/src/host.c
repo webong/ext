@@ -1,6 +1,7 @@
 #define _GNU_SOURCE
 #include "channel.h"
 #include "handshake.h"
+#include "confine.h"
 #include "host_command.h"
 #include "host_signal.h"
 #include "platform.h"
@@ -42,6 +43,8 @@ struct ext_pledge_host {
   uint64_t next;
   char *path;
   char **arguments, **environment;
+  size_t inherited; /* the first entries of environment, taken from this process */
+  ext_sandbox *sandbox; /* owns the environment of a confined guest */
   char *directory;
   int capture, command;
   int socket;    /* over a socket the application connected; no child */
@@ -156,7 +159,7 @@ static int names_entry(const char *entry, const char *name) {
 /* Prepends the base environment of a launched package to *environment (which
  * holds count caller entries): PATH, plus SystemRoot on Windows, each taken from
  * the host and skipped when the caller supplied that name. */
-static ext_pledge_status add_base_environment(char ***environment, size_t count) {
+static ext_pledge_status add_base_environment(char ***environment, size_t count, size_t *inherited) {
   static const char *const names[] = {"PATH",
 #ifdef _WIN32
                                       "SystemRoot",
@@ -187,6 +190,7 @@ static ext_pledge_status add_base_environment(char ***environment, size_t count)
     grown[added + i] = (*environment)[i];
   free(*environment);
   *environment = grown;
+  *inherited = added;
   return EXT_PLEDGE_OK;
 }
 ext_pledge_status ext_pledge_host_create(const ext_pledge_host_options *o,
@@ -376,7 +380,7 @@ ext_pledge_status ext_pledge_host_create(const ext_pledge_host_options *o,
       /* Scrubbed base environment taken from the host, unless the caller set
        * the same name. */
       if (!status)
-        status = add_base_environment(&h->environment, environment_count);
+        status = add_base_environment(&h->environment, environment_count, &h->inherited);
     }
     if (status) {
       ext_pledge_host_destroy(h);
@@ -623,6 +627,7 @@ void ext_pledge_host_destroy(ext_pledge_host *h) {
   free(h->readbuf);
   free_strings(h->arguments);
   free_strings(h->environment);
+  ext_sandbox_close(h->sandbox);
   free(h->directory);
   pthread_cond_destroy(&h->changed);
   pthread_mutex_destroy(&h->wmu);
@@ -1974,6 +1979,43 @@ ext_pledge_status ext_pledge_host_serve_reverse(ext_pledge_host *h, const ext_pl
   pthread_mutex_unlock(&h->mu);
   return s;
 }
+ext_pledge_status ext_pledge_host_set_sandbox(ext_pledge_host *h, const uint8_t *sandbox, size_t length) {
+  if (!h || (length && !sandbox)) return EXT_PLEDGE_INVALID;
+  if (!h->path) return EXT_PLEDGE_UNSUPPORTED;
+  yyjson_doc *doc = ext_parse(sandbox, length);
+  ext_sandbox *opened = NULL;
+  ext_pledge_status s = doc ? ext_sandbox_open(h->path, h->environment ? h->environment + h->inherited : NULL,
+                                               yyjson_doc_get_root(doc), &opened, NULL)
+                            : EXT_PLEDGE_INVALID;
+  yyjson_doc_free(doc);
+  /* A command guest is called over a loopback connection, which no other network lets it make. */
+  if (!s && h->command && strcmp(ext_sandbox_network_mode(opened->grant), "open")) s = EXT_PLEDGE_UNSUPPORTED;
+  pthread_mutex_lock(&h->mu);
+  if (!s && (h->started || h->closed || h->sandbox)) s = EXT_PLEDGE_INVALID;
+  if (!s) {
+    h->sandbox = opened;
+    opened = NULL;
+  }
+  pthread_mutex_unlock(&h->mu);
+  ext_sandbox_close(opened);
+  return s;
+}
+ext_pledge_status ext_pledge_host_boundary(ext_pledge_host *h, ext_pledge_buffer *report) {
+  if (!h || !report) return EXT_PLEDGE_INVALID;
+  *report = (ext_pledge_buffer){0};
+  pthread_mutex_lock(&h->mu);
+  ext_pledge_status s = h->closed || h->state != EXT_PLEDGE_HOST_READY ? EXT_PLEDGE_CLOSED : EXT_PLEDGE_OK;
+  const char *text = h->sandbox ? h->sandbox->report : h->path ? EXT_SANDBOX_NONE_REPORT
+                     : ext_backend_is_library(&h->extension_context) ? "{\"boundary\":\"in-process\"}" : NULL;
+  if (!s && !text) s = EXT_PLEDGE_UNSUPPORTED;
+  if (!s) {
+    report->data = (uint8_t *)strdup(text);
+    report->len = report->data ? strlen(text) : 0;
+    if (!report->data) s = EXT_PLEDGE_NOMEM;
+  }
+  pthread_mutex_unlock(&h->mu);
+  return s;
+}
 ext_pledge_status ext_pledge_host_process_id(ext_pledge_host *h, uint64_t *pid) {
   if (!h || !pid) return EXT_PLEDGE_INVALID;
   *pid = 0;
@@ -2046,13 +2088,13 @@ static ext_pledge_status adopt_descriptor(ext_pledge_host *h, yyjson_val *answer
 static ext_pledge_status spawn_child(ext_pledge_host *h) {
   ext_launch launch = {
       h->path,        h->arguments,
-      h->environment, h->directory,
+      h->sandbox ? h->sandbox->environment : h->environment, h->directory,
       h->capture,     h->stderr_limit,
       h->command,     {h->standard[0], h->standard[1], h->standard[2]},
       h->extra_fds,   h->extra_count, 0, 0,
       /* A session guest leads its own process group (a job object on Windows),
        * so closing the host ends everything it started, not only the guest. */
-      1};
+      1, h->sandbox};
   ext_channel *channel = NULL;
   pthread_mutex_lock(&h->mu);
   if (h->closed) {

@@ -508,6 +508,25 @@ func (x *Library) SandboxSandboxed(in json.RawMessage) (bool, error) {
 	return out, err
 }
 
+// SandboxDrivers runs sandbox_drivers on the library. What each confinement driver of this machine
+// enforces, as the capabilities sandbox.enforce takes. Empty where there is none. Probes, and
+// changes nothing.
+func (x *Library) SandboxDrivers(in json.RawMessage) ([]json.RawMessage, error) {
+	var out []json.RawMessage
+	err := x.o.CallWith("sandbox_drivers", raw(in), &out, nil)
+	return out, err
+}
+
+// SandboxPrepare runs sandbox_prepare on the library. What a confined launch would answer, without
+// starting it: code is null when it may go ahead and unsupported when a class is enforced by
+// nobody, and report is the boundary report it would have (null when no driver was found). Check
+// code. A launch that is wrong or denied fails as the launch would.
+func (x *Library) SandboxPrepare(in LibrarySandboxPrepareInput) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("sandbox_prepare", in, &out, nil)
+	return out, err
+}
+
 // SchemaCheck runs schema.check on the library. services.md
 func (x *Library) SchemaCheck(in json.RawMessage) error {
 	return x.o.CallWith("schema.check", raw(in), nil, nil)
@@ -613,6 +632,15 @@ func (x *CommandScope) Events(in json.RawMessage) ([]json.RawMessage, error) {
 func (x *CommandScope) NotifyFd(in json.RawMessage) (int64, error) {
 	var out int64
 	err := x.o.CallWith("notify_fd", raw(in), &out, nil)
+	return out, err
+}
+
+// ProcessBoundary runs process_boundary on the command_scope. The boundary report of a command
+// node: what confines it, by whom, and every class left unenforced. {"boundary":"process"} is a
+// node with the user's whole authority.
+func (x *CommandScope) ProcessBoundary(in CommandScopeProcessBoundaryInput) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("process_boundary", in, &out, nil)
 	return out, err
 }
 
@@ -789,7 +817,8 @@ func (x *ExecutionGraph) NotifyFd(in json.RawMessage) (int64, error) {
 
 // Observe runs observe on the execution_graph. Complete live session observations, with random
 // instance-qualified session IDs, selected identity/contract/routes and child PID locators (null
-// with binding for externally supplied nodes). Closed unless every host is ready.
+// with binding for externally supplied nodes), and the boundary report of each local node. Closed
+// unless every host is ready.
 func (x *ExecutionGraph) Observe(in json.RawMessage) ([]json.RawMessage, error) {
 	var out []json.RawMessage
 	err := x.o.CallWith("observe", raw(in), &out, nil)
@@ -800,6 +829,15 @@ func (x *ExecutionGraph) Observe(in json.RawMessage) ([]json.RawMessage, error) 
 func (x *ExecutionGraph) Plan(in json.RawMessage) (json.RawMessage, error) {
 	var out json.RawMessage
 	err := x.o.CallWith("plan", raw(in), &out, nil)
+	return out, err
+}
+
+// ProcessBoundary runs process_boundary on the execution_graph. The boundary report of a command
+// node: what confines it, by whom, and every class left unenforced. {"boundary":"process"} is a
+// node with the user's whole authority.
+func (x *ExecutionGraph) ProcessBoundary(in ExecutionGraphProcessBoundaryInput) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("process_boundary", in, &out, nil)
 	return out, err
 }
 
@@ -1088,6 +1126,15 @@ func (x *Host) BackendProgress(in json.RawMessage) (bool, error) {
 func (x *Host) BackendReverse(in json.RawMessage) (json.RawMessage, error) {
 	var out json.RawMessage
 	err := x.o.CallWith("backend_reverse", raw(in), &out, nil)
+	return out, err
+}
+
+// Boundary runs boundary on the host. What confines the guest, by whom, and every class left
+// unenforced: {"boundary":"process"} for a guest with the user's whole authority, in-process for a
+// shared library. Closed unless ready, unsupported where the engine did not start the guest.
+func (x *Host) Boundary(in json.RawMessage) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := x.o.CallWith("boundary", raw(in), &out, nil)
 	return out, err
 }
 
@@ -1948,6 +1995,30 @@ type LibraryPackageVerifyInput struct {
 	Root     string          `json:"root"`
 }
 
+// LibrarySandboxPrepareInputSandboxDesktop is the JSON object the description gives for it.
+type LibrarySandboxPrepareInputSandboxDesktop struct {
+	RuntimeDir string `json:"runtime_dir"`
+	X11Dir     string `json:"x11_dir,omitempty"`
+}
+
+// LibrarySandboxPrepareInputSandbox is the JSON object the description gives for it.
+type LibrarySandboxPrepareInputSandbox struct {
+	Accept   []string                                  `json:"accept,omitempty"`
+	Desktop  *LibrarySandboxPrepareInputSandboxDesktop `json:"desktop,omitempty"`
+	Driver   string                                    `json:"driver,omitempty"`
+	Grant    json.RawMessage                           `json:"grant"`
+	ReportFd int64                                     `json:"report_fd,omitempty"`
+	Runner   []string                                  `json:"runner,omitempty"`
+	Secrets  json.RawMessage                           `json:"secrets,omitempty"`
+}
+
+// LibrarySandboxPrepareInput is the JSON object the description gives for it.
+type LibrarySandboxPrepareInput struct {
+	Environment []string                          `json:"environment,omitempty"`
+	Executable  string                            `json:"executable"`
+	Sandbox     LibrarySandboxPrepareInputSandbox `json:"sandbox"`
+}
+
 // LibraryStoreDigestInputLayout is the JSON object the description gives for it.
 type LibraryStoreDigestInputLayout struct {
 	FallbackPath string `json:"fallback_path,omitempty"`
@@ -2000,6 +2071,11 @@ type CommandScopeCancelInput struct {
 	ID int64 `json:"id"`
 }
 
+// CommandScopeProcessBoundaryInput is the JSON object the description gives for it.
+type CommandScopeProcessBoundaryInput struct {
+	ID int64 `json:"id"`
+}
+
 // CommandScopeProcessCloseInput is the JSON object the description gives for it.
 type CommandScopeProcessCloseInput struct {
 	ID int64 `json:"id"`
@@ -2010,16 +2086,34 @@ type CommandScopeProcessPollInput struct {
 	ID int64 `json:"id"`
 }
 
+// CommandScopeProcessStartInputSandboxDesktop is the JSON object the description gives for it.
+type CommandScopeProcessStartInputSandboxDesktop struct {
+	RuntimeDir string `json:"runtime_dir"`
+	X11Dir     string `json:"x11_dir,omitempty"`
+}
+
+// CommandScopeProcessStartInputSandbox is the JSON object the description gives for it.
+type CommandScopeProcessStartInputSandbox struct {
+	Accept   []string                                     `json:"accept,omitempty"`
+	Desktop  *CommandScopeProcessStartInputSandboxDesktop `json:"desktop,omitempty"`
+	Driver   string                                       `json:"driver,omitempty"`
+	Grant    json.RawMessage                              `json:"grant"`
+	ReportFd int64                                        `json:"report_fd,omitempty"`
+	Runner   []string                                     `json:"runner,omitempty"`
+	Secrets  json.RawMessage                              `json:"secrets,omitempty"`
+}
+
 // CommandScopeProcessStartInput is the JSON object the description gives for it.
 type CommandScopeProcessStartInput struct {
-	Arguments        []string          `json:"arguments"`
-	Artifact         string            `json:"artifact,omitempty"`
-	Directory        string            `json:"directory,omitempty"`
-	Environment      []string          `json:"environment"`
-	Executable       string            `json:"executable"`
-	ExternalLiveness bool              `json:"external_liveness,omitempty"`
-	ExtraFds         []json.RawMessage `json:"extra_fds,omitempty"`
-	Standard         []json.RawMessage `json:"standard"`
+	Arguments        []string                              `json:"arguments"`
+	Artifact         string                                `json:"artifact,omitempty"`
+	Directory        string                                `json:"directory,omitempty"`
+	Environment      []string                              `json:"environment"`
+	Executable       string                                `json:"executable"`
+	ExternalLiveness bool                                  `json:"external_liveness,omitempty"`
+	ExtraFds         []json.RawMessage                     `json:"extra_fds,omitempty"`
+	Sandbox          *CommandScopeProcessStartInputSandbox `json:"sandbox,omitempty"`
+	Standard         []json.RawMessage                     `json:"standard"`
 }
 
 // CommandScopeResultsInput is the JSON object the description gives for it.
@@ -2064,6 +2158,11 @@ type ExecutionGraphEventsInput struct {
 	TimeoutMS int64 `json:"timeout_ms,omitempty"`
 }
 
+// ExecutionGraphProcessBoundaryInput is the JSON object the description gives for it.
+type ExecutionGraphProcessBoundaryInput struct {
+	ID int64 `json:"id"`
+}
+
 // ExecutionGraphProcessCloseInput is the JSON object the description gives for it.
 type ExecutionGraphProcessCloseInput struct {
 	ID int64 `json:"id"`
@@ -2074,16 +2173,34 @@ type ExecutionGraphProcessPollInput struct {
 	ID int64 `json:"id"`
 }
 
+// ExecutionGraphProcessStartInputSandboxDesktop is the JSON object the description gives for it.
+type ExecutionGraphProcessStartInputSandboxDesktop struct {
+	RuntimeDir string `json:"runtime_dir"`
+	X11Dir     string `json:"x11_dir,omitempty"`
+}
+
+// ExecutionGraphProcessStartInputSandbox is the JSON object the description gives for it.
+type ExecutionGraphProcessStartInputSandbox struct {
+	Accept   []string                                       `json:"accept,omitempty"`
+	Desktop  *ExecutionGraphProcessStartInputSandboxDesktop `json:"desktop,omitempty"`
+	Driver   string                                         `json:"driver,omitempty"`
+	Grant    json.RawMessage                                `json:"grant"`
+	ReportFd int64                                          `json:"report_fd,omitempty"`
+	Runner   []string                                       `json:"runner,omitempty"`
+	Secrets  json.RawMessage                                `json:"secrets,omitempty"`
+}
+
 // ExecutionGraphProcessStartInput is the JSON object the description gives for it.
 type ExecutionGraphProcessStartInput struct {
-	Arguments        []string          `json:"arguments"`
-	Artifact         string            `json:"artifact,omitempty"`
-	Directory        string            `json:"directory,omitempty"`
-	Environment      []string          `json:"environment"`
-	Executable       string            `json:"executable"`
-	ExternalLiveness bool              `json:"external_liveness,omitempty"`
-	ExtraFds         []json.RawMessage `json:"extra_fds,omitempty"`
-	Standard         []json.RawMessage `json:"standard"`
+	Arguments        []string                                `json:"arguments"`
+	Artifact         string                                  `json:"artifact,omitempty"`
+	Directory        string                                  `json:"directory,omitempty"`
+	Environment      []string                                `json:"environment"`
+	Executable       string                                  `json:"executable"`
+	ExternalLiveness bool                                    `json:"external_liveness,omitempty"`
+	ExtraFds         []json.RawMessage                       `json:"extra_fds,omitempty"`
+	Sandbox          *ExecutionGraphProcessStartInputSandbox `json:"sandbox,omitempty"`
+	Standard         []json.RawMessage                       `json:"standard"`
 }
 
 // ExecutionGraphResultsInput is the JSON object the description gives for it.
@@ -2156,21 +2273,39 @@ type GuestSubmitOutput struct {
 	ID int64 `json:"id"`
 }
 
+// HostConfigBackendSandboxDesktop is the JSON object the description gives for it.
+type HostConfigBackendSandboxDesktop struct {
+	RuntimeDir string `json:"runtime_dir"`
+	X11Dir     string `json:"x11_dir,omitempty"`
+}
+
+// HostConfigBackendSandbox is the JSON object the description gives for it.
+type HostConfigBackendSandbox struct {
+	Accept   []string                         `json:"accept,omitempty"`
+	Desktop  *HostConfigBackendSandboxDesktop `json:"desktop,omitempty"`
+	Driver   string                           `json:"driver,omitempty"`
+	Grant    json.RawMessage                  `json:"grant"`
+	ReportFd int64                            `json:"report_fd,omitempty"`
+	Runner   []string                         `json:"runner,omitempty"`
+	Secrets  json.RawMessage                  `json:"secrets,omitempty"`
+}
+
 // HostConfigBackend is the JSON object the description gives for it.
 type HostConfigBackend struct {
-	Arguments        []string          `json:"arguments,omitempty"`
-	Artifact         string            `json:"artifact,omitempty"`
-	Environment      []string          `json:"environment,omitempty"`
-	Executable       string            `json:"executable,omitempty"`
-	ExternalLiveness bool              `json:"external_liveness,omitempty"`
-	ExtraFds         []json.RawMessage `json:"extra_fds,omitempty"`
-	Kind             string            `json:"kind"`
-	OwnClock         bool              `json:"own_clock,omitempty"`
-	Path             string            `json:"path,omitempty"`
-	Socket           int64             `json:"socket,omitempty"`
-	Standard         []json.RawMessage `json:"standard,omitempty"`
-	StderrBytes      int64             `json:"stderr_bytes,omitempty"`
-	WorkingDirectory string            `json:"working_directory,omitempty"`
+	Arguments        []string                  `json:"arguments,omitempty"`
+	Artifact         string                    `json:"artifact,omitempty"`
+	Environment      []string                  `json:"environment,omitempty"`
+	Executable       string                    `json:"executable,omitempty"`
+	ExternalLiveness bool                      `json:"external_liveness,omitempty"`
+	ExtraFds         []json.RawMessage         `json:"extra_fds,omitempty"`
+	Kind             string                    `json:"kind"`
+	OwnClock         bool                      `json:"own_clock,omitempty"`
+	Path             string                    `json:"path,omitempty"`
+	Sandbox          *HostConfigBackendSandbox `json:"sandbox,omitempty"`
+	Socket           int64                     `json:"socket,omitempty"`
+	Standard         []json.RawMessage         `json:"standard,omitempty"`
+	StderrBytes      int64                     `json:"stderr_bytes,omitempty"`
+	WorkingDirectory string                    `json:"working_directory,omitempty"`
 }
 
 // HostConfigServices is the JSON object the description gives for it.

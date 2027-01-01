@@ -308,6 +308,8 @@ static void release_cb(void *user) {
   free(b);
 }
 
+int ext_backend_is_library(const ext_pledge_backend_extension_context *b) { return b->release == release_cb; }
+
 ext_pledge_status ext_pledge_shared_library_backend_create(const ext_pledge_shared_library_options *options,
                                              ext_pledge_backend_extension_context *out) {
   if (!options || !out || options->struct_size != sizeof(*options) || !options->path)

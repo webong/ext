@@ -1,0 +1,67 @@
+#ifndef EXT_CONFINE_H
+#define EXT_CONFINE_H
+/* Confining the process a launch starts (docs/adr-sandboxing.md, section 4): a launch's sandbox,
+ * checked against what an OS driver enforces here, and the driver the child calls before it becomes
+ * the program. channel_posix.c starts the child; the callers of ext_sandbox_open own policy. */
+#include "sandbox_rules.h"
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+/* The platforms with a driver. EXT_CONFINE_NONE is a build without the channel that starts a confined
+ * child: the C translated to Go. Everywhere else a launch with a sandbox is refused. */
+#if !defined(EXT_CONFINE_NONE) && defined(__APPLE__) && TARGET_OS_OSX
+#define EXT_CONFINE_SEATBELT 1
+#elif !defined(EXT_CONFINE_NONE) && defined(__linux__) && !defined(__ANDROID__)
+#define EXT_CONFINE_LANDLOCK 1
+#endif
+
+typedef struct ext_confine_driver ext_confine_driver;
+/* What a driver made ready in the parent for the child: native state, opaque to everyone else. */
+typedef struct ext_confinement ext_confinement;
+
+/* A checked sandbox: nothing is confined yet and nothing of the OS is held. */
+typedef struct ext_sandbox {
+  yyjson_doc *config; /* owned; grant and the directories point into it */
+  yyjson_val *grant;
+  const ext_confine_driver *driver;
+  char *path;
+  char **environment; /* NULL-terminated: the launch's, the grant's entries, its secrets' values */
+  const char *runtime_dir, *x11_dir; /* the desktop's own sockets, or NULL */
+  int isolate_desktop;               /* the driver, not the caller, gives the grant its own desktop */
+  int report_fd;                     /* where the child writes the report once confined, or -1 */
+  char *report;                      /* JSON */
+  size_t report_len;
+} ext_sandbox;
+
+typedef struct {
+  const char *reason; /* NULL when the class is enforced */
+} ext_confine_support;
+struct ext_confine_driver {
+  const char *name;
+  /* What it enforces on this host, by ext_sandbox_classes. Probes, and changes nothing. */
+  void (*capabilities)(ext_confine_support classes[EXT_SANDBOX_CLASSES]);
+  /* Refuses a combination the classes cannot express; may be NULL. */
+  ext_pledge_status (*check)(const ext_sandbox *);
+  ext_pledge_status (*open)(const ext_sandbox *, ext_confinement **);
+  /* Confines the calling process, for good. It runs in a child forked from a process with threads, so
+   * it only makes system calls. 0, or an errno. */
+  int (*apply)(const ext_confinement *);
+  void (*close)(ext_confinement *);
+};
+/* The drivers of this OS, in a fixed order; a driver whose mechanism is missing is still one. */
+extern const ext_confine_driver *const ext_confine_drivers[];
+extern const size_t ext_confine_driver_count;
+extern const ext_confine_driver ext_confine_seatbelt, ext_confine_landlock;
+
+/* Checks a launch's sandbox: {grant, accept?, runner?, driver?, secrets?, desktop?, report_fd?}. path is
+ * the program and environment what the launch gives it. UNSUPPORTED is a class nobody enforces, DENIED a
+ * grant that does not let the program itself run. *report, when not NULL, gets the report an UNSUPPORTED
+ * launch would have had, if it got that far; the caller frees it. */
+ext_pledge_status ext_sandbox_open(const char *path, char *const *environment, yyjson_val *config, ext_sandbox **out, char **report);
+void ext_sandbox_close(ext_sandbox *);
+/* sandbox_drivers and sandbox_prepare of the library interface. */
+ext_pledge_status ext_sandbox_drivers(ext_pledge_buffer *out);
+ext_pledge_status ext_sandbox_prepare(yyjson_val *input, ext_pledge_buffer *out);
+/* The report of a launch that took no sandbox. */
+#define EXT_SANDBOX_NONE_REPORT "{\"boundary\":\"process\"}"
+#endif

@@ -24,6 +24,7 @@
 #include "interface_store.h"
 #include "package_run.h"
 #include "package_seal.h"
+#include "confine.h"
 #include "progress.h"
 #include "runtime.h"
 #include "fs.h"
@@ -945,6 +946,10 @@ static ext_pledge_status call_library(const char *op, yyjson_val *in, const char
     return ext_interface_package_template(in, out, out_len);
   if (!strcmp(op, "package_seal"))
     return ext_interface_package_seal(in, out, out_len);
+  if (!strcmp(op, "sandbox_drivers"))
+    BUFFERED(ext_sandbox_drivers(&b_));
+  if (!strcmp(op, "sandbox_prepare"))
+    BUFFERED(ext_sandbox_prepare(in, &b_));
   if (!strcmp(op, "code_name")) {
     uint64_t code = 0;
     if (!raw_uint(yyjson_obj_get(in, "code"), &code) || code > INT32_MAX)

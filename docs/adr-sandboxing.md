@@ -53,7 +53,7 @@ runner either: the contract has to hold whichever one a consumer picks.
 
 | Guest runtime | Boundary | Policy today |
 | --- | --- | --- |
-| The C engine's process launch (and the test-only Go launcher `engine/plugin/plugintest/refhost/process`) | None beyond the OS user | The environment is scrubbed to `PATH` (plus `SystemRoot` on Windows), retained stderr is capped, and the guest leads its own process group (a job object on Windows), so canceling a call or closing the session ends the guest's whole tree. Filesystem, network and resources are those of the user. |
+| The C engine's process launch (and the test-only Go launcher `engine/plugin/plugintest/refhost/process`) | None beyond the OS user | The environment is scrubbed to `PATH` (plus `SystemRoot` on Windows), retained stderr is capped, and the guest leads its own process group (a job object on Windows), so canceling a call or closing the session ends the guest's whole tree. Filesystem, network and resources are those of the user, unless the launch takes a grant (section 4, since 2027-01-01). |
 | WASI (`pkg/ext-go/wasm/runtime`, `pkg/ext-go/wasm`) | Runtime | Linear memory is limited (4096 pages by default). Directories, environment and arguments are explicit grants. The guest closes when its context is done. There is no fuel: CPU is bounded only by deadlines, and a blocking host callback cannot be interrupted. |
 | yaegi (`go-source`), native Go, C shared library (`cshared`) | None: the guest runs in the host's process | yaegi checks imports against an allowlist. That is a policy inside the host's own authority, not a boundary. |
 | go-plugin (`pkg/ext-go/hashicorp`) | None beyond the OS user | As for `process`. |
@@ -182,9 +182,11 @@ rebuilt on the library, and then the package is removed (decision 1).
 ### 4. Confining a local process (`lib/pledge`)
 
 The engine starts the processes, so it confines them: its process launch takes a grant, and the
-child is restricted before the program runs. The drivers are moving there from CTO's
-`src/cto/internal/confine`, which `cto exec` uses until then. A confined launch is reported as
-`confined`:
+child is restricted before the program runs (`src/confine.c` and a file for each driver). `cto exec`
+still uses CTO's own copy of the drivers, `src/cto/internal/confine`, until it is rebuilt on these. A
+confined launch is reported as `confined`. This is where each OS is going; what a driver enforces today
+is in [services.md](../lib/pledge/services.md#confined-launches), and a machine answers for itself with
+`sandbox_drivers`:
 
 | OS | Filesystem and process | Network | Resources |
 | --- | --- | --- | --- |
@@ -197,8 +199,8 @@ library with its own capabilities, and the consumer chooses one.
 The library never picks one by name, and a launch that names no driver fails with
 `invalid` when more than one is available. macOS has two (decision 3):
 
-- **`seatbelt`**: a profile generated from the grant and applied with `sandbox_init`
-  before exec. It is the only macOS mechanism that confines one child differently from
+- **`seatbelt`**: a profile generated from the grant, compiled before the child exists and
+  applied in it before exec (`libsandbox`). It is the only macOS mechanism that confines one child differently from
   its parent and supports filesystem grants per path. The interface is unsupported for
   third parties and deprecated as a command (`sandbox-exec`). ext accepts that risk and
   tests the profiles on each macOS release in CI.
@@ -223,12 +225,16 @@ process, with a `sandbox` beside it:
 | `driver` | The driver to use; absent takes the only one available |
 | `secrets` | The value of each secret the grant names, which the caller resolved |
 | `desktop` | The socket directories of the desktop made for this run, for a grant of `desktop: own` |
+| `report_fd` | A descriptor the child writes its report to once it is confined, before the program runs |
 
 - The same field is taken wherever the engine starts a program: an addon's session, a package in an
   execution graph, and an ordinary command, which needs no addon session. So any launcher can
   confine a program.
 - The engine checks the grant before it starts anything, and restricts the child between creating
-  it and running the program. There is no helper executable to ship.
+  it and running the program. There is no helper executable to ship. Only what the launch names reaches
+  the program: its descriptors, and its environment, which then takes no `PATH` from the host.
+- An addon reached over a loopback connection (a `command` backend) needs an open network, and is
+  refused without one.
 - **It fails closed.** A class the grant needs that the driver does not enforce, and that the caller
   did not accept, is `unsupported` and nothing runs. So is a restriction the OS refuses in the child.
 - **Every launch reports its boundary**: the report of section 3 when it took a grant, and `process`
@@ -456,10 +462,9 @@ Where each stands, as of 2027-01-01:
   and boundary-aware route resolution in C (`lib/pledge/testdata/v1/route-cases.json`) and Go
   (`BackendProfile.Boundary`); CTN gets the boundary through CTO's admission (section 9).
 - **Phase 2 is partly done.** `cto exec` confines on Linux (Landlock and seccomp) and macOS
-  (Seatbelt), with network `none`. Not yet: those drivers in `lib/pledge` with a grant on
-  the engine's process launch ([#415](https://github.com/webong/ext/issues/415)), the Windows driver
-  ([#416](https://github.com/webong/ext/issues/416)) and the `app-sandbox` driver. Until then runners
-  reach confinement by starting `cto exec` as the command.
+  (Seatbelt), with network `none`, and so does the engine's process launch when it takes a grant. Not yet:
+  `cto exec` on the engine's drivers ([#415](https://github.com/webong/ext/issues/415)), the Windows
+  driver ([#416](https://github.com/webong/ext/issues/416)) and the `app-sandbox` driver.
 - **Phases 3 and 4 have not started.** The drivers report `network.proxy` as missing, the
   manifest has no `requests`, `lib/ledger` has no launch record, and WebAssembly has no
   per-host-call deadline.

@@ -309,7 +309,7 @@ class CIPlanTests(unittest.TestCase):
                 self.assertNotIn(peers, self.jobs([path]))
                 self.assertIn(peers, self.jobs([path], event="push"))
         # A change elsewhere in the SDK leaves the peer example out, and the WAMR suite stays on request.
-        wasm = "pkg/ext-android/src/main/java/io/ext/wasm/wamr/WamrPluginHost.java"
+        wasm = "pkg/ext-android/src/main/java/io/ext/wasm/wamr/WamrHost.java"
         self.assertNotIn(peers, self.jobs([wasm], ["platform:android"]))
         self.assertNotIn(wamr, self.jobs([wasm], ["platform:android"]))
         self.assertIn(wamr, self.jobs([wasm], ["ci:full"]))

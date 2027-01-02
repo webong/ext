@@ -276,8 +276,8 @@ separate packages, `ext-io-host`, so that a guest needs no native build.
 
 **One namespace per area.** A package offers each area of ext as a namespace: `ext_io::addon` behind the
 Cargo feature `addon` (on by default), `ext_io::engine` behind `engine` (every library of the engine through
-the interface they share, linked or loaded at run time) and `ext_io::download` behind `download`, and the subpaths `ext-io/plugin`, `ext-io/plugin/node` and
-`ext-io/plugin/engine`, which hold both sides; the SDKs that split the sides name them `guest` and `host`
+the interface they share, linked or loaded at run time) and `ext_io::download` behind `download`, and the subpaths `ext-io/addon`, `ext-io/addon/node` and
+`ext-io/addon/engine`, which hold both sides; the SDKs that split the sides name them `guest` and `host`
 (`ext_io.guest` and `ext_io.host`, `EXT::IO::Guest` and `EXT::IO::Host`, `EXT\IO\Guest` and `EXT\IO\Host`,
 `EXT.IO.Guest` and `EXT.IO.Host`). Only the plugin area exists. The name `kit`
 is reserved for native areas, the one .NET already uses on Windows (`EXT.IO.Kit.Audio`), but no area is scheduled: those libraries are Go with Swift, Java and .NET

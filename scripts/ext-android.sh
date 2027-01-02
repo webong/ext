@@ -26,8 +26,8 @@ javac -Xlint:all -Werror -d "$build_dir/classes" \
   "$sdk"/src/test/java/io/ext/guest/*.java \
   "$sdk"/src/test/java/io/ext/store/*.java \
   "$sdk"/src/test/java/io/ext/peer/*.java \
-  pkg/ext-android/int/model/src/main/java/io/ext/ml/*.java \
-  pkg/ext-android/int/model/src/android/java/io/ext/ml/android/*.java \
+  pkg/ext-android/int/model/src/main/java/io/ext/kit/ml/*.java \
+  pkg/ext-android/int/model/src/android/java/io/ext/kit/ml/android/*.java \
   pkg/ext-android/int/model/src/test/java/org/tensorflow/lite/*.java \
   "$sdk"/examples/ConformanceGuest.java
 java -ea -Djava.library.path="$build_dir/native" -cp "$build_dir/classes" \

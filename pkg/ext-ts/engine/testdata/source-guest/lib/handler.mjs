@@ -1,6 +1,6 @@
 // A module of the tree, imported relatively by its index.mjs.
 import { once } from 'node:events';
-import { RemoteError } from 'ext-io/plugin';
+import { RemoteError } from 'ext-io/addon';
 
 export async function handler({ operation, payload }, signal) {
     if (operation === 'wait') await once(signal, 'abort');

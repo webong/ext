@@ -29,9 +29,9 @@
     "engine/README.md"
   ],
   "exports": {
-    "./plugin": { "types": "./index.d.mts", "default": "./index.mjs" },
-    "./plugin/node": { "types": "./node.d.mts", "default": "./node.mjs" },
-    "./plugin/engine": { "types": "./engine/index.d.mts", "default": "./engine/index.mjs" },
+    "./addon": { "types": "./index.d.mts", "default": "./index.mjs" },
+    "./addon/node": { "types": "./node.d.mts", "default": "./node.mjs" },
+    "./addon/engine": { "types": "./engine/index.d.mts", "default": "./engine/index.mjs" },
     "./engine": { "types": "./engine/library.d.mts", "default": "./engine/library.mjs" }
   },
   "scripts": { "test": "node --test test.mjs frames.test.mjs router.test.mjs event-streams.test.mjs" },

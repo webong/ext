@@ -23,7 +23,7 @@ function tree(files){
  for(const [path,data] of Object.entries(files)){mkdirSync(dirname(join(root,path)),{recursive:true});writeFileSync(join(root,path),data);}
  return root;
 }
-const probe=(body,files)=>tree({'index.mjs':`import {Guest} from 'ext-io/plugin';\n${body}\nexport default new Guest(${JSON.stringify(descriptor)},{handler:({payload},signal)=>probe(payload,signal)});\n`,...files});
+const probe=(body,files)=>tree({'index.mjs':`import {Guest} from 'ext-io/addon';\n${body}\nexport default new Guest(${JSON.stringify(descriptor)},{handler:({payload},signal)=>probe(payload,signal)});\n`,...files});
 const source=async(directory,options)=>({directory,digest:options?.digest??await engine.directoryDigest(directory),...options});
 const open=async(directory,options,host)=>engine.Host.open({...allow,descriptor,source:await source(directory,options),...host},{timeout:10_000});
 const echo=async(host,payload={},options)=>{const {payload:result,error}=await host.call(contract,'echo',payload,options);assert.equal(error,undefined);return result;};
@@ -51,7 +51,7 @@ test('every shared host case on a source tree',async t=>{
 });
 test('progress and reverse calls, as over stdio',async()=>{
  // The frames conformance guest, whose last line serves stdio: as a tree it exports its guest instead.
- const text=readFileSync(here('../examples/frames/guest.mjs'),'utf8').replace('../../index.mjs','ext-io/plugin')
+ const text=readFileSync(here('../examples/frames/guest.mjs'),'utf8').replace('../../index.mjs','ext-io/addon')
    .replace("import { nodeIO } from '../../node.mjs';\n",'').replace('await serveGuest(nodeIO(process.stdin, process.stdout), guest);','export default guest;');
  const calls=[],frames={name:'ext.frames',version:'v1'};
  const host=await open(tree({'index.mjs':text}),{},{descriptor:fixture('frames-descriptor.json'),reverse:{
@@ -74,7 +74,7 @@ test('progress and reverse calls, as over stdio',async()=>{
  host.close();
 });
 test('event streams',async()=>{
- const text=readFileSync(here('./testdata/stream-guest.mjs'),'utf8').replace('../../index.mjs','ext-io/plugin')
+ const text=readFileSync(here('./testdata/stream-guest.mjs'),'utf8').replace('../../index.mjs','ext-io/addon')
    .replace("import { nodeIO } from '../../node.mjs';\n",'')+'\nexport default registry.guest({ authorize() { } });\n';
  const {registry}=await import('./testdata/stream-guest.mjs');
  const host=await open(tree({'index.mjs':text}),{},{descriptor:registry.descriptor});

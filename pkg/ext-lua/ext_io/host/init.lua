@@ -256,8 +256,8 @@ end
 --- verify, the tree is read once into memory and held to the digest, and only those bytes are
 --- evaluated, as text, never bytecode. init.lua returns an ext_io.guest Guest:
 ---
----     local plugin = require("ext_io.guest")
----     return plugin.Guest(descriptor, function(contract, operation, payload) return payload end)
+---     local guest = require("ext_io.guest")
+---     return guest.Guest(descriptor, function(contract, operation, payload) return payload end)
 ---
 --- The guest's environment holds the base functions that reach nothing outside its state,
 --- string, table, math, coroutine and utf8, and a require of the guest SDK and the tree's own

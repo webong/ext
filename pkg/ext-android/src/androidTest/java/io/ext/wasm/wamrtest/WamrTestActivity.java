@@ -3,7 +3,7 @@ package io.ext.wasm.wamrtest;
 import android.app.Activity;
 import android.os.Bundle;
 import android.util.Log;
-import io.ext.wasm.wamr.WamrPluginHostTests;
+import io.ext.wasm.wamr.WamrHostTests;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 
@@ -31,7 +31,7 @@ public final class WamrTestActivity extends Activity {
                 out.write(buffer, 0, n);
             }
             int[] counts = new int[1];
-            failed = WamrPluginHostTests.runAll(out.toByteArray(), line -> {
+            failed = WamrHostTests.runAll(out.toByteArray(), line -> {
                 Log.i(TAG, line);
                 if (line.startsWith("ok ")) {
                     counts[0]++;

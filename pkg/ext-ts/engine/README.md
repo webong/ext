@@ -135,7 +135,7 @@ on application-selected roots; digests do not authenticate publishers.
 `HostOptions.observe` receives metadata only, asynchronously, through the host's
 event queue (1024 events). Observation is best effort: saturated queues and shutdown may
 drop events, and observer exceptions never affect plugin calls. Use it for
-telemetry, not authorization or durable audit records. Import this module as `ext-io/plugin/engine`
+telemetry, not authorization or durable audit records. Import this module as `ext-io/addon/engine`
 when consuming the package, and supply the explicitly selected addon path.
 
 ## Event streams
@@ -164,7 +164,7 @@ artifact is a tree of JavaScript modules, run in this process instead of a child
 
 ```js
 // index.mjs, at the root of the tree
-import {Guest} from 'ext-io/plugin';
+import {Guest} from 'ext-io/addon';
 import {handler} from './handler.mjs'; // in the same tree
 
 export default new Guest(descriptor,{handler}); // or registry.guest({authorize})
@@ -185,7 +185,7 @@ const host=await engine.Host.open({
   bound it. `start` rejects with the reason, and with what the tree threw as its `cause`.
 - The tree's modules are `.mjs`, `.js` (always an ES module) and `.json` files, compiled beforehand from
   anything else, and import each other relatively. What they import by name is this process's: Node's
-  modules, and packages as `ext-io` itself would find them, so `ext-io/plugin` is the host's copy. A tree
+  modules, and packages as `ext-io` itself would find them, so `ext-io/addon` is the host's copy. A tree
   that needs other packages ships them bundled.
 - A tree is imported once per process, and every host of it shares its guest; two trees never collide.
 - JavaScript has no boundary inside a process: the guest has this process's full access, is never

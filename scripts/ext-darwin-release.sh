@@ -88,7 +88,7 @@ done
 [[ -f "$dist/Sources/ExtPackageStore/PackageStore.swift" ]] || { echo 'distribution is missing ExtPackageStore' >&2; exit 1; }
 [[ -f "$dist/Sources/ExtPackageStore/ArchiveDownloader.swift" ]] || { echo 'distribution is missing the archive downloader' >&2; exit 1; }
 [[ -f "$dist/Sources/ExtPeerMobile/HandoffPeer.swift" ]] || { echo 'distribution is missing ExtPeerMobile' >&2; exit 1; }
-[[ -f "$dist/Sources/ExtWasmWebView/WebViewPluginHost.swift" ]] || { echo 'distribution is missing ExtWasmWebView' >&2; exit 1; }
+[[ -f "$dist/Sources/ExtWasmWebView/WebViewHost.swift" ]] || { echo 'distribution is missing ExtWasmWebView' >&2; exit 1; }
 [[ -f "$dist/Sources/ExtWebWorkspacePeer/AppWebViewHost.swift" ]] || { echo 'distribution is missing ExtWebWorkspacePeer' >&2; exit 1; }
 [[ -f "$dist/Sources/ExtHost/SocketHost.swift" ]] || { echo 'distribution is missing ExtHost' >&2; exit 1; }
 [[ -f "$dist/Sources/ExtHost/HostEventStream.swift" ]] || { echo 'distribution is missing ExtHost event streams' >&2; exit 1; }

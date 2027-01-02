@@ -1,7 +1,7 @@
 /// <reference lib="esnext.disposable" />
 /** One of the engine's C libraries (`ext_ledger`, `ext_agenda` and any that follows), for Node.js,
  * Bun and Deno. What a library can do, and what each operation takes and returns, is its
- * `description`. To run addons use `ext-io/plugin/engine`, which serves their callbacks as well. */
+ * `description`. To run addons use `ext-io/addon/engine`, which serves their callbacks as well. */
 export type Input = Record<string, unknown>;
 /** A library refused or failed: `code` is its code by name ("invalid", "not_found", ...), and
  * "closed" for an object that `close` has ended. */

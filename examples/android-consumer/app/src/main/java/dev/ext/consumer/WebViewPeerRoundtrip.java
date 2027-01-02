@@ -9,7 +9,7 @@ import android.widget.LinearLayout;
 import io.ext.guest.Descriptor;
 import io.ext.guest.Guest;
 import io.ext.guest.Identity;
-import io.ext.web.peer.AppWebViewHost;
+import io.ext.kit.web.peer.AppWebViewHost;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;

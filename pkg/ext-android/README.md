@@ -17,16 +17,16 @@ Kotlin calls it directly.
   (`PairedSessionPeer`); policy-driven peer selection (`MobilePeerResolver`); and introductions
   through a directory app (`PeerDirectory`, [`ext.peer.directory/v1`](../../docs/peer-directory.md)). See
   [mobile peers](../../docs/adr-mobile-peers.md).
-- **Web** (`io.ext.web`): the cookie, userscript and bookmarklet rules of
+- **Web** (`io.ext.kit.web`): the cookie, userscript and bookmarklet rules of
   [`src/ctx/web`](../../src/ctx/web/docs/OVERVIEW.md), in plain Java with no native code, run against the same fixtures as
   Go. The code is `pkg/ext-android/web`; this AAR ships it. See Web rules.
-- **System** (`io.ext.surface`): bounded display metadata and the
+- **System** (`io.ext.kit.surface`): bounded display metadata and the
   calling application's visible window and view structure, plus permission-state
   observation, from `pkg/ext-android/act/capture/surface` and this package's resource binding.
   The Java resource observer binds the C ledger collector and decodes its wire
   record. The collector reports unavailable memory, storage or battery values
   without inventing them.
-- **Network** (`io.ext.network`): bounded local interfaces,
+- **Network** (`io.ext.kit.network`): bounded local interfaces,
   assigned addresses, routes and DNS configuration from `pkg/ext-android/net`.
 
 The web package lives in [`pkg/ext-android/web`](web/README.md), imports nothing of the plugin
@@ -40,7 +40,7 @@ the web rules takes the native libraries and the minimum SDK with it.
   emulator or a device.
 - The JNI library is built with the NDK for arm64-v8a and x86_64 by `scripts/ext-android-release.sh`,
   and the release workflow tests each AAR as shipped, in an app with R8 on, on an emulator.
-- The WebView host (`WebViewPluginHost`) is plain Java built against `android.jar` and has run in a
+- The WebView host (`WebViewHost`) is plain Java built against `android.jar` and has run in a
   real `WebView` on an Android 14 emulator. Nothing has run on a physical device.
 - The web package runs on a desktop JDK and dexes with D8 for API 24. The release workflow also runs
   `WebRoundtrips` (`examples/android-consumer`) on an emulator under R8 against Go's answers to cover
@@ -57,7 +57,7 @@ second is hosting a Wasm ABI guest in a hidden WebView (see Hosting a plugin in 
 WebView), the first route of [the mobile decision](../../docs/adr-mobile-wasm.md). The
 fallback route, an in-process interpreter, is the C backend in
 [`lib/pledge/wamr`](../../lib/pledge/wamr/README.md), bound here as an optional
-`WamrPluginHost` (see Hosting a plugin in WAMR). Nothing is on Maven yet.
+`WamrHost` (see Hosting a plugin in WAMR). Nothing is on Maven yet.
 
 ## Writing a plugin
 
@@ -112,7 +112,7 @@ events until the engine reports it closed.
 
 ## Web rules
 
-`io.ext.web` is the Android module of [`src/ctx/web`](../../src/ctx/web/docs/OVERVIEW.md): the cookie,
+`io.ext.kit.web` is the Android module of [`src/ctx/web`](../../src/ctx/web/docs/OVERVIEW.md): the cookie,
 userscript and bookmarklet rules in plain Java, with no dependency, no native code and no use of the plugin
 package. Its code, its tests and its usage are in [`pkg/ext-android/web`](web/README.md); the AAR
 of this package carries its classes beside the plugin ones.
@@ -365,22 +365,22 @@ JDK is present.
 
 ## Clipboard
 
-The AAR ships `io.ext.clipboard` and
-`io.ext.clipboard.android.SystemClipboard` from
+The AAR ships `io.ext.kit.clipboard` and
+`io.ext.kit.clipboard.android.SystemClipboard` from
 [`act/clipboard`](act/clipboard/README.md). The binding provides bounded,
 generation-checked access to the app-visible Android system clipboard without
 transport or approval UI.
 
-The AAR also ships `io.ext.surface` and
+The AAR also ships `io.ext.kit.surface` and
 its native surface, accessibility, and permission observers. Android public APIs
 expose displays and the calling app's window and view tree; these observers do
 not enumerate other applications, prompt, capture, or send input.
 
 ## Share and keyboard extensions
 
-The AAR ships `io.ext.share` and
-`io.ext.keyboard`, with the
-`io.ext.share.android.SystemShare` and `SystemKeyboard` bindings
+The AAR ships `io.ext.kit.share` and
+`io.ext.kit.keyboard`, with the
+`io.ext.kit.share.android.SystemShare` and `SystemKeyboard` bindings
 from [`pkg/ext-android/act/share`](act/share/README.md). `SystemShare`
 normalizes `ACTION_SEND` and `ACTION_SEND_MULTIPLE` intents and copies
 attachments into a caller-supplied directory; `SystemKeyboard` adapts an
@@ -389,8 +389,8 @@ event schema, extension registry, application identity, or launch policy.
 
 ## Network observation
 
-The AAR ships `io.ext.network` and
-`io.ext.network.android.SystemNetworkObserver` from
+The AAR ships `io.ext.kit.network` and
+`io.ext.kit.network.android.SystemNetworkObserver` from
 [`pkg/ext-android/net`](net/README.md). It reads interfaces and assigned
 addresses through the runtime, and reads local routes and DNS configuration
 through `ConnectivityManager` when `ACCESS_NETWORK_STATE` is granted. It does
@@ -398,14 +398,14 @@ not use `INTERNET`, perform a lookup, or open a connection.
 
 ## Hosting a plugin in a WebView
 
-`io.ext.wasm.webview.WebViewPluginHost` runs a Wasm ABI guest
+`io.ext.wasm.webview.WebViewHost` runs a Wasm ABI guest
 ([the ABI](../../docs/wasm-abi.md)) in a hidden `WebView`, the phone's own web
 engine. This is the first route of [the mobile decision](../../docs/adr-mobile-wasm.md),
 with `restricted` isolation: no network, files or process, but the browser's rules and
 not a capability sandbox.
 
 ```java
-WebViewPluginHost host = new WebViewPluginHost(context, guestBytes, null, log);
+WebViewHost host = new WebViewHost(context, guestBytes, null, log);
 host.start(60_000).get();                         // null shim: the embedded copy
 byte[] descriptor = host.handshake(10_000).get();
 byte[] response = host.invoke(requestJson, 10_000).get();
@@ -430,14 +430,14 @@ disk.
 
 ## Hosting a plugin in WAMR (optional)
 
-`WamrPluginHost` runs a Wasm ABI guest in-process on WAMR's interpreter, through the engine's host
+`WamrHost` runs a Wasm ABI guest in-process on WAMR's interpreter, through the engine's host
 half and a second JNI library, `libextwamrjni`, which is built only when `EXT_WAMR_ROOT` names
 a WAMR checkout. The default `libextjni` and its guest SDK carry no interpreter and none of the host's
 process or WebAssembly hosting code (only the package store, see Package store). It needs API 28 or later.
 
 ```java
-byte[] descriptor = WamrPluginHost.descriptorOf(module, 30_000, null);   // inspection only
-try (WamrPluginHost host = new WamrPluginHost(module, descriptor)) {
+byte[] descriptor = WamrHost.descriptorOf(module, 30_000, null);   // inspection only
+try (WamrHost host = new WamrHost(module, descriptor)) {
     host.start(30_000);
     byte[] response = host.invoke(request, 10_000);   // blocks: call from a background thread
 }
@@ -477,7 +477,7 @@ see [module versioning](../../docs/module-versioning.md)). Each carries:
   Minimum SDK 24. `libextjni` carries the engine's vendored yyjson parser and miniz inflate decoder; their
   licenses are inside every AAR (`META-INF/yyjson-LICENSE`, `META-INF/miniz-LICENSE`) and beside it
   (`yyjson-LICENSE`, `miniz-LICENSE`), and ship with any app that links it.
-- `ext-android-wamr-X.Y.Z.aar`: the same plus `libextwamrjni` and the `WamrPluginHost` classes.
+- `ext-android-wamr-X.Y.Z.aar`: the same plus `libextwamrjni` and the `WamrHost` classes.
   Minimum SDK 28. WAMR's license is inside it (`META-INF/WAMR-LICENSE`) and beside it
   (`WAMR-LICENSE`), and must ship with any app that links it.
 - `checksums.txt` (SHA-256) and a build-provenance attestation for every file.
@@ -515,13 +515,13 @@ code, so a native plugin must ship inside the signed app bundle or package.
 - [The web engine](../../docs/web-engine.md) runs web content in a browser the host
   chooses, including the iOS Simulator and Android devices. It does not author plugins.
 - A WASM interpreter reachable from the C engine exists as the optional WAMR host
-  (`lib/pledge/wamr`, `WamrPluginHost` here), run on an Android emulator; it has not run on a
+  (`lib/pledge/wamr`, `WamrHost` here), run on an Android emulator; it has not run on a
   physical device. `pkg/ext-go/wasm/runtime`, which uses Go and wazero, is the separate Go route; its contract stays in `pkg/ext-go/core/wasm`.
 - [`src/ctx/web`](../../src/ctx/web/docs/OVERVIEW.md) is the Go home of the rules the web package ports.
 
 ## Browser workspace
 
-The AAR includes `io.ext.web.android.BrowserWorkspace` from
+The AAR includes `io.ext.kit.web.android.BrowserWorkspace` from
 [`pkg/ext-android/web`](web/WORKSPACE.md). It provides
 a native page and navigation/state callbacks, using `src/ctx/web` for reviewed
 userscript preparation. Document-start scripts require the consuming app to add
@@ -530,7 +530,7 @@ itself has no AndroidX dependency. The SDK ships the necessary R8 consumer rules
 
 ## Serving an app-owned WebView
 
-`io.ext.web.peer.AppWebViewHost` serves the shared
+`io.ext.kit.web.peer.AppWebViewHost` serves the shared
 [`web.view/v1` contract](../../tests/fixtures/web/app-view/v1/README.md) for an
 explicitly registered view. Add `androidx.webkit:webkit:1.16.0` or later and use
 an installed WebView provider that reports `JS_INJECTION_IN_FRAME_AND_WORLD`.

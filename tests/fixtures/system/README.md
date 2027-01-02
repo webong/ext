@@ -42,7 +42,7 @@ case.
 | `action` | v1 | Go (`src/ctx/system/service/action`, `src/ctx/action`) |
 | `appleevent` | v1 | Go (`src/ctx/system/service/appleevent`), Swift (`pkg/ext-darwin`) |
 | `audio` | v1 | Go (all sections); Swift, Java and C# (the playback packet rule) |
-| `capability` | v1 | Go (`surface`, `inventory`, `audio`), Swift (`ExtNetwork`, `ExtHostResources`, `ExtSurface`), Java (`io.ext.network`, `io.ext.resources`, `io.ext.surface`), C# (`ClipboardStatus`, `AudioStatus`) |
+| `capability` | v1 | Go (`surface`, `inventory`, `audio`), Swift (`ExtNetwork`, `ExtHostResources`, `ExtSurface`), Java (`io.ext.kit.network`, `io.ext.resources`, `io.ext.kit.surface`), C# (`ClipboardStatus`, `AudioStatus`) |
 | `clipboard` | v1 | Go, Swift, Java, C# |
 | `host` | v1 | Swift, Java |
 | `inventory` | v1 | Go (`src/ctx/system/service/inventory`) |

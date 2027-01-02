@@ -302,9 +302,9 @@ under both entrypoints:
 
 ```lua
 -- init.lua, at the root of the tree
-local plugin = require("ext_io.guest")
+local guest = require("ext_io.guest")
 local handler = require("echo.handler")          -- echo/handler.lua in the same tree
-return plugin.Guest(descriptor, handler, { redact_errors = true })
+return guest.Guest(descriptor, handler, { redact_errors = true })
 ```
 
 ```lua

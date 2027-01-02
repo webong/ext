@@ -2,10 +2,10 @@ package dev.ext.published;
 
 import android.content.Context;
 import android.webkit.WebView;
-import io.ext.web.UserscriptException;
-import io.ext.web.UserscriptRecord;
-import io.ext.web.WebViewUserscripts;
-import io.ext.web.android.AttachedWebView;
+import io.ext.kit.web.UserscriptException;
+import io.ext.kit.web.UserscriptRecord;
+import io.ext.kit.web.WebViewUserscripts;
+import io.ext.kit.web.android.AttachedWebView;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;

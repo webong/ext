@@ -13,7 +13,7 @@ import android.util.Base64;
 import android.util.Log;
 import android.widget.TextView;
 import io.ext.guest.Identity;
-import io.ext.surface.android.SystemMediaGuest;
+import io.ext.kit.surface.android.SystemMediaGuest;
 import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import org.json.JSONObject;

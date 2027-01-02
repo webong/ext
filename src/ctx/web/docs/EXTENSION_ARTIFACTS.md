@@ -1,7 +1,7 @@
 # Mobile extension artifacts
 
 Swift `ExtWeb.ExtensionArtifacts` (`pkg/ext-darwin/web`) and Java
-`io.ext.web.ExtensionArtifacts` (`pkg/ext-android/web`) implement the portable
+`io.ext.kit.web.ExtensionArtifacts` (`pkg/ext-android/web`) implement the portable
 artifact workflows of Go's `src/ctx/web/artifact/extension` (`src/ctx/web`) and
 ship through the platform SDKs.
 

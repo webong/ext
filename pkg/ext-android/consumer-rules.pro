@@ -22,7 +22,7 @@
 
 # ext_wamr_jni.c: the WAMR host calls its policies and diagnostics, and throws by name. These
 # rules cost nothing in an app that does not use the WAMR build.
--keepclassmembers class io.ext.wasm.wamr.WamrPluginHost {
+-keepclassmembers class io.ext.wasm.wamr.WamrHost {
     boolean verify(byte[]);
     boolean authorize(byte[]);
     void diagnostic(byte[]);

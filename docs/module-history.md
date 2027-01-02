@@ -877,3 +877,26 @@ program updates its packages and `using` lines on its next `ext-dotnet` or `ext-
 
 The private guests' executables follow (`EXT.IO.Windows.Audio.Guest.exe`); their package names, such as
 `system.audio.windows`, do not change.
+
+### Android's native areas are in `kit`, TypeScript's SDK is `addon`, and no type says plugin (2027-01-02)
+
+The rest of [#447](https://github.com/webong/ext/issues/447), again with no aliases.
+
+- **Android:** the native areas moved from `io.ext.<area>` to `io.ext.kit.<area>`: `audio`, `clipboard`,
+  `keyboard`, `ml`, `network`, `share`, `surface` and `web`, with everything under each. What talks over Ext or
+  binds the engine stays where it was: `io.ext.guest`, `io.ext.peer`, `io.ext.resources`, `io.ext.store` and
+  `io.ext.wasm`. No JNI symbol changed, because none of the moved packages has native methods.
+- **TypeScript:** `ext-io/plugin`, `ext-io/plugin/node` and `ext-io/plugin/engine` are `ext-io/addon`,
+  `ext-io/addon/node` and `ext-io/addon/engine`.
+- **Apple and Android types:**
+
+| Was | Now | Where |
+| --- | --- | --- |
+| `WamrPluginHost` | `WamrHost` | Swift, Java |
+| `WebViewPluginHost` | `WebViewHost` | Swift, Java |
+| `ObjCPluginExport`, `EXTPluginExport` | `ObjCGuestExport`, `EXTGuestExport` | Swift, Objective-C |
+| `ObjCWebViewPluginHost`, `EXTWebViewPluginHost` | `ObjCWebViewHost`, `EXTWebViewHost` | Swift, Objective-C |
+| `ObjCWebViewPluginHostError`, `EXTWebViewPluginHostError` | `ObjCWebViewHostError`, `EXTWebViewHostError` | Swift, Objective-C |
+| `extPluginOpen`, `extPluginCall`, `extPluginClose`, `extPluginABIVersion`, `extPluginMaxFrameBytes` | `extGuestOpen`, `extGuestCall`, `extGuestClose`, `extGuestABIVersion`, `extGuestMaxFrameBytes` | Swift |
+
+The exported C names (`ext_pledge_guest_*`) do not change.

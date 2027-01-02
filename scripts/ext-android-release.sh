@@ -8,7 +8,7 @@
 # SDK (platform, build-tools, NDK), a JDK and CMake.
 #
 # --with-wamr also builds the optional WAMR host: libextwamrjni for the same ABIs and the
-# WamrPluginHost classes. WAMR is Apache-2.0 with the LLVM exception; its license is staged as
+# WamrHost classes. WAMR is Apache-2.0 with the LLVM exception; its license is staged as
 # WAMR-LICENSE beside the AAR and inside it (META-INF/), and must ship with any binary that links
 # it. Without the flag the AAR carries neither the library nor the classes. Every AAR carries the
 # licenses of the engine's vendored code, yyjson-LICENSE and miniz-LICENSE, the same way.
@@ -122,43 +122,43 @@ grep -qx 'io/ext/store/PackageStore.class' <<<"$classes" || { echo 'classes.jar 
 grep -qx 'io/ext/guest/EngineServices.class' <<<"$classes" || { echo 'classes.jar is missing EngineServices' >&2; exit 1; }
 grep -qx 'io/ext/peer/HandoffPeer.class' <<<"$classes" || { echo 'classes.jar is missing HandoffPeer' >&2; exit 1; }
 grep -qx 'io/ext/peer/PairedSessionPeer.class' <<<"$classes" || { echo 'classes.jar is missing PairedSessionPeer' >&2; exit 1; }
-grep -qx 'io/ext/wasm/webview/WebViewPluginHost.class' <<<"$classes" || { echo 'classes.jar is missing WebViewPluginHost' >&2; exit 1; }
-grep -qx 'io/ext/web/peer/AppWebViewHost.class' <<<"$classes" || { echo 'classes.jar is missing AppWebViewHost' >&2; exit 1; }
+grep -qx 'io/ext/wasm/webview/WebViewHost.class' <<<"$classes" || { echo 'classes.jar is missing WebViewHost' >&2; exit 1; }
+grep -qx 'io/ext/kit/web/peer/AppWebViewHost.class' <<<"$classes" || { echo 'classes.jar is missing AppWebViewHost' >&2; exit 1; }
 grep -qx 'io/ext/peer/MobilePeerResolver.class' <<<"$classes" || { echo 'classes.jar is missing MobilePeerResolver' >&2; exit 1; }
 grep -qx 'io/ext/peer/android/ExtBinderPeerService.class' <<<"$classes" || { echo 'classes.jar is missing ExtBinderPeerService' >&2; exit 1; }
 grep -qx 'io/ext/peer/android/ExtBinderPeerClient.class' <<<"$classes" || { echo 'classes.jar is missing ExtBinderPeerClient' >&2; exit 1; }
 grep -qx 'io/ext/peer/android/ExtBinderDiscovery.class' <<<"$classes" || { echo 'classes.jar is missing ExtBinderDiscovery' >&2; exit 1; }
 grep -qx 'io/ext/store/ArchiveDownload.class' <<<"$classes" || { echo 'classes.jar is missing the archive download' >&2; exit 1; }
 grep -qx 'io/ext/store/LayeredPackageStore.class' <<<"$classes" || { echo 'classes.jar is missing the layered package store' >&2; exit 1; }
-grep -qx 'io/ext/web/android/BrowserWorkspace.class' <<<"$classes" || { echo 'classes.jar is missing the browser workspace'; exit 1; }
+grep -qx 'io/ext/kit/web/android/BrowserWorkspace.class' <<<"$classes" || { echo 'classes.jar is missing the browser workspace'; exit 1; }
 for entry in BundleRunner BundleServer BundleAssets; do
-  grep -qx "io/ext/web/android/$entry.class" <<<"$classes" || { echo "classes.jar is missing $entry" >&2; exit 1; }
+  grep -qx "io/ext/kit/web/android/$entry.class" <<<"$classes" || { echo "classes.jar is missing $entry" >&2; exit 1; }
 done
-grep -qx 'io/ext/web/BundlePolicy.class' <<<"$classes" || { echo 'classes.jar is missing BundlePolicy' >&2; exit 1; }
-grep -qx 'io/ext/web/Cookie.class' <<<"$classes" || { echo 'classes.jar is missing the web rules' >&2; exit 1; }
-grep -qx 'io/ext/clipboard/ClipboardPolicy.class' <<<"$classes" || { echo 'classes.jar is missing clipboard contracts' >&2; exit 1; }
-grep -qx 'io/ext/clipboard/android/SystemClipboard.class' <<<"$classes" || { echo 'classes.jar is missing native clipboard support' >&2; exit 1; }
-grep -qx 'io/ext/surface/SurfaceSnapshot.class' <<<"$classes" || { echo 'classes.jar is missing system observation contracts' >&2; exit 1; }
-grep -qx 'io/ext/surface/android/SystemSurfaceObserver.class' <<<"$classes" || { echo 'classes.jar is missing native system observation' >&2; exit 1; }
+grep -qx 'io/ext/kit/web/BundlePolicy.class' <<<"$classes" || { echo 'classes.jar is missing BundlePolicy' >&2; exit 1; }
+grep -qx 'io/ext/kit/web/Cookie.class' <<<"$classes" || { echo 'classes.jar is missing the web rules' >&2; exit 1; }
+grep -qx 'io/ext/kit/clipboard/ClipboardPolicy.class' <<<"$classes" || { echo 'classes.jar is missing clipboard contracts' >&2; exit 1; }
+grep -qx 'io/ext/kit/clipboard/android/SystemClipboard.class' <<<"$classes" || { echo 'classes.jar is missing native clipboard support' >&2; exit 1; }
+grep -qx 'io/ext/kit/surface/SurfaceSnapshot.class' <<<"$classes" || { echo 'classes.jar is missing system observation contracts' >&2; exit 1; }
+grep -qx 'io/ext/kit/surface/android/SystemSurfaceObserver.class' <<<"$classes" || { echo 'classes.jar is missing native system observation' >&2; exit 1; }
 grep -qx 'io/ext/resources/android/SystemResourcesObserver.class' <<<"$classes" || { echo 'classes.jar is missing native resource observation' >&2; exit 1; }
-grep -qx 'io/ext/surface/android/SystemAccessibilityObserver.class' <<<"$classes" || { echo 'classes.jar is missing native accessibility observation' >&2; exit 1; }
-grep -qx 'io/ext/surface/android/SystemMediaProjection.class' <<<"$classes" || { echo 'classes.jar is missing Android media capture' >&2; exit 1; }
-grep -qx 'io/ext/surface/android/SystemMediaGuest.class' <<<"$classes" || { echo 'classes.jar is missing the Android media guest' >&2; exit 1; }
-grep -qx 'io/ext/audio/android/SystemAudioPlayback.class' <<<"$classes" || { echo 'classes.jar is missing Android audio playback' >&2; exit 1; }
-grep -qx 'io/ext/ml/MlStore.class' <<<"$classes" || { echo 'classes.jar is missing ML store' >&2; exit 1; }
-grep -qx 'io/ext/ml/MlProvider.class' <<<"$classes" || { echo 'classes.jar is missing ML provider contract' >&2; exit 1; }
-grep -qx 'io/ext/share/android/SystemShare.class' <<<"$classes" || { echo 'classes.jar is missing Android share normalization' >&2; exit 1; }
-grep -qx 'io/ext/share/android/SystemKeyboard.class' <<<"$classes" || { echo 'classes.jar is missing Android keyboard helpers' >&2; exit 1; }
-grep -qx 'io/ext/share/SharePayload.class' <<<"$classes" || { echo 'classes.jar is missing share contracts' >&2; exit 1; }
-grep -qx 'io/ext/keyboard/KeyboardEditor.class' <<<"$classes" || { echo 'classes.jar is missing keyboard contracts' >&2; exit 1; }
-grep -qx 'io/ext/network/NetworkSnapshot.class' <<<"$classes" || { echo 'classes.jar is missing network observation contracts' >&2; exit 1; }
-grep -qx 'io/ext/network/android/SystemNetworkObserver.class' <<<"$classes" || { echo 'classes.jar is missing native network observation' >&2; exit 1; }
+grep -qx 'io/ext/kit/surface/android/SystemAccessibilityObserver.class' <<<"$classes" || { echo 'classes.jar is missing native accessibility observation' >&2; exit 1; }
+grep -qx 'io/ext/kit/surface/android/SystemMediaProjection.class' <<<"$classes" || { echo 'classes.jar is missing Android media capture' >&2; exit 1; }
+grep -qx 'io/ext/kit/surface/android/SystemMediaGuest.class' <<<"$classes" || { echo 'classes.jar is missing the Android media guest' >&2; exit 1; }
+grep -qx 'io/ext/kit/audio/android/SystemAudioPlayback.class' <<<"$classes" || { echo 'classes.jar is missing Android audio playback' >&2; exit 1; }
+grep -qx 'io/ext/kit/ml/MlStore.class' <<<"$classes" || { echo 'classes.jar is missing ML store' >&2; exit 1; }
+grep -qx 'io/ext/kit/ml/MlProvider.class' <<<"$classes" || { echo 'classes.jar is missing ML provider contract' >&2; exit 1; }
+grep -qx 'io/ext/kit/share/android/SystemShare.class' <<<"$classes" || { echo 'classes.jar is missing Android share normalization' >&2; exit 1; }
+grep -qx 'io/ext/kit/share/android/SystemKeyboard.class' <<<"$classes" || { echo 'classes.jar is missing Android keyboard helpers' >&2; exit 1; }
+grep -qx 'io/ext/kit/share/SharePayload.class' <<<"$classes" || { echo 'classes.jar is missing share contracts' >&2; exit 1; }
+grep -qx 'io/ext/kit/keyboard/KeyboardEditor.class' <<<"$classes" || { echo 'classes.jar is missing keyboard contracts' >&2; exit 1; }
+grep -qx 'io/ext/kit/network/NetworkSnapshot.class' <<<"$classes" || { echo 'classes.jar is missing network observation contracts' >&2; exit 1; }
+grep -qx 'io/ext/kit/network/android/SystemNetworkObserver.class' <<<"$classes" || { echo 'classes.jar is missing native network observation' >&2; exit 1; }
 grep -qx 'io/ext/resources/ResourceInfo.class' <<<"$classes" || { echo 'classes.jar is missing ResourceInfo' >&2; exit 1; }
 grep -qx 'io/ext/resources/ResourceCollectionStatus.class' <<<"$classes" || { echo 'classes.jar is missing ResourceCollectionStatus' >&2; exit 1; }
 grep -qx 'io/ext/resources/StorageInfo.class' <<<"$classes" || { echo 'classes.jar is missing StorageInfo' >&2; exit 1; }
 grep -qx 'io/ext/resources/PowerInfo.class' <<<"$classes" || { echo 'classes.jar is missing PowerInfo' >&2; exit 1; }
 grep -qx 'io/ext/resources/ContainerInfo.class' <<<"$classes" || { echo 'classes.jar is missing ContainerInfo' >&2; exit 1; }
-grep -qx 'io/ext/surface/DisplayInfo.class' <<<"$classes" || { echo 'classes.jar is missing DisplayInfo' >&2; exit 1; }
+grep -qx 'io/ext/kit/surface/DisplayInfo.class' <<<"$classes" || { echo 'classes.jar is missing DisplayInfo' >&2; exit 1; }
 if [[ -z "$with_wamr" ]] && grep -q Wamr <<<"$classes"; then
   echo 'classes.jar contains WAMR classes' >&2; exit 1
 fi

@@ -17,7 +17,7 @@ public func ext_pledge_guest_factory() -> UnsafeMutableRawPointer? {
 }
 
 final class ExportsTests: XCTestCase {
-    private let frame = Int(extPluginMaxFrameBytes)
+    private let frame = Int(extGuestMaxFrameBytes)
 
     private func call(_ handle: UInt64, _ operation: UInt32, _ json: String,
                       capacity: Int? = nil) -> (status: UInt32, body: String) {

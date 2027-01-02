@@ -37,7 +37,7 @@ static EXTGuest *MakeGuest(void) {
 
 // The one function an Objective-C plugin defines to be loadable through the C ABI.
 void *ext_pledge_guest_factory(void) {
-    return [EXTPluginExport retainedPointerFor:MakeGuest()];
+    return [EXTGuestExport retainedPointerFor:MakeGuest()];
 }
 
 static NSData *Request(NSString *operation, NSString *payload) {
@@ -91,7 +91,7 @@ static void Spin(BOOL *done, NSTimeInterval seconds) {
 }
 
 static void TestWebView(NSData *module) {
-    EXTWebViewPluginHost *host = [[EXTWebViewPluginHost alloc] initWithModule:module bridge:nil log:nil];
+    EXTWebViewHost *host = [[EXTWebViewHost alloc] initWithModule:module bridge:nil log:nil];
     __block BOOL done = NO;
     __block NSError *startError = nil;
     [host startWithTimeout:120 completion:^(NSError *error) { startError = error; done = YES; }];
@@ -115,7 +115,7 @@ static void TestWebView(NSData *module) {
     __block NSError *closedError = nil;
     [host handshakeWithTimeout:5 completion:^(NSData *data, NSError *error) { closedError = error; done = YES; }];
     Spin(&done, 10);
-    CHECK(closedError.code == EXTWebViewPluginHostErrorClosed, @"closed host error %@", closedError);
+    CHECK(closedError.code == EXTWebViewHostErrorClosed, @"closed host error %@", closedError);
 }
 
 int main(void) {

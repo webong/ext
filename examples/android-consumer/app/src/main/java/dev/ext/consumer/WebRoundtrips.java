@@ -1,12 +1,12 @@
 package dev.ext.consumer;
 
-import io.ext.web.Bookmarklet;
-import io.ext.web.Cookie;
-import io.ext.web.CookieException;
-import io.ext.web.CookieRules;
-import io.ext.web.Site;
-import io.ext.web.Userscript;
-import io.ext.web.UserscriptRecord;
+import io.ext.kit.web.Bookmarklet;
+import io.ext.kit.web.Cookie;
+import io.ext.kit.web.CookieException;
+import io.ext.kit.web.CookieRules;
+import io.ext.kit.web.Site;
+import io.ext.kit.web.Userscript;
+import io.ext.kit.web.UserscriptRecord;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;

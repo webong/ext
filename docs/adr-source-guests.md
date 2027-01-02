@@ -5,7 +5,7 @@ PHP's, Ruby's and Python's are each host's `source` (2026-12-29): `engine:source
 `ext_io.host` (`lua-source`), `Engine::source()` in `pkg/ext-php`'s `EXT\IO\Host` (`php-source`),
 `Engine#source` in `pkg/ext-ruby`'s `EXT::IO::Host` (`ruby-source`) and `Engine.source` in
 `pkg/ext-python`'s `ext_io.host` (`python-source`). JavaScript's is `new engine.Host({source})` in
-`pkg/ext-ts`'s `ext-io/plugin/engine` (`js-source`, 2027-01-01).
+`pkg/ext-ts`'s `ext-io/addon/engine` (`js-source`, 2027-01-01).
 
 ## Context
 

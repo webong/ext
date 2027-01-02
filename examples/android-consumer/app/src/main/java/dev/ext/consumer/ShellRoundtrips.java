@@ -1,19 +1,19 @@
 package dev.ext.consumer;
 
 import android.app.Activity;
-import io.ext.clipboard.ClipboardItem;
-import io.ext.clipboard.ClipboardPolicy;
-import io.ext.clipboard.ClipboardRepresentation;
-import io.ext.clipboard.ClipboardSnapshot;
-import io.ext.clipboard.android.SystemClipboard;
-import io.ext.surface.SurfaceSnapshot;
-import io.ext.surface.AccessibilitySnapshot;
-import io.ext.surface.PermissionSnapshot;
-import io.ext.surface.android.SystemAccessibilityObserver;
-import io.ext.surface.android.SystemPermissionObserver;
-import io.ext.surface.android.SystemSurfaceObserver;
-import io.ext.network.NetworkSnapshot;
-import io.ext.network.android.SystemNetworkObserver;
+import io.ext.kit.clipboard.ClipboardItem;
+import io.ext.kit.clipboard.ClipboardPolicy;
+import io.ext.kit.clipboard.ClipboardRepresentation;
+import io.ext.kit.clipboard.ClipboardSnapshot;
+import io.ext.kit.clipboard.android.SystemClipboard;
+import io.ext.kit.surface.SurfaceSnapshot;
+import io.ext.kit.surface.AccessibilitySnapshot;
+import io.ext.kit.surface.PermissionSnapshot;
+import io.ext.kit.surface.android.SystemAccessibilityObserver;
+import io.ext.kit.surface.android.SystemPermissionObserver;
+import io.ext.kit.surface.android.SystemSurfaceObserver;
+import io.ext.kit.network.NetworkSnapshot;
+import io.ext.kit.network.android.SystemNetworkObserver;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 
@@ -37,7 +37,7 @@ public final class ShellRoundtrips {
             try {
                 clipboard.write(initial, Collections.singletonList(item));
                 throw new AssertionError("stale generation was accepted");
-            } catch (io.ext.clipboard.ClipboardException expected) {
+            } catch (io.ext.kit.clipboard.ClipboardException expected) {
                 check(expected.code, expected.code.equals("changed"));
             }
             clipboard.clear(snapshot.generation);

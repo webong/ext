@@ -64,7 +64,7 @@ targets = {
 assets = {'shim': 'src/ctx/web/engine/bundle/shim.js'}
 sources = {'shim': sources['shim']}
 targets['pkg/ext-darwin/web/Sources/ExtWebKit/BundleAssets.swift'] = swift().replace('enum GeneratedAssets', 'enum BundleAssets')
-targets['pkg/ext-android/web/src/android/java/io/ext/web/android/BundleAssets.java'] = java().replace('io.ext.wasm.webview', 'io.ext.web.android').replace('GeneratedAssets', 'BundleAssets')
+targets['pkg/ext-android/web/src/android/java/io/ext/kit/web/android/BundleAssets.java'] = java().replace('io.ext.wasm.webview', 'io.ext.kit.web.android').replace('GeneratedAssets', 'BundleAssets')
 stale = []
 for path, content in targets.items():
     try:

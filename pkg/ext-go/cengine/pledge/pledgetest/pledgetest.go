@@ -92,8 +92,8 @@ func closeWaitsForTheChild(t *testing.T, lib *pledge.Library) {
 	ctx := context.Background()
 	for i := range 10 {
 		called := make(chan struct{})
-		s, err := lib.OpenProcess(ctx, d, pledge.Launch{Executable: exe, Environment: append(os.Environ(),
-			enginetest.GuestEnv+"="+enginetest.ListenGuest, enginetest.ListenEnv+"="+address)}, engine.Options{
+		s, err := lib.OpenProcess(ctx, d, pledge.Launch{Executable: exe, Environment: []string{
+			enginetest.GuestEnv + "=" + enginetest.ListenGuest, enginetest.ListenEnv + "=" + address}}, engine.Options{
 			Timeout: 30 * time.Second,
 			Verify:  func(context.Context, engine.Descriptor) error { return nil },
 			Authorize: func(context.Context, engine.Request) error {

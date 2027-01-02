@@ -392,7 +392,7 @@ static ext_pledge_status read_items(ext_interface_stream *s, yyjson_val *in, con
     free(text);
     /* Nothing yet. A guest that signals is asked again when it does; the timer covers a lost signal. */
     int64_t now = mono_ms();
-    if (signaled || now - asked >= wait / 2)
+    if (signaled || now - asked >= (wait + 1) / 2) /* rounded up: with 1 ms left an answer at once is no wait */
       pause = 0;
     else
       pause = !pause || s->signals != seen ? FIRST_PAUSE_MS : pause * 2 < LONGEST_PAUSE_MS ? pause * 2 : LONGEST_PAUSE_MS;

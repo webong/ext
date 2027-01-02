@@ -4,6 +4,7 @@ test.py GUEST CLIENT FIXTURES X11        the contract's fixtures and a live desk
 test.py --refused GUEST                  a system without private namespaces: create is unavailable
 """
 import base64
+import ctypes
 import datetime
 import json
 import os
@@ -21,6 +22,11 @@ DESKTOP, SESSION, MEDIA = "ext.system.surface.desktop", "ext.system.surface.sess
 
 class Failure(Exception):
     pass
+
+
+def landlock_abi():
+    """The kernel's Landlock version. From 6 (Linux 6.12) it can keep a program from signalling others."""
+    return ctypes.CDLL(None).syscall(444, None, 0, 1)
 
 
 class Guest:
@@ -265,8 +271,12 @@ grep CapBnd /proc/self/status
 echo done"""
     launch(desktop, "sh", "-c", probe, environment=["GIVEN"])
     text = until(lambda: "done" in read(log("probe")) and read(log("probe")))
-    assert "given=yes kept=\n" in text and "reached" not in text and "wayland-0\n" in text, text
-    assert "CapBnd:\t0000000000000000" in text and outside.poll() is None, text
+    reached = {line for line in text.splitlines() if line.startswith("reached-")}
+    assert "given=yes kept=\n" in text and "wayland-0\n" in text and "CapBnd:\t0000000000000000" in text, text
+    if landlock_abi() >= 6:
+        assert not reached and outside.poll() is None, text
+    else:  # the README says so: an older kernel has nothing to keep signals in with
+        assert reached == {"reached-process"}, text
     outside.kill()
     outside.wait()
 

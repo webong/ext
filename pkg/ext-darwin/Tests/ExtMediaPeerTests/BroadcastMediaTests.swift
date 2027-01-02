@@ -13,8 +13,9 @@ final class BroadcastMediaTests: XCTestCase {
         XCTAssertThrowsError(try handler.makeSink(setupInfo: nil))
         handler.approval = .init(peer: fixture.peer, endpointID: "broadcast", name: "Broadcast fixture", kinds: [.video])
         handler.broadcastStarted(withSetupInfo: nil)
-        let session = try await fixture.open("broadcast", kinds: ["video"])
         let native = try videoBuffer()
+        try await convertOnce(native)
+        let session = try await fixture.open("broadcast", kinds: ["video"])
         handler.processSampleBuffer(native, with: .video)
         let read = try await fixture.invoke("read", ["session": session])
         let sample = try XCTUnwrap(read["sample"] as? [String: Any])
@@ -29,6 +30,19 @@ final class BroadcastMediaTests: XCTestCase {
         XCTAssertTrue(paused.isEmpty)
         handler.broadcastFinished()
         try await fixture.expect("canceled", "read", ["session": session])
+        await fixture.peer.close()
+    }
+
+    /// The first conversion in a process also builds Core Image's pipeline, which on a new simulator takes
+    /// longer than a session may sit unread. A broadcast of its own pays for that.
+    private func convertOnce(_ native: CMSampleBuffer) async throws {
+        let fixture = try MediaFixture()
+        let handler = FixtureBroadcastHandler()
+        handler.approval = .init(peer: fixture.peer, endpointID: "first", name: "First conversion", kinds: [.video])
+        handler.broadcastStarted(withSetupInfo: nil)
+        _ = try await fixture.open("first", kinds: ["video"])
+        handler.processSampleBuffer(native, with: .video)
+        handler.broadcastFinished()
         await fixture.peer.close()
     }
 

@@ -112,6 +112,13 @@ final class EventStreamsTest extends TestCase
         return $streams->answer('read', (object) ['id' => $id, 'after' => $after, 'ack' => $ack, 'limit' => $limit, 'wait_ms' => 1000], 'host');
     }
 
+    /** How many items come after $ack, acknowledging only that: a read ends early when the work takes long. */
+    private static function readAll(EventStreams $streams, string $id, int $ack): int
+    {
+        for ($n = 0; ($items = self::read($streams, $id, $ack + $n, $ack)['items']) !== []; $n += \count($items));
+        return $n;
+    }
+
     public function testAWriterWaitsForTheHost(): void
     {
         $kept = 0;
@@ -135,9 +142,8 @@ final class EventStreamsTest extends TestCase
         self::assertSame('done', $batch['state']);
         // Without an acknowledgement it stops at what it may keep.
         $id = self::open($streams, 100);
-        self::assertSame(10, \count(self::read($streams, $id)['items']));
-        self::assertSame([], self::read($streams, $id, 10)['items']);
-        self::assertSame(10, \count(self::read($streams, $id, 10, 10)['items']));
+        self::assertSame(10, self::readAll($streams, $id, 0));
+        self::assertSame(10, self::readAll($streams, $id, 10));
         $streams->close();
     }
 

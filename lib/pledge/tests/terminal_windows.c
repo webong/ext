@@ -43,7 +43,7 @@ typedef struct {
 static session s;
 
 static ext_pledge_status start(const char *op, const char *more) {
-  HANDLE in, out;
+  HANDLE in = NULL, out = NULL;
   char config[8192], *id = NULL;
   memset(&s, 0, sizeof s);
   CHECK(CreatePipe(&in, &s.keys, NULL, 0) && CreatePipe(&s.screen, &out, NULL, 0), "pipes");

@@ -103,22 +103,28 @@ static int guest(const char *descriptor) {
   return 0;
 }
 
+/* Writes a line to the console at once. The C runtime writes a console a character at a time, and a
+ * frame drawn in the middle of a line leaves the line in two places. */
+static void say(const char *text) {
+  DWORD n;
+  WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), text, (DWORD)strlen(text), &n, NULL);
+}
 /* In a terminal: its size, a line typed into it, its next size, and then a code. */
 static int terminal(void) {
   HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
   CONSOLE_SCREEN_BUFFER_INFO now, next;
-  char line[256];
+  char line[256], text[300];
   if (!GetConsoleScreenBufferInfo(out, &now)) return 1;
-  printf("size %dx%d.\n", now.srWindow.Right - now.srWindow.Left + 1, now.srWindow.Bottom - now.srWindow.Top + 1);
-  fflush(stdout);
+  snprintf(text, sizeof text, "size %dx%d.\r\n", now.srWindow.Right - now.srWindow.Left + 1, now.srWindow.Bottom - now.srWindow.Top + 1);
+  say(text);
   if (!fgets(line, sizeof line, stdin)) return 2;
   line[strcspn(line, "\r\n")] = 0;
-  printf("got [%s].\n", line);
-  fflush(stdout);
+  snprintf(text, sizeof text, "got [%s].\r\n", line);
+  say(text);
   for (int i = 0; i < 1000; i++) {
     if (GetConsoleScreenBufferInfo(out, &next) && next.srWindow.Right != now.srWindow.Right) {
-      printf("now %dx%d.\n", next.srWindow.Right - next.srWindow.Left + 1, next.srWindow.Bottom - next.srWindow.Top + 1);
-      fflush(stdout);
+      snprintf(text, sizeof text, "now %dx%d.\r\n", next.srWindow.Right - next.srWindow.Left + 1, next.srWindow.Bottom - next.srWindow.Top + 1);
+      say(text);
       return 7;
     }
     Sleep(10);
@@ -133,7 +139,11 @@ static int tree(const char *self, int more) {
   startup.cb = sizeof startup;
   snprintf(command, sizeof command, "\"%s\" alone", self);
   if (more && !CreateProcessA(self, command, NULL, NULL, FALSE, 0, NULL, NULL, &startup, &process)) return 1;
-  if (more) printf("pids %lu %lu.\n", GetCurrentProcessId(), process.dwProcessId);
+  if (more) {
+    char text[64];
+    snprintf(text, sizeof text, "pids %lu %lu.\r\n", GetCurrentProcessId(), process.dwProcessId);
+    say(text);
+  }
   fflush(stdout);
   Sleep(INFINITE);
   return 0;
@@ -148,7 +158,7 @@ int main(int argc, char **argv) {
   if (!strcmp(op, "guest")) return guest(arg);
   if (!strcmp(op, "exit")) return atoi(arg);
   if (!strcmp(op, "terminal")) return terminal();
-  if (!strcmp(op, "wait")) return puts("waits."), fflush(stdout), Sleep(INFINITE), 0;
+  if (!strcmp(op, "wait")) return say("waits.\r\n"), Sleep(INFINITE), 0;
   if (!strcmp(op, "tree") || !strcmp(op, "alone")) return tree(argv[0], op[0] == 't');
   if (!strcmp(op, "proxy")) return through_proxy(arg), 0;
   if (!strcmp(op, "environment")) return printf("%s", getenv(arg) ? getenv(arg) : "unset"), 0;
